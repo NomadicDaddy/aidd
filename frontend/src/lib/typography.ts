@@ -39,14 +39,16 @@ export const commandGroupSectionCaptionClass =
 export const microLabelClass = 'text-2xs font-medium tracking-wide uppercase';
 
 /**
- * A definition term is a quiet label for the explanatory value that follows it.
+ * A definition term names what its definition explains, so it reads at full strength.
  *
- * Weight distinguishes the term from running prose while muted colour leaves the definition as
- * the primary reading content. Authored case is preserved because terms can be literal values such
- * as `aidd-cli`; the general uppercase micro-label role is therefore deliberately not reused here.
- * The definition-list component owns the surrounding rhythm and foreground definition treatment.
+ * Medium weight distinguishes the term from running prose, and the foreground colour keeps a plain
+ * term such as "Review only" from reading weaker than its own definition, as code-chip terms such as
+ * `aidd-cli` already do not (Phillip #35015 on the 2026-11-02 design sweep). Authored case is
+ * preserved because terms can be literal values; the uppercase micro-label role is therefore
+ * deliberately not reused here. The definition-list component owns the surrounding rhythm and the
+ * definition treatment.
  */
-export const definitionTermClass = 'font-medium text-muted-foreground';
+export const definitionTermClass = 'font-medium text-foreground';
 
 /**
  * An opt-in measure for compact fields whose realistic values do not justify a broad layout track.

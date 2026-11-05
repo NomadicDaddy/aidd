@@ -245,9 +245,11 @@ describe('documentation local polish', () => {
 		expect(definitions).toContain('{id !== undefined ? (');
 		expect(definitions).toContain('aria-label={termLabel}');
 		expect(definitions).toContain('<dd className="text-foreground">');
+		// Plain terms lead their definitions at full strength (Phillip #35015).
 		expect(typography).toContain(
-			"export const definitionTermClass = 'font-medium text-muted-foreground'",
+			"export const definitionTermClass = 'font-medium text-foreground'",
 		);
+		expect(typography).not.toMatch(/definitionTermClass\s*=.*text-muted-foreground/);
 		expect(typography).not.toMatch(/definitionTermClass\s*=.*microLabelClass/);
 		expect(definitions).not.toMatch(/divide-|border-/);
 	});

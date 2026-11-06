@@ -13,7 +13,7 @@ import { usesDestructiveGit } from './shell-policy-git.ts';
 import { expandsAtRuntime, isPathWithinWorkspaceRoot } from './shell-policy-paths.ts';
 import { maskNullOutputRedirects } from './shell-policy-redirects.ts';
 import { stripQuotedSpans } from './shell-policy-segments.ts';
-import { runsTextAsCommands } from './shell-policy-shells.ts';
+import { invokesWindowsPowerShell, runsTextAsCommands } from './shell-policy-shells.ts';
 import { shellSyntaxProblem } from './shell-policy-tokens.ts';
 
 /**
@@ -133,6 +133,11 @@ function evaluateBashWorkspacePolicy(command: string, cwd: string): null | strin
 	// untouched and rewrites the remote instead. See shell-policy-git.ts for the forms recognised.
 	if (usesDestructiveGit(command, root)) {
 		return 'ERROR: bash command uses a destructive git operation (e.g. git reset --hard, git checkout ., git clean, git push --force) that can silently discard uncommitted work outside the write-allowlist boundary or rewrite remote history';
+	}
+
+	// --- Windows PowerShell is forbidden fleet-wide; PowerShell 7 is pwsh ---
+	if (invokesWindowsPowerShell(command)) {
+		return 'ERROR: bash command runs Windows PowerShell (powershell.exe), which is not allowed; use pwsh (PowerShell 7) instead';
 	}
 
 	// --- Dangerous construct deny-list (Critical: eval/subshell/base64 bypass) ---

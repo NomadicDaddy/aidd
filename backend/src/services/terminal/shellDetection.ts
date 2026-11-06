@@ -59,15 +59,8 @@ function detectWindowsShells(): DetectedShell[] {
 	const shells: DetectedShell[] = [];
 	const pwsh = Bun.which('pwsh');
 	if (pwsh) shells.push({ args: ['-NoLogo'], id: 'pwsh', label: 'PowerShell 7', path: pwsh });
-	const powershell = Bun.which('powershell');
-	if (powershell) {
-		shells.push({
-			args: ['-NoLogo'],
-			id: 'powershell',
-			label: 'Windows PowerShell',
-			path: powershell,
-		});
-	}
+	// Windows PowerShell (powershell.exe) is never offered: Phillip forbids it fleet-wide, so a
+	// PowerShell terminal is pwsh or nothing.
 	const cmd = process.env.COMSPEC ?? Bun.which('cmd');
 	if (cmd) shells.push({ args: [], id: 'cmd', label: 'Command Prompt', path: cmd });
 	const gitBash = findGitBash();

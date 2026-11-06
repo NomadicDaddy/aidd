@@ -15,17 +15,45 @@ import { shellStructure } from './shell-policy-structure.ts';
 import { scanShell } from './shell-policy-tokens.ts';
 
 const SEPARATOR = /[;|&()\n`]/;
+/** Programs that launch the program named after them (Git Bash's start is `cmd //c start`). */
+const LAUNCHERS = new Set(['cygstart', 'start']);
 
+/**
+ * Windows PowerShell or its ISE host, by name at the end of a word. A suffix, not the last path
+ * part, because the word splitter drops backslashes: `"C:\…\v1.0\powershell.exe"` arrives as
+ * `C:…v1.0powershell.exe` (Morticia #37029 L-1).
+ */
 function isWindowsPowerShell(word: string): boolean {
-	const name = (word.split(/[\\/]/).pop() ?? word).toLowerCase();
-	return name === 'powershell' || name === 'powershell.exe';
+	// An assignment (`P=powershell`) sits in command position but runs nothing.
+	if (word.includes('=')) return false;
+	return /(?:^|[^a-z_])powershell(?:_ise)?(?:\.exe)?$/.test(word.toLowerCase());
+}
+
+function baseName(word: string): string {
+	return (word.split(/[\\/]/).pop() ?? word).toLowerCase().replace(/\.exe$/, '');
+}
+
+/**
+ * Command positions, plus the program each launcher runs: the first word after `start` or
+ * `cygstart` that isn't its empty title or a `/` or `-` switch (Morticia #37029).
+ */
+function runPositions(words: string[]): number[] {
+	const positions = commandPositions(words);
+	for (const position of [...positions]) {
+		if (!LAUNCHERS.has(baseName(words[position] as string))) continue;
+		const target = words.findIndex(
+			(word, index) => index > position && word !== '' && !/^[-/]/.test(word),
+		);
+		if (target !== -1) positions.push(target);
+	}
+	return positions;
 }
 
 /** Separators split commands, so a quoted separator only makes this stricter, never looser. */
 function literalCommandWords(command: string): boolean {
 	return command.split(SEPARATOR).some((segment) => {
 		const words = wordsOf(segment);
-		return commandPositions(words).some((index) => isWindowsPowerShell(words[index] as string));
+		return runPositions(words).some((index) => isWindowsPowerShell(words[index] as string));
 	});
 }
 
@@ -36,8 +64,8 @@ function commandTokenIndices(texts: string[], gaps: string[]): Set<number> {
 	for (let index = 0; index <= texts.length; index += 1) {
 		if (index < texts.length && (index === start || !SEPARATOR.test(gaps[index] ?? '')))
 			continue;
-		const segment = texts.slice(start, index);
-		for (const position of commandPositions(segment)) indices.add(start + position);
+		const segment = texts.slice(start, index).map((text) => text.replace(/^(["'])\1$/, ''));
+		for (const position of runPositions(segment)) indices.add(start + position);
 		start = index;
 	}
 	return indices;

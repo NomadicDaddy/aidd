@@ -51,7 +51,23 @@ describe('shell workspace policy - Windows PowerShell is refused outright', () =
 		expect(verdict(command)).toMatch(REASON);
 	});
 
+	// Morticia #37029: launchers run the program named after them, and the ISE is Windows
+	// PowerShell's own host. A quoted backslash path arrives with its backslashes dropped.
 	test.each([
+		'start powershell -File scripts/x.ps1',
+		'start "" powershell -File scripts/x.ps1',
+		'start /B powershell scripts/x.ps1',
+		'cygstart powershell scripts/x.ps1',
+		'powershell_ise scripts/x.ps1',
+		'powershell_ise.exe scripts/x.ps1',
+		'"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" scripts/x.ps1',
+		'P=powershell; start "$P" scripts/x.ps1',
+	])('refuses %p, a launched or ISE Windows PowerShell', (command) => {
+		expect(verdict(command)).toMatch(REASON);
+	});
+
+	test.each([
+		'start pwsh scripts/x.ps1',
 		'P=pwsh; "$P" scripts/x.ps1',
 		'P=powershell; echo "$P"',
 		'P=powershell; grep -n "$P" docs/notes.md',

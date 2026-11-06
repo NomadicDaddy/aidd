@@ -4,8 +4,19 @@ import { isAbsolute, join, normalize } from 'node:path';
 import { PUBLIC_DOCUMENT_FILE_ASSETS, PUBLIC_DOCUMENT_ROOT_ASSETS } from '../release/common.ts';
 import { type TrackedSurfaces } from './registry-types.ts';
 
-/** The catalog directories and root files published in aidd's source tree. */
-const CORE_CATALOG_DIRS: string[] = ['audits', 'skills', 'scaffolding', 'prompts', 'recipes'];
+/**
+ * The catalog directories and root files published in aidd's source tree. scripts/smokestack/hooks
+ * is here because ensureHistoryGuard copies its files into every project aidd guards, so they ship
+ * beyond aidd itself like the scaffold does (Morticia L-1 on 6c353a55).
+ */
+const CORE_CATALOG_DIRS: string[] = [
+	'audits',
+	'skills',
+	'scaffolding',
+	'prompts',
+	'recipes',
+	'scripts/smokestack/hooks',
+];
 
 /**
  * Static trees that ship verbatim to a public surface: the control panel's public assets inside

@@ -70,6 +70,22 @@ describe('ensureHistoryGuard', () => {
 		expect(git(dir, ['diff', '--cached', '--name-only'])).toBe('');
 	});
 
+	test('a fresh clone of an old-layout repository, with no hooksPath yet, is left alone too', async () => {
+		// A clone has no core.hooksPath until its `prepare` runs, so hooksPath alone cannot say which
+		// layout a repository is on. Installing here staged the managed hooks beside the tracked
+		// .githooks/ — the mixed layout the sweep removes (Morticia M-1 on 6c353a55).
+		for (const hook of ['pre-push', 'pre-commit']) {
+			const dir = await makeRepo(`fresh-clone-${hook}`);
+			await mkdir(join(dir, '.githooks'), { recursive: true });
+			await writeFile(join(dir, '.githooks', hook), '#!/bin/sh\n# aidd history guard\n');
+			git(dir, ['add', `.githooks/${hook}`]);
+			expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('legacy-layout');
+			expect(git(dir, ['config', 'core.hooksPath'])).toBe('');
+			expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
+			expect(git(dir, ['diff', '--cached', '--name-only'])).toBe(`.githooks/${hook}`);
+		}
+	});
+
 	test('a non-repo directory is left alone', async () => {
 		const dir = join(tmpRoot, `plain-${seq++}`);
 		await mkdir(dir, { recursive: true });

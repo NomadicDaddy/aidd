@@ -121,7 +121,7 @@ export const SMOKE_QC_STEPS: SmokeQcStep[] = [
 	{
 		command: ['bun', 'run', 'check:hook-parity'],
 		description:
-			'scaffolding/.githooks matches scripts/smokestack/hooks and ships every guard it sources',
+			'scripts/smokestack/hooks holds every file ensureHistoryGuard installs into a project',
 		label: 'check:hook-parity',
 		name: 'check:hook-parity',
 	},

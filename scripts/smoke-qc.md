@@ -72,7 +72,7 @@ Steps (in order):
 15. `bun run check:artifact-parity`
     - artifacts.md is the whole .aidd catalog and scaffolding/.gitignore its projection.
 16. `bun run check:hook-parity`
-    - scaffolding/.githooks matches scripts/smokestack/hooks and ships every guard it sources.
+    - scripts/smokestack/hooks holds every file ensureHistoryGuard installs into a project.
 17. `bun run check:scaffold`
     - The fresh-project scaffold matches its owners and passes its own quality gate.
 18. `bun run check:audit-artifact-hygiene`

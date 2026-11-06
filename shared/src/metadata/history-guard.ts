@@ -26,14 +26,23 @@ import { git, installHook } from './history-guard/install-hook.ts';
 
 const HOOK = 'pre-push';
 /**
+ * Where the hooks live in a project, and where they are installed from in aidd: smokestack's managed
+ * layout (Phillip #12663, #37416). aidd carries smokestack's pinned copies in this same folder, so a
+ * project gets exactly the bytes smokestack delivers, and smokestack's fleet sync later finds them
+ * current rather than foreign. The old `.githooks/` layout is never written.
+ */
+export const HOOKS_DIR = 'scripts/smokestack/hooks';
+/** The hooks folder a repository moved off. One still pointed there is left for the fleet sweep. */
+const LEGACY_HOOKS_DIR = '.githooks';
+/**
  * Every guard body the wrapper sources. The wrapper and the scripts it invokes are one unit: adding
- * a `bash "$hooks_dir/<guard>.sh"` line to scaffolding/.githooks/pre-push WITHOUT listing the guard
- * here ships a hook that immediately fails on a missing script in every derived project. A guard
- * absent from an older scaffolding tag is simply skipped (see the existence check below).
+ * a `bash "$hooks_dir/<guard>.sh"` line to the pre-push WITHOUT listing the guard here ships a hook
+ * that immediately fails on a missing script in every derived project. A guard absent from the
+ * source is simply skipped (see the existence check below).
  *
  * Exported because this installer is not the list's only reader: scripts/check-hook-parity.ts and
- * the push-guards contract test hold it equal to what the hook invokes and to what the scaffold
- * carries. They must agree on the file set, and a second literal is how they would stop agreeing —
+ * the push-guards contract test hold it equal to what the hook invokes and to what the source
+ * folder carries. They must agree on the file set, and a second literal is how they would stop agreeing —
  * the fleet installer that used to sit in scripts/ kept its own list and shipped a hook calling a
  * guard it did not deliver for that exact reason. scripts/ imports this; shared/ never imports
  * scripts/.
@@ -55,12 +64,14 @@ export const COMMIT_HOOK = 'pre-commit';
  */
 export const COMMIT_SOURCE = 'pre-commit-leak-guard-only';
 /**
- * Every guard the guard-only hook sources. Deliberately shorter than the `leak-guard-hooks` file
- * list in scripts/smokestack/shared-core-manifest.json: the fleet sync also carries
- * `leak-guard-setup.sh`, which seeds the tier-2 pattern file from a `prepare` script, and a scaffolded package.json has no
- * `prepare` to run it. Copying it here would deliver a file nothing invokes.
+ * Every guard the guard-only hook sources, directly or through the leak guard, which reads
+ * binary-reported files with `leak-guard-decode.sh` beside it. Deliberately shorter than the
+ * `leak-guard-hooks` file list in scripts/smokestack/shared-core-manifest.json: the fleet sync also
+ * carries `leak-guard-setup.sh`, which seeds the tier-2 pattern file from a `prepare` script, and a
+ * scaffolded package.json has no `prepare` to run it. Copying it here would deliver a file nothing
+ * invokes.
  */
-export const COMMIT_GUARDS = ['leak-guard.sh'];
+export const COMMIT_GUARDS = ['leak-guard.sh', 'leak-guard-decode.sh'];
 /**
  * What marks a commit hook as ours. Smokestack 0.6.x hooks find their guard beside themselves
  * (`"$hooks_dir/leak-guard.sh"`); hooks installed before that ran `.githooks/leak-guard.sh` by path.
@@ -75,6 +86,7 @@ export type GuardOutcome =
 	| 'foreign-hook'
 	| 'foreign-hooks-path'
 	| 'installed'
+	| 'legacy-layout'
 	| 'no-source'
 	| 'not-a-repo'
 	| 'removed-by-project'
@@ -97,21 +109,25 @@ async function hasNoCommits(projectDir: string): Promise<boolean> {
  * gives every fresh project a `/.aidd/` ignore rule, so it takes the hooks and their leak guard.
  */
 async function guardDeclined(projectDir: string): Promise<GuardOutcome | undefined> {
-	const tracked = await git(projectDir, ['ls-files', '--', `.githooks/${HOOK}`]);
+	// The push hook already tracked in the managed folder is the project's own decision to be guarded.
+	const tracked = await git(projectDir, ['ls-files', '--', `${HOOKS_DIR}/${HOOK}`]);
 	if (tracked.ok && tracked.stdout !== '') return undefined;
 	if (await hasNoCommits(projectDir)) return undefined;
 	// A path inside .aidd/features, so a rule ignoring only some .aidd subfolders doesn't count.
 	const ignored = await git(projectDir, ['check-ignore', '-q', '.aidd/features/feature.json']);
 	if (ignored.ok) return 'aidd-ignored';
-	const removal = ['log', '-1', '--format=%H', '--diff-filter=D', '--', `.githooks/${HOOK}`];
-	const removed = await git(projectDir, removal);
+	// A deletion in either home counts: a project that removed its push hook decided against it,
+	// whichever layout it was on at the time.
+	const removal = ['log', '-1', '--format=%H', '--diff-filter=D', '--'];
+	const paths = [`${LEGACY_HOOKS_DIR}/${HOOK}`, `${HOOKS_DIR}/${HOOK}`];
+	const removed = await git(projectDir, [...removal, ...paths]);
 	return removed.ok && removed.stdout !== '' ? 'removed-by-project' : undefined;
 }
 
 export interface EnsureHistoryGuardOptions {
 	/**
 	 * Relative paths the current run is permitted to write, as passed to `--write-allowlist`.
-	 * When set and `.githooks` is not among them, nothing is installed and the outcome is
+	 * When set and the hooks folder is not among them, nothing is installed and the outcome is
 	 * `'write-allowlist'`.
 	 *
 	 * This is the same gate `scaffoldProjectAssets` applies to every other file aidd puts in a
@@ -134,11 +150,11 @@ export async function ensureHistoryGuard(
 	rootDir: string = resolveRootDir(import.meta.url, 3),
 	options: EnsureHistoryGuardOptions = {},
 ): Promise<GuardOutcome> {
-	// Refuse before touching anything: this installer copies five files into `.githooks/` AND
+	// Refuse before touching anything: this installer copies seven files into the hooks folder AND
 	// stages them, so a half-run under an allowlist is worse than no run at all.
 	if (
 		options.writeAllowlist !== undefined &&
-		!isPathAllowlisted('.githooks', options.writeAllowlist)
+		!isPathAllowlisted(HOOKS_DIR, options.writeAllowlist)
 	) {
 		return 'write-allowlist';
 	}
@@ -157,24 +173,29 @@ export async function ensureHistoryGuard(
 	const declined = await guardDeclined(projectDir);
 	if (declined !== undefined) return declined;
 
-	// The scaffold is the single source: it is what a fresh project is built from, whereas the
-	// repo-root .githooks/ is aidd's own.
-	const source = join(rootDir, 'scaffolding', '.githooks');
+	// aidd's own pinned copy of smokestack's managed hooks is the single source. It was a separate
+	// scaffolding/.githooks copy, which drifted: by 2026-11-06 its leak guard sourced a decoder the
+	// scaffold never shipped.
+	const source = join(rootDir, HOOKS_DIR);
 	const hookSource = join(source, HOOK);
 	if (!(await Bun.file(hookSource).exists())) return 'no-source';
 
 	// A repository may already run hooks from somewhere else. core.hooksPath is a single value, so
-	// pointing it at .githooks silently disables whatever it named before — Husky (.husky) being the
-	// common case, and `Ingest Existing` pointing this at arbitrary third-party repositories being
-	// the common opportunity. Never redirect a hooks path we did not set.
+	// pointing it at the managed folder silently disables whatever it named before — Husky (.husky)
+	// being the common case, and `Ingest Existing` pointing this at arbitrary third-party
+	// repositories being the common opportunity. Never redirect a hooks path we did not set.
 	const configured = await git(projectDir, ['config', '--local', 'core.hooksPath']);
-	if (configured.ok && configured.stdout !== '' && configured.stdout !== '.githooks') {
-		return 'foreign-hooks-path';
-	}
+	const current = configured.ok ? configured.stdout.replace(/\/$/, '') : '';
+	// A repository still on the old layout is guarded by its own copies, and moving it means
+	// retiring those copies too, which is the fleet sweep's job. Topping .githooks up here is how
+	// the old layout kept spreading (Phillip #37401).
+	if (current === LEGACY_HOOKS_DIR) return 'legacy-layout';
+	if (current !== '' && current !== HOOKS_DIR) return 'foreign-hooks-path';
 
-	// With core.hooksPath unset, git runs .git/hooks. Redirecting to .githooks would disable any
-	// real hook living there. Git ships *.sample files that are inert by design — those do not count.
-	if (!configured.ok || configured.stdout === '') {
+	// With core.hooksPath unset, git runs .git/hooks. Redirecting to the managed folder would
+	// disable any real hook living there. Git ships *.sample files that are inert by design — those
+	// do not count.
+	if (current === '') {
 		const gitDir = await git(projectDir, ['rev-parse', '--git-path', 'hooks']);
 		if (gitDir.ok) {
 			const legacy = join(projectDir, gitDir.stdout);
@@ -187,14 +208,12 @@ export async function ensureHistoryGuard(
 		}
 	}
 
-	const hooksDir = join(projectDir, '.githooks');
-
 	// Kept like the commit hook. Rewriting a guarded project's push hook and guard bodies from this
-	// install's scaffold, and staging them, put three unasked-for hook edits in beazley.org's and
+	// install's copy, and staging them, put three unasked-for hook edits in beazley.org's and
 	// summon's index on 2026-10-17/18 (#14410, #14567): every aidd run on a repository re-delivered
 	// whatever aidd's scaffold held that day. Updating hooks a project already has belongs to the
 	// fleet sync, which smokestack owns.
-	const push = await installHook(projectDir, source, hooksDir, {
+	const push = await installHook(projectDir, source, HOOKS_DIR, {
 		guards: GUARDS,
 		hook: HOOK,
 		keepExisting: true,
@@ -208,15 +227,14 @@ export async function ensureHistoryGuard(
 	// project is guarded".
 	if (push !== 'installed' && push !== 'kept') return push;
 
-	const configured2 = await git(projectDir, ['config', 'core.hooksPath', '.githooks']);
+	const configured2 = await git(projectDir, ['config', 'core.hooksPath', HOOKS_DIR]);
 	if (!configured2.ok) return 'skipped';
 
 	// The commit-time guard is installed second and reported separately, because it is the weaker
 	// of the two obligations: the push guard is what keeps `.aidd/` history off a remote, so a
-	// project that gets one and not the other should get that one. A scaffolding tag predating the
-	// leak guard has no source file here and simply yields the push-only install ('no-source' below
-	// falls through to 'installed'), which is what every project got before this existed.
-	const commit = await installHook(projectDir, source, hooksDir, {
+	// project that gets one and not the other should get that one. A source without the leak guard
+	// simply yields the push-only install ('no-source' below falls through to 'installed').
+	const commit = await installHook(projectDir, source, HOOKS_DIR, {
 		guards: COMMIT_GUARDS,
 		hook: COMMIT_HOOK,
 		keepExisting: true,

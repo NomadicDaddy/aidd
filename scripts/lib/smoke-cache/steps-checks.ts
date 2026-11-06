@@ -163,16 +163,16 @@ export const CHECK_STEP_DEPENDENCIES: Record<string, string[]> = {
 		'skills/**/*',
 		'test/**/*',
 	],
-	// Both halves it compares, plus the contract modules that decide which files it demands. The hook
-	// directories are globbed rather than listed: a file present on one side and not the other is
-	// itself the drift, so a list of today's filenames would cache away the run that would see it.
+	// The folder it checks, plus the contract modules and the installer whose lists decide which
+	// files it demands. The folder is globbed rather than listed: a file that vanished is itself the
+	// finding, so a list of today's filenames would cache away the run that would see it.
 	'check:hook-parity': [
 		'package.json',
-		'scaffolding/.githooks/**/*',
 		'scripts/check-hook-parity.ts',
 		'scripts/lib/leak-guard/contract.ts',
 		'scripts/lib/push-guards/contract.ts',
 		'scripts/smokestack/hooks/**/*',
+		'shared/src/metadata/history-guard.ts',
 		'shared/src/metadata/history-guard.ts',
 	],
 	'check:leak-guard': [

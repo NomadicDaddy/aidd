@@ -8,7 +8,7 @@ import { join } from 'node:path';
 interface HookSpec {
 	/** Bodies the wrapper sources; each must be delivered with it or the hook fails on first run. */
 	guards: string[];
-	/** Name the hook takes in `.githooks/`, which is what `core.hooksPath` makes git run. */
+	/** Name the hook takes in the hooks folder, which is what `core.hooksPath` makes git run. */
 	hook: string;
 	/**
 	 * Deliver this hook only where none exists yet, instead of overwriting one of ours in place.
@@ -33,13 +33,13 @@ interface HookSpec {
 	 * stranger's (already refused above), this exact file (nothing to do), or the fuller variant the
 	 * fleet sync installed because the repository satisfies its script-name contract. Upgrades in
 	 * that direction belong to `sync-shared-core.ts`, which reads the target's `package.json` and can
-	 * tell which variant the repository has earned. This installer cannot: the scaffold ships only
-	 * the guard-only file.
+	 * tell which variant the repository has earned. This installer cannot: it always installs the
+	 * guard-only file.
 	 */
 	keepExisting?: true;
 	/** Texts, any one of which marks the hook as ours, so a foreign one is refused, not replaced. */
 	markers: readonly string[];
-	/** Name in `scaffolding/.githooks/`, which differs from `hook` for the commit guard. */
+	/** Name in the source hooks folder, which differs from `hook` for the commit guard. */
 	sourceFile: string;
 }
 
@@ -61,7 +61,8 @@ export const git = async (
 };
 
 /**
- * Copy one wrapper and the guards it sources into `.githooks`, then stage all of them.
+ * Copy one wrapper and the guards it sources into the project's hooks folder, then stage all of
+ * them. `hooksRel` is that folder relative to the project root, the spelling git stages it under.
  *
  * Shared by both hooks because the sequence is not obvious and getting half of it right is what
  * ships a broken repository: the wrapper and its guards are one unit, the index mode is the only
@@ -70,9 +71,10 @@ export const git = async (
 export async function installHook(
 	projectDir: string,
 	source: string,
-	hooksDir: string,
+	hooksRel: string,
 	spec: HookSpec,
 ): Promise<'foreign-hook' | 'installed' | 'kept' | 'no-source' | 'skipped'> {
+	const hooksDir = join(projectDir, hooksRel);
 	const hookSource = join(source, spec.sourceFile);
 	if (!(await Bun.file(hookSource).exists())) return 'no-source';
 
@@ -98,8 +100,8 @@ export async function installHook(
 		await mkdir(hooksDir, { recursive: true });
 		for (const guard of spec.guards) {
 			const guardSource = join(source, guard);
-			// A guard the current scaffolding does not ship is not an error: only guards the wrapper
-			// actually sources are present, and copying a missing one would fail the whole install.
+			// A guard the source does not ship is not an error: only guards the wrapper actually
+			// sources are present, and copying a missing one would fail the whole install.
 			if (!(await Bun.file(guardSource).exists())) continue;
 			const guardPath = join(hooksDir, guard);
 			if (keep && (await Bun.file(guardPath).exists())) continue;
@@ -108,8 +110,8 @@ export async function installHook(
 		}
 		if (!keep) {
 			await copyFile(hookSource, hookPath);
-			// The scaffold source is recorded 100644 and the copy keeps that mode, so on POSIX the hook
-			// on disk would not run, and would differ from the +x index entry staged below.
+			// The source may be recorded 100644 and the copy keeps that mode, so on POSIX the hook on
+			// disk would not run, and would differ from the +x index entry staged below.
 			await chmod(hookPath, 0o755);
 		}
 	} catch {
@@ -126,13 +128,18 @@ export async function installHook(
 	// `check:fleet-hook-wiring` exists to catch.
 	const stagedHook = keep
 		? { ok: true }
-		: await git(projectDir, ['update-index', '--add', '--chmod=+x', `.githooks/${spec.hook}`]);
+		: await git(projectDir, [
+				'update-index',
+				'--add',
+				'--chmod=+x',
+				`${hooksRel}/${spec.hook}`,
+			]);
 	// Stage every guard body too. Staging only the wrapper lets a routine `git commit` publish a hook
 	// that sources a file which is not in the repository — so a fresh clone runs a hook that
 	// immediately fails on a missing script. The wrapper and the guards it sources are one unit.
 	let stagedGuards = true;
 	for (const guard of delivered) {
-		const staged = await git(projectDir, ['add', `.githooks/${guard}`]);
+		const staged = await git(projectDir, ['add', `${hooksRel}/${guard}`]);
 		stagedGuards &&= staged.ok;
 	}
 

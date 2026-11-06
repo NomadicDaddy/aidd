@@ -14,8 +14,8 @@ const rootScaffoldFiles = [
 	'tsconfig.json',
 ];
 
-// .githooks is deliberately NOT scaffolded here. The hook is installed by ensureHistoryGuard
-// (shared/src/metadata/history-guard.ts), which copies it from scaffolding/.githooks AND wires
+// Hooks are deliberately NOT scaffolded here. They are installed by ensureHistoryGuard
+// (shared/src/metadata/history-guard.ts), which copies them from scripts/smokestack/hooks AND wires
 // core.hooksPath + the index exec bit — none of which a file copy can do. Scaffolding the files
 // alone would produce a project that carries a guard git never runs.
 // scripts/ carries require-bun.ts, the preinstall guard package.json points at. It has to be

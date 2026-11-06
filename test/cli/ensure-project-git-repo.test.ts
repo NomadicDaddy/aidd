@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ensureProjectGitRepo } from '../../cli/src/metadata/git.ts';
+import { HOOKS_DIR } from '../../shared/src/metadata/history-guard.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -52,11 +53,12 @@ describe('ensureProjectGitRepo', () => {
 		const cfg = Bun.spawnSync(['git', '-C', dir, 'config', 'core.hooksPath'], {
 			windowsHide: true,
 		});
-		expect(new TextDecoder().decode(cfg.stdout).trim()).toBe('.githooks');
-		expect(existsSync(join(dir, '.githooks', 'pre-push'))).toBe(true);
+		expect(new TextDecoder().decode(cfg.stdout).trim()).toBe(HOOKS_DIR);
+		expect(existsSync(join(dir, HOOKS_DIR, 'pre-push'))).toBe(true);
+		expect(existsSync(join(dir, '.githooks'))).toBe(false);
 
 		// Only the INDEX mode survives a clone; the on-disk bit is ignored under core.fileMode=false.
-		const ls = Bun.spawnSync(['git', '-C', dir, 'ls-files', '-s', '.githooks/pre-push'], {
+		const ls = Bun.spawnSync(['git', '-C', dir, 'ls-files', '-s', `${HOOKS_DIR}/pre-push`], {
 			windowsHide: true,
 		});
 		expect(new TextDecoder().decode(ls.stdout).trim().split(/\s+/)[0]).toBe('100755');

@@ -39,6 +39,7 @@ describe('aidd stage', () => {
 		expect(existsSync(join(aidd, 'docs', 'reference', 'artifacts.md'))).toBe(true);
 		expect(existsSync(join(aidd, 'skills', 'review-or-create-doc', 'SKILL.md'))).toBe(true);
 		// Staging is not a run: no hooks, no repository, nothing claimed.
+		expect(existsSync(join(projectDir, 'scripts', 'smokestack'))).toBe(false);
 		expect(existsSync(join(projectDir, '.githooks'))).toBe(false);
 		expect(existsSync(join(projectDir, '.git'))).toBe(false);
 		expect(existsSync(join(aidd, 'features'))).toBe(true);

@@ -36,7 +36,7 @@ async function cleanProject(): Promise<string> {
 }
 
 // The real incident: a --check-features / --check-artifacts run against sigilsunseen installed the
-// history guard, which copied .githooks into the repo, staged the files and set core.hooksPath.
+// history guard, which copied hooks into the repo, staged the files and set core.hooksPath.
 // A validate run is a read (BEH-006) and must leave the project's git state exactly as it found it.
 describe('validate mode leaves the checked project alone', () => {
 	for (const flag of ['--check-features', '--check-artifacts']) {
@@ -47,6 +47,7 @@ describe('validate mode leaves the checked project alone', () => {
 				stdout: 'pipe',
 				windowsHide: true,
 			});
+			expect(existsSync(join(dir, 'scripts', 'smokestack'))).toBe(false);
 			expect(existsSync(join(dir, '.githooks'))).toBe(false);
 			expect(git(dir, ['config', '--get', 'core.hooksPath'])).toBe('');
 			expect(git(dir, ['status', '--porcelain'])).toBe('');

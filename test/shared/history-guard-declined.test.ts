@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { ensureHistoryGuard } from '../../shared/src/metadata/history-guard.ts';
+import { ensureHistoryGuard, HOOKS_DIR } from '../../shared/src/metadata/history-guard.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
 // A Director run on github-profile (2026-10-23) re-installed and staged six hook files that
@@ -47,6 +47,17 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		git(dir, ['-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'cleanup']);
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('removed-by-project');
 		expect(existsSync(join(dir, '.githooks'))).toBe(false);
+		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
+		expect(staged(dir)).toBe('');
+	});
+
+	test('a push hook removed from the managed folder is a decline too', async () => {
+		const dir = await makeRepo('removed-managed');
+		await commitFile(dir, `${HOOKS_DIR}/pre-push`, '#!/bin/sh\n', 'hooks');
+		git(dir, ['rm', '-q', '--', `${HOOKS_DIR}/pre-push`]);
+		git(dir, ['-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'cleanup']);
+		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('removed-by-project');
+		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
 		expect(staged(dir)).toBe('');
 	});
 
@@ -54,7 +65,7 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		const dir = await makeRepo('ignored');
 		await commitFile(dir, '.gitignore', '/.aidd/\n', 'ignore aidd');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('aidd-ignored');
-		expect(existsSync(join(dir, '.githooks'))).toBe(false);
+		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
 		expect(staged(dir)).toBe('');
 	});
 
@@ -62,7 +73,7 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		const dir = await makeRepo('scaffold');
 		await commitFile(dir, '.gitignore', '.aidd/reports/\n.aidd/docs/\n', 'scaffold ignores');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
-		expect(existsSync(join(dir, '.githooks', 'pre-push'))).toBe(true);
+		expect(existsSync(join(dir, HOOKS_DIR, 'pre-push'))).toBe(true);
 	});
 
 	test('a brand-new repository whose scaffold ignores /.aidd/ is guarded', async () => {
@@ -71,8 +82,8 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		const dir = await makeRepo('fresh');
 		await writeFile(join(dir, '.gitignore'), '/.aidd/\n');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
-		expect(existsSync(join(dir, '.githooks', 'pre-push'))).toBe(true);
-		expect(existsSync(join(dir, '.githooks', 'leak-guard.sh'))).toBe(true);
+		expect(existsSync(join(dir, HOOKS_DIR, 'pre-push'))).toBe(true);
+		expect(existsSync(join(dir, HOOKS_DIR, 'leak-guard.sh'))).toBe(true);
 	});
 
 	test('a repository on an unborn orphan branch still has commits, so its decline stands', async () => {
@@ -80,14 +91,14 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		await commitFile(dir, '.gitignore', '/.aidd/\n', 'ignore aidd');
 		git(dir, ['checkout', '-q', '--orphan', 'fresh-start']);
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('aidd-ignored');
-		expect(existsSync(join(dir, '.githooks'))).toBe(false);
+		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
 	});
 
 	test('a repository that tracks the guard keeps being guarded even when it ignores .aidd/', async () => {
 		const dir = await makeRepo('tracked');
 		await commitFile(dir, '.gitignore', '/.aidd/\n', 'ignore aidd');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('aidd-ignored');
-		await commitFile(dir, '.githooks/pre-push', '#!/bin/sh\n', 'own hook');
+		await commitFile(dir, `${HOOKS_DIR}/pre-push`, '#!/bin/sh\n', 'own hook');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).not.toBe('aidd-ignored');
 	});
 });

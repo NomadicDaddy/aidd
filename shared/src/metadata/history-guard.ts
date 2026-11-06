@@ -195,12 +195,13 @@ export async function ensureHistoryGuard(
 	const current = configured.ok ? configured.stdout.replace(/\/$/, '') : '';
 	// A repository still on the old layout is guarded by its own copies, and moving it means
 	// retiring those copies too, which is the fleet sweep's job. Topping .githooks up here is how
-	// the old layout kept spreading (Phillip #37401). The tracked hooks decide it, not hooksPath
-	// alone: a fresh clone has no hooksPath until its `prepare` runs, and installing the managed
-	// layout beside a tracked .githooks/ there stages the mixed layout the sweep removes (Morticia
-	// M-1 on 6c353a55).
-	if (current === LEGACY_HOOKS_DIR) return 'legacy-layout';
-	if (current === '' && (await tracksLegacyHook(projectDir))) return 'legacy-layout';
+	// the old layout kept spreading (Phillip #37401). The tracked hooks decide it, whatever hooksPath
+	// says: a fresh clone has no hooksPath until its `prepare` runs, and a repository mid-move, or
+	// one moved but still tracking .githooks for its own tests (ai-cleaner), already points at the
+	// managed folder. Installing beside a tracked .githooks/ in any of them stages the mixed layout
+	// the sweep removes (Morticia M-1 on 6c353a55, Roger #37465).
+	if (current === LEGACY_HOOKS_DIR || (await tracksLegacyHook(projectDir)))
+		return 'legacy-layout';
 	if (current !== '' && current !== HOOKS_DIR) return 'foreign-hooks-path';
 
 	// With core.hooksPath unset, git runs .git/hooks. Redirecting to the managed folder would

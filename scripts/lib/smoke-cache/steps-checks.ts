@@ -173,7 +173,6 @@ export const CHECK_STEP_DEPENDENCIES: Record<string, string[]> = {
 		'scripts/lib/push-guards/contract.ts',
 		'scripts/smokestack/hooks/**/*',
 		'shared/src/metadata/history-guard.ts',
-		'shared/src/metadata/history-guard.ts',
 	],
 	'check:leak-guard': [
 		'package.json',

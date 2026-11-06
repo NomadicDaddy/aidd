@@ -11,7 +11,7 @@ import {
 import { dumpsEnvironment } from './shell-policy-env.ts';
 import { usesDestructiveGit } from './shell-policy-git.ts';
 import { expandsAtRuntime, isPathWithinWorkspaceRoot } from './shell-policy-paths.ts';
-import { invokesWindowsPowerShell } from './shell-policy-powershell.ts';
+import { invokedLauncher, invokesWindowsPowerShell } from './shell-policy-programs.ts';
 import { maskNullOutputRedirects } from './shell-policy-redirects.ts';
 import { stripQuotedSpans } from './shell-policy-segments.ts';
 import { runsTextAsCommands } from './shell-policy-shells.ts';
@@ -136,9 +136,13 @@ function evaluateBashWorkspacePolicy(command: string, cwd: string): null | strin
 		return 'ERROR: bash command uses a destructive git operation (e.g. git reset --hard, git checkout ., git clean, git push --force) that can silently discard uncommitted work outside the write-allowlist boundary or rewrite remote history';
 	}
 
-	// --- Windows PowerShell is forbidden fleet-wide; PowerShell 7 is pwsh ---
+	// --- Windows PowerShell is forbidden fleet-wide (PowerShell 7 is pwsh), and so are launchers ---
 	if (invokesWindowsPowerShell(command)) {
 		return 'ERROR: bash command runs Windows PowerShell (powershell.exe), which is not allowed; use pwsh (PowerShell 7) instead';
+	}
+	const launcher = invokedLauncher(command);
+	if (launcher !== undefined) {
+		return `ERROR: bash command runs a program through ${launcher}, which is not allowed; run the program directly`;
 	}
 
 	// --- Dangerous construct deny-list (Critical: eval/subshell/base64 bypass) ---

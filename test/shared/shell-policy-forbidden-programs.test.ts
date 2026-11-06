@@ -51,53 +51,62 @@ describe('shell workspace policy - Windows PowerShell is refused outright', () =
 		expect(verdict(command)).toMatch(REASON);
 	});
 
-	// Morticia #37029: launchers run the program named after them, and the ISE is Windows
-	// PowerShell's own host. A quoted backslash path arrives with its backslashes dropped.
+	// Morticia #37029: the ISE is Windows PowerShell's own host, and a quoted backslash path arrives
+	// at the literal reading with its backslashes dropped.
 	test.each([
-		'start powershell -File scripts/x.ps1',
-		'start "" powershell -File scripts/x.ps1',
-		'start /B powershell scripts/x.ps1',
-		'cygstart powershell scripts/x.ps1',
 		'powershell_ise scripts/x.ps1',
 		'powershell_ise.exe scripts/x.ps1',
-		'"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" scripts/x.ps1',
-		'P=powershell; start "$P" scripts/x.ps1',
-	])('refuses %p, a launched or ISE Windows PowerShell', (command) => {
-		expect(verdict(command)).toMatch(REASON);
-	});
-
-	// Morticia #37035, Roger #37036: cmd's start takes its first quoted argument as the title, and
-	// MSYS quotes only a word that is empty or holds a space, so `"powershell"` reaches cmd unquoted
-	// and is the program. Both candidate words are judged, past switches and their values.
-	test.each([
-		'start "a b" powershell -File scripts/x.ps1',
-		'start "Build shell" powershell scripts/x.ps1',
-		'start "powershell" pwsh scripts/x.ps1',
-		'start "" "C:\\Program Files\\Shells\\powershell.exe" scripts/x.ps1',
-		'start /D scripts powershell x.ps1',
-		'start /D "a b" "title" powershell x.ps1',
-		'start /NODE 1 "title" powershell x.ps1',
-		'start /c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe x.ps1',
-		'start env powershell scripts/x.ps1',
-		'start start powershell scripts/x.ps1',
-		'cygstart -a open powershell scripts/x.ps1',
-		'cygstart -d scripts powershell x.ps1',
-		'T="a b"; start "$T" powershell scripts/x.ps1',
-		'S=/D; start $S scripts powershell x.ps1',
-	])('refuses %p, where start or cygstart reaches Windows PowerShell', (command) => {
+		String.raw`"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" scripts/x.ps1`,
+	])('refuses %p, the ISE host or a backslash path', (command) => {
 		expect(verdict(command)).toMatch(REASON);
 	});
 
 	test.each([
-		'start "a b" pwsh scripts/x.ps1',
-		'start "" pwsh -File scripts/x.ps1',
-		'start /D scripts pwsh x.ps1',
-		'cygstart -a open pwsh scripts/x.ps1',
-		'start pwsh scripts/x.ps1',
 		'P=pwsh; "$P" scripts/x.ps1',
 		'P=powershell; echo "$P"',
 		'P=powershell; grep -n "$P" docs/notes.md',
 	])('does not refuse %p as Windows PowerShell', (command) => {
 		expect(verdict(command) ?? '').not.toMatch(REASON);
+	});
+});
+
+// Steward #37038, #37041: every rule for parsing a launcher's arguments met a form it didn't
+// expect (a title, a switch, /D), so launchers are refused outright. The list stops the forms an
+// agent would plausibly type; it is not a security boundary against a determined one.
+describe('shell workspace policy - launchers are refused outright', () => {
+	const cwd = '/workspace/project';
+	const verdict = (command: string) => checkBashWorkspacePolicy(command, cwd);
+	const LAUNCHER = /runs a program through (\w+), which is not allowed; run the program directly/;
+
+	test.each([
+		['start powershell -File scripts/x.ps1', 'start'],
+		['start "a b" powershell -File scripts/x.ps1', 'start'],
+		['start "powershell" pwsh scripts/x.ps1', 'start'],
+		['start /D scripts pwsh x.ps1', 'start'],
+		['cygstart -a open powershell scripts/x.ps1', 'cygstart'],
+		['conhost powershell scripts/x.ps1', 'conhost'],
+		['wt powershell scripts/x.ps1', 'wt'],
+		['explorer.exe scripts', 'explorer'],
+		['rundll32 shell32.dll,ShellExec_RunDLL powershell', 'rundll32'],
+		['runas /user:x powershell', 'runas'],
+		['env FOO=1 start pwsh scripts/x.ps1', 'start'],
+		['ls; timeout 5 conhost pwsh scripts/x.ps1', 'conhost'],
+		['L=start; $L pwsh scripts/x.ps1', 'start'],
+		['T="a b"; start "$T" powershell scripts/x.ps1', 'start'],
+		[String.raw`"C:\Windows\explorer.exe" scripts`, 'explorer'],
+		['/c/Windows/System32/conhost.exe pwsh', 'conhost'],
+	])('refuses %p, through %s', (command, launcher) => {
+		expect(verdict(command)?.match(LAUNCHER)?.[1]).toBe(launcher);
+	});
+
+	test.each([
+		'pwsh -NoProfile -File scripts/x.ps1',
+		'bun run start',
+		'npm start',
+		'git log --oneline -1',
+		'echo start explorer wt',
+		'grep -n runas docs/notes.md',
+	])('does not refuse %p as a launcher', (command) => {
+		expect(verdict(command) ?? '').not.toMatch(LAUNCHER);
 	});
 });

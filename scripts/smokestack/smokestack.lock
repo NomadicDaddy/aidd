@@ -384,14 +384,6 @@
 					"sha256": "2f3d253717fb58f3b47ea962fccb20d09ff9d78cffe183f922020e9c9f968358"
 				}
 			}
-		},
-		"test-timeout-preload": {
-			"files": {
-				"scripts/smokestack/test-timeout.ts": {
-					"mode": "100644",
-					"sha256": "1de4c3c6ea7e203e830c5a7a0688a20bde5ccee2eb483b2e0e5ed56e7f85146a"
-				}
-			}
 		}
 	},
 	"owner": "smokestack",

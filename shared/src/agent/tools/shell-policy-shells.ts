@@ -164,17 +164,3 @@ export function runsTextAsCommands(command: string): boolean {
 	}
 	return false;
 }
-
-/**
- * True when some simple command runs Windows PowerShell (`powershell` or `powershell.exe`, in any
- * case or path), in any form, script file included. Phillip forbids it fleet-wide: PowerShell 7 is
- * `pwsh`. Separators split commands, so a quoted separator only makes this stricter, never looser.
- */
-export function invokesWindowsPowerShell(command: string): boolean {
-	return command.split(/[;|&()\n`]/).some((segment) => {
-		const words = wordsOf(segment);
-		return commandPositions(words).some(
-			(index) => baseName(words[index] as string) === 'powershell',
-		);
-	});
-}

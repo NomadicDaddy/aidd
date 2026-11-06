@@ -57,7 +57,8 @@ const NUMERIC_NAMES = new Set([
 ]);
 const MAX_VARIANTS = 64;
 
-export type ExpansionResult = { error: string } | { tokens: string[] };
+/** `origins[i]` is the index of the source token `tokens[i]` was expanded from. */
+export type ExpansionResult = { error: string } | { origins: number[]; tokens: string[] };
 
 /**
  * Expand `$NAME`/`${NAME}` in one token from the known bindings. Returns the name of the first
@@ -140,14 +141,17 @@ export function expandShellTokens(
 		};
 	}
 	const state: Expansion = {
+		at: 0,
 		bindings: new Map([['PWD', ['.']]]),
 		expanded: [],
 		inBody: false,
 		loopEnds: new Map(),
+		origins: [],
 		readInBody: new Set(),
 		uncertain: new Set(),
 	};
 	for (const [index, token] of tokens.entries()) {
+		state.at = index;
 		settleLoopEnd(state.loopEnds.get(index), state.bindings, state.uncertain);
 		if (index >= structure.bodyStart) state.inBody = true;
 		const loop = structure.loops.get(index);
@@ -157,15 +161,18 @@ export function expandShellTokens(
 				: bindLoop(state, tokens, loop, loop.name);
 		if (error !== null) return error;
 	}
-	return { tokens: state.expanded };
+	return { origins: state.origins, tokens: state.expanded };
 }
 
 type Expansion = {
+	/** The source token being expanded, recorded against each value it yields. */
+	at: number;
 	bindings: Map<string, string[]>;
 	expanded: string[];
 	inBody: boolean;
 	/** Where a loop bash may skip, or runs in a subshell, ends, and the name's values before it. */
 	loopEnds: Map<number, LoopEnd>;
+	origins: number[];
 	readInBody: Set<string>;
 	/** Names an assignment may or may not have set, over a value the policy can't see. */
 	uncertain: Set<string>;
@@ -194,7 +201,10 @@ function expandText(state: Expansion, text: string): { error: string } | string[
 	);
 	const values = judgeExpansion(text, references);
 	if (!Array.isArray(values)) return values;
-	for (const value of values) state.expanded.push(restoreProtectedDollars(value));
+	for (const value of values) {
+		state.expanded.push(restoreProtectedDollars(value));
+		state.origins.push(state.at);
+	}
 	return values;
 }
 

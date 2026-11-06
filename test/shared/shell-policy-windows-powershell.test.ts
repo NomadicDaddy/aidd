@@ -36,4 +36,26 @@ describe('shell workspace policy - Windows PowerShell is refused outright', () =
 	])('does not refuse %p as Windows PowerShell', (command) => {
 		expect(verdict(command) ?? '').not.toMatch(REASON);
 	});
+
+	// Roger #37009: a command word set through a variable has no literal `powershell` in it, but
+	// bash runs what it expands to. Judged by static expansion, the same as the path checks.
+	test.each([
+		'P=powershell; "$P" scripts/x.ps1',
+		'P=powershell; $P scripts/x.ps1',
+		'P=powershell.exe; ${P} -File scripts/x.ps1',
+		'P=POWERSHELL; "$P" scripts/x.ps1',
+		'P=powershell && timeout 5 $P scripts/x.ps1',
+		'D=tools; "$D/powershell.exe" scripts/x.ps1',
+		'P=powershell; ls; "$P" scripts/x.ps1',
+	])('refuses %p, where a variable expands to Windows PowerShell', (command) => {
+		expect(verdict(command)).toMatch(REASON);
+	});
+
+	test.each([
+		'P=pwsh; "$P" scripts/x.ps1',
+		'P=powershell; echo "$P"',
+		'P=powershell; grep -n "$P" docs/notes.md',
+	])('does not refuse %p as Windows PowerShell', (command) => {
+		expect(verdict(command) ?? '').not.toMatch(REASON);
+	});
 });

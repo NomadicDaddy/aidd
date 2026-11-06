@@ -33,20 +33,44 @@ function baseName(word: string): string {
 	return (word.split(/[\\/]/).pop() ?? word).toLowerCase().replace(/\.exe$/, '');
 }
 
+/** Launcher switches whose next word is their value: start's /D, /NODE, /AFFINITY; cygstart's -a, -d. */
+const VALUE_SWITCH = /^(?:\/d|\/node|\/affinity|-a|-d|--action|--directory)$/i;
+
 /**
- * Command positions, plus the program each launcher runs: the first word after `start` or
- * `cygstart` that isn't its empty title or a `/` or `-` switch (Morticia #37029).
+ * Command positions, plus every word a launcher could run (Morticia #37029, #37035; Roger
+ * #37036). Git Bash's start hands its words to `cmd //c start`, which takes its first quoted
+ * argument as the window title, and MSYS quotes only a word that is empty or holds a space. So
+ * `start "a b" powershell` runs powershell, but `start "powershell" pwsh` reaches cmd unquoted
+ * and runs powershell too. Quoting can't decide it, so both candidate words are judged: the first
+ * two that aren't switches or a switch's value. Switches are judged as well, since a
+ * `/c/Windows/…/powershell.exe` path looks like one. The program then gets its own positions, so
+ * a wrapper or launcher in front of it (`start env powershell`) is seen through.
  */
-function runPositions(words: string[]): number[] {
-	const positions = commandPositions(words);
+function runPositions(words: string[], from = 0): number[] {
+	const positions = commandPositions(words.slice(from)).map((position) => position + from);
 	for (const position of [...positions]) {
-		if (!LAUNCHERS.has(baseName(words[position] as string))) continue;
-		const target = words.findIndex(
-			(word, index) => index > position && word !== '' && !/^[-/]/.test(word),
-		);
-		if (target !== -1) positions.push(target);
+		if (LAUNCHERS.has(baseName(words[position] as string))) {
+			positions.push(...launchedPositions(words, position));
+		}
 	}
 	return positions;
+}
+
+function launchedPositions(words: string[], launcher: number): number[] {
+	const judged: number[] = [];
+	let candidates = 0;
+	for (let index = launcher + 1; index < words.length && candidates < 2; index += 1) {
+		const word = words[index] as string;
+		judged.push(index);
+		if (VALUE_SWITCH.test(word)) {
+			index += 1;
+			if (index < words.length) judged.push(index);
+		} else if (word !== '' && !/^[-/]/.test(word)) {
+			candidates += 1;
+			judged.push(...runPositions(words, index));
+		}
+	}
+	return judged;
 }
 
 /** Separators split commands, so a quoted separator only makes this stricter, never looser. */
@@ -57,32 +81,31 @@ function literalCommandWords(command: string): boolean {
 	});
 }
 
-/** The token indices bash runs as a command word, one simple command at a time. */
-function commandTokenIndices(texts: string[], gaps: string[]): Set<number> {
-	const indices = new Set<number>();
-	let start = 0;
-	for (let index = 0; index <= texts.length; index += 1) {
-		if (index < texts.length && (index === start || !SEPARATOR.test(gaps[index] ?? '')))
-			continue;
-		const segment = texts.slice(start, index).map((text) => text.replace(/^(["'])\1$/, ''));
-		for (const position of runPositions(segment)) indices.add(start + position);
-		start = index;
-	}
-	return indices;
+/**
+ * The words bash will pass, one simple command at a time: each expanded value goes to the simple
+ * command its source token sits in. Positions are judged on these values, not on the source text,
+ * so a switch or title set through a variable (`S=/D; start $S dir powershell`) reads as bash
+ * runs it.
+ */
+function expandedCommands(command: string): string[][] | undefined {
+	const scan = scanShell(command);
+	const expansion = expandShellTokens(scan.tokens, shellStructure(scan.tokens, scan.gap));
+	if ('error' in expansion) return undefined;
+	let segment = 0;
+	const segmentOf = scan.tokens.map((token, index) =>
+		index > 0 && SEPARATOR.test(token.gap) ? (segment += 1) : segment,
+	);
+	const commands = new Map<number, string[]>();
+	expansion.tokens.forEach((value, index) => {
+		const id = segmentOf[expansion.origins[index] ?? -1] ?? -1;
+		commands.set(id, [...(commands.get(id) ?? []), value]);
+	});
+	return [...commands.values()];
 }
 
 function expandedCommandWords(command: string): boolean {
-	const scan = scanShell(command);
-	const structure = shellStructure(scan.tokens, scan.gap);
-	const expansion = expandShellTokens(scan.tokens, structure);
-	if ('error' in expansion) return false;
-	const commandTokens = commandTokenIndices(
-		scan.tokens.map((token) => token.text),
-		scan.tokens.map((token) => token.gap),
-	);
-	return expansion.tokens.some(
-		(value, index) =>
-			commandTokens.has(expansion.origins[index] ?? -1) && isWindowsPowerShell(value),
+	return (expandedCommands(command) ?? []).some((words) =>
+		runPositions(words).some((index) => isWindowsPowerShell(words[index] as string)),
 	);
 }
 

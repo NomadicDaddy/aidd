@@ -66,7 +66,33 @@ describe('shell workspace policy - Windows PowerShell is refused outright', () =
 		expect(verdict(command)).toMatch(REASON);
 	});
 
+	// Morticia #37035, Roger #37036: cmd's start takes its first quoted argument as the title, and
+	// MSYS quotes only a word that is empty or holds a space, so `"powershell"` reaches cmd unquoted
+	// and is the program. Both candidate words are judged, past switches and their values.
 	test.each([
+		'start "a b" powershell -File scripts/x.ps1',
+		'start "Build shell" powershell scripts/x.ps1',
+		'start "powershell" pwsh scripts/x.ps1',
+		'start "" "C:\\Program Files\\Shells\\powershell.exe" scripts/x.ps1',
+		'start /D scripts powershell x.ps1',
+		'start /D "a b" "title" powershell x.ps1',
+		'start /NODE 1 "title" powershell x.ps1',
+		'start /c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe x.ps1',
+		'start env powershell scripts/x.ps1',
+		'start start powershell scripts/x.ps1',
+		'cygstart -a open powershell scripts/x.ps1',
+		'cygstart -d scripts powershell x.ps1',
+		'T="a b"; start "$T" powershell scripts/x.ps1',
+		'S=/D; start $S scripts powershell x.ps1',
+	])('refuses %p, where start or cygstart reaches Windows PowerShell', (command) => {
+		expect(verdict(command)).toMatch(REASON);
+	});
+
+	test.each([
+		'start "a b" pwsh scripts/x.ps1',
+		'start "" pwsh -File scripts/x.ps1',
+		'start /D scripts pwsh x.ps1',
+		'cygstart -a open pwsh scripts/x.ps1',
 		'start pwsh scripts/x.ps1',
 		'P=pwsh; "$P" scripts/x.ps1',
 		'P=powershell; echo "$P"',

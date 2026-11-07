@@ -94,8 +94,22 @@ async function readRoadmapFile(dir: string): Promise<string> {
 	return readFile(join(dir, '.aidd', 'roadmap.json'), 'utf8');
 }
 
-async function writeAppVersion(dir: string, version: string): Promise<void> {
+/**
+ * Makes the fixture a repository whose newest release tag is `v<version>`: auto-place backfills
+ * shippedVersion from the released version (the tag), never package.json (#38767, #39082).
+ */
+async function tagRelease(dir: string, version: string): Promise<void> {
 	await writeFile(join(dir, 'package.json'), `${JSON.stringify({ name: 'fixture', version })}\n`);
+	const git = (...args: string[]) => {
+		const run = Bun.spawnSync(['git', '-C', dir, ...args], { windowsHide: true });
+		if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed`);
+	};
+	git('init', '-q');
+	git('config', 'user.name', 'fixture');
+	git('config', 'user.email', 'fixture@example.invalid');
+	git('add', '-A');
+	git('commit', '-q', '-m', 'fixture');
+	git('tag', `v${version}`);
 }
 
 async function readFeatureFile(
@@ -417,7 +431,7 @@ describe('POST /:id/milestones/reassign', () => {
 			],
 			['MVP', 'v1.0', 'v2.0'],
 		);
-		await writeAppVersion(dir, '1.4.1');
+		await tagRelease(dir, '1.4.1');
 		const before = await readRoadmapFile(dir);
 
 		const response = await send(createApp(dir), 'POST', '/reassign', { dryRun: true });
@@ -459,7 +473,7 @@ describe('POST /:id/milestones/reassign', () => {
 			],
 			['MVP', 'v1.0', 'v2.0'],
 		);
-		await writeAppVersion(dir, '1.4.1');
+		await tagRelease(dir, '1.4.1');
 
 		const response = await send(createApp(dir), 'POST', '/reassign', {});
 		expect(response.status).toBe(200);
@@ -509,7 +523,7 @@ describe('POST /:id/milestones/reassign', () => {
 			],
 			['MVP', 'v1.0'],
 		);
-		await writeAppVersion(dir, '1.4.1');
+		await tagRelease(dir, '1.4.1');
 
 		const response = await send(createApp(dir), 'POST', '/reassign', {});
 		expect(response.status).toBe(200);
@@ -531,13 +545,13 @@ describe('POST /:id/milestones/reassign', () => {
 			[{ directory: 'settled', milestone: 'v1.0', passes: true, status: 'completed' }],
 			['MVP', 'v1.0'],
 		);
-		await writeAppVersion(dir, '1.4.1');
+		await tagRelease(dir, '1.4.1');
 		const response = await send(createApp(dir, true), 'POST', '/reassign', {});
 		expect(response.status).toBe(409);
 		expect((await readFeatureFile(dir, 'settled')).shippedVersion).toBeUndefined();
 	});
 
-	test('without a package.json version, completed features with versions still re-home', async () => {
+	test('without a release tag, completed features with versions still re-home', async () => {
 		const dir = await seedProject(
 			[
 				{

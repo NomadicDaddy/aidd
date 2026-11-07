@@ -24,7 +24,7 @@ import type { FeatureContext } from './features.ts';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { HttpError } from '../errors.ts';
-import { readAppVersion } from '../projectMetadata/versionHelpers.ts';
+import { readReleasedVersion } from '../projectMetadata/versionHelpers.ts';
 import { buildMilestonesView, reordersExistingMilestones } from './milestonesView.ts';
 import { syncShippedVersions } from './milestoneSync.ts';
 
@@ -229,7 +229,9 @@ export async function reassignMilestones(
 	hasActiveRuns: HasActiveRuns,
 ): Promise<ProjectMilestonePlanDto> {
 	const state = await loadState(ctx, projectId);
-	const appVersion = await readAppVersion(state.store.projectDir);
+	// Backfills stamp the released version (the newest tag), never package.json, which can name an
+	// internal build that never shipped (#38767).
+	const appVersion = await readReleasedVersion(state.store.projectDir);
 	const built = plan(state, (current) =>
 		planMilestoneReassign(current.roadmap, current.features, { appVersion }),
 	);

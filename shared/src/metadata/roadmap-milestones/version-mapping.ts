@@ -8,29 +8,52 @@ import { orderedMilestoneNames } from '../roadmap.ts';
 interface VersionBound {
 	major: number;
 	minor: number;
+	patch: number;
 }
 
 /**
- * Version-named milestones (`v<major>.<minor>`, the same shape `computeNextMilestoneName` emits)
- * double as version range bounds. Anything else — `MVP`, `Backlog` — is not a bound: it can still
+ * Version-named milestones double as version range bounds: `v<major>.<minor>` (the shape
+ * `computeNextMilestoneName` emits) and `v<major>.<minor>.<patch>`, the two forms the fleet's
+ * milestone rule allows besides `MVP` and `Deferred` (Phillip #39003). `v1.1` is the bound 1.1.0,
+ * so `v1.1.1` sits above it. Anything else — `MVP`, `Deferred` — is not a bound: it can still
  * receive pre-first-version features as the first milestone, but never participates in range math.
  */
 function parseMilestoneVersionBound(name: string): null | VersionBound {
-	const match = /^v(\d+)\.(\d+)$/.exec(name);
+	const match = /^v(\d+)\.(\d+)(?:\.(\d+))?$/.exec(name);
 	if (!match) return null;
-	return { major: Number(match[1]), minor: Number(match[2]) };
+	return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3] ?? 0) };
 }
 
-/** Accepts `1.4.1`, `v1.4.1`, `1.4`, prerelease/build suffixes. Patch and suffix are ignored —
- *  milestone bounds only carry major.minor, so `1.999.3` still compares below `2.0`. */
+/** Accepts `1.4.1`, `v1.4.1`, `1.4`, prerelease/build suffixes. A missing patch reads as 0; the
+ *  suffix is ignored, so `1.999.3` still compares below `2.0`. */
 function parseShippedVersion(value: string): null | VersionBound {
-	const match = /^v?(\d+)\.(\d+)(?:\.\d+)?(?:[-+].*)?$/.exec(value.trim());
+	const match = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-+].*)?$/.exec(value.trim());
 	if (!match) return null;
-	return { major: Number(match[1]), minor: Number(match[2]) };
+	return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3] ?? 0) };
 }
 
 function compareBounds(a: VersionBound, b: VersionBound): number {
-	return a.major - b.major || a.minor - b.minor;
+	return a.major - b.major || a.minor - b.minor || a.patch - b.patch;
+}
+
+function versionBounds(roadmap: Roadmap): { bound: VersionBound; name: string }[] {
+	return orderedMilestoneNames(roadmap)
+		.map((name) => ({ bound: parseMilestoneVersionBound(name), name }))
+		.filter((entry): entry is { bound: VersionBound; name: string } => entry.bound !== null)
+		.sort((a, b) => compareBounds(a.bound, b.bound));
+}
+
+/**
+ * Whether `version` sits below every version-named milestone. Such a version has no bound of its
+ * own: `milestoneForShippedVersion` falls back to the first milestone, which is right for seeding a
+ * feature with no valid mapping, but must not pull a feature that already has one. With an interim
+ * release milestone ahead of an earlier one (smokestack's v0.7 before v1.0), or MVP before a planned
+ * v1.0, that pull moved work shipped in an older version into the wrong release (#39045).
+ */
+function belowEveryBound(roadmap: Roadmap, version: string): boolean {
+	const shipped = parseShippedVersion(version);
+	const lowest = versionBounds(roadmap)[0];
+	return shipped !== null && lowest !== undefined && compareBounds(shipped, lowest.bound) < 0;
 }
 
 /**
@@ -47,10 +70,7 @@ export function milestoneForShippedVersion(
 	const shipped = parseShippedVersion(shippedVersion);
 	if (shipped === null) return null;
 	const ordered = orderedMilestoneNames(roadmap);
-	const bounds = ordered
-		.map((name) => ({ bound: parseMilestoneVersionBound(name), name }))
-		.filter((entry): entry is { bound: VersionBound; name: string } => entry.bound !== null)
-		.sort((a, b) => compareBounds(a.bound, b.bound));
+	const bounds = versionBounds(roadmap);
 	if (bounds.length === 0) return null;
 	let target: null | string = null;
 	for (const entry of bounds) {
@@ -103,6 +123,8 @@ export function reconcileShippedPlacement(
 		if (target === null) continue;
 		const current = roadmap.features[directory]?.milestone ?? null;
 		if (current === target) continue;
+		// Below every bound there is no version milestone to pull back to: a valid mapping stays.
+		if (current !== null && rank.has(current) && belowEveryBound(roadmap, effective)) continue;
 		const currentRank = current === null ? undefined : rank.get(current);
 		const targetRank = rank.get(target);
 		if (currentRank !== undefined && targetRank !== undefined && targetRank >= currentRank) {
@@ -146,6 +168,7 @@ export function shippedMilestoneOverride(roadmap: Roadmap, feature: Feature): nu
 	const ordered = orderedMilestoneNames(roadmap);
 	const current = roadmap.features[featureNodeId(feature)]?.milestone;
 	const currentRank = current === undefined ? -1 : ordered.indexOf(current);
+	if (currentRank !== -1 && belowEveryBound(roadmap, feature.shippedVersion)) return null;
 	const targetRank = ordered.indexOf(target);
 	return currentRank !== -1 && targetRank >= currentRank ? null : target;
 }

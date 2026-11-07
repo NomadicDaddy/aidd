@@ -11,6 +11,10 @@ import {
 	type Roadmap,
 } from '../roadmap.ts';
 
+// The fleet's milestone names (Phillip #39003): a version (v1.0, v1.1.1) or one of two buckets.
+// Only the version forms take part in shipped-version placement (version-mapping.ts).
+const MILESTONE_NAME = /^(?:MVP|Deferred|v\d+\.\d+(?:\.\d+)?)$/u;
+
 // Combine per-feature contract issues, collection-level issues/warnings, and the
 // roadmap-assignment gate into a single validation result. `readRoadmap` is injected so
 // the store stays the only filesystem touchpoint. An absent roadmap is optional, but an
@@ -46,6 +50,14 @@ export async function evaluateFeatureValidation(
 			warnings.push({
 				id: featureDirectory,
 				message: 'roadmap.json references a feature directory that no longer exists',
+			});
+		}
+		for (const name of Object.keys(roadmap.milestones)) {
+			if (MILESTONE_NAME.test(name)) continue;
+			warnings.push({
+				id: name,
+				message: `Milestone '${name}' is not named MVP, Deferred, vX.X or vX.X.X`,
+				path: '.aidd/roadmap.json',
 			});
 		}
 	} catch (error) {

@@ -1,6 +1,6 @@
 ---
 name: document-changes
-description: "Document any project's changes by updating its changelog, internal version, and feature metadata, then commit logical bundles without pushing or tagging. Use for change documentation, release notes, or version recording."
+description: "Document any project's changes under the changelog's Unreleased section and in its feature metadata, then commit logical bundles without bumping the version, pushing or tagging. Use for change documentation and release notes; the version and date are stamped only at a release cut."
 metadata:
     aidd-category: metadata
     aidd-contracts: humanize-docs, consolidate-features
@@ -10,12 +10,20 @@ metadata:
 # Document Changes
 
 Review everything that changed in a project since its last release, then bring every
-documentation artifact into agreement with the code: the changelog, the internal version, and the
-per-feature `feature.json` records. Documentation must be comprehensive and written in natural,
+documentation artifact into agreement with the code: the changelog's `## [Unreleased]` section and
+the per-feature `feature.json` records. Documentation must be comprehensive and written in natural,
 human-readable language; never raw diff or commit dumps.
 
 This skill **documents** existing change and then commits the documentation + tracked changes in
 logical bundles. It does not modify product code, and it does not push or tag.
+
+**It never changes the version.** Fleet rule (Phillip, #38767, answered #38769): changes go under
+`## [Unreleased]` with no version bump, and the version number and the dated heading are written
+only at a decided release cut, by the release step (`cut-release`, or the project's own release
+path such as `spernakit-bump`). A release is decided only once its milestone exists in aidd
+(Steward #38781). A dated version heading with no tag behind it reads as a release that never
+shipped, which is how aidd 3.7.1 and 3.8.0, Summon 1.0.1 to 1.0.4 and starsync 2.5.0 came to look
+released.
 
 ## Usage
 
@@ -32,8 +40,8 @@ Resolve the target project:
 
 The target must be a git repository. Read, if present:
 
-- The project's **version manifest** (see below) — authoritative; the version lives in the root manifest only
-- `VERSION`: plain-text version file (bump in lockstep with the manifest when both exist)
+- The project's **version manifest** (see below) — authoritative; the version lives in the root manifest only. Read it; never write it here
+- `VERSION`: plain-text version file (read only; the release cut changes it with the manifest)
 - The project changelog (see detection order in Phase 1)
 - `.aidd/features/<id>/feature.json`: existing feature records
 - `docs/reference/feature-fields.md`: the feature.json field contract (read it if present; aidd has it)
@@ -59,10 +67,10 @@ rest follow it in lockstep. Do not add version fields to child manifests that la
 
 **A project with no version manifest is normal and fully in scope** — Go modules, static sites, docs
 repos, and script collections version by git tag or by changelog header alone. In that case the
-changelog's newest header is the version of record: document the changes and add the new section as
-usual, skip every manifest-write step, and say in the report that the project carries no version
-manifest. **Never create one**; introducing a version file is a project decision, not a documentation
-side effect.
+newest version header (below `[Unreleased]`) is the version of record: document the changes under
+`[Unreleased]` as usual, and say in the report that the project carries no version manifest.
+**Never create one**; introducing a version file is a project decision, not a documentation side
+effect.
 
 Never run `git stash`. A dirty working tree is the expected input to this skill; its changes are
 part of what gets documented. Do not stash, reset, or discard anything.
@@ -76,9 +84,9 @@ Keep public product history separate from local per-change records. Existing pat
 for discovery, not permission to migrate files or broaden the invocation.
 
 1. Confirm the target project root, then read the version manifest identified in Inputs and `VERSION`
-   (if it exists). These define the current version. When the project has neither, take the current
-   version from the newest version tag or the changelog's top header, and treat every "write the
-   manifest" instruction below as a no-op.
+   (if it exists). These define the current version, which this run leaves as it is. When the
+   project has neither, take the current version from the newest version tag or the changelog's
+   newest version header.
 
 2. Detect the project changelog, in this order, and record which exist:
     - `docs/CHANGELOG.md` (semver / Keep a Changelog style: `## [x.y.z] - YYYY-MM-DD`)
@@ -137,19 +145,20 @@ for discovery, not permission to migrate files or broaden the invocation.
    may still warrant a revision note inside a relevant `feature.json` if they materially affect a
    tracked feature.
 
-### Phase 4 - Determine the internal version bump
+### Phase 4 - Leave the version for the release cut
 
-10. Compute the new version from the current root version:
+10. Do not compute or write a new version. The manifest, `VERSION`, the changelog's version
+    headings and every `shippedVersion` stay exactly as they are. Note in the summary which bump the
+    `[Unreleased]` content would call for at the next cut, as advice for whoever decides it:
     - **Minor** (`+0.1.0`) if any net-new user-facing feature or functionality was added.
     - **Patch** (`+0.0.1`) if changes are only fixes, internal changes, or non-feature
       modifications.
-    - Stay within the current major unless the invocation explicitly requests a major bump. For
-      pre-1.0 apps, never infer a jump to `1.0.0`.
+    - Never a new major unless the invocation asks for one. For pre-1.0 apps, never `1.0.0`.
 
-11. The new version is tracked in every place the project actually keeps it, all of which must agree
-    after Phase 7: the root version manifest, the `VERSION` file (if it exists), and the new changelog
-    section. Per-feature records also stamp it (Phase 5). Where a project has no manifest, the
-    changelog section and the feature records are the whole set.
+11. The release step owns the version: it decides it against a milestone defined in aidd, renames
+    `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, writes the manifest and `VERSION`, and stamps
+    `shippedVersion` on the records this release completes (see `cut-release`'s release stamp, or
+    the project's own release path such as `spernakit-bump`).
 
 ### Phase 5 - Draft feature.json create/update
 
@@ -200,23 +209,21 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     carry a non-empty `affectedFiles` derived from the diff. aidd's feature-contract check emits a
     (non-blocking) warning for completed features missing it.
 
-14. **Revision detail + version stamp** (both create and update): normalize `notes` at the write
-    boundary — missing/null to `[]`, a string to `[existingString]`, an array to a copy — then append
-    the structured entry and persist the result as an array. Preserve every existing string. Stamp
-    the shipped version in the same edit:
+14. **Revision detail** (both create and update): normalize `notes` at the write boundary —
+    missing/null to `[]`, a string to `[existingString]`, an array to a copy — then append the
+    structured entry and persist the result as an array. Preserve every existing string:
 
     ```
     "notes": [
       …existing notes…,
-      "Revision <newVersion> (<YYYY-MM-DD>): <specific, concrete description of what changed in this revision>."
-    ],
-    "shippedVersion": "<newVersion>"
+      "Revision Unreleased (<YYYY-MM-DD>): <specific, concrete description of what changed in this revision>."
+    ]
     ```
 
-    `shippedVersion` records the internal version this feature's current state shipped in. If a
-    feature is touched again in a later run, append a new revision note and update
-    `shippedVersion` to the newer version. Revision detail must be specific (what behavior/area
-    changed), not a generic "updated".
+    Leave `shippedVersion` as it is. It records the version this feature's current state shipped
+    in, and nothing ships until the release cut, which rewrites this run's `Revision Unreleased`
+    notes to the version it decides and stamps `shippedVersion` then. Revision detail must be
+    specific (what behavior/area changed), not a generic "updated".
 
     **Trim notes that have grown too long.** Notes only ever grow, and this step is where they grow
     before each push. After appending, list the project's records whose notes pass 3,000
@@ -227,8 +234,9 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     summary as due a trim; they don't hold up this pass. aidd's feature validation warns about the
     same records.
 
-    **Milestone follows shipped version**: after stamping `shippedVersion` on a completed
-    feature, check its entry in `.aidd/roadmap.json` (`features.<dir>.milestone`). A completed
+    **Milestone follows shipped version** (applied by the release cut, when it stamps
+    `shippedVersion`; this run leaves the mapping as it is): after stamping `shippedVersion` on a
+    completed feature, check its entry in `.aidd/roadmap.json` (`features.<dir>.milestone`). A completed
     feature belongs in the milestone whose `v<major>.<minor>`-named bound is the greatest one at
     or below the shipped version (the last such milestone is open-ended upward). Only pull the
     feature BACK: if its current milestone sits ahead of that target in priority order, rewrite
@@ -248,11 +256,14 @@ user rather than praising the change.
 
 15. Write the entry in the **detected file's existing format**:
 
-    **Semver / Keep a Changelog** (`docs/CHANGELOG.md`, `docs/template/CHANGELOG.md`): add a new
-    top section above the previous one:
+    **Semver / Keep a Changelog** (`docs/CHANGELOG.md`, `docs/template/CHANGELOG.md`): write the
+    entries under one `## [Unreleased]` section at the top, above the newest version. If it already
+    exists, add to its subsections and keep what is there; otherwise create it. Never write a
+    version number or a date into this heading, and never add a new `## [X.Y.Z] - <date>` section:
+    only the release cut turns `[Unreleased]` into a version.
 
     ```markdown
-    ## [<newVersion>] - <YYYY-MM-DD>
+    ## [Unreleased]
 
     ### Added
 
@@ -288,37 +299,33 @@ user rather than praising the change.
     - <how the change was verified, mirroring existing entries' verification notes>
     ```
 
-16. If both a semver and a date-headed changelog are active, put the version bump and grouped
-    release notes in the semver changelog, and a per-change dated entry in `.aidd/CHANGELOG.md`,
-    consistent with how the project already uses each.
+16. If both a semver and a date-headed changelog are active, put the grouped notes under the semver
+    changelog's `[Unreleased]`, and a per-change dated entry in `.aidd/CHANGELOG.md`, consistent with
+    how the project already uses each. The date-headed log records when a change was made, not a
+    release, so its dated headings are unaffected by this rule.
 
 ### Phase 7 - Apply
 
 17. Write:
     - Changelog file(s)
-    - The root version manifest's version field → new version (root only; never child manifests).
-      Edit the field in place and preserve the file's existing formatting; do not reserialize a
-      `pyproject.toml`, `Cargo.toml`, or `.psd1` wholesale to change one line. Skip when the project
-      has no manifest.
-    - `VERSION` file → new version (only if it exists)
     - All `feature.json` create/update operations
+
+    Nothing else: not the version manifest, not `VERSION`.
 
 18. Normalize and validate (best effort, non-fatal; report failures, do not auto-"fix" code):
     - If a formatter exists, run it on touched files (e.g. `bun run format`, `ruff format`, `cargo fmt`).
     - Do not shell into the aidd installation to validate feature files. aidd re-validates every
       record when the run ends and reports any contract issues with the run; read back what you
       wrote instead, and report a record you could not make valid.
-    - Verify version consistency: read the version back out of each place it was written — the
-      manifest, `VERSION` if present — and confirm the new changelog section uses the same version.
-      For a project with no manifest, confirm the changelog header alone.
+    - Verify the version is untouched: the manifest and `VERSION` (if present) read as they did at
+      Phase 1, the changelog's top section is `## [Unreleased]`, and no heading below it changed.
 
 19. Leave the working tree ready for the commit phase. Do **not** tag or push at any point.
 
 ### Phase 8 - Commit
 
 20. Group the uncommitted changes into coherent bundles. Typical groups for a documentation run:
-    - **docs**: changelog file(s) + the root version manifest + `VERSION` file (one bundle;
-      these must move together so the version line in the changelog matches the manifest).
+    - **docs**: the changelog file(s), with no version manifest or `VERSION` change.
     - **features**: `.aidd/features/**/feature.json` create/update batch (one bundle, or split
       per major feature area if the set is large and naturally separable).
     - **code**: any product code changes the user already had in the dirty tree. Group these by
@@ -350,8 +357,9 @@ user rather than praising the change.
 ### Phase 9 - Summary
 
 21. Report:
-    - Version: `<old>` → `<new>` (bump type and why)
-    - Changelog file(s) updated and the section header added
+    - Version: unchanged at `<current>`, and the bump the `[Unreleased]` content would call for at
+      the next cut (minor or patch, and why)
+    - Changelog file(s) updated under `[Unreleased]`
     - feature.json: N created, M updated (list IDs)
     - Notes trimmed this pass (with characters before and after), and other records due a trim
     - All files written
@@ -364,9 +372,9 @@ user rather than praising the change.
 | ---------------------------------------------- | --------------------------------------------------------------------- |
 | Pasting commit subjects / diffs into changelog | Rewrite as concise, user-facing natural language                      |
 | `feature-YYYYMMDD-slug` IDs for new base work  | Clean descriptive slug; directory name equals `id`                    |
-| Bumping child manifest versions                | Version lives in the root manifest only (plus `VERSION` if present)   |
+| Bumping any version, or dating a heading       | `## [Unreleased]` only; the release cut stamps version and date       |
 | Creating a manifest for a project without one  | Version by git tag / changelog header; never introduce a version file |
-| Jumping to `1.0.0` / a new major unprompted    | Stay within the current major                                         |
+| Advising `1.0.0` / a new major unprompted      | Advise within the current major                                       |
 | `git stash` to "clean" the tree                | The dirty tree is the input; never stash, reset, or discard           |
 | Generic "updated" revision notes               | Specific: what behavior/area changed in this revision                 |
 | New `feature.json` with no roadmap entry       | Add it to `.aidd/roadmap.json` too (create the roadmap if absent)     |
@@ -381,6 +389,7 @@ user rather than praising the change.
   the next reader, not as machine output.
 - Net-new = did not exist in the codebase before. Such functionality must get a `feature.json`,
   not just a changelog line.
-- "Internal version bump" = the project's own semver in its root version manifest (+ `VERSION`),
-  surfaced in the changelog and stamped per-feature via `shippedVersion`.
+- The version is the project's own semver in its root version manifest (+ `VERSION`). This skill
+  reads it and never writes it; the release cut writes it, names the changelog section after it,
+  and stamps it per feature as `shippedVersion`.
 - If feature/diff matching is ambiguous, preserve existing metadata and report the unresolved match.

@@ -33,15 +33,16 @@ appears slow. A second copy can run `smoke:reset`, terminate the first process, 
 `ERR_CONNECTION_REFUSED` through the run. If a long-running command must be detached, start one
 process and monitor it through the active backend's process capability.
 
-- **First, check whether the `document-changes` skill already ran.** It bumps the root
-  `package.json`, writes `docs/template/CHANGELOG.md`, and commits that release-accounting work.
-  When the version, the changelog's top section, and `git log` already agree on the new version,
-  skip the duplicate bump and changelog work. Do not add a second empty `vX.X.X` commit on top of
-  it. The current-version claims, fleet manifest, and other doc reviews below still run and may
-  produce tracked changes that need their own commit. Everything else in this skill still runs:
-  supertest (which produces the screenshot artifact), smoke:qc, and tagging. Releases v3.25.0
-  through v3.28.2 shipped without a release-time screenshot artifact because "pick up at
-  validation" was read as "skip to tagging"; never do that.
+- **This skill is the release cut, so it stamps the version and the date.** `document-changes`
+  never bumps (fleet rule, #38767): it leaves its entries under `## [Unreleased]` in
+  `docs/template/CHANGELOG.md` and its revision notes as `Revision Unreleased`. Here, once the
+  release's milestone exists in aidd (#38781), rename that section to `## [X.Y.Z] - YYYY-MM-DD`,
+  rewrite this release's `Revision Unreleased` notes to `Revision X.Y.Z` and stamp
+  `shippedVersion` on the records it completes. If `[Unreleased]` is empty or missing, run
+  `document-changes` first. Everything else in this skill still runs: supertest (which produces the
+  screenshot artifact), smoke:qc, and tagging. Releases v3.25.0 through v3.28.2 shipped without a
+  release-time screenshot artifact because "pick up at validation" was read as "skip to tagging";
+  never do that.
 - review all changes made since previous tagged release (including staged but not yet committed changes)
 - determine bump size (+0.0.1 or +0.1.0) and bump version
 - update package.json with new version (version field lives in root only). **The bump must land
@@ -66,12 +67,11 @@ process and monitor it through the active backend's process capability.
   runtime, Docker, or dependencies. CI runs the docker-local crawl and a Trivy scan for that half;
   `smoke:qc` does not cover it.
 - run `bun run fleet-manifest:sync` from `<spernakit-root>` now that `package.json` carries the new
-  version. Run this even when `document-changes` performed the bump before this skill started. The
-  command restates `spernakit.psd1` from every app's tracked `package.json` and runtime
+  version. The command restates `spernakit.psd1` from every app's tracked `package.json` and runtime
   `config/<slug>.json`, including the template self-entry. It must run before the release commit,
   not after `bun run check:fleet-manifest` has already failed. A refusal means the fleet is not
   fully verifiable; fix the reported app instead of editing the ignored manifest by hand.
-- update docs/template/CHANGELOG.md with all changes appropriately grouped/formatted; changelog and doc prose follows the humanize-docs style contract (`.aidd/skills/humanize-docs/SKILL.md`, staged into this workspace; or `<aidd-root>/skills/humanize-docs/SKILL.md` in the aidd repo): plain natural language, no em-dashes, no AI filler, describe what changed rather than praising it
+- update docs/template/CHANGELOG.md: add anything `[Unreleased]` is missing, grouped and formatted, then rename it to the version (above); changelog and doc prose follows the humanize-docs style contract (`.aidd/skills/humanize-docs/SKILL.md`, staged into this workspace; or `<aidd-root>/skills/humanize-docs/SKILL.md` in the aidd repo): plain natural language, no em-dashes, no AI filler, describe what changed rather than praising it
 - update .aidd/project-structure.md (as needed)
 - update .aidd/spec.md (as needed)
 - update docs/template/STACK.md (as needed)
@@ -122,8 +122,8 @@ git switch -c release/vX.Y.Z
 git commit -m vX.Y.Z
 ```
 
-If `document-changes` already committed the bump and the remaining preparation produced no tracked
-changes, do not create an empty commit. The release branch can start at that existing commit.
+The release commit always has content: the version stamp above (manifest, the six claims and the
+changelog heading). Never create an empty `vX.Y.Z` commit.
 
 Confirm `git status --short` is clean, then run `bun run supertest`. `supertest` ends with
 `smoke:screenshots`, and `captureReleaseBuild` verifies that the served production build and the

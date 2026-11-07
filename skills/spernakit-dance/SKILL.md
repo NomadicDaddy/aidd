@@ -403,11 +403,10 @@ tree changed after the supertest. Use one independent worker per app when suppor
 
 **A green pre-commit is not a green `smoke:qc`.** The delivered pre-commit
 (`scripts/smokestack/hooks/pre-commit`, or `.githooks/pre-commit` in an app still on the old
-layout) runs leak-guard plus
-`smoke:qc:fast`, which is four steps from the full qc set: `check:max-lines`, `typecheck`,
-`format:check`, `lint` (`scripts/lib/smoke/fast-subset.ts`). `check:template-features`,
-`check:aidd-format`, `check:drift` and the whole test suite are not in it. Never cite a clean commit
-as gate evidence.
+layout) runs leak-guard plus `smoke:qc:fast`, which is four steps from the full qc set:
+`check:max-lines`, `typecheck`, `format:check`, `lint` (`scripts/lib/smoke/fast-subset.ts`).
+`check:template-features`, `check:aidd-format`, `check:drift` and the whole test suite are not in
+it. Never cite a clean commit as gate evidence.
 
 ### D3. Bump and tag derived apps
 

@@ -15,7 +15,6 @@ import {
 function plan(overrides: Partial<ProjectMilestonePlan> = {}): ProjectMilestonePlan {
 	return {
 		applied: false,
-		backfills: [],
 		moves: [],
 		view: {
 			activeMilestone: 'MVP',
@@ -57,15 +56,6 @@ describe('milestonePlanNeedsReview', () => {
 			milestonePlanNeedsReview(plan({ moves: [move('alpha', 'v1.0')] }), {
 				kind: 'reassign',
 			}),
-		).toBe(true);
-	});
-
-	test('shippedVersion backfills stop for review — they rewrite feature files', () => {
-		expect(
-			milestonePlanNeedsReview(
-				plan({ backfills: [{ featureDirectory: 'alpha', shippedVersion: '1.4.1' }] }),
-				{ kind: 'reassign' },
-			),
 		).toBe(true);
 	});
 

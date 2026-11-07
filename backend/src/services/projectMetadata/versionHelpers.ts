@@ -30,39 +30,6 @@ interface DefaultsJson {
 	app?: { slug?: unknown };
 }
 
-/**
- * The newest released version: the newest `v*` tag reachable from HEAD, without its `v`. Under the
- * fleet versioning rule (#38767) package.json can name an internal build that never shipped, so a
- * version stamped as `shippedVersion` comes from a tag, never from the manifest.
- * @param projectDir The project root directory.
- * @returns The version, or null when the project has no such tag or git cannot be asked.
- */
-export async function readReleasedVersion(projectDir: string): Promise<null | string> {
-	// Only the project's own repository: a folder nested inside another one would otherwise read
-	// the outer repository's tags. An empty prefix means projectDir is its repository's root.
-	const prefix = await gitOutput(projectDir, ['rev-parse', '--show-prefix']);
-	if (prefix === null || prefix !== '') return null;
-	const tag = await gitOutput(projectDir, [
-		'describe',
-		'--tags',
-		'--abbrev=0',
-		'--match',
-		'v[0-9]*',
-		'HEAD',
-	]);
-	return tag === null || tag === '' ? null : tag.replace(/^v/u, '');
-}
-
-async function gitOutput(cwd: string, args: string[]): Promise<null | string> {
-	const child = Bun.spawn(['git', '-C', cwd, ...args], {
-		stderr: 'ignore',
-		stdout: 'pipe',
-		windowsHide: true,
-	});
-	const [exitCode, out] = await Promise.all([child.exited, new Response(child.stdout).text()]);
-	return exitCode === 0 ? out.trim() : null;
-}
-
 export async function gatherVersionInfo(
 	projectDir: string,
 	stackOptions: DetectProjectStackOptions = {},

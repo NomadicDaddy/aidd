@@ -48,18 +48,7 @@ export interface MilestoneWarning {
 	featureDirectory: string;
 }
 
-/**
- * A completed feature that never got `shippedVersion` stamped, to be repaired with the app's
- * current version. Settling one rewrites feature.json, so appliers must treat backfills as
- * disruptive the same way they treat moves.
- */
-export interface ShippedVersionBackfill {
-	featureDirectory: string;
-	shippedVersion: string;
-}
-
 export interface MilestonePlan {
-	backfills: ShippedVersionBackfill[];
 	moves: MilestoneMove[];
 	/** The resulting roadmap, ready to hand to `FileAiddStore.writeRoadmap`. */
 	roadmap: Roadmap;

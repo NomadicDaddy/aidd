@@ -47,7 +47,6 @@ export function repairPlacement(
 	const ordered = orderedMilestoneNames(normalized);
 	if (ordered.length === 0) {
 		return {
-			backfills: [],
 			moves: [],
 			roadmap: normalized,
 			violations: [],
@@ -122,8 +121,6 @@ export function repairPlacement(
 	const cycleBound = [...requires.keys()].filter((node) => !placed.has(node)).sort();
 
 	return {
-		// Backfills are not placement's concern — planMilestoneReassign attaches the real ones.
-		backfills: [],
 		moves,
 		roadmap: planned,
 		violations: findCrossMilestoneViolations(planned, features),

@@ -88,15 +88,6 @@ export function MilestonePlanDialog({
 						))}
 					</div>
 				)}
-				{plan.backfills.length > 0 ? (
-					<p className="text-xs text-muted-foreground">
-						{plan.backfills.length} completed feature
-						{plan.backfills.length === 1 ? '' : 's'} will have{' '}
-						<span className="font-mono">shippedVersion</span> backfilled to{' '}
-						<span className="font-mono">{plan.backfills[0]?.shippedVersion}</span> (the
-						app&rsquo;s current version).
-					</p>
-				) : null}
 				{plan.warnings.length > 0 ? (
 					<div className="space-y-1.5">
 						<SectionTitle>Warnings</SectionTitle>

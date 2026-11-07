@@ -224,12 +224,6 @@ function assertKnownMilestoneTarget(roadmap: Roadmap, name: string): void {
 	}
 }
 
-export interface ReassignOptions {
-	/** The target app's package.json version, used to place (and backfill) completed features that
-	 *  never got `shippedVersion` stamped. Null/absent skips backfilling. */
-	appVersion?: null | string;
-}
-
 /**
  * Dependency-safe re-placement with no milestone change: repairs unmapped features and violations,
  * and pulls completed features back from milestones ahead of the version they actually shipped in
@@ -238,15 +232,6 @@ export interface ReassignOptions {
  * when a dependency sits later (Phillip #34088). That edge stays visible in the plan preview's
  * violations until the record explains it in a dated note (findCrossMilestoneViolations).
  */
-export function planMilestoneReassign(
-	roadmap: Roadmap,
-	features: Feature[],
-	options: ReassignOptions = {},
-): MilestonePlan {
-	const { backfills, seedMoves } = reconcileShippedPlacement(
-		roadmap,
-		features,
-		options.appVersion ?? null,
-	);
-	return { ...repairPlacement(roadmap, features, seedMoves), backfills };
+export function planMilestoneReassign(roadmap: Roadmap, features: Feature[]): MilestonePlan {
+	return repairPlacement(roadmap, features, reconcileShippedPlacement(roadmap, features));
 }

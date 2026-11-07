@@ -1,6 +1,6 @@
 import type { Feature } from '../features.ts';
 import type { Roadmap } from '../roadmap.ts';
-import type { MilestoneMove, ShippedVersionBackfill } from './types.ts';
+import type { MilestoneMove } from './types.ts';
 
 import { featureNodeId } from '../features.ts';
 import { orderedMilestoneNames } from '../roadmap.ts';
@@ -80,11 +80,6 @@ export function milestoneForShippedVersion(
 	return target ?? ordered[0] ?? null;
 }
 
-export interface ShippedPlacementReconciliation {
-	backfills: ShippedVersionBackfill[];
-	seedMoves: MilestoneMove[];
-}
-
 /**
  * Completed features are history: they belong in the milestone matching the version they actually
  * shipped in, not wherever intake happened to file them (audit findings land in the "active"
@@ -97,28 +92,19 @@ export interface ShippedPlacementReconciliation {
  * delivery, so an MVP feature touched again in 1.4 still belongs to MVP. A mapping pointing at no
  * known milestone has no position to respect and is seeded outright.
  *
- * A completed feature with no `shippedVersion` is placed by `appVersion` (the target app's current
- * package.json version) and gets a backfill entry so the omission is repaired, not re-derived on
- * every pass. Features with neither version are left alone.
+ * A completed feature with no `shippedVersion` is left alone. aidd does not guess the release a
+ * feature shipped in: neither package.json nor the newest tag says which release completed a given
+ * record, and work finished after a tag would be filed under an older release (Roger #39117). The
+ * release cut stamps `shippedVersion` on the records it completes (`cut-release`, #38767).
  */
-export function reconcileShippedPlacement(
-	roadmap: Roadmap,
-	features: Feature[],
-	appVersion: null | string,
-): ShippedPlacementReconciliation {
-	const backfills: ShippedVersionBackfill[] = [];
+export function reconcileShippedPlacement(roadmap: Roadmap, features: Feature[]): MilestoneMove[] {
 	const seedMoves: MilestoneMove[] = [];
 	const rank = new Map(orderedMilestoneNames(roadmap).map((name, index) => [name, index]));
-	const fallback =
-		appVersion !== null && parseShippedVersion(appVersion) !== null ? appVersion : null;
 	for (const feature of features) {
 		if (feature.status !== 'completed') continue;
 		const directory = featureNodeId(feature);
-		const effective = feature.shippedVersion ?? fallback;
-		if (effective === null || effective === undefined) continue;
-		if (feature.shippedVersion === undefined && fallback !== null) {
-			backfills.push({ featureDirectory: directory, shippedVersion: fallback });
-		}
+		const effective = feature.shippedVersion;
+		if (effective === undefined) continue;
 		const target = milestoneForShippedVersion(roadmap, effective);
 		if (target === null) continue;
 		const current = roadmap.features[directory]?.milestone ?? null;
@@ -137,8 +123,7 @@ export function reconcileShippedPlacement(
 			to: target,
 		});
 	}
-	backfills.sort((a, b) => a.featureDirectory.localeCompare(b.featureDirectory));
-	return { backfills, seedMoves };
+	return seedMoves;
 }
 
 /** Roadmap with one feature remapped; everything else untouched. */

@@ -84,57 +84,31 @@ describe('reconcileShippedPlacement', () => {
 	});
 
 	test('a completed feature moves to the milestone matching its shipped version', () => {
-		const { backfills, seedMoves } = reconcileShippedPlacement(
-			roadmap,
-			[completed('done', { shippedVersion: '1.3.0' })],
-			null,
-		);
-		expect(seedMoves).toEqual([
+		expect(
+			reconcileShippedPlacement(roadmap, [completed('done', { shippedVersion: '1.3.0' })]),
+		).toEqual([
 			{ featureDirectory: 'done', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
 		]);
-		expect(backfills).toEqual([]);
 	});
 
 	test('incomplete features are never touched, even with a shipped version', () => {
-		const { backfills, seedMoves } = reconcileShippedPlacement(
-			roadmap,
-			[feature('open', { shippedVersion: '1.3.0', status: 'in_progress' })],
-			'1.4.1',
-		);
-		expect(seedMoves).toEqual([]);
-		expect(backfills).toEqual([]);
+		expect(
+			reconcileShippedPlacement(roadmap, [
+				feature('open', { shippedVersion: '1.3.0', status: 'in_progress' }),
+			]),
+		).toEqual([]);
 	});
 
-	test('a completed feature with no shipped version is placed and backfilled from the app version', () => {
-		const { backfills, seedMoves } = reconcileShippedPlacement(
-			roadmap,
-			[completed('unstamped')],
-			'1.4.1',
-		);
-		expect(backfills).toEqual([{ featureDirectory: 'unstamped', shippedVersion: '1.4.1' }]);
-		expect(seedMoves).toEqual([
-			{ featureDirectory: 'unstamped', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
-		]);
+	test('a completed feature with no shipped version is left where it is, never guessed', () => {
+		// Neither package.json nor the newest tag says which release completed a record; the cut
+		// stamps the records it completes (Roger #39117).
+		expect(reconcileShippedPlacement(roadmap, [completed('unstamped')])).toEqual([]);
 	});
 
-	test('already in the right milestone still backfills, but plans no move', () => {
-		const { backfills, seedMoves } = reconcileShippedPlacement(
-			roadmap,
-			[completed('settled')],
-			'1.4.1',
-		);
-		expect(backfills).toEqual([{ featureDirectory: 'settled', shippedVersion: '1.4.1' }]);
-		expect(seedMoves).toEqual([]);
-	});
-
-	test('neither shipped version nor app version means the feature is left alone', () => {
-		const { backfills, seedMoves } = reconcileShippedPlacement(
-			roadmap,
-			[completed('unstamped')],
-			null,
-		);
-		expect(seedMoves).toEqual([]);
-		expect(backfills).toEqual([]);
+	test('already in the right milestone plans no move', () => {
+		expect(
+			reconcileShippedPlacement(roadmap, [completed('settled', { shippedVersion: '1.4.1' })]),
+		).toEqual([]);
 	});
 
 	test('never moves a feature forward out of an earlier milestone', () => {
@@ -144,12 +118,11 @@ describe('reconcileShippedPlacement', () => {
 			features: { original: { milestone: 'MVP' } },
 			milestones: THREE_MILESTONES,
 		});
-		const { seedMoves } = reconcileShippedPlacement(
-			mvpMapped,
-			[completed('original', { shippedVersion: '1.4.0' })],
-			null,
-		);
-		expect(seedMoves).toEqual([]);
+		expect(
+			reconcileShippedPlacement(mvpMapped, [
+				completed('original', { shippedVersion: '1.4.0' }),
+			]),
+		).toEqual([]);
 	});
 
 	test('a mapping pointing at no known milestone is still seeded by version', () => {
@@ -157,12 +130,9 @@ describe('reconcileShippedPlacement', () => {
 			features: { orphan: { milestone: 'deleted-long-ago' } },
 			milestones: THREE_MILESTONES,
 		});
-		const { seedMoves } = reconcileShippedPlacement(
-			broken,
-			[completed('orphan', { shippedVersion: '1.3.0' })],
-			null,
-		);
-		expect(seedMoves).toEqual([
+		expect(
+			reconcileShippedPlacement(broken, [completed('orphan', { shippedVersion: '1.3.0' })]),
+		).toEqual([
 			{
 				featureDirectory: 'orphan',
 				from: 'deleted-long-ago',
@@ -171,20 +141,10 @@ describe('reconcileShippedPlacement', () => {
 			},
 		]);
 	});
-
-	test('an unparseable app version is never stamped', () => {
-		const { backfills, seedMoves } = reconcileShippedPlacement(
-			roadmap,
-			[completed('unstamped')],
-			'not-a-version',
-		);
-		expect(seedMoves).toEqual([]);
-		expect(backfills).toEqual([]);
-	});
 });
 
-describe('planMilestoneReassign with an app version', () => {
-	test('re-homes completed features and carries the backfills on the plan', () => {
+describe('planMilestoneReassign', () => {
+	test('re-homes stamped completed features and leaves unstamped ones alone', () => {
 		const roadmap = roadmapSchema.parse({
 			features: {
 				'audit-x-1': { milestone: 'v2.0' },
@@ -192,36 +152,15 @@ describe('planMilestoneReassign with an app version', () => {
 			},
 			milestones: THREE_MILESTONES,
 		});
-		const plan = planMilestoneReassign(
-			roadmap,
-			[
-				completed('audit-x-1', { auditSource: 'audit-x' }),
-				completed('shipped', { shippedVersion: '1.3.0' }),
-			],
-			{ appVersion: '1.4.1' },
-		);
-		expect(plan.moves).toEqual([
-			{ featureDirectory: 'audit-x-1', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
-			{ featureDirectory: 'shipped', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
-		]);
-		expect(plan.backfills).toEqual([
-			{ featureDirectory: 'audit-x-1', shippedVersion: '1.4.1' },
-		]);
-		expect(plan.roadmap.features.shipped?.milestone).toBe('v1.0');
-	});
-
-	test('without an app version the plan has no backfills', () => {
-		const roadmap = roadmapSchema.parse({
-			features: { shipped: { milestone: 'v2.0' } },
-			milestones: THREE_MILESTONES,
-		});
 		const plan = planMilestoneReassign(roadmap, [
+			completed('audit-x-1', { auditSource: 'audit-x' }),
 			completed('shipped', { shippedVersion: '1.3.0' }),
 		]);
-		expect(plan.backfills).toEqual([]);
 		expect(plan.moves).toEqual([
 			{ featureDirectory: 'shipped', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
 		]);
+		expect(plan.roadmap.features.shipped?.milestone).toBe('v1.0');
+		expect(plan.roadmap.features['audit-x-1']?.milestone).toBe('v2.0');
 	});
 
 	test('incomplete features are still never pulled earlier', () => {
@@ -229,7 +168,7 @@ describe('planMilestoneReassign with an app version', () => {
 			features: { open: { milestone: 'v2.0' } },
 			milestones: THREE_MILESTONES,
 		});
-		const plan = planMilestoneReassign(roadmap, [feature('open')], { appVersion: '1.4.1' });
+		const plan = planMilestoneReassign(roadmap, [feature('open')]);
 		expect(plan.moves).toEqual([]);
 		expect(plan.roadmap.features.open?.milestone).toBe('v2.0');
 	});
@@ -239,11 +178,10 @@ describe('planMilestoneReassign with an app version', () => {
 			features: { dep: { milestone: 'v2.0' }, done: { milestone: 'v2.0' } },
 			milestones: THREE_MILESTONES,
 		});
-		const plan = planMilestoneReassign(
-			roadmap,
-			[completed('done', { dependencies: ['dep'], shippedVersion: '1.3.0' }), feature('dep')],
-			{},
-		);
+		const plan = planMilestoneReassign(roadmap, [
+			completed('done', { dependencies: ['dep'], shippedVersion: '1.3.0' }),
+			feature('dep'),
+		]);
 		// Phillip #34088: a completed feature's milestone is when it shipped. The later dependency
 		// stays visible as a violation until the record explains it in a dated note.
 		expect(plan.moves).toEqual([

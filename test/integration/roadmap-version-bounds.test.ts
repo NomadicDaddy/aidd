@@ -1,32 +1,22 @@
 import type { Feature } from 'aidd-shared/metadata/features';
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { roadmapSchema } from 'aidd-shared/metadata/roadmap';
 import {
 	milestoneForShippedVersion,
 	reconcileShippedPlacement,
 } from 'aidd-shared/metadata/roadmap-milestones';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
-import { readReleasedVersion } from '../../backend/src/services/projectMetadata/versionHelpers.ts';
 import { shippedMilestoneOverride } from '../../shared/src/metadata/roadmap-milestones/version-mapping.ts';
 import { evaluateFeatureValidation } from '../../shared/src/metadata/store/validation.ts';
-import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
-import { testTempDir } from '../_helpers/temp.ts';
 
 // The fleet milestone rule (Phillip #39003): MVP, Deferred, vX.X and vX.X.X. Patch-named milestones
 // are version bounds too, a version below every bound never pulls a placed feature into the first
-// milestone, and a backfill stamps the newest tag, never package.json (#39045, #39082).
+// milestone, and aidd never backfills shippedVersion (#39045, #39082, Roger #39117).
 
 function completed(id: string, extra: Partial<Feature> = {}): Feature {
 	return { id, passes: true, status: 'completed', ...extra };
 }
-
-const roots: string[] = [];
-afterEach(async () => {
-	for (const root of roots.splice(0)) await removeTempTree(root);
-});
 
 describe('vX.X.X milestones are version bounds', () => {
 	const roadmap = roadmapSchema.parse({
@@ -53,7 +43,7 @@ describe('vX.X.X milestones are version bounds', () => {
 		});
 		const done = completed('fix', { shippedVersion: '1.1.1' });
 		expect(shippedMilestoneOverride(placed, done)).toBeNull();
-		expect(reconcileShippedPlacement(placed, [done], null).seedMoves).toEqual([]);
+		expect(reconcileShippedPlacement(placed, [done])).toEqual([]);
 	});
 });
 
@@ -79,45 +69,16 @@ describe('a shipped version below every version bound', () => {
 		for (const roadmap of [interim, mvp]) {
 			const done = completed('shipped', { shippedVersion: '0.6.9' });
 			expect(shippedMilestoneOverride(roadmap, done)).toBeNull();
-			expect(reconcileShippedPlacement(roadmap, [done], null).seedMoves).toEqual([]);
+			expect(reconcileShippedPlacement(roadmap, [done])).toEqual([]);
 		}
 	});
 
 	test('still seeds a feature whose mapping names no milestone into the first one', () => {
 		const broken = roadmapSchema.parse({ ...mvp, features: { orphan: { milestone: 'gone' } } });
-		const { seedMoves } = reconcileShippedPlacement(
-			broken,
-			[completed('orphan', { shippedVersion: '0.6.9' })],
-			null,
-		);
+		const seedMoves = reconcileShippedPlacement(broken, [
+			completed('orphan', { shippedVersion: '0.6.9' }),
+		]);
 		expect(seedMoves.map((move) => move.to)).toEqual(['MVP']);
-	});
-});
-
-describe('readReleasedVersion', () => {
-	async function repo(tag: null | string): Promise<string> {
-		const root = await testTempDir('aidd-released-version-');
-		roots.push(root);
-		const git = (...args: string[]) => {
-			const run = Bun.spawnSync(['git', '-C', root, ...args], { windowsHide: true });
-			if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed`);
-		};
-		git('init', '-q');
-		git('config', 'user.name', 'test');
-		git('config', 'user.email', 'test@example.invalid');
-		await writeFile(join(root, 'package.json'), '{"version":"3.8.0"}\n');
-		git('add', '-A');
-		git('commit', '-q', '-m', 'init');
-		if (tag !== null) git('tag', tag);
-		return root;
-	}
-
-	test('reads the newest tag, not package.json', async () => {
-		expect(await readReleasedVersion(await repo('v3.7.0'))).toBe('3.7.0');
-	});
-
-	test('is null with no release tag, so nothing is stamped', async () => {
-		expect(await readReleasedVersion(await repo(null))).toBeNull();
 	});
 });
 

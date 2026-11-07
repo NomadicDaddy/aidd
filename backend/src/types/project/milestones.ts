@@ -2,14 +2,12 @@ import type {
 	CrossMilestoneViolation,
 	MilestoneMove,
 	MilestoneWarning,
-	ShippedVersionBackfill,
 } from 'aidd-shared/metadata/roadmap-milestones';
 
 export type {
 	CrossMilestoneViolation,
 	MilestoneMove,
 	MilestoneWarning,
-	ShippedVersionBackfill,
 } from 'aidd-shared/metadata/roadmap-milestones';
 
 export interface ProjectMilestoneDto {
@@ -43,8 +41,6 @@ export interface ProjectMilestonesViewDto {
  */
 export interface ProjectMilestonePlanDto {
 	applied: boolean;
-	/** Completed features whose missing `shippedVersion` will be stamped with the app's version. */
-	backfills: ShippedVersionBackfill[];
 	moves: MilestoneMove[];
 	view: ProjectMilestonesViewDto;
 	violations: CrossMilestoneViolation[];

@@ -33,7 +33,7 @@ import {
 } from './milestonesUtils.ts';
 
 const AUTO_PLACE_HELP =
-	"Repair placement: push features after their dependencies, pull completed features back to the milestone matching their shipped version, and backfill missing shippedVersion from the app's current version";
+	'Repair placement: push features after their dependencies, and pull completed features back to the milestone matching the shippedVersion their release stamped';
 
 export function MilestonesTab({ projectId }: { projectId: string }) {
 	const milestones = useProjectMilestones(projectId);

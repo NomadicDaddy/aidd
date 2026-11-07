@@ -24,9 +24,7 @@ import type { FeatureContext } from './features.ts';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { HttpError } from '../errors.ts';
-import { readReleasedVersion } from '../projectMetadata/versionHelpers.ts';
 import { buildMilestonesView, reordersExistingMilestones } from './milestonesView.ts';
-import { syncShippedVersions } from './milestoneSync.ts';
 
 export type MilestoneContext = FeatureContext;
 
@@ -108,13 +106,11 @@ async function settle(
 	if (!options.dryRun) {
 		await assertQuiescent(state, milestonePlan, options.hasActiveRuns);
 		await state.store.writeRoadmap(milestonePlan.roadmap);
-		await syncShippedVersions(state.store, milestonePlan);
 		recordDataMovement({
 			category: 'metadata',
 			operation: `milestone.${operation}`,
 			status: 'success',
 			summary: {
-				backfills: milestonePlan.backfills.length,
 				moves: milestonePlan.moves.length,
 			},
 			target: join(state.store.metadataDir, 'roadmap.json'),
@@ -126,7 +122,6 @@ async function settle(
 	);
 	return {
 		applied: !options.dryRun,
-		backfills: milestonePlan.backfills,
 		moves: milestonePlan.moves,
 		view,
 		violations: milestonePlan.violations,
@@ -137,8 +132,7 @@ async function settle(
 // A run in flight has already been handed the active milestone's feature list. Moving features or
 // resequencing existing milestones under it would change what the gate admits mid-run, so those
 // operations wait; description edits and appended milestones do not touch either and go through.
-// A backfill counts as disruptive even though it changes no milestone membership, because settling
-// one rewrites a feature.json file a running agent may be editing.
+// Nothing here rewrites feature.json: aidd never backfills shippedVersion (Roger #39117).
 async function assertQuiescent(
 	state: MilestoneState,
 	milestonePlan: MilestonePlan,
@@ -146,7 +140,6 @@ async function assertQuiescent(
 ): Promise<void> {
 	const disruptive =
 		milestonePlan.moves.length > 0 ||
-		milestonePlan.backfills.length > 0 ||
 		reordersExistingMilestones(
 			orderedMilestoneNames(state.roadmap),
 			orderedMilestoneNames(milestonePlan.roadmap),
@@ -229,11 +222,8 @@ export async function reassignMilestones(
 	hasActiveRuns: HasActiveRuns,
 ): Promise<ProjectMilestonePlanDto> {
 	const state = await loadState(ctx, projectId);
-	// Backfills stamp the released version (the newest tag), never package.json, which can name an
-	// internal build that never shipped (#38767).
-	const appVersion = await readReleasedVersion(state.store.projectDir);
 	const built = plan(state, (current) =>
-		planMilestoneReassign(current.roadmap, current.features, { appVersion }),
+		planMilestoneReassign(current.roadmap, current.features),
 	);
 	return settle(state, built, 'reassign', { dryRun: input.dryRun === true, hasActiveRuns });
 }

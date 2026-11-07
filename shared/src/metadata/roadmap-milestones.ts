@@ -16,7 +16,6 @@ export {
 	type MilestonePlan,
 	type MilestoneWarning,
 	type MilestoneWarningCode,
-	type ShippedVersionBackfill,
 } from './roadmap-milestones/types.ts';
 export {
 	milestoneForShippedVersion,

@@ -94,24 +94,6 @@ async function readRoadmapFile(dir: string): Promise<string> {
 	return readFile(join(dir, '.aidd', 'roadmap.json'), 'utf8');
 }
 
-/**
- * Makes the fixture a repository whose newest release tag is `v<version>`: auto-place backfills
- * shippedVersion from the released version (the tag), never package.json (#38767, #39082).
- */
-async function tagRelease(dir: string, version: string): Promise<void> {
-	await writeFile(join(dir, 'package.json'), `${JSON.stringify({ name: 'fixture', version })}\n`);
-	const git = (...args: string[]) => {
-		const run = Bun.spawnSync(['git', '-C', dir, ...args], { windowsHide: true });
-		if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed`);
-	};
-	git('init', '-q');
-	git('config', 'user.name', 'fixture');
-	git('config', 'user.email', 'fixture@example.invalid');
-	git('add', '-A');
-	git('commit', '-q', '-m', 'fixture');
-	git('tag', `v${version}`);
-}
-
 async function readFeatureFile(
 	dir: string,
 	directory: string,
@@ -412,7 +394,7 @@ describe('POST /:id/milestones/reassign', () => {
 		expect(response.status).toBe(409);
 	});
 
-	test('dry run plans shipped-version moves and backfills without touching disk', async () => {
+	test('dry run plans shipped-version moves without touching disk', async () => {
 		const dir = await seedProject(
 			[
 				{
@@ -431,30 +413,20 @@ describe('POST /:id/milestones/reassign', () => {
 			],
 			['MVP', 'v1.0', 'v2.0'],
 		);
-		await tagRelease(dir, '1.4.1');
 		const before = await readRoadmapFile(dir);
 
 		const response = await send(createApp(dir), 'POST', '/reassign', { dryRun: true });
 		expect(response.status).toBe(200);
 		const plan = (await response.json()) as ProjectMilestonePlanDto;
 		expect(plan.applied).toBe(false);
+		// Only the stamped record moves: aidd never guesses a release for an unstamped one (#39117).
 		expect(plan.moves).toEqual([
-			{
-				featureDirectory: 'audit-x-finding',
-				from: 'v2.0',
-				reason: 'shipped-version',
-				to: 'v1.0',
-			},
 			{ featureDirectory: 'shipped', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
 		]);
-		expect(plan.backfills).toEqual([
-			{ featureDirectory: 'audit-x-finding', shippedVersion: '1.4.1' },
-		]);
 		expect(await readRoadmapFile(dir)).toBe(before);
-		expect((await readFeatureFile(dir, 'audit-x-finding')).shippedVersion).toBeUndefined();
 	});
 
-	test('apply re-homes by shipped version and stamps backfills', async () => {
+	test('apply re-homes by shipped version and stamps nothing', async () => {
 		const dir = await seedProject(
 			[
 				{
@@ -473,7 +445,6 @@ describe('POST /:id/milestones/reassign', () => {
 			],
 			['MVP', 'v1.0', 'v2.0'],
 		);
-		await tagRelease(dir, '1.4.1');
 
 		const response = await send(createApp(dir), 'POST', '/reassign', {});
 		expect(response.status).toBe(200);
@@ -482,22 +453,19 @@ describe('POST /:id/milestones/reassign', () => {
 			features: Record<string, { milestone: string }>;
 			milestones: Record<string, unknown>;
 		};
-		expect(parsed.features['audit-x-finding']?.milestone).toBe('v1.0');
+		expect(parsed.features['audit-x-finding']?.milestone).toBe('v2.0');
 		expect(parsed.features.shipped?.milestone).toBe('v1.0');
-		// The now-empty v2.0 milestone survives: it documents planned scope, the repair only re-homes.
+		// The v2.0 milestone survives: it documents planned scope, the repair only re-homes.
 		expect(Object.keys(parsed.milestones)).toEqual(['MVP', 'v1.0', 'v2.0']);
-		const backfilled = await readFeatureFile(dir, 'audit-x-finding');
-		// Both records were seeded at 3 and moved to the milestone numbered 2; each keeps its own 3.
-		expect(backfilled).toMatchObject({ priority: 3, shippedVersion: '1.4.1' });
-		// A backfill is inferred provenance, not a recorded ship — the dated note must say so
-		// (the shippedVersion field contract pairs every stamp with a revision note).
-		expect(backfilled.notes).toEqual([expect.stringContaining('backfilled')]);
+		const unstamped = await readFeatureFile(dir, 'audit-x-finding');
+		expect(unstamped.shippedVersion).toBeUndefined();
+		expect(unstamped.notes).toBeUndefined();
 		const stamped = await readFeatureFile(dir, 'shipped');
 		expect(stamped).toMatchObject({ priority: 3, shippedVersion: '1.3.0' });
 		expect(stamped.notes).toBeUndefined();
 	});
 
-	test('preserves missing, string, and array notes when backfilling shipped versions', async () => {
+	test('never rewrites a feature file: missing, string and array notes stay as they are', async () => {
 		const dir = await seedProject(
 			[
 				{
@@ -523,35 +491,25 @@ describe('POST /:id/milestones/reassign', () => {
 			],
 			['MVP', 'v1.0'],
 		);
-		await tagRelease(dir, '1.4.1');
 
 		const response = await send(createApp(dir), 'POST', '/reassign', {});
 		expect(response.status).toBe(200);
-		expect((await readFeatureFile(dir, 'missing-notes')).notes).toEqual([
-			expect.stringContaining('backfilled'),
-		]);
-		expect((await readFeatureFile(dir, 'string-notes')).notes).toEqual([
-			'Original string note.',
-			expect.stringContaining('backfilled'),
-		]);
-		expect((await readFeatureFile(dir, 'array-notes')).notes).toEqual([
-			'Original array note.',
-			expect.stringContaining('backfilled'),
-		]);
+		expect((await readFeatureFile(dir, 'missing-notes')).notes).toBeUndefined();
+		expect((await readFeatureFile(dir, 'string-notes')).notes).toBe('Original string note.');
+		expect((await readFeatureFile(dir, 'array-notes')).notes).toEqual(['Original array note.']);
 	});
 
-	test('409s mid-run when the only disruption is a shippedVersion backfill', async () => {
+	test('goes through mid-run when there is nothing to move', async () => {
 		const dir = await seedProject(
 			[{ directory: 'settled', milestone: 'v1.0', passes: true, status: 'completed' }],
 			['MVP', 'v1.0'],
 		);
-		await tagRelease(dir, '1.4.1');
 		const response = await send(createApp(dir, true), 'POST', '/reassign', {});
-		expect(response.status).toBe(409);
+		expect(response.status).toBe(200);
 		expect((await readFeatureFile(dir, 'settled')).shippedVersion).toBeUndefined();
 	});
 
-	test('without a release tag, completed features with versions still re-home', async () => {
+	test('completed features with versions re-home, and unstamped ones stay', async () => {
 		const dir = await seedProject(
 			[
 				{
@@ -573,7 +531,6 @@ describe('POST /:id/milestones/reassign', () => {
 		const response = await send(createApp(dir), 'POST', '/reassign', {});
 		expect(response.status).toBe(200);
 		const plan = (await response.json()) as ProjectMilestonePlanDto;
-		expect(plan.backfills).toEqual([]);
 		expect(plan.moves).toEqual([
 			{ featureDirectory: 'shipped', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
 		]);

@@ -2,7 +2,7 @@
 
 All notable public aidd releases are documented here.
 
-## [3.8.0] - 2026-11-04
+## [3.8.0] - Internal build, unshipped
 
 ### Added
 
@@ -22,7 +22,7 @@ All notable public aidd releases are documented here.
 - New projects pin globals 17.14.0, the version aidd itself now uses; the scaffold had stayed at 17.13.0 when the dependencies moved.
 - The full quality gate passes again: the compiled prompt snapshots carry the coding prompts' new note-retention sentence, and the milestone violation check is split back under the 40-line function-size ratchet without changing what it reports.
 
-## [3.7.1] - 2026-11-02
+## [3.7.1] - Internal build, unshipped
 
 ### Security
 

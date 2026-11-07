@@ -117,6 +117,10 @@ describe('fresh release baseline validation', () => {
 		expect((await validateFreshRelease(misplaced)).join('\n')).toContain(
 			'[Unreleased] must be the first section',
 		);
+		// check:version-parity refuses it on its own, not only through fresh-release (Roger #38866).
+		await expect(readVersionInfo(misplaced)).rejects.toThrow(
+			'[Unreleased] must be the first section',
+		);
 	});
 
 	test('rejects duplicate or out-of-order release entries', async () => {

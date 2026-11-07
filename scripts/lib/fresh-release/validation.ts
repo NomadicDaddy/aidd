@@ -67,7 +67,13 @@ const RETIRED_DISTRIBUTION_REFERENCES = [
 ] as const;
 
 export async function validateFreshRelease(rootDir: string): Promise<string[]> {
-	const info = await readVersionInfo(rootDir);
+	let info: Awaited<ReturnType<typeof readVersionInfo>>;
+	try {
+		info = await readVersionInfo(rootDir);
+	} catch (err) {
+		// A changelog the version reader refuses (an out-of-place [Unreleased]) is an issue to report.
+		return [err instanceof Error ? err.message : String(err)];
+	}
 	const issues: string[] = [];
 	if (compareVersions(info.packageVersion, BASELINE_VERSION) < 0) {
 		issues.push(`current version ${info.packageVersion} predates baseline ${BASELINE_VERSION}`);

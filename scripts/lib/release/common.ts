@@ -42,14 +42,20 @@ export async function readVersionInfo(rootDir: string): Promise<VersionInfo> {
 	}
 	const changelogText = await readFile(join(rootDir, 'docs', 'CHANGELOG.md'), 'utf8');
 	// The newest version heading. A leading `## [Unreleased]` holds changes no cut has stamped yet
-	// (fleet versioning rule, #38767): it is not a version, so it is passed over.
-	const changelogMatch = /^## \[(?!Unreleased\])([^\]]+)\].*$/m.exec(changelogText);
-	if (!changelogMatch?.[1]) {
+	// (fleet versioning rule, #38767): it is not a version, so it is passed over. Anywhere else it
+	// is out of order, and parity refuses it on its own (Roger #38866).
+	const headings = [...changelogText.matchAll(/^## \[([^\]]+)\]/gmu)].map((match) => match[1]);
+	const versions = headings[0] === 'Unreleased' ? headings.slice(1) : headings;
+	if (versions.includes('Unreleased')) {
+		throw new Error('docs/CHANGELOG.md: [Unreleased] must be the first section, if present');
+	}
+	const changelogVersion = versions[0];
+	if (changelogVersion === undefined) {
 		throw new Error('docs/CHANGELOG.md must start with a version heading');
 	}
 	return {
-		changelogEntry: extractChangelogEntry(changelogText, changelogMatch[1]),
-		changelogVersion: changelogMatch[1],
+		changelogEntry: extractChangelogEntry(changelogText, changelogVersion),
+		changelogVersion,
 		packageVersion: packageJson.version,
 		versionFile,
 	};

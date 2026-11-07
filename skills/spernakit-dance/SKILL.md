@@ -401,7 +401,9 @@ independent evidence, which is worse than citing the run that actually happened.
 Run `bun run smoke:qc` separately only when D1 did not run to completion for that app, or when the
 tree changed after the supertest. Use one independent worker per app when supported.
 
-**A green pre-commit is not a green `smoke:qc`.** `.githooks/pre-commit` runs leak-guard plus
+**A green pre-commit is not a green `smoke:qc`.** The delivered pre-commit
+(`scripts/smokestack/hooks/pre-commit`, or `.githooks/pre-commit` in an app still on the old
+layout) runs leak-guard plus
 `smoke:qc:fast`, which is four steps from the full qc set: `check:max-lines`, `typecheck`,
 `format:check`, `lint` (`scripts/lib/smoke/fast-subset.ts`). `check:template-features`,
 `check:aidd-format`, `check:drift` and the whole test suite are not in it. Never cite a clean commit

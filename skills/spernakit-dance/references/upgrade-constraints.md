@@ -26,9 +26,11 @@ Part A and again before Part D.
   `.prettierignore`, so an unqualified `prettier --check` on those paths passes having read nothing.
 - Preserve required license-material copy steps in branded Dockerfiles.
 - Keep the leak guard in derived apps. The template puts the two-tier guard on the template
-  surface: `.githooks/leak-guard.sh`, `.githooks/leak-guard-setup.sh`, `scripts/check-leak-guard.sh`
-  and `scripts/run-bash.ts` ship to every app, `check:leak-guard` is a real qc step rather than a
-  `templateOnly` one, and `scripts/check-leak-guard.sh` is drift-checked. Deleting it and recording a
+  surface: `scripts/smokestack/hooks/leak-guard.sh`, `scripts/smokestack/hooks/leak-guard-setup.sh`,
+  `scripts/smokestack/check-leak-guard.sh` and `scripts/smokestack/run-bash.ts` ship to every app
+  (an app on an older template still has them at `.githooks/` and `scripts/`, until its upgrade
+  moves them), `check:leak-guard` is a real qc step rather than a `templateOnly` one, and the
+  checker is drift-checked. Deleting it and recording a
   `DELETED` override strips a working commit-time secret guard out of every app it touches.
 - When a template fix requires retagging, resync apps already upgraded and restore the prior release
   tag before running `document-changes`.

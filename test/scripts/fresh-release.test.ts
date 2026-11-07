@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { validateFreshRelease } from '../../scripts/lib/fresh-release/validation.ts';
+import { assertVersionParity, readVersionInfo } from '../../scripts/lib/release/common.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
@@ -94,6 +95,28 @@ describe('fresh release baseline validation', () => {
 			'docs/CHANGELOG.md': '# Changelog\n\n## [3.1.0]\n\n## [3.0.1]\n\n## [3.0.0]\n',
 		});
 		expect(await validateFreshRelease(root)).toEqual([]);
+	});
+
+	test('passes over a leading [Unreleased] section, and rejects one anywhere else', async () => {
+		const unreleased = '## [Unreleased]\n\n### Fixed\n\n- Not stamped yet.\n\n';
+		const leading = await seedRoot({
+			'package.json': '{"version":"3.1.0"}\n',
+			VERSION: '3.1.0\n',
+			'docs/CHANGELOG.md': `# Changelog\n\n${unreleased}## [3.1.0]\n\n## [3.0.0]\n`,
+		});
+		expect(await validateFreshRelease(leading)).toEqual([]);
+		const info = await readVersionInfo(leading);
+		expect(info.changelogVersion).toBe('3.1.0');
+		expect(assertVersionParity(info)).toEqual([]);
+
+		const misplaced = await seedRoot({
+			'package.json': '{"version":"3.1.0"}\n',
+			VERSION: '3.1.0\n',
+			'docs/CHANGELOG.md': `# Changelog\n\n## [3.1.0]\n\n${unreleased}## [3.0.0]\n`,
+		});
+		expect((await validateFreshRelease(misplaced)).join('\n')).toContain(
+			'[Unreleased] must be the first section',
+		);
 	});
 
 	test('rejects duplicate or out-of-order release entries', async () => {

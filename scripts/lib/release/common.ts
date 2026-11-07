@@ -41,7 +41,9 @@ export async function readVersionInfo(rootDir: string): Promise<VersionInfo> {
 		throw new Error('package.json version must be a string');
 	}
 	const changelogText = await readFile(join(rootDir, 'docs', 'CHANGELOG.md'), 'utf8');
-	const changelogMatch = /^## \[([^\]]+)\].*$/m.exec(changelogText);
+	// The newest version heading. A leading `## [Unreleased]` holds changes no cut has stamped yet
+	// (fleet versioning rule, #38767): it is not a version, so it is passed over.
+	const changelogMatch = /^## \[(?!Unreleased\])([^\]]+)\].*$/m.exec(changelogText);
 	if (!changelogMatch?.[1]) {
 		throw new Error('docs/CHANGELOG.md must start with a version heading');
 	}

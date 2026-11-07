@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { readVersionInfo } from '../release/common.ts';
 
 const BASELINE_VERSION = '3.0.0';
+const UNRELEASED = 'Unreleased';
 const CONTENT_ROOTS = [
 	'.github/',
 	'audits/',
@@ -122,14 +123,19 @@ function isRetiredDistributionArtifact(path: string): boolean {
 
 async function validateChangelog(rootDir: string, currentVersion: string): Promise<string[]> {
 	const text = await readFile(join(rootDir, 'docs', 'CHANGELOG.md'), 'utf8');
-	const headings = [...text.matchAll(/^## \[([^\]]+)\]/gmu)].map((match) => match[1]);
+	const all = [...text.matchAll(/^## \[([^\]]+)\]/gmu)].map((match) => match[1]);
 	const issues: string[] = [];
+	// `[Unreleased]` may lead the file and is not a release; anywhere else it is out of place.
+	const headings = all[0] === UNRELEASED ? all.slice(1) : all;
+	if (headings.includes(UNRELEASED)) {
+		issues.push(`docs/CHANGELOG.md: [${UNRELEASED}] must be the first section, if present`);
+	}
 	if (headings[0] !== currentVersion) {
 		issues.push(`docs/CHANGELOG.md: must start with the ${currentVersion} release entry`);
 	}
 	let previousVersion: string | undefined;
 	for (const version of headings) {
-		if (version === undefined) continue;
+		if (version === undefined || version === UNRELEASED) continue;
 		if (previousVersion !== undefined && compareVersions(version, previousVersion) >= 0) {
 			issues.push('docs/CHANGELOG.md: release entries must be unique and newest first');
 		}

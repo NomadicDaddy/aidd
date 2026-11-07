@@ -318,7 +318,9 @@ user rather than praising the change.
       record when the run ends and reports any contract issues with the run; read back what you
       wrote instead, and report a record you could not make valid.
     - Verify the version is untouched: the manifest and `VERSION` (if present) read as they did at
-      Phase 1, the changelog's top section is `## [Unreleased]`, and no heading below it changed.
+      Phase 1, and no version heading changed. Where this run wrote to a semver changelog, its top
+      section is `## [Unreleased]`. A project with only a date-headed changelog has no
+      `[Unreleased]` section, and this check does not ask for one.
 
 19. Leave the working tree ready for the commit phase. Do **not** tag or push at any point.
 

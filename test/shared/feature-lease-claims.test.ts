@@ -6,6 +6,7 @@ import { volumeLocalityRefusal } from '../../shared/src/lib/volumeLocality.ts';
 import { claimKey, writeClaim } from '../../shared/src/metadata/feature-lease-claims.ts';
 import {
 	createFeatureLeaseService,
+	readFeatureLeaseClaims,
 	reapRunFeatureLeases,
 	resolveFeatureLeaseDir,
 } from '../../shared/src/metadata/feature-leases.ts';
@@ -163,6 +164,17 @@ describe('feature lease claims', () => {
 		const left = await readdir(dir);
 		expect(left).not.toContain(deadTmp);
 		expect(left).toContain(liveTmp);
+	});
+
+	test('the listing ignores an old-layout lease file and reports nothing unreadable', async () => {
+		const projectDir = await gitProject();
+		await placeClaim(projectDir, 'feat', 'run-holder', livePid());
+		// The pre-claims layout kept one <key>.json file per feature at the top level.
+		const leaseDir = (await resolveFeatureLeaseDir(projectDir)) ?? '';
+		await writeFile(join(leaseDir, 'old-feature.json'), '{"runId":"run-old","pid":1}');
+		const { claims, unreadable } = await readFeatureLeaseClaims(projectDir);
+		expect(claims.map((view) => view.record?.runId)).toEqual(['run-holder']);
+		expect(unreadable).toEqual([]);
 	});
 });
 

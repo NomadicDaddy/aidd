@@ -556,7 +556,7 @@ describe('stale run result recovery', () => {
 			);
 
 			// Every claim on disk, not only live ones, so a claim left behind can't pass unseen.
-			const remaining = (await readFeatureLeaseClaims(projectDir)).map(
+			const remaining = (await readFeatureLeaseClaims(projectDir)).claims.map(
 				(claim) => claim.record?.featureId,
 			);
 			expect(remaining).toEqual(['feature-held-by-live-run']);

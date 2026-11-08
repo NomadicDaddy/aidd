@@ -8,7 +8,7 @@ shown with its feature, run, pid and process start identity, and whether its hol
 alive. This command only reads: a lease is released by its run, or cleared automatically once its
 holder's process is gone. A claim marked "holder may be alive" stays until that process stops.
 
-Exit codes: 0 done, 2 usage error.`;
+Exit codes: 0 done, 1 some lease directory could not be read, 2 usage error.`;
 
 export async function runLeasesCommand(argv: string[]): Promise<number> {
 	if (argv[0] === '--help' || argv[0] === '-h') {
@@ -20,8 +20,8 @@ export async function runLeasesCommand(argv: string[]): Promise<number> {
 		return 2;
 	}
 	const projectDir = resolve(argv[0] ?? process.cwd());
-	const claims = await readFeatureLeaseClaims(projectDir);
-	if (claims.length === 0) {
+	const { claims, unreadable } = await readFeatureLeaseClaims(projectDir);
+	if (claims.length === 0 && unreadable.length === 0) {
 		console.log(`No feature leases are held against ${projectDir}.`);
 		return 0;
 	}
@@ -38,5 +38,7 @@ export async function runLeasesCommand(argv: string[]): Promise<number> {
 			`${record.featureId}  run ${record.runId}  pid ${String(record.pid)}  start ${startId}  ${state}`,
 		);
 	}
-	return 0;
+	// An incomplete inspection must never read as "none held": name what couldn't be read.
+	for (const dir of unreadable) console.error(`could not read ${dir}: its leases are unknown`);
+	return unreadable.length > 0 ? 1 : 0;
 }

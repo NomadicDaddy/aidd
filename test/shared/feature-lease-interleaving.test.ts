@@ -52,7 +52,8 @@ mock.module('node:fs/promises', () => ({
 		fire(() => originalRm(path, options)),
 }));
 
-const { createFeatureLeaseService } = await import('../../shared/src/metadata/feature-leases.ts');
+const { createFeatureLeaseService, readFeatureLeaseClaims } =
+	await import('../../shared/src/metadata/feature-leases.ts');
 
 const children: { kill: () => void }[] = [];
 afterAll(() => {
@@ -149,6 +150,24 @@ describe('feature lease interleaving (audit test 1)', () => {
 		const retry = await a.acquire(feature);
 		expect(retry.acquired).toBe(false);
 		if (!retry.acquired) expect(retry.holder?.runId).toBe('run-B');
+	});
+
+	test('a lease directory that cannot be listed is reported, never read as "none held" (Roger #40162)', async () => {
+		const projectDir = await initRepo();
+		expect(
+			(
+				await createFeatureLeaseService({
+					pid: livePid(),
+					projectDir,
+					runId: 'run-B',
+				}).acquire('listed')
+			).acquired,
+		).toBe(true);
+		fault.failNextReaddir = true;
+		const { claims, unreadable } = await readFeatureLeaseClaims(projectDir);
+		expect(claims).toEqual([]);
+		expect(unreadable).toHaveLength(1);
+		expect(unreadable[0]).toContain('aidd-feature-leases');
 	});
 });
 

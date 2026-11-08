@@ -13,6 +13,8 @@
 // In-process release happens in the orchestrator's terminal writeRunSummary. A hard process death
 // is cleared by the next contender or by the web reap, once the holder's pid is gone.
 
+import type { Dirent } from 'node:fs';
+
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -27,6 +29,7 @@ import {
 	deleteClaimIfHolderGone,
 	deleteTmpIfWriterGone,
 	type FeatureLeaseRecord,
+	isFsError,
 	listClaims,
 	writeClaim,
 } from './feature-lease-claims.ts';
@@ -127,7 +130,7 @@ export function createFeatureLeaseService(input: {
 			held.clear();
 			const dir = await leaseDir();
 			if (dir === null) return;
-			for (const { claim, featureDir } of await allClaims(dir).catch(() => [])) {
+			for (const { claim, featureDir } of (await allClaims(dir)).entries) {
 				if (claim.record?.runId !== input.runId || claim.record.pid !== input.pid) continue;
 				await rm(join(featureDir, claim.name), { force: true }).catch(() => {});
 			}
@@ -183,22 +186,35 @@ async function acquireClaim(
 }
 
 /** Every claim under the lease directory, with the feature directory that holds it. */
-async function allClaims(leaseDir: string): Promise<{ claim: ClaimFile; featureDir: string }[]> {
-	let features: string[];
+interface ClaimInventory {
+	entries: { claim: ClaimFile; featureDir: string }[];
+	/** Directories that couldn't be listed, so their claims are unknown, not absent. */
+	unreadable: string[];
+}
+
+/** Every claim under the lease directory, with the feature directory that holds it. Only
+ * directories are feature directories: an old-layout `<key>.json` file is ignored, as designed. */
+async function allClaims(leaseDir: string): Promise<ClaimInventory> {
+	const inventory: ClaimInventory = { entries: [], unreadable: [] };
+	let features: Dirent[];
 	try {
-		features = await readdir(leaseDir);
-	} catch {
-		return [];
+		features = await readdir(leaseDir, { withFileTypes: true });
+	} catch (err) {
+		if (!isFsError(err, 'ENOENT')) inventory.unreadable.push(leaseDir);
+		return inventory;
 	}
-	const out: { claim: ClaimFile; featureDir: string }[] = [];
 	for (const feature of features) {
-		const featureDir = join(leaseDir, feature);
-		const { claims } = await listClaims(featureDir).catch(() => ({
-			claims: [] as ClaimFile[],
-		}));
-		for (const claim of claims) out.push({ claim, featureDir });
+		if (!feature.isDirectory()) continue;
+		const featureDir = join(leaseDir, feature.name);
+		try {
+			for (const claim of (await listClaims(featureDir)).claims) {
+				inventory.entries.push({ claim, featureDir });
+			}
+		} catch {
+			inventory.unreadable.push(featureDir);
+		}
 	}
-	return out;
+	return inventory;
 }
 
 export interface FeatureLeaseClaimView {
@@ -208,18 +224,22 @@ export interface FeatureLeaseClaimView {
 	record: FeatureLeaseRecord | null;
 }
 
-/** Every claim in a project's lease directory, for the read-only `aidd leases` listing. */
-export async function readFeatureLeaseClaims(projectDir: string): Promise<FeatureLeaseClaimView[]> {
+/** Every claim in a project's lease directory, for the read-only `aidd leases` listing, and the
+ * directories that couldn't be read, so an incomplete inspection never reads as "none held". */
+export async function readFeatureLeaseClaims(
+	projectDir: string,
+): Promise<{ claims: FeatureLeaseClaimView[]; unreadable: string[] }> {
 	const leaseDir = await resolveFeatureLeaseDir(projectDir);
-	if (leaseDir === null) return [];
-	const views: FeatureLeaseClaimView[] = [];
-	for (const { claim } of await allClaims(leaseDir)) {
+	if (leaseDir === null) return { claims: [], unreadable: [] };
+	const { entries, unreadable } = await allClaims(leaseDir);
+	const claims: FeatureLeaseClaimView[] = [];
+	for (const { claim } of entries) {
 		const gone =
 			claim.record !== null &&
 			(await isProcessDefinitelyGone(claim.record.pid, claim.record.startId));
-		views.push({ name: claim.name, possiblyAlive: !gone, record: claim.record });
+		claims.push({ name: claim.name, possiblyAlive: !gone, record: claim.record });
 	}
-	return views;
+	return { claims, unreadable };
 }
 
 /**
@@ -229,7 +249,7 @@ export async function readFeatureLeaseClaims(projectDir: string): Promise<Featur
  */
 export async function readActiveFeatureLeases(projectDir: string): Promise<FeatureLeaseRecord[]> {
 	const records: FeatureLeaseRecord[] = [];
-	for (const view of await readFeatureLeaseClaims(projectDir)) {
+	for (const view of (await readFeatureLeaseClaims(projectDir)).claims) {
 		if (view.possiblyAlive && view.record !== null) records.push(view.record);
 	}
 	return records.sort((left, right) => left.featureId.localeCompare(right.featureId));
@@ -245,7 +265,7 @@ export async function reapRunFeatureLeases(
 	const leaseDir = await resolveFeatureLeaseDir(projectDir);
 	const result = { kept: [] as FeatureLeaseRecord[], removed: 0 };
 	if (leaseDir === null) return result;
-	for (const { claim, featureDir } of await allClaims(leaseDir)) {
+	for (const { claim, featureDir } of (await allClaims(leaseDir)).entries) {
 		if (claim.record?.runId !== runId) continue;
 		if (await deleteClaimIfHolderGone(featureDir, claim).catch(() => false)) result.removed++;
 		else result.kept.push(claim.record);

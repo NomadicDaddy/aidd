@@ -14,6 +14,12 @@ import { default as ArrowUpDown } from 'lucide-react/dist/esm/icons/arrow-up-dow
  * muted grey.
  *
  * The affordance is here rather than in each caller so the seventh table cannot ship without it.
+ *
+ * The button also owns its hit-area floor. Above `sm` it is `min-h-6` — the WCAG 2.2 AA 2.5.8
+ * 24x24 minimum, which the text line alone (16px) does not reach — and below `sm` it is
+ * `max-sm:min-h-11`, the app's 44px phone floor. The floor grows the button itself; it takes no
+ * negative margin, because a sort header sits in a `<th>` beside plain headers and must not borrow
+ * height from the rows on either side of the strip (SYS-5, room #3347, option B).
  */
 export function SortableColumnHeader<Key extends string>({
 	activeDir,
@@ -57,7 +63,7 @@ export function SortableColumnHeader<Key extends string>({
 			scope="col">
 			<button
 				aria-label={`Sort by ${label}${isActive ? ` (${activeDir})` : ''}`}
-				className={`inline-flex cursor-pointer items-center gap-1 rounded-sm text-left whitespace-nowrap uppercase underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:outline-none max-sm:min-h-11 ${
+				className={`inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-sm text-left whitespace-nowrap uppercase underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/80 focus-visible:outline-none max-sm:min-h-11 ${
 					isActive ? 'text-foreground' : 'text-muted-foreground'
 				}`}
 				onClick={() => onSort(sortKey)}

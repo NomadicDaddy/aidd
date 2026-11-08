@@ -3,7 +3,6 @@ import {
 	type CliActiveRunRecord,
 	type CliActiveRunSource,
 } from 'aidd-shared/metadata/active-runs';
-import { reapRunFeatureLeases } from 'aidd-shared/metadata/feature-leases';
 import { runStopFilePath } from 'aidd-shared/metadata/paths';
 import { rm } from 'node:fs/promises';
 
@@ -17,6 +16,7 @@ import { recordDataMovement } from '../dataMovementTrace.ts';
 import { terminalStatusFromHeartbeat } from './activeRunHeartbeatFile.ts';
 import { asContinuationReason, resolveHeartbeatContinuationValue } from './continuation.ts';
 import { stopTail } from './heartbeatLiveness.ts';
+import { reapAndLogRunLeases } from './leaseReap.ts';
 import { prepareStaleRunRecovery, replayStaleRunArtifacts } from './staleAuditRecovery.ts';
 import { RECONCILED_EXIT_CODE, TELEMETRY_RUN_SOURCES } from './types.ts';
 
@@ -175,15 +175,10 @@ export async function markStale(
 
 	// A hard death skips the in-process release, so this run's cross-run feature leases outlive it,
 	// and sweepOrphanedRuns cannot collect them: it scans only non-terminal rows and the write above
-	// just drove this one terminal. Keyed by the dead run's id, so a live run's lease is never
-	// touched; placed before the branches so an already-terminal row is covered too.
-	const reapedLeases = await reapRunFeatureLeases(record.projectPath, record.id);
-	if (reapedLeases > 0) {
-		webLogger.warn(
-			{ count: reapedLeases, runId: record.id },
-			'Reaped feature leases held by stale run',
-		);
-	}
+	// just drove this one terminal. The lease module removes only claims whose own holder is gone,
+	// so a run misjudged stale keeps its live claims. Placed before the branches so an
+	// already-terminal row is covered too.
+	await reapAndLogRunLeases(record.projectPath, record.id, 'stale run');
 
 	if (outcome.kind === 'inserted') {
 		broadcastInsertedRun(ctx, { ...staleRecord, summary }, 'failed', errorMessage);

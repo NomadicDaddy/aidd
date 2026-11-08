@@ -1,10 +1,9 @@
-import { isProcessAlive } from 'aidd-shared/lib/processTree';
+import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
 import {
 	activeRunFilePath,
 	CLI_ACTIVE_RUN_STALE_MS,
 	runProcessLiveness,
 } from 'aidd-shared/metadata/active-runs';
-import { reapRunFeatureLeases } from 'aidd-shared/metadata/feature-leases';
 import { eq, inArray } from 'drizzle-orm';
 import { rm } from 'node:fs/promises';
 
@@ -18,22 +17,13 @@ import {
 	type ResumeRunInfo,
 	terminalStatusFromHeartbeat,
 } from './activeRunHeartbeatFile.ts';
-import { isStartingRun } from './activeRunSweep.ts';
+import { missingHeartbeatVerdict, reportLiveWithoutHeartbeat } from './activeRunSweep.ts';
+import { reapAndLogRunLeases } from './leaseReap.ts';
 import { NON_TERMINAL_RUN_STATUSES, RECONCILED_EXIT_CODE } from './types.ts';
 import { reapRunWorktree } from './worktreeReap.ts';
 
 function commandArgsJson(commandArgs: null | string[] | undefined): null | string {
 	return commandArgs && commandArgs.length > 0 ? JSON.stringify(commandArgs) : null;
-}
-
-// A run reconciled dead never released its cross-run feature leases in-process (a hard death
-// skips finalization); deleting them here — alongside the worktree reap — is the release of
-// record. Keyed by the dead run's id, so it covers live-tree runs and never touches a live run.
-async function reapDeadRunLeases(projectPath: string, runId: string): Promise<void> {
-	const reaped = await reapRunFeatureLeases(projectPath, runId);
-	if (reaped > 0) {
-		webLogger.warn({ count: reaped, runId }, 'Reaped feature leases held by dead run');
-	}
 }
 
 // Invoked once at web startup before serving. Reads each non-terminal `runs` row's on-disk
@@ -56,9 +46,16 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 		if (!heartbeat) {
 			// A detached child between spawn and its first heartbeat looks exactly like this. Failing
 			// it here marked the row failed and reaped its worktree while the child ran on, so its
-			// real outcome was lost and its ceiling slot was handed to another run. The in-session
-			// sweep collects it once it ages past the window, as it already does without a restart.
-			if (isStartingRun(run, now)) continue;
+			// real outcome was lost and its ceiling slot was handed to another run. The same verdict
+			// as the in-session sweep decides: only a recorded pid that is gone (ESRCH) fails the row.
+			// Past the window, a live or null pid is left running and shown as "No heartbeat since
+			// start" (design revisions 6 and 7).
+			const verdict = missingHeartbeatVerdict(run, now);
+			if (verdict === 'starting') continue;
+			if (verdict !== 'dead') {
+				reportLiveWithoutHeartbeat(run.id, verdict);
+				continue;
+			}
 			await withSqliteRetry(
 				() =>
 					ctx.db
@@ -90,7 +87,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 			if (run.worktreePath) {
 				await reapRunWorktree(run.projectPath, run.worktreePath, run.worktreeBranch);
 			}
-			await reapDeadRunLeases(run.projectPath, run.id);
+			await reapAndLogRunLeases(run.projectPath, run.id, 'dead run');
 			failedCount++;
 			continue;
 		}
@@ -148,7 +145,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 			// this run, however alive it is; resuming it would hold a ceiling slot forever.
 			if (
 				heartbeat.pid !== null &&
-				isProcessAlive(heartbeat.pid) &&
+				isProcessPossiblyAlive(heartbeat.pid) &&
 				(await runProcessLiveness(heartbeat.pid, heartbeat.pidStartId ?? null)) !== 'dead'
 			) {
 				resumable.push({ projectPath: run.projectPath, runId: run.id });
@@ -186,7 +183,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 			if (run.worktreePath) {
 				await reapRunWorktree(run.projectPath, run.worktreePath, run.worktreeBranch);
 			}
-			await reapDeadRunLeases(run.projectPath, run.id);
+			await reapAndLogRunLeases(run.projectPath, run.id, 'dead run');
 			failedCount++;
 			continue;
 		}

@@ -1,5 +1,5 @@
+import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
 import { CLI_ACTIVE_RUN_STALE_MS } from 'aidd-shared/metadata/active-runs';
-import { reapRunFeatureLeases } from 'aidd-shared/metadata/feature-leases';
 import { inArray } from 'drizzle-orm';
 
 import type { HeartbeatWriteOutcome } from '../../db/commands.ts';
@@ -8,30 +8,53 @@ import type { QueriesContext } from './queryContracts.ts';
 import { withSqliteRetry } from '../../db/retry.ts';
 import { runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
-import { isPidAlive } from '../appLauncher/shared.ts';
 import { readHeartbeatRecord, type SweptRunInfo } from './activeRunHeartbeatFile.ts';
+import { reapAndLogRunLeases } from './leaseReap.ts';
 import { NON_TERMINAL_RUN_STATUSES, RECONCILED_EXIT_CODE } from './types.ts';
 import { reapRunWorktree } from './worktreeReap.ts';
 
+export type MissingHeartbeatVerdict = 'alive' | 'dead' | 'starting' | 'unknown';
+
 /**
- * A run with no heartbeat yet that is plausibly still coming up: inside the startup grace window,
- * with no usable pid yet or a recorded pid still alive. A null pid is NOT dead here — detached
- * launches record the real CLI pid only via the first heartbeat, and on Windows the launch goes
- * through a relauncher whose own pid never reaches the row. Only a recorded pid that is provably
- * dead proves an early crash; otherwise the run is caught once it ages past the window. Shared by
- * this sweep and boot reconciliation, so a web restart during a launch spares the run too.
+ * What a run row with no heartbeat file means, shared by this sweep and boot reconciliation so the
+ * two can't disagree. Only `dead` lets either fail the row and reap its worktree and leases.
+ *
+ * - `starting`: inside the startup grace window, unless a recorded pid is already gone.
+ * - `dead`: a recorded pid that gives ESRCH, at any age. EPERM is not dead.
+ * - `alive`: past the window, with a recorded pid that may still be running.
+ * - `unknown`: past the window with a null pid. A null pid is NOT dead: detached launches record the
+ *   real CLI pid only through the first heartbeat, and on Windows the relauncher's pid never reaches
+ *   the row, so a live child that's slow to start looks exactly like this. A person sees it as "No
+ *   heartbeat since start" and stops it (stopRun), which a live child obeys.
  * @param run - The run row's recorded pid and start time.
  * @param run.pid - The recorded pid, or null before the first heartbeat.
  * @param run.startedAt - When the run was launched (epoch ms).
  * @param now - The current time (epoch ms).
- * @returns True when the run should be left to finish starting.
+ * @returns Which of the four states the row is in.
  */
-export function isStartingRun(
+export function missingHeartbeatVerdict(
 	run: { pid: null | number; startedAt: number },
 	now: number,
-): boolean {
-	const withinStartupGrace = now - run.startedAt <= CLI_ACTIVE_RUN_STALE_MS;
-	return withinStartupGrace && (run.pid === null || isPidAlive(run.pid));
+): MissingHeartbeatVerdict {
+	if (run.pid !== null && !isProcessPossiblyAlive(run.pid)) return 'dead';
+	if (now - run.startedAt <= CLI_ACTIVE_RUN_STALE_MS) return 'starting';
+	return run.pid === null ? 'unknown' : 'alive';
+}
+
+const reportedLiveWithoutHeartbeat = new Set<string>();
+
+/**
+ * Logs, once per run, a row past its grace with no heartbeat that is left running.
+ * @param runId - The run left running.
+ * @param verdict - Why it was left: `alive` or `unknown`.
+ */
+export function reportLiveWithoutHeartbeat(runId: string, verdict: MissingHeartbeatVerdict): void {
+	if (reportedLiveWithoutHeartbeat.has(runId)) return;
+	reportedLiveWithoutHeartbeat.add(runId);
+	webLogger.warn(
+		{ runId, verdict },
+		'Run has no heartbeat past its startup window but its process may be alive; left running',
+	);
 }
 
 // Periodic in-session sweep that closes the one gap boot reconciliation and the file-driven
@@ -52,7 +75,12 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 		// transition from there (resume, terminalize, stale-fail). Never second-guess it.
 		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		if (heartbeat) continue;
-		if (isStartingRun(run, now)) continue;
+		const verdict = missingHeartbeatVerdict(run, now);
+		if (verdict === 'starting') continue;
+		if (verdict !== 'dead') {
+			reportLiveWithoutHeartbeat(run.id, verdict);
+			continue;
+		}
 		const errorMessage = 'Run process exited before writing a heartbeat; reconciled to failed.';
 		let outcome: HeartbeatWriteOutcome;
 		try {
@@ -79,15 +107,8 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 			await reapRunWorktree(run.projectPath, run.worktreePath, run.worktreeBranch);
 		}
 		// The dead process never released its cross-run feature leases (a hard death skips
-		// in-process release); this reap is the release of record. Keyed by the dead run's id,
-		// so it applies to live-tree runs too and never touches a live run's lease.
-		const reapedLeases = await reapRunFeatureLeases(run.projectPath, run.id);
-		if (reapedLeases > 0) {
-			webLogger.warn(
-				{ count: reapedLeases, runId: run.id },
-				'Reaped feature leases held by dead run',
-			);
-		}
+		// in-process release). The lease module removes only claims whose holder is gone.
+		await reapAndLogRunLeases(run.projectPath, run.id, 'dead run');
 		if (run.mode === 'audit') ctx.onProjectChanged?.(run.projectPath);
 		ctx.hub.broadcast({
 			payload: {

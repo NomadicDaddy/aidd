@@ -39,12 +39,29 @@ export async function selectLeasableFeature(input: {
 	for (const candidate of candidates) {
 		const featureId = candidate.directory ?? candidate.id;
 		const attempt = await leases.acquire(featureId);
-		if (attempt.acquired) return { selected: candidate };
+		if (attempt.acquired) {
+			if (attempt.warning !== undefined) console.warn(`\nFeature lease: ${attempt.warning}.`);
+			return { selected: candidate };
+		}
+		// A refusal with a reason (the lease volume can't be proven local, or the lease directory
+		// can't be read) holds for every feature, so selection stops here and says why.
+		if (attempt.reason !== undefined) {
+			return { leaseBlocked: leaseRefused(attempt.reason, input.totalCandidates) };
+		}
 		skipped.push({ featureId, holder: attempt.holder });
 	}
 	if (skipped.length === 0) return {};
 	return {
 		leaseBlocked: leaseBlockedNoWork(input.explicitTarget, skipped, input.totalCandidates),
+	};
+}
+
+function leaseRefused(reason: string, totalCandidates: number): SelectedWork {
+	return {
+		data: { leaseRefusal: reason, totalCandidates },
+		description: `No feature can be leased: ${reason}. Feature leases keep two runs off one feature, so this run selects nothing rather than risk it`,
+		id: 'no-work',
+		kind: 'none',
 	};
 }
 

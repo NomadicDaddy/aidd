@@ -1,4 +1,4 @@
-import { isProcessAlive } from 'aidd-shared/lib/processTree';
+import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
 import {
 	activeRunsDir,
 	CLI_ACTIVE_RUN_STALE_MS,
@@ -187,12 +187,13 @@ export class HeartbeatWatcher {
 		const now = Date.now();
 		// Reap when the heartbeat has gone stale, or sooner when the tracked process is already
 		// dead (a clean exit writes a terminal-state heartbeat first, handled above, so a dead pid
-		// on a non-terminal record means the run died without finalizing). isProcessAlive uses
+		// on a non-terminal record means the run died without finalizing). isProcessPossiblyAlive uses
 		// process.kill(pid, 0), which reliably reports dead PIDs as dead under Bun on both POSIX and
-		// Windows (verified). Its known soft spots — PID reuse reading as alive, cross-user EPERM
-		// reading as dead — are bounded either way by the dead-pid grace + null-pid wall-clock
-		// fallback, so the liveness check is only ever a faster path to the same outcome for dead
-		// pids, never the sole authority for live pids.
+		// Windows (verified), and reads only ESRCH as dead, so a cross-user EPERM counts as alive.
+		// Its remaining soft spot, PID reuse reading as alive, is covered by the start-time check
+		// below. The liveness check is only ever a faster path to the same outcome for dead pids,
+		// never the sole authority for live pids, and the lease reap keeps any claim whose own
+		// holder may still be alive.
 		//
 		// CRITICAL: wall-clock staleness (heartbeatAge > CLI_ACTIVE_RUN_STALE_MS) is only fatal when
 		// there is no pid to corroborate (pid is null) or the pid is provably dead. When a pid is
@@ -201,7 +202,8 @@ export class HeartbeatWatcher {
 		// still alive and will resume heartbeating once the clock settles. Sweeping such a run to
 		// 'failed' would be a false positive that kills a perfectly healthy long-running session.
 		const heartbeatAge = now - record.heartbeatAt;
-		let pidDead = record.pid !== null && !isProcessAlive(record.pid);
+		// Strict: only ESRCH is dead. EPERM (an elevated run seen from an unelevated web) is alive.
+		let pidDead = record.pid !== null && !isProcessPossiblyAlive(record.pid);
 		// A live pid behind a stale heartbeat may by now belong to another process: Windows recycles
 		// pids, and a run that died hard (Task Manager, power loss) never wrote a terminal record.
 		// When the run recorded its start time, a mismatch proves the run is gone and it is reaped

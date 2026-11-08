@@ -194,7 +194,7 @@ const nonRepositoryPrettyJsonWriters = [
 	'cli/src/prompts/compile.ts',
 	'shared/src/agent/client/simulation.ts',
 	'shared/src/metadata/active-runs.ts',
-	'shared/src/metadata/feature-leases.ts',
+	'shared/src/metadata/feature-lease-claims.ts',
 	'shared/src/metadata/store/artifacts.ts',
 	'shared/src/metadata/store/runHistory.ts',
 	// Rest files under aidd's own gitignored data/, never a project's tracked tree.

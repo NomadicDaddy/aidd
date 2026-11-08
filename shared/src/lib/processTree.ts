@@ -4,6 +4,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { childPredatesParent } from './childReaperIdentity.ts';
 import { listProcessTable, type ProcessTableEntry } from './processTable.ts';
 
+/**
+ * Reads every probe failure as dead, EPERM included. Kept for waiting on an exit and for the stop
+ * paths, where reading EPERM as alive would turn a refused kill into an endless wait. Anything that
+ * decides a run is dead and deletes its state uses isProcessPossiblyAlive (processLiveness.ts).
+ */
 export function isProcessAlive(pid: number): boolean {
 	try {
 		process.kill(pid, 0);

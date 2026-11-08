@@ -5,6 +5,7 @@ import {
 } from 'aidd-shared/metadata/active-runs';
 import {
 	createFeatureLeaseService,
+	readFeatureLeaseClaims,
 	resolveFeatureLeaseDir,
 } from 'aidd-shared/metadata/feature-leases';
 import {
@@ -514,8 +515,14 @@ describe('stale run result recovery', () => {
 			const record = makeRecord(projectDir, null);
 			const leaseDir = await resolveFeatureLeaseDir(projectDir);
 			expect(leaseDir).not.toBeNull();
+			// The dead run's claim is held by a pid that is really gone: the reap removes only claims
+			// whose own holder is definitively gone, so a live holder would keep its claim.
+			const goneProbe = Bun.spawnSync([process.execPath, '-e', 'console.log(process.pid)'], {
+				stdout: 'pipe',
+				windowsHide: true,
+			});
 			const mine = createFeatureLeaseService({
-				pid: record.pid ?? process.pid,
+				pid: Number(new TextDecoder().decode(goneProbe.stdout).trim()),
 				projectDir,
 				runId: record.id,
 			});
@@ -548,8 +555,11 @@ describe('stale run result recovery', () => {
 				record,
 			);
 
-			const remaining = await readdir(leaseDir ?? '');
-			expect(remaining).toEqual(['feature-held-by-live-run.json']);
+			// Every claim on disk, not only live ones, so a claim left behind can't pass unseen.
+			const remaining = (await readFeatureLeaseClaims(projectDir)).map(
+				(claim) => claim.record?.featureId,
+			);
+			expect(remaining).toEqual(['feature-held-by-live-run']);
 		} finally {
 			sqlite.close();
 			await removeTempTree(projectDir);

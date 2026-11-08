@@ -191,7 +191,9 @@ export async function run(argv: string[]): Promise<number> {
 		// crash-scoped resource with cross-run effects (e.g. feature leases) must therefore be
 		// released by that sweep, never by in-process cleanup alone.
 		if (heartbeat) installCrashFinalizer(heartbeat);
-		const runId = heartbeat?.id ?? `cli-${Date.now()}`;
+		// A UUID, not Date.now(): two runs started in the same millisecond must not share a runId,
+		// which feature-lease reentrancy and release match on (with the pid).
+		const runId = heartbeat?.id ?? `cli-${crypto.randomUUID()}`;
 		plan.stopPolicy.stopFile = runStopFilePath(plan.projectDir, runId);
 		// Not cleared here: named for this run alone, so if it exists it is a request to stop this
 		// run made while it was starting, and the pre-run check honours it.

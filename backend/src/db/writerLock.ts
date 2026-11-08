@@ -1,3 +1,4 @@
+import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { hostname, uptime } from 'node:os';
 import { resolve } from 'node:path';
@@ -40,18 +41,6 @@ const INVALID_LOCK_RECLAIM_GRACE_MS = 2_000;
 
 function sleepSync(ms: number): void {
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-function isProcessAlive(pid: number): boolean {
-	if (!Number.isInteger(pid) || pid <= 0) return false;
-	try {
-		// Signal 0 performs error checking without delivering a signal.
-		process.kill(pid, 0);
-		return true;
-	} catch (err) {
-		// ESRCH = no such process. EPERM = process exists but we may not signal it (still alive).
-		return (err as NodeJS.ErrnoException).code === 'EPERM';
-	}
 }
 
 /**
@@ -179,7 +168,7 @@ export function acquireWriterLock(dbPath: string): WriterLock {
 		// even though the original holder is long gone.
 		if (
 			payload.pid !== process.pid &&
-			isProcessAlive(payload.pid) &&
+			isProcessPossiblyAlive(payload.pid) &&
 			isLockCorroborated(payload)
 		) {
 			// A different live backend owns it — fatal. (A genuine same-process double-acquire

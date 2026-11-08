@@ -1,0 +1,111 @@
+import { afterAll, describe, expect, mock, test } from 'bun:test';
+import * as realFs from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { testTempDir } from '../_helpers/temp.ts';
+
+// The audit's interleaving (record audit-orchestrator-concurrency-1793600780-...), made
+// deterministic. D holds a lease and is dead. B starts to clear D's lease. At the first rename or
+// remove B makes, A acquires just before it and C attempts just after it. The invariant: at most
+// one run holds the feature, and the one that does still has its lease on disk.
+
+const hook: { before?: () => Promise<void>; after?: () => Promise<void>; armed: boolean } = {
+	armed: false,
+};
+
+async function fire<T>(op: () => Promise<T>): Promise<T> {
+	if (!hook.armed) return op();
+	hook.armed = false;
+	await hook.before?.();
+	const result = await op();
+	await hook.after?.();
+	return result;
+}
+
+// Captured before mocking: afterwards the realFs namespace points at the mock as well.
+const originalRename = realFs.rename;
+const originalRm = realFs.rm;
+mock.module('node:fs/promises', () => ({
+	...realFs,
+	rename: (from: string, to: string) => fire(() => originalRename(from, to)),
+	rm: (path: string, options?: Parameters<typeof realFs.rm>[1]) =>
+		fire(() => originalRm(path, options)),
+}));
+
+const { createFeatureLeaseService } = await import('../../shared/src/metadata/feature-leases.ts');
+
+const children: { kill: () => void }[] = [];
+afterAll(() => {
+	for (const child of children) child.kill();
+});
+
+async function initRepo(): Promise<string> {
+	const dir = await testTempDir('lease-interleave-');
+	const init = Bun.spawnSync(['git', 'init', '-q', dir], { windowsHide: true });
+	if (init.exitCode !== 0) throw new Error('git init failed');
+	return dir;
+}
+
+/** A pid that is certainly not running: a child that has already exited. */
+function deadPid(): number {
+	const child = Bun.spawnSync([process.execPath, '-e', 'console.log(process.pid)'], {
+		stdout: 'pipe',
+		windowsHide: true,
+	});
+	return Number(new TextDecoder().decode(child.stdout).trim());
+}
+
+/** A pid that stays alive for the test: a sleeping child. */
+function livePid(): number {
+	const child = Bun.spawn([process.execPath, '-e', 'await Bun.sleep(120000)'], {
+		windowsHide: true,
+	});
+	children.push(child);
+	return child.pid;
+}
+
+describe('feature lease interleaving (audit test 1)', () => {
+	test('a stale-lease clear racing two acquirers leaves at most one holder, with its lease intact', async () => {
+		const projectDir = await initRepo();
+		const feature = 'race-feature';
+		const service = (runId: string, pid: number) =>
+			createFeatureLeaseService({ pid, projectDir, runId });
+
+		// D: a dead holder's lease.
+		expect((await service('run-D', deadPid()).acquire(feature)).acquired).toBe(true);
+
+		const a = service('run-A', process.pid);
+		const b = service('run-B', livePid());
+		const c = service('run-C', livePid());
+		const outcomes: Record<string, boolean> = {};
+		hook.before = async () => {
+			outcomes['A'] = (await a.acquire(feature)).acquired;
+		};
+		hook.after = async () => {
+			outcomes['C'] = (await c.acquire(feature)).acquired;
+		};
+		hook.armed = true;
+		outcomes['B'] = (await b.acquire(feature)).acquired;
+		hook.armed = false;
+
+		const holders = Object.entries(outcomes)
+			.filter(([, acquired]) => acquired)
+			.map(([run]) => run);
+		// Exactly one holder: two would be the audit's fault, and none would make the test vacuous.
+		expect(holders).toHaveLength(1);
+		// Whoever holds it still has a lease naming it on disk.
+		const common = join(projectDir, '.git', 'aidd-feature-leases');
+		const onDisk = JSON.stringify(await listRecursive(common));
+		for (const run of holders) expect(onDisk).toContain(`run-${run}`);
+	});
+});
+
+async function listRecursive(dir: string): Promise<string[]> {
+	const out: string[] = [];
+	for (const entry of await realFs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) out.push(...(await listRecursive(path)));
+		else out.push(await realFs.readFile(path, 'utf8').catch(() => ''));
+	}
+	return out;
+}

@@ -60,7 +60,8 @@ describe('feature leases', () => {
 		// The lease lives under git's common directory, keyed by normalized feature id.
 		const leaseDir = await resolveFeatureLeaseDir(projectDir);
 		expect(leaseDir).toBe(join(projectDir, '.git', 'aidd-feature-leases'));
-		expect(await readdir(leaseDir!)).toContain('feat-x.json');
+		// Each feature is a directory of claims, one claim per contender.
+		expect(await readdir(leaseDir!)).toContain('feat-x');
 	});
 
 	test('a linked worktree observes leases taken from the main checkout', async () => {
@@ -100,7 +101,8 @@ describe('feature leases', () => {
 		});
 		const live = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-live' });
 
-		expect(await dead.acquire('feat-y')).toEqual({ acquired: true });
+		// A service for a pid already gone can't read its own start identity, so it warns.
+		expect((await dead.acquire('feat-y')).acquired).toBe(true);
 		// The dead holder's lease is stolen; the live run now owns it.
 		expect(await live.acquire('feat-y')).toEqual({ acquired: true });
 		const denied = await dead.acquire('feat-y');
@@ -139,12 +141,18 @@ describe('feature leases', () => {
 			projectDir,
 			runId: 'run-live',
 		});
-		expect(await deadRun.acquire('feat-a')).toEqual({ acquired: true });
-		expect(await deadRun.acquire('feat-b')).toEqual({ acquired: true });
+		expect((await deadRun.acquire('feat-a')).acquired).toBe(true);
+		expect((await deadRun.acquire('feat-b')).acquired).toBe(true);
 		expect(await liveRun.acquire('feat-c')).toEqual({ acquired: true });
 
-		expect(await reapRunFeatureLeases(projectDir, 'run-dead')).toBe(2);
-		expect(await reapRunFeatureLeases(projectDir, 'run-unknown')).toBe(0);
+		expect(await reapRunFeatureLeases(projectDir, 'run-dead')).toEqual({
+			kept: [],
+			removed: 2,
+		});
+		expect(await reapRunFeatureLeases(projectDir, 'run-unknown')).toEqual({
+			kept: [],
+			removed: 0,
+		});
 
 		const probe = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-p' });
 		expect(await probe.acquire('feat-a')).toEqual({ acquired: true });
@@ -177,7 +185,7 @@ describe('feature leases', () => {
 			});
 			expect(await service.acquire('feat-z')).toEqual({ acquired: true });
 			await service.releaseAll();
-			expect(await reapRunFeatureLeases(plainDir, 'run-x')).toBe(0);
+			expect(await reapRunFeatureLeases(plainDir, 'run-x')).toEqual({ kept: [], removed: 0 });
 		} finally {
 			await removeTempTree(plainDir);
 		}

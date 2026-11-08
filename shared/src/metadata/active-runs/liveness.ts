@@ -1,5 +1,5 @@
+import { isProcessPossiblyAlive } from '../../lib/processLiveness.ts';
 import { readProcessEntry } from '../../lib/processTable.ts';
-import { isProcessAlive } from '../../lib/processTree.ts';
 
 /**
  * Whether the process a run recorded is still that run's process.
@@ -21,14 +21,14 @@ export async function runProcessLiveness(
 	pidStartId: null | string,
 	readEntry: typeof readProcessEntry = readProcessEntry,
 ): Promise<RunProcessLiveness> {
-	if (pid === null || !isProcessAlive(pid)) return 'dead';
+	if (pid === null || !isProcessPossiblyAlive(pid)) return 'dead';
 	if (!pidStartId) return 'unknown';
 	const entry = await readEntry(pid);
 	// No entry means the process left between the probe and the table read, or that the table
 	// could not be read at all (readProcessEntry returns null when the Windows native table
 	// fails). Only a second probe tells them apart, and an unreadable table proves nothing: a run
 	// reported dead here is reaped, or loses its pending stop, while it is still working.
-	if (!entry) return isProcessAlive(pid) ? 'unknown' : 'dead';
+	if (!entry) return isProcessPossiblyAlive(pid) ? 'unknown' : 'dead';
 	if (!entry.startId) return 'unknown';
 	return entry.startId === pidStartId ? 'alive' : 'dead';
 }

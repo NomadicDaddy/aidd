@@ -103,8 +103,17 @@ async function gitCommitAll(dir: string): Promise<void> {
 	}
 }
 
-function leaseServiceFor(projectDir: string, runId: string) {
-	return createFeatureLeaseService({ pid: process.pid, projectDir, runId });
+function leaseServiceFor(projectDir: string, runId: string, pid: number = process.pid) {
+	return createFeatureLeaseService({ pid, projectDir, runId });
+}
+
+/** A pid that is certainly not running: a child that has already exited. */
+function exitedPid(): number {
+	const child = Bun.spawnSync([process.execPath, '-e', 'console.log(process.pid)'], {
+		stdout: 'pipe',
+		windowsHide: true,
+	});
+	return Number(new TextDecoder().decode(child.stdout).trim());
 }
 
 async function makeProject(root: string): Promise<string> {
@@ -2877,11 +2886,15 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				// Older than the startup grace window: an orphan left over from before the
 				// restart. A row seconds old may still be starting and is spared (see
 				// boot-reconcile-startup-grace.test.ts).
+				// Its recorded pid is gone: a null or live pid past the window is left running now
+				// (boot-reconcile-startup-grace.test.ts).
 				const startedAt = Date.now() - 10 * 60_000;
+				const orphanPid = exitedPid();
 				await serviceInternals.db.insert(schema.runs).values({
 					backend: 'native',
 					id: 'run_orphan_1',
 					mode: 'coding',
+					pid: orphanPid,
 					projectName: 'demo',
 					projectPath: join(workspace, 'demo'),
 					startedAt,
@@ -2897,14 +2910,23 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 					startedAt,
 					status: 'completed',
 				});
-				// A dead run's cross-run feature leases must be reaped alongside the reconcile
-				// (the hard-dead process never released them in-process); another run's lease
-				// must survive untouched. Lease pids are this live test process, so a successful
-				// probe below can only mean the reconcile deleted the file — not a pid-dead steal.
+				// The dead run's claim, held by its gone pid, is reaped with the reconcile. A claim
+				// under the same runId whose holder is alive (this test process) is kept: the reap
+				// deletes only claims whose own holder is gone, whatever the web believed about the
+				// run. Another run's lease survives untouched.
 				const demoDir = join(workspace, 'demo');
 				await gitInitRepo(demoDir);
 				expect(
-					await leaseServiceFor(demoDir, 'run_orphan_1').acquire('feat-orphaned'),
+					(
+						await leaseServiceFor(demoDir, 'run_orphan_1', orphanPid).acquire(
+							'feat-orphaned',
+						)
+					).acquired,
+				).toBe(true);
+				expect(
+					await leaseServiceFor(demoDir, 'run_orphan_1').acquire(
+						'feat-orphan-live-holder',
+					),
 				).toEqual({ acquired: true });
 				expect(
 					await leaseServiceFor(demoDir, 'run_live_other').acquire('feat-live'),
@@ -2937,6 +2959,7 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				// run's lease was never touched.
 				const probe = leaseServiceFor(demoDir, 'run_probe');
 				expect(await probe.acquire('feat-orphaned')).toEqual({ acquired: true });
+				expect((await probe.acquire('feat-orphan-live-holder')).acquired).toBe(false);
 				const stillHeld = await probe.acquire('feat-live');
 				expect(stillHeld.acquired).toBe(false);
 			} finally {
@@ -3028,14 +3051,18 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 						tailStopped = true;
 					},
 				});
-				// The dead run's cross-run feature lease must be reaped with it; the spared
-				// startup run's lease must survive. Lease pids are this live test process, so a
-				// successful probe below can only mean the sweep deleted the file.
+				// The dead run's cross-run feature lease, held by its own gone pid, is reaped with it;
+				// the spared startup run's lease (a live holder) must survive. The reap deletes only
+				// claims whose own holder is gone.
 				const demoDir = join(workspace, 'demo');
 				await gitInitRepo(demoDir);
 				expect(
-					await leaseServiceFor(demoDir, 'run_sweep_dead').acquire('feat-swept'),
-				).toEqual({ acquired: true });
+					(
+						await leaseServiceFor(demoDir, 'run_sweep_dead', deadPid).acquire(
+							'feat-swept',
+						)
+					).acquired,
+				).toBe(true);
 				expect(
 					await leaseServiceFor(demoDir, 'run_sweep_starting').acquire('feat-starting'),
 				).toEqual({ acquired: true });
@@ -3094,7 +3121,7 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 		}
 	});
 
-	test('sweepOrphanedRuns fails a heartbeat-less run with a reused live pid past the grace window', async () => {
+	test('sweepOrphanedRuns leaves a heartbeat-less run running past the grace window while its pid answers', async () => {
 		const workspace = await testTempDir('aidd-web-sweep-reuse-');
 		const rootDir = await makeLauncherRoot('console.log("ok");\n');
 		try {
@@ -3105,9 +3132,11 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 			});
 			try {
 				const serviceInternals = service as unknown as { db: WebDatabase };
-				// 'running', no heartbeat file, and a *live* pid (this test process) — but the row is
-				// far older than the startup grace window, so the pid must be treated as reused and
-				// the row swept to failed rather than spared as a mid-startup run.
+				// 'running', no heartbeat file, and a *live* pid (this test process), far older than the
+				// startup grace window. The row records no start identity, so a reused pid can't be
+				// told from a child that is slow to write its first heartbeat. Failing it would reap a
+				// live run's worktree (lease design, Roger #40062), so it is left running and the panel
+				// shows "No heartbeat since start" for a person to stop it. Only ESRCH fails it.
 				await serviceInternals.db.insert(schema.runs).values({
 					backend: 'native',
 					id: 'run_sweep_reused_pid',
@@ -3121,12 +3150,10 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				});
 
 				const swept = await service.sweepOrphanedRuns();
-				expect(swept).toBe(1);
+				expect(swept).toBe(0);
 
-				const reused = await service.getRun('run_sweep_reused_pid');
-				expect(reused?.status).toBe('failed');
-				expect(reused?.exitCode).toBe(-1);
-				expect(reused?.errorMessage).toContain('before writing a heartbeat');
+				const answering = await service.getRun('run_sweep_reused_pid');
+				expect(answering?.status).toBe('running');
 			} finally {
 				service.markDisposed();
 				sqlite.close();

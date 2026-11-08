@@ -11,6 +11,7 @@ All notable public aidd releases are documented here.
 ### Fixed
 
 - Sortable column headers keep a 24px click target at desktop widths, the WCAG 2.2 minimum. Before, the button was only as tall as its 16px label. Phones keep their 44px target.
+- A run that hits zai's exhausted weekly limit (HTTP 429, code 1310) no longer retries silently until its deadline. It still retries every five minutes, since some weekly limits come back early, but after an hour of nothing else it ends as rate-limited. Its summary names the limit and the reset zai states, read as UTC+8. The native backend then rests for an hour, so new launches move to another backend or say why they can't run. A triumvirate run ends the same way but rests nothing, because it doesn't record which role's backend was limited.
 
 ## [3.8.0] - Internal build, unshipped
 

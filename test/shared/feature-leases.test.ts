@@ -103,9 +103,11 @@ describe('feature leases', () => {
 
 		// A service for a pid already gone can't read its own start identity, so it warns.
 		expect((await dead.acquire('feat-y')).acquired).toBe(true);
-		// The dead holder's lease is stolen; the live run now owns it.
+		// The dead holder's lease is cleared; the live run now owns it, so the next contender is
+		// refused. (Reentrancy is the service's own memory, so a fresh contender is asked here.)
 		expect(await live.acquire('feat-y')).toEqual({ acquired: true });
-		const denied = await dead.acquire('feat-y');
+		const late = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-late' });
+		const denied = await late.acquire('feat-y');
 		expect(denied.acquired).toBe(false);
 		if (!denied.acquired) expect(denied.holder?.runId).toBe('run-live');
 	});

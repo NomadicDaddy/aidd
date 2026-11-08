@@ -80,7 +80,9 @@ async function windowsRefusal(path: string): Promise<string | undefined> {
 function linuxRefusal(path: string): string | undefined {
 	let type: number;
 	try {
-		type = statfsSync(path).type;
+		// Unsigned: btrfs, zfs and f2fs magics are above 2^31, and a signed f_type would read them
+		// as negative and refuse them (Morticia #40150, L-1).
+		type = statfsSync(path).type >>> 0;
 	} catch {
 		return `the filesystem type of ${path} can't be read`;
 	}

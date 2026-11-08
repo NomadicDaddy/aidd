@@ -22,12 +22,32 @@ async function fire<T>(op: () => Promise<T>): Promise<T> {
 	return result;
 }
 
+// A listing that fails once, right after a claim is written (Morticia #40150).
+const fault = { armed: false, failNextReaddir: false };
+
 // Captured before mocking: afterwards the realFs namespace points at the mock as well.
 const originalRename = realFs.rename;
 const originalRm = realFs.rm;
+const originalReaddir = realFs.readdir;
 mock.module('node:fs/promises', () => ({
 	...realFs,
-	rename: (from: string, to: string) => fire(() => originalRename(from, to)),
+	readdir: (...args: Parameters<typeof realFs.readdir>) => {
+		if (fault.failNextReaddir) {
+			fault.failNextReaddir = false;
+			return Promise.reject(
+				Object.assign(new Error('EPERM: listing refused'), { code: 'EPERM' }),
+			);
+		}
+		return originalReaddir(...args);
+	},
+	rename: async (from: string, to: string) => {
+		const result = await fire(() => originalRename(from, to));
+		if (fault.armed) {
+			fault.armed = false;
+			fault.failNextReaddir = true;
+		}
+		return result;
+	},
 	rm: (path: string, options?: Parameters<typeof realFs.rm>[1]) =>
 		fire(() => originalRm(path, options)),
 }));
@@ -97,6 +117,38 @@ describe('feature lease interleaving (audit test 1)', () => {
 		const common = join(projectDir, '.git', 'aidd-feature-leases');
 		const onDisk = JSON.stringify(await listRecursive(common));
 		for (const run of holders) expect(onDisk).toContain(`run-${run}`);
+	});
+
+	test('a listing that fails after the write leaves no own claim, and a retry is still refused (Morticia #40150)', async () => {
+		const projectDir = await initRepo();
+		const feature = 'listing-fault';
+		expect(
+			(
+				await createFeatureLeaseService({
+					pid: livePid(),
+					projectDir,
+					runId: 'run-B',
+				}).acquire(feature)
+			).acquired,
+		).toBe(true);
+
+		const a = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-A' });
+		fault.armed = true;
+		const first = await a.acquire(feature);
+		expect(first.acquired).toBe(false);
+		if (!first.acquired) expect(first.reason).toContain('lease directory unreadable');
+
+		// A's claim went with the failed attempt, so only B's is on disk.
+		const common = join(projectDir, '.git', 'aidd-feature-leases');
+		const onDisk = JSON.stringify(await listRecursive(common));
+		expect(onDisk).toContain('run-B');
+		expect(onDisk).not.toContain('run-A');
+
+		// Retrying with the listing working again, A is refused and told B holds it, never handed
+		// the feature by an own claim left on disk.
+		const retry = await a.acquire(feature);
+		expect(retry.acquired).toBe(false);
+		if (!retry.acquired) expect(retry.holder?.runId).toBe('run-B');
 	});
 });
 

@@ -91,12 +91,17 @@ export function createFeatureLeaseService(input: {
 	let leaseDirPromise: Promise<null | string> | undefined;
 	let refusalPromise: Promise<string | undefined> | undefined;
 	let startIdPromise: Promise<string | undefined> | undefined;
+	// Reentrancy is what this service acquired, never what happens to be on disk: an own claim left
+	// behind by a failed attempt must not read as held (Morticia #40150).
+	const held = new Set<string>();
 	const leaseDir = (): Promise<null | string> =>
 		(leaseDirPromise ??= resolveFeatureLeaseDir(input.projectDir));
 	return {
 		async acquire(featureId: string): Promise<FeatureLeaseAttempt> {
 			const dir = await leaseDir();
 			if (dir === null) return { acquired: true };
+			const key = claimKey(featureId);
+			if (held.has(key)) return { acquired: true };
 			// The common directory itself exists; the lease directory under it may not yet.
 			const refusal = await (refusalPromise ??= volumeLocalityRefusal(dirname(dir)));
 			if (refusal !== undefined) return { acquired: false, holder: null, reason: refusal };
@@ -108,7 +113,8 @@ export function createFeatureLeaseService(input: {
 				runId: input.runId,
 				...(startId === undefined ? {} : { startId }),
 			};
-			const attempt = await acquireClaim(join(dir, claimKey(featureId)), owner);
+			const attempt = await acquireClaim(join(dir, key), owner);
+			if (attempt.acquired) held.add(key);
 			if (attempt.acquired && startId === undefined) {
 				return {
 					acquired: true,
@@ -118,6 +124,7 @@ export function createFeatureLeaseService(input: {
 			return attempt;
 		},
 		async releaseAll(): Promise<void> {
+			held.clear();
 			const dir = await leaseDir();
 			if (dir === null) return;
 			for (const { claim, featureDir } of await allClaims(dir).catch(() => [])) {
@@ -135,16 +142,19 @@ async function acquireClaim(
 	let holder: FeatureLeaseRecord | null = null;
 	for (let round = 0; round < ACQUIRE_ROUNDS; round++) {
 		if (round > 0) await sleep(20 + Math.floor(Math.random() * 60));
+		let mine: string | undefined;
 		try {
 			await mkdir(featureDir, { recursive: true });
-			if ((await listClaims(featureDir)).claims.some((c) => isOwn(c.record, owner))) {
-				return { acquired: true };
-			}
-			const mine = await writeClaim(featureDir, owner);
+			mine = await writeClaim(featureDir, owner);
 			const { claims, tmps } = await listClaims(featureDir);
 			let lost = false;
 			for (const claim of claims) {
-				if (claim.name === mine || isOwn(claim.record, owner)) continue;
+				if (claim.name === mine) continue;
+				// An own claim from an earlier failed attempt is the owner's to delete.
+				if (isOwn(claim.record, owner)) {
+					await rm(join(featureDir, claim.name), { force: true });
+					continue;
+				}
 				if (await deleteClaimIfHolderGone(featureDir, claim)) continue;
 				lost = true;
 				holder = claim.record;
@@ -154,6 +164,10 @@ async function acquireClaim(
 			if (!lost) return { acquired: true };
 			await rm(join(featureDir, mine), { force: true });
 		} catch (err) {
+			// Every exit that doesn't acquire takes this attempt's own claim back with it.
+			if (mine !== undefined) {
+				await rm(join(featureDir, mine), { force: true }).catch(() => {});
+			}
 			// An unreadable directory may hold a live claim: report it held, never empty.
 			if (err instanceof ClaimListingError) {
 				return {

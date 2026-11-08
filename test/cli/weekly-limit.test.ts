@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { AgentEvent } from 'aidd-shared/backends/types';
 import type { RunPlan } from 'aidd-shared/plan/types';
-import { readProviderRests } from 'aidd-shared/provider-rest/store';
+import { decideRestedBackend } from 'aidd-shared/provider-rest/decide';
+import { readProviderRests, writeProviderRest } from 'aidd-shared/provider-rest/store';
 
 import type { OrchestratorDeps } from '../../cli/src/orchestrator/run/types.ts';
 import { testTempDir } from '../_helpers/temp.ts';
@@ -153,6 +154,62 @@ describe('weeklyLimitEnding', () => {
 			expect(summary).toEndWith(reason);
 			expect(await readProviderRests(dataDir)).toEqual([]);
 		}
+	});
+});
+
+describe('the native rest after an hour of weekly limits', () => {
+	async function endedRun(dataDir: string): Promise<void> {
+		const acc = createRunAccumulator('run-test', 0);
+		acc.weeklyLimitSinceMs = Date.now() - WEEKLY_LIMIT_RETRY_WINDOW_MS;
+		await weeklyLimitEnding(
+			makeDeps(dataDir),
+			makePlan('native', 'zhipu'),
+			acc,
+			WEEKLY,
+			'native',
+		);
+	}
+
+	test('keeps a longer native rest already in place', async () => {
+		const dataDir = await testTempDir('weekly-limit-longer-');
+		const until = new Date(Date.now() + 3 * 60 * 60_000).toISOString();
+		await writeProviderRest(dataDir, {
+			backend: 'native',
+			reason: 'rested by hand',
+			setAt: new Date().toISOString(),
+			source: 'manual',
+			until,
+		});
+		await endedRun(dataDir);
+		const rests = await readProviderRests(dataDir);
+		expect(rests.map((rest) => [rest.backend, rest.source, rest.until])).toEqual([
+			['native', 'manual', until],
+		]);
+	});
+
+	test('withholds every native launch for its hour, whatever provider it would use', async () => {
+		const dataDir = await testTempDir('weekly-limit-scope-');
+		await endedRun(dataDir);
+		// The launch decision is given a backend, never a provider, so native on openai or xai is
+		// refused exactly as native on zhipu is. This is the breadth Phillip's #40006 decides.
+		const decision = decideRestedBackend({
+			ignoreRest: false,
+			now: new Date(),
+			personPicked: true,
+			requested: 'native',
+			rests: await readProviderRests(dataDir),
+			substitutes: ['codex', 'claude-code', 'native'],
+		});
+		expect(decision.kind).toBe('refuse');
+		const scheduled = decideRestedBackend({
+			ignoreRest: false,
+			now: new Date(),
+			personPicked: false,
+			requested: 'native',
+			rests: await readProviderRests(dataDir),
+			substitutes: ['codex', 'claude-code', 'native'],
+		});
+		expect(scheduled).toMatchObject({ backend: 'codex', kind: 'run' });
 	});
 });
 

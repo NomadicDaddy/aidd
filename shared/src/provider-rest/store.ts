@@ -92,8 +92,10 @@ export async function restFromRateLimit(
  * Rests native for a run that spent an hour on nothing but zai's exhausted weekly limit (Phillip
  * #39957 on #39950). native is otherwise never rested by a rate limit, because it is pay-per-token
  * or local; this one case is allowed because zai is a subscription plan and native's provider. The
- * caller rests only when the limited run's native provider is zhipu, so the rest withholds zai and
- * nothing else. If native's default provider changes, this must become a per-provider rest.
+ * caller writes it only when the limited run was native on zhipu, but the rest itself is per
+ * backend: for its hour it withholds every native launch, including native on openai or xai, since
+ * the launch decision never sees a provider. That equals resting zai only while zhipu is native's
+ * provider for everything (#39976). If that changes, this must become a per-provider rest.
  */
 export async function restNativeAfterZaiWeeklyLimit(
 	dataDir: string,

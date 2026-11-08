@@ -18,8 +18,9 @@ export const WEEKLY_LIMIT_REST_MS = 60 * 60 * 1000;
 /**
  * Called for every rate-limited iteration. It keeps the start of the current unbroken run of zai
  * weekly-limit iterations on the accumulator, and any other rate limit clears it; the caller clears
- * it on every iteration that was not rate-limited. Once that run has lasted the window, it rests
- * native when that withholds zai alone and returns the summary the run ends with. Otherwise it
+ * it on every iteration that was not rate-limited. Once that run has lasted the window, it returns
+ * the summary the run ends with, after resting native if the limited run was native on zhipu. That
+ * rest withholds every native launch for its hour, whatever provider it would use. Otherwise it
  * returns undefined and the run sleeps its fallback backoff as before.
  */
 export async function weeklyLimitEnding(

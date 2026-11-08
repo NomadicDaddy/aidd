@@ -8,6 +8,10 @@ All notable public aidd releases are documented here.
 
 - Took smokestack v0.6.7 and v0.7.0. The pre-commit leak guard now refuses a commit when it can't read what is staged, and it also reads files git calls binary, such as UTF-16 text and files marked `-diff`. The pre-push screenshot guard accepts a states contract, at least three interaction states of one page, as well as the routes contract. The pre-push history guard asks for the `.aidd` ignore rule only in a repository that has a `.aidd`, so aidd's own check is unchanged. Every delivered file's header names smokestack as its owner. The delivered shared-core sync can retire a group a repository no longer takes, reads a never-delivered copy one release behind as behind rather than drift, and holds one lock while it changes its record of deliveries.
 
+### Fixed
+
+- Sortable column headers keep a 24px click target at desktop widths, the WCAG 2.2 minimum. Before, the button was only as tall as its 16px label. Phones keep their 44px target.
+
 ## [3.8.0] - Internal build, unshipped
 
 ### Added

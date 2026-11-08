@@ -15,6 +15,7 @@ All notable public aidd releases are documented here.
 - aidd's product overview and audience guides moved to [beazley.org/projects/aidd](https://beazley.org/projects/aidd/). The GitHub Pages site and its workflow are removed, so `site/` is no longer a published root for the licence, media and public-copy checks.
 - The artifact reference lists `.aidd/specs/` and `.aidd/evidence/` as tracked project records, and says how evidence is named.
 - Dependencies moved to the versions the main apps now share, among them @tanstack/react-query 5.105.3, lucide-react 1.67.0, Tailwind CSS 4.3.4, @vitejs/plugin-react 6.2.1, eslint-plugin-jsdoc 65.4.3 and globals 17.14.0.
+- Took smokestack v0.6.7 and v0.7.0. The pre-commit leak guard now refuses a commit when it can't read what is staged, and it also reads files git calls binary, such as UTF-16 text and files marked `-diff`. The pre-push history guard asks for the `.aidd` ignore rule only in a repository that has a `.aidd`, so aidd's own check is unchanged. Every delivered file's header names smokestack as its owner. The delivered shared-core sync can retire a group a repository no longer takes, reads a never-delivered copy one release behind as behind rather than drift, and holds one lock while it changes its record of deliveries.
 
 ### Fixed
 

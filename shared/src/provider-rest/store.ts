@@ -85,12 +85,44 @@ export async function restFromRateLimit(
 	now: Date = new Date(),
 ): Promise<ProviderRest | undefined> {
 	if (!AUTO_REST_BACKENDS.includes(backend)) return undefined;
+	return await extendRest(dataDir, backend, until, 'rate limit', now);
+}
+
+/**
+ * Rests native for a run that spent an hour on nothing but zai's exhausted weekly limit (Phillip
+ * #39957 on #39950). native is otherwise never rested by a rate limit, because it is pay-per-token
+ * or local; this one case is allowed because zai is a subscription plan and native's provider. The
+ * caller rests only when the limited run's native provider is zhipu, so the rest withholds zai and
+ * nothing else. If native's default provider changes, this must become a per-provider rest.
+ */
+export async function restNativeAfterZaiWeeklyLimit(
+	dataDir: string,
+	until: Date,
+	now: Date = new Date(),
+): Promise<ProviderRest | undefined> {
+	return await extendRest(
+		dataDir,
+		'native',
+		until,
+		'zai weekly limit exhausted (code 1310)',
+		now,
+	);
+}
+
+/** Writes a rate-limit rest unless one already running ends later: a rest is extended, never shortened. */
+async function extendRest(
+	dataDir: string,
+	backend: BackendName,
+	until: Date,
+	reason: string,
+	now: Date,
+): Promise<ProviderRest | undefined> {
 	if (until.getTime() <= now.getTime()) return undefined;
 	const current = await readRest(dataDir, backend);
 	if (current !== undefined && Date.parse(current.until) >= until.getTime()) return current;
 	const rest: ProviderRest = {
 		backend,
-		reason: 'rate limit',
+		reason,
 		setAt: now.toISOString(),
 		source: 'rate_limit',
 		until: until.toISOString(),

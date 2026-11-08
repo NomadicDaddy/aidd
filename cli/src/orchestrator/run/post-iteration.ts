@@ -21,7 +21,7 @@ import { buildFeatureBlockingContext } from './blocking-context.ts';
 import { determineRunContinuation } from './continuation.ts';
 import { featureRecoveryTarget } from './feature-scope.ts';
 import { endRunIfIterationGuardTripped } from './post-iteration-guards.ts';
-import { buildRateLimitBudgetSummary, handleRateLimit } from './run-gates.ts';
+import { handleRateLimit, rateLimitEndSummary } from './run-gates.ts';
 
 export type PostIterationOutcome =
 	| {
@@ -120,6 +120,7 @@ export async function handlePostIteration(input: {
 			iteration,
 			runStartedAtMs,
 			plan.backend,
+			acc,
 		);
 		if (rate.stopRequested) {
 			move({ reason: 'stop requested during rate-limit wait', type: 'stopped' });
@@ -133,8 +134,8 @@ export async function handlePostIteration(input: {
 			);
 			return { exitCode: orchestratorExitCodes.success, kind: 'return' };
 		}
-		if (rate.backoffExceedsDeadline) {
-			const summary = buildRateLimitBudgetSummary(finalize.displayedSummary, plan);
+		const summary = rateLimitEndSummary(finalize.displayedSummary, plan, rate);
+		if (summary !== undefined) {
 			move({ summary, type: 'complete' });
 			await writeRunSummary(
 				deps,
@@ -156,6 +157,8 @@ export async function handlePostIteration(input: {
 			...drainCarryoverNotes(),
 		};
 	}
+	// Only an unbroken run of weekly-limit iterations counts toward its hour.
+	delete acc.weeklyLimitSinceMs;
 
 	// A mode that has declared the run unrecoverable ends it here with its chosen
 	// classification — bypassing the continuation gate, which would otherwise loop a

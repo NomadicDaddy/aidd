@@ -17,7 +17,7 @@ import {
 } from './continuation.ts';
 import { gitDirtyFileCount } from './git.ts';
 import { accumulateIterationEvidence, accumulateIterationMetrics } from './run-accumulator.ts';
-import { buildRateLimitBudgetSummary, handleRateLimit } from './run-gates.ts';
+import { handleRateLimit, rateLimitEndSummary } from './run-gates.ts';
 import { hasStopRequested } from './stop-request.ts';
 import {
 	finishTriumvirateWallClockTimeout,
@@ -105,6 +105,8 @@ export async function runTriumvirateIterationStep(input: {
 	const endedAtMs = Date.now();
 	const endedAt = new Date(endedAtMs).toISOString();
 	const stageResult = triumvirate.status === 'invalid' ? triumvirate.result : undefined;
+	// Only an unbroken run of weekly-limit iterations counts toward its hour.
+	if (stageResult?.exitCode !== orchestratorExitCodes.rateLimited) delete acc.weeklyLimitSinceMs;
 	if (stageResult?.exitCode === orchestratorExitCodes.flailing) {
 		return await planningStageFlailingOutcome({
 			artifacts: triumvirateArtifacts,
@@ -215,8 +217,10 @@ export async function runTriumvirateIterationStep(input: {
 			controller,
 			iteration,
 			runStartedAtMs,
-			// The stage result does not name which role's backend was limited, so nothing is rested.
+			// The stage result does not name which role's backend was limited, so nothing is rested,
+			// and an hour of zai's weekly limit ends the run saying so.
 			undefined,
+			acc,
 		);
 		if (rate.stopRequested) {
 			move({
@@ -234,8 +238,8 @@ export async function runTriumvirateIterationStep(input: {
 			return { exitCode: orchestratorExitCodes.success, kind: 'return' };
 		}
 		// Avoid pointless backoff while preserving the provider rate-limit classification.
-		if (rate.backoffExceedsDeadline) {
-			const summary = buildRateLimitBudgetSummary(triumvirate.summary, plan);
+		const summary = rateLimitEndSummary(triumvirate.summary, plan, rate);
+		if (summary !== undefined) {
 			move({ summary, type: 'complete' });
 			await writeRunSummary(
 				deps,

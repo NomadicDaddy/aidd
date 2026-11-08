@@ -5,6 +5,7 @@ import { readProviderRests } from 'aidd-shared/provider-rest/store';
 
 import type { OrchestratorDeps } from '../../cli/src/orchestrator/run/types.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { createRunAccumulator } from '../../cli/src/orchestrator/run/run-accumulator.ts';
 
 import {
 	buildRateLimitBudgetSummary,
@@ -41,6 +42,7 @@ describe('handleRateLimit — wall-clock deadline', () => {
 			1,
 			runStartedAtMs,
 			undefined,
+			createRunAccumulator('run-test', Date.now()),
 		);
 		expect(result.backoffExceedsDeadline).toBe(true);
 		expect(result.stopRequested).toBe(false);
@@ -67,6 +69,7 @@ describe('handleRateLimit — wall-clock deadline', () => {
 			1,
 			Date.now(),
 			undefined,
+			createRunAccumulator('run-test', Date.now()),
 		);
 		expect(result.backoffExceedsDeadline).toBe(false);
 		expect(result.stopRequested).toBe(false);
@@ -92,6 +95,7 @@ describe('handleRateLimit — provider rest', () => {
 			1,
 			Date.now() - (3600 - 10) * 1000,
 			limitedBackend,
+			createRunAccumulator('run-test', Date.now()),
 		);
 		return dataDir;
 	}

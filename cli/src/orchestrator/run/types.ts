@@ -200,6 +200,9 @@ export interface RunAccumulator {
 	scopeOverrunIterations: number;
 	selectedFeatures: Set<string>;
 	toolBreakdownTotals: Record<string, number>;
+	/** When the current unbroken run of Zhipu weekly-limit (code 1310) iterations began. Any other
+	 * result, including a different rate limit, clears it; an hour of nothing else ends the run. */
+	weeklyLimitSinceMs?: number;
 }
 
 export type MoveFn = (state: OrchestratorState) => void;

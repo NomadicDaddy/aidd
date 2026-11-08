@@ -47,6 +47,25 @@ function parseDatedReset(message: string): Date | undefined {
 	return Number.isNaN(reset.getTime()) ? undefined : reset;
 }
 
+/**
+ * Zhipu's exhausted weekly limit (HTTP 429, code 1310). Its retry stays on the fallback backoff
+ * above, but a run that has seen nothing else for an hour ends (Phillip #39957 on #39950), so it
+ * cannot loop silently until its deadline. The stated reset is reported as Zhipu words it; reading
+ * it as UTC+8, as code 1308's is, is an assumption, because the text gives no time zone.
+ */
+export interface WeeklyLimit {
+	/** "2026-11-11 05:26:28" as Zhipu states it, or undefined when the text names no reset. */
+	statedReset: string | undefined;
+}
+
+const weeklyLimitPattern = /^zhipu request failed: HTTP 429 .*"code":"1310"/;
+const weeklyLimitResetPattern = /limit will reset at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/;
+
+export function weeklyLimitExhausted(message: string | undefined): undefined | WeeklyLimit {
+	if (message === undefined || !weeklyLimitPattern.test(message)) return undefined;
+	return { statedReset: weeklyLimitResetPattern.exec(message)?.[1] };
+}
+
 export function parseRateLimitReset(message: string, now: Date = new Date()): Date | undefined {
 	const dated = parseDatedReset(message);
 	if (dated) return dated;

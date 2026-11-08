@@ -5,7 +5,7 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { restFromRateLimit } from 'aidd-shared/provider-rest/store';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import type { MoveFn, OrchestratorDeps } from './types.ts';
+import type { MoveFn, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import {
 	computeRateLimitSleep,
@@ -18,6 +18,7 @@ import { OrchestratorProgressReporter } from '../progress.ts';
 import { wallClockDeadlineMs } from './run-ending.ts';
 import { emitRunLogLine } from './run-log.ts';
 import { hasStopRequested } from './stop-request.ts';
+import { weeklyLimitEnding } from './weekly-limit.ts';
 
 export interface PreRunCheckResult {
 	exitCode: number;
@@ -91,6 +92,24 @@ function completePreRunCheck(move: MoveFn, exitCode: number, summary: string): P
 	};
 }
 
+/** The summary a rate-limited run ends with, or undefined when it should wait and go on. */
+export function rateLimitEndSummary(
+	baseSummary: string,
+	plan: RunPlan,
+	rate: RateLimitOutcome,
+): string | undefined {
+	if (rate.weeklyLimitSummary !== undefined) return `${baseSummary}; ${rate.weeklyLimitSummary}`;
+	if (rate.backoffExceedsDeadline) return buildRateLimitBudgetSummary(baseSummary, plan);
+	return undefined;
+}
+
+export interface RateLimitOutcome {
+	backoffExceedsDeadline: boolean;
+	stopRequested: boolean;
+	/** Set when an hour of nothing but zai's weekly limit ends the run; this is its summary detail. */
+	weeklyLimitSummary?: string;
+}
+
 export async function handleRateLimit(
 	deps: OrchestratorDeps,
 	plan: RunPlan,
@@ -99,9 +118,17 @@ export async function handleRateLimit(
 	iteration: number,
 	runStartedAtMs: number,
 	limitedBackend: BackendName | undefined,
-): Promise<{ backoffExceedsDeadline: boolean; stopRequested: boolean }> {
+	acc: RunAccumulator,
+): Promise<RateLimitOutcome> {
+	const message = extractRateLimitMessage(events);
+	const weeklyLimitSummary = await weeklyLimitEnding(deps, plan, acc, message, limitedBackend);
+	if (weeklyLimitSummary !== undefined) {
+		console.log(`\n${weeklyLimitSummary}; ending the run.`);
+		const stopRequested = await hasStopRequested(deps.store, plan.stopPolicy);
+		return { backoffExceedsDeadline: false, stopRequested, weeklyLimitSummary };
+	}
 	const decision = computeRateLimitSleep(
-		extractRateLimitMessage(events),
+		message,
 		new Date(),
 		plan.outputPolicy.rateLimitBufferSeconds,
 		plan.outputPolicy.rateLimitBackoffSeconds,

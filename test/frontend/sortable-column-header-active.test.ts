@@ -73,6 +73,22 @@ describe('one sort state produces one active column header', () => {
 		expect(markup).toContain('aria-label="Sort by Change Potential"');
 	});
 
+	test('every sort button keeps the 24px desktop floor and the 44px phone floor', () => {
+		const buttons = renderSharedKeyRow().match(/<button[^>]*>/gu) ?? [];
+
+		// The text line alone is 16px, below the WCAG 2.2 AA 2.5.8 minimum of 24px, so dropping
+		// min-h-6 shrinks every sortable header's target at desktop widths without any visible
+		// change (SYS-5). The floor grows the button, never a negative margin, so the header
+		// cannot borrow height from the rows beside it.
+		expect(buttons).toHaveLength(2);
+		for (const button of buttons) {
+			const classes = /class="([^"]*)"/u.exec(button)?.[1]?.split(/\s+/u) ?? [];
+			expect(classes).toContain('min-h-6');
+			expect(classes).toContain('max-sm:min-h-11');
+			expect(classes.filter((name) => /(?:^|:)-m[trblxy]?-/u.test(name))).toEqual([]);
+		}
+	});
+
 	test('every shared sort key in the app has exactly one indicating header', () => {
 		const shared: Record<string, { indicating: number; total: number }> = {};
 		for (const file of tsxFiles(SRC)) {

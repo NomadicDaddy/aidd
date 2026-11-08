@@ -71,6 +71,7 @@ export async function writeRunSummary(
 			: await commitOwnedMetadata(runRepoDir(plan), acc.dirtyMetadataAtStart);
 	const runEndSummaryParts = [finalSummary, ...liveAuditWarnings(plan)];
 	if (reconcileNote !== null) runEndSummaryParts.push(reconcileNote);
+	for (const warning of deps.featureLeases?.warnings() ?? []) runEndSummaryParts.push(warning);
 	if (metadataCommit?.kind === 'committed') {
 		runEndSummaryParts.push(
 			`committed ${metadataCommit.paths.length} aidd metadata record(s) written after the run's own commits (${metadataCommit.hash.slice(0, 10)})`,

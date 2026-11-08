@@ -40,7 +40,8 @@ export async function selectLeasableFeature(input: {
 		const featureId = candidate.directory ?? candidate.id;
 		const attempt = await leases.acquire(featureId);
 		if (attempt.acquired) {
-			if (attempt.warning !== undefined) console.warn(`\nFeature lease: ${attempt.warning}.`);
+			// The log line now; the same warning reaches the run summary through writeRunSummary.
+			if (attempt.warning !== undefined) console.warn(`\n${attempt.warning}.`);
 			return { selected: candidate };
 		}
 		// A refusal with a reason (the lease volume can't be proven local, or the lease directory

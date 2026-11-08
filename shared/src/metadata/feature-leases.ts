@@ -48,6 +48,8 @@ export interface FeatureLeaseService {
 	acquire: (featureId: string) => Promise<FeatureLeaseAttempt>;
 	/** Release every claim this run and pid hold. Best-effort: never throws. */
 	releaseAll: () => Promise<void>;
+	/** Each distinct warning an acquire raised, for the run summary (design revision 6). */
+	warnings: () => readonly string[];
 }
 
 const LEASE_DIR_NAME = 'aidd-feature-leases';
@@ -97,6 +99,7 @@ export function createFeatureLeaseService(input: {
 	// Reentrancy is what this service acquired, never what happens to be on disk: an own claim left
 	// behind by a failed attempt must not read as held (Morticia #40150).
 	const held = new Set<string>();
+	const warnings = new Set<string>();
 	const leaseDir = (): Promise<null | string> =>
 		(leaseDirPromise ??= resolveFeatureLeaseDir(input.projectDir));
 	return {
@@ -119,10 +122,9 @@ export function createFeatureLeaseService(input: {
 			const attempt = await acquireClaim(join(dir, key), owner);
 			if (attempt.acquired) held.add(key);
 			if (attempt.acquired && startId === undefined) {
-				return {
-					acquired: true,
-					warning: `this run's start identity (pid ${String(input.pid)}) couldn't be read, so its claim can't be told from a reused pid`,
-				};
+				const warning = `feature lease: this run's start identity (pid ${String(input.pid)}) couldn't be read, so its claim can't be told from a reused pid`;
+				warnings.add(warning);
+				return { acquired: true, warning };
 			}
 			return attempt;
 		},
@@ -135,6 +137,7 @@ export function createFeatureLeaseService(input: {
 				await rm(join(featureDir, claim.name), { force: true }).catch(() => {});
 			}
 		},
+		warnings: () => [...warnings],
 	};
 }
 

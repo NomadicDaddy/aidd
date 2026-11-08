@@ -141,4 +141,50 @@ describe('lease-aware coding selection', () => {
 		const probe = await leaseService(projectDir, 'run-next').acquire('feat-one');
 		expect(probe).toEqual({ acquired: true });
 	});
+
+	test('an unreadable start identity warns in the run summary, not only the log (design revision 6)', async () => {
+		const { projectDir, store } = await makeLeaseProject('aidd-lease-warning-');
+		// A pid that has already exited can't have its start identity read, as when the process
+		// table read fails twice: the claim is written without one, and the run is warned.
+		const child = Bun.spawnSync([process.execPath, '-e', 'console.log(process.pid)'], {
+			stdout: 'pipe',
+			windowsHide: true,
+		});
+		const exitedPid = Number(new TextDecoder().decode(child.stdout).trim());
+		const runLeases = createFeatureLeaseService({
+			pid: exitedPid,
+			projectDir,
+			runId: 'run-warned',
+		});
+		const runPlan = plan(projectDir);
+		const work = await createModeHandler(runPlan).selectWork({
+			featureLeases: runLeases,
+			projectDir,
+			store,
+		});
+		expect(work.id).toBe('feat-one');
+		expect(runLeases.warnings()).toHaveLength(1);
+
+		let finalSummary = '';
+		await writeRunSummary(
+			{
+				backend: new FakeBackend([]),
+				featureLeases: runLeases,
+				observer: {
+					onFinalSummary: (payload: { summary: string }) => {
+						finalSummary = payload.summary;
+					},
+				} as never,
+				rootDir,
+				store,
+			},
+			runPlan,
+			createRunAccumulator('run-warned', Date.now()),
+			'exit_error',
+			1,
+			'run failed',
+		);
+		expect(finalSummary).toContain("feature lease: this run's start identity");
+		expect(finalSummary).toContain(`pid ${String(exitedPid)}`);
+	});
 });

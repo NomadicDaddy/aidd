@@ -4,6 +4,10 @@ All notable public aidd releases are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `aidd leases [project]` lists the feature leases held against a project, with each holder's run, process and whether it may still be alive. It only reads.
+
 ### Changed
 
 - Took smokestack v0.6.7, v0.7.0 and v0.7.1. The pre-commit leak guard now refuses a commit when it can't read what is staged, and it also reads files git calls binary, such as UTF-16 text and files marked `-diff`. The pre-push screenshot guard accepts a states contract, at least three interaction states of one page, as well as the routes contract. The pre-push history guard asks for the `.aidd` ignore rule only in a repository that has a `.aidd`, so aidd's own check is unchanged. Every delivered file's header names smokestack as its owner. The delivered shared-core sync can retire a group a repository no longer takes, reads a never-delivered copy one release behind as behind rather than drift, and holds one lock while it changes its record of deliveries. Its delivered `departed.ts` no longer exports the two functions only smokestack itself calls, so aidd's dead-code check passes again.
@@ -12,6 +16,8 @@ All notable public aidd releases are documented here.
 
 - Sortable column headers keep a 24px click target at desktop widths, the WCAG 2.2 minimum. Before, the button was only as tall as its 16px label. Phones keep their 44px target.
 - A run that hits zai's exhausted weekly limit (HTTP 429, code 1310) no longer retries silently until its deadline. It still retries every five minutes, since some weekly limits come back early, but after an hour of nothing else it ends as rate-limited. Its summary names the limit and the reset zai states, read as UTC+8. The native backend then rests for an hour, whichever provider a native launch would use, so new launches move to another backend or say why they can't run. A triumvirate run ends the same way but rests nothing, because it doesn't record which role's backend was limited.
+- Two coding runs can no longer end up working on the same feature. Clearing a dead run's feature lease could race another run taking it, and leave two runs holding one feature. Each run now writes its own lease claim and holds the feature only if no other claim there may still be alive. A claim is removed only once its own process is certainly gone, so a run the panel wrongly thinks dead keeps its leases. Leases now live in a folder per feature under the git common directory (`aidd-feature-leases/<feature>/`). The old single files are no longer read, so this version was switched over with every aidd process stopped. Leases are refused on a volume aidd can't prove local, including every macOS volume, and that run says why.
+- The panel no longer fails a run that is still alive. A permission-denied process check (an elevated run seen from an unelevated panel) now counts as alive, not dead. A run with no heartbeat whose process may still be running, or whose pid isn't known yet, is left running past its startup window instead of being failed and having its worktree removed. The panel shows it as "No heartbeat since start" instead of "Starting…" forever, so a person can stop it. As a result, a run whose pid was taken by another process stays listed until someone stops it.
 
 ## [3.8.0] - Internal build, unshipped
 

@@ -60,7 +60,9 @@ statement.
 - **Windows 11 + PowerShell 7** is the primary platform and the only one with browser-smoke
   coverage. **Linux** runs the full quality gate and test suite in CI on pushes to `main`, on
   `v*.*.*` tags and on pull requests to `main`. **macOS** has no automated coverage; it is
-  expected to work but is verified only by hand.
+  expected to work but is verified only by hand. On macOS a coding run can't lease a feature,
+  because aidd can't prove there that the git folder is on a local disk, which leases depend on to
+  keep two runs off one feature. Such a run selects nothing and says why.
 
 ## Install & quickstart
 

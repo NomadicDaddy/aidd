@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 
 import type { RunRecord } from '../api/types.ts';
 
-export type RunLiveness = 'idle' | 'live' | 'stalled' | 'unknown';
+export type RunLiveness = 'idle' | 'live' | 'no_heartbeat' | 'stalled' | 'unknown';
 
 // Split so a selected container keeps the pointer affordance without a hover tint fighting its
 // selected background.
@@ -34,12 +34,19 @@ export function containerSelectionHandler(
 // Thresholds tuned to the 15s active-runs poll (ACTIVE_RUNS_POLL_MS): a healthy run's heartbeat
 // age never exceeds roughly one poll interval plus jitter between refreshes, so 'live' must sit
 // comfortably above 15s to avoid false amber. 'stalled' matches the backend's
-// CLI_ACTIVE_RUN_STALE_MS (120s) — exactly when the backend reaps the run to 'failed'.
+// CLI_ACTIVE_RUN_STALE_MS (120s), the same startup grace the backend gives a run with no
+// heartbeat. A test pins the two equal, since the shared constant's module isn't browser-safe.
 const LIVE_MAX_AGE_MS = 45_000;
-const STALLED_MIN_AGE_MS = 120_000;
+export const STALLED_MIN_AGE_MS = 120_000;
 
 export function runLiveness(run: RunRecord, now: number): RunLiveness {
-	if (run.status !== 'running' || run.heartbeatAt === null) return 'unknown';
+	if (run.status !== 'running') return 'unknown';
+	// No heartbeat at all: "Starting…" inside the startup grace. Past it, the backend now leaves the
+	// run running while its process may be alive (a slow child, or a null pid it can't judge), so the
+	// panel says so instead of "Starting…" forever, and a person can stop it.
+	if (run.heartbeatAt === null) {
+		return now - run.startedAt > STALLED_MIN_AGE_MS ? 'no_heartbeat' : 'unknown';
+	}
 	const age = now - run.heartbeatAt;
 	if (age <= LIVE_MAX_AGE_MS) return 'live';
 	if (age < STALLED_MIN_AGE_MS) return 'idle';

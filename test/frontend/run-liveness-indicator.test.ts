@@ -105,6 +105,24 @@ describe('Run liveness indicator', () => {
 		expect(unknown).toContain('title="No heartbeat received yet"');
 	});
 
+	test('a run with no heartbeat past its startup grace says so, instead of "Starting…" forever', () => {
+		// The backend now leaves such a run running while its process may be alive (a slow child,
+		// or a null pid it can't judge), so the panel must not keep calling it starting.
+		const silent = renderIndicator({ heartbeatAt: null, startedAt: NOW - 300_000 });
+
+		expect(silent).toContain('bg-red-500');
+		expect(silent).not.toContain('status-pulse');
+		expect(silent).toContain('No heartbeat since start 5m 0s');
+		expect(silent).not.toContain('Starting');
+	});
+
+	test("the panel's stall threshold is the backend's startup grace", async () => {
+		const { STALLED_MIN_AGE_MS } = await import('../../frontend/src/lib/runRowUtils.ts');
+		const { CLI_ACTIVE_RUN_STALE_MS } =
+			await import('../../shared/src/metadata/active-runs/record.ts');
+		expect(STALLED_MIN_AGE_MS).toBe(CLI_ACTIVE_RUN_STALE_MS);
+	});
+
 	test('the dot is the shared StatusDot, not the geometry it replaced', () => {
 		const live = renderIndicator();
 

@@ -121,34 +121,17 @@ export function AppLaunchControl({
 
 	if (unavailable) {
 		const unavailableLabel = 'App launch unavailable — no dev or start script configured';
-		// One control, both densities. The full-size branch says the sentence once, in the tooltip:
-		// repeating it as visible prose beside the button reads in the project header as a loose
-		// unattributed line next to a button that already says it.
-		//
-		// In a list the disabled button is the wrong shape: it is button-sized, button-coloured and
-		// permanently inert, so a grid of twenty cards showed a run of controls that look clickable
-		// and are not. Compact says the same thing as a label, which is what it is.
+		let unavailableText = 'App launch unavailable — no dev/start script';
 		if (compact) {
-			return (
-				<span
-					className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-					title={unavailableLabel}>
-					<AlertTriangle aria-hidden="true" className="h-3.5 w-3.5" />
-					<span aria-hidden="true">Unavailable</span>
-					<span className="sr-only">{withContext(unavailableLabel)}</span>
-				</span>
-			);
+			unavailableText = 'No start script';
 		}
 		return (
-			<Button
-				aria-label={withContext(unavailableLabel)}
-				disabled
-				size="default"
-				title={unavailableLabel}
-				variant="secondary">
-				<AlertTriangle className="h-4 w-4" />
-				<span>Unavailable</span>
-			</Button>
+			<span
+				className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+				title={unavailableLabel}>
+				<span aria-hidden="true">{unavailableText}</span>
+				<span className="sr-only">{withContext(unavailableLabel)}</span>
+			</span>
 		);
 	}
 

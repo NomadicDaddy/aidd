@@ -1,4 +1,4 @@
-import type { Hold, RunRecord, TreeAudit } from './types.ts';
+import type { Hold, HoldStatus, RunRecord, TreeAudit } from './types.ts';
 
 import { findHold, holdStatus } from './holds.ts';
 
@@ -123,6 +123,29 @@ function list(items: string[], empty: string): string[] {
 	return items.length === 0 ? [empty] : items.map((k) => `- ${k}`);
 }
 
+/** Where a stale hold's finding stands in this run, so a hold matching nothing still says why. */
+function holdStanding(hold: Hold, record: RunRecord): string {
+	const tree = record.trees.find((t) => t.key === hold.tree);
+	if (tree === undefined) return 'tree not in this run';
+	if (tree.status === 'unswept') return 'tree not swept this run';
+	const reported = tree.findings.some((f) => f.package === hold.package && f.ghsa === hold.ghsa);
+	return reported ? 'finding still reported' : 'finding no longer reported';
+}
+
+/**
+ * Every hold the header counts as stale, named in full. The tree list shows a hold only beside a
+ * finding it matches, so a stale hold whose finding is gone, or whose tree was not swept, was
+ * counted in the header and named nowhere: the weekly advisory run then had no owner or age to
+ * copy and stopped blocked (2026-11-09).
+ */
+function staleHoldLines(staleHolds: HoldStatus[], record: RunRecord): string[] {
+	if (staleHolds.length === 0) return ['none'];
+	return staleHolds.map(({ ageDays, hold }) => {
+		const until = hold.until === undefined ? '' : `, until ${hold.until}`;
+		return `- ${hold.tree} ${hold.package} ${hold.ghsa}: held by ${hold.owner} since ${hold.date} (${String(ageDays)} days, ${hold.blockedOn}${until}); ${holdStanding(hold, record)}: ${hold.reason}`;
+	});
+}
+
 export function renderReport(
 	record: RunRecord,
 	previous: null | RunRecord,
@@ -139,6 +162,10 @@ export function renderReport(
 		`Roots: ${record.roots.join(', ')}. Trees audited: ${String(record.trees.filter((t) => t.status === 'audited').length)}. UNSWEPT: ${unswept.length === 0 ? 'none' : unswept.join(', ')}. Artifact lockfiles skipped: ${String(record.skipped.length)}. No npm surface: ${record.noSurface.length === 0 ? 'none' : record.noSurface.join(', ')}.`,
 		'',
 		`Findings: ${countBySeverity(record.trees)}. LOCK-ONLY trees: ${lockOnlyTrees.length === 0 ? 'none' : lockOnlyTrees.map((t) => t.key).join(', ')}. Stale holds: ${String(staleHolds.length)}.`,
+		'',
+		'## Stale holds',
+		'',
+		...staleHoldLines(staleHolds, record),
 		'',
 		'## New since last report',
 		'',

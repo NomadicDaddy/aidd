@@ -235,4 +235,42 @@ describe('advisory audit: report', () => {
 			`${NOW.toISOString()} | record runs/20261006T190000.000Z.json | roots D:\\applications, D:\\scripts | trees 1 | unswept: none | lock-only: none | findings: 0 | new 0 | closed 0 | not re-checked 0 | out of scope 0 | stale holds 0 | artifacts skipped 1 | no surface: D:\\scripts`,
 		);
 	});
+
+	// 2026-11-09: the header said "Stale holds: 1" and the report named no hold, because a hold is
+	// shown only beside a finding it matches. The weekly advisory run had no owner or age to copy.
+	test('every stale hold the header counts is named, with where its finding stands', () => {
+		const held = (tree: string, pkg: string, ghsa: string): Hold => ({
+			blockedOn: 'human',
+			date: '2026-09-01',
+			ghsa,
+			owner: 'hugo',
+			package: pkg,
+			reason: 'waiting on a decision',
+			tree,
+		});
+		const holds = [
+			held('applications/gone-finding', 'dompurify', 'GHSA-gggg-gggg-gggg'),
+			held('applications/unswept', 'minimatch', 'GHSA-uuuu-uuuu-uuuu'),
+			held('applications/kept', 'left-pad', 'GHSA-kkkk-kkkk-kkkk'),
+		];
+		const run = record([
+			tree('applications/gone-finding'),
+			tree('applications/unswept', { status: 'unswept' }),
+			tree('applications/kept', { findings: [finding('left-pad', 'GHSA-kkkk-kkkk-kkkk')] }),
+		]);
+		const report = renderReport(run, null, holds, NOW);
+		expect(report).toContain('Stale holds: 3.');
+		const section = report.split('## Stale holds\n\n')[1]?.split('\n\n')[0] ?? '';
+		expect(section.split('\n')).toEqual([
+			'- applications/gone-finding dompurify GHSA-gggg-gggg-gggg: held by hugo since 2026-09-01 (35 days, human); finding no longer reported: waiting on a decision',
+			'- applications/unswept minimatch GHSA-uuuu-uuuu-uuuu: held by hugo since 2026-09-01 (35 days, human); tree not swept this run: waiting on a decision',
+			'- applications/kept left-pad GHSA-kkkk-kkkk-kkkk: held by hugo since 2026-09-01 (35 days, human); finding still reported: waiting on a decision',
+		]);
+	});
+
+	test('a run with no stale hold says none', () => {
+		expect(renderReport(record([tree('applications/aidd')]), null, [], NOW)).toContain(
+			'## Stale holds\n\nnone\n',
+		);
+	});
 });

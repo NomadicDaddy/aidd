@@ -8,7 +8,7 @@ import { EmptyState } from '../../components/shared/EmptyState.tsx';
 import { OverflowScroller } from '../../components/shared/OverflowScroller.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
 import { useNow } from '../../hooks/useNow.ts';
-import { tableHeadClass } from '../../lib/tableStyles.ts';
+import { tableColumnClass, tableHeadClass } from '../../lib/tableStyles.ts';
 import { ActiveRunMobileCard, ActiveRunRow } from './ActiveRunRow.tsx';
 import { PipelineSessionMobileCard, PipelineSessionRow } from './PipelineSessionRow.tsx';
 import { PipelineStepSubRows } from './PipelineStepSubRows.tsx';
@@ -83,7 +83,7 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 		// The title and its description live inside the Card as the house header row (icon + title,
 		// description beneath) rather than floating on the page background above an unlabelled
 		// rectangle, which is how Dashboard and Director render the same type step.
-		<Card className="overflow-hidden p-0">
+		<Card className={`overflow-hidden p-0 ${tableColumnClass}`}>
 			<CardHeader
 				className="mb-0 border-b border-border px-4 py-3"
 				description={props.description}
@@ -102,14 +102,14 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 					<OverflowScroller ariaLabel={title} className="hidden xl:block">
 						<table
 							aria-label={title}
-							className="w-full min-w-[68rem] table-fixed text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(5)>span]:whitespace-normal">
-							{/* Both feeds use the same tracks regardless of their rows or available actions.
-							    Name takes the remainder; Status has room for live activity and outcomes. */}
+							className="w-full min-w-[68rem] table-auto text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(4)]:whitespace-nowrap [&_td:nth-child(4)_span]:max-w-none [&_td:nth-child(4)_span]:shrink-0 [&_td:nth-child(5)>span]:whitespace-normal">
+							{/* Intrinsic model widths keep every identity segment readable; Name shares
+							    the remainder within the declared table column. */}
 							<colgroup>
 								<col />
 								<col className="w-28" />
 								<col className="w-48" />
-								<col className="w-52" />
+								<col className="w-px" />
 								<col className="w-48" />
 								<col className="w-22" />
 								<col className="w-32" />

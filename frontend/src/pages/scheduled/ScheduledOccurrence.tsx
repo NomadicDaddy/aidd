@@ -66,7 +66,7 @@ export function ScheduledOccurrence({ execution }: { execution: ScheduledTaskExe
 		   steps off every other nested panel and lost the boundary entirely once two
 		   occurrences stacked. */
 		<Card
-			className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 p-3 text-sm @min-[58rem]:grid-cols-[7rem_17rem_9rem_minmax(8rem,1fr)_7rem] @min-[58rem]:items-center @min-[58rem]:gap-x-4"
+			className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 p-3 text-sm @min-[58rem]:grid-cols-[7rem_17rem_9rem_12rem_7rem] @min-[58rem]:items-center @min-[58rem]:gap-x-4"
 			variant="sunken">
 			<Badge className="justify-self-start" tone="neutral">
 				{humanizeEnum(execution.trigger)}

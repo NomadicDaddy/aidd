@@ -350,6 +350,9 @@ describe('recent invocations table', () => {
 		expect(table).toContain('<OverflowScroller');
 		expect(table).not.toContain('<div className="overflow-x-auto">');
 		expect(rendered.table).toContain('data-overflow-scroller');
+		const headers = [...rendered.table.matchAll(/<th class="([^"]+)" scope="col">/g)];
+		expect(headers[0]?.[1]).not.toMatch(/\bw-\d/);
+		expect(headers[2]?.[1]).not.toMatch(/\bw-\d/);
 	});
 
 	test('the Inspect panel is a lazy-mounted sunken card, not a hand-rolled well', async () => {

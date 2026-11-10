@@ -27,7 +27,7 @@ import { featureActionEdgeClass, featureActionTrack } from './featureTableWidths
  *
  * A `SortableColumnHeader` is 16px wider than the plain `<th>` it replaces — `gap-1` plus an
  * `h-3 w-3` icon on a `whitespace-nowrap` button — so every header floor moved. These are measured
- * in the browser, not estimated: rendered button width plus the 32px of `px-4`, against the widest
+ * in the browser, not estimated: rendered button width plus cell padding, against the widest
  * cell the column actually renders.
  *
  * | Column | header | widest cell | track |
@@ -37,10 +37,10 @@ import { featureActionEdgeClass, featureActionTrack } from './featureTableWidths
  * | Milestone | 112 | 136 — the milestone `<select>` | 8.5rem, cell-floored |
  * | Priority | 100 | 94 — the `P2 — v2.0` select with its arrow | 8rem, cell-floored |
  * | Source | 95 | 125 — the `No category` option (a select cannot wrap) | 10rem |
- * | Added | 87 | 70 | 6rem |
- * | Completed | 117 — the widest header here | 70 | 7.5rem |
+ * | Added | 71 with compact padding | 54 | 4.5rem |
+ * | Completed | 101 with compact padding | 54 | 6.5rem |
  *
- * The sum matters more than any one track. At a narrow desktop width, the 23.5rem of lower-priority
+ * The sum matters more than any one track. At a narrow desktop width, the 21rem of lower-priority
  * Source and timestamp columns disappear and the action-aware floor drops with them. At 88rem the
  * full inventory returns without making one exceptional approval row dictate a 27rem action track.
  */
@@ -64,8 +64,8 @@ export function FeaturesTableHeader({
 				<col className="w-[8.5rem]" />
 				<col className="w-[8rem]" />
 				<col className="hidden w-[10rem] @min-[88rem]:table-column" />
-				<col className="hidden w-[6rem] @min-[88rem]:table-column" />
-				<col className="hidden w-[7.5rem] @min-[88rem]:table-column" />
+				<col className="hidden w-[4.5rem] @min-[88rem]:table-column" />
+				<col className="hidden w-[6.5rem] @min-[88rem]:table-column" />
 				<col className={featureActionTrack(rows).column} />
 			</colgroup>
 			<thead className={tableHeadClass}>
@@ -75,9 +75,11 @@ export function FeaturesTableHeader({
 							activeDir={sortDir}
 							activeKey={sortKey}
 							className={
-								['added', 'completed', 'source'].includes(column.key)
-									? 'hidden px-4 py-3 @min-[88rem]:table-cell'
-									: 'px-4 py-3'
+								['added', 'completed'].includes(column.key)
+									? 'hidden px-2 py-3 @min-[88rem]:table-cell'
+									: column.key === 'source'
+										? 'hidden px-4 py-3 @min-[88rem]:table-cell'
+										: 'px-4 py-3'
 							}
 							key={column.key}
 							label={column.label}

@@ -57,6 +57,11 @@ describe('project detail density contracts', () => {
 		expect(featureTable).toContain('gutterPx: projectDetailViewportGutterPx');
 		expect(featureTable).toContain('refreshKey: rows');
 		expect(featureTable).toContain('rootRef={tableRef}');
+		const featureHeader = await detail('FeaturesTableHeader.tsx');
+		expect(featureHeader).toContain('hidden w-[4.5rem] @min-[88rem]:table-column');
+		expect(featureHeader).toContain('hidden w-[6.5rem] @min-[88rem]:table-column');
+		expect(featureHeader).toContain('hidden w-[10rem] @min-[88rem]:table-column');
+		expect(featureHeader).toContain('<col className="w-[8rem]" />');
 		expect(featureTable).toContain('scrollerClassName={viewportFillScrollerClass}');
 		expect(featureTable).not.toContain('minHeightPx: 0');
 		expect(featureTable).toContain('<FeatureSourceControl');

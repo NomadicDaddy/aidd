@@ -222,7 +222,7 @@ test('Occurrence history stays compact, timed, labelled, and independently expan
 
 test('Occurrence headers keep operational fields together without repeating same-day dates', async () => {
 	const occurrence = await source('frontend/src/pages/scheduled/ScheduledOccurrence.tsx');
-	expect(occurrence).toContain('@min-[58rem]:grid-cols-[7rem_17rem_9rem_minmax(8rem,1fr)_7rem]');
+	expect(occurrence).toContain('@min-[58rem]:grid-cols-[7rem_17rem_9rem_12rem_7rem]');
 	expect(occurrence).toContain('@min-[58rem]:col-start-5');
 	expect(occurrence).toContain('@min-[58rem]:col-span-full');
 	expect(occurrence).toContain('sameLocalDay(execution.startedAt, execution.completedAt)');

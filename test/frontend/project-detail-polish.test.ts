@@ -136,7 +136,7 @@ describe('per-row action cells', () => {
 		// unworkable — each of these is a content floor, and a floor is a rem.
 		expect(header).not.toContain('%]');
 		expect(header).toContain('<col className="w-auto" />');
-		expect(header).toContain('<col className="hidden w-[7.5rem] @min-[88rem]:table-column" />');
+		expect(header).toContain('<col className="hidden w-[6.5rem] @min-[88rem]:table-column" />');
 		expect(header).toContain('<col className="w-[6.5rem]" />');
 		// LOC-6: both select tracks are floored by their widest option, because a native select
 		// cannot wrap. Priority's `P2 — v2.0` select with its arrow needs 94px of content, so the

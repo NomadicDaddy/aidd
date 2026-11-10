@@ -25,7 +25,7 @@ import { featureAddedAt, featureCompletedAt } from './featureTimestamps.ts';
 import { projectDetailViewportGutterPx } from './projectDetailViewport.ts';
 import { statusTone, stringValue } from './shared.ts';
 
-const dateCellClass = 'px-4 py-3 text-xs whitespace-nowrap text-muted-foreground';
+const dateCellClass = 'px-2 py-3 text-xs whitespace-nowrap text-muted-foreground';
 
 export function FeaturesDesktopTable({
 	decisions,

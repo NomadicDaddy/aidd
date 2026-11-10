@@ -42,7 +42,7 @@ import { TelemetryResourceName } from './TelemetryResourceName.tsx';
 const columns: readonly { className: string; label: string }[] = [
 	{ className: '', label: 'Resource' },
 	{ className: 'w-28 whitespace-nowrap', label: 'Source' },
-	{ className: 'w-56', label: 'Project' },
+	{ className: '', label: 'Project' },
 	{ className: 'w-40', label: 'Started' },
 	{ className: 'w-28', label: 'Duration' },
 	{ className: 'w-48', label: 'Status' },

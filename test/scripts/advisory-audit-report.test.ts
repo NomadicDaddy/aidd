@@ -268,6 +268,26 @@ describe('advisory audit: report', () => {
 		]);
 	});
 
+	test("a hold's owner and reason stay on its one line, wherever the report names it", () => {
+		const hold: Hold = {
+			blockedOn: 'human',
+			date: '2026-09-01',
+			ghsa: 'GHSA-kkkk-kkkk-kkkk',
+			owner: 'hugo\r\n',
+			package: 'left-pad',
+			reason: 'first line\n\n  second line',
+			tree: 'applications/kept',
+		};
+		const run = record([
+			tree('applications/kept', { findings: [finding('left-pad', 'GHSA-kkkk-kkkk-kkkk')] }),
+		]);
+		const lines = renderReport(run, null, [hold], NOW).split('\n');
+		const named = lines.filter((line) => line.includes('held by hugo'));
+		expect(named).toHaveLength(2);
+		for (const line of named) expect(line).toEndWith(': first line second line');
+		expect(lines.some((line) => line.trim() === 'second line')).toBe(false);
+	});
+
 	test('a run with no stale hold says none', () => {
 		expect(renderReport(record([tree('applications/aidd')]), null, [], NOW)).toContain(
 			'## Stale holds\n\nnone\n',

@@ -109,7 +109,7 @@ function treeBlock(tree: TreeAudit, holds: Hold[], now: Date): string[] {
 		let suffix = '';
 		if (hold !== undefined) {
 			const status = holdStatus(hold, now);
-			suffix = ` — held by ${hold.owner} since ${hold.date} (${String(status.ageDays)} days, ${hold.blockedOn})${status.stale ? ' **STALE HOLD**' : ''}: ${hold.reason}`;
+			suffix = ` — held by ${oneLine(hold.owner)} since ${hold.date} (${String(status.ageDays)} days, ${hold.blockedOn})${status.stale ? ' **STALE HOLD**' : ''}: ${oneLine(hold.reason)}`;
 		}
 		lines.push(
 			`- ${f.severity}: ${f.package} ${f.vulnerableVersions} — [${f.ghsa}](${f.url}) ${f.title}${suffix}`,
@@ -121,6 +121,14 @@ function treeBlock(tree: TreeAudit, holds: Hold[], now: Date): string[] {
 
 function list(items: string[], empty: string): string[] {
 	return items.length === 0 ? [empty] : items.map((k) => `- ${k}`);
+}
+
+/**
+ * Hand-written hold text on one line. A hold is one list entry, and a newline in its owner or
+ * reason would end the entry early, so the rest would no longer read as part of the hold.
+ */
+function oneLine(text: string): string {
+	return text.replace(/\s*[\r\n]+\s*/gu, ' ').trim();
 }
 
 /** Where a stale hold's finding stands in this run, so a hold matching nothing still says why. */
@@ -142,7 +150,7 @@ function staleHoldLines(staleHolds: HoldStatus[], record: RunRecord): string[] {
 	if (staleHolds.length === 0) return ['none'];
 	return staleHolds.map(({ ageDays, hold }) => {
 		const until = hold.until === undefined ? '' : `, until ${hold.until}`;
-		return `- ${hold.tree} ${hold.package} ${hold.ghsa}: held by ${hold.owner} since ${hold.date} (${String(ageDays)} days, ${hold.blockedOn}${until}); ${holdStanding(hold, record)}: ${hold.reason}`;
+		return `- ${hold.tree} ${hold.package} ${hold.ghsa}: held by ${oneLine(hold.owner)} since ${hold.date} (${String(ageDays)} days, ${hold.blockedOn}${until}); ${holdStanding(hold, record)}: ${oneLine(hold.reason)}`;
 	});
 }
 

@@ -138,8 +138,11 @@ Alternate field names such as `acceptance_criteria` and `file_locations` may app
 apps. Prefer `spec` and `affectedFiles` for new feature files.
 
 The schema is passthrough, so other context fields are valid too;
-[sample-feature-full.json](./sample-feature-full.json) additionally exercises `assignedTo`,
-`complexity`, `imagePaths`, `tags`, and `textFilePaths`.
+[sample-feature-full.json](./sample-feature-full.json) additionally exercises `complexity`,
+`imagePaths`, `tags`, and `textFilePaths`.
+
+One field is refused: `assignedTo`. Every record belongs to its app's lead, so a record names no
+owner of its own, and validation reports a record that carries the field until it is removed.
 
 ## Audit Finding Fields
 

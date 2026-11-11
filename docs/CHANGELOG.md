@@ -10,6 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- Feature validation now refuses the `assignedTo` field. Every record belongs to its app's lead, so a record names no owner of its own, and a record that still carries the field is reported until the field is removed. The field is gone from the feature-fields reference and its full sample.
 - Took smokestack v0.6.7, v0.7.0 and v0.7.1. The pre-commit leak guard now refuses a commit when it can't read what is staged, and it also reads files git calls binary, such as UTF-16 text and files marked `-diff`. The pre-push screenshot guard accepts a states contract, at least three interaction states of one page, as well as the routes contract. The pre-push history guard asks for the `.aidd` ignore rule only in a repository that has a `.aidd`, so aidd's own check is unchanged. Every delivered file's header names smokestack as its owner. The delivered shared-core sync can retire a group a repository no longer takes, reads a never-delivered copy one release behind as behind rather than drift, and holds one lock while it changes its record of deliveries. Its delivered `departed.ts` no longer exports the two functions only smokestack itself calls, so aidd's dead-code check passes again.
 
 ### Fixed

@@ -3,6 +3,7 @@ import { indexFeaturesByRef } from './indexByRef.ts';
 import { notesSizeWarnings } from './notes-size.ts';
 import { openFeatureWarnings } from './open-features.ts';
 import { isAuditFinding, isFeatureComplete, isRemediationFeature } from './query.ts';
+import { retiredFieldIssues } from './retired-fields.ts';
 import { futureTimestampIssues } from './timestamps.ts';
 import {
 	type Feature,
@@ -48,7 +49,10 @@ export function validateFeatureContract(
 	validatedAtMs: number,
 ): FeatureValidationIssue[] {
 	const id = feature.directory ?? feature.id ?? 'unknown';
-	const issues = futureTimestampIssues(feature, id, validatedAtMs);
+	const issues = [
+		...futureTimestampIssues(feature, id, validatedAtMs),
+		...retiredFieldIssues(feature, id),
+	];
 	if (!feature.id) {
 		issues.push({ id, message: 'Missing required field: id' });
 	} else if (!FEATURE_ID_PATTERN.test(feature.id)) {

@@ -1,6 +1,5 @@
 {
 	"affectedFiles": ["backend/src/routes/runs.ts", "frontend/src/pages/runs/RunsPage.tsx"],
-	"assignedTo": "local-operator",
 	"branchName": "feature/run-launch-validation",
 	"category": "Web Control Panel",
 	"complexity": "medium",

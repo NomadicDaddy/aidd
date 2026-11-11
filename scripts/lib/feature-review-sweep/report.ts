@@ -17,20 +17,37 @@ function formatList(items: string[]): string {
 	return items.map((item) => `- ${item}`).join('\n');
 }
 
+const VALIDATOR_BANNER_PREFIXES = [
+	'Feature JSON Validation:',
+	'Total files:',
+	'Valid:',
+	'Invalid:',
+	'Issues:',
+	'Warnings:',
+];
+
 function summarizeValidatorOutput(validator: ValidatorResult): string {
-	const combined = `${validator.stderr ?? ''}\n${validator.stdout ?? ''}`
+	const lines = `${validator.stderr ?? ''}\n${validator.stdout ?? ''}`
 		.split(/\r?\n/)
-		.map((line) => line.trim())
-		.find(
-			(line) =>
-				Boolean(line) &&
-				!/^[=-]{5,}$/.test(line) &&
-				!line.startsWith('Feature JSON Validation:') &&
-				!line.startsWith('Total files:') &&
-				!line.startsWith('Valid:') &&
-				!line.startsWith('Invalid:'),
-		);
-	return combined || 'no validator output captured';
+		.map((line) => line.trim());
+	// The validator lists its failures under "Issues:" and its non-blocking notes under
+	// "Warnings:"; the failures are what the Detail line must name.
+	const issuesAt = lines.indexOf('Issues:');
+	if (issuesAt !== -1) {
+		const issues: string[] = [];
+		for (const line of lines.slice(issuesAt + 1)) {
+			if (!line.startsWith('- ')) break;
+			issues.push(line.slice(2));
+		}
+		if (issues.length > 0) return issues.join('; ');
+	}
+	const first = lines.find(
+		(line) =>
+			Boolean(line) &&
+			!/^[=-]{5,}$/.test(line) &&
+			!VALIDATOR_BANNER_PREFIXES.some((prefix) => line.startsWith(prefix)),
+	);
+	return first ?? 'no validator output captured';
 }
 
 function recordStalenessSection(staleness: RecordStaleness): string[] {

@@ -93,123 +93,103 @@ process and monitor it through the active backend's process capability.
 - **skim `git log` since the previous tag before tagging.** `scripts/release-notes.ts` builds the
   published notes from conventional-commit subjects, not from the commit message you just wrote.
   `feat`, `fix`, `perf`, `refactor`, and `docs` are published; `build`, `chore`, `ci`, `style`, and
-  `test` are counted but omitted; a subject that does not parse appears under `Other changes`. A
-  release whose squash subject uses an omitted type can publish no change section, and the tag
-  cannot be redone.
-  The squash step below collapses the release branch into one subject, so read the next section
-  before deciding what that subject should say.
-- present the staged file list, new version, and tag name, then run the commit, capture, PR, and tag
-  sequence directly; invoking this release skill authorizes publication
-- **do not push to `main`, and do not create or push the tag yet**
+  `test` are counted but omitted; a subject that does not parse appears under `Other changes`.
+  Every commit since the previous tag reaches `main` as itself (there is no squash), so the notes
+  list each one under its own subject. Commit the release stamp as `chore(release): vX.Y.Z`, so it
+  is counted and left out of the published sections; a bare `vX.Y.Z` lands under `Other changes`.
+- present the staged file list, new version, and tag name. Pushing `main`, pushing the tag and
+  publishing the release are each the owner's go-ahead, asked one at a time.
+- **do not push `main`, and do not create or push the tag yet**
 
-## Commit and capture the release-branch candidate
+## Commit, capture, then ship on main
 
-**`main` rejects a direct push.** The `Default branch safety` ruleset (id 19563485) covers
-`~DEFAULT_BRANCH` with **zero bypass actors** and requires the `Quality Checks` and
-`Runtime Verification` contexts, so pushing the release commit straight to `main` fails with `GH013`
-and the local commit is left stranded. Every release ships through a branch and a pull request.
-Confirm the current rules rather than trusting this paragraph if a push is refused for some other
-reason:
+Spernakit releases like every other repository: the release commit goes to `main` by an ordinary
+fast-forward push, with no release branch and no pull request (Phillip, #42502). The `Default branch
+safety` ruleset blocks only branch deletion and non-fast-forward pushes. Read it live rather than
+trusting this paragraph:
 
 ```text
-gh api repos/{owner}/{repo}/rulesets/19563485 --jq '{bypass: .bypass_actors, rules: [.rules[].type]}'
+gh api repos/{owner}/{repo}/rulesets --jq '.[].id' | while read id; do
+  gh api repos/{owner}/{repo}/rulesets/$id --jq '{name, enforcement, rules: [.rules[].type]}'
+done
 ```
 
-Create the release branch before committing, then commit only the prepared release changes:
+Work on one branch in a worktree as usual for the stamp and its review, then commit only the
+prepared release changes:
 
 ```text
-git switch -c release/vX.Y.Z
-git commit -m vX.Y.Z
+git commit -m 'chore(release): vX.Y.Z'
 ```
 
 The release commit always has content: the version stamp above (manifest, the six claims and the
-changelog heading). Never create an empty `vX.Y.Z` commit.
+changelog heading). Never create an empty release commit.
+
+**Run docker-local and the capture where the runtime config is.** `smoke:docker-local` copies
+`config/<slug>.json` into the container, and `supertest` signs in through it. A worktree has only
+the tracked schema and examples in `config/`, and the runtime file is gitignored and not copied, so
+both fail there on placeholder keys (a login 500, then a seed that cannot write `./logs`). Run them
+in `<spernakit-root>` detached at the release commit (`git switch --detach <sha>`), after checking
+the checkout is clean and no one else is using it, then switch it back to `main`. Run
+`fleet-manifest:sync` there too, because `spernakit.psd1` exists only in that checkout; otherwise
+`supertest`'s gate fails `check:fleet-manifest`.
 
 Confirm `git status --short` is clean, then run `bun run supertest`. `supertest` ends with
 `smoke:screenshots`, and `captureReleaseBuild` verifies that the served production build and the
 working directory both identify this clean committed candidate. Do not weaken or bypass that clean
 source check.
 
-Confirm `screenshots/v<new>/` contains the full page capture (normally 20+ PNGs) and that its
-authoritative `crawl-result.json` reports a passed crawl for the current commit and tree. The
-gitignored directory is local release evidence. Files on disk are not the same as a passed crawl,
-and an older branch capture cannot serve as evidence for a later commit.
+Confirm `screenshots/v<new>/` holds the full page capture (normally 20+ PNGs) and that its
+authoritative `crawl-result.json` reports a passed crawl whose `candidate` and `build.source` both
+match the release commit with `clean: true`. The gitignored directory is local release evidence.
+Files on disk are not the same as a passed crawl, and a capture of another commit is not evidence
+for this one.
 
-If validation, supertest, or review finds a problem that requires a tracked fix, repeat the candidate
-cycle before the next push:
+If validation, supertest, or review finds a problem that requires a tracked fix, repeat the cycle:
 
 1. Apply the fix and rerun `bun run format`, the affected non-capture checks, and
    `bun run smoke:qc` while the fix is dirty.
 2. Commit the tracked fix and confirm the working tree is clean.
-3. Run `bun run supertest` again and verify that the new authoritative screenshot capture passed for
-   the new commit and tree.
+3. Run `bun run supertest` again and verify that the new capture passed for the new commit.
 
 Never reuse a capture from before a tracked fix. Run `bun run smoke:screenshots` separately only when
 the full `supertest` was already completed for the same clean commit but its capture was not. Do not
 launch either command twice: a second copy can reset the first run.
 
-## Ship through a release branch
+### Push main, then wait for its CI
 
-Only after the clean release-branch candidate has a passing capture, push it and open the PR:
-
-```text
-git push -u origin release/vX.Y.Z
-gh pr create --base main --title '<published-type>(release): vX.Y.Z - <summary>' --body '<details>'
-```
-
-The ruleset requires the two status contexts but **no approving review**, so the PR becomes eligible
-to merge once both are green. Still read the review comments before merging: CodeRabbit posts
-advisory findings while reporting a pass, and a re-review after pushing fixes will flag gaps outside
-the diff that the first pass could not see.
-
-**The PR title controls the squash commit's release-note entry.** The repository allows squash merges only
-(`allow_merge_commit` and `allow_rebase_merge` are both false) with
-`squash_merge_commit_title: COMMIT_OR_PR_TITLE`, so a multi-commit release branch lands on `main`
-under the PR title alone. `release-notes.ts` then parses that one subject. Title the PR with one of
-the published types (`feat`, `fix`, `perf`, `refactor`, or `docs`) and a specific summary. Do not use
-`chore(release)`: `chore` is deliberately omitted from the notes. A bare `vX.Y.Z` title lands under
-`Other changes` but provides no useful release summary, and the tag cannot be redone.
+With the owner's go-ahead, fast-forward local `main` to the release commit and push it. Never force:
 
 ```text
-gh pr checks <number> --watch
-gh pr merge <number> --squash --delete-branch
 git switch main
-git pull
+git merge --ff-only <release-sha>
+git log --oneline origin/main..main
+git push origin main
 ```
 
-If a PR check or review requires a tracked change, do not merge yet. Apply the release-candidate cycle
-above, push the newly captured clean commit, and wait for the replacement PR checks. After the merge,
-confirm the pull leaves local `main` clean and at the remote squash commit. The branch commit and its
-capture no longer qualify because the squash commit has a different identity.
-
-## Wait for main CI and capture the squash commit
+Check that `origin/main..main` lists exactly the commits you expect before pushing. Because there is
+no squash, the commit the capture identified is the commit that lands, and the capture stays valid.
 
 `release.yml` triggers on the tag push and then polls `actions/runs` for a successful CI run against
 that exact commit: 20 attempts, 30 seconds apart, then it fails with "Timed out after 10 minutes
 waiting for CI". It refuses outright if CI concluded anything other than success. Tagging before CI
-is green therefore burns the tag on a release run that cannot publish.
-
-The PR's own checks ran against the branch head, which is a different SHA from the squash commit, so
-they do not satisfy this poll. Record `git rev-parse HEAD`, find the CI run whose `headSha` is that
-exact main commit, and wait for it to succeed:
+is green therefore burns the tag on a release run that cannot publish. Wait for the push's CI run:
 
 ```text
-git rev-parse HEAD
-gh run list --branch main --workflow CI --commit <main-sha> --limit 1 --json databaseId,headSha,conclusion
-gh run watch <main-ci-run-id>
+gh run list --branch main --workflow CI --commit <release-sha> --limit 1 --json databaseId,headSha,conclusion
+gh run watch <main-ci-run-id> --exit-status
 ```
 
-After CI succeeds, confirm `main` is still clean and still at `<main-sha>`, then run
-`bun run smoke:screenshots`. This final capture is mandatory even though the release branch was
-captured: it must identify the exact clean squash commit and tree that will be tagged. Verify the
-authoritative `crawl-result.json` is passed and that both `candidate` and `build.source` match
-`git rev-parse HEAD` with `clean: true`.
+A run that stays queued with no jobs after a GitHub Actions outage has ended is stranded. Cancel and
+re-run may both be refused; report it rather than pushing again to force a new run.
 
-Only then create `vX.X.X` on that main commit and push it:
+### Tag the release commit
+
+With the owner's go-ahead, and only after that CI run succeeded, create `vX.Y.Z` on the release
+commit and push the tag on its own:
 
 ```text
-git tag vX.X.X
-git push origin vX.X.X
+git tag vX.Y.Z <release-sha>
+git push origin vX.Y.Z
 ```
 
 The pre-push guards run here. The history guard blocks a push carrying `.aidd/` history (strip the

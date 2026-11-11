@@ -118,7 +118,7 @@ export function PipelineStepTableRows({
 								<ExecutionIdentityBadges
 									{...step.executionIdentity}
 									compactReasoningLabel
-									variant="compact"
+									variant="stacked"
 								/>
 							) : (
 								<span className="text-muted-foreground">—</span>

@@ -104,9 +104,10 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 							aria-label={title}
 							className="w-full min-w-[68rem] table-fixed text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(5)>span]:whitespace-normal">
 							{/* Fixed layout, so both feeds compute the same column boundaries whatever their
-							    rows hold (070ccaef). Name alone takes the remainder. Model's 240px track shows
-							    a full identity up to about "claude-sonnet-5-5 · high"; longer text truncates,
-							    with the full identity in the badge's tooltip (Jimmy #41062). */}
+							    rows hold (070ccaef). Name alone takes the remainder. Model's 240px track puts
+							    the CLI on its own line, so model · reasoning up to about "claude-sonnet-5-5 ·
+							    high" shows in full on the line below; longer text truncates, with the full
+							    identity in the badge's tooltip (Jimmy #41062, #41178). */}
 							<colgroup>
 								<col />
 								<col className="w-28" />

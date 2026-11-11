@@ -18,7 +18,7 @@ export function PipelineSessionIdentityBadges({
 }: {
 	compactReasoningLabel?: boolean;
 	identities: PipelineExecutionIdentity[];
-	variant?: 'compact' | 'default';
+	variant?: 'compact' | 'default' | 'stacked';
 }) {
 	if (identities.length === 0) {
 		return <span className="text-muted-foreground">—</span>;

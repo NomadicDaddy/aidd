@@ -191,14 +191,55 @@ describe('execution identity survives a narrow column', () => {
 		);
 	});
 
-	test('the table cells that had a budget use the compact variant', async () => {
+	test('stacked puts the CLI on its own line above model and reasoning', () => {
+		const html = render({
+			backend: 'claude-code',
+			model: 'claude-opus-5-5',
+			reasoningEffort: 'medium',
+			variant: 'stacked',
+		});
+
+		// Jimmy #41178: the CLI label took the width that clipped model and reasoning.
+		expect(html).toContain('flex-col');
+		expect(html).toContain('>Claude Code<');
+		expect(html).toContain('>claude-opus-5-5<');
+		expect(html).toContain('>medium<');
+		// One rule under the CLI line, one between model and reasoning, none before the model.
+		expect(html.match(/border-t border-control-border/gu)).toHaveLength(1);
+		expect(html.match(/border-l border-control-border/gu)).toHaveLength(1);
+		const cliAt = html.indexOf('>Claude Code<');
+		const rowAt = html.indexOf('border-t border-control-border');
+		expect(cliAt).toBeLessThan(rowAt);
+		expect(rowAt).toBeLessThan(html.indexOf('>claude-opus-5-5<'));
+		expect(html).toContain('CLI Claude Code, Model claude-opus-5-5, Reasoning medium');
+		expect(html).toContain('tabindex="0"');
+	});
+
+	test('stacked stays on one line when there is no CLI to stack', () => {
+		const html = render({
+			model: 'claude-opus-5-5',
+			reasoningEffort: 'medium',
+			variant: 'stacked',
+		});
+
+		expect(html).not.toContain('flex-col');
+		expect(html).not.toContain('border-t border-control-border');
+		expect(html).toContain('>claude-opus-5-5<');
+	});
+
+	test('the table cells that had a budget use a compact variant', async () => {
+		// The Runs table cells stack the CLI above model and reasoning (Jimmy #41178). The mobile
+		// sub-row card has no fixed budget and stays on one compact line.
 		for (const file of [
 			join('pages', 'runs', 'ActiveRunRow.tsx'),
 			join('pages', 'runs', 'PipelineSessionRow.tsx'),
-			join('pages', 'runs', 'PipelineStepSubRows.tsx'),
+			join('pages', 'runs', 'PipelineStepTableRows.tsx'),
 		]) {
-			expect(await read(file)).toContain('variant="compact"');
+			expect(await read(file)).toContain('variant="stacked"');
 		}
+		expect(await read('pages', 'runs', 'PipelineStepSubRows.tsx')).toContain(
+			'variant="compact"',
+		);
 		// And the cell no longer caps itself below the column the colgroup already sized.
 		expect(await read('pages', 'runs', 'ActiveRunRow.tsx')).not.toContain('max-w-[14rem]');
 	});

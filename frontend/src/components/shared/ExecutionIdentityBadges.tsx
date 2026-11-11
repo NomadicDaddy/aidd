@@ -139,8 +139,10 @@ export function ExecutionIdentityBadges({
 	/**
 	 * `compact` is for a table cell with a fixed budget. It removes the default label floors while
 	 * retaining every available identity fact as visible, independently truncatable text.
+	 * `stacked` is compact with the CLI on a line of its own above model and reasoning, for a
+	 * table whose rows are already two lines tall (Runs, Jimmy #41178).
 	 */
-	variant?: 'compact' | 'default';
+	variant?: 'compact' | 'default' | 'stacked';
 	withTooltip?: boolean;
 } & ExecutionIdentity) {
 	const items: DisplayExecutionIdentityItem[] = executionIdentityItems({
@@ -154,9 +156,50 @@ export function ExecutionIdentityBadges({
 		machineValue: item.kind !== 'backend' || !backendHasDisplayLabel(item.label),
 	}));
 	if (items.length === 0) return null;
-	const compact = variant === 'compact';
+	const compact = variant !== 'default';
 	const constrainedCompact = compact && items.length > 1;
+	const firstItem = items[0];
+	const stackedBackend =
+		variant === 'stacked' && constrainedCompact && firstItem?.kind === 'backend'
+			? firstItem
+			: undefined;
 	const cleanProvider = cleanIdentityValue(provider);
+	function segment(item: DisplayExecutionIdentityItem, index: number) {
+		return (
+			<span
+				className={cn(
+					'inline-flex min-w-0 items-center gap-1 px-2 py-1',
+					constrainedCompact && 'gap-0 px-0.5',
+					compactReasoningLabel &&
+						!constrainedCompact &&
+						item.kind === 'reasoning' &&
+						'px-1.5',
+					// The default variant preserves the established shrink order. A compact
+					// multi-field badge divides its real budget between the variable values;
+					// no long model or reasoning floor can starve another identity field.
+					constrainedCompact && item.kind === 'backend' && 'shrink-0',
+					constrainedCompact && item.kind !== 'backend' && 'flex-auto',
+					!compact && item.kind === 'backend' && 'shrink-0',
+					!compact && item.kind === 'model' && 'min-w-[4.5rem]',
+					!compact && item.kind === 'reasoning' && 'max-w-32 shrink-[2]',
+					index > 0 ? 'border-l border-control-border' : '',
+					itemClass(item),
+				)}
+				key={item.kind}>
+				{constrainedCompact ? null : <ItemIcon kind={item.kind} />}
+				<span
+					className={cn(
+						'inline-block min-w-0',
+						identityTruncateClass,
+						// Compact lets every fact share the column without carrying the
+						// default variant's model cap or label floors.
+						item.kind === 'model' && !compact && 'max-w-48',
+					)}>
+					<bdi dir="ltr">{item.displayLabel}</bdi>
+				</span>
+			</span>
+		);
+	}
 	const ariaLabel = items
 		.map((item) => `${itemFieldLabel(item.kind)} ${item.displayLabel}`)
 		.concat(cleanProvider ? [`Provider ${providerLabel(cleanProvider)}`] : [])
@@ -169,6 +212,7 @@ export function ExecutionIdentityBadges({
 			className={cn(
 				'max-w-full min-w-0 items-stretch gap-0 overflow-hidden p-0',
 				constrainedCompact && 'w-full',
+				stackedBackend !== undefined && 'flex-col',
 				// Only the ones that actually hold more. The Badge Lab renders 34 chips in one
 				// treatment of which 10 are keyboard-focusable tooltip triggers, and at rest they
 				// were pixel-identical to the 24 inert ones: same fill, `cursor: auto`, no hover
@@ -183,42 +227,16 @@ export function ExecutionIdentityBadges({
 			)}
 			ref={paintedRef}
 			role={withTooltip ? undefined : 'group'}>
-			{items.map((item, index) => {
-				return (
-					<span
-						className={cn(
-							'inline-flex min-w-0 items-center gap-1 px-2 py-1',
-							constrainedCompact && 'gap-0 px-0.5',
-							compactReasoningLabel &&
-								!constrainedCompact &&
-								item.kind === 'reasoning' &&
-								'px-1.5',
-							// The default variant preserves the established shrink order. A compact
-							// multi-field badge divides its real budget between the variable values;
-							// no long model or reasoning floor can starve another identity field.
-							constrainedCompact && item.kind === 'backend' && 'shrink-0',
-							constrainedCompact && item.kind !== 'backend' && 'flex-auto',
-							!compact && item.kind === 'backend' && 'shrink-0',
-							!compact && item.kind === 'model' && 'min-w-[4.5rem]',
-							!compact && item.kind === 'reasoning' && 'max-w-32 shrink-[2]',
-							index > 0 ? 'border-l border-control-border' : '',
-							itemClass(item),
-						)}
-						key={item.kind}>
-						{constrainedCompact ? null : <ItemIcon kind={item.kind} />}
-						<span
-							className={cn(
-								'inline-block min-w-0',
-								identityTruncateClass,
-								// Compact lets every fact share the column without carrying the
-								// default variant's model cap or label floors.
-								item.kind === 'model' && !compact && 'max-w-48',
-							)}>
-							<bdi dir="ltr">{item.displayLabel}</bdi>
-						</span>
+			{stackedBackend ? (
+				<>
+					{segment(stackedBackend, 0)}
+					<span className="flex min-w-0 border-t border-control-border">
+						{items.slice(1).map((item, index) => segment(item, index))}
 					</span>
-				);
-			})}
+				</>
+			) : (
+				items.map((item, index) => segment(item, index))
+			)}
 		</Badge>
 	);
 	// Every identity that is allowed a tooltip gets one, unconditionally.

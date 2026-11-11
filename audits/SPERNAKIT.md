@@ -1060,7 +1060,7 @@ Compare-Object $template $target -Property Name, Length |
 
 ## 10.2 Execution Phase
 
-**The dance is how the registered fleet absorbs a template release.** Apps registered in `spernakit.psd1` are upgraded together by the `spernakit-dance` skill: it ships the template, syncs each app with a three-way comparison against the app's base version, re-reads every `.templateoverrides` entry, runs `supertest`, tags locally, and syncs the fleet manifest. It requires a clean working tree in every scoped app. For a registered app, recommend "absorb at the next dance" for release-level drift; do not advise hand-syncing files the dance owns, and do not recommend sync work in an app while a dance is in progress.
+**The dance is how the registered fleet absorbs a template release.** Apps registered in `spernakit.psd1` are upgraded together by the `spernakit-dance` skill, to a template version already released through `cut-release`: it syncs each app with a three-way comparison against the app's base version, re-reads every `.templateoverrides` entry, runs `supertest`, commits each app's upgrade, and syncs the fleet manifest. It never releases the template or an app; each app's release is its own `cut-release` (team rule R1). It requires a clean working tree in every scoped app. For a registered app, recommend "absorb at the next dance" for release-level drift; do not advise hand-syncing files the dance owns, and do not recommend sync work in an app while a dance is in progress.
 
 The per-app path below is the alternative for a single app outside a dance. Derived apps at Spernakit v3.28.2 or later sync template changes using a manual cherry-pick
 workflow driven by the `/spernakit-template-upgrade` slash command. Earlier sources are unsupported and

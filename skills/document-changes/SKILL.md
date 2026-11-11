@@ -19,8 +19,8 @@ logical bundles. It does not modify product code, and it does not push or tag.
 
 **It never changes the version.** Fleet rule (Phillip, #38767, answered #38769): changes go under
 `## [Unreleased]` with no version bump, and the version number and the dated heading are written
-only at a decided release cut, by the release step (`cut-release`, or the project's own release
-path such as `spernakit-bump`). A release is decided only once its milestone exists in aidd
+only at a decided release cut, by `cut-release`, which every repository uses, Spernakit and its
+derived apps included (Phillip #42502). A release is decided only once its milestone exists in aidd
 (Steward #38781). A dated version heading with no tag behind it reads as a release that never
 shipped, which is how aidd 3.7.1 and 3.8.0, Summon 1.0.1 to 1.0.4 and starsync 2.5.0 came to look
 released.
@@ -157,8 +157,7 @@ for discovery, not permission to migrate files or broaden the invocation.
 
 11. The release step owns the version: it decides it against a milestone defined in aidd, renames
     `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, writes the manifest and `VERSION`, and stamps
-    `shippedVersion` on the records this release completes (see `cut-release`'s release stamp, or
-    the project's own release path such as `spernakit-bump`).
+    `shippedVersion` on the records this release completes (see `cut-release`'s release stamp).
 
 ### Phase 5 - Draft feature.json create/update
 

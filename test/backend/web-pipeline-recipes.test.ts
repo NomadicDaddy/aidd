@@ -281,7 +281,7 @@ describe('file-backed pipeline recipes', () => {
 			'validate-tests',
 		];
 
-		expect(recipes).toHaveLength(35);
+		expect(recipes).toHaveLength(34);
 		expect(recipeIds.has('frontend-polish')).toBe(true);
 		expect(recipeIds.has('interview-postq')).toBe(false);
 		expect(recipeIds.has('reconcile-project-artifacts')).toBe(true);
@@ -427,7 +427,7 @@ describe('file-backed pipeline recipes', () => {
 			'test-application-chaos',
 			'test-application-scenarios',
 		];
-		const spernakitRecipeIds = ['spernakit-bump', 'spernakit-propagate'];
+		const spernakitRecipeIds = ['spernakit-propagate', 'spernakit-test-and-remediate'];
 
 		for (const recipeId of genericRecipeIds) {
 			const recipe = await recipeService.readRecipe(recipeId);

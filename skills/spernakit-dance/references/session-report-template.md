@@ -6,8 +6,7 @@ D4's daily diaries rather than in place of them.
 ```markdown
 # Dance Session: YYYY-MM-DD
 
-**Bump**: spernakit v{prev} → v{new} ({patch|minor})
-**Rationale**: {one-line summary of the auto-decided rationale}
+**Template**: spernakit v{X.Y.Z} (released before the dance; each app was v{from} → v{X.Y.Z})
 **Scope**: {apps processed}
 **Out of scope**: {apps excluded or dropped, with reasons; or none}
 **Parts run**: {parts run and parts skipped, with reasons}
@@ -15,9 +14,9 @@ D4's daily diaries rather than in place of them.
 
 ## Per-app status
 
-| App | Scope | A   | B   | D1 supertest | D2 smoke:qc | D3 tag | Notes |
-| --- | ----- | --- | --- | ------------ | ----------- | ------ | ----- |
-| ... | in    | ok  | ok  | ok           | ok          | v0.0.0 | ...   |
+| App | Scope | A   | B   | D1 supertest | D2 smoke:qc | D3 commit | Notes |
+| --- | ----- | --- | --- | ------------ | ----------- | --------- | ----- |
+| ... | in    | ok  | ok  | ok           | ok          | abc1234   | ...   |
 
 ## Direct remediation (Part B)
 
@@ -52,14 +51,13 @@ D4's daily diaries rather than in place of them.
 ```
 
 Record every scope decision the run made, not only the apps it processed. An app dropped at preflight
-for already being at the target, a Part skipped by owner decision, and a tag deliberately left to the
-owner all belong in the header, the per-app table, or the open-decisions section. A report that lists
+for already being at the target, and a Part skipped by owner decision, all belong in the header, the per-app table, or the open-decisions section. A report that lists
 nine apps when the fleet has ten reads as an omission rather than a decision.
 
 Use the checkpoint's status values (`pending`, `ok`, `failed`, or `skipped`) for A, B, D1, and D2.
 Part C has no per-app field because it works the template backlog. Record its phase-wide result above
-the formal feature list. Put the tag string from `D3_tagged` in the D3 column, or state why it is
-null. Include out-of-scope apps in the table or name every one in the header.
+the formal feature list. Put the short upgrade commit from `D3_committed` in the D3 column, or state
+why it is null. Include out-of-scope apps in the table or name every one in the header.
 
 The status tables are the point of this artifact; keep them. Prose lines (rationale, remediation
 descriptions, lessons) follow the humanize-docs style contract

@@ -1,11 +1,11 @@
 {
-	"description": "Align the core Spernakit template documentation, then run The Dance across the template and every derived application.",
+	"description": "Align the core Spernakit template documentation, then run The Dance: upgrade every derived application to a released template version.",
 	"name": "spernakit dance",
 	"parameters": [
 		{
 			"defaultValue": "",
-			"description": "Optional bump hint for the template release (e.g. +0.0.1 or +0.1.0); blank lets the skill decide",
-			"name": "bumpHint"
+			"description": "Released template version to upgrade the apps to (e.g. v3.48.0); blank uses the release marked Latest. Release the template first with cut-release.",
+			"name": "templateVersion"
 		}
 	],
 	"steps": [
@@ -19,7 +19,7 @@
 		},
 		{
 			"configJson": {
-				"args": "{bumpHint}",
+				"args": "{templateVersion}",
 				"executionIntent": "apply-changes",
 				"skillId": "spernakit-dance"
 			},

@@ -34,8 +34,8 @@ Part A and again before Part D.
   `DELETED` override strips a working commit-time secret guard out of every app it touches.
 - When a template fix requires retagging, resync apps already upgraded and restore the prior release
   tag before running `document-changes`.
-- Bump each app before its supertest and tag it only after that supertest is green; screenshots are
-  written under the app version and the docker test image is tagged with it.
+- Commit each app's upgrade before its supertest, and never stamp or tag an app inside the dance; its
+  release is its own `cut-release`, which captures its release commit.
 - Treat the `smoke:qc` inside `smoke:reset` as D2's evidence rather than running a second cached
   copy, and never treat a green pre-commit as a `smoke:qc` result.
 - Run `template-sync-plan.ts` from the template with `--app`, and intersect its output with

@@ -3,18 +3,13 @@
 	"additionalProperties": false,
 	"description": "Checkpoint state for the dance skill. Persisted at <applications-root>/.dance-state.json between phase transitions.",
 	"properties": {
-		"bumpSize": {
-			"description": "Auto-decided or user-supplied bump size for the spernakit template.",
-			"enum": ["+0.0.1", "+0.1.0", null],
-			"type": ["string", "null"]
-		},
 		"completedAt": {
 			"description": "ISO 8601 timestamp of when Part D finished. Null until D-complete.",
 			"format": "date-time",
 			"type": ["string", "null"]
 		},
 		"decidedAt": {
-			"description": "ISO 8601 timestamp of the latest preflight bump-size decision.",
+			"description": "ISO 8601 timestamp of the latest preflight confirmation of the template release.",
 			"format": "date-time",
 			"type": "string"
 		},
@@ -55,8 +50,8 @@
 						"enum": ["pending", "ok", "failed", "skipped"],
 						"type": "string"
 					},
-					"D3_tagged": {
-						"description": "Tag string written, e.g., 'v1.4.2'. Null if not tagged.",
+					"D3_committed": {
+						"description": "The app's upgrade commit SHA. Null until committed. The dance never tags an app.",
 						"type": ["string", "null"]
 					},
 					"lastError": { "type": ["string", "null"] }
@@ -104,6 +99,11 @@
 			"type": "string"
 		},
 		"templateVersion": {
+			"description": "The released template version this dance upgrades apps to, e.g. v3.48.0. The dance never releases it.",
+			"pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+			"type": "string"
+		},
+		"templateVersion": {
 			"properties": {
 				"from": {
 					"description": "Spernakit version before the dance, e.g., '3.2.1'.",
@@ -117,7 +117,7 @@
 			"type": "object"
 		},
 		"version": {
-			"const": 1,
+			"const": 2,
 			"description": "Schema version. Bump when making breaking changes to the checkpoint format.",
 			"type": "integer"
 		}

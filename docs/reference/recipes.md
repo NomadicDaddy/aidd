@@ -48,12 +48,11 @@ Step config strings substitute `{name}` placeholders from the session's paramete
 | `remediate-audit-findings`                  | remediate audit findings                                                     | 3     | application, filterBy, filterValue    |
 | `remediate-bugs`                            | remediate bugs                                                               | 3     | application, filterBy, filterValue    |
 | `ship-changes`                              | ship changes                                                                 | 4     | application                           |
-| `spernakit-bump`                            | spernakit bump                                                               | 4     | bumpHint                              |
-| `spernakit-dance`                           | spernakit dance                                                              | 2     | bumpHint                              |
+| `spernakit-dance`                           | spernakit dance                                                              | 2     | templateVersion                       |
 | `spernakit-dance-resume`                    | spernakit dance (resume)                                                     | 1     | resumeArgs                            |
 | `spernakit-propagate`                       | spernakit propagate                                                          | 12    | application, version                  |
-| `spernakit-release`                         | spernakit release                                                            | 4     | bumpHint, version, application        |
 | `spernakit-replatform-assessment`           | spernakit-replatform-assessment                                              | 7     | application                           |
+| `spernakit-test-and-remediate`              | spernakit test and remediate                                                 | 3     | none                                  |
 | `test-and-remediate`                        | test and remediate                                                           | 5     | application                           |
 | `test-application-chaos`                    | test application (chaos)                                                     | 2     | application                           |
 | `test-application-scenarios`                | test application (scenarios)                                                 | 2     | application                           |
@@ -428,43 +427,18 @@ Validate the working tree, document and commit the work, then publish it as a Gi
 
 The coding recipes end at `document-changes`, which writes the changelog and commits in bundles without pushing. This recipe adds PR publication. Neither validation gate uses `onFailure: continue`, so a failed build or test suite stops the recipe before publication. A separate `commit-bundles` step would duplicate the grouping already done by `document-changes`; use `commit-bundles` on its own when you want commits without release documentation.
 
-### spernakit-bump
-
-Test, bug-fix, validate, and bump spernakit template version.
-
-- **Name:** spernakit bump
-- **Parameters:** bumpHint (default empty)
-- **Steps:** 4
-
-1. `skill` - Test spernakit (args: spernakit; skillId: spernakit-tester)
-2. `recipe-ref` - Bug to feature (params: {"application":"spernakit"}; recipeName: bug2feature)
-3. `recipe-ref` - Remediate bugs (params: {"application":"spernakit"}; recipeName: remediate bugs)
-4. `skill` - Bump version (args: {bumpHint}; skillId: spernakit-bump)
-
-There is no separate validation or capture step. The `spernakit-bump` skill prepares the version and
-documentation, runs `bun run smoke:qc` while those changes are dirty, commits the release-branch
-candidate, and then runs `bun run supertest` so capture can verify a clean committed source. After
-the PR is squash-merged and the exact main commit passes CI, the skill captures that clean main
-commit again before creating and pushing the tag. Any tracked fix repeats validation, commit, and
-capture before the next push. There is no separate consolidate step either: `remediate bugs` ends
-with one, and nothing runs between it and the version bump.
-
-The parameter is a bump _hint_, not a version. The `spernakit-bump` skill derives the new version itself; leave `bumpHint` blank to let it size the release from `git log`, or pass `+0.0.1` / `+0.1.0` to force it. It defaults to empty, so the recipe launches without an argument.
-
 ### spernakit-dance
 
-Align the core Spernakit template documentation, then run The Dance across the template and every derived application.
+Align the core Spernakit template documentation, then run The Dance: upgrade every derived application to a released template version.
 
 - **Name:** spernakit dance
-- **Parameters:** bumpHint (default empty)
+- **Parameters:** templateVersion (default empty)
 - **Steps:** 2
 
 1. `skill` - Align template docs (skillId: spernakit-update-docs)
-2. `skill` - Run The Dance (args: {bumpHint}; skillId: spernakit-dance)
+2. `skill` - Run The Dance (args: {templateVersion}; skillId: spernakit-dance)
 
-This is the fleet-wide counterpart to `spernakit-release`, which propagates to exactly one `{application}`. The `spernakit-dance` skill owns the whole fan-out itself — ship the template, three-way sync each app, tester fan-out, triage, remediation, supertest and `smoke:qc` verification, per-app tagging, fleet-manifest reconciliation, dev diary, and session report — with checkpointed resume in `<applications-root>/.dance-state.json`. A recipe cannot loop, so it does not try to; it adds the one thing the skill does not do, which is bringing README, STACK, DEVELOPMENT, the fleet manifest, workspace AGENTS guidance, and the SPERNAKIT audit in line before the template ships. Leave `bumpHint` blank to let the skill size the release from `git log`, or pass `+0.0.1` / `+0.1.0` to force it.
-
-Step 1 must pass before step 2 commits, tags, and pushes the template and every derived application. Documentation alignment is a release prerequisite, and publishing those releases cannot be quietly rolled back.
+The dance only upgrades apps. Release the template first with `release-readiness` and `cut-release`, like every other repository (team rule R1, Phillip #42502), then launch this recipe with that version, or leave `templateVersion` blank to use the release marked Latest. The `spernakit-dance` skill owns the fan-out itself: three-way sync of each app, tester fan-out, triage, remediation, supertest and `smoke:qc` verification, one committed upgrade per app, fleet-manifest reconciliation, dev diary and session report, with checkpointed resume in `<applications-root>/.dance-state.json`. It stamps and tags nothing; each app's release is its own `cut-release`, when its lead decides. A recipe cannot loop, so it does not try to. Step 1 brings README, STACK, DEVELOPMENT, the fleet manifest, workspace AGENTS guidance and the SPERNAKIT audit in line on the template's main branch; those changes ship with the next template release, because the dance syncs from the released tag.
 
 ### spernakit-dance-resume
 
@@ -515,23 +489,6 @@ Step 3 is read-only: `spernakit-justify-diffs` classifies differences as brandin
 
 There is deliberately no `spernakit-diff-sync` step. Running one after step 3 looks justifiable as "the only skill of the three that executes backports rather than only flagging them" — which is not true: `spernakit-template-refactor` categorizes a bug fix as "port back to template" and applies the safe default of porting an enhancement to the template first, then refactoring. The two skills also divide by scope in their own contracts: `spernakit-diff-sync` is for "a specific fix, enhancement, or small file set," and `spernakit-template-refactor` for "when the goal is to assess and realign an entire derived application," which is exactly what propagate does. Running diff-sync immediately after a whole-app realignment leaves it building its worklist from `bun run check:drift` after that drift has just been eliminated. Use `spernakit-diff-sync` on its own, against a clean tree, for targeted drift work.
 
-### spernakit-release
-
-Full spernakit release: bump the template version, propagate it to an application, write the changelog. Steps are independent runs with no data passing between them, so the bump cannot hand its new version to the propagate step — you supply both the bump hint and the version it will produce, and they must agree.
-
-- **Name:** spernakit release
-- **Parameters:** bumpHint, version, application
-- **Steps:** 4
-
-1. `shell` - Refuse to release into the template (command: exit 1 when the project directory is named `spernakit` and contains `scripts/init.ts`)
-2. `recipe-ref` - Bump spernakit (params: {"bumpHint":"{bumpHint}"}; recipeName: spernakit bump)
-3. `recipe-ref` - Propagate to application (params: {"application":"{application}","version":"{version}"}; recipeName: spernakit propagate)
-4. `skill` - Write changelog (args: {application}; skillId: changelog-rewrite); onFailure: continue
-
-`bumpHint` is required here even though the standalone `spernakit-bump` recipe leaves it optional. A blank hint lets the bump skill size the release from `git log`, which makes its output unpredictable — and step 3 has to be told the version up front, because a pipeline step cannot read what an earlier step produced. Supply `+0.0.1` or `+0.1.0` and set `version` to spernakit's current `package.json` version plus that hint. If the two disagree, step 3 fails resolving a template tag that does not exist instead of quietly shipping the wrong version.
-
-Step 1 is the same template guard `spernakit-propagate` carries, repeated here because this recipe is launched independently and its own step 2 would otherwise bump the template and then propagate that bump back into it.
-
 ### spernakit-replatform-assessment
 
 Assess whether an existing project should be replatformed onto Spernakit, and if so produce an evidence-backed migration plan. Runs intake, judges Spernakit fit (honestly — a "do not replatform" verdict is a valid outcome), inventories features and architecture, generates a vertical-slice migration backlog with a risk/parity checklist, and stops at a human approval gate. Read-only on application code: writes only under .aidd/, and never begins the migration.
@@ -548,6 +505,20 @@ Assess whether an existing project should be replatformed onto Spernakit, and if
 5. `aidd-cli` - Migration backlog generation (maxIterations: 1; prompt: Generate a migration backlog for moving this project onto Spernakit, as feature records under .aidd/features/ plus the roadmap entries those records require. If the fit assessment (.a...); retryCount: 1
 6. `aidd-cli` - Risk and parity checklist (maxIterations: 1; prompt: Write .aidd/reports/migration-risk-parity.md (overwrite; include today's date) with two sections. Risks: the main risks of this migration (data migration, auth, external integrati...); retryCount: 1
 7. `aidd-cli` - Assessment summary and approval gate (maxIterations: 1; prompt: Write the top-level assessment to .aidd/reports/replatform-assessment.md (overwrite; include today's date): the Spernakit fit verdict and rationale, a short feature-inventory and ...); retryCount: 1
+
+### spernakit-test-and-remediate
+
+Test the spernakit template, turn its bug reports into features, and remediate them. The template release itself is cut-release, like every other repository.
+
+- **Name:** spernakit test and remediate
+- **Parameters:** none
+- **Steps:** 3
+
+1. `skill` - Test spernakit (args: spernakit; skillId: spernakit-tester)
+2. `recipe-ref` - Bug to feature (params: {"application":"spernakit"}; recipeName: bug2feature)
+3. `recipe-ref` - Remediate bugs (params: {"application":"spernakit"}; recipeName: remediate bugs)
+
+This was the `spernakit bump` recipe without its final bump. Spernakit has no release path of its own (team rule R1, Phillip #42502): release the template with `release-readiness` and `cut-release` when its lead decides.
 
 ### test-and-remediate
 

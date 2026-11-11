@@ -7,7 +7,7 @@ violating the checkpoint contract.
 
 `perApp` is the per-app record of record, keyed by app slug. Each entry carries `A`, `B`,
 `D1_supertest`, and `D2_smokeqc` — each one `pending`, `ok`, `failed`, or `skipped` — plus
-`D3_tagged` (the tag string written, or null) and `lastError`. Use those four status values and no
+`D3_committed` (the upgrade commit, or null) and `lastError`. Use those four status values and no
 others: nothing validates this file, so an invented status such as `completed` survives into the next
 resume and reads as neither done nor pending. There are no top-level `completed` or `failed` arrays.
 Per-app outcomes go in `perApp`; use the schema's named top-level fields for their declared facts and

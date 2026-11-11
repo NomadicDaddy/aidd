@@ -72,30 +72,12 @@ const REQUIRED_COMPATIBILITY_MARKERS = {
 	'skills/consolidate-features/SKILL.md': ['feature-{8 digits}-{rest}'],
 	'skills/execute-audit/SKILL.md': ['docs/audits/<AUDIT_NAME>_AUDIT_REPORT_*.md'],
 	'skills/feature-review-all/SKILL.md': ['`acceptance_criteria`', '`file_locations`'],
-	'skills/spernakit-bump/SKILL.md': [
-		'`bun run fleet-manifest:sync`',
-		'before the release commit',
-	],
 	'skills/spernakit-template-upgrade/references/UPGRADE-WORKFLOW.md': [
 		'If `scaffolding/` does not exist at the target tag',
 		'`bun run fleet-manifest:sync` from `<spernakit-root>`',
 		'before the upgrade commit',
 	],
 } as const;
-
-const SPERNAKIT_RELEASE_ORDER = [
-	'run all non-capture validation while the prepared version and documentation changes are still',
-	'This includes `bun run smoke:qc`',
-	'git commit -m vX.Y.Z',
-	'Confirm `git status --short` is clean, then run `bun run supertest`',
-	'git push -u origin release/vX.Y.Z',
-	'gh pr merge <number> --squash --delete-branch',
-	'git pull',
-	'gh run watch <main-ci-run-id>',
-	'`bun run smoke:screenshots`',
-	'git tag vX.X.X',
-	'git push origin vX.X.X',
-] as const;
 
 const REQUIRED_UNATTENDED_MARKERS = {
 	'skills/audit-finding-review/SKILL.md': [
@@ -106,7 +88,6 @@ const REQUIRED_UNATTENDED_MARKERS = {
 	'skills/deepreview/SKILL.md': ['apply confirmed in-scope fixes directly'],
 	'skills/repo-governance-audit/SKILL.md': ['invocation includes `--apply`'],
 	'skills/ship-pr/SKILL.md': ['skill invocation explicitly authorizes'],
-	'skills/spernakit-bump/SKILL.md': ['invoking this release skill authorizes publication'],
 	'skills/spernakit-dance/SKILL.md': ['**Features present → implement them directly**'],
 	'skills/spernakit-organize-ui/SKILL.md': ['Continue directly to Phase 5'],
 	'skills/spernakit-template-upgrade/references/UPGRADE-WORKFLOW.md': [
@@ -237,10 +218,8 @@ const DECLARED_SKILL_CONTRACTS = {
 	],
 	spec: ['humanize-docs', 'prompt-guidelines'],
 	'spernakit-apply-ui': ['ui-parity'],
-	'spernakit-bump': ['document-changes', 'humanize-docs', 'consolidate-features'],
 	'spernakit-dance': [
 		'humanize-docs',
-		'spernakit-bump',
 		'spernakit-template-upgrade',
 		'spernakit-template-refactor',
 		'spernakit-diff-sync',
@@ -333,34 +312,6 @@ describe('bundled skill current-contract guidance', () => {
 		}
 	});
 
-	test('captures only clean committed Spernakit release candidates in shipping order', async () => {
-		const body = await readFile(join(ROOT, 'skills/spernakit-bump/SKILL.md'), 'utf8');
-		let previous = -1;
-		for (const marker of SPERNAKIT_RELEASE_ORDER) {
-			const current = body.indexOf(marker, previous + 1);
-			expect(current, `missing or out-of-order release step: ${marker}`).toBeGreaterThan(
-				previous,
-			);
-			previous = current;
-		}
-		expect(body).not.toContain('before anything is committed or tagged');
-		const fixCycle = body.slice(body.indexOf('If validation, supertest, or review'));
-		let previousFixStep = -1;
-		for (const marker of [
-			'`bun run smoke:qc` while the fix is dirty',
-			'Commit the tracked fix',
-			'Run `bun run supertest` again',
-		]) {
-			const current = fixCycle.indexOf(marker, previousFixStep + 1);
-			expect(current, `missing or out-of-order fix cycle step: ${marker}`).toBeGreaterThan(
-				previousFixStep,
-			);
-			previousFixStep = current;
-		}
-		expect(body).toContain('Never reuse a capture from before a tracked fix.');
-		expect(body).toContain('exact clean squash commit and tree that will be tagged');
-	});
-
 	test('contains no interactive execution gates', async () => {
 		const offenders: string[] = [];
 		for (const path of await collectFiles(SKILLS_DIR)) {
@@ -421,9 +372,6 @@ describe('bundled skill current-contract guidance', () => {
 			}
 		}
 		expect(offenders).toEqual([]);
-
-		const releaseSkill = await readFile(join(ROOT, 'skills/spernakit-bump/SKILL.md'), 'utf8');
-		expect(releaseSkill).toContain('`screenshots/v<new>/`');
 	});
 
 	test('declared skill contracts exist and flatten transitive staging dependencies', async () => {

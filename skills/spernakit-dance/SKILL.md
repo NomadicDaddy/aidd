@@ -1,10 +1,10 @@
 ---
 name: spernakit-dance
-description: 'Run The Dance across Spernakit and derived apps: ship the template, sync each app via three-way base comparison, test, remediate, verify, tag, and report with checkpointed resume. Use for The Dance, propagation, or a fleet-wide release.'
+description: 'Run The Dance: upgrade Spernakit-derived apps to a released template version, syncing each app via three-way base comparison, then test, remediate, verify, and report with checkpointed resume. The template and each app release through cut-release. Use for The Dance or fleet-wide template propagation.'
 metadata:
     aidd-category: spernakit-fleet
     aidd-contracts: >-
-        humanize-docs, spernakit-bump, spernakit-template-upgrade,
+        humanize-docs, spernakit-template-upgrade,
         spernakit-template-refactor, spernakit-diff-sync, spernakit-tester, bug2feature,
         feature-review, devdiary-update, document-changes, tester, testing-scenarios,
         prompt-guidelines, consolidate-features
@@ -14,7 +14,10 @@ metadata:
 
 # Propagate the Spernakit Fleet
 
-Propagate the Spernakit template through its derived applications.
+Propagate a released Spernakit template version through its derived applications. The dance only
+upgrades apps: it never ships the template and never stamps or tags an app. The template releases
+first, with `release-readiness` and `cut-release` like every other repository, and each app's own
+release is a later `cut-release` that its lead decides (team rule R1, Phillip #42502).
 
 ## Spernakit Registry
 
@@ -27,24 +30,24 @@ registered derived app; `spernakit-lite` apps join only via `--scope`. Full rule
 ## Usage
 
 ```
-spernakit-dance [bump-hint] [--scope <app,...>] [--pilot <app>]
+spernakit-dance [template-version] [--scope <app,...>] [--pilot <app>]
                 [--skip-parts <A,B,C,D>] [--resume-from <A|B|C|D>] [--dry-run]
 ```
 
-- Zero args → infer the bump from Git history and process all registered derived apps.
-- `[bump-hint]` → `+0.0.1` or `+0.1.0`.
+- Zero args → upgrade every registered derived app to the template's Latest published release.
+- `[template-version]` → a published template release such as `v3.48.0`.
 - Flags use the defaults and meanings in the Arguments table below.
 
 ## Arguments
 
-| Arg                    | Default                      | Purpose                                                                                                                                                             |
-| ---------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `$1` (bump-hint)       | auto-decide                  | `+0.0.1` or `+0.1.0`. If absent, the skill analyzes `git log` since last tag and decides without prompting.                                                         |
-| `--scope <apps>`       | all registered derived apps  | CSV of derived apps to dance through (e.g., `--scope app-one,app-two`). `spernakit-lite` apps only included when named explicitly.                                  |
-| `--pilot <app>`        | first registered derived app | App to run Part A on first; remaining apps fan out in parallel after pilot succeeds. Resolve the default from the manifest at run time rather than assuming a slug. |
-| `--skip-parts <list>`  | none                         | CSV of `A,B,C,D` to skip (escape hatch for partial reruns).                                                                                                         |
-| `--resume-from <part>` | none                         | Resume from checkpoint at Part A/B/C/D. Reads `<applications-root>/.dance-state.json`.                                                                              |
-| `--dry-run`            | off                          | Print intended actions, write no commits, run no supertests.                                                                                                        |
+| Arg                     | Default                      | Purpose                                                                                                                                                             |
+| ----------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$1` (template-version) | Latest release               | A published template release, e.g. `v3.48.0`. If absent, the GitHub release marked Latest. The dance never makes one.                                               |
+| `--scope <apps>`        | all registered derived apps  | CSV of derived apps to dance through (e.g., `--scope app-one,app-two`). `spernakit-lite` apps only included when named explicitly.                                  |
+| `--pilot <app>`         | first registered derived app | App to run Part A on first; remaining apps fan out in parallel after pilot succeeds. Resolve the default from the manifest at run time rather than assuming a slug. |
+| `--skip-parts <list>`   | none                         | CSV of `A,B,C,D` to skip (escape hatch for partial reruns).                                                                                                         |
+| `--resume-from <part>`  | none                         | Resume from checkpoint at Part A/B/C/D. Reads `<applications-root>/.dance-state.json`.                                                                              |
+| `--dry-run`             | off                          | Print intended actions, write no commits, run no supertests.                                                                                                        |
 
 ## Checkpoint Schema
 
@@ -59,13 +62,12 @@ rules matter — see [references/checkpoint.md](references/checkpoint.md).
 Run unconditionally on every invocation (even with `--resume-from`).
 
 1. Load or initialize `<applications-root>/.dance-state.json`.
-2. **Verify spernakit smoke:qc**: `cd <spernakit-root> && bun run smoke:qc`. Abort if red; never bump on a broken template.
-3. **Bump-size auto-decide** (no user prompt):
-    - Read previous tag: `git -C <spernakit-root> describe --tags --abbrev=0`.
-    - Parse commits since: `git log v{prev}..HEAD --oneline`.
-    - **Patch** (`+0.0.1`) if all commits match `fix:|docs:|deps:|chore:|style:|refactor(internal)`.
-    - **Minor** (`+0.1.0`) if any commit adds a feature, route, schema column, plugin, or template-managed file (check `scripts/template-manifest.json` for additions).
-    - Decision recorded in checkpoint and final session report. Never prompt the user.
+2. **Confirm the template release.** The target version must already be released: `git -C
+<spernakit-root> ls-remote --tags origin v{X.Y.Z}` finds the tag, `gh release view v{X.Y.Z}` shows
+   it published (Latest when no version was named), and CI passed on the tagged commit (`gh run list
+--commit <sha> --workflow CI`). Abort if any fails, and say the template is released first with
+   `release-readiness` and `cut-release`. Never release it from inside the dance.
+3. **Record the target** in the checkpoint as `templateVersion`, with the tagged commit.
 4. **Verify scoped apps are clean**: for each app in scope, `git -C {APP_DIR} status --porcelain` must be empty. Abort if dirty.
     - **Drop apps already at the target version.** An app whose `package.json` `spernakit_version`
       already equals the target upgraded outside this dance and has probably built on top of it.
@@ -96,20 +98,18 @@ Run unconditionally on every invocation (even with `--resume-from`).
       app's smoke.json, not leave the freeze.
     - **Note version distance.** If any app is more than one release behind the target, A2 uses the
       three-way comparison (below), not a two-way packet apply.
-9. Write checkpoint: `{ phase: 'preflight-ok', bumpSize, decidedAt }`.
+9. Write checkpoint: `{ phase: 'preflight-ok', templateVersion, decidedAt }`.
 
-If `--dry-run`, print the bump decision and the scoped app list, then exit.
+If `--dry-run`, print the target template version and the scoped app list, then exit.
 
-## Part A - Template Ship + Sync
+## Part A - Sync
 
-### A1. Ship the template (once, foreground)
+### A1. Pin the sync source (once)
 
-Invoke `Skill: spernakit-bump` with the chosen or auto-decided bump. It owns validation and the
-current release-branch, PR, merge, CI, tag, and publication workflow. **Never run two instances.**
-
-A1 is not complete when the tag is pushed. `release.yml` polls for a green CI run on the tagged commit and gives up after 10 minutes, so a tag pushed ahead of CI produces a tag with no release behind it. Every derived app resolves its sync source from that tag; carrying on into A2 against a half-shipped template propagates from a version that was never published.
-
-After A1 completes, capture the new template version from `<spernakit-root>/package.json` and record it in the checkpoint.
+Every derived app resolves its sync source from the template tag, so A2 syncs from `v{X.Y.Z}` as
+Phase 0 confirmed it: tagged, published and green in CI. A tag with no published release behind it
+is a half-shipped template; propagating from it spreads a version that was never released. The
+template checkout's own branch is irrelevant here: sync reads the tag.
 
 ### A2. Pilot app (foreground)
 
@@ -287,7 +287,8 @@ For each cluster:
 - **Cluster size ≥ 3 apps → auto direct-remediation** (Norm 18, confirmed default):
     - Identify the template source file from the trace (will be under `<spernakit-root>/backend/src/` or `frontend/src/`).
     - Fix at the template source directly.
-    - Queue a follow-up patch bump for the next dance; record in `checkpoint.directFixes`.
+    - The fix ships in the next template release (its own `cut-release`), not in this dance; record it
+      in `checkpoint.directFixes` so that release and the next dance pick it up.
     - **Implementer guidance** (Norm 17): when fixing TypeScript narrowing issues, use type guard
       functions or `typeof` ladders. Do not use `as` casts; `eslint --fix` can strip them as
       unnecessary and cause the next QC run to fail.
@@ -370,12 +371,11 @@ allowed to touch, not whether it does the work — see Out of Scope.
 
 ## Part D - Verify + Close
 
-**Bump before D1, tag after D1.** `smoke:screenshots` writes to
-`screenshots/v{appVersion}-sv{spernakitVersion}/`, so a supertest run before the bump both mislabels
-the new UI as the old version and overwrites the previous release's archive. The version bump and its
-release commit therefore land first, and the tag is withheld until D1 is green. That way the
-screenshots are filed under the version they depict and no tag ever exists for a build that has not
-passed. Do the D3 bump-and-commit steps for an app, then run its D1, then tag it.
+**Commit the upgrade before D1.** `smoke:screenshots` writes to
+`screenshots/v{appVersion}-sv{spernakitVersion}/`, and the upgrade changes `spernakit_version`, so
+D1's capture lands in a new folder and archives nothing over. Run D3 (commit the upgrade) for an app,
+then its D1 and D2 on that clean commit. Nothing is stamped or tagged: the app's release is its own
+`cut-release`, which takes its own table, gate and capture on its release commit.
 
 ### D1. supertest fan-out
 
@@ -408,33 +408,31 @@ layout) runs leak-guard plus `smoke:qc:fast`, which is four steps from the full 
 `check:template-features`, `check:aidd-format`, `check:drift` and the whole test suite are not in
 it. Never cite a clean commit as gate evidence.
 
-### D3. Bump and tag derived apps
+### D3. Commit the upgrade
 
-Steps 1-3 run **before** that app's D1; steps 4-5 run after it comes back green.
+Runs **before** that app's D1.
 
-1. Bump the app's `spernakit_version` field in `package.json` to match the new template version.
-2. Decide app's own version bump (same auto-decide logic as spernakit, scoped to the app's git history).
-3. Commit the release. **Scan the pending change for sibling repository names first.** The two-tier
-   leak guard reads a pattern file naming every private sibling repository, and a feature note or
-   changelog line that names another app by slug blocks the commit. In the v3.43.3 dance this refused
-   nine release commits in a row on one such note. Fix it at source and resync rather than
-   discovering it once per app.
-4. After D1 is green for that app, tag `v{X.Y.Z}`.
-5. Run `bun run fleet-manifest:sync` from `<spernakit-root>` to refresh the app's gitignored mirror
+1. Confirm the app's `spernakit_version` in `package.json` reads the target template version. The
+   app's own `version` is left alone; it changes only at the app's own `cut-release`.
+2. Commit the upgrade, with the app's changelog entry under `## [Unreleased]`. **Scan the pending
+   change for sibling repository names first.** The two-tier leak guard reads a pattern file naming
+   every private sibling repository, and a feature note or changelog line that names another app by
+   slug blocks the commit. In the v3.43.3 dance this refused nine release commits in a row on one
+   such note. Fix it at source and resync rather than discovering it once per app.
+3. Run `bun run fleet-manifest:sync` from `<spernakit-root>` to refresh the app's gitignored mirror
    from its committed `package.json`, defaults slug, and runtime `config/<slug>.json`.
+4. Record the upgrade commit in `perApp[app].D3_committed`.
 
-**Push only where a remote exists.** Derived apps in this fleet have no git remote, so their tags are
-annotated and local and there is nothing to push. Check `git remote -v` rather than assuming either
-way; do not report a dance incomplete because a push had no target.
+Nothing is pushed or tagged here. An app's push, tag and release come from its own `cut-release`.
 
 **Never loop the whole fleet inside one command.** A single loop over ten apps exceeded the ten-minute
 command budget in the v3.43.3 dance with three apps unfinished, and one app's failure was swallowed
 by a `tail -2` on its output. Run the loop per app, or in small batches, and preserve each app's
 error output verbatim.
 
-After every scoped app has been bumped, run `bun run check:fleet-manifest` in `<spernakit-root>` and
+After every scoped app's upgrade is committed, run `bun run check:fleet-manifest` in `<spernakit-root>` and
 require exit 0 before writing the D-complete checkpoint. The manifest is a mirror of the fleet, so a
-successful dance is exactly what makes it stale: bumping seven apps and syncing four leaves twelve
+successful dance is exactly what makes it stale: upgrading seven apps and syncing four leaves twelve
 mismatches, and the template's own `smoke:qc` goes red on a phase that already reported success. A
 dance that closes without this check hands the next dance a Phase 0 abort that has nothing to do
 with the template.
@@ -455,28 +453,30 @@ template, the rule that every scope decision is recorded (not only the apps proc
 prose style contract.
 
 Write checkpoint: `{ phase: 'D-complete', completedAt }`. D1, D2, and D3 each set their own `perApp`
-field as they go — `D1_supertest`, `D2_smokeqc`, and `D3_tagged` (the tag string written, or null for
-an app that was not tagged) — so write those at each step rather than reconstructing them here.
+field as they go — `D1_supertest`, `D2_smokeqc`, and `D3_committed` (the upgrade commit, or null for
+an app whose upgrade was not committed) — so write those at each step rather than reconstructing
+them here.
 
 ## Resume Behavior
 
 `--resume-from <A|B|C|D>` reads `.dance-state.json` and skips all earlier phases. Within the phase it
 resumes, skip every app whose `perApp` field for that phase is already `ok`, and re-run the ones
 marked `failed` or `pending`. A dance interrupted partway through a fan-out leaves apps already
-committed and tagged; re-running those repeats work the checkpoint has already accounted for.
+committed; re-running those repeats work the checkpoint has already accounted for.
 `--skip-parts` still skips whole parts regardless of `perApp`.
 
 Part C is the exception, because it writes no `perApp` fields. Resume it from the backlog instead:
 re-run C1's enumeration and skip every feature already at a completed, passing status. The feature
 records decide what is left; `notes` only describes what the interrupted run believed it had done.
 
-**Phase 0 gates every resume.** It runs unconditionally, and steps 2 and 4 require a green spernakit
-`smoke:qc` and clean trees in every scoped app, so an interrupted dance cannot resume until the app
-it died in is committed or reset. `spernakit.psd1` is gitignored and follows the apps, so a
-half-bumped fleet also needs `bun run fleet-manifest:sync` before `check:fleet-manifest` will pass.
+**Phase 0 gates every resume.** It runs unconditionally, and steps 2 and 4 require the released
+template tag and clean trees in every scoped app, so an interrupted dance cannot resume until the
+app it died in is committed or reset. `spernakit.psd1` is gitignored and follows the apps, so a
+half-upgraded fleet also needs `bun run fleet-manifest:sync` before `check:fleet-manifest` will pass.
 Neither is a deviation from the dance; both are the price of resuming it.
 
-Always run preflight and validate that the checkpoint's scope and bump match before resuming. If
+Always run preflight and validate that the checkpoint's scope and template version match before
+resuming. If
 flags changed either value, rename the checkpoint to `.dance-state.mismatch-<timestamp>.json`, report
 the preserved path, initialize a fresh checkpoint, and restart from Phase 0. Narrowing `--scope` to a
 subset counts as such a change: edit the checkpoint's `scope` to the intended list before launching,
@@ -496,5 +496,5 @@ else: not a derived app's `.aidd/features/`, not template features outside the `
 and not work that arrived after C1 ran. A derived app's own backlog belongs to a separate run against
 that app.
 
-Do not include non-Spernakit apps in scope (the fleet manifest defines membership). If a release
-fails after tagging, preserve the published tag and fix forward with the next version.
+Do not include non-Spernakit apps in scope (the fleet manifest defines membership). The template's
+release and each app's release are `cut-release`, outside the dance.

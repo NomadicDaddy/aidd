@@ -63,11 +63,11 @@ Run unconditionally on every invocation (even with `--resume-from`).
 
 1. Load or initialize `<applications-root>/.dance-state.json`. A checkpoint from an older schema is
    archived and never resumed; see [references/checkpoint.md](references/checkpoint.md).
-2. **Confirm the template release.** The target version must already be released: `git -C
-<spernakit-root> ls-remote --tags origin v{X.Y.Z}` finds the tag, `gh release view v{X.Y.Z}` shows
-   it published (Latest when no version was named), and CI passed on the tagged commit (`gh run list
---commit <sha> --workflow CI`). Abort if any fails, and say the template is released first with
-   `release-readiness` and `cut-release`. Never release it from inside the dance.
+2. **Confirm the template release**, in the Spernakit repository's context: run from
+   `<spernakit-root>`, or pass `gh -R <owner>/<repo>` read from its `origin`. The tag `v{X.Y.Z}` is on
+   `origin`, `gh release view v{X.Y.Z}` shows it published (Latest when no version was named), and
+   `gh run list --workflow CI --commit <tagged-sha>` shows a passed run. Abort if any fails: the
+   template is released first with `release-readiness` and `cut-release`, never inside the dance.
 3. **Record the target** in the checkpoint as `templateVersion`, with the tagged commit.
 4. **Verify scoped apps are clean**: for each app in scope, `git -C {APP_DIR} status --porcelain` must be empty. Abort if dirty.
     - **Drop apps already at the target version.** An app whose `package.json` `spernakit_version`

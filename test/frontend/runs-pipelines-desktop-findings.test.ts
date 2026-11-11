@@ -28,8 +28,9 @@ describe('runs, pipelines, identity lab, and diary desktop findings', () => {
 		const runRow = await source('pages', 'runs', 'ActiveRunRow.tsx');
 
 		expect(table).toContain('min-w-[68rem] table-fixed');
-		// Name and Model are the two unsized tracks that share the remainder (Jimmy #41027).
-		expect(table.match(/<col \/>/g)).toHaveLength(2);
+		// Model is a fixed 240px track and Name alone takes the remainder (Jimmy #41062).
+		expect(table).toContain('<col className="w-60" />');
+		expect(table.match(/<col \/>/g)).toHaveLength(1);
 		expect(table).toContain('<col className="w-48" />');
 		expect(table).toContain('<col className="w-32" />');
 		expect(runRow).toContain('flex-nowrap items-center gap-1.5 whitespace-nowrap');

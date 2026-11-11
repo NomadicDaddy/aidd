@@ -174,10 +174,9 @@ describe('execution identity survives a narrow column', () => {
 		const table = await read('pages', 'runs', 'UnifiedExecutionTable.tsx');
 		const steps = await read('pages', 'runs', 'PipelineStepSubRows.tsx');
 
-		// MODEL shares the remainder with Name under the fixed layout, so it grows with the table,
-		// and its badges may use the whole cell rather than a capped span (Jimmy #41027).
-		expect(table.match(/<col \/>/g)).toHaveLength(2);
-		expect(table).toContain('[&_td:nth-child(4)_span]:max-w-full');
+		// MODEL keeps a fixed 240px budget, enough for a full identity up to about
+		// "claude-sonnet-5-5 · high"; longer text truncates per segment, with the tooltip (Jimmy #41062).
+		expect(table).toContain('<col className="w-60" />');
 		expect(table).toContain('<col className="w-48" />');
 		expect(table).not.toContain('w-[23%]');
 		expect(table).not.toContain('w-[20%]');

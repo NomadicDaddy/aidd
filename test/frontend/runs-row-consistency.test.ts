@@ -164,13 +164,13 @@ describe('Runs row consistency', () => {
 		expect(table).toContain('min-w-[68rem] table-fixed');
 		expect(table).toContain('<colgroup>');
 		// Auto-layout let each feed choose different widths. Content and lifecycle controls must
-		// no longer move column boundaries; Name and Model share the remaining table width.
+		// no longer move column boundaries; Name alone absorbs the remaining table width.
 		const columns = table.slice(table.indexOf('<colgroup>'), table.indexOf('</colgroup>'));
 		expect(columns.match(/<col(?: className="[^"]+")? \/>/g)).toEqual([
 			'<col />',
 			'<col className="w-28" />',
 			'<col className="w-48" />',
-			'<col />',
+			'<col className="w-60" />',
 			'<col className="w-48" />',
 			'<col className="w-22" />',
 			'<col className="w-32" />',

@@ -61,7 +61,8 @@ rules matter — see [references/checkpoint.md](references/checkpoint.md).
 
 Run unconditionally on every invocation (even with `--resume-from`).
 
-1. Load or initialize `<applications-root>/.dance-state.json`.
+1. Load or initialize `<applications-root>/.dance-state.json`. A checkpoint from an older schema is
+   archived and never resumed; see [references/checkpoint.md](references/checkpoint.md).
 2. **Confirm the template release.** The target version must already be released: `git -C
 <spernakit-root> ls-remote --tags origin v{X.Y.Z}` finds the tag, `gh release view v{X.Y.Z}` shows
    it published (Latest when no version was named), and CI passed on the tagged commit (`gh run list
@@ -106,10 +107,8 @@ If `--dry-run`, print the target template version and the scoped app list, then 
 
 ### A1. Pin the sync source (once)
 
-Every derived app resolves its sync source from the template tag, so A2 syncs from `v{X.Y.Z}` as
-Phase 0 confirmed it: tagged, published and green in CI. A tag with no published release behind it
-is a half-shipped template; propagating from it spreads a version that was never released. The
-template checkout's own branch is irrelevant here: sync reads the tag.
+A2 syncs every app from the tag Phase 0 confirmed (tagged, published, green in CI), never from the
+template's branch. A tag with no published release behind it would spread a version never released.
 
 ### A2. Pilot app (foreground)
 
@@ -155,8 +154,8 @@ commit the change as a distinct, described security fix.
 
 Per-app sequence:
 
-1. `Skill: spernakit-template-upgrade {app} --to v{templateVersion.to}`: pass the exact version
-   published in A1. Use the supported manual upgrade workflow; do not create an automation helper.
+1. `Skill: spernakit-template-upgrade {app} --to {templateVersion}`: pass the exact released
+   version Phase 0 confirmed. Use the supported manual upgrade workflow; do not create an automation helper.
    For an app several releases behind, use the three-way comparison above.
 
     **Run `template-sync-plan.ts` from `<spernakit-root>`, never from the app.** The script resolves

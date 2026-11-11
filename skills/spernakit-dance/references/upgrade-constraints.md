@@ -32,8 +32,9 @@ Part A and again before Part D.
   moves them), `check:leak-guard` is a real qc step rather than a `templateOnly` one, and the
   checker is drift-checked. Deleting it and recording a
   `DELETED` override strips a working commit-time secret guard out of every app it touches.
-- When a template fix requires retagging, resync apps already upgraded and restore the prior release
-  tag before running `document-changes`.
+- Never retag a template release. When an upgrade turns up a template defect, fix it on the
+  template's main branch and release it as the next version through `cut-release`; apps already
+  upgraded take that version in a later dance.
 - Commit each app's upgrade before its supertest, and never stamp or tag an app inside the dance; its
   release is its own `cut-release`, which captures its release commit.
 - Treat the `smoke:qc` inside `smoke:reset` as D2's evidence rather than running a second cached

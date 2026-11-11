@@ -103,19 +103,6 @@
 			"pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
 			"type": "string"
 		},
-		"templateVersion": {
-			"properties": {
-				"from": {
-					"description": "Spernakit version before the dance, e.g., '3.2.1'.",
-					"type": "string"
-				},
-				"to": {
-					"description": "Spernakit version after Part A1. Null until A1 completes.",
-					"type": ["string", "null"]
-				}
-			},
-			"type": "object"
-		},
 		"version": {
 			"const": 2,
 			"description": "Schema version. Bump when making breaking changes to the checkpoint format.",

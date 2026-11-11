@@ -442,7 +442,7 @@ The dance only upgrades apps. Release the template first with `release-readiness
 
 ### spernakit-dance-resume
 
-Resume an interrupted dance from the .dance-state.json checkpoint in the applications root. Single step: it drops the template-docs alignment that the full spernakit-dance recipe runs first and calls the dance skill directly, leaving the checkpoint to decide what still needs doing. Always set the resume args from the checkpoint before launching: the default is a placeholder, and Part A begins with A1, which ships a new template release.
+Resume an interrupted dance from the .dance-state.json checkpoint in the applications root. Single step: it drops the template-docs alignment that the full spernakit-dance recipe runs first and calls the dance skill directly, leaving the checkpoint to decide what still needs doing. Always set the resume args from the checkpoint before launching: the default is a placeholder.
 
 - **Name:** spernakit dance (resume)
 - **Parameters:** resumeArgs (default `--resume-from A`)
@@ -450,13 +450,13 @@ Resume an interrupted dance from the .dance-state.json checkpoint in the applica
 
 1. `skill` - Resume The Dance (args: {resumeArgs}; skillId: spernakit-dance)
 
-`spernakit-dance` is the wrong entry point for a run that already started. Its step 1 re-aligns the template docs, so re-running it after a crash re-checks documentation the interrupted run already shipped. This recipe drops that step and calls the skill directly, leaving the checkpoint to decide what still needs doing.
+`spernakit-dance` is the wrong entry point for a run that already started. Its step 1 re-aligns the template docs on the template's main branch, which an interrupted run does not need. This recipe drops that step and calls the skill directly, leaving the checkpoint to decide what still needs doing.
 
-Dropping step 1 is not the same as guaranteeing no release. The dance skill still owns Part A, and `--resume-from A` re-runs A1, which ships and tags a new template — use it only when the template ship really is the unfinished part.
+Resuming never releases anything. The dance upgrades apps to a template version that was already released through `cut-release`, and `--resume-from A` only re-pins that version and continues the sync.
 
-The `resumeArgs` default is a placeholder, not a suggestion — always set it from the checkpoint before launching. Read `<applications-root>/.dance-state.json`, pass `--resume-from` matching its `phase`, and pass `--scope`/`--pilot` agreeing with its `scope` when narrowing to a subset. The skill validates that the checkpoint's scope and bump match the flags; if either disagrees it renames the checkpoint to `.dance-state.mismatch-<timestamp>.json` and restarts the dance from Phase 0, so narrow the checkpoint first and let the flags agree with it. For the same reason, never pass a bump hint here — a hint that disagrees with the checkpoint is exactly the mismatch that discards it.
+The `resumeArgs` default is a placeholder, not a suggestion: always set it from the checkpoint before launching. Read `<applications-root>/.dance-state.json`, pass `--resume-from` matching its `phase`, and pass `--scope`/`--pilot` agreeing with its `scope` when narrowing to a subset. The skill checks that the checkpoint's scope and template version match the flags; if either disagrees it renames the checkpoint to `.dance-state.mismatch-<timestamp>.json` and restarts the dance from Phase 0, so narrow the checkpoint first and let the flags agree with it. A checkpoint from before the dance stopped releasing (schema version 1) is archived and never resumed.
 
-Phase 0 gates every resume regardless: it needs clean trees in every scoped app and a green spernakit `smoke:qc`, so an interrupted dance cannot resume until the app it died in is committed or reset.
+Phase 0 gates every resume regardless: it needs the released template tag and clean trees in every scoped app, so an interrupted dance cannot resume until the app it died in is committed or reset.
 
 ### spernakit-propagate
 

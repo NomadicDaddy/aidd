@@ -147,7 +147,7 @@ const REQUIRED_HANDOFF_MARKERS = {
 	'skills/refresh-project-artifacts/SKILL.md': ['testing-scenarios {app} --mode refresh'],
 	'skills/review-or-create-doc/SKILL.md': ['Correct confirmed'],
 	'skills/spernakit-dance/SKILL.md': [
-		'spernakit-template-upgrade {app} --to v{templateVersion.to}',
+		'spernakit-template-upgrade {app} --to {templateVersion}',
 		'accepts no app-list argument',
 	],
 	'skills/spernakit-template-refactor/SKILL.md': ['process-record guard', '`"passes": true`'],

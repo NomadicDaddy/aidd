@@ -65,8 +65,8 @@ describe('Runs History column budget', () => {
 	test('renders shared column widths through the real execution table', () => {
 		const html = renderTable(false);
 
-		expect(columnClasses(html)).toEqual(['w-28', 'w-48', 'w-px', 'w-48', 'w-22', 'w-32']);
-		expect(html).toContain('table-auto');
+		expect(columnClasses(html)).toEqual(['w-28', 'w-48', 'w-48', 'w-22', 'w-32']);
+		expect(html).toContain('table-fixed');
 		expect(html).toContain('max-w-[80rem]');
 		expect(html).toContain('Feature Review');
 		expect(html).toContain('href="/pipeline-sessions/session-1"');

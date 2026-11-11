@@ -30,19 +30,20 @@ import {
 import { TelemetryResourceName } from './TelemetryResourceName.tsx';
 
 /**
- * The seven columns, with a width for the five that hold something bounded.
+ * The seven columns, with a width for every one but Resource.
  *
  * `table-auto` distributes by content, and the content here is lopsided: Resource carries a name, a
  * parent line and two identity badges, so it took 42% of the table while Duration — which never
  * prints more than seven characters — took 14% and Status, which prints a badge and sometimes a
- * second line under it, was squeezed until 'Counted under Warnings' wrapped to three lines. Fixing
- * the five bounded columns lets Resource and Project absorb the remainder, which is the only place
- * variable-length content actually lives.
+ * second line under it, was squeezed until 'Counted under Warnings' wrapped to three lines. The
+ * table is fixed-layout, so a column with no width gets an equal share of what is left, not a share
+ * by content. Project holds one short project name per row, so it gets a fixed track sized to the
+ * longest likely name, and Resource alone takes the remainder (Jimmy #41027).
  */
 const columns: readonly { className: string; label: string }[] = [
 	{ className: '', label: 'Resource' },
 	{ className: 'w-28 whitespace-nowrap', label: 'Source' },
-	{ className: '', label: 'Project' },
+	{ className: 'w-52', label: 'Project' },
 	{ className: 'w-40', label: 'Started' },
 	{ className: 'w-28', label: 'Duration' },
 	{ className: 'w-48', label: 'Status' },

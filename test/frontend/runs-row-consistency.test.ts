@@ -161,16 +161,16 @@ describe('Runs row consistency', () => {
 		const table = await readRunSource('UnifiedExecutionTable.tsx');
 		const steps = await readRunSource('PipelineStepSubRows.tsx');
 
-		expect(table).toContain('min-w-[68rem] table-auto');
+		expect(table).toContain('min-w-[68rem] table-fixed');
 		expect(table).toContain('<colgroup>');
-		// Both feeds declare the same compact floors; Model measures its identity content while
-		// Name takes the remainder, independently of lifecycle-control visibility.
+		// Auto-layout let each feed choose different widths. Content and lifecycle controls must
+		// no longer move column boundaries; Name and Model share the remaining table width.
 		const columns = table.slice(table.indexOf('<colgroup>'), table.indexOf('</colgroup>'));
 		expect(columns.match(/<col(?: className="[^"]+")? \/>/g)).toEqual([
 			'<col />',
 			'<col className="w-28" />',
 			'<col className="w-48" />',
-			'<col className="w-px" />',
+			'<col />',
 			'<col className="w-48" />',
 			'<col className="w-22" />',
 			'<col className="w-32" />',

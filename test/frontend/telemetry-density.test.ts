@@ -352,7 +352,9 @@ describe('recent invocations table', () => {
 		expect(rendered.table).toContain('data-overflow-scroller');
 		const headers = [...rendered.table.matchAll(/<th class="([^"]+)" scope="col">/g)];
 		expect(headers[0]?.[1]).not.toMatch(/\bw-\d/);
-		expect(headers[2]?.[1]).not.toMatch(/\bw-\d/);
+		// Project is a fixed track sized to its longest likely name; Resource alone takes the
+		// remainder (Jimmy #41027).
+		expect(headers[2]?.[1]).toMatch(/\bw-52\b/);
 	});
 
 	test('the Inspect panel is a lazy-mounted sunken card, not a hand-rolled well', async () => {

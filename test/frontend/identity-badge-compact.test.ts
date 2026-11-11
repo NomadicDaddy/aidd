@@ -174,8 +174,10 @@ describe('execution identity survives a narrow column', () => {
 		const table = await read('pages', 'runs', 'UnifiedExecutionTable.tsx');
 		const steps = await read('pages', 'runs', 'PipelineStepSubRows.tsx');
 
-		// MODEL expands to its intrinsic identity width while Status keeps its useful floor.
-		expect(table).toContain('<col className="w-px" />');
+		// MODEL shares the remainder with Name under the fixed layout, so it grows with the table,
+		// and its badges may use the whole cell rather than a capped span (Jimmy #41027).
+		expect(table.match(/<col \/>/g)).toHaveLength(2);
+		expect(table).toContain('[&_td:nth-child(4)_span]:max-w-full');
 		expect(table).toContain('<col className="w-48" />');
 		expect(table).not.toContain('w-[23%]');
 		expect(table).not.toContain('w-[20%]');

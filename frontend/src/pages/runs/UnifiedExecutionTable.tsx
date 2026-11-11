@@ -102,14 +102,15 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 					<OverflowScroller ariaLabel={title} className="hidden xl:block">
 						<table
 							aria-label={title}
-							className="w-full min-w-[68rem] table-auto text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(4)]:whitespace-nowrap [&_td:nth-child(4)_span]:max-w-none [&_td:nth-child(4)_span]:shrink-0 [&_td:nth-child(5)>span]:whitespace-normal">
-							{/* Intrinsic model widths keep every identity segment readable; Name shares
-							    the remainder within the declared table column. */}
+							className="w-full min-w-[68rem] table-fixed text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(4)_span]:max-w-full [&_td:nth-child(5)>span]:whitespace-normal">
+							{/* Fixed layout, so both feeds compute the same column boundaries whatever their
+							    rows hold (070ccaef). Name and Model have no width and share the remainder,
+							    so Model grows with the table; its identity badges wrap rather than truncate. */}
 							<colgroup>
 								<col />
 								<col className="w-28" />
 								<col className="w-48" />
-								<col className="w-px" />
+								<col />
 								<col className="w-48" />
 								<col className="w-22" />
 								<col className="w-32" />

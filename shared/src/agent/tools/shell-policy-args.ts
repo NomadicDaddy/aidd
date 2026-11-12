@@ -63,21 +63,73 @@ export function checkArgumentContainment(command: string, root: string): null | 
 	// `$a$a` or `$PWD/../x` is checked as the `..` that bash will actually hand to the program.
 	const expansion = expandShellTokens(words, shellStructure(words, scan.gap));
 	if ('error' in expansion) return expansion.error;
+	const folders = canResolveLinks ? [realRoot, ...cdFolders(expansion.tokens, realRoot)] : [];
 	for (const token of expansion.tokens) {
 		for (const candidate of pathCandidates(token)) {
-			const violation = checkCandidate(candidate, root, realRoot, canResolveLinks);
+			const violation =
+				checkCandidate(candidate, root, realRoot, canResolveLinks) ??
+				checkFromFolders(candidate, folders, realRoot, true);
 			if (violation !== null) return violation;
-			if (canResolveLinks && hasGlobCharacters(candidate)) {
-				const globViolation = checkGlobMatches(candidate, realRoot, (match) =>
-					checkSymlinkContainment(match, realRoot),
-				);
-				if (globViolation !== null) return globViolation;
-			}
 		}
 		for (const candidate of attachedOptionValues(token)) {
-			const violation = checkCandidate(candidate, root, realRoot, canResolveLinks);
+			const violation =
+				checkCandidate(candidate, root, realRoot, canResolveLinks) ??
+				checkFromFolders(candidate, folders, realRoot, false);
 			if (violation !== null) return `${violation} (in ${token}; ${ATTACHED_VALUE_HINT})`;
 		}
+	}
+	return null;
+}
+
+/**
+ * Every folder a `cd` or `pushd` in the command can move into, each resolved from the one before,
+ * so `cd a && cd b` gives `a` and `a/b`. A relative path after a `cd` is resolved there by bash,
+ * not at the root, so a link inside that folder was never judged: `cd sub && cat link/x` read
+ * through `sub/link` while `cat sub/link/x` was refused. This over-approximates (a subshell's
+ * `cd`, a `popd`, a `cd` that fails), which only means a path is also judged from a folder it may
+ * not run in; a target that cannot be read statically is already refused by the `cd` check.
+ * @param tokens The command's statically expanded words.
+ * @param realRoot The workspace root's real path.
+ * @returns The folders, in command order.
+ */
+function cdFolders(tokens: readonly string[], realRoot: string): string[] {
+	const resolveFn = process.platform === 'win32' ? win32Resolve : resolve;
+	const folders: string[] = [];
+	let current = realRoot;
+	for (let index = 0; index < tokens.length; index += 1) {
+		if (tokens[index] !== 'cd' && tokens[index] !== 'pushd') continue;
+		const next = tokens[index + 1];
+		const target = next === '--' ? tokens[index + 2] : next;
+		if (target === undefined || target === '' || target.startsWith('-')) continue;
+		current = resolveFn(current, normalizePosixDrivePath(target, process.platform));
+		folders.push(current);
+	}
+	return folders;
+}
+
+/**
+ * Judge a path from every folder the command can run it in: through the links there, and, for a
+ * glob, against every match there. The root's own literal check has already been made.
+ * @param candidate The path argument.
+ * @param folders The root first, then each `cd` folder.
+ * @param realRoot The workspace root's real path.
+ * @param withGlobs Whether glob characters are expanded.
+ * @returns The first violation, or null.
+ */
+function checkFromFolders(
+	candidate: string,
+	folders: readonly string[],
+	realRoot: string,
+	withGlobs: boolean,
+): null | string {
+	for (const [index, folder] of folders.entries()) {
+		const literal = index === 0 ? null : checkSymlinkContainment(candidate, realRoot, folder);
+		if (literal !== null) return literal;
+		if (!withGlobs || !hasGlobCharacters(candidate)) continue;
+		const glob = checkGlobMatches(candidate, folder, (match) =>
+			checkSymlinkContainment(match, realRoot, folder),
+		);
+		if (glob !== null) return glob;
 	}
 	return null;
 }
@@ -180,12 +232,16 @@ function checkCandidate(
  * being absent. The cost is one `existsSync` per ancestor and only until an existing one is
  * found, which for an in-workspace path is almost always the leaf or its parent.
  */
-function checkSymlinkContainment(candidate: string, realRoot: string): null | string {
+function checkSymlinkContainment(
+	candidate: string,
+	realRoot: string,
+	folder = realRoot,
+): null | string {
 	const normalized = normalizePosixDrivePath(candidate, process.platform);
 	const resolveFn = process.platform === 'win32' ? win32Resolve : resolve;
 	let lexical: string;
 	try {
-		lexical = resolveFn(realRoot, normalized);
+		lexical = resolveFn(folder, normalized);
 	} catch {
 		// A token that cannot even be resolved as a path is not one; leave it to the other checks.
 		return null;

@@ -134,3 +134,41 @@ describe('glob arguments are judged by what they match', () => {
 		});
 	});
 });
+
+// Bash resolves a relative path after `cd` in the folder it moved to, but the policy judged it
+// from the root, where `hop` doesn't exist: `cd sub && cat hop/x` read through `sub/hop` while
+// `cat sub/hop/x` was refused (Morticia, reviewing d2609985). The link is named apart from the
+// fixture's root-level `link`, which would otherwise be denied from the root by accident.
+describe('paths after a cd are judged from the folder it moves to', () => {
+	test('a link inside the cd folder is denied, by name, by glob and as a redirect', async () => {
+		await withFixture(async ({ outside, workspace }) => {
+			await mkdir(join(workspace, 'sub'));
+			await symlink(outside, join(workspace, 'sub', 'hop'), 'junction');
+			for (const command of [
+				'cd sub && cat hop/sentinel.txt',
+				'cd sub && cat ho*/sentinel.txt',
+				'pushd sub && cat hop/sentinel.txt',
+				'cd sub; echo x > hop/planted.txt',
+			]) {
+				const result = await bash(command, workspace);
+				expect(result).toContain('outside workspace');
+				expect(result).not.toContain('OUTSIDE-SENTINEL');
+				expect(result).not.toContain('[exit code:');
+			}
+			expect(existsSync(join(outside, 'planted.txt'))).toBe(false);
+		});
+	});
+
+	test('ordinary commands after a cd still run', async () => {
+		await withFixture(async ({ workspace }) => {
+			await Bun.write(join(workspace, 'sub', 'a.txt'), 'in sub');
+			for (const command of [
+				'cd sub && ls',
+				'cd src && cat a.txt',
+				'(cd sub) && cat sub/a.txt',
+			]) {
+				expect(await bash(command, workspace)).toContain('[exit code: 0]');
+			}
+		});
+	});
+});

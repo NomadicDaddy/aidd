@@ -24,21 +24,21 @@ export function hasGlobCharacters(candidate: string): boolean {
  * Judge every match of a glob argument with `check`, the same symlink containment a literal path
  * gets. Links are followed while scanning, so a pattern that reaches through a link names the
  * linked path and the check sees where it really goes.
- * @param pattern The glob argument, relative to the workspace root.
- * @param realRoot The workspace root's real path.
+ * @param pattern The glob argument, relative to `folder`.
+ * @param folder The folder bash expands it in: the workspace root, or a folder the command cd's to.
  * @param check The per-path containment check; returns an error or null.
  * @returns The first violation, a refusal past MAX_GLOB_MATCHES, or null.
  */
 export function checkGlobMatches(
 	pattern: string,
-	realRoot: string,
+	folder: string,
 	check: (match: string) => null | string,
 ): null | string {
 	let count = 0;
 	let scan: IterableIterator<string>;
 	try {
 		scan = new Bun.Glob(pattern).scanSync({
-			cwd: realRoot,
+			cwd: folder,
 			dot: true,
 			followSymlinks: true,
 			onlyFiles: false,

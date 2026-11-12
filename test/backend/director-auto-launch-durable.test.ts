@@ -175,6 +175,7 @@ async function completeCycle(
 			completedAt: Date.now(),
 			failureReason: null,
 			fleetHealthScore: 90,
+			inputCoverage: null,
 			status: 'completed',
 			totalSuggestions: 0,
 		},

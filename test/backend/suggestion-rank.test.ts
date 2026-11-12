@@ -157,6 +157,7 @@ describe('rank survives the cycle, the row, and the read', () => {
 					completedAt: now,
 					failureReason: null,
 					fleetHealthScore: 90,
+					inputCoverage: null,
 					status: 'completed',
 					totalSuggestions: 2,
 				},

@@ -48,6 +48,7 @@ export function buildExecutorDeps(collaborators: CycleCollaborators): CycleExecu
 			exitCode,
 			outputStatus,
 			failureReason,
+			inputCoverage,
 		) =>
 			persistCycleResult(
 				collaborators,
@@ -57,6 +58,7 @@ export function buildExecutorDeps(collaborators: CycleCollaborators): CycleExecu
 				exitCode,
 				outputStatus,
 				failureReason,
+				inputCoverage,
 			),
 		profileService: collaborators.profileService,
 		readCycleOutput,

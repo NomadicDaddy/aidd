@@ -18,6 +18,7 @@ import { cycleElapsed, cycleStageLabels } from '../../lib/directorConstants.ts';
 import { formatDate, humanizeEnum } from '../../lib/formatters.ts';
 import { toneBorder, toneSurface, toneText } from '../../lib/tones.ts';
 import { CycleAutoLaunchSummary } from './CycleAutoLaunchSummary.tsx';
+import { PartialInputNote } from './PartialInputNote.tsx';
 
 function cycleTone(status: DirectorCycle['status']): Tone {
 	if (status === 'failed') return 'red';
@@ -88,6 +89,7 @@ function CycleRow({
 					<span className="break-words">{cycle.failureReason}</span>
 				</div>
 			)}
+			{cycle.inputCoverage === 'pages_partial' && <PartialInputNote className="mt-2" />}
 			{cycle.autoLaunch && <CycleAutoLaunchSummary autoLaunch={cycle.autoLaunch} />}
 		</div>
 	);

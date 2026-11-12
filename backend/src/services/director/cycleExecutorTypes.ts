@@ -1,6 +1,7 @@
 import type {
 	DirectAiMeta,
 	DirectorCycleStage,
+	DirectorInputCoverage,
 	DirectorOutput,
 	DirectorProfileRecord,
 } from 'aidd-shared';
@@ -54,6 +55,7 @@ export interface CycleExecutorDeps {
 		exitCode: number,
 		outputStatus: DirectorOutputStatus | undefined,
 		failureReason?: null | string,
+		inputCoverage?: DirectorInputCoverage | null,
 	) => Promise<void>;
 	profileService: DirectorProfileService;
 	readCycleOutput: (

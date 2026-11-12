@@ -151,6 +151,12 @@ export interface DirectorCycleRecord {
 	failureReason: null | string;
 	fleetHealthScore: null | number;
 	id: string;
+	/**
+	 * What a completed cycle's agent is known to have read of the fleet summary: every page
+	 * (`pages_complete`), part of it (`pages_partial`), or the whole summary sent inline (`inline`).
+	 * Null for running and failed cycles and for cycles from before it was recorded.
+	 */
+	inputCoverage: 'inline' | 'pages_complete' | 'pages_partial' | null;
 	stage: DirectorCycleStage;
 	startedAt: number;
 	status: 'completed' | 'failed' | 'running';

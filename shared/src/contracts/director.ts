@@ -79,7 +79,32 @@ export function dedupDirectorSuggestions(suggestions: DirectorSuggestion[]): Dir
 	return result;
 }
 
+/**
+ * What a completed cycle's agent is known to have read of the fleet summary. `pages_complete`: a
+ * CLI agent echoed every page's token in order. `pages_partial`: it echoed fewer, wrong or none,
+ * so its suggestions rest on part of the fleet. `inline`: Direct AI was sent the whole summary in
+ * its request; that proves delivery, not reading, so it is kept apart from page-checked coverage.
+ */
+export const directorInputCoverages = ['inline', 'pages_complete', 'pages_partial'] as const;
+export type DirectorInputCoverage = (typeof directorInputCoverages)[number];
+
+/**
+ * A stored coverage value as the contract type, or null for one this version does not know.
+ * @param value The column value as read back.
+ * @returns The coverage, or null.
+ */
+export function toDirectorInputCoverage(
+	value: null | string | undefined,
+): DirectorInputCoverage | null {
+	return directorInputCoverages.find((coverage) => coverage === value) ?? null;
+}
+
 export interface DirectorOutput {
+	/**
+	 * What a paged CLI cycle read: every page's token, in page order. The parser checks it against
+	 * the tokens it wrote, so a short or invented list marks the cycle's input as partial.
+	 */
+	coverage?: { pageTokens: string[] };
 	fleetSummary: {
 		byRisk: Record<DirectorRiskLevel, number>;
 		byType: Partial<Record<DirectorTaskType, number>>;
@@ -170,6 +195,8 @@ export interface DirectorCycleRecord {
 	failureReason: null | string;
 	fleetHealthScore: null | number;
 	id: string;
+	/** How much of the fleet summary the cycle's agent is known to have read; null when not recorded. */
+	inputCoverage: DirectorInputCoverage | null;
 	stage: DirectorCycleStage;
 	startedAt: number;
 	status: 'completed' | 'failed' | 'running';

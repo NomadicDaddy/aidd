@@ -458,7 +458,7 @@ You do NOT modify project code. You analyze state and write suggestions.
 
 ### CRITICAL INSTRUCTIONS
 
-1. Read the fleet summary JSON file at: `data/director/snapshot-fleet-summary.json`
+1. Read the fleet summary page index at `data/director/snapshot-fleet-summary.json`, then read every page it lists, in order.
 2. Analyze the deterministic `prioritizedWork` queue first, then use project and signal details only to enrich those suggestions.
 3. Identify cross-project patterns (shared drift, clustered audit findings, the same outdated dependency across multiple projects).
 4. Preserve the priority order from the fleet summary. Do not globally resort by severity.
@@ -475,13 +475,25 @@ You do NOT modify project code. You analyze state and write suggestions.
 3. Do NOT invent projects. Only reference project slugs that appear in the fleet summary's `projects[].slug` field.
 4. Do NOT produce more than 20 suggestions per cycle.
 5. Your final action MUST write `data/director/snapshot-output.json`. After that write succeeds, stop. No further tool calls.
-6. Do NOT read any other files in the fleet. The fleet summary and optional director context are the complete inputs.
+6. Do NOT read any other files in the fleet. The fleet summary pages and optional director context are the complete inputs.
 
 ---
 
 ## STEP 1: READ THE FLEET SUMMARY
 
-Use your CLI's native read-file tool exactly once, against `data/director/snapshot-fleet-summary.json`, to load the full fleet state. If a Director conversation context section is present below, read that context file exactly once after the fleet summary.
+The fleet summary is too large for one read, so it is split into pages. Read the index at `data/director/snapshot-fleet-summary.json`: it says how many pages there are and lists each page's path. Then read every listed page, in order, with your CLI's native read-file tool. Do not stop early, skip a page or rely on a page you did not read: an analysis built on part of the fleet is reported as partial, however good it is.
+
+Each page starts with a header line `PAGE i/N TOKEN <token>`. Record each page's token as you read it; your output must list them all, in page order (see `coverage` in Step 5).
+
+After the header, each line is one element of the summary described below, prefixed with what it is:
+
+- `HEADER {...}`: every top-level field except `prioritizedWork` and `projects`.
+- `WORK {...}`: one `prioritizedWork` entry, in rank order.
+- `PROJECT {...}`: one `projects` entry.
+
+A line too long to read whole is split. Its pieces end with ` ⟶` and the next piece starts with `⟶ `, possibly on the next page. Join them before reading the element. Each work item's `evidence.profile` and `evidence.artifact` are left out of the pages, because the project's own entry carries both, and so is its `evidence.top` when it is the same list as one of that project's `backlog.<bucket>.top`. A project's `artifactCheck.artifacts` lists only the artifacts that need attention (stale or missing), by label; fresh ones are counted in `summary`. Name those files when a suggestion is about them.
+
+If a Director conversation context section is present below, read that context file exactly once after the last page.
 
 The fleet summary is a JSON object with this shape:
 
@@ -516,6 +528,7 @@ The fleet summary is a JSON object with this shape:
 				"profileAdjustment": "none"
 			},
 			"projectId": "aidd-web",
+			"projectName": "aidd-web",
 			"rank": 1,
 			"reason": "aidd-web has 4 audit backlog item(s).",
 			"riskLevel": "HIGH",
@@ -537,6 +550,20 @@ The fleet summary is a JSON object with this shape:
 	"projects": [
 		{
 			"artifactCheck": {
+				"artifacts": [
+					{
+						"ageDays": 72,
+						"freshness": "stale",
+						"label": "CONTEXT.md",
+						"severity": "required"
+					},
+					{
+						"ageDays": null,
+						"freshness": "missing",
+						"label": "spec.md",
+						"severity": "required"
+					}
+				],
 				"checkedAt": "2026-04-15T18:00:00Z",
 				"staleThresholdDays": 30,
 				"summary": {
@@ -597,6 +624,7 @@ The fleet summary is a JSON object with this shape:
 				"updatedAt": "2026-04-15T18:00:00.000Z"
 			},
 			"projectId": 1,
+			"projectName": "aidd-web",
 			"slug": "aidd-web"
 		}
 	],
@@ -629,6 +657,7 @@ The fleet summary is a JSON object with this shape:
 | `prioritizedWork[]`                        | Pre-ranked work queue from aidd-web. Prefer emitting suggestions from this list in ascending `rank`.                                             |
 | `projects[].slug`                          | **The project identifier you use in suggestions.**                                                                                               |
 | `projects[].projectId`                     | DB integer id. **Do NOT use this in suggestions.** Use `slug`.                                                                                   |
+| `projects[].projectName`                   | The folder's basename, for reading. Two checkouts can share it, so never use it as an identifier; `prioritizedWork[].projectName` is the same.   |
 | `projects[].priorityHealth`                | Gate-based project health from the same priority model as `prioritizedWork`.                                                                     |
 | `projects[].backlog`                       | Open backlog breakdown split into audit, remediation, and regular feature buckets.                                                               |
 | `projects[].auditHealth`                   | Audit report existence/freshness against configured audit definitions.                                                                           |
@@ -761,6 +790,7 @@ Use your CLI's native full-file write tool exactly once, with the target path `d
 
 ```json
 {
+	"coverage": { "pageTokens": ["3f9a1c2e7b04", "b81d0e6a2c95", "07e4f1a9d3b6"] },
 	"fleetSummary": {
 		"byRisk": { "HIGH": 2, "LOW": 0, "MEDIUM": 2 },
 		"byType": {
@@ -841,7 +871,8 @@ Use your CLI's native full-file write tool exactly once, with the target path `d
 13. The `fleetSummary.totalSuggestions` MUST equal `suggestions.length`.
 14. The `fleetSummary.byRisk` counts MUST sum to `suggestions.length`.
 15. The `fleetSummary.byType` entries (if present) MUST match the distribution of `taskType` values in `suggestions`. Keys must be drawn from the 16 task types above.
-16. **`squadAssignment`** and `roleSequence` are NOT part of the director output contract. Do not emit them. aidd parses suggestions and silently discards any unknown top-level fields, so adding routing metadata has no effect on what gets launched.
+16. **`coverage.pageTokens`** MUST list the token from every page's header, in page order, copied exactly. aidd compares them with the tokens it wrote: a missing, extra, reordered or invented token records the cycle as having read only part of the fleet. List only the tokens you actually read; never guess one.
+17. **`squadAssignment`** and `roleSequence` are NOT part of the director output contract. Do not emit them. aidd parses suggestions and silently discards any unknown top-level fields, so adding routing metadata has no effect on what gets launched.
 
 ### Good vs Bad `reasoning`
 
@@ -875,17 +906,17 @@ After the output write succeeds, you are done. Do not read the file back. Do not
 
 ## FAILURE MODES AND RECOVERY
 
-### If the fleet summary file is missing or empty
+### If the fleet summary index or a page is missing or empty
 
-You should never encounter this; the aidd argument validator guarantees the fleet summary file exists and is non-empty before launching you. If the read operation somehow returns an empty string:
+You should never encounter this; aidd writes the index and every page before launching you. If a read somehow returns an empty string:
 
 1. Write an output file with `suggestions: []` and `fleetSummary: { totalSuggestions: 0, byRisk: { "HIGH": 0, "LOW": 0, "MEDIUM": 0 }, "byType": {}, "crossProjectPatterns": ["fleet_summary_missing"] }`.
 2. These marker strings are breadcrumbs for a human reviewing the cycle (the parser does not special-case them); put them in `fleetSummary.crossProjectPatterns` only.
 3. Stop.
 
-### If the fleet summary file is malformed JSON
+### If a page line is malformed JSON
 
-Same recovery as above, but set `crossProjectPatterns: ["fleet_summary_invalid"]`.
+Same recovery as above, but set `crossProjectPatterns: ["fleet_summary_invalid"]`. In either case, still list in `coverage.pageTokens` the tokens of the pages you did read.
 
 ### If the fleet is completely healthy
 
@@ -1039,7 +1070,7 @@ This is a valid, useful result. The parser treats it as a successful cycle; the 
 
 ## QUICK REFERENCE
 
-- **Input path**: `data/director/snapshot-fleet-summary.json` (read once, via native read-file tool)
+- **Input**: the page index at `data/director/snapshot-fleet-summary.json`, then every page it lists, in order; echo every page token in `coverage.pageTokens`
 - **Output path**: `data/director/snapshot-output.json` (write once, via native full-file write tool)
 - **Task types (16 values)**: `artifact_maintenance`, `audit_backlog`, `audit_maintenance`, `audit_remediation`, `ci_failure`, `code_quality_trend`, `dependency_hygiene`, `drift_detection`, `feature_completion`, `finding_consolidation`, `pr_followup`, `project_intake`, `remediation_backlog`, `smoke_test_failure`, `stale_project`, `unused_code`
 - **Risk levels (3 values)**: `LOW`, `MEDIUM`, `HIGH`
@@ -1048,7 +1079,7 @@ This is a valid, useful result. The parser treats it as a successful cycle; the 
 - **Field length caps**: `title ≤ 200`, `description ≤ 2000`, `reasoning ≤ 2000`
 - **No source code changes. No project-dir shell-outs. No additional tool calls after the output write.**
 
-Begin by reading the fleet summary. Analyze. Write the output file. Stop.
+Begin by reading the page index and every page. Analyze. Write the output file. Stop.
 
 ---
 

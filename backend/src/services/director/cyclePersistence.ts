@@ -4,10 +4,11 @@ import type {
 	DirectorCycleAutoLaunch,
 	DirectorCycleRecord,
 	DirectorCycleStage,
+	DirectorInputCoverage,
 	DirectorOutput,
 } from 'aidd-shared';
 
-import { normalizeLaunched } from 'aidd-shared';
+import { normalizeLaunched, toDirectorInputCoverage } from 'aidd-shared';
 import { and, desc, eq } from 'drizzle-orm';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -97,6 +98,7 @@ export function toCycleRecord(
 		failureReason?: null | string;
 		fleetHealthScore: null | number;
 		id: string;
+		inputCoverage?: null | string;
 		startedAt: number;
 		status: string;
 		totalSuggestions: null | number;
@@ -114,6 +116,7 @@ export function toCycleRecord(
 		failureReason: status === 'failed' ? (row.failureReason ?? null) : null,
 		fleetHealthScore: row.fleetHealthScore,
 		id: row.id,
+		inputCoverage: status === 'completed' ? toDirectorInputCoverage(row.inputCoverage) : null,
 		stage: cycleStage(row, status, activeStages, getConfig),
 		startedAt: row.startedAt,
 		status,
@@ -203,6 +206,7 @@ export async function persistCycleResult(
 	exitCode: number,
 	outputStatus: DirectorOutputStatus | undefined,
 	failureReason?: null | string,
+	inputCoverage: DirectorInputCoverage | null = null,
 ): Promise<void> {
 	const createdAt = Date.now();
 	const cycleFailed = exitCode !== 0 || (outputStatus !== undefined && outputStatus !== 'ok');
@@ -238,6 +242,7 @@ export async function persistCycleResult(
 					completedAt: Date.now(),
 					failureReason: resolvedReason,
 					fleetHealthScore: fleetSummary.fleetAggregations.fleetHealthScore,
+					inputCoverage: cycleFailed ? null : inputCoverage,
 					status,
 					totalSuggestions,
 				},

@@ -1,4 +1,4 @@
-import type { DirectorSuggestion } from 'aidd-shared';
+import type { DirectorInputCoverage, DirectorSuggestion } from 'aidd-shared';
 import type {
 	ScheduledExecutionStatus,
 	ScheduledExecutionTrigger,
@@ -134,6 +134,7 @@ export interface PersistCycleResultArgs {
 		completedAt: number;
 		failureReason: null | string;
 		fleetHealthScore: number;
+		inputCoverage: DirectorInputCoverage | null;
 		status: 'completed' | 'failed';
 		totalSuggestions: number;
 	};

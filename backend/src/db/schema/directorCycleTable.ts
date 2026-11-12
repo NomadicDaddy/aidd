@@ -48,6 +48,10 @@ export const directorCycles = sqliteTable(
 		// that carries no occurrence cannot quietly report itself as operator-initiated. NULL means
 		// not recorded.
 		initiator: text('initiator'),
+		// What the cycle's agent is known to have read of the fleet summary: 'pages_complete',
+		// 'pages_partial' or 'inline' (DirectorInputCoverage). NULL for a cycle from before paging,
+		// and for one that is running or failed.
+		inputCoverage: text('input_coverage'),
 		// Set when a scheduled occurrence started this cycle. The cycle is that occurrence's only
 		// child, since the Director's fast path never writes a run row.
 		scheduledTaskExecutionId: text('scheduled_task_execution_id'),

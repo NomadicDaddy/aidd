@@ -1,6 +1,6 @@
 import { useReducer, useState } from 'react';
 
-import type { DirectorSuggestionRecord } from '../../api/types.ts';
+import type { DirectorCycle, DirectorSuggestionRecord } from '../../api/types.ts';
 
 import { EmptyState } from '../../components/shared/EmptyState.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
@@ -16,14 +16,18 @@ import {
 } from './directorDisclosure.ts';
 import { DirectorSuggestionFilters } from './DirectorSuggestionFilters.tsx';
 import { DirectorSuggestionRow } from './DirectorSuggestionRow.tsx';
+import { PartialInputNote } from './PartialInputNote.tsx';
 import { SuggestionLaunchPreviewDialog } from './SuggestionLaunchPreviewDialog.tsx';
 
 export function DirectorSuggestionsList({
+	cycles = [],
 	loading = false,
 	onDismiss,
 	onLaunch,
 	suggestions,
 }: {
+	/** The cycles behind these suggestions; one read on partial input adds a note above the list. */
+	cycles?: DirectorCycle[];
 	loading?: boolean;
 	onDismiss: (id: string) => void;
 	onLaunch: (id: string) => void;
@@ -53,6 +57,12 @@ export function DirectorSuggestionsList({
 	const displayedSuggestions = filteredSuggestions.slice(0, disclosure.visibleCount);
 	const hasMoreSuggestions = displayedSuggestions.length < filteredSuggestions.length;
 	const showingInitialLoading = loading && suggestions.length === 0;
+	const partialCycleIds = new Set(
+		cycles.filter((cycle) => cycle.inputCoverage === 'pages_partial').map((cycle) => cycle.id),
+	);
+	const fromPartialInput = visibleSuggestions.some((suggestion) =>
+		partialCycleIds.has(suggestion.cycleId),
+	);
 
 	function toggleExpanded(id: string): void {
 		setExpandedIds((current) => {
@@ -91,6 +101,9 @@ export function DirectorSuggestionsList({
 						taskFilter={disclosure.taskFilter}
 						totalCount={filteredSuggestions.length}
 					/>
+				) : null}
+				{!showingInitialLoading && fromPartialInput ? (
+					<PartialInputNote className="mt-3" />
 				) : null}
 				{showingInitialLoading ? (
 					<div aria-hidden="true" className="mt-3 h-10 rounded-md bg-muted p-3">

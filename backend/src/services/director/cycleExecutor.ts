@@ -2,7 +2,7 @@ import type { DirectorOutput } from 'aidd-shared';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import type { WebRunStatus } from '../../types.ts';
 import type {
@@ -15,6 +15,7 @@ import type { FleetSummary } from './types.ts';
 
 import { webLogger } from '../../logger.ts';
 import { IN_FLIGHT_RUN_STATUSES } from '../run/types.ts';
+import { evaluateCoverage, writeAgentInput } from './agentInput.ts';
 import { type DirectorChatService } from './chatService.ts';
 import { cycleArtifactPaths } from './cyclePersistence.ts';
 import { combineFailureReasons, isUnrecoverableDirectAiError } from './directAiFallback.ts';
@@ -122,7 +123,7 @@ export async function runDirectCycle(
 	}
 	await writeFile(outputPath, `${JSON.stringify(output, null, 2)}\n`);
 	deps.setCycleStage(cycleId, 'persisting_results');
-	await deps.persistCycleResult(cycleId, fleetSummary, output, 0, 'ok');
+	await deps.persistCycleResult(cycleId, fleetSummary, output, 0, 'ok', null, 'inline');
 	deps.deleteActiveStage(cycleId);
 	await deps.autoLaunchSuggestions(cycleId);
 	return { output };
@@ -137,7 +138,7 @@ export async function executeCycle(
 	directorCwd: string,
 	initiator: RunInitiator,
 ): Promise<{ cycleContext: CycleContext; output: DirectorOutput | undefined }> {
-	const { fleetSummaryPath, outputPath } = cycleArtifactPaths(cycleDir, cycleId);
+	const { outputPath } = cycleArtifactPaths(cycleDir, cycleId);
 	await mkdir(cycleDir, { recursive: true });
 	// Best-effort: a history read failure must not block the cycle.
 	const recentSuggestions = await readRecentSuggestionHistory(deps.db, {
@@ -168,12 +169,13 @@ export async function executeCycle(
 	}
 	const directAiError = directResult.directAiError;
 
-	// The CLI path: the profile's named CLI, or a Native profile's fallback from Direct AI.
+	// The CLI path (named CLI, or Native's fallback): its agent reads paged input via an index.
 	deps.setCycleStage(cycleId, 'running_backend');
+	const agentInput = await writeAgentInput(cycleDir, cycleId, fleetSummary);
 	const runRecord = await deps.runService.launchRun(
 		{
 			directorCycleId: cycleId,
-			directorFleetSummaryPath: fleetSummaryPath,
+			directorFleetSummaryPath: agentInput.indexPath,
 			directorOutputPath: outputPath,
 			...(cycleContext?.contextPath ? { directorContextPath: cycleContext.contextPath } : {}),
 			maxIterations: 1,
@@ -249,6 +251,7 @@ export async function advanceCycle(
 		exitCode,
 		outputStatus,
 		failureReason,
+		await evaluateCoverage(dirname(outputPath), cycleId, output),
 	);
 	deps.deleteActiveStage(cycleId);
 	// Also on the fallback path, and also on the restart-resume that re-enters it: whether a cycle

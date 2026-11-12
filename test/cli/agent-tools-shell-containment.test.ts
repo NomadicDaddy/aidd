@@ -178,6 +178,9 @@ describe('bash policy follows symlinks before deciding containment', () => {
 				'cat "escape_link/secret.txt"',
 				'cd escape_link && cat secret.txt',
 				'printf x > escape_link/planted.txt',
+				'tar -cf - -Cescape_link secret.txt',
+				'sort -oescape_link in.txt',
+				'grep -fescape_link y',
 			]) {
 				const result = await executeTool('bash', JSON.stringify({ command }), workspace);
 				expect(result).toContain('outside workspace');

@@ -122,13 +122,22 @@ function wrapLine(line: string): string[] {
 	if (line.length <= LINE_MAX_CHARS) return [line];
 	const width = LINE_MAX_CHARS - CONTINUES.length - CONTINUED.length;
 	const pieces: string[] = [];
-	for (let start = 0; start < line.length; start += width) {
-		const piece = line.slice(start, start + width);
+	let start = 0;
+	while (start < line.length) {
+		let end = Math.min(start + width, line.length);
+		// Never end a piece between the two halves of a surrogate pair: written alone, each half
+		// becomes U+FFFD and the character is lost on the way to the agent.
+		if (end < line.length && isHighSurrogate(line.charCodeAt(end - 1))) end -= 1;
 		const head = start === 0 ? '' : CONTINUED;
-		const tail = start + width < line.length ? CONTINUES : '';
-		pieces.push(`${head}${piece}${tail}`);
+		const tail = end < line.length ? CONTINUES : '';
+		pieces.push(`${head}${line.slice(start, end)}${tail}`);
+		start = end;
 	}
 	return pieces;
+}
+
+function isHighSurrogate(code: number): boolean {
+	return code >= 0xd800 && code <= 0xdbff;
 }
 
 /**

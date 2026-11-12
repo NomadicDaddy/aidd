@@ -116,6 +116,29 @@ describe('Director agent input pages', () => {
 		);
 	});
 
+	test('wrapping never splits a surrogate pair', async () => {
+		const summary = fleetSummary(1);
+		const work = summary.prioritizedWork[0];
+		if (!work) throw new Error('fixture needs a work item');
+		// Odd offsets put a wrap boundary inside a pair unless the wrapper steps back.
+		work.reason = `a${'😀é漢'.repeat(1200)}`;
+		const lines = agentInputLines(directorAgentView(summary));
+		for (const line of lines) {
+			const body = line.replace(/^⟶ /, '').replace(/ ⟶$/, '');
+			expect(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(body)).toBe(false);
+		}
+		expect(reassemble(lines).prioritizedWork[0]?.reason).toBe(work.reason);
+		const folder = await testTempDir('aidd-director-input-');
+		try {
+			const files = await writeAgentInput(folder, 'cycle_emoji', summary);
+			for (const path of files.pagePaths) {
+				expect(await readFile(path, 'utf8')).not.toContain('�');
+			}
+		} finally {
+			await removeTempTree(folder);
+		}
+	});
+
 	test('every page and line fits the smallest CLI read', () => {
 		const pages = paginate(agentInputLines(directorAgentView(fleetSummary(2))));
 		expect(pages.length).toBeGreaterThan(1);

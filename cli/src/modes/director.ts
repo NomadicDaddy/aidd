@@ -191,8 +191,10 @@ function normalizeDirectorOutput(raw: unknown): DirectorOutput {
 	// it unchanged; the backend, which holds the hashes, decides whether they are right.
 	const rawTokens = isRecord(raw.coverage) ? raw.coverage.pageTokens : undefined;
 	if (Array.isArray(rawTokens)) {
+		// Position matters: a non-string entry stays as an empty token, so an extra or garbled entry
+		// still reads as partial rather than being dropped before the count is checked.
 		output.coverage = {
-			pageTokens: rawTokens.filter((token): token is string => typeof token === 'string'),
+			pageTokens: rawTokens.map((token) => (typeof token === 'string' ? token : '')),
 		};
 	}
 	return output;

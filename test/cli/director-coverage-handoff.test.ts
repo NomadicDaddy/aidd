@@ -87,6 +87,12 @@ describe('Director page tokens across the CLI handoff', () => {
 			await runCliMode(outputPath, files.indexPath, agentOutput(tokens.slice(1)));
 			read = await readCycleOutput(outputPath);
 			expect(await evaluateCoverage(dir, 'cycle_h', read.output)).toBe('pages_partial');
+
+			// An extra non-string entry must not be dropped into a complete-looking list.
+			const padded = [tokens[0], null, ...tokens.slice(1)] as unknown as string[];
+			await runCliMode(outputPath, files.indexPath, agentOutput(padded));
+			read = await readCycleOutput(outputPath);
+			expect(await evaluateCoverage(dir, 'cycle_h', read.output)).toBe('pages_partial');
 		} finally {
 			await removeTempTree(dir);
 		}

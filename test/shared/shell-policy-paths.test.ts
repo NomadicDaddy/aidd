@@ -57,15 +57,25 @@ describe('shell workspace policy - attached short-option values', () => {
 		'tar -xC../outside f',
 		'sort -oC:/x in.txt',
 		'tar -cf - -C/ etc/passwd',
+		'tar -xC/etc f',
+		'tar -xvC/etc/ssh f',
+		// Indistinguishable from `-xC/etc` without knowing the program: refused, with a hint.
+		'sort -osrc/out.txt in.txt',
+		'gcc -Isrc/include a.c',
 	])('denies %s', (command) => {
 		expect(verdict(command)).toContain('ERROR');
+	});
+
+	test('tells the agent to pass an attached value separately', () => {
+		expect(verdict('sort -osrc/out.txt in.txt')).toContain('pass it as a separate argument');
 	});
 
 	test.each([
 		'ls -la',
 		'git log --oneline -5',
-		'sort -osrc/out.txt in.txt',
-		'gcc -Isrc/include a.c',
+		'sort -o src/out.txt in.txt',
+		'sort -o./src/out.txt in.txt',
+		'gcc -I src/include a.c',
 		'tar -cf - -Csrc a.txt',
 		'sed -i.bak s/a/b/ src/a.txt',
 		"awk -F'[/]' '{print $1}' src/a.txt",

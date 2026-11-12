@@ -67,9 +67,16 @@ export function checkArgumentContainment(command: string, root: string): null | 
 			const violation = checkCandidate(candidate, root, realRoot, canResolveLinks);
 			if (violation !== null) return violation;
 		}
+		for (const candidate of attachedOptionValues(token)) {
+			const violation = checkCandidate(candidate, root, realRoot, canResolveLinks);
+			if (violation !== null) return `${violation} (in ${token}; ${ATTACHED_VALUE_HINT})`;
+		}
 	}
 	return null;
 }
+
+const ATTACHED_VALUE_HINT =
+	'a value attached to a short option is judged at every split, so pass it as a separate argument';
 
 /**
  * The path-bearing parts of one token.
@@ -79,16 +86,13 @@ export function checkArgumentContainment(command: string, root: string): null | 
  * right-hand side as well as itself, so `dd of=../out`, `--output=../out` and `VAR=../out` are
  * all inspected; without it the `..` sits behind a prefix and resolves to a harmless literal
  * segment. A `NAME=value` right-hand side is a colon list to `PATH` and its kin, so each element
- * is its own candidate: `PATH=ab:../outside` runs a program from outside. A short option can carry
- * its value attached, `-C../outside` or `-o/etc/x`, so those values are judged too.
+ * is its own candidate: `PATH=ab:../outside` runs a program from outside. A value attached to a
+ * short option (`-C../outside`) is judged separately, by `attachedOptionValues`.
  */
 function pathCandidates(token: string): string[] {
 	if (token === '') return [];
 	const equals = token.indexOf('=');
-	if (token.startsWith('-')) {
-		const afterEquals = equals > 0 ? [token.slice(equals + 1)] : [];
-		return [...afterEquals, ...attachedOptionValues(token)];
-	}
+	if (token.startsWith('-')) return equals > 0 ? [token.slice(equals + 1)] : [];
 	if (equals <= 0) return [token];
 	const value = token.slice(equals + 1);
 	const assignment = ASSIGNMENT_NAME.exec(token);
@@ -100,25 +104,23 @@ function pathCandidates(token: string): string[] {
  * The values a short option may carry attached: getopt reads `tar -C../outside` as `-C ../outside`
  * and `sort -o/etc/x` as `-o /etc/x`.
  *
- * Which letter takes the value isn't known, so every split after the leading option letters is a
- * candidate when it starts with `.` (catching the clustered `-xC../x`), and the split after the
- * first letter is always one. A later split starting with `/`, `\` or a drive letter isn't judged:
- * in `-osrc/out.txt` it would be `/out.txt`, while sort reads `src/out.txt`. A clustered absolute
- * value such as `-xC/etc` is therefore not caught here; the leading-letter case is.
+ * Which letter takes the value isn't known, and nothing in the token says: `-xC/etc` is tar's
+ * `-x -C /etc`, while `-osrc/out.txt` is sort's `-o src/out.txt`. So when the token holds path
+ * material, every split after the leading option letters is judged, and a token any split of which
+ * leaves the workspace is refused. That refuses the attached `sort -osrc/out.txt` too; the
+ * separated `sort -o src/out.txt` is unaffected, and the denial says so.
  */
 function attachedOptionValues(token: string): string[] {
-	if (token.startsWith('--')) return [];
+	if (token.startsWith('--') || !token.startsWith('-')) return [];
 	const rest = token.slice(1);
 	// Without path material the value can still be a name that is a symlink out of the workspace
 	// (`-Cescape_link`), so the first-letter split is judged; a plain name passes the lexical check
 	// and only an escaping link makes it fail, which keeps `-la` and `-5` working.
 	if (!/[\\/]|\.\./.test(rest)) return rest.length > 1 ? [rest.slice(1)] : [];
 	const letters = /^[A-Za-z0-9]+/.exec(rest)?.[0].length ?? 0;
+	if (letters === 0) return [rest];
 	const values: string[] = [];
-	for (let split = 1; split <= letters; split += 1) {
-		const value = rest.slice(split);
-		if (split === 1 || value.startsWith('.')) values.push(value);
-	}
+	for (let split = 1; split <= letters; split += 1) values.push(rest.slice(split));
 	return values;
 }
 

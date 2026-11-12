@@ -3,6 +3,7 @@ import type { SelectedWork } from 'aidd-shared/modes/types';
 import type { AgentRunResult, IterationMetrics } from 'aidd-shared/orchestrator/result';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
+import { usesDestructiveGit } from 'aidd-shared/agent/tools/shell-policy-git';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { runRepoDir } from 'aidd-shared/plan/types';
 
@@ -12,6 +13,7 @@ import type { MoveFn, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { writeRunSummary } from './artifacts.ts';
 import { runBackendStreamLoop } from './backend-stream.ts';
+import { runEvidence, runTouchedPath } from './dirty-source-attribution.ts';
 import {
 	buildWriteAllowlistRetryPrompt,
 	describeWriteGuardRevert,
@@ -19,6 +21,7 @@ import {
 	formatViolationPaths,
 	revertWriteViolations,
 	type WriteGuardSnapshot,
+	type WriteViolation,
 } from './write-allowlist.ts';
 
 interface WriteAllowlistIterationInput {
@@ -68,12 +71,12 @@ type WriteAllowlistIterationOutcome =
 export async function enforceWriteAllowlistForIteration(
 	input: WriteAllowlistIterationInput,
 ): Promise<WriteAllowlistIterationOutcome> {
-	const violations = await diffWriteViolations(
+	const changed = await diffWriteViolations(
 		runRepoDir(input.plan),
 		input.plan.writeAllowlist ?? [],
 		input.writeGuardBaseline,
 	);
-	if (violations === null) {
+	if (changed === null) {
 		// An unreadable worktree is not a clean one: the allowlist was armed and could not be
 		// checked, so the iteration fails instead of passing as if nothing was written.
 		const summary =
@@ -90,6 +93,7 @@ export async function enforceWriteAllowlistForIteration(
 		);
 		return { exitCode: orchestratorExitCodes.writeAllowlistViolation, kind: 'return' };
 	}
+	const violations = ownViolations(input, changed, input.events);
 	if (violations.length === 0) return { kind: 'continue', state: toState(input) };
 	// Only a run in its own worktree is reverted. In the live tree the guard reports and fails.
 	const checkout = input.plan.worktree ? 'isolated' : 'shared';
@@ -178,11 +182,15 @@ export async function enforceWriteAllowlistForIteration(
 			wallClockTimedOut: input.wallClockTimedOut || retry.wallClockTimedOut,
 		};
 	}
-	const recheck = await diffWriteViolations(
+	const changedAfterRetry = await diffWriteViolations(
 		runRepoDir(input.plan),
 		input.plan.writeAllowlist ?? [],
 		input.writeGuardBaseline,
 	);
+	const recheck =
+		changedAfterRetry === null
+			? null
+			: ownViolations(input, changedAfterRetry, [...input.events, ...state.events]);
 	if (recheck !== null && recheck.length === 0) return { kind: 'continue', state };
 	const recheckFailed =
 		recheck === null
@@ -208,6 +216,45 @@ export async function enforceWriteAllowlistForIteration(
 		summary,
 	);
 	return { exitCode: orchestratorExitCodes.writeAllowlistViolation, kind: 'return' };
+}
+
+/**
+ * The violations this run is answerable for. In a run's own worktree that is every one. In the live
+ * tree, a path no tool event of the run names was changed or committed by someone else while the
+ * run went on: it is kept, reported, and does not fail the run (Phillip, #44393 on #30296). A path
+ * a destructive git command could have discarded stays the run's whenever it ran one, since such a
+ * command names no path.
+ * @param input The iteration input; concurrent paths are recorded on its accumulator.
+ * @param changed Every changed path outside the allowlist.
+ * @param events The tool events of this iteration so far.
+ * @returns The violations charged to the run.
+ */
+function ownViolations(
+	input: WriteAllowlistIterationInput,
+	changed: WriteViolation[],
+	events: readonly AgentEvent[],
+): WriteViolation[] {
+	if (input.plan.worktree) return changed;
+	const projectDir = runRepoDir(input.plan);
+	const evidence = runEvidence({ events, prior: input.acc });
+	const ranDestructiveGit = [...evidence.commandsRun].some((command) =>
+		usesDestructiveGit(command, projectDir),
+	);
+	const own: WriteViolation[] = [];
+	const concurrent: string[] = [];
+	for (const violation of changed) {
+		const named = runTouchedPath(evidence, projectDir, violation.path);
+		if (named || (violation.destructivelyDiscarded && ranDestructiveGit)) own.push(violation);
+		else concurrent.push(violation.path);
+	}
+	if (concurrent.length > 0) {
+		input.acc.concurrentAllowlistChanges ??= new Set<string>();
+		for (const path of concurrent) input.acc.concurrentAllowlistChanges.add(path);
+		console.warn(
+			`[orchestrator] ${String(concurrent.length)} path(s) outside the write allowlist changed during this iteration without any tool event of this run naming them; kept as they are and not charged to the run: ${concurrent.join(', ')}`,
+		);
+	}
+	return own;
 }
 
 // The guard runs while the state machine still sits in run_agent, and run_agent -> complete

@@ -62,6 +62,9 @@ export async function writeRunSummary(
 		residualDirtySourceFiles = classification.attributed;
 		unattributedDirtySourceFiles = classification.unattributed;
 	}
+	// The write guard's concurrent changes include commits, which run-end status cannot see.
+	const concurrent = [...(acc.concurrentAllowlistChanges ?? [])];
+	unattributedDirtySourceFiles = [...new Set([...unattributedDirtySourceFiles, ...concurrent])];
 	// After reconciliation, so one commit carries every record the run wrote once the agent had
 	// stopped. A read-only directive is exempt: it promised to change nothing, and a commit of its
 	// own would break that promise even over metadata.

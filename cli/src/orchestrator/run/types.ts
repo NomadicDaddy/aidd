@@ -160,6 +160,9 @@ export interface RunAccumulator {
 	commandsRun: Set<string>;
 	commitsCreated: GitCommitSummary[];
 	completedFeatures: Set<string>;
+	/** Paths outside the write allowlist that changed in a shared checkout while no tool event of
+	 * this run named them: someone else's edit or commit. Kept, reported at run end, never failed. */
+	concurrentAllowlistChanges?: Set<string>;
 	/** Feature records this run deleted while another LIVE run held their lease. Recorded on the
 	 * accumulator rather than only as a carryover note because the offending run is usually a
 	 * single-iteration directive: it never compiles another prompt, so the note is never drained

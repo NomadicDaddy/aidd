@@ -187,6 +187,14 @@ function normalizeDirectorOutput(raw: unknown): DirectorOutput {
 		suggestions,
 	};
 	if (fleetHealthScore !== undefined) output.fleetSummary.fleetHealthScore = fleetHealthScore;
+	// The page tokens are how the backend tells a full read from a partial one, so they must reach
+	// it unchanged; the backend, which holds the hashes, decides whether they are right.
+	const rawTokens = isRecord(raw.coverage) ? raw.coverage.pageTokens : undefined;
+	if (Array.isArray(rawTokens)) {
+		output.coverage = {
+			pageTokens: rawTokens.filter((token): token is string => typeof token === 'string'),
+		};
+	}
 	return output;
 }
 

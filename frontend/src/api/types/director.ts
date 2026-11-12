@@ -32,6 +32,8 @@ export interface DirectorSuggestionRecord {
 	confidence: null | number;
 	createdAt: number;
 	cycleId: string;
+	/** The proposing cycle's input coverage; `pages_partial` means it read part of the fleet. */
+	cycleInputCoverage?: 'inline' | 'pages_complete' | 'pages_partial' | null;
 	description: string;
 	evidence: null | string;
 	id: string;

@@ -119,6 +119,8 @@ export interface DirectorSuggestionRecord {
 	confidence: null | number;
 	createdAt: number;
 	cycleId: string;
+	/** The `inputCoverage` of the cycle that proposed this suggestion; null when not recorded. */
+	cycleInputCoverage?: DirectorInputCoverage | null;
 	description: string;
 	evidence: null | string;
 	id: string;

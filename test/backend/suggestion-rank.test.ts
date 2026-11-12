@@ -157,7 +157,7 @@ describe('rank survives the cycle, the row, and the read', () => {
 					completedAt: now,
 					failureReason: null,
 					fleetHealthScore: 90,
-					inputCoverage: null,
+					inputCoverage: 'pages_partial',
 					status: 'completed',
 					totalSuggestions: 2,
 				},
@@ -166,11 +166,15 @@ describe('rank survives the cycle, the row, and the read', () => {
 			});
 			expect(outcome.inserted).toBe(2);
 
-			const byTitle = new Map(
-				(await reader(db).listSuggestions()).map((row) => [row.title, row.rank]),
-			);
+			const listed = await reader(db).listSuggestions();
+			const byTitle = new Map(listed.map((row) => [row.title, row.rank]));
 			expect(byTitle.get('ranked')).toBe(1);
 			expect(byTitle.get('rolled up')).toBeNull();
+			// Each row carries its cycle's coverage, so the panel can qualify it whatever its age.
+			expect(listed.map((row) => row.cycleInputCoverage)).toEqual([
+				'pages_partial',
+				'pages_partial',
+			]);
 		} finally {
 			sqlite.close();
 		}

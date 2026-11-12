@@ -11,6 +11,7 @@ function renderList(input: { coverage: string; status: string }): string {
 		confidence: null,
 		createdAt: 0,
 		cycleId: 'cycle_1',
+		cycleInputCoverage: input.coverage,
 		description: 'd',
 		evidence: null,
 		id: 's1',
@@ -27,16 +28,14 @@ function renderList(input: { coverage: string; status: string }): string {
 		taskType: 'audit_remediation',
 		title: 'A suggestion',
 	};
-	const cycle = { id: 'cycle_1', inputCoverage: input.coverage, status: 'completed' };
 	const script = [
 		"import { createElement } from 'react';",
 		"import { renderToStaticMarkup } from 'react-dom/server';",
 		"import { MemoryRouter } from 'react-router';",
 		"import { DirectorSuggestionsList } from './src/pages/director/DirectorSuggestions.tsx';",
 		`const suggestions = ${JSON.stringify([suggestion])};`,
-		`const cycles = ${JSON.stringify([cycle])};`,
 		'const noop = () => undefined;',
-		'const list = createElement(DirectorSuggestionsList, { cycles, onDismiss: noop, onLaunch: noop, suggestions });',
+		'const list = createElement(DirectorSuggestionsList, { onDismiss: noop, onLaunch: noop, suggestions });',
 		'console.log(JSON.stringify(renderToStaticMarkup(createElement(MemoryRouter, null, list))));',
 	];
 	const result = Bun.spawnSync([process.execPath, '-e', script.join('\n')], {
@@ -70,8 +69,8 @@ describe('Partial input note above the suggestion list', () => {
 		);
 	});
 
-	test('is absent when the partial cycle only left launched suggestions', () => {
-		expect(renderList({ coverage: 'pages_partial', status: 'launched' })).not.toContain(
+	test('also qualifies a launched suggestion from a partial cycle', () => {
+		expect(renderList({ coverage: 'pages_partial', status: 'launched' })).toContain(
 			'Partial input',
 		);
 	});

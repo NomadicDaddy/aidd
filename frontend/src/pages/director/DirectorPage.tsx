@@ -53,7 +53,8 @@ export function DirectorPage() {
 	const now = useNow(Boolean(activeCycle) || director.triggerCycle.isPending);
 	const settings = useSettingsConfig();
 	const profile = director.profile.data;
-	// Cycles run on the saved profile (Direct AI when Native), so the badge is read-only.
+	// Cycles run on the persisted director profile, or Direct AI when that profile is Native. There
+	// is no per-cycle override, so the badge is read-only and points at the profile editor.
 	const directAiActive = Boolean(
 		profile?.backend === 'native' &&
 		settings.data?.directAi.enabled &&
@@ -266,7 +267,6 @@ export function DirectorPage() {
 						</Card>
 					</section>
 					<DirectorSuggestionsList
-						cycles={cycles}
 						loading={director.suggestions.isLoading}
 						onDismiss={dismissSuggestion}
 						onLaunch={launchSuggestion}

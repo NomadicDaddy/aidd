@@ -2,7 +2,7 @@ import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 
 import { buildSuggestionPrompt } from 'aidd-shared/contracts/director';
 import { filterSuggestedArgs } from 'aidd-shared/contracts/director-suggested-args';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { RunLaunchRequest } from '../../types.ts';
@@ -12,7 +12,7 @@ import type { ProjectService } from '../projectService.ts';
 import type { RecipeService } from '../recipeService.ts';
 import type { RunService } from '../runService.ts';
 
-import { suggestions } from '../../db/schema.ts';
+import { directorCycles, suggestions } from '../../db/schema.ts';
 
 // Parses the persisted suggestedArgs JSON string into a flat string map. The director
 // stores args as JSON (see DirectorSuggestionRecord.suggestedArgs); a malformed or
@@ -72,6 +72,9 @@ export type DirectorSuggestionLaunch =
  */
 export class SuggestionClaimLostError extends Error {}
 
+/** A suggestion row with its cycle's input coverage, so a partial cycle shows however old. */
+type SuggestionListRow = { cycleInputCoverage: null | string } & typeof suggestions.$inferSelect;
+
 interface DirectorRecipeLauncher {
 	findRecipeByName: RecipeService['findRecipeByName'];
 	launchRecipe: PipelineService['launchRecipe'];
@@ -123,12 +126,16 @@ export class DirectorSuggestionService {
 	 * makes the remainder total, so the same rows always come back in the same order. The
 	 * auto-launcher depends on that; an operator reading the list does too.
 	 *
-	 * @returns The 100 most recent suggestion rows, in that order.
+	 * @returns The 100 most recent suggestion rows, in that order, each with its cycle's coverage.
 	 */
-	async listSuggestions(): Promise<(typeof suggestions.$inferSelect)[]> {
+	async listSuggestions(): Promise<SuggestionListRow[]> {
 		return await this.db
-			.select()
+			.select({
+				...getTableColumns(suggestions),
+				cycleInputCoverage: directorCycles.inputCoverage,
+			})
 			.from(suggestions)
+			.leftJoin(directorCycles, eq(directorCycles.id, suggestions.cycleId))
 			.orderBy(
 				desc(suggestions.createdAt),
 				sql`${suggestions.rank} ASC NULLS LAST`,

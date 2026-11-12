@@ -1,6 +1,6 @@
 import { useReducer, useState } from 'react';
 
-import type { DirectorCycle, DirectorSuggestionRecord } from '../../api/types.ts';
+import type { DirectorSuggestionRecord } from '../../api/types.ts';
 
 import { EmptyState } from '../../components/shared/EmptyState.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
@@ -20,14 +20,11 @@ import { PartialInputNote } from './PartialInputNote.tsx';
 import { SuggestionLaunchPreviewDialog } from './SuggestionLaunchPreviewDialog.tsx';
 
 export function DirectorSuggestionsList({
-	cycles = [],
 	loading = false,
 	onDismiss,
 	onLaunch,
 	suggestions,
 }: {
-	/** The cycles behind these suggestions; one read on partial input adds a note above the list. */
-	cycles?: DirectorCycle[];
 	loading?: boolean;
 	onDismiss: (id: string) => void;
 	onLaunch: (id: string) => void;
@@ -57,13 +54,10 @@ export function DirectorSuggestionsList({
 	const displayedSuggestions = filteredSuggestions.slice(0, disclosure.visibleCount);
 	const hasMoreSuggestions = displayedSuggestions.length < filteredSuggestions.length;
 	const showingInitialLoading = loading && suggestions.length === 0;
-	const partialCycleIds = new Set(
-		cycles.filter((cycle) => cycle.inputCoverage === 'pages_partial').map((cycle) => cycle.id),
-	);
-	// Pending suggestions on screen only: a completed cycle retires every earlier pending one, so
-	// these all come from a recent cycle, while launched ones are history the note doesn't qualify.
+	// Any suggestion on screen, pending or launched and however old its cycle, that came from a
+	// cycle whose agent read only part of the fleet summary.
 	const fromPartialInput = displayedSuggestions.some(
-		(suggestion) => suggestion.status === 'pending' && partialCycleIds.has(suggestion.cycleId),
+		(suggestion) => suggestion.cycleInputCoverage === 'pages_partial',
 	);
 
 	function toggleExpanded(id: string): void {

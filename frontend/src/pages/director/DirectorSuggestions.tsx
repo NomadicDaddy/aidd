@@ -60,8 +60,10 @@ export function DirectorSuggestionsList({
 	const partialCycleIds = new Set(
 		cycles.filter((cycle) => cycle.inputCoverage === 'pages_partial').map((cycle) => cycle.id),
 	);
-	const fromPartialInput = visibleSuggestions.some((suggestion) =>
-		partialCycleIds.has(suggestion.cycleId),
+	// Pending suggestions on screen only: a completed cycle retires every earlier pending one, so
+	// these all come from a recent cycle, while launched ones are history the note doesn't qualify.
+	const fromPartialInput = displayedSuggestions.some(
+		(suggestion) => suggestion.status === 'pending' && partialCycleIds.has(suggestion.cycleId),
 	);
 
 	function toggleExpanded(id: string): void {

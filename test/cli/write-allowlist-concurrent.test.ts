@@ -2,13 +2,14 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { AgentEvent } from 'aidd-shared/backends/types';
+import type { AgentEvent, CLIBackend } from 'aidd-shared/backends/types';
 import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
 import { runOrchestrator } from '../../cli/src/orchestrator/orchestrator.ts';
 import {
+	addFeature,
 	captureStdout,
 	completeFeature,
 	createOrchestratorTestContext,
@@ -17,6 +18,7 @@ import {
 	plan,
 	rootDir,
 	runGit,
+	SequencedBackend,
 	slowOrchestratorTestTimeoutMs,
 } from './_helpers/orchestrator-fixture.ts';
 
@@ -48,9 +50,41 @@ async function runAllowlisted(
 		await duringRun();
 		await completeFeature(store, 'feature-core');
 	});
+	return runWith(store, backend);
+}
+
+/** Two iterations, each completing and committing one feature record, so the run reaches the
+ * second. A completion left uncommitted in a git project ends the run as pending commit. */
+async function runTwoIterations(
+	store: FileAiddStore,
+	first: AgentEvent[],
+	second: AgentEvent[],
+	before: (iteration: number) => Promise<void>,
+): Promise<RunOutcome> {
+	const completedSecond: AgentEvent = {
+		chunk: 'AIDD_RESULT: {"featureId":"feature-second","status":"completed","passes":true}\n',
+		type: 'assistant_text',
+	};
+	const backend = new SequencedBackend(
+		[
+			[completed, ...first],
+			[completedSecond, ...second],
+		],
+		async (call) => {
+			await before(call);
+			await completeFeature(store, call === 0 ? 'feature-core' : 'feature-second');
+			await runGit(store.projectDir, ['add', '.aidd']);
+			await runGit(store.projectDir, ['commit', '-m', 'agent completes', '--quiet']);
+		},
+	);
+	return runWith(store, backend);
+}
+
+async function runWith(store: FileAiddStore, backend: CLIBackend): Promise<RunOutcome> {
 	let exitCode = -1;
+	const args = ['--write-allowlist', '.aidd', '--max-iterations', '3'];
 	await captureStdout(async () => {
-		exitCode = await runOrchestrator(plan(store.projectDir, ['--write-allowlist', '.aidd']), {
+		exitCode = await runOrchestrator(plan(store.projectDir, args), {
 			backend,
 			completionMarkerGraceMs: 5,
 			rootDir,
@@ -64,9 +98,10 @@ async function runAllowlisted(
 	return { exitCode, summary: summary ?? { summary: '' } };
 }
 
-async function gitProject(name: string): Promise<FileAiddStore> {
+async function gitProject(name: string, secondFeature = false): Promise<FileAiddStore> {
 	const store = await makeStore(name);
 	await writeFile(join(store.projectDir, 'package.json'), '{"name":"fixture"}\n');
+	if (secondFeature) await addFeature(store, 'feature-second', 2);
 	await initializeGitProject(store.projectDir);
 	return store;
 }
@@ -154,6 +189,59 @@ describe('an allowlisted run in the live tree keeps changes it did not make', ()
 			);
 			expect(outcome.exitCode).toBe(orchestratorExitCodes.writeAllowlistViolation);
 			expect(outcome.summary.summary).toContain('package.json');
+		},
+		slowOrchestratorTestTimeoutMs,
+	);
+});
+
+// The guard's baseline is recaptured for every iteration, so only that iteration's events can
+// explain a change made since it began (Roger #44583).
+describe('across iterations', () => {
+	const done: AgentEvent = { exitCode: 0, filesModified: [], type: 'done' };
+
+	test(
+		'a command from an earlier iteration does not charge a later concurrent edit to the run',
+		async () => {
+			const store = await gitProject('earlier-iteration-command', true);
+			const manifest = join(store.projectDir, 'package.json');
+			const outcome = await runTwoIterations(
+				store,
+				[{ args: { command: 'cat package.json' }, tool: 'bash', type: 'tool_call' }, done],
+				[done],
+				async (iteration) => {
+					if (iteration === 1) await writeFile(manifest, '{"name":"fixture","v":2}\n');
+				},
+			);
+			expect(outcome.exitCode).not.toBe(orchestratorExitCodes.writeAllowlistViolation);
+			expect(await readFile(manifest, 'utf8')).toContain('"v":2');
+			expect(outcome.summary.unattributedDirtySourceFiles).toContain('package.json');
+		},
+		slowOrchestratorTestTimeoutMs,
+	);
+
+	test(
+		'a concurrent path the run edits in a later iteration is not reported as unattributed',
+		async () => {
+			const store = await gitProject('later-iteration-edit', true);
+			const manifest = join(store.projectDir, 'package.json');
+			const outcome = await runTwoIterations(
+				store,
+				[done],
+				[
+					{
+						args: { content: 'x', path: 'package.json' },
+						tool: 'write_file',
+						type: 'tool_call',
+					},
+					done,
+				],
+				async (iteration) => {
+					await writeFile(manifest, `{"name":"fixture","v":${String(iteration + 2)}}\n`);
+				},
+			);
+			expect(outcome.summary.unattributedDirtySourceFiles ?? []).not.toContain(
+				'package.json',
+			);
 		},
 		slowOrchestratorTestTimeoutMs,
 	);

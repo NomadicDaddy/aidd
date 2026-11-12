@@ -223,7 +223,8 @@ export async function enforceWriteAllowlistForIteration(
  * tree, a path no tool event of the run names was changed or committed by someone else while the
  * run went on: it is kept, reported, and does not fail the run (Phillip, #44393 on #30296). A path
  * a destructive git command could have discarded stays the run's whenever it ran one, since such a
- * command names no path.
+ * command names no path. Only this iteration's events count: the baseline is recaptured for every
+ * iteration, so a command from an earlier one cannot explain a change made since (Roger #44583).
  * @param input The iteration input; concurrent paths are recorded on its accumulator.
  * @param changed Every changed path outside the allowlist.
  * @param events The tool events of this iteration so far.
@@ -236,10 +237,15 @@ function ownViolations(
 ): WriteViolation[] {
 	if (input.plan.worktree) return changed;
 	const projectDir = runRepoDir(input.plan);
-	const evidence = runEvidence({ events, prior: input.acc });
+	const evidence = runEvidence({ events });
 	const ranDestructiveGit = [...evidence.commandsRun].some((command) =>
 		usesDestructiveGit(command, projectDir),
 	);
+	// A path an earlier iteration saw someone else change, and this one names, is the run's now.
+	for (const path of input.acc.concurrentAllowlistChanges ?? []) {
+		if (runTouchedPath(evidence, projectDir, path))
+			input.acc.concurrentAllowlistChanges?.delete(path);
+	}
 	const own: WriteViolation[] = [];
 	const concurrent: string[] = [];
 	for (const violation of changed) {

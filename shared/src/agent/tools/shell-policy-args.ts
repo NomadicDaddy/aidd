@@ -79,17 +79,45 @@ export function checkArgumentContainment(command: string, root: string): null | 
  * right-hand side as well as itself, so `dd of=../out`, `--output=../out` and `VAR=../out` are
  * all inspected; without it the `..` sits behind a prefix and resolves to a harmless literal
  * segment. A `NAME=value` right-hand side is a colon list to `PATH` and its kin, so each element
- * is its own candidate: `PATH=ab:../outside` runs a program from outside.
+ * is its own candidate: `PATH=ab:../outside` runs a program from outside. A short option can carry
+ * its value attached, `-C../outside` or `-o/etc/x`, so those values are judged too.
  */
 function pathCandidates(token: string): string[] {
 	if (token === '') return [];
 	const equals = token.indexOf('=');
-	if (token.startsWith('-')) return equals > 0 ? [token.slice(equals + 1)] : [];
+	if (token.startsWith('-')) {
+		const afterEquals = equals > 0 ? [token.slice(equals + 1)] : [];
+		return [...afterEquals, ...attachedOptionValues(token)];
+	}
 	if (equals <= 0) return [token];
 	const value = token.slice(equals + 1);
 	const assignment = ASSIGNMENT_NAME.exec(token);
 	if (assignment === null) return [token, value];
 	return [token, value, ...colonElements(value, assignment[1] === 'PATH')];
+}
+
+/**
+ * The values a short option may carry attached: getopt reads `tar -C../outside` as `-C ../outside`
+ * and `sort -o/etc/x` as `-o /etc/x`. Only a token with path material counts, so `-la` and `-5`
+ * stay plain flags.
+ *
+ * Which letter takes the value isn't known, so every split after the leading option letters is a
+ * candidate when it starts with `.` (catching the clustered `-xC../x`), and the split after the
+ * first letter is always one. A later split starting with `/`, `\` or a drive letter isn't judged:
+ * in `-osrc/out.txt` it would be `/out.txt`, while sort reads `src/out.txt`. A clustered absolute
+ * value such as `-xC/etc` is therefore not caught here; the leading-letter case is.
+ */
+function attachedOptionValues(token: string): string[] {
+	if (token.startsWith('--')) return [];
+	const rest = token.slice(1);
+	if (!/[\\/]|\.\./.test(rest)) return [];
+	const letters = /^[A-Za-z0-9]+/.exec(rest)?.[0].length ?? 0;
+	const values: string[] = [];
+	for (let split = 1; split <= letters; split += 1) {
+		const value = rest.slice(split);
+		if (split === 1 || value.startsWith('.')) values.push(value);
+	}
+	return values;
 }
 
 /**

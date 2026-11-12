@@ -42,6 +42,38 @@ describe('shell workspace policy - colon lists in assignments', () => {
 	});
 });
 
+// A short option's value can be attached, as in `-C../outside`. Flags were dropped whole, so the
+// path inside one was never judged and tar, sort, grep and curl read or wrote outside.
+describe('shell workspace policy - attached short-option values', () => {
+	const cwd = '/workspace/project';
+	const verdict = (command: string) => checkBashWorkspacePolicy(command, cwd);
+
+	test.each([
+		'tar -cf - -C../outside x',
+		'sort -o../outside/x in.txt',
+		'sort -o/etc/x in.txt',
+		'grep -f../outside/x y',
+		'curl -o../outside/x file:///y',
+		'tar -xC../outside f',
+		'sort -oC:/x in.txt',
+		'tar -cf - -C/ etc/passwd',
+	])('denies %s', (command) => {
+		expect(verdict(command)).toContain('ERROR');
+	});
+
+	test.each([
+		'ls -la',
+		'git log --oneline -5',
+		'sort -osrc/out.txt in.txt',
+		'gcc -Isrc/include a.c',
+		'tar -cf - -Csrc a.txt',
+		'sed -i.bak s/a/b/ src/a.txt',
+		"awk -F'[/]' '{print $1}' src/a.txt",
+	])('allows %s', (command) => {
+		expect(verdict(command)).toBeNull();
+	});
+});
+
 describe('normalizePosixDrivePath', () => {
 	test('rewrites WSL-style /mnt/<drive> paths on win32', () => {
 		expect(normalizePosixDrivePath('/mnt/d/applications/deeper', 'win32')).toBe(

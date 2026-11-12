@@ -181,12 +181,17 @@ describe('bash policy follows symlinks before deciding containment', () => {
 				'tar -cf - -Cescape_link secret.txt',
 				'sort -oescape_link in.txt',
 				'grep -fescape_link y',
+				'tar -xCescape_link secret.txt',
 			]) {
 				const result = await executeTool('bash', JSON.stringify({ command }), workspace);
 				expect(result).toContain('outside workspace');
 				expect(result).not.toContain('secret-data');
 				// A denial is returned instead of spawning, so there is no exit-code footer.
 				expect(result).not.toContain('[exit code:');
+			}
+			// Option clusters are judged at every split, but a split that names no escaping link passes.
+			for (const command of ['ls -la', 'git log --oneline -5', 'tar -cf - -Cnot_a_link x']) {
+				expect(checkBashWorkspacePolicy(command, workspace)).toBeNull();
 			}
 		} finally {
 			await removeTempTree(outsideDir).catch(() => {});

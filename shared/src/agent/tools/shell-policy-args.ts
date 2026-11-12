@@ -105,18 +105,16 @@ function pathCandidates(token: string): string[] {
  * and `sort -o/etc/x` as `-o /etc/x`.
  *
  * Which letter takes the value isn't known, and nothing in the token says: `-xC/etc` is tar's
- * `-x -C /etc`, while `-osrc/out.txt` is sort's `-o src/out.txt`. So when the token holds path
- * material, every split after the leading option letters is judged, and a token any split of which
- * leaves the workspace is refused. That refuses the attached `sort -osrc/out.txt` too; the
- * separated `sort -o src/out.txt` is unaffected, and the denial says so.
+ * `-x -C /etc`, while `-osrc/out.txt` is sort's `-o src/out.txt`. So every split after the leading
+ * option letters is judged, and a token any split of which leaves the workspace is refused. That
+ * refuses the attached `sort -osrc/out.txt` too; the separated `sort -o src/out.txt` is unaffected,
+ * and the denial says so. A split with no path material (`a` from `-la`, `escape_link` from
+ * `-xCescape_link`) passes the lexical check, so it is refused only when it names a symlink that
+ * leads out of the workspace; that keeps `-la` and `-5` working.
  */
 function attachedOptionValues(token: string): string[] {
 	if (token.startsWith('--') || !token.startsWith('-')) return [];
 	const rest = token.slice(1);
-	// Without path material the value can still be a name that is a symlink out of the workspace
-	// (`-Cescape_link`), so the first-letter split is judged; a plain name passes the lexical check
-	// and only an escaping link makes it fail, which keeps `-la` and `-5` working.
-	if (!/[\\/]|\.\./.test(rest)) return rest.length > 1 ? [rest.slice(1)] : [];
 	const letters = /^[A-Za-z0-9]+/.exec(rest)?.[0].length ?? 0;
 	if (letters === 0) return [rest];
 	const values: string[] = [];

@@ -4,6 +4,7 @@ import { resolve as win32Resolve } from 'node:path/win32';
 
 import { resolveRealRoot, verifyRealPathWithinRoot } from './constants.ts';
 import { expandShellTokens } from './shell-policy-expansion.ts';
+import { checkGlobMatches, hasGlobCharacters } from './shell-policy-glob.ts';
 import { isPathWithinWorkspaceRoot, normalizePosixDrivePath } from './shell-policy-paths.ts';
 import { shellStructure } from './shell-policy-structure.ts';
 import { scanShell } from './shell-policy-tokens.ts';
@@ -66,6 +67,12 @@ export function checkArgumentContainment(command: string, root: string): null | 
 		for (const candidate of pathCandidates(token)) {
 			const violation = checkCandidate(candidate, root, realRoot, canResolveLinks);
 			if (violation !== null) return violation;
+			if (canResolveLinks && hasGlobCharacters(candidate)) {
+				const globViolation = checkGlobMatches(candidate, realRoot, (match) =>
+					checkSymlinkContainment(match, realRoot),
+				);
+				if (globViolation !== null) return globViolation;
+			}
 		}
 		for (const candidate of attachedOptionValues(token)) {
 			const violation = checkCandidate(candidate, root, realRoot, canResolveLinks);

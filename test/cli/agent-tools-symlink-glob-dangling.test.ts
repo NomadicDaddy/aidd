@@ -1,0 +1,136 @@
+import { describe, expect, test } from 'bun:test';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdir, symlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { executeTool } from 'aidd-shared/agent/tools/index';
+import { checkBashWorkspacePolicy } from 'aidd-shared/agent/tools/shell-policy';
+import { MAX_GLOB_MATCHES } from 'aidd-shared/agent/tools/shell-policy-glob';
+
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempDir } from '../_helpers/temp.ts';
+
+// The symlink boundary used to judge only paths that exist. A dangling link does not exist, so
+// the walk skipped it and judged its parent, and a write through it landed wherever it pointed.
+// A glob such as `lin*` never exists either, so the walk stopped at the root and bash expanded
+// it into a link that leaves. Both escapes are pinned here, with the ordinary commands that must
+// keep working beside them.
+
+interface Fixture {
+	outside: string;
+	workspace: string;
+}
+
+async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<void> {
+	const workspace = await testTempDir('aidd-symlink-glob-');
+	const outside = join(workspace, '..', `${String(Date.now())}-aidd-symlink-glob-outside`);
+	await Bun.write(join(outside, 'sentinel.txt'), 'OUTSIDE-SENTINEL');
+	await Bun.write(join(workspace, 'src', 'a.txt'), 'inside');
+	try {
+		await symlink(outside, join(workspace, 'link'), 'junction');
+		await run({ outside, workspace });
+	} finally {
+		await removeTempTree(outside).catch(() => {});
+		await removeTempTree(workspace).catch(() => {});
+	}
+}
+
+/** File symlinks need Developer Mode or elevation on Windows; report and skip where they can't be made. */
+async function fileLink(target: string, path: string): Promise<boolean> {
+	try {
+		await symlink(target, path, 'file');
+		return true;
+	} catch (error) {
+		console.warn(`file symlinks unavailable, case skipped: ${(error as Error).message}`);
+		return false;
+	}
+}
+
+async function bash(command: string, workspace: string): Promise<string> {
+	return executeTool('bash', JSON.stringify({ command }), workspace);
+}
+
+describe('dangling links are judged by where they point', () => {
+	test('write_file through a dangling link to an outside file is denied and writes nothing', async () => {
+		await withFixture(async ({ outside, workspace }) => {
+			if (!(await fileLink(join(outside, 'planted.txt'), join(workspace, 'd1')))) return;
+			const result = await executeTool(
+				'write_file',
+				JSON.stringify({ content: 'x', path: 'd1' }),
+				workspace,
+			);
+			expect(result).toContain('escapes working directory via symlink');
+			expect(existsSync(join(outside, 'planted.txt'))).toBe(false);
+		});
+	});
+
+	test('a bash redirect into a dangling link to an outside file is denied and writes nothing', async () => {
+		await withFixture(async ({ outside, workspace }) => {
+			if (!(await fileLink(join(outside, 'planted.txt'), join(workspace, 'd2')))) return;
+			const result = await bash('echo pwn > d2', workspace);
+			expect(result).toContain('outside workspace');
+			expect(result).not.toContain('[exit code:');
+			expect(existsSync(join(outside, 'planted.txt'))).toBe(false);
+		});
+	});
+
+	test('a dangling link to a new file inside the workspace can still be written', async () => {
+		await withFixture(async ({ workspace }) => {
+			if (!(await fileLink(join(workspace, 'src', 'new.txt'), join(workspace, 'inner'))))
+				return;
+			const result = await executeTool(
+				'write_file',
+				JSON.stringify({ content: 'x', path: 'inner' }),
+				workspace,
+			);
+			expect(result).not.toContain('ERROR');
+			expect(await Bun.file(join(workspace, 'src', 'new.txt')).text()).toBe('x');
+		});
+	});
+});
+
+describe('glob arguments are judged by what they match', () => {
+	test('a glob that matches an escaping link is denied and does not run', async () => {
+		await withFixture(async ({ workspace }) => {
+			for (const command of [
+				'cat lin*/sentinel.txt',
+				'cat l?nk/sentinel.txt',
+				'cat [l]ink/sentinel.txt',
+				'cd lin*; cat sentinel.txt',
+			]) {
+				const result = await bash(command, workspace);
+				expect(result).toContain('outside workspace');
+				expect(result).not.toContain('OUTSIDE-SENTINEL');
+				expect(result).not.toContain('[exit code:');
+			}
+		});
+	});
+
+	test('globs over ordinary workspace files and links that stay inside still run', async () => {
+		await withFixture(async ({ workspace }) => {
+			await symlink(join(workspace, 'src'), join(workspace, 'src_link'), 'junction');
+			for (const command of ['ls src/*', 'cat src_l*/a.txt', 'cat src/?.txt']) {
+				const result = await bash(command, workspace);
+				expect(result).toContain('[exit code: 0]');
+			}
+			const write = await executeTool(
+				'write_file',
+				JSON.stringify({ content: 'new', path: 'src/fresh.txt' }),
+				workspace,
+			);
+			expect(write).not.toContain('ERROR');
+		});
+	});
+
+	test('a glob matching more paths than the cap is refused rather than judged partly', async () => {
+		await withFixture(async ({ workspace }) => {
+			const many = join(workspace, 'many');
+			await mkdir(many);
+			for (let i = 0; i <= MAX_GLOB_MATCHES; i += 1) {
+				writeFileSync(join(many, `f${String(i)}.txt`), '');
+			}
+			expect(readdirSync(many)).toHaveLength(MAX_GLOB_MATCHES + 1);
+			const denial = checkBashWorkspacePolicy('cat many/*', workspace);
+			expect(denial).toContain(`more than ${String(MAX_GLOB_MATCHES)} paths`);
+		});
+	});
+});

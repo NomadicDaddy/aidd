@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 
 export const maxToolResultChars = 100_000;
@@ -41,12 +41,24 @@ export function resolveRealRoot(cwd: string): string {
  *
  * Exported: the bash workspace policy reuses this so `bash` and the structured filesystem
  * tools enforce one symlink boundary rather than two that drift apart.
+ *
+ * A dangling link is not skipped: `existsSync` is false for one, so the walk used to pass over it
+ * and judge only its parent, while a write through it creates the file wherever it points. Each
+ * step is `lstat`ed first, and a dangling link is judged by its own target (and that target's
+ * chain, up to MAX_LINK_HOPS links deep).
  */
-export function verifyRealPathWithinRoot(lexicalPath: string, realRoot: string): null | string {
+export function verifyRealPathWithinRoot(
+	lexicalPath: string,
+	realRoot: string,
+	hops = 0,
+): null | string {
 	// Walk upward from the resolved path, realpathSync-ing each existing
 	// ancestor. The leaf (the file itself) may not exist yet.
 	let current = lexicalPath;
 	while (true) {
+		const danglingTarget = danglingLinkTarget(current);
+		if (danglingTarget !== null)
+			return verifyDanglingLink(current, danglingTarget, realRoot, hops);
 		if (existsSync(current)) {
 			try {
 				const realCurrent = realpathSync(current);
@@ -65,6 +77,37 @@ export function verifyRealPathWithinRoot(lexicalPath: string, realRoot: string):
 		current = parent;
 	}
 	return null;
+}
+
+/** How many dangling links in a chain are followed before the path is refused as unresolvable. */
+const MAX_LINK_HOPS = 8;
+
+/** The absolute target of `path` when it is a symlink or junction whose target does not exist. */
+function danglingLinkTarget(path: string): null | string {
+	try {
+		if (!lstatSync(path).isSymbolicLink() || existsSync(path)) return null;
+		return resolve(dirname(path), readlinkSync(path));
+	} catch {
+		return null;
+	}
+}
+
+function verifyDanglingLink(
+	link: string,
+	target: string,
+	realRoot: string,
+	hops: number,
+): null | string {
+	if (hops >= MAX_LINK_HOPS) return `ERROR: Could not resolve real path: ${link}`;
+	// The folder the link sits in may itself be a link out of the workspace.
+	const parentError = verifyRealPathWithinRoot(dirname(link), realRoot, hops + 1);
+	if (parentError !== null) return parentError;
+	const rel = relative(realRoot, target);
+	if (rel !== '' && (rel.startsWith('..') || isAbsolute(rel))) {
+		return `ERROR: Path escapes working directory via symlink: ${target}`;
+	}
+	// The target is inside lexically; its own existing ancestors may still leave through a link.
+	return verifyRealPathWithinRoot(target, realRoot, hops + 1);
 }
 
 export function resolveWorkspacePath(

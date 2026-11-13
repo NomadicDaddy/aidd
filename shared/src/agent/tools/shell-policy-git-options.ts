@@ -151,7 +151,8 @@ function restoreDiscards(read: ReadOptions, args: string[], root: string): boole
  * so `--force-with-lease` and `--force-if-includes` count as well as `--force`, and a refspec that
  * forces (`+main`) or deletes (`:gone`) counts without any flag. A remote name never starts with
  * either character. Fast-forward pushes are not judged here; the repository's pre-push guard
- * refuses a rewrite whatever it was spelled as.
+ * refuses a rewrite whatever it was spelled as, so a push that skips it (`--no-verify`, in any
+ * abbreviation git accepts) is refused too.
  */
 function pushRewritesRemote(read: ReadOptions): boolean {
 	if (read.short.has('f') || read.short.has('d')) return true;
@@ -163,6 +164,7 @@ function pushRewritesRemote(read: ReadOptions): boolean {
 			'--force-if-includes',
 			'--delete',
 			'--mirror',
+			'--no-verify',
 			'--prune',
 		)
 	) {

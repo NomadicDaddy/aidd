@@ -62,4 +62,42 @@ describe('shell workspace policy — pushes that rewrite the remote', () => {
 		allowed('git push --no-force-with-lease origin main');
 		allowed('git log --oneline -3 && git push origin main');
 	});
+
+	// The pre-push guard is a hook, so whatever skips it is a forced push the policy must see. Each
+	// of the finding's strings moved a remote branch with a forced update in a disposable
+	// repository while the policy returned null (audit GIT-DESTRUCTIVE-SAFETY 1793521887).
+	test('blocks a push that skips the pre-push guard', () => {
+		denied("git -c alias.x='push --force --no-verify origin main' x");
+		denied('x="git push --force --no-verify origin main"; $x');
+		denied(
+			'git -c remote.origin.push=+refs/heads/main:refs/heads/main push --no-verify origin',
+		);
+		denied('git -c remote.origin.mirror=true push --no-verify origin');
+		denied(
+			'git -c core.hooksPath=none -c remote.origin.push=+refs/heads/main:refs/heads/main push origin',
+		);
+		denied('git push --no-verify origin main');
+		denied('git push --no-veri origin main');
+		denied('git -c remote.origin.mirror=true push origin');
+		denied('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git push');
+	});
+
+	test('blocks git config writing a setting that turns the guard off', () => {
+		denied('git config core.hooksPath none');
+		denied('git config --local remote.origin.push +refs/heads/main:refs/heads/main');
+		denied('git config remote.origin.mirror true');
+		allowed('git config --get core.hooksPath');
+		allowed('git config remote.origin.pushurl https://example.invalid/r.git');
+		allowed('git -c core.hooksPath=.githooks commit -m x');
+	});
+
+	test('judges an alias the command defines as what it expands to', () => {
+		denied("git -c alias.x='reset --hard' x");
+		denied("git -c alias.x='!git reset --hard' x");
+		denied('git -c alias.p=push p --force origin main');
+		denied('git --config-env=alias.x=EVIL x');
+		denied('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0=reset git x --hard');
+		allowed("git -c alias.st='status --short' st");
+		allowed('git -c alias.p=push p origin main');
+	});
 });

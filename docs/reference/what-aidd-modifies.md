@@ -139,6 +139,12 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   carries `AIDD_AGENT=1`. The `pre-push` hook above reads it and refuses a non-fast-forward push or
   a remote deletion from such a process, whichever CLI or shell issued the command. The operator's
   own pushes are not affected.
+- That hook is skipped by `git push --no-verify` and by a `core.hooksPath` that doesn't lead to it.
+  The native agent's shell policy refuses both, along with `remote.<name>.push` or
+  `remote.<name>.mirror` settings on a push, and judges an alias the command defines as what it
+  expands to. An external CLI running with its permission checks bypassed has no aidd shell policy,
+  so it can still force-push past the hook. Only the remote's own protection against
+  non-fast-forward pushes (a protected branch, or `receive.denyNonFastForwards`) closes that.
 
 ## Configuration
 

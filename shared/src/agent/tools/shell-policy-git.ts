@@ -16,6 +16,11 @@
  * its spelling; and a destructive command behind a git alias.
  */
 
+import {
+	aliasExpansions,
+	bypassesPushGuard,
+	configWritesGuardSetting,
+} from './shell-policy-git-guard.ts';
 import { gitReadings } from './shell-policy-git-input.ts';
 import { isDestructive, JUDGED } from './shell-policy-git-options.ts';
 import { COMMAND_SEPARATORS, commandSegments } from './shell-policy-segments.ts';
@@ -203,8 +208,12 @@ function wordsDiscard(words: string[], root: string, unpackedLater: boolean): bo
 			word.startsWith('$') ||
 			(word.includes('$') && inCommandPosition.has(index) && !isAssignment(word));
 		if (!isGitBinary(word) && !expands) continue;
-		const invocation = readInvocation(words.slice(index + 1), root);
+		const args = words.slice(index + 1);
+		const invocation = readInvocation(args, root);
 		if (invocation.discards || (invocation.archive && unpackedLater)) return true;
+		if (configWritesGuardSetting(args)) return true;
+		const aliases = aliasExpansions(args);
+		if (aliases === null || aliases.some((text) => usesDestructiveGit(text, root))) return true;
 		// A judged subcommand, or none yet, can be completed into a destructive one by
 		// arguments this check never sees.
 		const open = invocation.judged || !invocation.settled;
@@ -231,6 +240,7 @@ export function usesDestructiveGit(command: string, root: string): boolean {
 	// A quote inside a comment or after a backslash is not a real quote, and reading it as one
 	// hides the next command. Both readings are checked, and either can deny.
 	for (const reading of readings) {
+		if (bypassesPushGuard(reading)) return true;
 		for (const honourQuotes of [true, false]) {
 			const segments = simpleCommands(reading, honourQuotes);
 			for (let index = 0; index < segments.length; index += 1) {

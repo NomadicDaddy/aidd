@@ -3,6 +3,8 @@ import { monitorBackend } from 'aidd-shared/backends/monitor';
 import { runProcessBackend, shouldDetachProcessBackend } from 'aidd-shared/backends/process';
 import type { AgentEvent, CLIBackend, PromptInput } from 'aidd-shared/backends/types';
 
+import { BackendSafetyEnvelope } from '../../cli/src/orchestrator/backend-safety.ts';
+
 class SilentBackend implements CLIBackend {
 	readonly name = 'native' as const;
 	readonly idleDefaults = { nudgeMs: 5, killMs: 20 };
@@ -158,5 +160,55 @@ describe('monitorBackend', () => {
 		expect(events.some((event) => event.type === 'error' && event.reason === 'provider')).toBe(
 			false,
 		);
+	});
+});
+
+// An abort that lands before the first event is read used to be lost: the relay was registered
+// after the signal had already fired, so the backend ran with a live signal and its success
+// was accepted (audit-orchestrator-concurrency-1793600781).
+class CountingBackend implements CLIBackend {
+	readonly name = 'native' as const;
+	readonly idleDefaults = { nudgeMs: 1000, killMs: 2000 };
+	invocations = 0;
+
+	async *runPrompt(_input: PromptInput, _signal: AbortSignal): AsyncIterable<AgentEvent> {
+		this.invocations += 1;
+		yield { exitCode: 0, filesModified: [], type: 'done' };
+	}
+}
+
+describe('monitorBackend with an abort delivered before consumption', () => {
+	test('an operator stop already delivered starts no backend work and keeps its reason', async () => {
+		const backend = new CountingBackend();
+		const controller = new AbortController();
+		controller.abort('operator_stop');
+		const events = await collect(
+			monitorBackend(backend, { cwd: '.', text: 'prompt' }, controller.signal),
+		);
+		expect(backend.invocations).toBe(0);
+		expect(events).toEqual([{ meta: 'operator_stop', reason: 'aborted', type: 'error' }]);
+	});
+
+	test('a safety envelope armed on an expired deadline, before consumption, is honoured', async () => {
+		const backend = new CountingBackend();
+		const controller = new AbortController();
+		// The production order: the monitor is created, the envelope is armed, then consumed.
+		const stream = monitorBackend(backend, { cwd: '.', text: 'prompt' }, controller.signal);
+		const envelope = new BackendSafetyEnvelope({
+			controller,
+			runStartedAtMs: Date.now() - 60_000,
+			wallClockTimeoutMs: 1_000,
+		});
+		envelope.arm();
+		try {
+			const events = await collect(stream);
+			expect(envelope.wallClockTimedOut).toBe(true);
+			expect(backend.invocations).toBe(0);
+			expect(events).toEqual([
+				{ meta: 'wall_clock_timeout', reason: 'aborted', type: 'error' },
+			]);
+		} finally {
+			await envelope.teardown();
+		}
 	});
 });

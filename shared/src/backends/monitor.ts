@@ -29,6 +29,14 @@ export async function* monitorBackend(
 	signal: AbortSignal,
 	options: MonitorOptions = {},
 ): AsyncIterable<AgentEvent> {
+	// An abort delivered before the first event is read (an operator stop, or a safety envelope
+	// armed on an already-expired deadline) has fired its event already, so the relay below would
+	// never see it. Report it with its own reason and start no backend work
+	// (audit-orchestrator-concurrency-1793600781).
+	if (signal.aborted) {
+		yield { meta: signal.reason, reason: 'aborted', type: 'error' };
+		return;
+	}
 	const controller = new AbortController();
 	const relayAbort = () => controller.abort(signal.reason);
 	signal.addEventListener('abort', relayAbort, { once: true });

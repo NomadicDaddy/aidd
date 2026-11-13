@@ -14,9 +14,9 @@ function storeRefusal(path: string): null | string {
 export function readWorkspaceFile(args: Record<string, unknown>, cwd: string): string {
 	const resolved = resolveWorkspacePath(args.path, cwd);
 	if ('error' in resolved) return resolved.error;
-	if (!existsSync(resolved.path)) return `ERROR: File not found: ${resolved.path}`;
 	const refusal = storeRefusal(resolved.path);
 	if (refusal !== null) return refusal;
+	if (!existsSync(resolved.path)) return `ERROR: File not found: ${resolved.path}`;
 	try {
 		const stats = statSync(resolved.path);
 		if (stats.isDirectory()) {
@@ -52,9 +52,9 @@ export function writeWorkspaceFile(args: Record<string, unknown>, cwd: string): 
 export function editWorkspaceFile(args: Record<string, unknown>, cwd: string): string {
 	const resolved = resolveWorkspacePath(args.path, cwd);
 	if ('error' in resolved) return resolved.error;
-	if (!existsSync(resolved.path)) return `ERROR: File not found: ${resolved.path}`;
 	const refusal = storeRefusal(resolved.path);
 	if (refusal !== null) return refusal;
+	if (!existsSync(resolved.path)) return `ERROR: File not found: ${resolved.path}`;
 	if (typeof args.old_string !== 'string' || typeof args.new_string !== 'string') {
 		return 'ERROR: old_string and new_string must be strings';
 	}

@@ -116,6 +116,36 @@ describe('native tools refuse credential stores', () => {
 		});
 	});
 
+	// NTFS opens `.env::$DATA` as the file's own data, and drops a trailing dot or space; realpath
+	// keeps every one of those spellings, so the store was classified by the name as written.
+	test.if(process.platform === 'win32')(
+		'another spelling Windows opens as a store is refused everywhere',
+		async () => {
+			await withStores(async (cwd) => {
+				for (const path of ['.env::$DATA', '.env.', '.env ', '.env.local:x']) {
+					const results = [
+						await tool('read_file', { path }, cwd),
+						await tool(
+							'edit_file',
+							{ new_string: 'x', old_string: 'TOKEN=', path },
+							cwd,
+						),
+						await tool('grep', { path, pattern: 'TOKEN' }, cwd),
+						await tool('bash', { command: `cat '${path}'` }, cwd),
+					];
+					for (const result of results) {
+						expect(result).toContain('credential store');
+						expect(result).not.toContain(MARKER);
+					}
+				}
+				expect(await readFile(join(cwd, '.env'), 'utf8')).toBe(`TOKEN=${MARKER}\n`);
+				// The template's own trailing-dot spelling is still the template, not a store.
+				const template = await tool('bash', { command: "cat '.env.example.'" }, cwd);
+				expect(template).not.toContain('credential store');
+			});
+		},
+	);
+
 	test.if(fileLinksAvailable)('a link to a store is refused by where it leads', async () => {
 		await withStores(async (cwd) => {
 			await symlink(join(cwd, '.env'), join(cwd, 'notes.txt'), 'file');

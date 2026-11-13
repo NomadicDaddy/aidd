@@ -53,18 +53,41 @@ export function credentialLabel(value: string): string | undefined {
 }
 
 /**
+ * The name Windows opens for a spelling. NTFS reads `.env::$DATA` and `.env:x` as streams of
+ * `.env`, and drops trailing dots and spaces, so `.env.` and `.env ` are `.env` too; realpath keeps
+ * all of these spellings. A drive letter's colon is the only one a component keeps. The same
+ * reading is applied on every platform: there it can only refuse a stranger name, never admit one.
+ * @param path An absolute path.
+ * @returns The path with each component as the filesystem opens it.
+ */
+function openedName(path: string): string {
+	return path
+		.split(/([/\\])/)
+		.map((part, index) => {
+			if (part === '/' || part === '\\' || part === '.' || part === '..') return part;
+			const from = index === 0 && /^[A-Za-z]:/.test(part) ? 2 : 0;
+			const colon = part.indexOf(':', from);
+			const name = colon === -1 ? part : part.slice(0, colon);
+			return name.replace(/[. ]+$/, '');
+		})
+		.join('');
+}
+
+/**
  * The store an existing file is, by its own path or by where its links lead, so a link named
- * `notes.txt` that points at `.env` is still a store. A path that doesn't exist holds nothing to
- * disclose and is not one.
+ * `notes.txt` that points at `.env` is still a store. Each is read as the name the filesystem
+ * opens (`openedName`), and it is that name which must exist: Bun reports `.env.` missing while a
+ * shell's `cat .env.` opens `.env`. A file that doesn't exist holds nothing to disclose.
  * @param path An absolute path.
  * @returns The store's label, or undefined.
  */
 export function credentialStoreAt(path: string): string | undefined {
-	if (!existsSync(path)) return undefined;
-	const label = credentialLabel(path);
+	const opened = openedName(path);
+	if (!existsSync(opened)) return undefined;
+	const label = credentialLabel(opened);
 	if (label !== undefined) return label;
 	try {
-		return credentialLabel(realpathSync(path));
+		return credentialLabel(openedName(realpathSync(opened)));
 	} catch {
 		return undefined;
 	}

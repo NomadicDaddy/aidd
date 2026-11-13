@@ -18,6 +18,7 @@ export async function controlFixture(
 	pidStartId: null | string = null,
 ): Promise<{
 	cleanup: () => Promise<void>;
+	commands: ReturnType<typeof wrapWebDatabase>['commands'];
 	ctx: ControlContext;
 	projectPath: string;
 	status: () => unknown;
@@ -51,6 +52,7 @@ export async function controlFixture(
 			sqlite.close();
 			await removeTempTree(projectPath);
 		},
+		commands,
 		ctx,
 		projectPath,
 		status: () => sqlite.query('SELECT status FROM runs WHERE id = ?').get(runId),

@@ -12,7 +12,7 @@ import type {
 } from './types.ts';
 
 import { canonicalProjectPath } from '../../paths.ts';
-import { TERMINAL_STATUSES } from '../../services/run/types.ts';
+import { TERMINAL_STATUSES, withoutUnconfirmedPidNote } from '../../services/run/types.ts';
 import { runs } from '../schema.ts';
 
 function commandArgsJson(record: CliActiveRunRecord): null | string {
@@ -140,6 +140,7 @@ export function terminalizeRun(
 			// pipeline-owned run (session linkage lives only here) never chains.
 			continuationReason: existing.pipelineSessionId === null ? continuationValue : 'none',
 			durationMs,
+			errorMessage: withoutUnconfirmedPidNote(existing.errorMessage),
 			exitCode: record.exitCode,
 			mode: record.mode,
 			status: finalStatus,

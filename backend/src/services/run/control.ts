@@ -25,6 +25,8 @@ import {
 	RunControlError,
 	TELEMETRY_RUN_SOURCES,
 	TERMINAL_STATUSES,
+	unconfirmedPidNote,
+	withoutUnconfirmedPidNote,
 } from './types.ts';
 
 export interface ControlContext {
@@ -57,9 +59,7 @@ async function stopTailWatcher(ctx: ControlContext, runId: string): Promise<void
 }
 
 async function noteUnconfirmedPid(ctx: ControlContext, runId: string, pid: number): Promise<void> {
-	const message =
-		`Stop requested, but pid ${String(pid)} could not be confirmed as this run, so it was not ` +
-		'signalled. If the run does not stop, use Kill to retire the row.';
+	const message = unconfirmedPidNote(pid);
 	webLogger.warn({ pid, runId }, message);
 	await withSqliteRetry(
 		() =>
@@ -124,6 +124,7 @@ export async function killRun(ctx: ControlContext, id: string): Promise<void> {
 				.set({
 					completedAt,
 					durationMs: completedAt - run.startedAt,
+					errorMessage: withoutUnconfirmedPidNote(run.errorMessage),
 					exitCode: -1,
 					status: 'killed',
 					stopReason: 'killed',
@@ -219,6 +220,7 @@ export async function stopRun(ctx: ControlContext, id: string): Promise<void> {
 					.set({
 						completedAt,
 						durationMs: ledgerEntry?.durationMs ?? completedAt - run.startedAt,
+						errorMessage: withoutUnconfirmedPidNote(run.errorMessage),
 						exitCode,
 						status: 'stopped',
 						stopReason,

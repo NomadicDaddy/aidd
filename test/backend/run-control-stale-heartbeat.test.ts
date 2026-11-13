@@ -121,6 +121,45 @@ test('no heartbeat: Stop on an unconfirmed live pid leaves the row running and s
 		expect(row?.errorMessage).toContain('Kill');
 		expect(isProcessAlive(pid)).toBe(true);
 		expect(existsSync(runStopFilePath(fixture.projectPath, RUN))).toBe(true);
+
+		// Kill retires the row, and the note asking for a Kill goes with it (Roger #46522).
+		await killRun(fixture.ctx, RUN);
+		const [killed] = await fixture.ctx.db.select().from(runs).where(eq(runs.id, RUN));
+		expect(killed?.status).toBe('killed');
+		expect(killed?.errorMessage).toBeNull();
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test('no heartbeat: the run finishing on its own also clears the unconfirmed-pid note', async () => {
+	const pid = spawnSleeper();
+	const fixture = await controlFixture(RUN, HOUR_AGO(), pid);
+	try {
+		await stopRun(fixture.ctx, RUN);
+		const record = {
+			...createCliActiveRunRecord({
+				backend: 'codex',
+				id: RUN,
+				mode: 'coding',
+				model: undefined,
+				projectDir: fixture.projectPath,
+				provider: undefined,
+				reasoningEffort: 'low',
+				source: 'web',
+			}),
+			state: 'stopped' as const,
+		};
+		await fixture.commands.terminalizeRun({
+			completedAt: Date.now(),
+			continuationValue: 'none',
+			durationMs: 1,
+			finalStatus: 'stopped',
+			record,
+		});
+		const [row] = await fixture.ctx.db.select().from(runs).where(eq(runs.id, RUN));
+		expect(row?.status).toBe('stopped');
+		expect(row?.errorMessage).toBeNull();
 	} finally {
 		await fixture.cleanup();
 	}

@@ -36,6 +36,32 @@ export const ADMISSION_INTERVAL_MS = 30_000;
 // died unexpectedly."
 export const RECONCILED_EXIT_CODE = -1;
 
+// Stop's note on a running row whose live pid couldn't be confirmed as the run. It only means
+// something while the row is running: every terminal transition clears it, so a finished row never
+// tells the operator to Kill it (Roger #46522).
+export const UNCONFIRMED_PID_NOTE_PREFIX = 'Stop requested, but pid ';
+
+/**
+ * The note Stop leaves for an unconfirmed live pid.
+ * @param pid - The live pid that couldn't be confirmed.
+ * @returns The row message.
+ */
+export function unconfirmedPidNote(pid: number): string {
+	return (
+		`${UNCONFIRMED_PID_NOTE_PREFIX}${String(pid)} could not be confirmed as this run, so it was not ` +
+		'signalled. If the run does not stop, use Kill to retire the row.'
+	);
+}
+
+/**
+ * A terminal row's error message: Stop's unconfirmed-pid note is dropped, anything else is kept.
+ * @param errorMessage - The row's current message.
+ * @returns The message the terminal row keeps.
+ */
+export function withoutUnconfirmedPidNote(errorMessage: null | string): null | string {
+	return errorMessage?.startsWith(UNCONFIRMED_PID_NOTE_PREFIX) === true ? null : errorMessage;
+}
+
 // Run sources whose lifecycle is mirrored into invocation telemetry. Direct-CLI runs never
 // recorded a telemetry start, so their completion must not be force-closed against a row that
 // does not exist. Shared by the heartbeat terminal paths and the in-session orphan sweep.

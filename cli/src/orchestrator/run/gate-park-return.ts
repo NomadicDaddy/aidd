@@ -13,13 +13,13 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * returns: a blocked-verification park, an agent's question, a record born waiting for approval
  * and a park with no kind all keep waiting for a person. Only a record parked before this run
  * started returns: one this run parked itself has had no later green, committed run (Morticia
- * #47608). The run's own committed work is a feature it completed: a completion that needed a
- * commit and had none is parked instead, while `commitsCreated` also holds commits another session
- * made during the run (Roger #47609). writeRunSummary calls this before the run's metadata commit,
- * so the returned records ride in it.
+ * #47608). The run's own committed work needs both a feature it completed and a commit: a commit
+ * alone may be another session's (Roger #47609), and a completion alone may have needed none, as a
+ * verification-only completion in a project that ignores `.aidd` does (Morticia #47656).
+ * writeRunSummary calls this before the run's metadata commit, so the returned records ride in it.
  * @param deps The run's store.
  * @param plan The run's mode.
- * @param acc The run's completed features, id and start.
+ * @param acc The run's commits, completed features, id and start.
  * @param exitCode The run's exit code.
  * @param residualDirtySourceFiles Source files it left uncommitted; any means work was not committed.
  * @returns The ids returned to backlog.
@@ -27,12 +27,18 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 export async function returnGateParkedRecords(
 	deps: { store: AiddStore },
 	plan: { mode: string },
-	acc: { completedFeatures: ReadonlySet<string>; runId: string; runStartedAt: string },
+	acc: {
+		commitsCreated: readonly unknown[];
+		completedFeatures: ReadonlySet<string>;
+		runId: string;
+		runStartedAt: string;
+	},
 	exitCode: number,
 	residualDirtySourceFiles: readonly string[],
 ): Promise<string[]> {
 	if (plan.mode !== 'coding' || exitCode !== orchestratorExitCodes.success) return [];
-	if (acc.completedFeatures.size === 0 || residualDirtySourceFiles.length > 0) return [];
+	if (acc.completedFeatures.size === 0 || acc.commitsCreated.length === 0) return [];
+	if (residualDirtySourceFiles.length > 0) return [];
 	const startedAt = Date.parse(acc.runStartedAt);
 	const parked = (await deps.store.listFeatures({ includeAudit: true })).filter(
 		(feature) =>

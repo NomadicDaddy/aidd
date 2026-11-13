@@ -12,8 +12,31 @@ import type {
 
 import { effectiveProjectRunCeiling, mayMutateProject } from '../../services/run/launchMutation.ts';
 import { NON_TERMINAL_RUN_STATUSES } from '../../services/run/types.ts';
-import { runs } from '../schema.ts';
+import { pipelineSessions, runs } from '../schema.ts';
 import { projectPathMatches } from './projectPaths.ts';
+
+/** A pipeline session in these states owns its project's live checkout. */
+const ACTIVE_SESSION_STATUSES = ['queued', 'running', 'stopping'];
+
+/**
+ * The active pipeline session in the project, if any. A session runs its shell steps and launches
+ * its managed runs in the live checkout, so an unrelated writer admitted beside it interleaves
+ * edits and fails the session's write-boundary attribution. Session admission already refuses a
+ * project with an active run; this is the reciprocal check (audit LOGIC 1793583012).
+ */
+function activeSessionId(tx: LocalTransaction, projectPath: string): string | undefined {
+	return tx
+		.select({ id: pipelineSessions.id })
+		.from(pipelineSessions)
+		.where(
+			and(
+				projectPathMatches(pipelineSessions.projectPath, projectPath),
+				inArray(pipelineSessions.status, ACTIVE_SESSION_STATUSES),
+			),
+		)
+		.limit(1)
+		.all()[0]?.id;
+}
 
 function managedRunningWhere() {
 	return and(inArray(runs.status, [...NON_TERMINAL_RUN_STATUSES]), ne(runs.source, 'cli'));
@@ -86,6 +109,12 @@ export function promoteOldestQueuedRun(
 			mutating,
 		});
 		if (countManagedRunning(tx, row.projectPath) >= projectLimit) continue;
+		// A writer in the live tree waits while another owner's session is active there; the
+		// session's own child is how the session makes progress, so it is admitted.
+		if (mutating && !isolated) {
+			const session = activeSessionId(tx, row.projectPath);
+			if (session !== undefined && session !== row.pipelineSessionId) continue;
+		}
 		const worktreePath = isolated ? join(args.dataDir, 'worktrees', row.id) : null;
 		const worktreeBranch = isolated ? `aidd/run-${row.id}` : null;
 		const updated = tx

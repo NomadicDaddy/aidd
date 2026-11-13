@@ -460,8 +460,9 @@ describe('lists and explicitly authored definitions keep their own structure', (
 
 		expect(new Set(bodies).size).toBe(1);
 		expect(bodies[0]).toContain('<dl');
+		// Terms read at full strength, not muted (316bcfb0, Phillip #35015).
 		expect(bodies[0]).toContain(
-			'<dt aria-label="Feature" class="font-medium text-muted-foreground">Feature</dt>',
+			'<dt aria-label="Feature" class="font-medium text-foreground">Feature</dt>',
 		);
 		expect(bodies[0]).not.toContain('Link to term');
 		expect(bodies[0]).toContain('<dd class="text-foreground">');
@@ -478,7 +479,7 @@ describe('lists and explicitly authored definitions keep their own structure', (
 
 		expect(html).not.toContain('id="term-aidd-cli"');
 		expect(html).toContain(
-			'<dt aria-label="aidd-cli" class="font-medium text-muted-foreground"><code',
+			'<dt aria-label="aidd-cli" class="font-medium text-foreground"><code',
 		);
 		expect(html).not.toContain('uppercase');
 		expect(html).toContain('<dd class="text-foreground">a definition.</dd>');

@@ -276,6 +276,19 @@ export async function recordStepSuccess(
 	await recordStepResult(projectRoot, step, 'pass', durationMs);
 }
 
+/**
+ * A step's key from a fresh enumeration of its declared dependencies (membership and contents),
+ * taken before it runs and again after it passes; a pass is cached only when the two agree.
+ * @param root The repository root.
+ * @param step The step name.
+ * @returns The key, or null when the step isn't cacheable or a dependency is missing.
+ */
+export async function snapshotStepInputs(root: string, step: string): Promise<null | string> {
+	if (!isCacheableStep(step)) return null;
+	const fresh = createSmokeCacheEvaluationContext();
+	return await hashCacheDependencies(root, step, null, undefined, fresh);
+}
+
 export function getSmokeCachePath(projectRoot: string): string {
 	return cachePath(projectRoot);
 }

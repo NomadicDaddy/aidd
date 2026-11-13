@@ -8,6 +8,7 @@ import {
 	runStepWithBuildDiagnostics,
 } from './lib/smoke-qc/build-diagnostics.ts';
 import { assertSmokeCacheCoverage } from './lib/smoke-qc/coverage.ts';
+import { runGuardedStep } from './lib/smoke-qc/guarded-step.ts';
 import {
 	FAST_QC_STEP_NAMES,
 	FAST_QC_STEPS,
@@ -23,7 +24,6 @@ import {
 	createSmokeCacheEvaluationContext,
 	getSmokeCacheStatus,
 	recordStepResult,
-	recordStepSuccess,
 	type SmokeCacheStatusEntry,
 } from './smoke-cache.ts';
 
@@ -184,21 +184,25 @@ export async function runSmokeQc(args: SmokeQcArgs, projectRoot = cwd()): Promis
 		}
 
 		console.log(`[RUN] ${step.label}`);
-		const startedAt = Date.now();
-		const exitCode = await runCommand(step, projectRoot);
-		const durationMs = Date.now() - startedAt;
+		const { durationMs, exitCode, outcome } = await runGuardedStep(projectRoot, step.name, () =>
+			runCommand(step, projectRoot),
+		);
 		// Commands may create artifacts or the operator may edit during a long-running step. Keep
 		// shared reads only across consecutive cache checks, never across executed work.
 		clearSmokeCacheEvaluationContext(cacheContext);
 
-		if (exitCode !== 0) {
-			await recordStepResult(projectRoot, step.name, 'fail', durationMs);
+		if (outcome === 'fail') {
 			console.error(`[FAIL] ${step.label} exited with code ${exitCode}`);
 			failedSteps.push(step.label);
 			continue;
 		}
-
-		await recordStepSuccess(projectRoot, step.name, durationMs);
+		if (outcome === 'changed') {
+			console.error(
+				`[FAIL] ${step.label} - its inputs changed while it ran, so its pass covers files that are no longer there; nothing was cached. Re-run when edits have settled.`,
+			);
+			failedSteps.push(step.label);
+			continue;
+		}
 		console.log(`[PASS] ${step.label} ${formatDuration(durationMs)}`);
 	}
 

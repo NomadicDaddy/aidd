@@ -78,9 +78,20 @@ describe('a failed Director cycle is recorded even when the database is briefly 
 	test('when every attempt is busy, the failure is thrown with the cycle id, not reported', async () => {
 		const { broadcasts, db, hub, sqlite, status } = await setup();
 		try {
-			await expect(
-				failCycle(flakyUpdates(db, 99), hub, 'wedged', new Error('boom')),
-			).rejects.toThrow('Director cycle wedged could not be recorded as failed');
+			const original = new Error('boom');
+			const thrown = await failCycle(flakyUpdates(db, 99), hub, 'wedged', original).then(
+				() => undefined,
+				(err: unknown) => err,
+			);
+			expect(thrown).toBeInstanceOf(AggregateError);
+			expect((thrown as AggregateError).message).toBe(
+				'Director cycle wedged could not be recorded as failed: boom',
+			);
+			// The cycle's own failure survives the throw, beside why it couldn't be stored
+			// (Morticia #46803).
+			const [first, second] = (thrown as AggregateError).errors;
+			expect(first).toBe(original);
+			expect((second as { code?: string }).code).toBe('SQLITE_BUSY');
 			expect(await status()).toBe('running');
 			expect(broadcasts).toHaveLength(0);
 		} finally {

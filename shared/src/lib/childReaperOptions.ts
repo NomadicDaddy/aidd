@@ -22,6 +22,11 @@ export interface ReapVictim {
 
 /** How a reap decision was made — surfaced so the stale-table path is visible in the wild. */
 export interface ReapDiagnostic {
+	/**
+	 * False when the reap could not decide at all: the root was never proven ours, or no usable
+	 * process table was read. An empty victim list then says nothing about survivors.
+	 */
+	decided: boolean;
 	/** Age of the table the decision used. 0 for a fresh probe. */
 	tableAgeMs: number;
 	/** True when the final probe failed and the last good snapshot was used instead. */

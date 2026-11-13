@@ -165,6 +165,7 @@ export class ChildProcessReaper {
 		const usable =
 			fresh ?? (stale && tableAgeMs <= this.staleTableMaxAgeMs ? cached?.rows : undefined);
 		const diagnostic: ReapDiagnostic = {
+			decided: this.rootVerified && usable !== undefined,
 			tableAgeMs,
 			usedStaleTable: stale && usable !== undefined,
 			victims: [],

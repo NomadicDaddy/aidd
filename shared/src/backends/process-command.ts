@@ -10,12 +10,13 @@ import { ExecutableNotFoundError, resolveExecutable } from '../lib/executables.t
  * error carrying code ENOENT, the same failure the caller already handles for a missing binary. A
  * relative path is refused too, because it would resolve against the project.
  * @param command - The configured command.
+ * @param env - The environment whose PATH is searched: the one the child will run under.
  * @returns The absolute path to spawn.
  */
-export function resolveCommand(command: string): string {
+export function resolveCommand(command: string, env: NodeJS.ProcessEnv = process.env): string {
 	if (isAbsolute(command)) return command;
 	if (/[\\/]/.test(command)) throw new ExecutableNotFoundError(command);
-	return resolveExecutable(command);
+	return resolveExecutable(command, env);
 }
 
 export function shouldDetachProcessBackend(platform: NodeJS.Platform = process.platform): boolean {

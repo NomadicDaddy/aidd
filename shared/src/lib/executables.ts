@@ -108,3 +108,26 @@ export function resolveExecutable(
 export function gitExecutable(): string {
 	return resolveExecutable('git');
 }
+
+/**
+ * The program a project or template command names (an app's start script, a template's init, a
+ * recovery gate). A bare name is resolved like any other executable, so `bun` is the operator's
+ * bun and never a bun.cmd the project holds. A path, absolute or relative, is the project's own
+ * choice and is used as written.
+ * @param name - The command's first word.
+ * @param env - The environment whose PATH is searched.
+ * @returns The program to spawn.
+ */
+export function resolveProgram(name: string, env: NodeJS.ProcessEnv = process.env): string {
+	return /[\\/]/.test(name) ? name : resolveExecutable(name, env);
+}
+
+/**
+ * A command line with its program resolved by resolveProgram.
+ * @param command - The program and its arguments.
+ * @returns The same command, its first word resolved.
+ */
+export function resolveProgramCommand(command: readonly string[]): string[] {
+	const [name = '', ...args] = command;
+	return [resolveProgram(name), ...args];
+}

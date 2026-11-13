@@ -1,3 +1,4 @@
+import { resolveProgramCommand } from 'aidd-shared/lib/executables';
 import {
 	captureDescendants,
 	killCapturedDescendants,
@@ -40,7 +41,8 @@ export interface CommandResult {
  * @returns The spawned Bun subprocess.
  */
 export function spawnCommand(command: CommandArgs, cwd: string): ReturnType<typeof Bun.spawn> {
-	return Bun.spawn([...command], {
+	// A bare program name resolves from PATH; a path is the project's own and runs as written.
+	return Bun.spawn(resolveProgramCommand(command), {
 		cwd,
 		// The app's own start script: the operator's environment without the panel's credentials.
 		env: buildProjectCommandEnv(),
@@ -120,7 +122,7 @@ export async function runProjectCommand(
 	let capture: CommandCapture | null = null;
 	try {
 		capture = createCommandCapture();
-		const child = Bun.spawn([...command], {
+		const child = Bun.spawn(resolveProgramCommand(command), {
 			cwd: projectPath,
 			env: buildProjectCommandEnv(),
 			stderr: capture.stdioFd,

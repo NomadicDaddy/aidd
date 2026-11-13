@@ -1,3 +1,4 @@
+import { resolveProgramCommand } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -35,7 +36,7 @@ export function substituteTemplateCommand(
 // output. Any operator-trusted init command (create-t3-app, degit, a pwsh script, …) uses this path.
 export async function runTemplateInit(command: string[], cwd: string): Promise<SpawnOutcome> {
 	const proc = Bun.spawn({
-		cmd: command,
+		cmd: resolveProgramCommand(command),
 		cwd,
 		// A template's own init command: the operator's environment without the panel's credentials.
 		env: buildProjectCommandEnv(),

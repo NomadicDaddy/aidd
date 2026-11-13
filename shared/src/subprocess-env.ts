@@ -1,4 +1,5 @@
 import { TELEGRAM_BOT_TOKEN_ENV, WEB_AUTH_TOKEN_ENV } from './config/env-secrets.ts';
+import { NO_CWD_EXE_SEARCH_ENV } from './lib/executables.ts';
 
 /**
  * Allowed environment-variable exceptions.
@@ -35,6 +36,10 @@ const runtimeEnvKeys = [
 	'PATH',
 	'Path',
 	'PATHEXT',
+	// Set by aidd at startup so Windows never looks for a bare command name in the working
+	// directory; a child given this list must keep it, or its own children search the project
+	// again (Roger #47346).
+	NO_CWD_EXE_SEARCH_ENV,
 	'SystemRoot',
 	'SystemDrive',
 	'WINDIR',

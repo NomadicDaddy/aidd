@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, utimes } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'bun:test';
+import { resolveExecutable } from 'aidd-shared/lib/executables';
 import { isProcessAlive, killProcessTree } from 'aidd-shared/lib/processTree';
 import { wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
@@ -209,7 +210,8 @@ describe('app launcher service', () => {
 			Bun.spawn = originalSpawn;
 		}
 
-		expect(capturedCommand).toEqual(['bun', 'run', 'dev']);
+		// The program is resolved from PATH, never left bare for Windows to find in the project.
+		expect(capturedCommand).toEqual([resolveExecutable('bun'), 'run', 'dev']);
 		expect(capturedOptions).toMatchObject({
 			cwd: 'D:/applications/demo',
 			stderr: 'ignore',
@@ -240,7 +242,7 @@ describe('app launcher service', () => {
 			Bun.spawn = originalSpawn;
 		}
 
-		expect(capturedCommand).toEqual(['bun', 'run', 'start']);
+		expect(capturedCommand).toEqual([resolveExecutable('bun'), 'run', 'start']);
 		expect(capturedOptions).toMatchObject({
 			cwd: 'D:/applications/demo',
 			stdin: 'ignore',

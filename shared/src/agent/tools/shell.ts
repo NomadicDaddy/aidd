@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { credentialStoreAt, credentialStoreRefusal } from '../../lib/credential-paths.ts';
+import { resolveProgramCommand } from '../../lib/executables.ts';
 import { killProcessTree, stopProcessTree, type TreeStopReport } from '../../lib/processTree.ts';
 import { agentMarkerEnv, buildToolSubprocessEnv } from '../../subprocess-env.ts';
 import { augmentEnvPathForGitBash, resolvedBash } from './bash-runtime.ts';
@@ -203,6 +204,7 @@ export async function grepWorkspace(
 	if (store !== undefined) return credentialStoreRefusal(resolved.path, store);
 	const rgArgs = [
 		'rg',
+		// Resolved from PATH below, inside the try, so a missing rg reads as one.
 		'--null',
 		'--no-heading',
 		'--line-number',
@@ -222,7 +224,7 @@ export async function grepWorkspace(
 	if (signal?.aborted) return `ERROR: grep aborted before it started: ${abortReason(signal)}`;
 	const abort = onAbort(signal);
 	try {
-		const proc = Bun.spawn(rgArgs, {
+		const proc = Bun.spawn(resolveProgramCommand(rgArgs), {
 			cwd,
 			env: buildToolSubprocessEnv(),
 			stderr: 'pipe',

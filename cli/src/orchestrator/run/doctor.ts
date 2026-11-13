@@ -5,6 +5,7 @@ import {
 	augmentEnvPathForGitBash,
 	resolveBashExecutable,
 } from 'aidd-shared/agent/tools/bash-runtime';
+import { resolveCommand } from 'aidd-shared/backends/process-command';
 import {
 	configFileCredentials,
 	getUserConfigPath,
@@ -54,7 +55,10 @@ async function spawnProbe(
 	env: Record<string, string> = buildProjectCommandEnv(),
 ): Promise<DoctorProbeResult> {
 	try {
-		const proc = Bun.spawn(cmd, {
+		// Resolved against the env the probe runs under; an unresolved CLI reads as missing, never
+		// as whatever the project holds under that name (Roger #47346).
+		const [name = '', ...args] = cmd;
+		const proc = Bun.spawn([resolveCommand(name, env), ...args], {
 			cwd,
 			env,
 			stderr: 'pipe',

@@ -1,6 +1,7 @@
 import type { AiddStore } from 'aidd-shared/metadata/store';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 
+import { resolveProgramCommand } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { isAbsolute, join, relative } from 'node:path';
 
@@ -156,7 +157,8 @@ async function runRecoveryGate(
 	timeoutMs: number,
 ): Promise<boolean> {
 	try {
-		const proc = Bun.spawn(args, {
+		// The gate's program resolved from PATH, never a same-named file the project holds.
+		const proc = Bun.spawn(resolveProgramCommand(args), {
 			cwd: projectDir,
 			// The project's own gate: the operator's environment without aidd's credentials.
 			env: buildProjectCommandEnv(),

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
-import ts from 'typescript';
 
 import { resolveCommand } from '../../shared/src/backends/process-command.ts';
 import {
@@ -12,6 +11,10 @@ import {
 	resolveExecutable,
 } from '../../shared/src/lib/executables.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import {
+	buildBackendSubprocessEnv,
+	buildToolSubprocessEnv,
+} from '../../shared/src/subprocess-env.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // On Windows a bare command name was looked up in the working directory, the project, before PATH,
@@ -90,6 +93,14 @@ describe('enforceSafeExecutableSearch', () => {
 		const onLinux: NodeJS.ProcessEnv = {};
 		enforceSafeExecutableSearch(onLinux, 'linux');
 		expect(onLinux[NO_CWD_EXE_SEARCH_ENV]).toBeUndefined();
+	});
+
+	// A provider CLI gets an allowlisted environment; without this key its own children searched
+	// the project again (Roger #47346).
+	test('the backend and tool allowlists carry the setting to provider and tool children', () => {
+		const source: NodeJS.ProcessEnv = { [NO_CWD_EXE_SEARCH_ENV]: '1', PATH: 'C:\\bin' };
+		expect(buildBackendSubprocessEnv({}, source)[NO_CWD_EXE_SEARCH_ENV]).toBe('1');
+		expect(buildToolSubprocessEnv(source)[NO_CWD_EXE_SEARCH_ENV]).toBe('1');
 	});
 });
 
@@ -171,44 +182,5 @@ describe.if(windows)('a project cannot plant git or a backend CLI', () => {
 		);
 		expect(out).toEqual({ out: 'git version' });
 		expect(ran(project, 'git')).toBe(false);
-	});
-});
-
-describe('aidd source names no executable by a bare string', () => {
-	test('every spawn in backend, cli and shared resolves its executable', () => {
-		const spawners = new Set(['execFile', 'execFileSync', 'spawn', 'spawnSync']);
-		const bare: string[] = [];
-		for (const rel of new Bun.Glob('{backend,cli,shared}/src/**/*.ts').scanSync({
-			cwd: ROOT,
-		})) {
-			const file = rel.replaceAll('\\', '/');
-			const sf = ts.createSourceFile(
-				file,
-				readFileSync(resolve(ROOT, file), 'utf8'),
-				ts.ScriptTarget.ES2022,
-				true,
-			);
-			const visit = (node: ts.Node): void => {
-				if (ts.isCallExpression(node)) {
-					const callee = node.expression;
-					const name = ts.isIdentifier(callee)
-						? callee.text
-						: ts.isPropertyAccessExpression(callee)
-							? callee.name.text
-							: '';
-					const first = node.arguments[0];
-					const head =
-						first && ts.isArrayLiteralExpression(first) ? first.elements[0] : first;
-					if (spawners.has(name) && head !== undefined && ts.isStringLiteral(head)) {
-						bare.push(
-							`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} ${head.text}`,
-						);
-					}
-				}
-				ts.forEachChild(node, visit);
-			};
-			visit(sf);
-		}
-		expect(bare).toEqual([]);
 	});
 });

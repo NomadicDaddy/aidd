@@ -6,12 +6,15 @@
 import type { AiddStore } from 'aidd-shared/metadata/store';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
+import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { join } from 'node:path';
 
 import type { MergeConflictResolver } from './merge-resolver.ts';
 import type { OrchestratorDeps } from './types.ts';
+import type { WorktreeFinalization } from './worktree-evidence.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
+import { type RetakeCheckout, retakeCheckoutFor } from '../../checkout-lease.ts';
 import { prepareAuditDependencies } from './audit-dependencies.ts';
 import { auditIntegritySummary, finalizeAuditWorktree } from './audit-worktree.ts';
 import { finalizeRunWorktree, persistRunEvidence } from './worktree-evidence.ts';
@@ -99,20 +102,38 @@ export function worktreeOrchestratorDeps(
 	context: WorktreeRunContext,
 	canonicalStore: AiddStore,
 	resolveConflict: MergeConflictResolver,
+	retakeCheckout?: RetakeCheckout,
 ): Pick<OrchestratorDeps, 'finalizeWorktree' | 'ledgerStore'> {
 	const worktree = plan.worktree;
 	if (!worktree) throw new Error('worktreeOrchestratorDeps requires plan.worktree');
+	// An audit keeps the project's checkout lease for its whole run; a coding run gave it up after
+	// setup and takes it again for its canonical writes.
+	const finalizeCoding = async (exitCode: number): Promise<WorktreeFinalization> => {
+		const lease = await retakeCheckoutFor(retakeCheckout, worktree.dir);
+		if (!lease.held) {
+			return {
+				evidenceFiles: 0,
+				mergeStatus: 'withheld',
+				overrideExitCode: orchestratorExitCodes.mergeConflictParked,
+			};
+		}
+		try {
+			return await finalizeRunWorktree({
+				exitCode,
+				projectDir: plan.projectDir,
+				resolveConflict,
+				session: context.session,
+				worktree,
+			});
+		} finally {
+			await lease.release?.();
+		}
+	};
 	return {
 		finalizeWorktree: (exitCode: number) =>
 			plan.mode === 'audit'
 				? finalizeAuditWorktree(plan.projectDir, worktree)
-				: finalizeRunWorktree({
-						exitCode,
-						projectDir: plan.projectDir,
-						resolveConflict,
-						session: context.session,
-						worktree,
-					}),
+				: finalizeCoding(exitCode),
 		ledgerStore: canonicalStore,
 	};
 }
@@ -125,7 +146,10 @@ export function worktreeOrchestratorDeps(
  * never reaches this path: its evidence is lost with the checkout (accepted — the crash
  * finalizer still writes a canonical failed ledger line) and the web orphan sweeper reaps the
  * leftover worktree. See the crash-finalizer comment in app.ts. */
-export async function rollbackWorktreeRun(plan: RunPlan): Promise<void> {
+export async function rollbackWorktreeRun(
+	plan: RunPlan,
+	retakeCheckout?: RetakeCheckout,
+): Promise<void> {
 	const worktree = plan.worktree;
 	if (!worktree) return;
 	if (worktree.setupCleanupIncomplete) {
@@ -147,9 +171,13 @@ export async function rollbackWorktreeRun(plan: RunPlan): Promise<void> {
 		}
 		return;
 	}
+	// Evidence lands in the project's checkout; without the lease the worktree is kept instead.
+	const lease = await retakeCheckoutFor(retakeCheckout, worktree.dir);
+	if (!lease.held) return;
 	try {
 		await persistRunEvidence(plan.projectDir, worktree.dir);
 	} catch (err) {
+		await lease.release?.();
 		// The worktree holds the only copy of the run's logs: when persisting them fails,
 		// preserve the checkout instead of discarding it.
 		console.warn(
@@ -159,4 +187,5 @@ export async function rollbackWorktreeRun(plan: RunPlan): Promise<void> {
 		return;
 	}
 	await removeRunWorktree(plan.projectDir, worktree).catch(() => {});
+	await lease.release?.();
 }

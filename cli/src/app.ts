@@ -12,7 +12,7 @@ import { resolveRootDir } from 'aidd-shared/runtime';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
-import { beginRunCheckout } from './checkout-lease.ts';
+import { afterWorktreeSetup, beginRunCheckout } from './checkout-lease.ts';
 import { formatConfigMatrix } from './config-matrix.ts';
 import { printHelp } from './help.ts';
 import { initGitAfterScaffold } from './metadata/git.ts';
@@ -230,12 +230,8 @@ export async function run(argv: string[]): Promise<number> {
 				runId,
 				...(webDataDir ? { webDataDir } : {}),
 			});
-			// Setup is done: a coding run now writes only in its own worktree. An audit there still
-			// persists canonically, so it keeps the project's checkout.
-			if (plan.mode === 'coding' && plan.worktree !== undefined) {
-				await releaseCheckout?.();
-				releaseCheckout = undefined;
-			}
+			// Setup is done: a coding worktree run gives the project's checkout back until it finishes.
+			releaseCheckout = await afterWorktreeSetup(plan, releaseCheckout);
 			// Audit results are accepted and persisted by the runtime, never copied back from
 			// agent-written metadata. The agent still reads the seeded disposable checkout.
 			const runStore =
@@ -256,7 +252,13 @@ export async function run(argv: string[]): Promise<number> {
 				dataDir: config.web.dataDir,
 				...(featureLeases ? { featureLeases } : {}),
 				...(worktreeRun
-					? worktreeOrchestratorDeps(plan, worktreeRun, store, resolveConflict)
+					? worktreeOrchestratorDeps(
+							plan,
+							worktreeRun,
+							store,
+							resolveConflict,
+							start.retake,
+						)
 					: {}),
 				rootDir,
 				source: externalSource ?? 'cli',
@@ -269,7 +271,7 @@ export async function run(argv: string[]): Promise<number> {
 			// A thrown failure (config/backend/fs error) never reached merge-back: preserve
 			// evidence, discard the worktree, release the run's feature leases (writeRunSummary
 			// never ran), rethrow to the outer handler.
-			await rollbackWorktreeRun(plan);
+			await rollbackWorktreeRun(plan, start.retake);
 			await featureLeases?.releaseAll();
 			throw err;
 		} finally {
@@ -285,8 +287,7 @@ export async function run(argv: string[]): Promise<number> {
 		console.error(`Error: ${message}`);
 		return 1;
 	} finally {
-		// Every return and throw after setup began. A hard death skips this; the next contender
-		// removes the claim once the pid is gone.
+		// Every return and throw; after a hard death the next contender clears the claim.
 		await releaseCheckout?.();
 	}
 }

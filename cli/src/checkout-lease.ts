@@ -10,21 +10,68 @@ import { setTimeout as sleep } from 'node:timers/promises';
  * @param plan.projectDir - The project's own checkout.
  * @param directiveReadonly - Whether a directive run promised to leave the project alone.
  * @param externalRunId - The id the launcher gave this run, when there is one.
- * @returns The run id and the lease's release (undefined when no lease is needed).
+ * @returns The run id, the lease's release (undefined when no lease is needed), and how to take
+ * it again for a worktree run's finalization.
  */
 export async function beginRunCheckout(
 	plan: { mode: string; projectDir: string },
 	directiveReadonly: boolean,
 	externalRunId: string | undefined,
-): Promise<{ release: (() => Promise<void>) | undefined; runId: string }> {
+): Promise<{ release: (() => Promise<void>) | undefined; retake: RetakeCheckout; runId: string }> {
 	const runId = externalRunId ?? createCliActiveRunId();
-	const release = await holdCheckout({
-		directiveReadonly,
-		mode: plan.mode,
-		projectDir: plan.projectDir,
-		runId,
-	});
-	return { release, runId };
+	const hold = { directiveReadonly, mode: plan.mode, projectDir: plan.projectDir, runId };
+	const release = await holdCheckout(hold);
+	return { release, retake: () => holdCheckout({ ...hold, waitMs: FINALIZE_WAIT_MS }), runId };
+}
+
+/**
+ * After worktree setup, a coding run writes only in its own worktree until it finishes, so it gives
+ * the project's checkout back; it takes it again for finalization (retakeCheckoutFor). An audit in
+ * a worktree still persists canonically, and a live-tree run writes there throughout: both keep it.
+ * @param plan - The run's mode and, once prepared, its worktree.
+ * @param plan.mode - The run mode.
+ * @param plan.worktree - The run's worktree, when it has one.
+ * @param release - The held lease's release.
+ * @returns The release still owed: undefined once given back.
+ */
+export async function afterWorktreeSetup(
+	plan: { mode: string; worktree?: unknown },
+	release: (() => Promise<void>) | undefined,
+): Promise<(() => Promise<void>) | undefined> {
+	if (plan.mode !== 'coding' || plan.worktree === undefined) return release;
+	await release?.();
+	return undefined;
+}
+
+/** Re-takes the project's checkout for a worktree run's canonical finalization. */
+export type RetakeCheckout = () => Promise<(() => Promise<void>) | undefined>;
+
+/** A worktree run waits longer to finish than to start: its work is done and only the merge-back
+ * is left, which parks rather than fails when the wait runs out. */
+const FINALIZE_WAIT_MS = 10 * 60_000;
+
+/**
+ * Takes the project's checkout again for a worktree run's canonical writes (evidence, merge-back,
+ * metadata write-back), which it gave up after setup (Roger #46102). When another writer keeps it
+ * past the wait, the caller withholds the merge and preserves the worktree instead of writing.
+ * @param retake - Re-takes the lease; absent when the run never gave it up.
+ * @param worktreeDir - The run's worktree, named in the warning when it is preserved.
+ * @returns Whether the checkout is held, with its release.
+ */
+export async function retakeCheckoutFor(
+	retake: RetakeCheckout | undefined,
+	worktreeDir: string,
+): Promise<{ held: false } | { held: true; release: (() => Promise<void>) | undefined }> {
+	if (retake === undefined) return { held: true, release: undefined };
+	try {
+		return { held: true, release: await retake() };
+	} catch (err) {
+		if (!(err instanceof CheckoutHeldError)) throw err;
+		console.warn(
+			`[worktree] ${err.message} Nothing was written to the project; preserved worktree ${worktreeDir} for a later merge.`,
+		);
+		return { held: false };
+	}
 }
 
 /** Another run holds the checkout this run would write to. */

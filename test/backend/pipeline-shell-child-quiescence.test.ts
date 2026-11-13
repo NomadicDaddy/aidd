@@ -15,13 +15,12 @@ import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 const SESSION = 'quiescence';
 const bunPath = process.execPath.replaceAll('\\', '/');
 
-function runner(
-	dir: string,
-	guard?: ConstructorParameters<typeof ShellCommandRunner>[0]['descendantGuard'],
-) {
+type Containment = NonNullable<ConstructorParameters<typeof ShellCommandRunner>[0]['containment']>;
+
+function runner(dir: string, containment?: Containment) {
 	return new ShellCommandRunner({
 		activeShellProcesses: new Map(),
-		...(guard === undefined ? {} : { descendantGuard: guard }),
+		...(containment === undefined ? {} : { containment }),
 		getAllowedRoots: () => [dir],
 	});
 }
@@ -75,10 +74,34 @@ describe('a shell step ends only when nothing it started is running', () => {
 		await withFolder(async (dir) => {
 			const result = await runner(dir, () => ({
 				attach: () => {},
+				prepare: async (command) => ({ argv: command }),
 				settle: async () => ({ error: 'could not read the process table' }),
 			})).run('echo looks-fine', dir, SESSION);
 			expect(result.ok).toBe(false);
 			expect(result.errorMessage).toContain('could not be confirmed finished');
+		});
+	});
+
+	// Containment is set before the command starts, or the command doesn't start (Roger,
+	// 08c19325): a metadata-only step on a platform without it is refused, not run on sampling.
+	test('a step whose containment cannot be set up is not run', async () => {
+		await withFolder(async (dir) => {
+			const marker = join(dir, 'ran.txt');
+			let required: boolean | undefined;
+			const result = await runner(dir, (requireContainment) => {
+				required = requireContainment;
+				return {
+					attach: () => {},
+					prepare: async () => ({ error: 'no containment here' }),
+					settle: async () => ({ stopped: [] }),
+				};
+			}).run(`echo ran > '${marker.replaceAll('\\', '/')}'`, dir, SESSION, {
+				metadataOnly: true,
+			});
+			expect(required).toBe(true);
+			expect(result.ok).toBe(false);
+			expect(result.errorMessage).toContain('was not run: no containment here');
+			expect(existsSync(marker)).toBe(false);
 		});
 	});
 });

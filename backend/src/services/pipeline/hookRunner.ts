@@ -51,6 +51,7 @@ export class HookRunner {
 			command,
 			input.context.projectDir,
 			input.context.sessionId,
+			{ metadataOnly: input.context.metadataOnly },
 		);
 		await this.lifecycle.completeStep({
 			completedAt: Date.now(),

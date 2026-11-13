@@ -4,7 +4,7 @@ Recipes are multi-step pipelines defined in `recipes/*.json`. Recipe ids are der
 
 Supported step types are `aidd-cli`, `skill`, `shell`, and `recipe-ref`. Steps may carry `preHookJson`, `postHookJson`, `onFailure`, `retryCount`, and `when` values depending on the workflow.
 
-A `shell` step or hook finishes only when nothing its command started is still running. Once the shell exits, any process it left behind (a server started with `nohup`, `&`, `pm2 start` or `Start-Process`) is ended, the step output notes which, and the step fails if aidd can't confirm they're gone. A step that needs something to keep running after it should hand that to a service manager outside the step.
+A `shell` step or hook finishes only when nothing its command started is still running. On Windows and Linux the command runs inside a container set up before it starts (a Windows job object, or a Linux child subreaper), so once it exits, every process it left behind (a server started with `nohup`, `&`, `pm2 start` or `Start-Process`) is ended, the step output notes which, and the step fails if aidd can't confirm they're gone or couldn't set the container up. On other platforms a metadata-only step is refused, because no container is available; any other shell step there gets a best-effort check of the process table, which can miss a process whose parent exits quickly. A step that needs something to keep running after it should hand that to a service manager outside the step.
 
 Recipe launches use the selected launch target for CLI, model, and reasoning effort. The session-level launch target wins over the same field in a step's own config, so a backend or model chosen visibly at launch is never beaten by buried step config; where the launch target leaves a field unset, the step's config applies, then the project and global defaults.
 
@@ -226,7 +226,7 @@ The recipe refuses to start from a dirty tree, and the DEPLOYMENT audit runs bef
 
 Validation can fix files, and the audit can write metadata, after the initial clean-tree check. Step 5 checks again before deployment. If anything is uncommitted, commit the reviewed changes and rerun. This keeps deployment from using changes absent from the later tag.
 
-The deploy command runs on the web host in the project directory, exactly like other shell steps, so a local process it leaves running is ended when the step finishes; deploy to a host or a service manager rather than backgrounding a process on the web host. aidd never holds deploy credentials: whatever `bun run deploy` (or the override) needs must already be configured for the user account running aidd. The `deployment-readiness` skill prepares a project for this recipe (deploy script, deploy config, `.aidd/deployment.md` runbook).
+The deploy command runs on the web host in the project directory, exactly like other shell steps, so on Windows and Linux a local process it leaves running is ended when the step finishes (see the shell-step note above for other platforms); deploy to a host or a service manager rather than backgrounding a process on the web host. aidd never holds deploy credentials: whatever `bun run deploy` (or the override) needs must already be configured for the user account running aidd. The `deployment-readiness` skill prepares a project for this recipe (deploy script, deploy config, `.aidd/deployment.md` runbook).
 
 ### feature-consolidation-document-changes
 

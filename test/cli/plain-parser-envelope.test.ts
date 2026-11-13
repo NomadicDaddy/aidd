@@ -26,8 +26,8 @@ describe('only the assistant speaks', () => {
 	});
 
 	test('a user or system envelope wrapping an assistant-role message is not a result', () => {
-		// The outer type decides (Roger #44981, Morticia #44983).
-		for (const type of ['user', 'system']) {
+		// The outer type decides (Roger #44981, Morticia #44982).
+		for (const type of ['user', 'system', 'tool']) {
 			const stdout = lines({
 				message: { content: [{ text: marker, type: 'text' }], role: 'assistant' },
 				type,

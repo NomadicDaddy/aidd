@@ -19,6 +19,7 @@ import {
 	AUTO_LAUNCH_CLAIM_STALE_MS,
 	buildAutoLaunchDecision,
 } from '../../backend/src/services/director/autoLaunchDecision.ts';
+import { AutoLaunchRecovery } from '../../backend/src/services/director/autoLaunchRecovery.ts';
 import { reconcileStaleCycles } from '../../backend/src/services/director/cycleReconcile.ts';
 import { runCycleAutoLaunch } from '../../backend/src/services/director/suggestionAutoLaunch.ts';
 import { testTempDir } from '../_helpers/temp.ts';
@@ -124,6 +125,10 @@ function reconcileContext(
 ): ReconcileStaleCyclesContext {
 	return {
 		activeStages: new Map(),
+		autoLaunchRecovery: new AutoLaunchRecovery({
+			db: harnessRef.db,
+			dispatch: autoLaunchSuggestions,
+		}),
 		awaitAndPersistCycle: async () => undefined,
 		db: harnessRef.db,
 		executorDeps: () => ({ autoLaunchSuggestions }) as unknown as CycleExecutorDeps,

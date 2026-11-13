@@ -22,6 +22,7 @@ import { directorCycles } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { HttpError } from '../errors.ts';
 import { type RunService } from '../runService.ts';
+import { AutoLaunchRecovery } from './autoLaunchRecovery.ts';
 import { type DirectorChatService } from './chatService.ts';
 import { notifyChatSession, notifyChatSessionFailure } from './cycleChatNotify.ts';
 import { buildExecutorDeps } from './cycleDeps.ts';
@@ -37,6 +38,7 @@ const CYCLE_ALREADY_RUNNING = 'A Director cycle is already running.';
 
 export class DirectorCycleService {
 	private readonly activeStages = new Map<string, ActiveCycleState>();
+	private readonly autoLaunchRecovery: AutoLaunchRecovery;
 	private readonly autoLaunchSuggestions: (cycleId: string) => Promise<void>;
 	private readonly db: WebDatabase;
 	private readonly commands: DbCommands;
@@ -62,6 +64,8 @@ export class DirectorCycleService {
 		runService: RunService;
 	}) {
 		this.autoLaunchSuggestions = deps.autoLaunchSuggestions;
+		const dispatch = deps.autoLaunchSuggestions;
+		this.autoLaunchRecovery = new AutoLaunchRecovery({ db: deps.db, dispatch });
 		this.db = deps.db;
 		this.commands = deps.commands;
 		this.getConfig = deps.getConfig;
@@ -73,12 +77,11 @@ export class DirectorCycleService {
 		this.chatService = deps.chatService;
 	}
 
-	// On web shutdown the cycle's in-process await loop stops, but the detached
-	// CLI child it launched keeps running and continues writing the heartbeat
-	// file. On the next start, reconcileStaleCycles re-attaches via the
-	// director_cycle_id FK and resumes the persist step.
+	// On shutdown the detached cycle child keeps running; the next start's reconcileStaleCycles
+	// re-attaches through director_cycle_id. The auto-launch recovery timer stops here.
 	markDisposed(): void {
 		this.disposed = true;
+		this.autoLaunchRecovery.dispose();
 	}
 
 	async listCycles(): Promise<DirectorCycleRecord[]> {
@@ -93,6 +96,7 @@ export class DirectorCycleService {
 	async reconcileStaleCycles(): Promise<void> {
 		await reconcileStaleCycles({
 			activeStages: this.activeStages,
+			autoLaunchRecovery: this.autoLaunchRecovery,
 			awaitAndPersistCycle: (cycleId, runId, outputPath, fleetSummary) =>
 				this.awaitAndPersistCycle(cycleId, runId, outputPath, fleetSummary),
 			db: this.db,

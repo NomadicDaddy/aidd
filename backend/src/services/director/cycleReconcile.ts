@@ -5,12 +5,12 @@ import { eq } from 'drizzle-orm';
 import type { WebDatabase } from '../../db/client.ts';
 import type { WebRunStatus } from '../../types.ts';
 import type { WebSocketHub } from '../../webSocketHub.ts';
+import type { AutoLaunchRecovery } from './autoLaunchRecovery.ts';
 import type { ActiveCycleState, DirectorConfigProvider, FleetSummary } from './types.ts';
 
 import { directorCycles } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { IN_FLIGHT_RUN_STATUSES } from '../run/types.ts';
-import { resumableAutoLaunchCycleIds } from './autoLaunchDecision.ts';
 import { advanceCycle, type CycleExecutorDeps } from './cycleExecutor.ts';
 import { failCycle } from './cycleFailure.ts';
 import { findCycleRun, readFleetSummary, toCycleRecord } from './cyclePersistence.ts';
@@ -19,6 +19,8 @@ import { findCycleRun, readFleetSummary, toCycleRecord } from './cyclePersistenc
 // Kept structural so the recovery logic lives outside the class without coupling to it.
 export interface ReconcileStaleCyclesContext {
 	activeStages: Map<string, ActiveCycleState>;
+	/** Finishes the auto-launch decisions a restart left open, now and as their claims go stale. */
+	autoLaunchRecovery: Pick<AutoLaunchRecovery, 'run'>;
 	awaitAndPersistCycle(
 		cycleId: string,
 		runId: string,
@@ -70,7 +72,7 @@ export async function reconcileStaleCycles(ctx: ReconcileStaleCyclesContext): Pr
 			'Failed unrecoverable director cycle(s) at web startup',
 		);
 	}
-	await resumeAutoLaunchDecisions(ctx);
+	await ctx.autoLaunchRecovery.run();
 }
 
 async function failReconciledCycle(
@@ -133,40 +135,4 @@ async function reconcileOneCycle(
 		{ runId: run.id },
 	);
 	return 'advanced';
-}
-
-/**
- * Dispatches the completed automatic cycles whose auto-launch decision the last process left open.
- *
- * A cycle that finished is not finished with. Persisting its results and considering its
- * suggestions were two steps, and a restart between them stranded the second: the suggestions
- * existed, the cycle read as completed, and nothing was ever going to look at them again. Now the
- * obligation is a column written in the cycle's own transaction, so this pass is simply the list of
- * cycles still owed one.
- *
- * It re-enters `runCycleAutoLaunch`, which claims each decision before acting. That is what keeps
- * this safe to run concurrently with the ordinary post-persistence hook and with itself: whichever
- * one claims first dispatches, and the others find nothing to claim. Cycles already finalized,
- * completed while auto-launch was off, failed, or started by a person are not listed at all.
- *
- * @param ctx The reconciliation context, whose executor deps carry the dispatch.
- */
-async function resumeAutoLaunchDecisions(ctx: ReconcileStaleCyclesContext): Promise<void> {
-	const cycleIds = await resumableAutoLaunchCycleIds(ctx.db, Date.now());
-	if (cycleIds.length === 0) return;
-	const dispatch = ctx.executorDeps().autoLaunchSuggestions;
-	for (const cycleId of cycleIds) {
-		// Sequential, and each failure is contained: one cycle whose dispatch throws must not
-		// prevent the rest from being considered. `runCycleAutoLaunch` already swallows its own
-		// failures, so reaching the catch means the call itself could not be made.
-		try {
-			await dispatch(cycleId);
-		} catch (err) {
-			webLogger.error({ cycleId, err }, 'Resuming director auto-launch failed');
-		}
-	}
-	webLogger.info(
-		{ count: cycleIds.length },
-		'Resumed director auto-launch decision(s) left open at web restart',
-	);
 }

@@ -53,6 +53,7 @@ test.each(['queued', 'running'])(
 			const awaited: string[] = [];
 			const ctx: ReconcileStaleCyclesContext = {
 				activeStages: new Map(),
+				autoLaunchRecovery: { run: async () => 0 },
 				awaitAndPersistCycle: async (cycleId, runId) => {
 					awaited.push(`${cycleId}:${runId}`);
 				},

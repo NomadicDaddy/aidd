@@ -12,7 +12,7 @@ import { resolveRootDir } from 'aidd-shared/runtime';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
-import { holdCheckout } from './checkout-lease.ts';
+import { beginRunCheckout } from './checkout-lease.ts';
 import { formatConfigMatrix } from './config-matrix.ts';
 import { printHelp } from './help.ts';
 import { initGitAfterScaffold } from './metadata/git.ts';
@@ -51,6 +51,7 @@ import { prepareSkillRun } from './skill-run.ts';
 const rootDir = resolveRootDir(import.meta.url, 2);
 
 export async function run(argv: string[]): Promise<number> {
+	let releaseCheckout: (() => Promise<void>) | undefined;
 	try {
 		const args = parseArgs(argv);
 		if (args.help) {
@@ -98,6 +99,9 @@ export async function run(argv: string[]): Promise<number> {
 			console.log(JSON.stringify(all, null, 2));
 			return 0;
 		}
+		const external = resolveExternalRunContext();
+		const start = await beginRunCheckout(plan, args.directiveReadonly === true, external.runId);
+		releaseCheckout = start.release;
 		const store = new FileAiddStore(plan.projectDir);
 		// A validate run must not change the project's git state (BEH-006): rootDir installs the history
 		// guard, which staged .githooks and set core.hooksPath in a repo only being checked (2026-09-30).
@@ -158,7 +162,6 @@ export async function run(argv: string[]): Promise<number> {
 		await clearUnclaimedProjectStopFile(plan.projectDir, plan.stopPolicy.stopFile);
 		installStopSignalHandler(plan.stopPolicy.stopFile);
 		const backend = createBackend(plan.backend, modeToSurface(plan.mode));
-		const external = resolveExternalRunContext();
 		const externalSource = external.source;
 		const externalLogPath = external.logPath;
 		let cliLogPath: string | undefined;
@@ -175,7 +178,7 @@ export async function run(argv: string[]): Promise<number> {
 			aiddProvenance,
 			commandArgs: buildActiveRunCommandArgs(plan, argv),
 			...(external.initiator ? { externalInitiator: external.initiator } : {}),
-			...(external.runId ? { externalRunId: external.runId } : {}),
+			externalRunId: start.runId,
 			...(externalSource ? { externalSource } : {}),
 			logPath: cliLogPath ?? null,
 			...(webDataDir ? { webDataDir } : {}),
@@ -194,7 +197,7 @@ export async function run(argv: string[]): Promise<number> {
 		if (heartbeat) installCrashFinalizer(heartbeat);
 		// A UUID, not Date.now(): two runs started in the same millisecond must not share a runId,
 		// which feature-lease reentrancy and release match on (with the pid).
-		const runId = heartbeat?.id ?? `cli-${crypto.randomUUID()}`;
+		const runId = heartbeat?.id ?? start.runId;
 		plan.stopPolicy.stopFile = runStopFilePath(plan.projectDir, runId);
 		// Not cleared here: named for this run alone, so if it exists it is a request to stop this
 		// run made while it was starting, and the pre-run check honours it.
@@ -211,7 +214,6 @@ export async function run(argv: string[]): Promise<number> {
 						runId,
 					})
 				: undefined;
-		let releaseCheckout: (() => Promise<void>) | undefined;
 		try {
 			// Worktree isolation: when requested (and the project has a committed HEAD), the run
 			// executes in a throwaway git worktree on branch aidd/run-<id>, seeded with the
@@ -228,14 +230,12 @@ export async function run(argv: string[]): Promise<number> {
 				runId,
 				...(webDataDir ? { webDataDir } : {}),
 			});
-			// Only a coding worktree is isolated: an audit there still persists canonically.
-			releaseCheckout = await holdCheckout({
-				directiveReadonly: args.directiveReadonly === true,
-				isolated: plan.mode === 'coding' && plan.worktree !== undefined,
-				mode: plan.mode,
-				projectDir: plan.projectDir,
-				runId,
-			});
+			// Setup is done: a coding run now writes only in its own worktree. An audit there still
+			// persists canonically, so it keeps the project's checkout.
+			if (plan.mode === 'coding' && plan.worktree !== undefined) {
+				await releaseCheckout?.();
+				releaseCheckout = undefined;
+			}
 			// Audit results are accepted and persisted by the runtime, never copied back from
 			// agent-written metadata. The agent still reads the seeded disposable checkout.
 			const runStore =
@@ -273,8 +273,6 @@ export async function run(argv: string[]): Promise<number> {
 			await featureLeases?.releaseAll();
 			throw err;
 		} finally {
-			// A hard death skips this; the next contender removes the claim once the pid is gone.
-			await releaseCheckout?.();
 			await heartbeat?.dispose();
 			await clearStaleStopFile(plan.projectDir, plan.stopPolicy.stopFile);
 		}
@@ -286,6 +284,10 @@ export async function run(argv: string[]): Promise<number> {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error(`Error: ${message}`);
 		return 1;
+	} finally {
+		// Every return and throw after setup began. A hard death skips this; the next contender
+		// removes the claim once the pid is gone.
+		await releaseCheckout?.();
 	}
 }
 

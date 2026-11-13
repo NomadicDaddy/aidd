@@ -200,24 +200,30 @@ describe('admission through the mutation clamp', () => {
 
 	// A standalone CLI run takes no managed capacity and has no row until it ends, so the checkout
 	// lease it holds is what admission reads (audit-orchestrator-concurrency-1793600780).
-	test('a live-tree writer waits while another writer holds the checkout lease', async () => {
+	test('a writer waits while another writer holds the checkout lease', async () => {
 		const occupied = ['/proj/a'];
 		const commands = makeCommands();
 		expect(await queueAndPromote(commands, { configured: 2, id: 'r1', occupied })).toEqual({
 			kind: 'none',
 		});
+		// An isolated writer waits too: its setup scaffolds into the project's checkout.
+		const isolated = await queueAndPromote(commands, {
+			configured: 5,
+			id: 'iso',
+			isolated: true,
+			occupied,
+		});
+		expect(isolated).toEqual({ kind: 'none' });
 		// Released: the writer that waited is admitted first.
 		const released = await queueAndPromote(commands, { configured: 2, id: 'r2' });
 		expect(released.kind === 'promoted' ? released.row.id : released.kind).toBe('r1');
 
-		// An isolated run, a read-only run and another project's writer are still admitted.
+		// A read-only run and another project's writer are still admitted.
 		const others = makeCommands();
-		const cases: { id: string; isolated?: boolean; mode?: WebRunMode; projectPath?: string }[] =
-			[
-				{ id: 'iso', isolated: true },
-				{ id: 'ro', mode: 'director' },
-				{ id: 'other', projectPath: '/proj/b' },
-			];
+		const cases: { id: string; mode?: WebRunMode; projectPath?: string }[] = [
+			{ id: 'ro', mode: 'director' },
+			{ id: 'other', projectPath: '/proj/b' },
+		];
 		for (const other of cases) {
 			const result = await queueAndPromote(others, { configured: 5, ...other, occupied });
 			expect(result.kind === 'promoted' ? result.row.id : result.kind).toBe(other.id);

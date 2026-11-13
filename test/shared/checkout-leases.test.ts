@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { CheckoutHeldError, holdCheckout } from '../../cli/src/checkout-lease.ts';
+import { beginRunCheckout, CheckoutHeldError, holdCheckout } from '../../cli/src/checkout-lease.ts';
 import {
 	acquireCheckoutLease,
 	checkoutMayBeHeld,
@@ -47,10 +47,10 @@ async function deadPid(): Promise<number> {
 
 const writer = (projectDir: string, runId: string, feature = 'coding') => ({
 	directiveReadonly: false,
-	isolated: false,
 	mode: feature,
 	projectDir,
 	runId,
+	waitMs: 0,
 });
 
 describe('checkout leases', () => {
@@ -132,22 +132,56 @@ describe('checkout leases', () => {
 		});
 		const refused = holdCheckout({ ...writer(projectDir, 'run-mac'), platform: 'darwin' });
 		await expect(refused).rejects.toThrow(CheckoutHeldError);
-		await expect(refused).rejects.toThrow('--worktree');
+		await expect(refused).rejects.toThrow("this run won't start");
 		expect(await checkoutMayBeHeld(projectDir)).toBe(false);
-		// A run isolated in its own worktree, or a read-only one, is not affected.
-		const isolated = {
-			...writer(projectDir, 'iso'),
-			isolated: true,
-			platform: 'darwin' as const,
-		};
-		expect(await holdCheckout(isolated)).toBeUndefined();
+		// A read-only run is not affected.
+		const readonly = { ...writer(projectDir, 'ro', 'director'), platform: 'darwin' as const };
+		expect(await holdCheckout(readonly)).toBeUndefined();
 	});
 
-	test('an isolated or read-only run takes no lease and writes nothing', async () => {
+	// A worktree run holds the checkout only while setup scaffolds into it, so a contender waits
+	// for that rather than failing (Roger #46078).
+	test('a contender waits for a short holder, then takes the checkout', async () => {
+		const projectDir = await makeGitProject('aidd-checkout-wait-');
+		const release = await holdCheckout(writer(projectDir, 'run-setup'));
+		setTimeout(() => void release?.(), 300);
+		const next = await holdCheckout({ ...writer(projectDir, 'run-next'), waitMs: 10_000 });
+		expect(next).toBeDefined();
+		await next?.();
+	});
+
+	test('the run id the lease carries is the launcher id, or a new run id', async () => {
+		const projectDir = await makeGitProject('aidd-checkout-id-');
+		const plan = { mode: 'coding', projectDir };
+		const launched = await beginRunCheckout(plan, false, 'run_launcher_1');
+		expect(launched.runId).toBe('run_launcher_1');
+		await launched.release?.();
+		const bare = await beginRunCheckout(plan, false, undefined);
+		expect(bare.runId).toMatch(/^cli_/);
+		await bare.release?.();
+	});
+
+	// Setup writes .aidd metadata, scaffolded assets, a git init and the stop file into the project's
+	// checkout, so the lease must already be held when those run (Roger #46078).
+	test('the CLI takes the checkout before any setup write', async () => {
+		const app = await Bun.file(join(import.meta.dir, '../../cli/src/app.ts')).text();
+		const lease = app.indexOf('await beginRunCheckout(');
+		expect(lease).toBeGreaterThan(0);
+		for (const write of [
+			'await ensureMetadata(',
+			'await scaffoldProjectAssets(',
+			'await initGitAfterScaffold(',
+			'await clearUnclaimedProjectStopFile(',
+			'await prepareWorktreeRun(',
+		]) {
+			expect(app.indexOf(write)).toBeGreaterThan(lease);
+		}
+	});
+
+	test('a read-only run takes no lease and writes nothing', async () => {
 		const projectDir = await testTempDir('aidd-checkout-none-');
-		const isolated = { ...writer(projectDir, 'iso'), isolated: true };
 		const readonly = { ...writer(projectDir, 'ro', 'directive'), directiveReadonly: true };
-		for (const input of [isolated, readonly, writer(projectDir, 'dir', 'director')]) {
+		for (const input of [readonly, writer(projectDir, 'dir', 'director')]) {
 			expect(await holdCheckout(input)).toBeUndefined();
 		}
 		expect(existsSync(join(projectDir, '.aidd', 'checkout-lease'))).toBe(false);

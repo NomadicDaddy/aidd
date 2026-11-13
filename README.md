@@ -63,9 +63,9 @@ statement.
   expected to work but is verified only by hand. On macOS a coding run can't lease a feature,
   because aidd can't prove there that the git folder is on a local disk, which leases depend on to
   keep two runs off one feature. Such a run selects nothing and says why. For the same reason a
-  run can't lease the checkout it would edit, so on macOS an audit, coding, interview, todo,
-  triumvirate, validate or editing directive run in the project's own checkout stops and says why;
-  a coding run with `--worktree` works in a checkout of its own instead.
+  run can't lease the project's checkout, which every run that edits the project takes before
+  setup, so on macOS an audit, coding (with or without `--worktree`), interview, todo,
+  triumvirate, validate or editing directive run stops and says why. Read-only runs still work.
 
 ## Install & quickstart
 

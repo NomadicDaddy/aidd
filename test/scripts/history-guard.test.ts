@@ -206,8 +206,25 @@ describe('aidd history guard', () => {
 		expect(r.err).toContain('tracked .aidd path');
 	});
 
-	test('missing /.aidd/ ignore rule blocks', async () => {
+	// Since smokestack 0.6.8 the rule is required only where a .aidd exists in the work tree: a
+	// repository that never had one has nothing to ignore. The fixture had no .aidd, so the guard
+	// passed it by design and this test went red when aidd took that delivery in.
+	test('missing /.aidd/ ignore rule blocks where a .aidd exists', async () => {
 		const { repo } = await makeRepoPair('no-rule');
+		await writeFile(join(repo, '.gitignore'), 'node_modules/\n');
+		await git(repo, ['commit', '-qam', 'chore: drop the rule']);
+		await git(repo, ['push', '-q', 'origin', 'main']);
+		await mkdir(join(repo, '.aidd'), { recursive: true });
+		const r = await runGuard(
+			repo,
+			`refs/heads/main ${await head(repo)} refs/heads/main ${await head(repo)}\n`,
+		);
+		expect(r.code).toBe(1);
+		expect(r.err).toContain('no ignore rule covers .aidd/');
+	});
+
+	test('missing /.aidd/ ignore rule passes where no .aidd exists', async () => {
+		const { repo } = await makeRepoPair('no-rule-no-aidd');
 		await writeFile(join(repo, '.gitignore'), 'node_modules/\n');
 		await git(repo, ['commit', '-qam', 'chore: drop the rule']);
 		await git(repo, ['push', '-q', 'origin', 'main']);
@@ -215,8 +232,7 @@ describe('aidd history guard', () => {
 			repo,
 			`refs/heads/main ${await head(repo)} refs/heads/main ${await head(repo)}\n`,
 		);
-		expect(r.code).toBe(1);
-		expect(r.err).toContain('no ignore rule covers .aidd/');
+		expect(r.code).toBe(0);
 	});
 
 	test('new branch with no .aidd anywhere passes', async () => {

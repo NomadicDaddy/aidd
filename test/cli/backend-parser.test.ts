@@ -671,7 +671,8 @@ describe('cline structured output', () => {
 		expect(events).not.toContainEqual({ chunk: 'Interim', type: 'assistant_text' });
 	});
 
-	test('preserves a modern stream with no run result through the shared finalizer', () => {
+	// Raw stdout stays in the run log (raw_log); the finalizer never makes it the answer.
+	test('a modern stream with no run result keeps its deltas and no raw answer', () => {
 		const stdout = JSON.stringify({
 			event: { contentType: 'text', text: 'Partial', type: 'content_start' },
 			type: 'agent_event',
@@ -682,12 +683,12 @@ describe('cline structured output', () => {
 			kind: 'text',
 			type: 'assistant_delta',
 		});
-		expect(events).toContainEqual({ chunk: stdout, type: 'assistant_text' });
+		expect(events.some((event) => event.type === 'assistant_text')).toBe(false);
 	});
 
-	test('preserves malformed stdout and reports provider failure', () => {
+	test('malformed stdout is not an answer and reports provider failure', () => {
 		const events = parseClineBackendOutput('not-json', 'Cline failed', 1);
-		expect(events).toContainEqual({ chunk: 'not-json', type: 'assistant_text' });
+		expect(events.some((event) => event.type === 'assistant_text')).toBe(false);
 		expect(events.some((event) => event.type === 'error' && event.reason === 'provider')).toBe(
 			true,
 		);

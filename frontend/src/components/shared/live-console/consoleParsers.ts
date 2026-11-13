@@ -72,14 +72,13 @@ export function selectParser(backend: null | string | undefined): ConsoleLinePar
 		// Stateful across lines: a fresh instance per parse pass is correct because
 		// parseConsoleEntries always consumes the transcript from the top. Cline withholds the
 		// final answer + usage until finalize, so the console must run it; the neutral input
-		// (exit 0, saw-everything, empty streams) suppresses finalizePlainBackend's raw-stdout
-		// dump and synthetic-error fallbacks while letting the stored result surface.
+		// (exit 0, rate limit already seen, empty streams) suppresses finalizePlainBackend's
+		// synthetic-error fallbacks while letting the stored result surface.
 		const parser = createClineBackendParser();
 		return {
 			finalize: () =>
 				parser.finalize({
 					exitCode: 0,
-					sawAssistantText: true,
 					sawRateLimit: true,
 					stderr: '',
 					stdout: '',
@@ -163,10 +162,9 @@ export function createForeignLineParser(): ForeignLineParser {
 			sawCline
 				? cline.finalize({
 						// Same neutral input `selectParser` uses for a cline primary: the transcript
-						// is not the process's stdout, so the raw-dump and synthetic-error fallbacks
-						// in finalizePlainBackend must stay quiet while the stored result surfaces.
+						// is not the process's stdout, so the synthetic-error fallbacks in
+						// finalizePlainBackend must stay quiet while the stored result surfaces.
 						exitCode: 0,
-						sawAssistantText: true,
 						sawRateLimit: true,
 						stderr: '',
 						stdout: '',

@@ -52,10 +52,12 @@ describe('backend parser fixtures', () => {
 			).toBe(true);
 		});
 
-		test(`${backend} malformed fixture preserves output and reports provider failure`, async () => {
+		// Unparsed output reaches the run log as raw_log while it streams; it is never the model's
+		// answer, or a printed result marker would pass as a structured result.
+		test(`${backend} malformed fixture is not taken as an answer and reports provider failure`, async () => {
 			const events = await readFixture(backend, 'malformed');
 
-			expect(events.some((event) => event.type === 'assistant_text')).toBe(true);
+			expect(events.some((event) => event.type === 'assistant_text')).toBe(false);
 			expect(
 				events.some((event) => event.type === 'error' && event.reason === 'provider'),
 			).toBe(true);

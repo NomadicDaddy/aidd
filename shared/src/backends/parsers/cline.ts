@@ -162,16 +162,11 @@ export function createClineBackendParser(): ClineBackendParser {
 					: lastLegacyAssistant !== undefined
 						? [{ chunk: lastLegacyAssistant, type: 'assistant_text' }]
 						: [];
-			const sawResultText = resultEvents.some((event) => event.type === 'assistant_text');
 			const sawResultRateLimit = resultEvents.some((event) => event.type === 'rate_limit');
 			return [
 				...resultEvents,
 				...finalizePlainBackend({
 					...input,
-					// An empty modern result is still structured output. Do not replace it with
-					// the raw NDJSON transcript.
-					sawAssistantText:
-						input.sawAssistantText || sawResultText || modernResult !== undefined,
 					sawRateLimit: input.sawRateLimit || sawResultRateLimit,
 				}),
 			];
@@ -204,7 +199,6 @@ export function parseClineBackendOutput(
 	for (const line of [stdout, stderr].filter(Boolean).join('\n').split(/\r?\n/)) {
 		events.push(...parser.parseLine(line));
 	}
-	const sawAssistantText = events.some((event) => event.type === 'assistant_text');
 	const sawRateLimit = events.some((event) => event.type === 'rate_limit');
 	const sawProviderFlagged = events.some(
 		(event) => event.type === 'error' && event.reason === 'provider_flagged',
@@ -212,7 +206,6 @@ export function parseClineBackendOutput(
 	events.push(
 		...parser.finalize({
 			exitCode,
-			sawAssistantText,
 			sawProviderFlagged,
 			sawRateLimit,
 			stderr,

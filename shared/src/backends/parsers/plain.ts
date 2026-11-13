@@ -78,21 +78,28 @@ function parseJsonLine(
 	if (commandExecution && command) {
 		events.push({ args: { command }, tool: 'bash', type: 'tool_call' });
 	}
-	const blockEvents = parseContentBlocks(json, toolNames);
+	// Only an assistant message, or a result that didn't fail, is the model speaking. User and
+	// system envelopes carry echoed input and notes, and their text must never become a result.
+	const fromAssistant =
+		type === 'assistant' || firstString(json, [['message', 'role']]) === 'assistant';
+	const speaks = fromAssistant || (type === 'result' && getPath(json, ['is_error']) !== true);
+	const blockEvents = parseContentBlocks(json, toolNames, fromAssistant);
 	if (blockEvents.length > 0) {
 		events.push(...blockEvents);
 	}
-	const assistant = firstString(json, [
-		['delta'],
-		['text'],
-		['message'],
-		['content'],
-		['output_text'],
-		['result'],
-		['item', 'text'],
-		['item', 'delta'],
-		['item', 'message'],
-	]);
+	const assistant = !speaks
+		? undefined
+		: firstString(json, [
+				['delta'],
+				['text'],
+				['message'],
+				['content'],
+				['output_text'],
+				['result'],
+				['item', 'text'],
+				['item', 'delta'],
+				['item', 'message'],
+			]);
 	if (assistant && type !== 'error') events.push({ chunk: assistant, type: 'assistant_text' });
 
 	const tool = firstString(json, [
@@ -200,7 +207,6 @@ export function createPlainBackendParser(): { parseLine: (line: string) => Agent
 
 export interface FinalizePlainBackendInput {
 	exitCode: null | number;
-	sawAssistantText: boolean;
 	/** True when a structured provider_flagged error was already seen during the stream. */
 	sawProviderFlagged?: boolean;
 	sawRateLimit: boolean;
@@ -208,13 +214,17 @@ export interface FinalizePlainBackendInput {
 	stdout: string;
 }
 
+/**
+ * The tail every process backend shares: rate limit, exit error and done. Unparsed stdout is not
+ * promoted to assistant text here: it already reached the run log as raw_log, and treating it as
+ * the model's answer let any printed result marker be taken as a structured result.
+ * @param input The finished process's output and what the stream already reported.
+ * @returns The closing events.
+ */
 export function finalizePlainBackend(input: FinalizePlainBackendInput): AgentEvent[] {
-	const { exitCode, sawAssistantText, sawProviderFlagged, sawRateLimit, stderr, stdout } = input;
+	const { exitCode, sawProviderFlagged, sawRateLimit, stderr, stdout } = input;
 	const combined = [stdout, stderr].filter(Boolean).join('\n');
 	const events: AgentEvent[] = [];
-	if (!sawAssistantText && stdout.trim()) {
-		events.push({ chunk: stdout, type: 'assistant_text' });
-	}
 	if (isRateLimitText(combined) && !sawRateLimit) {
 		events.push({ raw: combined, type: 'rate_limit' });
 	}
@@ -247,7 +257,6 @@ export function parsePlainBackendOutput(
 	for (const line of combined.split(/\r?\n/)) {
 		events.push(...parser.parseLine(line));
 	}
-	const sawAssistantText = events.some((event) => event.type === 'assistant_text');
 	const sawRateLimit = events.some((event) => event.type === 'rate_limit');
 	const sawProviderFlagged = events.some(
 		(event) => event.type === 'error' && event.reason === 'provider_flagged',
@@ -255,7 +264,6 @@ export function parsePlainBackendOutput(
 	events.push(
 		...finalizePlainBackend({
 			exitCode,
-			sawAssistantText,
 			sawProviderFlagged,
 			sawRateLimit,
 			stderr,

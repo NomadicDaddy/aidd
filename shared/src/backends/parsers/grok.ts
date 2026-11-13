@@ -218,17 +218,11 @@ function finalizeGrokBackend(input: FinalizePlainBackendInput): AgentEvent[] {
 	const { stdout } = input;
 	const events: AgentEvent[] = [];
 	const assistantText = assembleAssistantText(stdout);
-	if (assistantText) {
-		events.push({ chunk: assistantText, type: 'assistant_text' });
-	} else if (stdout.trim()) {
-		// No parseable `text` deltas (malformed / truncated stream): preserve raw stdout so the
-		// output is not silently dropped, matching the plain backend's fallback.
-		events.push({ chunk: stdout, type: 'assistant_text' });
-	}
-	// Reuse the shared rate-limit / exit-code / done tail. sawAssistantText is forced true because
-	// we always emit the assistant_text above; that keeps finalizePlainBackend from re-emitting the
-	// raw JSON stream as a second assistant_text.
-	events.push(...finalizePlainBackend({ ...input, sawAssistantText: true }));
+	// Only grok's own `text` events are its answer. A stream with none (malformed or truncated)
+	// has no assistant text: its raw stdout is already in the run log as raw_log, and promoting it
+	// let any printed result marker be taken as a structured result.
+	if (assistantText) events.push({ chunk: assistantText, type: 'assistant_text' });
+	events.push(...finalizePlainBackend(input));
 	return events;
 }
 
@@ -250,7 +244,6 @@ export function parseGrokBackendOutput(
 	events.push(
 		...parser.finalize({
 			exitCode,
-			sawAssistantText: true,
 			sawProviderFlagged,
 			sawRateLimit,
 			stderr,

@@ -192,6 +192,7 @@ describe('parseConsoleEntries (codex)', () => {
 					message: {
 						content: [{ text: 'Secondary reviewer answer.', type: 'text' }],
 					},
+					type: 'assistant',
 				}),
 				// Owned-but-ignored codex framing must stay silent, not fall through.
 				JSON.stringify({ type: 'turn.started' }),
@@ -390,6 +391,7 @@ describe('parseConsoleEntries (cline)', () => {
 describe('parseConsoleEntries (other backends)', () => {
 	test('claude-code content blocks yield prose and titled tool calls', () => {
 		const entries = parseConsoleEntries(
+			// Claude Code tags every line with its envelope; only an assistant one is prose.
 			JSON.stringify({
 				message: {
 					content: [
@@ -397,6 +399,7 @@ describe('parseConsoleEntries (other backends)', () => {
 						{ input: { file_path: 'src/a.ts' }, name: 'Read', type: 'tool_use' },
 					],
 				},
+				type: 'assistant',
 			}),
 			'claude-code',
 		);

@@ -209,7 +209,6 @@ export function parseCodexBackendOutput(
 	for (const line of combined.split(/\r?\n/)) {
 		events.push(...parseCodexBackendLine(line));
 	}
-	const sawAssistantText = events.some((event) => event.type === 'assistant_text');
 	const sawRateLimit = events.some((event) => event.type === 'rate_limit');
 	const sawProviderFlagged = events.some(
 		(event) => event.type === 'error' && event.reason === 'provider_flagged',
@@ -217,7 +216,6 @@ export function parseCodexBackendOutput(
 	events.push(
 		...finalizeCodexBackend({
 			exitCode,
-			sawAssistantText,
 			sawProviderFlagged,
 			sawRateLimit,
 			stderr,

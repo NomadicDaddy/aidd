@@ -28,7 +28,6 @@ export interface ProcessBackendOptions {
 	env?: Record<string, string>;
 	finalize?: (input: {
 		exitCode: null | number;
-		sawAssistantText: boolean;
 		sawProviderFlagged?: boolean;
 		sawRateLimit: boolean;
 		stderr: string;
@@ -114,7 +113,6 @@ export async function* runProcessBackend(
 	let stderr = '';
 	let stdoutBuffer = '';
 	let stderrBuffer = '';
-	let sawAssistantText = false;
 	let sawRateLimit = false;
 	let sawProviderFlagged = false;
 	let closed = false;
@@ -122,8 +120,7 @@ export async function* runProcessBackend(
 	let aborted = false;
 
 	const emit = (event: AgentEvent): void => {
-		if (event.type === 'assistant_text') sawAssistantText = true;
-		else if (event.type === 'rate_limit') sawRateLimit = true;
+		if (event.type === 'rate_limit') sawRateLimit = true;
 		else if (event.type === 'error' && event.reason === 'provider_flagged') {
 			sawProviderFlagged = true;
 		}
@@ -249,8 +246,7 @@ export async function* runProcessBackend(
 		}
 		for (const line of remainder.split(/\r?\n/)) {
 			for (const event of parseLine(line)) {
-				if (event.type === 'assistant_text') sawAssistantText = true;
-				else if (event.type === 'rate_limit') sawRateLimit = true;
+				if (event.type === 'rate_limit') sawRateLimit = true;
 				else if (event.type === 'error' && event.reason === 'provider_flagged') {
 					sawProviderFlagged = true;
 				}
@@ -265,7 +261,6 @@ export async function* runProcessBackend(
 
 	for (const event of finalize({
 		exitCode,
-		sawAssistantText,
 		sawProviderFlagged,
 		sawRateLimit,
 		stderr,

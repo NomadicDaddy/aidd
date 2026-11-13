@@ -13,11 +13,13 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * returns: a blocked-verification park, an agent's question, a record born waiting for approval
  * and a park with no kind all keep waiting for a person. Only a record parked before this run
  * started returns: one this run parked itself has had no later green, committed run (Morticia
- * #47608). writeRunSummary calls this before the run's metadata commit, so the returned records
- * ride in it.
+ * #47608). The run's own committed work is a feature it completed: a completion that needed a
+ * commit and had none is parked instead, while `commitsCreated` also holds commits another session
+ * made during the run (Roger #47609). writeRunSummary calls this before the run's metadata commit,
+ * so the returned records ride in it.
  * @param deps The run's store.
  * @param plan The run's mode.
- * @param acc The run's commits, id and start.
+ * @param acc The run's completed features, id and start.
  * @param exitCode The run's exit code.
  * @param residualDirtySourceFiles Source files it left uncommitted; any means work was not committed.
  * @returns The ids returned to backlog.
@@ -25,12 +27,12 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 export async function returnGateParkedRecords(
 	deps: { store: AiddStore },
 	plan: { mode: string },
-	acc: { commitsCreated: readonly unknown[]; runId: string; runStartedAt: string },
+	acc: { completedFeatures: ReadonlySet<string>; runId: string; runStartedAt: string },
 	exitCode: number,
 	residualDirtySourceFiles: readonly string[],
 ): Promise<string[]> {
 	if (plan.mode !== 'coding' || exitCode !== orchestratorExitCodes.success) return [];
-	if (acc.commitsCreated.length === 0 || residualDirtySourceFiles.length > 0) return [];
+	if (acc.completedFeatures.size === 0 || residualDirtySourceFiles.length > 0) return [];
 	const startedAt = Date.parse(acc.runStartedAt);
 	const parked = (await deps.store.listFeatures({ includeAudit: true })).filter(
 		(feature) =>

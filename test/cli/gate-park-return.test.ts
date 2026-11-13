@@ -63,9 +63,9 @@ async function seed(): Promise<void> {
 	await store.writeFeature(parked('born-waiting'));
 }
 
-// The run started after every seeded park (2026-11-01).
+// The run started after every seeded park (2026-11-01) and completed a feature of its own.
 const green = {
-	commitsCreated: [{ hash: 'abc' }],
+	completedFeatures: new Set(['own-feature']) as ReadonlySet<string>,
 	runId: 'run_1',
 	runStartedAt: '2026-11-13T10:00:00.000Z',
 };
@@ -120,9 +120,12 @@ describe('a green, committed coding run returns records a red gate alone parked'
 
 	test('a red, uncommitted or non-coding run returns nothing', async () => {
 		await seed();
+		// Roger #47609: a run whose only commits are another session's completed nothing itself, so
+		// it carries no completed feature and returns nothing.
+		const concurrentOnly = { ...green, completedFeatures: new Set<string>() };
 		const cases: [string, number, typeof green, string[]][] = [
 			['coding', orchestratorExitCodes.generalError, green, []],
-			['coding', orchestratorExitCodes.success, { ...green, commitsCreated: [] }, []],
+			['coding', orchestratorExitCodes.success, concurrentOnly, []],
 			['coding', orchestratorExitCodes.success, green, ['src/app.ts']],
 			['audit', orchestratorExitCodes.success, green, []],
 		];

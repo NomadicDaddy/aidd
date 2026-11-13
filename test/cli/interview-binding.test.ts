@@ -12,6 +12,7 @@ import {
 	readResponseDocuments,
 	writeInterviewIndex,
 } from '../../cli/src/modes/interview-questions.ts';
+import { bindResponseDocuments } from '../../shared/src/interview/response-files.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
@@ -111,6 +112,27 @@ describe('answers bind by the question they record, not by file name', () => {
 		expect(await nextResponsePath(dir, all[3]!)).toBe(
 			join(dir, '.aidd', 'responses', 'response4.md'),
 		);
+	});
+
+	// Morticia #47492: two bullets folding to one text both get answered, one per recorded copy.
+	test('two bullets with the same text are each answered by their own answer', () => {
+		const repeated = [
+			{ number: 1, priority: 'HIGH', text: 'Who signs off?' },
+			{ number: 2, priority: 'LOW', text: 'Who signs off?' },
+		];
+		const doc = (n: number) =>
+			canonicalResponseDocument({ ...repeated[n - 1]!, number: n }, `Answer ${n}.`).content;
+		const { answered } = bindResponseDocuments(
+			repeated,
+			new Map([
+				['responses/response1.md', doc(1)],
+				['responses/response2.md', doc(2)],
+			]),
+		);
+		expect([...answered.entries()].sort()).toEqual([
+			[1, 'responses/response1.md'],
+			[2, 'responses/response2.md'],
+		]);
 	});
 });
 

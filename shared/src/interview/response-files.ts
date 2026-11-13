@@ -180,10 +180,12 @@ export function bindResponseDocuments(
 	questions: readonly IndexedQuestion[],
 	documents: ReadonlyMap<string, string>,
 ): { answered: Map<number, string>; unmatched: string[] } {
-	const byText = new Map<string, number>();
+	// Every number per folded text: two bullets can fold alike, and each recorded copy then answers
+	// the next one still open, so neither is left Pending for good (Morticia #47492).
+	const byText = new Map<string, number[]>();
 	for (const question of questions) {
 		const key = questionKey(question.text);
-		if (!byText.has(key)) byText.set(key, question.number);
+		byText.set(key, [...(byText.get(key) ?? []), question.number]);
 	}
 	const recorded = [...documents.entries()]
 		.filter(([path]) => RESPONSE_FILE_NAME.test(path.split('/').pop() ?? ''))
@@ -196,11 +198,14 @@ export function bindResponseDocuments(
 	const answered = new Map<number, string>();
 	const unmatched: string[] = [];
 	for (const { asked, path } of recorded) {
-		const numbers = asked
-			.map((question) => byText.get(questionKey(question.prompt)))
-			.filter((number): number is number => number !== undefined);
-		if (numbers.length === 0) unmatched.push(path);
-		for (const number of numbers) if (!answered.has(number)) answered.set(number, path);
+		let matched = false;
+		for (const question of asked) {
+			const candidates = byText.get(questionKey(question.prompt)) ?? [];
+			if (candidates.length > 0) matched = true;
+			const open = candidates.find((number) => !answered.has(number));
+			if (open !== undefined) answered.set(open, path);
+		}
+		if (!matched) unmatched.push(path);
 	}
 	return { answered, unmatched: unmatched.sort((a, b) => fileNumber(a) - fileNumber(b)) };
 }

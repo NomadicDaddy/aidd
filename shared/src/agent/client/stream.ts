@@ -44,10 +44,21 @@ export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 180_000;
 // sending bytes — so without this cap the retained strings grow until the run's wall-clock budget,
 // exhausting memory. 24M chars is far past any legitimate single-turn response.
 export const DEFAULT_MAX_STREAM_CHARS = 24_000_000;
+// Every byte the provider sends counts, before it is decoded: framing, comments, unknown fields,
+// error bodies and a line that never ends. Only content was capped, so an ignored or unterminated
+// frame could grow the buffer without limit. SSE framing runs to tens of bytes per token, hence
+// the headroom over the content cap.
+export const DEFAULT_MAX_STREAM_BYTES = 256 * 1024 * 1024;
+/** The longest one SSE line may grow, in characters, before its newline arrives. */
+export const MAX_STREAM_LINE_CHARS = 8 * 1024 * 1024;
+/** The most distinct tool calls one streamed turn may open. */
+export const MAX_STREAM_TOOL_CALLS = 1024;
 
 export interface StreamReadOptions {
 	/** Idle (no-bytes) timeout in ms before the stream is treated as stalled. */
 	idleTimeoutMs?: number;
+	/** Hard cap on every byte received, counted before decoding. */
+	maxBytes?: number;
 	/** Hard cap on accumulated content + tool-arg characters before aborting a runaway stream. */
 	maxChars?: number;
 	/** Called synchronously per content/reasoning fragment, for live-progress consumers. */
@@ -81,6 +92,10 @@ export async function readChatCompletionStream(
 	}
 	const idleMs = options.idleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS;
 	const maxChars = options.maxChars ?? DEFAULT_MAX_STREAM_CHARS;
+	const maxBytes = options.maxBytes ?? DEFAULT_MAX_STREAM_BYTES;
+	let receivedBytes = 0;
+	const runaway = (limit: string) =>
+		new Error(`${provider} streaming response exceeded ${limit} — aborting a runaway stream`);
 	// Structural typing sidesteps the Bun-vs-DOM ReadableStream lib mismatch (readMany, etc.).
 	const reader = response.body.getReader() as ByteStreamReader;
 	const decoder = new TextDecoder();
@@ -100,7 +115,11 @@ export async function readChatCompletionStream(
 		while (!done) {
 			const chunk = await readWithIdleTimeout(reader, idleMs, provider);
 			if (chunk.done) break;
-			if (chunk.value) buffer += decoder.decode(chunk.value, { stream: true });
+			if (chunk.value) {
+				receivedBytes += chunk.value.byteLength;
+				if (receivedBytes > maxBytes) throw runaway(`the maximum size (${maxBytes} bytes)`);
+				buffer += decoder.decode(chunk.value, { stream: true });
+			}
 			let newlineIndex: number;
 			while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
 				const line = buffer.slice(0, newlineIndex).trim();
@@ -157,12 +176,16 @@ export async function readChatCompletionStream(
 				for (const toolCallDelta of delta?.tool_calls ?? []) {
 					accumulatedChars += accumulateToolCall(toolCalls, toolCallDelta);
 				}
-				if (accumulatedChars > maxChars) {
-					throw new Error(
-						`${provider} streaming response exceeded the maximum accumulated size ` +
-							`(${maxChars} chars) — aborting a runaway stream`,
-					);
+				if (toolCalls.size > MAX_STREAM_TOOL_CALLS) {
+					throw runaway(`the maximum number of tool calls (${MAX_STREAM_TOOL_CALLS})`);
 				}
+				if (accumulatedChars > maxChars) {
+					throw runaway(`the maximum accumulated size (${maxChars} chars)`);
+				}
+			}
+			// What remains is one line still waiting for its newline; it may not grow without end.
+			if (buffer.length > MAX_STREAM_LINE_CHARS) {
+				throw runaway(`the maximum line length (${MAX_STREAM_LINE_CHARS} chars)`);
 			}
 		}
 	} finally {
@@ -224,19 +247,26 @@ interface StreamChunk {
 	usage?: ChatCompletionResponse['usage'];
 }
 
-// Returns the number of argument characters appended, so the caller can bound total accumulation.
+// Returns the characters retained (id, name, arguments), so the caller can bound accumulation.
 function accumulateToolCall(
 	toolCalls: Map<number, StreamedToolCall>,
 	delta: ToolCallDelta,
 ): number {
 	const index = typeof delta.index === 'number' ? delta.index : toolCalls.size;
 	const existing = toolCalls.get(index) ?? { arguments: '' };
-	if (typeof delta.id === 'string') existing.id = delta.id;
-	if (typeof delta.function?.name === 'string') existing.name = delta.function.name;
+	// Ids and names are retained too, so they count toward the cap like arguments do.
 	let added = 0;
+	if (typeof delta.id === 'string') {
+		existing.id = delta.id;
+		added += delta.id.length;
+	}
+	if (typeof delta.function?.name === 'string') {
+		existing.name = delta.function.name;
+		added += delta.function.name.length;
+	}
 	if (typeof delta.function?.arguments === 'string') {
 		existing.arguments += delta.function.arguments;
-		added = delta.function.arguments.length;
+		added += delta.function.arguments.length;
 	}
 	toolCalls.set(index, existing);
 	return added;

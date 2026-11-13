@@ -37,6 +37,21 @@ const fileLinksAvailable = await (async (): Promise<boolean> => {
 	}
 })();
 
+/** Whether the temp volume gives `.env` the 8.3 short name `ENV~1`; NTFS can be set not to. */
+const shortNamesAvailable = await (async (): Promise<boolean> => {
+	if (process.platform !== 'win32') return false;
+	const dir = await testTempDir('aidd-short-probe-');
+	try {
+		await writeFile(join(dir, '.env'), '', 'utf8');
+		await readFile(join(dir, 'ENV~1'), 'utf8');
+		return true;
+	} catch {
+		return false;
+	} finally {
+		await removeTempTree(dir);
+	}
+})();
+
 async function withStores(run: (cwd: string) => Promise<void>): Promise<void> {
 	const cwd = await testTempDir('aidd-credential-store-');
 	try {
@@ -142,6 +157,27 @@ describe('native tools refuse credential stores', () => {
 				// The template's own trailing-dot spelling is still the template, not a store.
 				const template = await tool('bash', { command: "cat '.env.example.'" }, cwd);
 				expect(template).not.toContain('credential store');
+			});
+		},
+	);
+
+	// The JavaScript realpath keeps an 8.3 short name, so `ENV~1` read .env as an unknown file.
+	test.if(shortNamesAvailable)(
+		'the 8.3 short name of a store is refused everywhere',
+		async () => {
+			await withStores(async (cwd) => {
+				const path = 'ENV~1';
+				expect(await readFile(join(cwd, path), 'utf8')).toBe(`TOKEN=${MARKER}\n`);
+				for (const result of [
+					await tool('read_file', { path }, cwd),
+					await tool('edit_file', { new_string: 'x', old_string: 'TOKEN=', path }, cwd),
+					await tool('grep', { path, pattern: 'TOKEN' }, cwd),
+					await tool('bash', { command: `cat '${path}'` }, cwd),
+				]) {
+					expect(result).toContain('credential store');
+					expect(result).not.toContain(MARKER);
+				}
+				expect(await readFile(join(cwd, '.env'), 'utf8')).toBe(`TOKEN=${MARKER}\n`);
 			});
 		},
 	);

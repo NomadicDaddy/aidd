@@ -78,6 +78,10 @@ function openedName(path: string): string {
  * `notes.txt` that points at `.env` is still a store. Each is read as the name the filesystem
  * opens (`openedName`), and it is that name which must exist: Bun reports `.env.` missing while a
  * shell's `cat .env.` opens `.env`. A file that doesn't exist holds nothing to disclose.
+ *
+ * The real path comes from `realpathSync.native`, which asks Windows for the opened file's final
+ * name: the JavaScript realpath keeps an 8.3 short name, so `ENV~1` passed as itself. An existing
+ * path whose real name can't be found is refused rather than guessed at.
  * @param path An absolute path.
  * @returns The store's label, or undefined.
  */
@@ -87,9 +91,9 @@ export function credentialStoreAt(path: string): string | undefined {
 	const label = credentialLabel(opened);
 	if (label !== undefined) return label;
 	try {
-		return credentialLabel(openedName(realpathSync(opened)));
+		return credentialLabel(openedName(realpathSync.native(opened)));
 	} catch {
-		return undefined;
+		return 'path whose real name cannot be resolved';
 	}
 }
 

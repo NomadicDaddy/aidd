@@ -149,6 +149,9 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 				'cd sub && cat ho*/sentinel.txt',
 				'pushd sub && cat hop/sentinel.txt',
 				'cd sub; echo x > hop/planted.txt',
+				// Options before the operand still move into sub (Roger 5Q-1, #44706).
+				'cd -P sub && cat hop/sentinel.txt',
+				'cd -L -- sub && cat hop/sentinel.txt',
 			]) {
 				const result = await bash(command, workspace);
 				expect(result).toContain('outside workspace');
@@ -156,6 +159,10 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 				expect(result).not.toContain('[exit code:');
 			}
 			expect(existsSync(join(outside, 'planted.txt'))).toBe(false);
+			// The cd check itself reads the operand after an option, not the option.
+			expect(checkBashWorkspacePolicy('cd -P .. && ls', workspace)).toContain(
+				"'cd' would escape workspace",
+			);
 		});
 	});
 
@@ -164,6 +171,7 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 			await Bun.write(join(workspace, 'sub', 'a.txt'), 'in sub');
 			for (const command of [
 				'cd sub && ls',
+				'cd -P sub && ls',
 				'cd src && cat a.txt',
 				'(cd sub) && cat sub/a.txt',
 			]) {

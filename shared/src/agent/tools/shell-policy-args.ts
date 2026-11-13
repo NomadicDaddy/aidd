@@ -92,15 +92,21 @@ export function checkArgumentContainment(command: string, root: string): null | 
  * @param realRoot The workspace root's real path.
  * @returns The folders, in command order.
  */
+/** A `cd`/`pushd` option word such as `-P`, `-L`, `-e`, `-@` or `-n`, never the folder itself. */
+const CD_OPTION = /^-[A-Za-z@]+$/;
+
 function cdFolders(tokens: readonly string[], realRoot: string): string[] {
 	const resolveFn = process.platform === 'win32' ? win32Resolve : resolve;
 	const folders: string[] = [];
 	let current = realRoot;
 	for (let index = 0; index < tokens.length; index += 1) {
 		if (tokens[index] !== 'cd' && tokens[index] !== 'pushd') continue;
-		const next = tokens[index + 1];
-		const target = next === '--' ? tokens[index + 2] : next;
-		if (target === undefined || target === '' || target.startsWith('-')) continue;
+		// Options come before the operand: `cd -P sub` and `pushd -n sub` still move into sub.
+		let at = index + 1;
+		while (CD_OPTION.test(tokens[at] ?? '')) at += 1;
+		if (tokens[at] === '--') at += 1;
+		const target = tokens[at];
+		if (target === undefined || target === '' || /^[-+]/.test(target)) continue;
 		current = resolveFn(current, normalizePosixDrivePath(target, process.platform));
 		folders.push(current);
 	}

@@ -224,7 +224,9 @@ function checkPositionalTargets(command: string, root: string): null | string {
 	if (leavesForHome(command)) {
 		return "ERROR: bash command uses 'cd' with no target, which leaves the workspace for the home directory";
 	}
-	const cdPattern = /(?:^|[;|&(`]|\s)(?:cd|pushd)\s+(?:--\s+)?("[^"]*"|'[^']*'|[^\s;|&)]+)/g;
+	// Option words (`-P`, `-L`, `-e`, `-@`, `-n`) come before the operand and are not the target.
+	const cdPattern =
+		/(?:^|[;|&(`]|\s)(?:cd|pushd)\s+(?:-[A-Za-z@]+\s+)*(?:--\s+)?("[^"]*"|'[^']*'|[^\s;|&)]+)/g;
 	for (const match of command.matchAll(cdPattern)) {
 		const raw = match[1];
 		if (raw === undefined) continue;

@@ -1,3 +1,5 @@
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
+
 // Shared bounded git runner for the repository surfaces.
 //
 // Bun.spawn (never node:child_process) — on Windows the latter leaks the HTTP listen socket into
@@ -16,6 +18,7 @@ export async function runGit(cwd: string, args: string[], timeoutMs: number): Pr
 	try {
 		subprocess = Bun.spawn(['git', ...args], {
 			cwd,
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: 'ignore',
 			stdout: 'pipe',

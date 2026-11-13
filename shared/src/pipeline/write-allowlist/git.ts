@@ -1,6 +1,8 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { buildProjectCommandEnv } from '../../subprocess-env.ts';
+
 async function readProcessText(stream: ReadableStream<Uint8Array>): Promise<string> {
 	return new Response(stream).text();
 }
@@ -9,6 +11,7 @@ export async function gitCapture(projectDir: string, args: string[]): Promise<nu
 	try {
 		const proc = Bun.spawn(['git', ...args], {
 			cwd: projectDir,
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,
@@ -64,6 +67,7 @@ async function hashObjects(projectDir: string, files: string[]): Promise<null | 
 	try {
 		const proc = Bun.spawn(['git', 'hash-object', '--stdin-paths'], {
 			cwd: projectDir,
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: new TextEncoder().encode(`${files.join('\n')}\n`),
 			stdout: 'pipe',
@@ -97,7 +101,13 @@ export async function gitStatusEntries(projectDir: string): Promise<Map<string, 
 				'--untracked-files=all',
 				'--no-renames',
 			],
-			{ cwd: projectDir, stderr: 'pipe', stdout: 'pipe', windowsHide: true },
+			{
+				cwd: projectDir,
+				env: buildProjectCommandEnv(),
+				stderr: 'pipe',
+				stdout: 'pipe',
+				windowsHide: true,
+			},
 		);
 		const [stdout, code] = await Promise.all([readProcessText(proc.stdout), proc.exited]);
 		if (code !== 0) return null;

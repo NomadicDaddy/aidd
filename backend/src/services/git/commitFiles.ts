@@ -1,3 +1,5 @@
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
+
 import { recordDataMovement } from '../dataMovementTrace.ts';
 
 export interface CommitFilesResult {
@@ -11,6 +13,7 @@ export interface CommitFilesResult {
 async function gitSuccess(projectDir: string, args: string[]): Promise<boolean> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: 'ignore',
 			stdout: 'pipe',

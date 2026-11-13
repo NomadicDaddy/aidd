@@ -1,3 +1,5 @@
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
+
 // Low-level git process primitives shared by the git helper modules in this directory.
 // Kept separate so git.ts (commit/worktree queries) can reach the exec helpers without a
 // circular dependency.
@@ -7,6 +9,7 @@
 export async function gitOutput(projectDir: string, args: string[]): Promise<string | undefined> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,
@@ -21,6 +24,7 @@ export async function gitOutput(projectDir: string, args: string[]): Promise<str
 export async function gitSuccess(projectDir: string, args: string[]): Promise<boolean> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,
@@ -38,6 +42,7 @@ export async function gitRun(
 ): Promise<{ ok: boolean; stderr: string }> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'ignore',
 			windowsHide: true,

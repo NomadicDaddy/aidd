@@ -1,3 +1,5 @@
+import { buildProjectCommandEnv } from '../subprocess-env.ts';
+
 // A project's own commit, as both the web launcher and the CLI must judge it. They have to agree:
 // the launcher queues a run with --worktree only when the CLI can honor it, and admission counts
 // a run as isolated from that flag.
@@ -6,6 +8,7 @@
 async function gitStdout(projectDir: string, args: string[]): Promise<string | undefined> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

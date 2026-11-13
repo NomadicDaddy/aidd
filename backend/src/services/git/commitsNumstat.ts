@@ -1,3 +1,5 @@
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
+
 import { statOrNull } from '../fsHelpers.ts';
 
 export interface CommitsNumstat {
@@ -17,6 +19,7 @@ async function gitNumstatOutput(projectPath: string, hash: string): Promise<null
 		// and the try/catch absorbs a missing git binary (Bun.spawn throws ENOENT).
 		subprocess = Bun.spawn(['git', 'show', '--numstat', '--format=', '--no-renames', hash], {
 			cwd: projectPath,
+			env: buildProjectCommandEnv(),
 			stderr: 'ignore',
 			stdin: 'ignore',
 			stdout: 'pipe',

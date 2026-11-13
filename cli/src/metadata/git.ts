@@ -1,4 +1,5 @@
 import { ensureHistoryGuard } from 'aidd-shared/metadata/history-guard';
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 export type EnsureProjectGitRepoResult = 'initialized' | 'present' | 'skipped';
 
@@ -80,6 +81,7 @@ async function runGit(projectDir: string, args: string[], run: GitRunner): Promi
 async function gitOutput(projectDir: string, args: string[]): Promise<GitCommandResult> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

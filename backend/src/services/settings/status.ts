@@ -1,4 +1,5 @@
 import { type BackendName, backendNames } from 'aidd-shared/plan/types';
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import type {
 	SettingsCliStatusDto,
@@ -43,6 +44,7 @@ async function runStatusCommand(
 ): Promise<StatusCommandResult> {
 	try {
 		const subprocess = Bun.spawn([command, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: 'ignore',
 			stdout: 'pipe',

@@ -1,10 +1,12 @@
 import { removeTempTree } from 'aidd-shared/lib/remove-temp-tree';
 import { auditSetupNeedsRetention } from 'aidd-shared/metadata/audit-setup';
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import { webLogger } from '../../logger.ts';
 
 async function gitOk(cwd: string, args: string[]): Promise<boolean> {
 	const proc = Bun.spawn(['git', '-C', cwd, ...args], {
+		env: buildProjectCommandEnv(),
 		stderr: 'pipe',
 		stdout: 'pipe',
 		windowsHide: true,

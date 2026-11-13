@@ -1,3 +1,5 @@
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
+
 import { statOrNull } from '../fsHelpers.ts';
 
 /** How long after its commit an attributed change may be reverted and still count against the run. */
@@ -51,6 +53,7 @@ async function runGit(
 	try {
 		subprocess = Bun.spawn(['git', ...args], {
 			cwd: projectPath,
+			env: buildProjectCommandEnv(),
 			stderr: 'ignore',
 			stdin: stdin === undefined ? 'ignore' : new Blob([stdin]),
 			stdout: 'pipe',

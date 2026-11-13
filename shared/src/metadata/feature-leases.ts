@@ -22,6 +22,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isProcessDefinitelyGone } from '../lib/processLiveness.ts';
 import { readProcessEntry } from '../lib/processTable.ts';
 import { volumeLocalityRefusal } from '../lib/volumeLocality.ts';
+import { buildProjectCommandEnv } from '../subprocess-env.ts';
 import {
 	type ClaimFile,
 	claimKey,
@@ -62,6 +63,7 @@ const ACQUIRE_ROUNDS = 3;
 export async function resolveFeatureLeaseDir(projectDir: string): Promise<null | string> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, 'rev-parse', '--git-common-dir'], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

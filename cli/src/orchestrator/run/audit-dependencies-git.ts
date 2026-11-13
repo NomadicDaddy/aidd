@@ -1,3 +1,4 @@
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { spawnSync } from 'node:child_process';
 import { createHash, type Hash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
@@ -48,6 +49,7 @@ export function readSetupGit(directory: string, args: string[], deadlineAtMs: nu
 	if (remainingMs <= 0) throw new Error('Audit setup deadline exhausted before Git inspection.');
 	const result = spawnSync('git', ['-C', directory, ...args], {
 		encoding: 'utf8',
+		env: buildProjectCommandEnv(),
 		maxBuffer: 1024 * 1024,
 		timeout: remainingMs,
 		windowsHide: true,

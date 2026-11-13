@@ -1,6 +1,8 @@
 import { chmod, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { buildProjectCommandEnv } from '../../subprocess-env.ts';
+
 // The mechanics of putting one hook into a project: what a hook is made of (HookSpec), how git
 // is invoked, and the copy-then-stage sequence itself. Split out of ../history-guard.ts, which
 // keeps the policy — which repositories may be guarded at all, and which hooks they get.
@@ -49,6 +51,7 @@ export const git = async (
 ): Promise<{ ok: boolean; stdout: string }> => {
 	try {
 		const p = Bun.spawn(['git', '-C', cwd, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

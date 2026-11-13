@@ -1,5 +1,6 @@
 import type { DetectedShell } from 'aidd-shared/contracts/terminal';
 
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
@@ -38,6 +39,7 @@ function listWslDistros(): string[] {
 	try {
 		const result = Bun.spawnSync({
 			cmd: [wsl, '-l', '-q'],
+			env: buildProjectCommandEnv(),
 			stderr: 'ignore',
 			stdout: 'pipe',
 			windowsHide: true,

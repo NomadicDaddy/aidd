@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { buildProjectCommandEnv } from '../subprocess-env.ts';
 import { childPredatesParent } from './childReaperIdentity.ts';
 import { listProcessTable, type ProcessTableEntry } from './processTable.ts';
 
@@ -72,7 +73,11 @@ function collectTreePids(table: ProcessTableEntry[], rootPid: number): number[] 
 /** taskkill accepts repeated /PID, so a whole tree is one spawn. Exit status is not meaningful. */
 async function taskkill(pids: number[], timeoutMs: number): Promise<void> {
 	const args = ['/f', ...pids.flatMap((pid) => ['/pid', String(pid)])];
-	const killer = spawn('taskkill', args, { stdio: 'ignore', windowsHide: true });
+	const killer = spawn('taskkill', args, {
+		env: buildProjectCommandEnv(),
+		stdio: 'ignore',
+		windowsHide: true,
+	});
 	await Promise.race([
 		new Promise<void>((resolve) => {
 			killer.once('close', () => resolve());

@@ -1,5 +1,7 @@
 import type { AuditChangeCounts } from './metadata.ts';
 
+import { buildProjectCommandEnv } from '../../subprocess-env.ts';
+
 export interface AuditFreshnessContext {
 	currentHead?: Promise<null | string>;
 	gitNumstatLogs?: Map<string, Promise<null | string>>;
@@ -77,6 +79,7 @@ export async function isGitWorktree(
 async function gitOutput(projectDir: string, args: string[]): Promise<null | string> {
 	try {
 		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

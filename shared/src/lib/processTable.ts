@@ -16,6 +16,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { buildProjectCommandEnv } from '../subprocess-env.ts';
 import { listProcessTableNative } from './processTableWin.ts';
 
 export interface ProcessTableEntry {
@@ -62,6 +63,7 @@ async function runTableCommand(command: string[]): Promise<null | string> {
 	const startedAt = Date.now();
 	try {
 		const proc = Bun.spawn(command, {
+			env: buildProjectCommandEnv(),
 			stderr: 'ignore',
 			stdin: 'ignore',
 			stdout: 'pipe',

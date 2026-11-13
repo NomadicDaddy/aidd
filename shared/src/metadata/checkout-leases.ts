@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { isProcessDefinitelyGone } from '../lib/processLiveness.ts';
 import { volumeLocalityRefusal } from '../lib/volumeLocality.ts';
+import { buildProjectCommandEnv } from '../subprocess-env.ts';
 import {
 	type ClaimFile,
 	ClaimListingError,
@@ -63,6 +64,7 @@ export function modeMayMutateCheckout(mode: string, directiveReadonly: boolean):
 export async function resolveCheckoutLeaseDir(executionDir: string): Promise<string> {
 	try {
 		const proc = Bun.spawn(['git', '-C', executionDir, 'rev-parse', '--absolute-git-dir'], {
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

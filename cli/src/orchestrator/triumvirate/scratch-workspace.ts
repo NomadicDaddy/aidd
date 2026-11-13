@@ -1,5 +1,6 @@
 import type { IterationMetrics } from 'aidd-shared/orchestrator/result';
 
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { cp, rm } from 'node:fs/promises';
 
 import { assertInsideRoot, normalizeMirrorRelativePath } from './mirror-safety.ts';
@@ -151,6 +152,7 @@ export async function snapshotWorktree(projectDir: string): Promise<WorktreeSnap
 	const proc = Bun.spawn(
 		['git', '-C', projectDir, 'status', '--porcelain=v1', '--untracked-files=all'],
 		{
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

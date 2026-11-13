@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../lib/remove-temp-tree.ts';
+import { buildProjectCommandEnv } from '../subprocess-env.ts';
 
 // A parsed GitHub template source. cloneUrl is always constructed from the validated
 // owner/repo pair — never the raw user input — so it is safe to place in a git argv.
@@ -72,6 +73,7 @@ async function spawnGit(args: string[], cwd: string): Promise<DegitGitResult> {
 	try {
 		const proc = Bun.spawn(['git', ...args], {
 			cwd,
+			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: 'ignore',
 			stdout: 'pipe',

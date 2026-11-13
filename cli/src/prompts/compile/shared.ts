@@ -1,5 +1,6 @@
 import type { PromptPlan } from 'aidd-shared/plan/types';
 
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -17,7 +18,9 @@ function bashPathPrefix(): '/' | '/mnt/' {
 
 function detectBashPathPrefix(): '/' | '/mnt/' {
 	try {
-		const probe = Bun.spawnSync(['bash', '-c', 'test -d /mnt/c && echo wsl || echo gitbash']);
+		const probe = Bun.spawnSync(['bash', '-c', 'test -d /mnt/c && echo wsl || echo gitbash'], {
+			env: buildProjectCommandEnv(),
+		});
 		if (probe.exitCode === 0) {
 			return probe.stdout.toString().trim() === 'wsl' ? '/mnt/' : '/';
 		}

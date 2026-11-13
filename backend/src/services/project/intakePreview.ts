@@ -2,6 +2,7 @@ import type { ResolvedWebConfig } from 'aidd-shared/config';
 
 import { detectInitialPhase } from 'aidd-shared/metadata/onboarding';
 import { detectProjectStack, manifestEntryVersion } from 'aidd-shared/metadata/project-stack';
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
@@ -21,6 +22,7 @@ async function gitSummary(path: string): Promise<ProjectIntakePreviewDto['git']>
 		try {
 			const proc = Bun.spawn(['git', ...args], {
 				cwd: path,
+				env: buildProjectCommandEnv(),
 				stderr: 'pipe',
 				stdout: 'pipe',
 				windowsHide: true,

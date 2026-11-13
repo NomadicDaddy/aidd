@@ -1,3 +1,5 @@
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
+
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { statOrNull } from '../fsHelpers.ts';
 
@@ -119,6 +121,7 @@ export async function readCommitDiff(projectPath: string, sha: string): Promise<
 			],
 			{
 				cwd: projectPath,
+				env: buildProjectCommandEnv(),
 				stderr: 'pipe',
 				stdin: 'ignore',
 				stdout: 'pipe',

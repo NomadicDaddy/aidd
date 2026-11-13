@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { compareCodepoints, type HashedMember, sha256Set, sha256Text } from './content-hash.ts';
+import { buildProjectCommandEnv } from './subprocess-env.ts';
 
 export interface AiddRunProvenance {
 	aiddDirty: boolean | null;
@@ -158,16 +159,21 @@ export function parseAiddRunProvenance(
 async function defaultGitProbe(args: readonly string[], cwd: string): Promise<AiddGitProbeResult> {
 	return await new Promise((resolve) => {
 		try {
-			execFile('git', [...args], { cwd, windowsHide: true }, (error, stdout) => {
-				if (error) {
-					resolve({
-						exitCode: typeof error.code === 'number' ? error.code : 1,
-						stdout: '',
-					});
-					return;
-				}
-				resolve({ exitCode: 0, stdout: String(stdout) });
-			});
+			execFile(
+				'git',
+				[...args],
+				{ cwd, env: buildProjectCommandEnv(), windowsHide: true },
+				(error, stdout) => {
+					if (error) {
+						resolve({
+							exitCode: typeof error.code === 'number' ? error.code : 1,
+							stdout: '',
+						});
+						return;
+					}
+					resolve({ exitCode: 0, stdout: String(stdout) });
+				},
+			);
 		} catch {
 			resolve({ exitCode: 1, stdout: '' });
 		}

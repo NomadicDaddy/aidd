@@ -46,6 +46,7 @@ data/*.db-journal
 data/*.db-shm
 data/*.db-wal
 data/*.db.lock
+data/*.db.writer
 data/director/
 data/exports/
 data/migration-history.json

@@ -187,6 +187,28 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 	// Bash keeps a backslash inside single quotes, or one it escaped, so the folder entered is the
 	// one the backslash names: `s/ub` under Git Bash on Windows, a folder named `s\ub` on Unix. The
 	// workspace has no `sub`, so only that reading can find the link (Roger #44864).
+	// A path argument has the same two readings: bash drops a mid-word backslash, so `cat sub/h\op/x`
+	// reads `sub/hop/x`, which the link check never saw (Morticia #44869).
+	test('a backslash inside a path argument does not hide a link', async () => {
+		await withFixture(async ({ outside, workspace }) => {
+			await mkdir(join(workspace, 'sub'));
+			await symlink(outside, join(workspace, 'sub', 'hop'), 'junction');
+			for (const command of [
+				'cat sub/h\\op/sentinel.txt',
+				'cat s\\ub/hop/sentinel.txt',
+				'cd sub && cat h\\op/sentinel.txt',
+			]) {
+				const result = await bash(command, workspace);
+				expect(result).toContain('outside workspace');
+				expect(result).not.toContain('OUTSIDE-SENTINEL');
+				expect(result).not.toContain('[exit code:');
+			}
+			for (const command of ['cat src/a.txt', 'cat sr\\c/a.txt']) {
+				expect(await bash(command, workspace)).toContain('[exit code: 0]');
+			}
+		});
+	});
+
 	test('a kept backslash in the cd target is judged as written', async () => {
 		await withFixture(async ({ outside, workspace }) => {
 			await mkdir(join(workspace, 's', 'ub'), { recursive: true });

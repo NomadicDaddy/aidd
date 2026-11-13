@@ -63,7 +63,12 @@ async function seed(): Promise<void> {
 	await store.writeFeature(parked('born-waiting'));
 }
 
-const green = { commitsCreated: [{ hash: 'abc' }], runId: 'run_1' };
+// The run started after every seeded park (2026-11-01).
+const green = {
+	commitsCreated: [{ hash: 'abc' }],
+	runId: 'run_1',
+	runStartedAt: '2026-11-13T10:00:00.000Z',
+};
 
 describe('a green, committed coding run returns records a red gate alone parked', () => {
 	test('the failed-gate park returns to backlog with a note; every other park stays', async () => {
@@ -83,17 +88,41 @@ describe('a green, committed coding run returns records a red gate alone parked'
 		const notes = back['notes'] as string[];
 		expect(notes[0]).toBe('earlier note');
 		expect(notes[1]).toContain('returned to backlog by run run_1');
-		expect(notes[1]).toContain('bun run smoke:qc green');
+		expect(notes[1]).toContain(
+			'parked because bun run smoke:qc kept its completion from committing',
+		);
 		for (const id of ['verification-parked', 'no-kind-parked', 'born-waiting']) {
 			expect((await store.readFeature(id)).status).toBe('waiting_approval');
 		}
 	});
 
+	// Morticia #47608: a record parked during this run has had no later green, committed run.
+	test('a record parked during this run stays parked; a park with no failing command says so', async () => {
+		await store.writeFeature(
+			parked('parked-this-run', {
+				kind: 'failed-gate',
+				parkedAt: '2026-11-13T11:00:00.000Z',
+			}),
+		);
+		await store.writeFeature(parked('never-committed', { commands: [], kind: 'failed-gate' }));
+		const returned = await returnGateParkedRecords(
+			{ store },
+			{ mode: 'coding' },
+			green,
+			orchestratorExitCodes.success,
+			[],
+		);
+		expect(returned).toEqual(['never-committed']);
+		expect((await store.readFeature('parked-this-run')).status).toBe('waiting_approval');
+		const notes = (await store.readFeature('never-committed'))['notes'] as string[];
+		expect(notes[1]).toContain('parked because its completion was never committed');
+	});
+
 	test('a red, uncommitted or non-coding run returns nothing', async () => {
 		await seed();
-		const cases: [string, number, { commitsCreated: unknown[]; runId: string }, string[]][] = [
+		const cases: [string, number, typeof green, string[]][] = [
 			['coding', orchestratorExitCodes.generalError, green, []],
-			['coding', orchestratorExitCodes.success, { commitsCreated: [], runId: 'run_2' }, []],
+			['coding', orchestratorExitCodes.success, { ...green, commitsCreated: [] }, []],
 			['coding', orchestratorExitCodes.success, green, ['src/app.ts']],
 			['audit', orchestratorExitCodes.success, green, []],
 		];

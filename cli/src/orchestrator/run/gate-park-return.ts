@@ -11,11 +11,13 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * `failed-gate` blocking context, and nothing used to return it: it sat until someone looked. A run
  * whose commits went through the same gate is the evidence the gate is green again. Only that kind
  * returns: a blocked-verification park, an agent's question, a record born waiting for approval
- * and a park with no kind all keep waiting for a person. writeRunSummary calls this before the
- * run's metadata commit, so the returned records ride in it.
+ * and a park with no kind all keep waiting for a person. Only a record parked before this run
+ * started returns: one this run parked itself has had no later green, committed run (Morticia
+ * #47608). writeRunSummary calls this before the run's metadata commit, so the returned records
+ * ride in it.
  * @param deps The run's store.
  * @param plan The run's mode.
- * @param acc The run's commits and id.
+ * @param acc The run's commits, id and start.
  * @param exitCode The run's exit code.
  * @param residualDirtySourceFiles Source files it left uncommitted; any means work was not committed.
  * @returns The ids returned to backlog.
@@ -23,16 +25,18 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 export async function returnGateParkedRecords(
 	deps: { store: AiddStore },
 	plan: { mode: string },
-	acc: { commitsCreated: readonly unknown[]; runId: string },
+	acc: { commitsCreated: readonly unknown[]; runId: string; runStartedAt: string },
 	exitCode: number,
 	residualDirtySourceFiles: readonly string[],
 ): Promise<string[]> {
 	if (plan.mode !== 'coding' || exitCode !== orchestratorExitCodes.success) return [];
 	if (acc.commitsCreated.length === 0 || residualDirtySourceFiles.length > 0) return [];
+	const startedAt = Date.parse(acc.runStartedAt);
 	const parked = (await deps.store.listFeatures({ includeAudit: true })).filter(
 		(feature) =>
 			feature.status === 'waiting_approval' &&
-			feature.blockingContext?.kind === 'failed-gate',
+			feature.blockingContext?.kind === 'failed-gate' &&
+			Date.parse(feature.blockingContext.parkedAt) < startedAt,
 	);
 	const now = new Date().toISOString();
 	for (const feature of parked) await deps.store.writeFeature(returned(feature, acc.runId, now));
@@ -41,7 +45,12 @@ export async function returnGateParkedRecords(
 
 function returned(feature: Feature, runId: string, now: string): Feature {
 	const { blockingContext, ...rest } = feature;
-	const gate = blockingContext?.commands.join(', ') || 'its gate';
+	// The park records a failing gate when one was seen; without one, the work simply never got
+	// committed, and the note says only that (Morticia #47608).
+	const commands = blockingContext?.commands.join(', ');
+	const why = commands
+		? `${commands} kept its completion from committing`
+		: 'its completion was never committed';
 	const existing: unknown = feature['notes'];
 	const notes = Array.isArray(existing)
 		? existing.filter((note): note is string => typeof note === 'string')
@@ -52,7 +61,7 @@ function returned(feature: Feature, runId: string, now: string): Feature {
 		...rest,
 		notes: [
 			...notes,
-			`${now.slice(0, 10)} (aidd): returned to backlog by run ${runId}, which ended with ${gate} green and its work committed; a red gate alone had parked it.`,
+			`${now.slice(0, 10)} (aidd): returned to backlog by run ${runId}, which ended green with its work committed; it had been parked because ${why}.`,
 		],
 		passes: false,
 		status: 'backlog',

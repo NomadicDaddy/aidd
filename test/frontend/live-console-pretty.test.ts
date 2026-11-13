@@ -501,9 +501,11 @@ describe('parseConsoleEntries (other backends)', () => {
 		});
 	});
 
-	test('an unknown backend falls back to the plain parser tagged-line format', () => {
+	// A pre-3.0 `[ASSISTANT]` line names no envelope, so the plain parser no longer reads it as the
+	// model's words (it could carry a result marker); the console still shows it, as a raw line.
+	test('an unknown backend shows a tagged assistant line as raw text', () => {
 		const entries = parseConsoleEntries('[ASSISTANT] hello from a plain log', undefined);
-		expect(entries).toEqual([{ kind: 'text', text: 'hello from a plain log' }]);
+		expect(entries).toEqual([{ kind: 'raw', text: '[ASSISTANT] hello from a plain log' }]);
 	});
 });
 

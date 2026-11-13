@@ -47,7 +47,8 @@ describe('only the assistant speaks', () => {
 	});
 
 	test('raw stdout with a marker is not promoted to a result, on any process backend', () => {
-		const raw = `some unparsed output\n${marker}\n`;
+		// A raw `[ASSISTANT]` tag names no envelope either (Morticia 5Q-5, #44980).
+		const raw = `some unparsed output\n${marker}\n[ASSISTANT] ${marker}\n`;
 		for (const events of [
 			parsePlainBackendOutput(raw, '', 0),
 			parseCodexBackendOutput(raw, '', 0),

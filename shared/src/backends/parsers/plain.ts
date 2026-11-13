@@ -23,10 +23,9 @@ function commandExecutionName(json: unknown): string | undefined {
 	return firstString(json, [['command'], ['cmd'], ['item', 'command'], ['item', 'cmd']]);
 }
 
+// No tagged line is assistant text: a raw `[ASSISTANT] …` line names no envelope, so it can't
+// show the model said it, and accepting it let printed output carry a result marker.
 function parseTaggedLine(line: string): AgentEvent | undefined {
-	if (line.startsWith('[ASSISTANT]')) {
-		return { chunk: line.replace(/^\[ASSISTANT\]\s*/, ''), type: 'assistant_text' };
-	}
 	if (line.startsWith('[TOOL USE]')) {
 		return { args: undefined, tool: line.replace(/^\[TOOL USE\]\s*/, ''), type: 'tool_call' };
 	}

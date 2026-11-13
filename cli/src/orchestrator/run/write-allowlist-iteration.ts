@@ -80,7 +80,7 @@ export async function enforceWriteAllowlistForIteration(
 		// An unreadable worktree is not a clean one: the allowlist was armed and could not be
 		// checked, so the iteration fails instead of passing as if nothing was written.
 		const summary =
-			'write allowlist could not be verified (git status failed); the worktree is unchecked';
+			'write allowlist could not be verified (git status failed, or a link in an allowlisted folder now leads out of the repository); the worktree is unchecked';
 		console.error(`[orchestrator] ${summary}`);
 		endIterationWithViolation(input, summary);
 		await writeRunSummary(
@@ -203,7 +203,7 @@ export async function enforceWriteAllowlistForIteration(
 				);
 	const summary =
 		recheck === null
-			? 'write allowlist could not be verified after retry (git status failed); the worktree is unchecked'
+			? 'write allowlist could not be verified after retry (git status failed, or a link in an allowlisted folder now leads out of the repository); the worktree is unchecked'
 			: `write allowlist violated after retry: ${formatViolationPaths(recheck)} (${describeWriteGuardRevert(recheck, recheckFailed, checkout)})`;
 	console.error(`[orchestrator] ${summary}`);
 	endIterationWithViolation(input, summary, state.result);

@@ -6,6 +6,7 @@ import {
 	gitStatusEntries,
 	worktreeBlobs,
 } from './write-allowlist/git.ts';
+import { escapingAllowlistLink } from './write-allowlist/links.ts';
 
 // Shared write-allowlist guard: snapshot the worktree before a step/backend runs,
 // diff after, and revert anything written outside the allowlisted relative paths.
@@ -36,6 +37,18 @@ export function normalizeAllowEntry(entry: string): string {
 		.replace(/\/+$/, '');
 }
 
+/**
+ * The first allowlisted path that is, or holds, a link out of the repository (see
+ * write-allowlist/links.ts). A write through it lands outside while git reports an allowed path,
+ * so a caller refuses to start, and a diff that finds one returns null: the boundary is unverified.
+ * @param projectDir The repository root.
+ * @param allowlist The allowlist as configured.
+ * @returns Null when no allowlisted link leads out, or the offending path.
+ */
+export function allowlistLinkEscape(projectDir: string, allowlist: string[]): null | string {
+	return escapingAllowlistLink(projectDir, allowlist.map(normalizeAllowEntry));
+}
+
 export function isPathAllowlisted(path: string, allowlist: string[]): boolean {
 	const normalized = path.replace(/\\/g, '/');
 	return allowlist.some((entry) => {
@@ -57,6 +70,8 @@ export async function diffWriteViolations(
 	allowlist: string[],
 	baseline: WriteGuardSnapshot,
 ): Promise<null | WriteViolation[]> {
+	// A link out of the repository made during the run hides what was written through it.
+	if (allowlistLinkEscape(projectDir, allowlist) !== null) return null;
 	const current = await gitStatusEntries(projectDir);
 	if (current === null) return null;
 	const byPath = new Map<string, WriteViolation>();

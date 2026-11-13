@@ -1,4 +1,5 @@
 import {
+	allowlistLinkEscape,
 	captureWriteGuardSnapshot,
 	describeWriteGuardRevert,
 	diffWriteViolations,
@@ -36,7 +37,7 @@ async function writeBoundaryError(
 	const violations = await diffWriteViolations(projectDir, METADATA_ALLOWLIST, baseline);
 	// An unreadable worktree is not a clean one.
 	if (violations === null)
-		return 'Metadata-only session could not be checked against the .aidd/ write boundary (git status failed); the worktree is unverified';
+		return 'Metadata-only session could not be checked against the .aidd/ write boundary (git status failed, or a link under .aidd/ now leads out of the repository); the worktree is unverified';
 	if (violations.length === 0) return null;
 	const revertFailed = await revertWriteViolations(projectDir, baseline, violations, 'shared');
 	const verb = violations.some((v) => v.destructivelyDiscarded)
@@ -84,15 +85,18 @@ export async function executeStep(
 	// is not a git repo — non-git metadata-only sessions should have been refused at
 	// launch time; this guard fails the step immediately rather than proceeding
 	// unguarded, closing the non-git fail-open.
+	const guarded = context.metadataOnly === true && step.stepType !== 'recipe-ref';
+	// A link under .aidd/ that leads out of the repository would carry writes git can't see.
+	const escape = guarded ? allowlistLinkEscape(context.projectDir, METADATA_ALLOWLIST) : null;
 	const guardBaseline: null | WriteGuardSnapshot =
-		context.metadataOnly === true && step.stepType !== 'recipe-ref'
-			? await captureWriteGuardSnapshot(context.projectDir)
-			: null;
-	if (context.metadataOnly === true && step.stepType !== 'recipe-ref' && guardBaseline === null) {
+		guarded && escape === null ? await captureWriteGuardSnapshot(context.projectDir) : null;
+	if (guarded && guardBaseline === null) {
 		await lifecycle.completeStep({
 			completedAt: Date.now(),
 			errorMessage:
-				'Metadata-only session cannot enforce the .aidd/ write boundary on a non-git project; refusing to run unguarded.',
+				escape === null
+					? 'Metadata-only session cannot enforce the .aidd/ write boundary on a non-git project; refusing to run unguarded.'
+					: `Metadata-only session cannot enforce the .aidd/ write boundary: ${escape} is a link that leads out of the repository, so a write through it would not be seen; refusing to run.`,
 			resultId: result.id,
 			startedAt: Date.now(),
 			status: 'failed',

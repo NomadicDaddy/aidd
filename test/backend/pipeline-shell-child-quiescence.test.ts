@@ -119,29 +119,33 @@ describe('containment is chosen per platform and set up before the command', () 
 		});
 	});
 
-	test('a launcher that cannot join its job runs nothing and reports why', async () => {
-		await withFolder(async (dir) => {
-			const marker = join(dir, 'ran.txt');
-			const result = join(dir, 'result.json');
-			const launcher = Bun.spawn(
-				[
-					process.execPath,
-					CONTAINED_LAUNCHER,
-					'--result',
-					result,
-					'--job',
-					`aidd-step-missing-${crypto.randomUUID()}`,
-					'--',
-					process.execPath,
-					'-e',
-					`require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran')`,
-				],
-				{ stderr: 'pipe', stdout: 'pipe' },
-			);
-			expect(await launcher.exited).toBe(1);
-			expect(existsSync(marker)).toBe(false);
-			const report = JSON.parse(readFileSync(result, 'utf8')) as { setupError?: string };
-			expect(report.setupError).toBeDefined();
-		});
-	});
+	// Windows only: elsewhere kernel32 can't load, which would pass this for the wrong reason.
+	test.if(process.platform === 'win32')(
+		'a launcher that cannot join its job runs nothing and reports why',
+		async () => {
+			await withFolder(async (dir) => {
+				const marker = join(dir, 'ran.txt');
+				const result = join(dir, 'result.json');
+				const launcher = Bun.spawn(
+					[
+						process.execPath,
+						CONTAINED_LAUNCHER,
+						'--result',
+						result,
+						'--job',
+						`aidd-step-missing-${crypto.randomUUID()}`,
+						'--',
+						process.execPath,
+						'-e',
+						`await Bun.write(${JSON.stringify(marker)}, 'ran')`,
+					],
+					{ stderr: 'pipe', stdout: 'pipe' },
+				);
+				expect(await launcher.exited).toBe(1);
+				expect(existsSync(marker)).toBe(false);
+				const report = JSON.parse(readFileSync(result, 'utf8')) as { setupError?: string };
+				expect(report.setupError).toBeDefined();
+			});
+		},
+	);
 });

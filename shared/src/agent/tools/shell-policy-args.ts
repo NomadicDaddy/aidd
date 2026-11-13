@@ -104,9 +104,13 @@ function cdFolders(tokens: readonly string[], realRoot: string): string[] {
 		// Options come before the operand: `cd -P sub` and `pushd -n sub` still move into sub.
 		let at = index + 1;
 		while (CD_OPTION.test(tokens[at] ?? '')) at += 1;
-		if (tokens[at] === '--') at += 1;
+		const endOfOptions = tokens[at] === '--';
+		if (endOfOptions) at += 1;
 		const target = tokens[at];
-		if (target === undefined || target === '' || /^[-+]/.test(target)) continue;
+		if (target === undefined || target === '') continue;
+		// Without `--`, `-` is the previous folder and `+N`/`-N` a pushd stack entry, both already
+		// in the list. After `--`, a leading dash is part of a folder's name (`cd -- -P`).
+		if (!endOfOptions && /^[-+]/.test(target)) continue;
 		current = resolveFn(current, normalizePosixDrivePath(target, process.platform));
 		folders.push(current);
 	}

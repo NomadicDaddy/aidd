@@ -4,6 +4,7 @@ import { mkdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { executeTool } from 'aidd-shared/agent/tools/index';
 import { checkBashWorkspacePolicy } from 'aidd-shared/agent/tools/shell-policy';
+import { checkArgumentContainment } from 'aidd-shared/agent/tools/shell-policy-args';
 import { MAX_GLOB_MATCHES } from 'aidd-shared/agent/tools/shell-policy-glob';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -144,6 +145,9 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 		await withFixture(async ({ outside, workspace }) => {
 			await mkdir(join(workspace, 'sub'));
 			await symlink(outside, join(workspace, 'sub', 'hop'), 'junction');
+			// A folder whose name starts with a dash, reached only after `--` (Roger #44732).
+			await mkdir(join(workspace, '-P'));
+			await symlink(outside, join(workspace, '-P', 'hop'), 'junction');
 			for (const command of [
 				'cd sub && cat hop/sentinel.txt',
 				'cd sub && cat ho*/sentinel.txt',
@@ -159,6 +163,15 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 				expect(result).not.toContain('[exit code:');
 			}
 			expect(existsSync(join(outside, 'planted.txt'))).toBe(false);
+			// A dash-named folder after `--` is refused and never runs. Today the home-directory
+			// check refuses it first; the cd folder bases also cover it if that check narrows.
+			const dashFolder = await bash('cd -- -P && cat hop/sentinel.txt', workspace);
+			expect(dashFolder).toStartWith('ERROR:');
+			expect(dashFolder).not.toContain('OUTSIDE-SENTINEL');
+			expect(dashFolder).not.toContain('[exit code:');
+			expect(
+				checkArgumentContainment('cd -- -P && cat hop/sentinel.txt', workspace),
+			).toContain('via a symlink');
 			// The cd check itself reads the operand after an option, not the option.
 			expect(checkBashWorkspacePolicy('cd -P .. && ls', workspace)).toContain(
 				"'cd' would escape workspace",

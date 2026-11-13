@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import {
 	decidePostinstall,
 	findMissingDistAssets,
+	postinstallBuildEnv,
 	runPostinstall,
 	SKIP_BUILD_ENV,
 } from '../../scripts/postinstall.ts';
@@ -210,5 +211,20 @@ describe('source install lifecycle', () => {
 
 		expect(gateIndex).toBeGreaterThan(-1);
 		expect(createIndex).toBeGreaterThan(gateIndex);
+	});
+
+	// Isolated audit worktrees install with NODE_ENV=development, and Vite chose React's development
+	// build from it, so every later performance audit measured the wrong bundle
+	// (audit-performance-1793576211).
+	test('the postinstall build is a production build even when the install runs in development', () => {
+		const env = postinstallBuildEnv({
+			AIDD_WEB_AUTH_TOKEN: 'not-for-the-build',
+			NODE_ENV: 'development',
+			PATH: '/usr/bin',
+		});
+
+		expect(env.NODE_ENV).toBe('production');
+		expect(env.PATH).toBe('/usr/bin');
+		expect('AIDD_WEB_AUTH_TOKEN' in env).toBe(false);
 	});
 });

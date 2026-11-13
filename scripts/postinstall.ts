@@ -16,6 +16,8 @@ import { join, resolve } from 'node:path';
 import { cwd, exit, env as processEnv } from 'node:process';
 import { parseArgs } from 'node:util';
 
+import { buildProjectCommandEnv } from '../shared/src/subprocess-env.ts';
+
 /** Set to any non-empty value to leave `frontend/dist/` alone. */
 export const SKIP_BUILD_ENV = 'AIDD_SKIP_POSTINSTALL_BUILD';
 
@@ -104,10 +106,28 @@ export function decidePostinstall(
 	return { reason: 'frontend/dist is complete and current', skip: true };
 }
 
+/**
+ * The environment the panel build runs in: the caller's, without aidd's own credentials, and
+ * always a production build.
+ *
+ * Vite picks React's development or production build from NODE_ENV, and an install can run with
+ * NODE_ENV=development (isolated audit worktrees do), which used to make this build a development
+ * bundle that every later performance and build-output audit then measured
+ * (audit-performance-1793576211).
+ * @param source - The environment to start from.
+ * @returns The build's environment.
+ */
+export function postinstallBuildEnv(
+	source: NodeJS.ProcessEnv = processEnv,
+): Record<string, string> {
+	return { ...buildProjectCommandEnv(source), NODE_ENV: 'production' };
+}
+
 function spawnBuild(root: string): { message: string; ok: boolean } {
 	try {
 		const result = Bun.spawnSync(['bun', 'run', 'build:frontend'], {
 			cwd: root,
+			env: postinstallBuildEnv(),
 			stderr: 'inherit',
 			stdout: 'inherit',
 			windowsHide: true,

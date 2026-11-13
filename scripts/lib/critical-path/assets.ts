@@ -138,6 +138,22 @@ export function staticImportsOf(entryName: string, distDir: string = DEFAULT_DIS
 	return [...imports];
 }
 
+/** A warning only React's development build carries; production builds replace it with a code. */
+export const DEV_REACT_MARKER = 'Invalid hook call. Hooks can only be called inside of the body';
+
+/**
+ * The emitted .js chunks that carry React's development build.
+ * @param distDir - The build output directory.
+ * @returns The chunk names, sorted; empty for a production build.
+ */
+export function findDevReactChunks(distDir: string = DEFAULT_DIST_DIR): string[] {
+	const assetsDir = join(distDir, 'assets');
+	return readdirSync(assetsDir)
+		.filter((name) => name.endsWith('.js'))
+		.filter((name) => readFileSync(join(assetsDir, name), 'utf-8').includes(DEV_REACT_MARKER))
+		.sort();
+}
+
 export function findReactRuntimeChunks(distDir: string = DEFAULT_DIST_DIR): {
 	react: string[];
 	renderer: string[];

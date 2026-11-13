@@ -2,15 +2,24 @@ import type { Plugin } from 'vite';
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { env } from 'node:process';
 
 import { releaseSource, releaseVersion, sha256 } from '../scripts/lib/release-build.ts';
 
-/** A production artifact identifies its source and its emitted bytes, even after a rebuild. */
+/**
+ * A production artifact identifies its source and its emitted bytes, even after a rebuild.
+ *
+ * `mode` is the NODE_ENV Vite built with, read at build start, because that is what chose React's
+ * development or production build. It used to be the constant 'production', so a development
+ * bundle labelled itself production (audit-performance-1793576211).
+ */
 export function releaseBuildPlugin(root: string): Plugin {
+	let mode: null | string = null;
 	let source: null | ReturnType<typeof releaseSource> = null;
 	return {
 		apply: 'build',
 		buildStart() {
+			mode = env.NODE_ENV ?? null;
 			try {
 				source = releaseSource(root);
 			} catch {
@@ -37,7 +46,7 @@ export function releaseBuildPlugin(root: string): Plugin {
 				join(directory, 'release-build.json'),
 				JSON.stringify({
 					assets,
-					mode: 'production',
+					mode,
 					source: source && unchanged ? source : null,
 					timestamp: new Date().toISOString(),
 					version: releaseVersion(root),

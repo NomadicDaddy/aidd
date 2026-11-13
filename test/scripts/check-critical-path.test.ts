@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { runCriticalPath } from '../../scripts/check-critical-path.ts';
 import {
+	DEV_REACT_MARKER,
 	findEntryChunk,
 	parseCriticalAssets,
 	sizeOf,
@@ -239,6 +240,33 @@ describe('critical-path gate verdicts', () => {
 				updateBudget: false,
 			}),
 		).toBe(1);
+	});
+
+	test('fails a development React build by name, before the byte budget', () => {
+		const assets = passingAssets();
+		assets['react.js'] += `;console.error("${DEV_REACT_MARKER} of a function component.")`;
+		const dir = buildDist(assets, passingHtml);
+		const lines: string[] = [];
+		const original = console.log;
+		console.log = (line: unknown) => lines.push(String(line));
+		let code: number;
+		try {
+			// A generous budget, so only the development build can fail it.
+			code = runCriticalPath({
+				budgetPath: writeBudget(dir, 100_000, 100_000),
+				distDir: dir,
+				updateBudget: false,
+			});
+		} finally {
+			console.log = original;
+		}
+
+		expect(code).toBe(1);
+		const failure = lines.findIndex((line) => line.includes('development React build'));
+		expect(failure).toBeGreaterThan(-1);
+		expect(lines[failure]).toContain('react.js');
+		// Reported before the budget: no size table was printed.
+		expect(lines.some((line) => line.includes('gzip'))).toBe(false);
 	});
 
 	test('fails rather than skipping the waterfall check when no entry module is found', () => {

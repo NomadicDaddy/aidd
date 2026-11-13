@@ -30,6 +30,7 @@ import { parseArgs } from 'node:util';
 import {
 	type CriticalAsset,
 	DEFAULT_DIST_DIR,
+	findDevReactChunks,
 	findEntryChunk,
 	findReactRuntimeChunks,
 	indexHtmlOf,
@@ -137,6 +138,17 @@ export function runCriticalPath(options: CriticalPathOptions): number {
 	const criticalNames = parseCriticalAssets(html);
 	if (criticalNames.length === 0) {
 		log('[FAIL] No entry/modulepreload/stylesheet assets found in index.html', 'red');
+		return 1;
+	}
+
+	// Before the byte budget: a development bundle fails that too, and the budget message would
+	// send someone hunting for weight that a production build simply doesn't have.
+	const devChunks = findDevReactChunks(distDir);
+	if (devChunks.length > 0) {
+		log(
+			`[FAIL] This is a development React build (${devChunks.join(', ')}); rebuild with NODE_ENV=production.`,
+			'red',
+		);
 		return 1;
 	}
 

@@ -1,4 +1,4 @@
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { link as hardLink, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
@@ -74,6 +74,27 @@ describe('write-allowlist links that leave the repository', () => {
 		});
 	});
 
+	// Morticia's review of 75b5022e: a hard link has no reparse point to see, and a missing root
+	// was only checked after the run had already written through its linked ancestor.
+	test('a hard-linked file in an allowlisted folder is refused', async () => {
+		await withRepo(async ({ outside, repo }) => {
+			await hardLink(join(outside, 'target.txt'), join(repo, '.aidd', 'h.txt'));
+			expect(allowlistLinkEscape(repo, ['.aidd'])).toBe(join(repo, '.aidd', 'h.txt'));
+		});
+	});
+
+	test('a missing root under an escaping ancestor, and a dangling root, are refused', async () => {
+		await withRepo(async ({ outside, repo }) => {
+			await link(outside, join(repo, 'docs'));
+			expect(allowlistLinkEscape(repo, ['docs/notes'])).toBe(join(repo, 'docs'));
+			const gone = join(outside, 'gone');
+			await mkdir(gone);
+			await link(gone, join(repo, 'pages'));
+			await rm(gone, { recursive: true });
+			expect(allowlistLinkEscape(repo, ['pages'])).toBe(join(repo, 'pages'));
+		});
+	});
+
 	test('an allowlisted root that is itself an escaping link is refused', async () => {
 		await withRepo(async ({ outside, repo }) => {
 			await link(outside, join(repo, 'docs'));
@@ -98,6 +119,28 @@ describe('write-allowlist links that leave the repository', () => {
 			await link(join(repo, 'shared'), join(repo, '.aidd', 'inside'));
 			expect(allowlistLinkEscape(repo, ['.aidd', 'not-yet-created'])).toBeNull();
 			expect(await captureWriteGuardSnapshot(repo)).not.toBeNull();
+		});
+	});
+
+	// Roger's review of 75b5022e: an in-repository link was accepted without looking inside its
+	// target, so a second link in there carried a write outside.
+	test('a link out of the repository behind an in-repository link is refused', async () => {
+		await withRepo(async ({ outside, repo }) => {
+			await mkdir(join(repo, 'shared'), { recursive: true });
+			await link(outside, join(repo, 'shared', 'escape'));
+			await link(join(repo, 'shared'), join(repo, '.aidd', 'inside'));
+			expect(allowlistLinkEscape(repo, ['.aidd'])).not.toBeNull();
+		});
+	});
+
+	test('a loop of in-repository links ends, and a folder named ..cache stays inside', async () => {
+		await withRepo(async ({ repo }) => {
+			await mkdir(join(repo, 'a'), { recursive: true });
+			await link(join(repo, 'a'), join(repo, 'a', 'self'));
+			await link(join(repo, 'a'), join(repo, '.aidd', 'a'));
+			await mkdir(join(repo, '..cache'), { recursive: true });
+			await link(join(repo, '..cache'), join(repo, '.aidd', 'c'));
+			expect(allowlistLinkEscape(repo, ['.aidd'])).toBeNull();
 		});
 	});
 

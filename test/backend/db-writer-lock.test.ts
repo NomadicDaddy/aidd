@@ -1,26 +1,65 @@
-import { existsSync } from 'node:fs';
-import { readFile, utimes, writeFile } from 'node:fs/promises';
-import { hostname, uptime } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
-import { acquireWriterLock } from '../../backend/src/db/writerLock.ts';
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
+import { acquireWriterLock } from '../../backend/src/db/writerLock.ts';
 import { testTempDir } from '../_helpers/temp.ts';
-// A pid far above any real process: process.kill(pid, 0) throws (ESRCH/EINVAL), so the lock's
-// liveness probe deterministically treats it as dead. Used to exercise stale-lock reclaim
-// without the pid-reuse flakiness of spawning-then-killing a child.
+
+// The writer lock was a JSON file a process owned by having created it, and a dead holder's file
+// was deleted to take it over. Two contenders that both judged the holder dead could each delete
+// what the other had just created, and both "acquired" (audit-orchestrator-concurrency-1793600780).
+// Ownership is now an OS lock the system drops when the holder dies; the JSON file is a record.
+
 const DEAD_PID = 2_147_483_646;
+const MODULE = resolve(import.meta.dir, '../../backend/src/db/writerLock.ts');
 
 async function tempDbPath(): Promise<string> {
-	const dir = await testTempDir('aidd-writerlock-');
-	return join(dir, 'aidd-panel.db');
+	return join(await testTempDir('aidd-writerlock-'), 'aidd-panel.db');
+}
+
+/** A child process that waits for `go`, tries the lock, prints the outcome, then holds it. */
+async function contender(dbPath: string, go: string) {
+	const script = join(resolve(dbPath, '..'), `contender-${crypto.randomUUID()}.ts`);
+	await writeFile(
+		script,
+		[
+			`import { existsSync } from 'node:fs';`,
+			`import { acquireWriterLock } from ${JSON.stringify(MODULE)};`,
+			`while (!existsSync(${JSON.stringify(go)})) await Bun.sleep(5);`,
+			'try {',
+			`\tacquireWriterLock(${JSON.stringify(dbPath)});`,
+			"\tconsole.log('acquired');",
+			'} catch {',
+			"\tconsole.log('refused');",
+			'}',
+			'await Bun.sleep(60_000);',
+			'',
+		].join('\n'),
+	);
+	const proc = Bun.spawn([process.execPath, script], { stdout: 'pipe', windowsHide: true });
+	const reader = proc.stdout.getReader();
+	const outcome = (async () => {
+		const { value } = await reader.read();
+		return new TextDecoder().decode(value).trim();
+	})();
+	return { outcome, proc };
+}
+
+async function holdInChild(dbPath: string) {
+	const go = `${dbPath}.go-${crypto.randomUUID()}`;
+	await writeFile(go, '');
+	const child = await contender(dbPath, go);
+	expect(await child.outcome).toBe('acquired');
+	return child.proc;
 }
 
 describe('acquireWriterLock', () => {
-	test('writes a pid-stamped sidecar on acquire and removes it on release', async () => {
+	test('writes a pid-stamped record on acquire and removes it on release', async () => {
 		const dbPath = await tempDbPath();
 		const lock = acquireWriterLock(dbPath);
-		expect(existsSync(lock.path)).toBe(true);
 		const payload = JSON.parse(await readFile(lock.path, 'utf8')) as { pid: number };
 		expect(payload.pid).toBe(process.pid);
 		lock.release();
@@ -31,7 +70,7 @@ describe('acquireWriterLock', () => {
 		const dbPath = await tempDbPath();
 		const first = acquireWriterLock(dbPath);
 		first.release();
-		first.release(); // second release must not throw
+		first.release();
 		const second = acquireWriterLock(dbPath);
 		expect(existsSync(second.path)).toBe(true);
 		second.release();
@@ -49,139 +88,69 @@ describe('acquireWriterLock', () => {
 		}
 	});
 
-	test('reclaims a stale lock whose recorded pid is dead', async () => {
+	test('a left-over record decides nothing: dead, malformed, empty or live-looking', async () => {
 		const dbPath = await tempDbPath();
-		const lockPath = `${dbPath}.lock`;
-		await writeFile(
-			lockPath,
+		for (const record of [
 			JSON.stringify({ host: 'crashed-host', pid: DEAD_PID, startedAt: 1 }),
-		);
-		const lock = acquireWriterLock(dbPath); // must reclaim rather than throw
-		const payload = JSON.parse(await readFile(lock.path, 'utf8')) as { pid: number };
-		expect(payload.pid).toBe(process.pid);
-		lock.release();
+			'{',
+			'',
+			JSON.stringify({ host: hostname(), pid: process.pid + 1, startedAt: Date.now() }),
+		]) {
+			await writeFile(`${dbPath}.lock`, record);
+			const lock = acquireWriterLock(dbPath);
+			const payload = JSON.parse(await readFile(lock.path, 'utf8')) as { pid: number };
+			expect(payload.pid).toBe(process.pid);
+			lock.release();
+		}
 	});
 
-	test('does not reclaim a fresh unreadable lock while another backend may be writing it', async () => {
+	test('a live holder in another process is refused, and named', async () => {
 		const dbPath = await tempDbPath();
-		const lockPath = `${dbPath}.lock`;
-		await writeFile(lockPath, '');
-		expect(() => acquireWriterLock(dbPath)).toThrow(/Failed to acquire database writer lock/);
-		expect(existsSync(lockPath)).toBe(true);
+		const holder = await holdInChild(dbPath);
+		try {
+			expect(() => acquireWriterLock(dbPath)).toThrow(
+				new RegExp(`Another aidd backend \\(pid ${String(holder.pid)} `),
+			);
+		} finally {
+			holder.kill();
+			await holder.exited;
+		}
 	});
 
-	test('reclaims an old unreadable lock after the startup grace window', async () => {
+	test('a holder that dies without releasing holds nothing', async () => {
 		const dbPath = await tempDbPath();
-		const lockPath = `${dbPath}.lock`;
-		await writeFile(lockPath, '{');
-		const staleTime = new Date(Date.now() - 3_000);
-		await utimes(lockPath, staleTime, staleTime);
+		const holder = await holdInChild(dbPath);
+		holder.kill('SIGKILL');
+		await holder.exited;
 		const lock = acquireWriterLock(dbPath);
-		const payload = JSON.parse(await readFile(lock.path, 'utf8')) as { pid: number };
-		expect(payload.pid).toBe(process.pid);
 		lock.release();
 	});
 
-	test('rejects when a different live process holds the lock', async () => {
+	test('two contenders released together after a dead holder: exactly one acquires', async () => {
 		const dbPath = await tempDbPath();
-		const lockPath = `${dbPath}.lock`;
-		// A real, live pid that is not ours: a child that sleeps until we kill it.
-		const child = Bun.spawn(['bun', '-e', 'setTimeout(() => {}, 60_000)'], {
-			windowsHide: true,
-		});
+		await writeFile(
+			`${dbPath}.lock`,
+			JSON.stringify({ host: hostname(), pid: DEAD_PID, startedAt: Date.now() }),
+		);
+		const go = `${dbPath}.go`;
+		const contenders = [await contender(dbPath, go), await contender(dbPath, go)];
+		await sleep(200);
+		await writeFile(go, '');
 		try {
-			await writeFile(
-				lockPath,
-				// Corroborated payload: matching hostname and a plausible startedAt so the
-				// corroboration check treats the live PID as a genuine holder.
-				JSON.stringify({ host: hostname(), pid: child.pid, startedAt: Date.now() }),
-			);
-			expect(() => acquireWriterLock(dbPath)).toThrow(/Another aidd backend/);
+			const outcomes = await Promise.all(contenders.map((c) => c.outcome));
+			expect(outcomes.sort()).toEqual(['acquired', 'refused']);
 		} finally {
-			child.kill();
-			await child.exited;
+			for (const c of contenders) c.proc.kill();
+			await Promise.all(contenders.map((c) => c.proc.exited));
 		}
 	});
 
-	test('reclaims a stale lock whose pid is alive but host does not match', async () => {
-		// OS PID reuse on a different host (or container/WSL hostname divergence) should
-		// NOT block startup: the corroboration check catches the host mismatch and reclaims.
+	test("an older holder's release leaves a later holder's record alone", async () => {
 		const dbPath = await tempDbPath();
-		const lockPath = `${dbPath}.lock`;
-		const child = Bun.spawn(['bun', '-e', 'setTimeout(() => {}, 60_000)'], {
-			windowsHide: true,
-		});
-		try {
-			await writeFile(
-				lockPath,
-				JSON.stringify({
-					host: 'a-completely-different-host',
-					pid: child.pid,
-					startedAt: Date.now(),
-				}),
-			);
-			const lock = acquireWriterLock(dbPath); // must reclaim rather than throw
-			const payload = JSON.parse(await readFile(lock.path, 'utf8')) as { pid: number };
-			expect(payload.pid).toBe(process.pid);
-			lock.release();
-		} finally {
-			child.kill();
-			await child.exited;
-		}
-	});
-
-	// audit-deployment-1790858369: a lock left by a hard kill survived a reboot, the OS reused its
-	// PID, and the backend refused to start for up to 30 days; the holder's startedAt predates
-	// this boot, which no live holder's can.
-	test('reclaims a lock whose holder started before this boot even though its pid is alive', async () => {
-		const dbPath = await tempDbPath();
-		const lockPath = `${dbPath}.lock`;
-		const child = Bun.spawn(['bun', '-e', 'setTimeout(() => {}, 60_000)'], {
-			windowsHide: true,
-		});
-		try {
-			await writeFile(
-				lockPath,
-				JSON.stringify({
-					host: hostname(),
-					pid: child.pid,
-					startedAt: Date.now() - uptime() * 1000 - 60_000, // a minute before boot
-				}),
-			);
-			const lock = acquireWriterLock(dbPath);
-			const payload = JSON.parse(await readFile(lock.path, 'utf8')) as { pid: number };
-			expect(payload.pid).toBe(process.pid);
-			lock.release();
-		} finally {
-			child.kill();
-			await child.exited;
-		}
-	});
-
-	test('reclaims a stale lock whose startedAt is implausibly old', async () => {
-		// A lock acquired before system boot (e.g. the holder died and PID was recycled
-		// after a reboot) must be reclaimed even if the PID is alive and the host matches.
-		const dbPath = await tempDbPath();
-		const lockPath = `${dbPath}.lock`;
-		const child = Bun.spawn(['bun', '-e', 'setTimeout(() => {}, 60_000)'], {
-			windowsHide: true,
-		});
-		try {
-			await writeFile(
-				lockPath,
-				JSON.stringify({
-					host: hostname(),
-					pid: child.pid,
-					startedAt: Date.now() - 31 * 24 * 60 * 60 * 1000, // 31 days ago
-				}),
-			);
-			const lock = acquireWriterLock(dbPath);
-			const payload = JSON.parse(await readFile(lock.path, 'utf8')) as { pid: number };
-			expect(payload.pid).toBe(process.pid);
-			lock.release();
-		} finally {
-			child.kill();
-			await child.exited;
-		}
+		const lock = acquireWriterLock(dbPath);
+		const later = JSON.stringify({ host: hostname(), pid: 1, startedAt: 1, token: 'later' });
+		await writeFile(lock.path, later);
+		lock.release();
+		expect(await readFile(lock.path, 'utf8')).toBe(later);
 	});
 });

@@ -211,17 +211,16 @@ of `data/` before a major version jump if the history matters to you.
 migration; later releases extend it through the `schema_migrations` ledger. A database whose tables
 were created by anything other than that baseline — the ledger lacks the `0001_baseline` row — is
 **not** upgraded in place: aidd refuses to start and names the fix. Stop aidd, remove
-`data/aidd-panel.db` together with its `-wal`, `-shm`, and `.lock` sidecars, and start again to
+`data/aidd-panel.db` together with its `-wal`, `-shm`, `.lock` and `.writer` sidecars, and start again to
 create a fresh database. Take a copy first if the history matters to you; nothing imports it back.
 
-**Start refused by the writer lock:** `data/aidd-panel.db.lock` records the backend that holds the
-database. A holder from a different host, from before the current boot, or older than 30 days is
-reclaimed automatically; a lock whose recorded process is alive on this host is not. If a start is
-refused, establish that the backend is actually gone before touching the lock: the process id the
-lock file records must no longer exist (`Get-Process -Id <pid>` or `ps -p <pid>` finds nothing) and
-nothing is listening on the configured port. A failed health request on its own proves neither; a
-backend can be alive and not yet serving. Only then remove `data/aidd-panel.db.lock` and start
-again. Do not remove it while a backend is serving.
+**Start refused by the writer lock:** the backend that writes the database holds an operating-system
+lock on `data/aidd-panel.db.writer`, which the system drops the moment that process ends, however it
+ends. A refused start therefore means a backend process is still running: find it with the process
+id that `data/aidd-panel.db.lock` records (`Get-Process -Id <pid>` or `ps -p <pid>`), and stop it
+with `bun run stop:web` or by ending that process. The `.lock` file is only a record of who holds
+the database; a left-over one never blocks a start, and deleting either file does not release a
+running backend's hold.
 
 **Rollback:**
 

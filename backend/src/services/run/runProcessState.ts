@@ -48,23 +48,34 @@ export async function leaveStopRequest(projectPath: string, runId: string): Prom
 // process (audit-orchestrator-concurrency-1793600781). A mismatch is a dead run. An identity that
 // can't be established (none recorded, or unreadable) is never signalled either; the caller leaves
 // a stop request instead, as for a run still starting, so the real run still ends itself.
+export interface ResolvedRunProcess {
+	alive: boolean;
+	pid: null | number;
+	starting: boolean;
+	/** A live row pid whose identity couldn't be confirmed, so it wasn't treated as the run. */
+	unconfirmedPid: null | number;
+}
+
 export async function resolveRunProcess(
 	projectPath: string,
 	runId: string,
 	row: { pid: null | number; pidStartId: null | string },
 	startedAt: number,
-): Promise<{ alive: boolean; pid: null | number; starting: boolean }> {
+): Promise<ResolvedRunProcess> {
 	const heartbeat = await readHeartbeat(projectPath, runId);
 	const pid = heartbeat?.pid ?? row.pid ?? null;
 	if (pid === null) {
 		const starting = !heartbeat && Date.now() - startedAt <= CLI_ACTIVE_RUN_STALE_MS;
-		return { alive: false, pid: null, starting };
+		return { alive: false, pid: null, starting, unconfirmedPid: null };
 	}
-	if (!isProcessAlive(pid)) return { alive: false, pid, starting: false };
+	if (!isProcessAlive(pid)) return { alive: false, pid, starting: false, unconfirmedPid: null };
 	if (!heartbeat) {
 		const liveness = await runProcessLiveness(pid, row.pidStartId);
-		if (liveness === 'alive') return { alive: true, pid, starting: false };
-		return { alive: false, pid: null, starting: liveness === 'unknown' };
+		if (liveness === 'alive')
+			return { alive: true, pid, starting: false, unconfirmedPid: null };
+		if (liveness === 'dead')
+			return { alive: false, pid: null, starting: false, unconfirmedPid: null };
+		return { alive: false, pid: null, starting: true, unconfirmedPid: pid };
 	}
 	if (Date.now() - heartbeat.heartbeatAt > CLI_ACTIVE_RUN_STALE_MS) {
 		// A stale heartbeat with a live pid is either this run, still working but failing to write
@@ -73,7 +84,7 @@ export async function resolveRunProcess(
 		// leave the run editing the repository with nothing able to stop it. Without a match
 		// (unknown or different) the pid is never signalled.
 		const liveness = await runProcessLiveness(pid, heartbeat.pidStartId ?? null);
-		return { alive: liveness === 'alive', pid, starting: false };
+		return { alive: liveness === 'alive', pid, starting: false, unconfirmedPid: null };
 	}
-	return { alive: true, pid, starting: false };
+	return { alive: true, pid, starting: false, unconfirmedPid: null };
 }

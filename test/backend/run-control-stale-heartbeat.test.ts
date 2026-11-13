@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 
+import { eq } from 'drizzle-orm';
+
+import { runs } from '../../backend/src/db/schema.ts';
 import { killRun, stopRun } from '../../backend/src/services/run/control.ts';
 import { readProcessEntry } from '../../shared/src/lib/processTable.ts';
 import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
@@ -99,6 +102,24 @@ test('no heartbeat: a row pid with no recorded identity is never signalled', asy
 		expect(fixture.status()).toEqual({ status: 'killed' });
 		expect(isProcessAlive(pid)).toBe(true);
 		// Identity unknown, so the real run, if this were it, still finds a request to stop.
+		expect(existsSync(runStopFilePath(fixture.projectPath, RUN))).toBe(true);
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+// Stop on such a row keeps its request, which may never be answered, so the row says so and points
+// at Kill instead of sitting there silently (Morticia #46491).
+test('no heartbeat: Stop on an unconfirmed live pid leaves the row running and says why', async () => {
+	const pid = spawnSleeper();
+	const fixture = await controlFixture(RUN, HOUR_AGO(), pid);
+	try {
+		await stopRun(fixture.ctx, RUN);
+		const [row] = await fixture.ctx.db.select().from(runs).where(eq(runs.id, RUN));
+		expect(row?.status).toBe('running');
+		expect(row?.errorMessage).toContain(`pid ${String(pid)} could not be confirmed`);
+		expect(row?.errorMessage).toContain('Kill');
+		expect(isProcessAlive(pid)).toBe(true);
 		expect(existsSync(runStopFilePath(fixture.projectPath, RUN))).toBe(true);
 	} finally {
 		await fixture.cleanup();

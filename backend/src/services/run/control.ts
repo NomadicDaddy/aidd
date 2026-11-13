@@ -56,6 +56,21 @@ async function stopTailWatcher(ctx: ControlContext, runId: string): Promise<void
 	await tail.stop();
 }
 
+async function noteUnconfirmedPid(ctx: ControlContext, runId: string, pid: number): Promise<void> {
+	const message =
+		`Stop requested, but pid ${String(pid)} could not be confirmed as this run, so it was not ` +
+		'signalled. If the run does not stop, use Kill to retire the row.';
+	webLogger.warn({ pid, runId }, message);
+	await withSqliteRetry(
+		() =>
+			ctx.db
+				.update(runs)
+				.set({ errorMessage: message })
+				.where(and(eq(runs.id, runId), eq(runs.status, 'running'))),
+		{ label: 'run.stop.unconfirmedPid' },
+	);
+}
+
 export async function killRun(ctx: ControlContext, id: string): Promise<void> {
 	const run = await getRun(ctx.db, id);
 	if (!run) {
@@ -175,7 +190,16 @@ export async function stopRun(ctx: ControlContext, id: string): Promise<void> {
 		summary: { runId: id },
 		target: stopFile,
 	});
-	const { alive, starting } = await resolveRunProcess(run.projectPath, id, run, run.startedAt);
+	const { alive, starting, unconfirmedPid } = await resolveRunProcess(
+		run.projectPath,
+		id,
+		run,
+		run.startedAt,
+	);
+	// A live pid that can't be confirmed as this run (a row from before pid identities were
+	// recorded) keeps its stop request, which may never be answered: the row says so, and Kill
+	// retires it (Morticia #46491).
+	if (unconfirmedPid !== null) await noteUnconfirmedPid(ctx, id, unconfirmedPid);
 	// A run that is still starting keeps its stop file and its row: the child reads the request
 	// before its first iteration and its own heartbeat ends the row. If it never comes up, the
 	// orphan sweep reconciles the row once the startup window has passed.

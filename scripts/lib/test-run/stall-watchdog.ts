@@ -1,6 +1,7 @@
 import { stderr as processStderr, stdout as processStdout } from 'node:process';
 
 import { killProcessTree } from '../../../shared/src/lib/processTree.ts';
+import { withoutAgentMarker } from '../../../shared/src/subprocess-env.ts';
 
 /**
  * No-output watchdog for one `bun test` phase.
@@ -117,8 +118,9 @@ export async function runTestPhase(
 		// Bun.spawn inherits the whole parent environment when `env` is omitted, so this spread
 		// widens nothing: it restates the inheritance the phase already had in order to add one
 		// key. FORCE_COLOR only re-enables the reporter's color, which piping the streams for
-		// timing would otherwise strip.
-		env: { ...process.env, ...colorEnv() }, // allow-env-spread-policy
+		// timing would otherwise strip. The agent marker is dropped: when an aidd agent runs this suite,
+		// the CLI children its tests start are fixtures, not runs nested inside that agent's run.
+		env: { ...withoutAgentMarker(process.env), ...colorEnv() }, // allow-env-spread-policy
 		stderr: 'pipe',
 		stdin: 'inherit',
 		stdout: 'pipe',

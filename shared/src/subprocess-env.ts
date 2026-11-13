@@ -100,12 +100,25 @@ const backendEnvKeys = [
 
 /**
  * Set to `1` in every process that acts for an agent: an external coding CLI aidd launches and the
- * native agent's bash tool. Nothing in aidd reads it; the repository's `pre-push` force-push guard
- * does, and refuses to rewrite or delete remote history while it is set. Those CLIs run with
- * permission bypass, outside aidd's bash deny-list, so the marker is what lets a git hook tell an
- * agent's push from the operator's own.
+ * native agent's bash tool. The repository's `pre-push` force-push guard reads it and refuses to
+ * rewrite or delete remote history while it is set: those CLIs run with permission bypass, outside
+ * aidd's bash deny-list, so the marker is what lets a git hook tell an agent's push from the
+ * operator's own. aidd's own CLI reads it too, and refuses to start an agent run nested inside the
+ * run that agent belongs to (cli/src/nested-run.ts).
  */
 export const AGENT_MARKER_ENV = 'AIDD_AGENT';
+
+/**
+ * The environment without the agent marker, for processes that are not acting for the agent even
+ * when an agent started them: the test suite's own CLI fixtures.
+ * @param source - The environment to copy.
+ * @returns A copy with the marker removed.
+ */
+export function withoutAgentMarker(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	const env = { ...source };
+	delete env[AGENT_MARKER_ENV];
+	return env;
+}
 
 function pickEnv(keys: string[], source: NodeJS.ProcessEnv): Record<string, string> {
 	const env: Record<string, string> = {};

@@ -5,6 +5,8 @@ metadata:
     aidd-category: audit-remediation
     aidd-contracts: execute-audit
     aidd-references: audits/HYGIENE.md, audits/SEVERITY_CLASSIFICATION.md
+    aidd-run: audit
+    aidd-run-audits: HYGIENE
 ---
 
 # Code Hygiene Audit

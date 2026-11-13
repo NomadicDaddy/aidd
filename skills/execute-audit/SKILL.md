@@ -4,6 +4,7 @@ description: 'Run current aidd audits against a local project, preserving report
 metadata:
     aidd-category: audit-remediation
     aidd-references: audits/SEVERITY_CLASSIFICATION.md
+    aidd-run: audit
 ---
 
 # Execute Audit

@@ -5,6 +5,8 @@ metadata:
     aidd-category: audit-remediation
     aidd-contracts: execute-audit
     aidd-references: audits/WATERMARK.md, audits/AUDIT_METHODOLOGY.md, audits/SEVERITY_CLASSIFICATION.md
+    aidd-run: audit
+    aidd-run-audits: WATERMARK
 ---
 
 # Watermark, Steganography, and Covert Telemetry Audit

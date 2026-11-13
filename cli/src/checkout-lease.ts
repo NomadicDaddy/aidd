@@ -1,6 +1,10 @@
+import type { AiddMode } from 'aidd-shared/plan/types';
+
 import { createCliActiveRunId } from 'aidd-shared/metadata/active-runs/locate';
 import { acquireCheckoutLease, modeMayMutateCheckout } from 'aidd-shared/metadata/checkout-leases';
 import { setTimeout as sleep } from 'node:timers/promises';
+
+import { refuseNestedAgentRun } from './nested-run.ts';
 
 /** One run's hold on the project's checkout, from before setup to the end of the run. */
 export interface RunCheckout {
@@ -35,6 +39,8 @@ export async function beginRunCheckout(
 	directiveReadonly: boolean,
 	externalRunId: string | undefined,
 ): Promise<RunCheckout> {
+	// A run that must not start at all is refused before anything is named or taken.
+	refuseNestedAgentRun(plan.mode as AiddMode);
 	const runId = externalRunId ?? createCliActiveRunId();
 	const hold = { directiveReadonly, mode: plan.mode, projectDir: plan.projectDir, runId };
 	let held = await holdCheckout(hold);

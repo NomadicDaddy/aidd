@@ -15,6 +15,8 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 const ROOT = resolve(import.meta.dir, '..', '..');
 const SPAWNERS = new Set(['exec', 'execFile', 'execFileSync', 'execSync', 'spawn', 'spawnSync']);
+/** Names no regex, database or string method uses, so any receiver calling one is a spawn. */
+const UNAMBIGUOUS = new Set(['execFile', 'execFileSync', 'spawn', 'spawnSync']);
 
 /**
  * Spawns that may inherit, each with the reason. Their options are built elsewhere or the parent
@@ -32,44 +34,79 @@ const INHERITS: Record<string, string> = {
 		'the detached relauncher: its parent launched it with an already-filtered environment',
 };
 
+/** What a file imports from child_process: local names of its spawners, and namespace aliases. */
+function childProcessBindings(sf: ts.SourceFile): {
+	functions: Set<string>;
+	namespaces: Set<string>;
+} {
+	const functions = new Set<string>();
+	const namespaces = new Set<string>();
+	for (const statement of sf.statements) {
+		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
+			continue;
+		if (!/^(node:)?child_process$/.test(statement.moduleSpecifier.text)) continue;
+		const bindings = statement.importClause?.namedBindings;
+		const defaultName = statement.importClause?.name;
+		if (defaultName !== undefined) namespaces.add(defaultName.text);
+		if (bindings !== undefined && ts.isNamespaceImport(bindings))
+			namespaces.add(bindings.name.text);
+		if (bindings !== undefined && ts.isNamedImports(bindings)) {
+			for (const element of bindings.elements) {
+				const imported = (element.propertyName ?? element.name).text;
+				if (SPAWNERS.has(imported)) functions.add(element.name.text);
+			}
+		}
+	}
+	return { functions, namespaces };
+}
+
+/**
+ * The spawn calls in one source file that name no `env`, as file:line. A spawn is a call to a
+ * child_process export under any local alias, any member of a child_process namespace, Bun.spawn,
+ * or an unambiguous spawner name on any other receiver (a wrapped module such as a PTY provider).
+ * @param file - The path reported for each site.
+ * @param source - The file's text.
+ * @returns The sites.
+ */
+function sourceSpawnsWithoutEnv(file: string, source: string): string[] {
+	const sf = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true);
+	const { functions, namespaces } = childProcessBindings(sf);
+	const found: string[] = [];
+	const isSpawn = (callee: ts.Expression): boolean => {
+		if (ts.isIdentifier(callee)) return functions.has(callee.text);
+		if (!ts.isPropertyAccessExpression(callee) || !SPAWNERS.has(callee.name.text)) return false;
+		const receiver = callee.expression.getText(sf);
+		return receiver === 'Bun' || namespaces.has(receiver) || UNAMBIGUOUS.has(callee.name.text);
+	};
+	const visit = (node: ts.Node): void => {
+		if (ts.isCallExpression(node) && isSpawn(node.expression)) {
+			const namesEnv = node.arguments.some(
+				(arg) =>
+					ts.isObjectLiteralExpression(arg) &&
+					arg.properties.some(
+						(p) =>
+							(ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) &&
+							p.name.getText(sf) === 'env',
+					),
+			);
+			if (!namesEnv) {
+				found.push(
+					`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`,
+				);
+			}
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(sf);
+	return found;
+}
+
 /** Every spawn call in backend, shared and cli source that names no `env`, as file:line. */
 function spawnsWithoutEnv(): string[] {
 	const found: string[] = [];
 	for (const rel of new Bun.Glob('{backend,cli,shared}/src/**/*.ts').scanSync({ cwd: ROOT })) {
 		const file = rel.replaceAll('\\', '/');
-		const source = readFileSync(resolve(ROOT, file), 'utf8');
-		const sf = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true);
-		const visit = (node: ts.Node): void => {
-			if (ts.isCallExpression(node)) {
-				const callee = node.expression;
-				const name = ts.isIdentifier(callee)
-					? callee.text
-					: ts.isPropertyAccessExpression(callee)
-						? callee.name.text
-						: '';
-				const receiver = ts.isPropertyAccessExpression(callee)
-					? callee.expression.getText(sf)
-					: '';
-				if (SPAWNERS.has(name) && (receiver === '' || receiver === 'Bun')) {
-					const namesEnv = node.arguments.some(
-						(arg) =>
-							ts.isObjectLiteralExpression(arg) &&
-							arg.properties.some(
-								(p) =>
-									(ts.isPropertyAssignment(p) ||
-										ts.isShorthandPropertyAssignment(p)) &&
-									p.name.getText(sf) === 'env',
-							),
-					);
-					if (!namesEnv) {
-						const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-						found.push(`${file}:${line}`);
-					}
-				}
-			}
-			ts.forEachChild(node, visit);
-		};
-		visit(sf);
+		found.push(...sourceSpawnsWithoutEnv(file, readFileSync(resolve(ROOT, file), 'utf8')));
 	}
 	return found.sort();
 }
@@ -82,6 +119,28 @@ describe('aidd subprocesses are started with an explicit environment', () => {
 			expect(all.some((site) => site.startsWith(`${file}:`))).toBe(true);
 		}
 		expect(all.filter((site) => !(site.split(':')[0]! in INHERITS))).toEqual([]);
+	});
+
+	// The first walker saw only bare and Bun. callees (Morticia #47104).
+	test('the walk finds a spawn under any import form or receiver, and ignores regex exec', () => {
+		const source = [
+			"import * as cp from 'node:child_process';",
+			"import { execFile as run, spawn } from 'child_process';",
+			"import ptyModule from './pty.ts';",
+			"cp.spawn('git', []);",
+			"run('git', []);",
+			"spawn('git', [], { env: {} });",
+			'ptyModule.spawn(shell, [], {});',
+			"cp.exec('ls');",
+			'/x/.exec(line);',
+			"sqlite.exec('PRAGMA x');",
+		].join('\n');
+		expect(sourceSpawnsWithoutEnv('fixture.ts', source)).toEqual([
+			'fixture.ts:4',
+			'fixture.ts:5',
+			'fixture.ts:7',
+			'fixture.ts:8',
+		]);
 	});
 });
 

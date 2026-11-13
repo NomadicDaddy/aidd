@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ShellCommandRunner } from '../../backend/src/services/pipeline/shellCommandRunner.ts';
+import { stepContainment } from '../../backend/src/services/pipeline/shellQuiescence.ts';
+import { CONTAINED_LAUNCHER } from '../../shared/src/lib/containedLauncher.ts';
 import { isProcessAlive, killProcessTree } from '../../shared/src/lib/processTree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
@@ -102,6 +104,44 @@ describe('a shell step ends only when nothing it started is running', () => {
 			expect(result.ok).toBe(false);
 			expect(result.errorMessage).toContain('was not run: no containment here');
 			expect(existsSync(marker)).toBe(false);
+		});
+	});
+});
+
+describe('containment is chosen per platform and set up before the command', () => {
+	test('a metadata-only step is refused where no containment exists, and others sample', async () => {
+		const refused = await stepContainment(true, 'darwin').prepare(['bash', '-lc', 'true']);
+		expect(refused).toEqual({
+			error: "a metadata-only shell step can't be contained on darwin, so it is not run",
+		});
+		expect(await stepContainment(false, 'darwin').prepare(['bash'])).toEqual({
+			argv: ['bash'],
+		});
+	});
+
+	test('a launcher that cannot join its job runs nothing and reports why', async () => {
+		await withFolder(async (dir) => {
+			const marker = join(dir, 'ran.txt');
+			const result = join(dir, 'result.json');
+			const launcher = Bun.spawn(
+				[
+					process.execPath,
+					CONTAINED_LAUNCHER,
+					'--result',
+					result,
+					'--job',
+					`aidd-step-missing-${crypto.randomUUID()}`,
+					'--',
+					process.execPath,
+					'-e',
+					`require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran')`,
+				],
+				{ stderr: 'pipe', stdout: 'pipe' },
+			);
+			expect(await launcher.exited).toBe(1);
+			expect(existsSync(marker)).toBe(false);
+			const report = JSON.parse(readFileSync(result, 'utf8')) as { setupError?: string };
+			expect(report.setupError).toBeDefined();
 		});
 	});
 });

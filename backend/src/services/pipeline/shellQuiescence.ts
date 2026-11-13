@@ -112,17 +112,19 @@ function samplingContainment(): StepContainment {
 /**
  * The containment for one step on this platform.
  * @param requireContainment True for a metadata-only step, which must not run uncontained.
+ * @param platform The platform to contain for; tests name one.
  * @returns The launcher on Windows and Linux; elsewhere sampling, or a refusal when required.
  */
-export function stepContainment(requireContainment: boolean): StepContainment {
-	if (process.platform === 'win32' || process.platform === 'linux') {
-		return launcherContainment(process.platform);
-	}
+export function stepContainment(
+	requireContainment: boolean,
+	platform: NodeJS.Platform = process.platform,
+): StepContainment {
+	if (platform === 'win32' || platform === 'linux') return launcherContainment(platform);
 	if (!requireContainment) return samplingContainment();
 	return {
 		attach: () => {},
 		prepare: async () => ({
-			error: `a metadata-only shell step can't be contained on ${process.platform}, so it is not run`,
+			error: `a metadata-only shell step can't be contained on ${platform}, so it is not run`,
 		}),
 		settle: async () => ({ stopped: [] }),
 	};

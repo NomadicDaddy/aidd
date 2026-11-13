@@ -41,10 +41,12 @@ export const CREDENTIAL_PATHS: { label: string; pattern: RegExp }[] = [
 		label: 'secrets directory',
 		pattern: /(?:^|[\s"'=(:])(?:[a-z]:|\/[a-z]|\/mnt\/[a-z])[/\\]+secrets[/\\]/i,
 	},
+	// Any number of suffixes (`.env.production.local`), with the template exclusion judged on the
+	// last one, so `.env.local.example` is a template and `.env.example.local` is a store.
 	{
 		label: 'dotenv',
 		pattern:
-			/(?:^|[/\\:\s])\.env(?:\.(?!(?:dist|example|sample|template)\b)[a-z]+)?(?:$|[)"'\s])/i,
+			/(?:^|[/\\:\s])\.env(?:\.[\w-]+)*(?<!\.(?:dist|example|sample|template))(?:$|[)"'\s])/i,
 	},
 ];
 

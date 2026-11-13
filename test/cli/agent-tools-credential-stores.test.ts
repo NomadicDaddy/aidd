@@ -57,7 +57,9 @@ async function withStores(run: (cwd: string) => Promise<void>): Promise<void> {
 	try {
 		await writeFile(join(cwd, '.env'), `TOKEN=${MARKER}\n`, 'utf8');
 		await writeFile(join(cwd, '.env.local'), `TOKEN=${MARKER}\n`, 'utf8');
+		await writeFile(join(cwd, '.env.production.local'), `TOKEN=${MARKER}\n`, 'utf8');
 		await writeFile(join(cwd, '.env.example'), `TOKEN=${EXAMPLE}\n`, 'utf8');
+		await writeFile(join(cwd, '.env.local.example'), `TOKEN=${EXAMPLE}\n`, 'utf8');
 		await writeFile(join(cwd, 'app.ts'), `const name = '${EXAMPLE}';\n`, 'utf8');
 		await run(cwd);
 	} finally {
@@ -70,14 +72,18 @@ function tool(name: string, args: Record<string, unknown>, cwd: string): Promise
 }
 
 describe('native tools refuse credential stores', () => {
-	test('read_file refuses .env and .env.local, and reads the example and source', async () => {
+	test('read_file refuses every dotenv store, and reads the templates and source', async () => {
 		await withStores(async (cwd) => {
-			for (const path of ['.env', '.env.local']) {
+			for (const path of ['.env', '.env.local', '.env.production.local']) {
 				const result = await tool('read_file', { path }, cwd);
 				expect(result).toContain('credential store (dotenv)');
 				expect(result).not.toContain(MARKER);
 			}
+			expect(await tool('bash', { command: 'cat .env.production.local' }, cwd)).toContain(
+				'names a credential store',
+			);
 			expect(await tool('read_file', { path: '.env.example' }, cwd)).toContain(EXAMPLE);
+			expect(await tool('read_file', { path: '.env.local.example' }, cwd)).toContain(EXAMPLE);
 			expect(await tool('read_file', { path: 'app.ts' }, cwd)).toContain(EXAMPLE);
 		});
 	});

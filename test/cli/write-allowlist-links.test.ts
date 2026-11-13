@@ -112,35 +112,44 @@ describe('write-allowlist links that leave the repository', () => {
 		});
 	});
 
-	test('ordinary folders and links that stay inside the repository are accepted', async () => {
+	test('ordinary folders, links within the folder, and a missing root are accepted', async () => {
 		await withRepo(async ({ repo }) => {
 			await mkdir(join(repo, '.aidd', 'features', 'x'), { recursive: true });
-			await mkdir(join(repo, 'shared'), { recursive: true });
-			await link(join(repo, 'shared'), join(repo, '.aidd', 'inside'));
+			await link(join(repo, '.aidd', 'features'), join(repo, '.aidd', 'f'));
+			// A loop inside the folder is not followed, and `..cache` is a name, not a step up.
+			await link(join(repo, '.aidd', 'features'), join(repo, '.aidd', 'features', 'self'));
+			await mkdir(join(repo, '.aidd', '..cache'), { recursive: true });
+			await link(join(repo, '.aidd', '..cache'), join(repo, '.aidd', 'c'));
 			expect(allowlistLinkEscape(repo, ['.aidd', 'not-yet-created'])).toBeNull();
 			expect(await captureWriteGuardSnapshot(repo)).not.toBeNull();
 		});
 	});
 
-	// Roger's review of 75b5022e: an in-repository link was accepted without looking inside its
-	// target, so a second link in there carried a write outside.
-	test('a link out of the repository behind an in-repository link is refused', async () => {
+	// Git for Windows lists a write through a link into .git as the allowed spelling, and never
+	// lists an ignored target, so a link to anywhere else in the repository is refused too
+	// (Morticia, 4e41da5c; Roger, 75b5022e).
+	test('a link elsewhere in the repository, into .git, or to the root is refused', async () => {
 		await withRepo(async ({ outside, repo }) => {
 			await mkdir(join(repo, 'shared'), { recursive: true });
 			await link(outside, join(repo, 'shared', 'escape'));
-			await link(join(repo, 'shared'), join(repo, '.aidd', 'inside'));
-			expect(allowlistLinkEscape(repo, ['.aidd'])).not.toBeNull();
+			for (const [name, target] of [
+				['inside', join(repo, 'shared')],
+				['g', join(repo, '.git')],
+				['h', join(repo, '.git', 'hooks')],
+				['root', repo],
+			] as const) {
+				await link(target, join(repo, '.aidd', name));
+				expect(allowlistLinkEscape(repo, ['.aidd'])).toBe(join(repo, '.aidd', name));
+				await rm(join(repo, '.aidd', name));
+			}
 		});
 	});
 
-	test('a loop of in-repository links ends, and a folder named ..cache stays inside', async () => {
+	test('an allowlisted folder that is itself a link inside the repository is refused', async () => {
 		await withRepo(async ({ repo }) => {
-			await mkdir(join(repo, 'a'), { recursive: true });
-			await link(join(repo, 'a'), join(repo, 'a', 'self'));
-			await link(join(repo, 'a'), join(repo, '.aidd', 'a'));
-			await mkdir(join(repo, '..cache'), { recursive: true });
-			await link(join(repo, '..cache'), join(repo, '.aidd', 'c'));
-			expect(allowlistLinkEscape(repo, ['.aidd'])).toBeNull();
+			await rm(join(repo, '.aidd'), { recursive: true });
+			await link(join(repo, '.git'), join(repo, '.aidd'));
+			expect(allowlistLinkEscape(repo, ['.aidd'])).toBe(join(repo, '.aidd'));
 		});
 	});
 

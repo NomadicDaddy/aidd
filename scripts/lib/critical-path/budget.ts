@@ -17,10 +17,11 @@
  * Extracted from scripts/check-critical-path.ts (max-lines split). Reports its own verdict and
  * returns it; the gate keeps sole ownership of the exit code.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readBudgetFile } from '../budget-file.ts';
 import { kb, log } from './report.ts';
 
 export const DEFAULT_BUDGET_PATH = join(
@@ -76,20 +77,18 @@ export function budgetFailures(totals: CriticalPathTotals, budget: CriticalPathB
 	return failures;
 }
 
-function readBudget(budgetPath: string): CriticalPathBudget | undefined {
-	if (!existsSync(budgetPath)) return undefined;
-	return JSON.parse(readFileSync(budgetPath, 'utf-8')) as CriticalPathBudget;
-}
+const BUDGET_FIELDS = ['maxCriticalPathBrotliBytes', 'maxCriticalPathGzipBytes'] as const;
 
 export function checkBudget(
 	totals: CriticalPathTotals,
 	updateBudget: boolean,
 	budgetPath: string = DEFAULT_BUDGET_PATH,
 ): boolean {
-	const current = readBudget(budgetPath);
+	const read = readBudgetFile(budgetPath, BUDGET_FIELDS);
 
 	if (updateBudget) {
-		const budget = nextBudget(totals, current);
+		// An unusable budget carries no ceiling forward, so the fixed one is written, never a guess.
+		const budget = nextBudget(totals, 'budget' in read ? read.budget : undefined);
 		writeFileSync(budgetPath, `${JSON.stringify(budget, null, '\t')}\n`);
 		log(
 			`\n[OK] Budget written to scripts/critical-path-budget.json (${kb(budget.maxCriticalPathBrotliBytes)} br, +${Math.round((BUDGET_HEADROOM - 1) * 100)}% headroom)`,
@@ -102,14 +101,16 @@ export function checkBudget(
 		return true;
 	}
 
-	if (current === undefined) {
+	if ('error' in read) {
+		log(`\n[FAIL] The critical-path budget can't be used: ${read.error}`, 'red');
+		log('A gate without its limits holds nothing, so this is a failure, not a skip.', 'yellow');
 		log(
-			'\n[WARN] No scripts/critical-path-budget.json found — budget check skipped.',
+			'Write one deliberately with: bun scripts/check-critical-path.ts --update-budget',
 			'yellow',
 		);
-		log('Create one with: bun scripts/check-critical-path.ts --update-budget', 'yellow');
-		return true;
+		return false;
 	}
+	const current = read.budget;
 
 	const failures = budgetFailures(totals, current);
 	if (failures.length > 0) {

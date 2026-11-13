@@ -7,6 +7,7 @@
  *   - any JS asset looks unminified (average line length below the heuristic
  *     threshold for files larger than 5 KB)
  *   - the total bundle size exceeds the budget in scripts/bundle-budget.json
+ *   - that budget is missing, or doesn't state both limits as positive integers
  *
  * Enforces: the built frontend ships minified assets within the recorded bundle budget. No
  * assertion ID: the rule lives in this gate and scripts/bundle-budget.json, and `.aidd/` files it
@@ -22,6 +23,8 @@ import { readdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { exit } from 'node:process';
 import { parseArgs } from 'node:util';
+
+import { readBudgetFile } from './lib/budget-file.ts';
 
 /** Files >5KB with an average line length below this look unminified. */
 const MIN_AVG_LINE_LENGTH = 200;
@@ -144,13 +147,16 @@ function checkBudget(
 		return true;
 	}
 
-	if (!existsSync(budgetPath)) {
-		log('\n[SKIP] No scripts/bundle-budget.json found — budget check skipped.', 'yellow');
-		log('Create one with: bun scripts/verify-minification.ts --update-budget', 'yellow');
-		return true;
+	const read = readBudgetFile(budgetPath, ['maxCssBytes', 'maxJsBytes']);
+	if ('error' in read) {
+		log(`\n[FAIL] The bundle budget can't be used: ${read.error}`, 'red');
+		log(
+			'Write one deliberately with: bun scripts/verify-minification.ts --update-budget',
+			'yellow',
+		);
+		return false;
 	}
-
-	const budget = JSON.parse(readFileSync(budgetPath, 'utf-8')) as BundleBudget;
+	const budget: BundleBudget = read.budget;
 	let ok = true;
 
 	if (totalJs > budget.maxJsBytes) {

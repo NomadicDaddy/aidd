@@ -1,3 +1,4 @@
+import { resolveCommand } from 'aidd-shared/backends/process-command';
 import { type BackendName, backendNames } from 'aidd-shared/plan/types';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
@@ -43,7 +44,9 @@ async function runStatusCommand(
 	timeoutMs = statusTimeoutMs,
 ): Promise<StatusCommandResult> {
 	try {
-		const subprocess = Bun.spawn([command, ...args], {
+		// The same resolution the backend launcher uses: a CLI that does not resolve reads as
+		// not installed, never as whatever the working directory holds under that name.
+		const subprocess = Bun.spawn([resolveCommand(command), ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: 'ignore',

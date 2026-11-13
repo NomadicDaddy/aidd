@@ -1,9 +1,14 @@
 import { ArgsError, parseArgs } from 'aidd-shared/args/index';
 import { resolveConfig } from 'aidd-shared/config';
+import { enforceSafeExecutableSearch } from 'aidd-shared/lib/executables';
 import { readAiddVersion } from 'aidd-shared/run-provenance';
 import { resolveRootDir } from 'aidd-shared/runtime';
 
 import { startWebServer } from './start.ts';
+
+// First, before anything is spawned: on Windows a bare name is never looked up in the working
+// directory, which is a project for most of what the panel starts (external-executables-resolved-from-path).
+enforceSafeExecutableSearch();
 
 const rootDir = resolveRootDir(import.meta.url, 2);
 

@@ -17,6 +17,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { buildProjectCommandEnv } from '../subprocess-env.ts';
+import { resolveExecutable } from './executables.ts';
 import { listProcessTableNative } from './processTableWin.ts';
 
 export interface ProcessTableEntry {
@@ -62,7 +63,9 @@ async function runTableCommand(command: string[]): Promise<null | string> {
 	// machine without pwsh/ps degrades to "no snapshot" rather than crashing the run.
 	const startedAt = Date.now();
 	try {
-		const proc = Bun.spawn(command, {
+		// Resolved from PATH's absolute entries; an unresolved pwsh or ps throws here like a missing one.
+		const [name = '', ...args] = command;
+		const proc = Bun.spawn([resolveExecutable(name), ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'ignore',
 			stdin: 'ignore',

@@ -1,5 +1,6 @@
 import type { AuditChangeCounts } from './metadata.ts';
 
+import { gitExecutable } from '../../lib/executables.ts';
 import { buildProjectCommandEnv } from '../../subprocess-env.ts';
 
 export interface AuditFreshnessContext {
@@ -78,7 +79,7 @@ export async function isGitWorktree(
 // otherwise lose the report it just paid for, and the project pages would 500.
 async function gitOutput(projectDir: string, args: string[]): Promise<null | string> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		const proc = Bun.spawn([gitExecutable(), '-C', projectDir, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',

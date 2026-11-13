@@ -2,6 +2,7 @@ import type { DetachedSpawnPayload } from 'aidd-shared/lib/detachedSpawn';
 import type { CliActiveRunSource, RunInitiator } from 'aidd-shared/metadata/active-runs';
 import type { AiddRunDriver } from 'aidd-shared/run-provenance';
 
+import { resolveExecutable } from 'aidd-shared/lib/executables';
 import { closeSync, openSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -77,10 +78,14 @@ export async function spawnDetachedRun(input: SpawnDetachedRunInput): Promise<Sp
 		source: input.source,
 	});
 	const spawn = (): ReturnType<typeof Bun.spawn> => {
-		if (spawnPlan.stderrLogPath === null) return Bun.spawn(spawnPlan.args, spawnPlan.options);
+		// The launcher (pwsh on Windows, bun elsewhere) resolved from PATH's absolute entries; a
+		// launcher that does not resolve throws here, on the same "nothing started" path.
+		const [launcher = '', ...launcherArgs] = spawnPlan.args;
+		const argv = [resolveExecutable(launcher), ...launcherArgs];
+		if (spawnPlan.stderrLogPath === null) return Bun.spawn(argv, spawnPlan.options);
 		const stderrFd = openSync(spawnPlan.stderrLogPath, 'a');
 		try {
-			return Bun.spawn(spawnPlan.args, { ...spawnPlan.options, stderr: stderrFd });
+			return Bun.spawn(argv, { ...spawnPlan.options, stderr: stderrFd });
 		} finally {
 			// The child has inherited (duplicated) the fd; close our copy so the
 			// long-lived web process does not leak a handle per launched run.

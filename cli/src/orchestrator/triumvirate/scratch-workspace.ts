@@ -1,5 +1,6 @@
 import type { IterationMetrics } from 'aidd-shared/orchestrator/result';
 
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { cp, rm } from 'node:fs/promises';
 
@@ -150,7 +151,7 @@ function escapeRegExp(value: string): string {
 
 export async function snapshotWorktree(projectDir: string): Promise<WorktreeSnapshot> {
 	const proc = Bun.spawn(
-		['git', '-C', projectDir, 'status', '--porcelain=v1', '--untracked-files=all'],
+		[gitExecutable(), '-C', projectDir, 'status', '--porcelain=v1', '--untracked-files=all'],
 		{
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',

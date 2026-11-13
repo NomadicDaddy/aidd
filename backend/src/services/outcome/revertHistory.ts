@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import { statOrNull } from '../fsHelpers.ts';
@@ -51,7 +52,7 @@ async function runGit(
 ): Promise<'spawn-failed' | GitOutput> {
 	let subprocess: ReturnType<typeof Bun.spawn>;
 	try {
-		subprocess = Bun.spawn(['git', ...args], {
+		subprocess = Bun.spawn([gitExecutable(), ...args], {
 			cwd: projectPath,
 			env: buildProjectCommandEnv(),
 			stderr: 'ignore',

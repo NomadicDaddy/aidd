@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { gitExecutable } from '../../lib/executables.ts';
 import { buildProjectCommandEnv } from '../../subprocess-env.ts';
 
 async function readProcessText(stream: ReadableStream<Uint8Array>): Promise<string> {
@@ -9,7 +10,7 @@ async function readProcessText(stream: ReadableStream<Uint8Array>): Promise<stri
 
 export async function gitCapture(projectDir: string, args: string[]): Promise<null | string> {
 	try {
-		const proc = Bun.spawn(['git', ...args], {
+		const proc = Bun.spawn([gitExecutable(), ...args], {
 			cwd: projectDir,
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
@@ -65,7 +66,7 @@ export async function worktreeBlobs(
 async function hashObjects(projectDir: string, files: string[]): Promise<null | string[]> {
 	if (files.length === 0) return [];
 	try {
-		const proc = Bun.spawn(['git', 'hash-object', '--stdin-paths'], {
+		const proc = Bun.spawn([gitExecutable(), 'hash-object', '--stdin-paths'], {
 			cwd: projectDir,
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
@@ -92,7 +93,7 @@ export async function gitStatusEntries(projectDir: string): Promise<Map<string, 
 		// reverted. NUL-terminated records carry the path as it is.
 		const proc = Bun.spawn(
 			[
-				'git',
+				gitExecutable(),
 				'-c',
 				'core.quotePath=false',
 				'status',

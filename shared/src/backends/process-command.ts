@@ -1,43 +1,21 @@
-import { existsSync } from 'node:fs';
-import { delimiter, isAbsolute, resolve, sep } from 'node:path';
+import { isAbsolute } from 'node:path';
 
-const WIN_PATHEXT_EXTENSIONS = [
-	'.COM',
-	'.EXE',
-	'.BAT',
-	'.CMD',
-	'.VBS',
-	'.VBE',
-	'.JS',
-	'.JSE',
-	'.WSF',
-	'.WSH',
-	'.MSC',
-];
+import { ExecutableNotFoundError, resolveExecutable } from '../lib/executables.ts';
 
 /**
- * Resolve a command for Bun.spawn without shell:true.
- * On non-Windows, returns the command unchanged.
- * On Windows, if the command is absolute or contains a path separator and exists, returns it unchanged.
- * Otherwise, searches PATH entries combined with PATHEXT extensions using synchronous fs checks,
- * falling back to the original command if nothing resolves.
+ * The absolute path of a backend CLI, for Bun.spawn without shell:true. It used to fall back to
+ * the bare name when nothing on PATH matched, and Windows then looked in the working directory,
+ * the project, first (external-executables-resolved-from-path). Now an absolute path is returned
+ * as given, a name is resolved from PATH's absolute entries, and anything else is refused with an
+ * error carrying code ENOENT, the same failure the caller already handles for a missing binary. A
+ * relative path is refused too, because it would resolve against the project.
+ * @param command - The configured command.
+ * @returns The absolute path to spawn.
  */
 export function resolveCommand(command: string): string {
-	if (process.platform !== 'win32') return command;
-	if (isAbsolute(command) || command.includes(sep)) {
-		return command;
-	}
-	const pathEnv = process.env.PATH ?? '';
-	const pathExt = process.env.PATHEXT ?? '';
-	const exts = pathExt ? pathExt.split(';').filter((e) => e.length > 0) : WIN_PATHEXT_EXTENSIONS;
-	for (const dir of pathEnv.split(delimiter)) {
-		if (!dir) continue;
-		for (const ext of exts) {
-			const candidate = resolve(dir, command + ext);
-			if (existsSync(candidate)) return candidate;
-		}
-	}
-	return command;
+	if (isAbsolute(command)) return command;
+	if (/[\\/]/.test(command)) throw new ExecutableNotFoundError(command);
+	return resolveExecutable(command);
 }
 
 export function shouldDetachProcessBackend(platform: NodeJS.Platform = process.platform): boolean {

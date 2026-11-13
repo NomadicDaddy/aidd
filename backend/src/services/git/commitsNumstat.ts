@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import { statOrNull } from '../fsHelpers.ts';
@@ -17,14 +18,17 @@ async function gitNumstatOutput(projectPath: string, hash: string): Promise<null
 		// Bun.spawn (never node:child_process) — on Windows the latter leaks the HTTP listen
 		// socket into the child and orphans the port. Argv array means no shell interpolation,
 		// and the try/catch absorbs a missing git binary (Bun.spawn throws ENOENT).
-		subprocess = Bun.spawn(['git', 'show', '--numstat', '--format=', '--no-renames', hash], {
-			cwd: projectPath,
-			env: buildProjectCommandEnv(),
-			stderr: 'ignore',
-			stdin: 'ignore',
-			stdout: 'pipe',
-			windowsHide: true,
-		});
+		subprocess = Bun.spawn(
+			[gitExecutable(), 'show', '--numstat', '--format=', '--no-renames', hash],
+			{
+				cwd: projectPath,
+				env: buildProjectCommandEnv(),
+				stderr: 'ignore',
+				stdin: 'ignore',
+				stdout: 'pipe',
+				windowsHide: true,
+			},
+		);
 	} catch {
 		return null;
 	}

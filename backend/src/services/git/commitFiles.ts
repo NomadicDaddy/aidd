@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
@@ -12,7 +13,7 @@ export interface CommitFilesResult {
 // Bun.spawn throws when git is not installed; that is a failed step, never a thrown request.
 async function gitSuccess(projectDir: string, args: string[]): Promise<boolean> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		const proc = Bun.spawn([gitExecutable(), '-C', projectDir, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: 'ignore',

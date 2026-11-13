@@ -1,6 +1,11 @@
 import { DETACHED_SPAWN_FLAG, runDetachedSpawn } from 'aidd-shared/lib/detachedSpawn';
+import { enforceSafeExecutableSearch } from 'aidd-shared/lib/executables';
 
 import { run } from './app.ts';
+
+// First, before anything is spawned: on Windows a bare name is never looked up in the working
+// directory, which is the project (external-executables-resolved-from-path).
+enforceSafeExecutableSearch();
 
 const argv = process.argv.slice(2);
 

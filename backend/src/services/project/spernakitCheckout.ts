@@ -1,6 +1,7 @@
 import type { ResolvedWebConfig } from 'aidd-shared/config';
 
 import { parseGithubTemplateSource } from 'aidd-shared/git/degit';
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -49,7 +50,7 @@ async function cloneSpernakit(config: ResolvedWebConfig, targetDir: string): Pro
 	let code: number;
 	let stderr: string;
 	try {
-		const proc = Bun.spawn(['git', ...args], {
+		const proc = Bun.spawn([gitExecutable(), ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdin: 'ignore',

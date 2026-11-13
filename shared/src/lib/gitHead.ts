@@ -1,4 +1,5 @@
 import { buildProjectCommandEnv } from '../subprocess-env.ts';
+import { gitExecutable } from './executables.ts';
 
 // A project's own commit, as both the web launcher and the CLI must judge it. They have to agree:
 // the launcher queues a run with --worktree only when the CLI can honor it, and admission counts
@@ -7,7 +8,7 @@ import { buildProjectCommandEnv } from '../subprocess-env.ts';
 // A missing git (clean machine, no install) reads as "no repo", never a throw.
 async function gitStdout(projectDir: string, args: string[]): Promise<string | undefined> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		const proc = Bun.spawn([gitExecutable(), '-C', projectDir, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',

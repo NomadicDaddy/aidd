@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 // Low-level git process primitives shared by the git helper modules in this directory.
@@ -8,7 +9,7 @@ import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 // non-zero exit — never a throw, so run-time git tracking degrades instead of crashing the run.
 export async function gitOutput(projectDir: string, args: string[]): Promise<string | undefined> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		const proc = Bun.spawn([gitExecutable(), '-C', projectDir, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
@@ -23,7 +24,7 @@ export async function gitOutput(projectDir: string, args: string[]): Promise<str
 
 export async function gitSuccess(projectDir: string, args: string[]): Promise<boolean> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		const proc = Bun.spawn([gitExecutable(), '-C', projectDir, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',
@@ -41,7 +42,7 @@ export async function gitRun(
 	args: string[],
 ): Promise<{ ok: boolean; stderr: string }> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		const proc = Bun.spawn([gitExecutable(), '-C', projectDir, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'ignore',

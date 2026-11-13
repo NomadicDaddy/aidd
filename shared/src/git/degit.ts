@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { gitExecutable } from '../lib/executables.ts';
 import { removeTempTree } from '../lib/remove-temp-tree.ts';
 import { buildProjectCommandEnv } from '../subprocess-env.ts';
 
@@ -71,7 +72,7 @@ export function parseGithubTemplateSource(input: string): GithubTemplateSource |
 
 async function spawnGit(args: string[], cwd: string): Promise<DegitGitResult> {
 	try {
-		const proc = Bun.spawn(['git', ...args], {
+		const proc = Bun.spawn([gitExecutable(), ...args], {
 			cwd,
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',

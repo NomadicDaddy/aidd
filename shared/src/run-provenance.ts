@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { compareCodepoints, type HashedMember, sha256Set, sha256Text } from './content-hash.ts';
+import { gitExecutable } from './lib/executables.ts';
 import { buildProjectCommandEnv } from './subprocess-env.ts';
 
 export interface AiddRunProvenance {
@@ -160,7 +161,7 @@ async function defaultGitProbe(args: readonly string[], cwd: string): Promise<Ai
 	return await new Promise((resolve) => {
 		try {
 			execFile(
-				'git',
+				gitExecutable(),
 				[...args],
 				{ cwd, env: buildProjectCommandEnv(), windowsHide: true },
 				(error, stdout) => {

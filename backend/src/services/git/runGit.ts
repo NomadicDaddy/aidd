@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 // Shared bounded git runner for the repository surfaces.
@@ -16,7 +17,7 @@ export interface GitOutput {
 export async function runGit(cwd: string, args: string[], timeoutMs: number): Promise<GitOutput> {
 	let subprocess: ReturnType<typeof Bun.spawn>;
 	try {
-		subprocess = Bun.spawn(['git', ...args], {
+		subprocess = Bun.spawn([gitExecutable(), ...args], {
 			cwd,
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',

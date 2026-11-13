@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { ensureHistoryGuard } from 'aidd-shared/metadata/history-guard';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
@@ -80,7 +81,7 @@ async function runGit(projectDir: string, args: string[], run: GitRunner): Promi
 
 async function gitOutput(projectDir: string, args: string[]): Promise<GitCommandResult> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		const proc = Bun.spawn([gitExecutable(), '-C', projectDir, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',

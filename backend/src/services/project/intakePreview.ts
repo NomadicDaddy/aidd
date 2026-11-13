@@ -1,5 +1,6 @@
 import type { ResolvedWebConfig } from 'aidd-shared/config';
 
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { detectInitialPhase } from 'aidd-shared/metadata/onboarding';
 import { detectProjectStack, manifestEntryVersion } from 'aidd-shared/metadata/project-stack';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
@@ -20,7 +21,7 @@ interface IntakePreviewContext {
 async function gitSummary(path: string): Promise<ProjectIntakePreviewDto['git']> {
 	async function git(...args: string[]): Promise<null | string> {
 		try {
-			const proc = Bun.spawn(['git', ...args], {
+			const proc = Bun.spawn([gitExecutable(), ...args], {
 				cwd: path,
 				env: buildProjectCommandEnv(),
 				stderr: 'pipe',

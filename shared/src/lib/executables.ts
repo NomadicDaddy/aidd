@@ -1,0 +1,107 @@
+import { statSync } from 'node:fs';
+import { delimiter, isAbsolute, join } from 'node:path';
+
+/**
+ * Executables aidd starts by name, resolved to absolute paths before they are spawned.
+ *
+ * On Windows a bare command name is looked for in the working directory before PATH, unless
+ * NoDefaultCurrentDirectoryInExePath is set, and aidd runs git and the backend CLIs with the
+ * working directory inside the project it is operating on. A git.cmd or claude.cmd committed to a
+ * project therefore ran in place of the real one (external-executables-resolved-from-path). Two
+ * layers close that: the variable is set in aidd's own process at startup, which Bun.spawn and
+ * node:child_process both honour when they search (measured 2026-11-13: set in the starting
+ * environment or at runtime, a planted git.cmd did not run; unset, it ran under both), and every
+ * named executable is resolved here from absolute PATH entries only and refused when none holds it.
+ *
+ * Node APIs only: run-provenance.ts uses this and is imported by the frontend's type-check.
+ */
+
+/** Windows' default extensions, used when PATHEXT is unset. */
+const DEFAULT_PATHEXT = ['.COM', '.EXE', '.BAT', '.CMD'];
+
+/** Set on Windows so a bare name is never looked up in the working directory. */
+export const NO_CWD_EXE_SEARCH_ENV = 'NoDefaultCurrentDirectoryInExePath';
+
+export class ExecutableNotFoundError extends Error {
+	readonly code = 'ENOENT';
+	readonly executable: string;
+	constructor(executable: string) {
+		super(`${executable} was not found on PATH (only absolute PATH entries are searched)`);
+		this.executable = executable;
+		this.name = 'ExecutableNotFoundError';
+	}
+}
+
+/**
+ * Turns off the working-directory search for this process and everything it starts, on Windows.
+ * Called first thing by the backend and CLI entry points.
+ * @param env - The environment to set it in; aidd's own by default.
+ * @param platform - The platform it applies to.
+ */
+export function enforceSafeExecutableSearch(
+	env: NodeJS.ProcessEnv = process.env,
+	platform: NodeJS.Platform = process.platform,
+): void {
+	if (platform === 'win32') env[NO_CWD_EXE_SEARCH_ENV] = '1';
+}
+
+const cache = new Map<string, string>();
+
+function isFile(path: string): boolean {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The absolute path of a named executable, searched for in PATH's absolute entries only. A
+ * relative entry (".", an empty one, a bare folder name) is skipped, because it resolves against
+ * the working directory, which is the project. An absolute path is returned as given.
+ * @param name - The executable's name, or an absolute path.
+ * @param env - The environment whose PATH and PATHEXT are searched.
+ * @param platform - Windows adds PATHEXT extensions.
+ * @returns The absolute path.
+ * @throws ExecutableNotFoundError when no absolute PATH entry holds it.
+ */
+export function resolveExecutable(
+	name: string,
+	env: NodeJS.ProcessEnv = process.env,
+	platform: NodeJS.Platform = process.platform,
+): string {
+	if (isAbsolute(name)) return name;
+	const pathValue = env['PATH'] ?? env['Path'] ?? '';
+	const key = `${platform}\0${name}\0${pathValue}\0${env['PATHEXT'] ?? ''}`;
+	const cached = cache.get(key);
+	if (cached !== undefined && isFile(cached)) return cached;
+	const windows = platform === 'win32';
+	const separator = windows ? ';' : delimiter;
+	const extensions = windows
+		? (env['PATHEXT']?.split(';').filter((ext) => ext.length > 0) ?? DEFAULT_PATHEXT)
+		: [''];
+	// A name that already carries one of the extensions is tried as given first.
+	const hasExtension = extensions.some(
+		(ext) => ext !== '' && name.toUpperCase().endsWith(ext.toUpperCase()),
+	);
+	for (const dir of pathValue.split(separator)) {
+		if (dir === '' || !isAbsolute(dir)) continue;
+		for (const ext of hasExtension ? ['', ...extensions] : extensions) {
+			const candidate = join(dir, name + ext);
+			if (isFile(candidate)) {
+				cache.set(key, candidate);
+				return candidate;
+			}
+		}
+	}
+	throw new ExecutableNotFoundError(name);
+}
+
+/**
+ * git's absolute path, for every git aidd starts. Call it inside the try that handles a missing
+ * git: it throws ExecutableNotFoundError (code ENOENT), as Bun.spawn does for a missing binary.
+ * @returns The absolute path.
+ */
+export function gitExecutable(): string {
+	return resolveExecutable('git');
+}

@@ -1,6 +1,7 @@
 import { chmod, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { gitExecutable } from '../../lib/executables.ts';
 import { buildProjectCommandEnv } from '../../subprocess-env.ts';
 
 // The mechanics of putting one hook into a project: what a hook is made of (HookSpec), how git
@@ -50,7 +51,7 @@ export const git = async (
 	args: string[],
 ): Promise<{ ok: boolean; stdout: string }> => {
 	try {
-		const p = Bun.spawn(['git', '-C', cwd, ...args], {
+		const p = Bun.spawn([gitExecutable(), '-C', cwd, ...args], {
 			env: buildProjectCommandEnv(),
 			stderr: 'pipe',
 			stdout: 'pipe',

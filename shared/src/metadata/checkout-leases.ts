@@ -16,6 +16,7 @@
 import { mkdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
+import { gitExecutable } from '../lib/executables.ts';
 import { isProcessDefinitelyGone } from '../lib/processLiveness.ts';
 import { volumeLocalityRefusal } from '../lib/volumeLocality.ts';
 import { buildProjectCommandEnv } from '../subprocess-env.ts';
@@ -63,12 +64,15 @@ export function modeMayMutateCheckout(mode: string, directiveReadonly: boolean):
  */
 export async function resolveCheckoutLeaseDir(executionDir: string): Promise<string> {
 	try {
-		const proc = Bun.spawn(['git', '-C', executionDir, 'rev-parse', '--absolute-git-dir'], {
-			env: buildProjectCommandEnv(),
-			stderr: 'pipe',
-			stdout: 'pipe',
-			windowsHide: true,
-		});
+		const proc = Bun.spawn(
+			[gitExecutable(), '-C', executionDir, 'rev-parse', '--absolute-git-dir'],
+			{
+				env: buildProjectCommandEnv(),
+				stderr: 'pipe',
+				stdout: 'pipe',
+				windowsHide: true,
+			},
+		);
 		const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
 		const gitDir = stdout.trim();
 		if (code === 0 && gitDir !== '') return join(gitDir, LEASE_DIR_NAME);

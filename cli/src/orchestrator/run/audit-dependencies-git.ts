@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { spawnSync } from 'node:child_process';
 import { createHash, type Hash } from 'node:crypto';
@@ -47,7 +48,7 @@ function hashHooks(hash: Hash, root: string, budget: HookInspection, relative = 
 export function readSetupGit(directory: string, args: string[], deadlineAtMs: number): string {
 	const remainingMs = deadlineAtMs - Date.now();
 	if (remainingMs <= 0) throw new Error('Audit setup deadline exhausted before Git inspection.');
-	const result = spawnSync('git', ['-C', directory, ...args], {
+	const result = spawnSync(gitExecutable(), ['-C', directory, ...args], {
 		encoding: 'utf8',
 		env: buildProjectCommandEnv(),
 		maxBuffer: 1024 * 1024,

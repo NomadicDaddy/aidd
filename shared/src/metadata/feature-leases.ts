@@ -19,6 +19,7 @@ import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { gitExecutable } from '../lib/executables.ts';
 import { isProcessDefinitelyGone } from '../lib/processLiveness.ts';
 import { readProcessEntry } from '../lib/processTable.ts';
 import { volumeLocalityRefusal } from '../lib/volumeLocality.ts';
@@ -62,12 +63,15 @@ const ACQUIRE_ROUNDS = 3;
  * Bun.spawn throws ENOENT rather than exiting non-zero for an absent binary). */
 export async function resolveFeatureLeaseDir(projectDir: string): Promise<null | string> {
 	try {
-		const proc = Bun.spawn(['git', '-C', projectDir, 'rev-parse', '--git-common-dir'], {
-			env: buildProjectCommandEnv(),
-			stderr: 'pipe',
-			stdout: 'pipe',
-			windowsHide: true,
-		});
+		const proc = Bun.spawn(
+			[gitExecutable(), '-C', projectDir, 'rev-parse', '--git-common-dir'],
+			{
+				env: buildProjectCommandEnv(),
+				stderr: 'pipe',
+				stdout: 'pipe',
+				windowsHide: true,
+			},
+		);
 		const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
 		const commonDir = stdout.trim();
 		if (code !== 0 || commonDir === '') return null;

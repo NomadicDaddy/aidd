@@ -1,3 +1,4 @@
+import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
@@ -109,7 +110,7 @@ export async function readCommitDiff(projectPath: string, sha: string): Promise<
 		// socket into the child and orphans the port. Argv array means no shell interpolation.
 		subprocess = Bun.spawn(
 			[
-				'git',
+				gitExecutable(),
 				'-c',
 				'core.quotepath=false',
 				'show',

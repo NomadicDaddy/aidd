@@ -1,4 +1,4 @@
-import { dlopen, FFIType } from 'bun:ffi';
+import { dlopen, FFIType, type Pointer, read } from 'bun:ffi';
 import { closeSync, openSync } from 'node:fs';
 
 // An exclusive lock on a file that the operating system holds for this process and drops when the
@@ -37,7 +37,10 @@ type Kernel32 = {
 		template: null,
 	) => bigint;
 };
-type Libc = { flock: (fd: number, operation: number) => number };
+type Libc = { errno: () => number; flock: (fd: number, operation: number) => number };
+
+/** EWOULDBLOCK: 11 on Linux (EAGAIN), 35 on macOS. */
+const WOULD_BLOCK = process.platform === 'darwin' ? 35 : 11;
 
 let kernel32: Kernel32 | undefined;
 let libc: Libc | undefined;
@@ -62,10 +65,19 @@ function loadKernel32(): Kernel32 {
 }
 
 function loadLibc(): Libc {
-	const name = process.platform === 'darwin' ? 'libSystem.B.dylib' : 'libc.so.6';
-	libc ??= dlopen(name, {
+	if (libc !== undefined) return libc;
+	const darwin = process.platform === 'darwin';
+	// The thread's errno lives behind a function: __errno_location on glibc, __error on macOS.
+	const errnoSymbol = darwin ? '__error' : '__errno_location';
+	const { symbols } = dlopen(darwin ? 'libSystem.B.dylib' : 'libc.so.6', {
+		[errnoSymbol]: { args: [], returns: FFIType.ptr },
 		flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-	}).symbols as unknown as Libc;
+	});
+	const errnoAt = symbols[errnoSymbol] as unknown as () => Pointer;
+	libc = {
+		errno: () => read.i32(errnoAt(), 0),
+		flock: symbols.flock as unknown as Libc['flock'],
+	};
 	return libc;
 }
 
@@ -73,34 +85,44 @@ function wide(path: string): Uint8Array {
 	return new Uint8Array(Buffer.from(`${path}\0`, 'utf16le'));
 }
 
-/** True when an ordinary open fails because another handle denies sharing: the file is held. */
-function heldByAnotherHandle(path: string): boolean {
+/**
+ * Why the unshared open failed, asked the ordinary way because GetLastError is not reliable across
+ * an FFI boundary. Only a sharing violation (EBUSY) means another handle holds the file; an access
+ * denial or any other error is a real failure, never reported as a holder (Morticia #46269).
+ */
+function plainOpenOutcome(path: string): 'free' | 'held' | Error {
 	try {
 		closeSync(openSync(path, 'r'));
-		return false;
+		return 'free';
 	} catch (err) {
 		const code = (err as NodeJS.ErrnoException).code;
-		return code === 'EBUSY' || code === 'EPERM';
+		if (code === 'EBUSY') return 'held';
+		return new Error(`could not take the lock on ${path} (${String(code ?? err)})`);
 	}
 }
 
+const WINDOWS_OPEN_ATTEMPTS = 3;
+
 function lockWindows(path: string): null | OsFileLock {
 	const k32 = loadKernel32();
-	const handle = k32.CreateFileW(
-		wide(path),
-		GENERIC_READ_WRITE,
-		0,
-		null,
-		OPEN_ALWAYS,
-		FILE_ATTRIBUTE_NORMAL,
-		null,
-	);
-	if (handle === INVALID_HANDLE) {
-		// GetLastError is not reliable across an FFI boundary, so the sharing violation is
-		// confirmed the ordinary way: a file another handle holds unshared refuses a plain open.
-		if (heldByAnotherHandle(path)) return null;
-		throw new Error(`could not open the lock file ${path}`);
+	let handle = INVALID_HANDLE;
+	for (let attempt = 0; attempt < WINDOWS_OPEN_ATTEMPTS; attempt++) {
+		handle = k32.CreateFileW(
+			wide(path),
+			GENERIC_READ_WRITE,
+			0,
+			null,
+			OPEN_ALWAYS,
+			FILE_ATTRIBUTE_NORMAL,
+			null,
+		);
+		if (handle !== INVALID_HANDLE) break;
+		const outcome = plainOpenOutcome(path);
+		if (outcome === 'held') return null;
+		if (outcome instanceof Error) throw outcome;
+		// 'free': the holder let go between the two opens, so the unshared open is tried again.
 	}
+	if (handle === INVALID_HANDLE) throw new Error(`could not take the lock on ${path}`);
 	let held = true;
 	return {
 		release: () => {
@@ -115,8 +137,12 @@ function lockPosix(path: string): null | OsFileLock {
 	const fd = openSync(path, 'a');
 	const c = loadLibc();
 	if (c.flock(fd, LOCK_EX_NB) !== 0) {
+		// Read straight after the call: only "would block" means another holder; ENOLCK, EINVAL
+		// and the rest are failures to take the lock, never a holder (Morticia #46269).
+		const errno = c.errno();
 		closeSync(fd);
-		return null;
+		if (errno === WOULD_BLOCK) return null;
+		throw new Error(`could not take the lock on ${path} (flock errno ${String(errno)})`);
 	}
 	let held = true;
 	return {

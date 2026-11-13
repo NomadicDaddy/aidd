@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -152,5 +152,16 @@ describe('acquireWriterLock', () => {
 		await writeFile(lock.path, later);
 		lock.release();
 		expect(await readFile(lock.path, 'utf8')).toBe(later);
+	});
+
+	// The OS lock was taken before the record write; a write that throws must give it back, or the
+	// process holds the database with no way to release it (Morticia #46269).
+	test('a record that cannot be written gives the lock back', async () => {
+		const dbPath = await tempDbPath();
+		await mkdir(`${dbPath}.lock`);
+		expect(() => acquireWriterLock(dbPath)).toThrow();
+		await rm(`${dbPath}.lock`, { recursive: true });
+		const lock = acquireWriterLock(dbPath);
+		lock.release();
 	});
 });

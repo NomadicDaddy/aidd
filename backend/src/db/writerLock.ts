@@ -78,7 +78,14 @@ export function acquireWriterLock(dbPath: string): WriterLock {
 		token: randomUUID(),
 	};
 	// Whatever an earlier holder left is overwritten: the OS lock, not this file, says who owns it.
-	writeFileSync(sidecarPath, `${JSON.stringify(payload)}\n`);
+	// A record that can't be written gives the lock back before the error (Morticia #46269).
+	try {
+		writeFileSync(sidecarPath, `${JSON.stringify(payload)}\n`);
+	} catch (err) {
+		heldLocks.delete(sidecarPath);
+		osLock.release();
+		throw err;
+	}
 
 	let released = false;
 	const release = (): void => {

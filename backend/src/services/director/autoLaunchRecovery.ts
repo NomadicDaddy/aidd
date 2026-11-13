@@ -6,6 +6,9 @@ import { directorCycles } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { AUTO_LAUNCH_CLAIM_STALE_MS, resumableAutoLaunchCycleIds } from './autoLaunchDecision.ts';
 
+/** The shortest wait before another pass, so a decision whose claim keeps failing can't spin. */
+export const RETRY_FLOOR_MS = 60_000;
+
 export interface AutoLaunchRecoveryDeps {
 	/** The clock and timer are injectable so a test can move past a claim's expiry. */
 	clearTimer?: (handle: unknown) => void;
@@ -90,7 +93,13 @@ export class AutoLaunchRecovery {
 		const claimedAt = await oldestLiveClaimAt(this.deps.db);
 		if (claimedAt === undefined || this.disposed) return;
 		// One millisecond past the stale boundary, which resumableAutoLaunchCycleIds compares strictly.
-		const delayMs = Math.max(0, claimedAt + AUTO_LAUNCH_CLAIM_STALE_MS + 1 - this.now());
+		// A claim already stale here survived this pass's dispatch (its claim write failed, and
+		// runCycleAutoLaunch swallows that), so retry after a floor instead of at once, in a loop
+		// (Morticia #46874).
+		const delayMs = Math.max(
+			RETRY_FLOOR_MS,
+			claimedAt + AUTO_LAUNCH_CLAIM_STALE_MS + 1 - this.now(),
+		);
 		const fire = (): void => {
 			this.timer = undefined;
 			void this.run().catch((err: unknown) => {

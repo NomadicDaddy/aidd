@@ -7,7 +7,10 @@ import { wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import { directorCycles } from '../../backend/src/db/schema.ts';
 import { AUTO_LAUNCH_CLAIM_STALE_MS } from '../../backend/src/services/director/autoLaunchDecision.ts';
-import { AutoLaunchRecovery } from '../../backend/src/services/director/autoLaunchRecovery.ts';
+import {
+	AutoLaunchRecovery,
+	RETRY_FLOOR_MS,
+} from '../../backend/src/services/director/autoLaunchRecovery.ts';
 
 // A restart moments after an auto-launch decision was claimed found nothing eligible (the claim was
 // still fresh), and nothing looked again until another restart came late enough
@@ -95,6 +98,25 @@ describe('auto-launch decisions left open are finished without another restart',
 			expect(await h.recovery.run()).toBe(1);
 			expect(h.dispatched).toEqual(['pending']);
 			expect(h.timers).toHaveLength(0);
+		} finally {
+			h.recovery.dispose();
+			h.sqlite.close();
+		}
+	});
+
+	test('a stale claim the dispatch cannot take waits the retry floor, not zero', async () => {
+		const h = harness();
+		try {
+			// The dispatch in this harness never claims, as when the claim write itself fails, so
+			// the stale row survives the pass (Morticia #46874).
+			await h.insert('stuck', {
+				autoLaunchClaimedAt: T0 - AUTO_LAUNCH_CLAIM_STALE_MS - 5000,
+				autoLaunchState: 'processing',
+			});
+			expect(await h.recovery.run()).toBe(1);
+			expect(h.dispatched).toEqual(['stuck']);
+			expect(h.timers).toHaveLength(1);
+			expect(h.timers[0]?.delayMs).toBe(RETRY_FLOOR_MS);
 		} finally {
 			h.recovery.dispose();
 			h.sqlite.close();

@@ -84,7 +84,10 @@ export function resolveExecutable(
 	const hasExtension = extensions.some(
 		(ext) => ext !== '' && name.toUpperCase().endsWith(ext.toUpperCase()),
 	);
-	for (const dir of pathValue.split(separator)) {
+	for (const entry of pathValue.split(separator)) {
+		// Windows allows an entry in double quotes ("C:\Program Files\Git\cmd"); the quotes are not
+		// part of the folder (Morticia #47338).
+		const dir = windows ? entry.replaceAll('"', '') : entry;
 		if (dir === '' || !isAbsolute(dir)) continue;
 		for (const ext of hasExtension ? ['', ...extensions] : extensions) {
 			const candidate = join(dir, name + ext);

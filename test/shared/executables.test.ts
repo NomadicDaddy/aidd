@@ -62,6 +62,13 @@ describe('resolveExecutable', () => {
 		const absolute = join(dir, 'anything.exe');
 		expect(resolveExecutable(absolute, { PATH: '' })).toBe(absolute);
 	});
+
+	// Windows allows a PATH entry in double quotes (Morticia #47338).
+	test.if(windows)('reads a quoted PATH entry on Windows', () => {
+		const bin = join(dir, 'has space');
+		const tool = makeFile(join(bin, 'tool.CMD'));
+		expect(resolveExecutable('tool', { PATH: `"${bin}"`, PATHEXT: '.CMD' })).toBe(tool);
+	});
 });
 
 describe('resolveCommand', () => {

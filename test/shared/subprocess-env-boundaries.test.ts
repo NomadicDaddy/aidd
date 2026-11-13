@@ -19,20 +19,46 @@ const SPAWNERS = new Set(['exec', 'execFile', 'execFileSync', 'execSync', 'spawn
 const UNAMBIGUOUS = new Set(['execFile', 'execFileSync', 'spawn', 'spawnSync']);
 
 /**
- * Spawns that may inherit, each with the reason. Their options are built elsewhere or the parent
- * has already narrowed its own environment, so `env` is absent here on purpose.
+ * Spawns that may inherit, keyed by file and enclosing function, with how many spawns that function
+ * holds and why. Their options are built elsewhere or the parent has already narrowed its own
+ * environment. Exact call sites, not whole files, so a new spawn beside one of these still fails
+ * (Roger #47142).
  */
-const INHERITS: Record<string, string> = {
-	'backend/src/services/run/spawnDetachedRun.ts':
-		'options come from buildDetachedRunSpawnPlan, which sets env from buildBackendSubprocessEnv',
-	'backend/src/startHelpers.ts':
-		'the restart supervisor restarts the panel itself, which needs its own token',
-	'cli/src/orchestrator/run/doctor.ts': 'the probe passes env when its caller gives one',
-	'shared/src/lib/containedLauncher.ts':
-		'runs the agent command under the environment its own spawner already narrowed',
-	'shared/src/lib/detachedSpawn.ts':
-		'the detached relauncher: its parent launched it with an already-filtered environment',
+const INHERITS: Record<string, { reason: string; sites: number }> = {
+	'backend/src/services/run/spawnDetachedRun.ts#spawn': {
+		reason: 'options come from buildDetachedRunSpawnPlan, which sets env from buildBackendSubprocessEnv',
+		sites: 2,
+	},
+	'backend/src/startHelpers.ts#startRestartSupervisor': {
+		reason: 'the restart supervisor restarts the panel itself, which needs its own token',
+		sites: 1,
+	},
+	'shared/src/lib/containedLauncher.ts#main': {
+		reason: 'runs the agent command under the environment its own spawner already narrowed',
+		sites: 1,
+	},
+	'shared/src/lib/detachedSpawn.ts#runDetachedSpawn': {
+		reason: 'the detached relauncher: its parent launched it with an already-filtered environment',
+		sites: 1,
+	},
 };
+
+/** The name of the nearest named function, method or function-valued variable around a node. */
+function enclosingFunctionName(node: ts.Node): string {
+	for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent) {
+		if ((ts.isFunctionDeclaration(at) || ts.isMethodDeclaration(at)) && at.name !== undefined) {
+			return at.name.getText();
+		}
+		if (
+			ts.isVariableDeclaration(at) &&
+			at.initializer !== undefined &&
+			(ts.isArrowFunction(at.initializer) || ts.isFunctionExpression(at.initializer))
+		) {
+			return at.name.getText();
+		}
+	}
+	return '<module>';
+}
 
 /** What a file imports from child_process: local names of its spawners, and namespace aliases. */
 function childProcessBindings(sf: ts.SourceFile): {
@@ -66,12 +92,12 @@ function childProcessBindings(sf: ts.SourceFile): {
  * or an unambiguous spawner name on any other receiver (a wrapped module such as a PTY provider).
  * @param file - The path reported for each site.
  * @param source - The file's text.
- * @returns The sites.
+ * @returns Each site as file:line, with its file#function key.
  */
-function sourceSpawnsWithoutEnv(file: string, source: string): string[] {
+function sourceSpawnsWithoutEnv(file: string, source: string): { key: string; site: string }[] {
 	const sf = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true);
 	const { functions, namespaces } = childProcessBindings(sf);
-	const found: string[] = [];
+	const found: { key: string; site: string }[] = [];
 	const isSpawn = (callee: ts.Expression): boolean => {
 		if (ts.isIdentifier(callee)) return functions.has(callee.text);
 		if (!ts.isPropertyAccessExpression(callee) || !SPAWNERS.has(callee.name.text)) return false;
@@ -90,9 +116,10 @@ function sourceSpawnsWithoutEnv(file: string, source: string): string[] {
 					),
 			);
 			if (!namesEnv) {
-				found.push(
-					`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`,
-				);
+				found.push({
+					key: `${file}#${enclosingFunctionName(node)}`,
+					site: `${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`,
+				});
 			}
 		}
 		ts.forEachChild(node, visit);
@@ -101,24 +128,27 @@ function sourceSpawnsWithoutEnv(file: string, source: string): string[] {
 	return found;
 }
 
-/** Every spawn call in backend, shared and cli source that names no `env`, as file:line. */
-function spawnsWithoutEnv(): string[] {
-	const found: string[] = [];
+/** Every spawn call in backend, shared and cli source that names no `env`. */
+function spawnsWithoutEnv(): { key: string; site: string }[] {
+	const found: { key: string; site: string }[] = [];
 	for (const rel of new Bun.Glob('{backend,cli,shared}/src/**/*.ts').scanSync({ cwd: ROOT })) {
 		const file = rel.replaceAll('\\', '/');
 		found.push(...sourceSpawnsWithoutEnv(file, readFileSync(resolve(ROOT, file), 'utf8')));
 	}
-	return found.sort();
+	return found.sort((a, b) => a.site.localeCompare(b.site));
 }
 
 describe('aidd subprocesses are started with an explicit environment', () => {
 	test('every spawn names env, apart from the documented inheritors', () => {
 		const all = spawnsWithoutEnv();
-		// A known positive: the inheritors are found, so the walk is not vacuous.
-		for (const file of Object.keys(INHERITS)) {
-			expect(all.some((site) => site.startsWith(`${file}:`))).toBe(true);
+		const counts = new Map<string, number>();
+		for (const { key } of all) counts.set(key, (counts.get(key) ?? 0) + 1);
+		// Each inheritor holds exactly its documented spawns: found (so the walk is not vacuous), and
+		// no new one beside them.
+		for (const [key, { sites }] of Object.entries(INHERITS)) {
+			expect({ key, sites: counts.get(key) ?? 0 }).toEqual({ key, sites });
 		}
-		expect(all.filter((site) => !(site.split(':')[0]! in INHERITS))).toEqual([]);
+		expect(all.filter(({ key }) => !(key in INHERITS)).map(({ site }) => site)).toEqual([]);
 	});
 
 	// The first walker saw only bare and Bun. callees (Morticia #47104).
@@ -138,7 +168,7 @@ describe('aidd subprocesses are started with an explicit environment', () => {
 			"import { spawnSync as bunSpawnSync } from 'bun';",
 			"bunSpawnSync(['git']);",
 		].join('\n');
-		expect(sourceSpawnsWithoutEnv('fixture.ts', source)).toEqual([
+		expect(sourceSpawnsWithoutEnv('fixture.ts', source).map(({ site }) => site)).toEqual([
 			'fixture.ts:4',
 			'fixture.ts:5',
 			'fixture.ts:7',

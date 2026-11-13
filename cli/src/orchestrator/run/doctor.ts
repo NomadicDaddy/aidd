@@ -12,7 +12,7 @@ import {
 	readConfig,
 } from 'aidd-shared/config';
 import { runRepoDir } from 'aidd-shared/plan/types';
-import { buildToolSubprocessEnv } from 'aidd-shared/subprocess-env';
+import { buildProjectCommandEnv, buildToolSubprocessEnv } from 'aidd-shared/subprocess-env';
 
 export interface DoctorProbeResult {
 	detail?: string;
@@ -49,12 +49,14 @@ async function spawnProbe(
 	cmd: string[],
 	cwd: string,
 	timeoutMs: number,
-	env?: Record<string, string>,
+	// A caller's explicit env (the native tool probe's) wins; otherwise the operator's environment
+	// without the panel's credentials, never the inherited whole (Roger #47142).
+	env: Record<string, string> = buildProjectCommandEnv(),
 ): Promise<DoctorProbeResult> {
 	try {
 		const proc = Bun.spawn(cmd, {
 			cwd,
-			...(env !== undefined ? { env } : {}),
+			env,
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

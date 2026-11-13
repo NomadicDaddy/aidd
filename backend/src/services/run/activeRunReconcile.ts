@@ -19,7 +19,11 @@ import {
 } from './activeRunHeartbeatFile.ts';
 import { missingHeartbeatVerdict, reportLiveWithoutHeartbeat } from './activeRunSweep.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
-import { NON_TERMINAL_RUN_STATUSES, RECONCILED_EXIT_CODE } from './types.ts';
+import {
+	NON_TERMINAL_RUN_STATUSES,
+	RECONCILED_EXIT_CODE,
+	withoutUnconfirmedPidNote,
+} from './types.ts';
 import { reapRunWorktree } from './worktreeReap.ts';
 
 function commandArgsJson(commandArgs: null | string[] | undefined): null | string {
@@ -111,6 +115,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 								run.commandArgsJson ?? commandArgsJson(heartbeat.commandArgs),
 							completedAt,
 							durationMs: heartbeat.durationMs ?? completedAt - run.startedAt,
+							errorMessage: withoutUnconfirmedPidNote(run.errorMessage),
 							exitCode: heartbeat.exitCode,
 							mode: heartbeat.mode,
 							status: finalStatus,

@@ -1,9 +1,12 @@
+import type { QueriesContext } from '../../backend/src/services/run/queryContracts.ts';
+
 import { afterEach, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 
 import { eq } from 'drizzle-orm';
 
 import { runs } from '../../backend/src/db/schema.ts';
+import { reconcileStaleRuns } from '../../backend/src/services/run/activeRunReconcile.ts';
 import { killRun, stopRun } from '../../backend/src/services/run/control.ts';
 import { readProcessEntry } from '../../shared/src/lib/processTable.ts';
 import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
@@ -200,6 +203,37 @@ test('a reused pid (different start time) is never signalled, and the row ends',
 
 		expect(fixture.status()).toEqual({ status: 'killed' });
 		expect(isProcessAlive(pid)).toBe(true);
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+// A run that ends while the web server is down is closed at startup from its terminal heartbeat;
+// that path must drop the note too (Morticia #46542).
+test('no heartbeat: a run closed at startup from its terminal heartbeat drops the note', async () => {
+	const pid = spawnSleeper();
+	const fixture = await controlFixture(RUN, HOUR_AGO(), pid);
+	try {
+		await stopRun(fixture.ctx, RUN);
+		await writeCliActiveRunRecord({
+			...createCliActiveRunRecord({
+				backend: 'codex',
+				id: RUN,
+				mode: 'coding',
+				model: undefined,
+				projectDir: fixture.projectPath,
+				provider: undefined,
+				reasoningEffort: 'low',
+				source: 'web',
+			}),
+			completedAt: Date.now(),
+			exitCode: 0,
+			state: 'stopped',
+		});
+		await reconcileStaleRuns(fixture.ctx as unknown as QueriesContext);
+		const [row] = await fixture.ctx.db.select().from(runs).where(eq(runs.id, RUN));
+		expect(row?.status).toBe('stopped');
+		expect(row?.errorMessage).toBeNull();
 	} finally {
 		await fixture.cleanup();
 	}

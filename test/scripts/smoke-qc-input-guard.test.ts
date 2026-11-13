@@ -86,9 +86,10 @@ describe('a QC step is cached only for the inputs it checked', () => {
 	});
 });
 
-// The test step declares its tests and gate tooling; the source it exercises enters its key only
-// through the coverage read after it runs, so a source edit during the run was invisible to the
-// declared snapshot (Morticia, d12ab536).
+// The test step's inputs are every file git lists in the worktree plus its declared tooling, so a
+// source edit during the run shows in the snapshot; its published key also carries the coverage
+// read after the run, and must be the key taken before the comparison (Morticia, d12ab536). The
+// fixture is a git worktree ignoring what aidd's own .gitignore ignores, as the real step sees it.
 const TEST_STEP_LITERALS = [
 	'bun.lock',
 	'bunfig.toml',
@@ -110,7 +111,10 @@ async function withTestStep(run: (root: string) => Promise<void>): Promise<void>
 		}
 		mkdirSync(join(root, 'backend', 'src'), { recursive: true });
 		writeFileSync(join(root, 'backend', 'src', 'x.ts'), 'export const x = 1;\n');
-		await Bun.sleep(200);
+		writeFileSync(join(root, '.gitignore'), '.tmp*/\nscripts/smoke-cache.json\n');
+		if (Bun.spawnSync(['git', 'init', '-q'], { cwd: root }).exitCode !== 0) {
+			throw new Error('git init failed');
+		}
 		await run(root);
 	} finally {
 		await removeTempTree(root);

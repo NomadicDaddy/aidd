@@ -1,19 +1,48 @@
+import { parseQuestionBullets } from './question-bullets.ts';
+
 /**
  * The interview's answer files, shared by the CLI interview run and the web panel.
  *
- * A question is answered when `.aidd/responses/responseN.md` exists, N being its place in
- * questions.md, and `responses.md` is an index regenerated from those files. Both writers use these
- * renderers: the panel once kept its answers inline in responses.md, and the next CLI run, which
- * rewrites the index from the files, erased them.
+ * Each answer lives in `.aidd/responses/responseN.md` and records, under `## Question`, the
+ * questionnaire bullet it answers. A question is answered when some document records it, whatever
+ * that document's number: an older questionnaire numbered its categories, so `response2.md` can
+ * hold the answers to several of today's bullets, and binding by file name tied answers to the
+ * wrong questions (interview-answers-bind-by-question-not-filename). `responses.md` is an index
+ * regenerated from the documents. Both writers use these renderers: the panel once kept its
+ * answers inline in responses.md, and the next CLI run, which rewrites the index, erased them.
  */
 
 export interface IndexedQuestion {
 	number: number;
+	/** The questionnaire bullet's priority, recorded with the answer so a reader can match it. */
+	priority?: string;
 	text: string;
 }
 
+/** A question as an answer document records it: a bullet's priority and prompt, or plain text. */
+export interface RecordedQuestion {
+	priority?: string;
+	prompt: string;
+}
+
+export const RESPONSE_FILE_NAME = /^response([1-9]\d*)\.md$/;
+
 export function responseFileName(questionNumber: number): string {
 	return `response${String(questionNumber)}.md`;
+}
+
+/**
+ * The file a new answer goes to: the question's own `responseN.md` when no document uses that name,
+ * else the next number no document uses, so an older answer (a category file, another question's
+ * answer) is never overwritten.
+ * @param questionNumber The question's place in questions.md.
+ * @param taken File names already in responses/, or claimed by this save.
+ * @returns A free file name.
+ */
+export function freeResponseFileName(questionNumber: number, taken: ReadonlySet<string>): string {
+	let number = questionNumber;
+	while (taken.has(responseFileName(number))) number += 1;
+	return responseFileName(number);
 }
 
 /**
@@ -39,8 +68,17 @@ function truncateQuestion(question: string): string {
 }
 
 /**
- * One answer file: a title, the question's text and the answer, which the panel's reader binds back
- * to question N by the file's number.
+ * How an answer document records its question: the questionnaire's own bullet when the question
+ * has a priority, so the panel's reader and the CLI both match it, else the plain text.
+ * @param question The question.
+ * @returns The `## Question` section's body.
+ */
+export function recordedQuestionLine(question: IndexedQuestion): string {
+	return question.priority ? `- **[${question.priority}]** ${question.text}` : question.text;
+}
+
+/**
+ * One answer file: a title, the question as recorded, and the answer.
  * @param question The question and its number.
  * @param response The answer's Markdown.
  * @returns The file's complete text.
@@ -51,7 +89,7 @@ export function renderResponseDocument(question: IndexedQuestion, response: stri
 		'',
 		'## Question',
 		'',
-		question.text,
+		recordedQuestionLine(question),
 		'',
 		'## Response',
 		'',
@@ -61,24 +99,144 @@ export function renderResponseDocument(question: IndexedQuestion, response: stri
 	].join('\n');
 }
 
+function sections(document: string): { question?: string; response?: string } {
+	const lines = document.split('\n').map((line) => line.replace(/\r$/, ''));
+	const questionAt = lines.findIndex((line) => /^##\s+Question\s*$/i.test(line));
+	const responseAt = lines.findIndex(
+		(line, index) => index > questionAt && /^##\s+Response\s*$/i.test(line),
+	);
+	if (questionAt < 0 || responseAt < 0) return {};
+	return {
+		question: lines
+			.slice(questionAt + 1, responseAt)
+			.join('\n')
+			.trim(),
+		response: lines
+			.slice(responseAt + 1)
+			.join('\n')
+			.trim(),
+	};
+}
+
 /**
- * The `responses.md` progress table over every question, linking the answered ones.
+ * The questions an answer document records under `## Question`: every bullet there, or the
+ * section's plain text when it holds no bullet. None when the document has no such section.
+ * @param document The document's Markdown.
+ * @returns The recorded questions, in order.
+ */
+export function recordedQuestions(document: string): RecordedQuestion[] {
+	const { question } = sections(document);
+	if (!question) return [];
+	const bullets = parseQuestionBullets(question);
+	if (bullets.length > 0) return bullets.map(({ priority, prompt }) => ({ priority, prompt }));
+	return [{ prompt: question }];
+}
+
+/**
+ * The answer an answer document holds under `## Response`, when it has that section.
+ * @param document The document's Markdown.
+ * @returns The answer, or undefined.
+ */
+export function recordedResponse(document: string): string | undefined {
+	return sections(document).response || undefined;
+}
+
+/**
+ * The form two question texts are compared in, by the CLI and the panel alike: Unicode
+ * compatibility forms folded, arrows, dashes and curly quotes made plain (an agent copying a
+ * question often changes those), a leading `Q3:` label dropped (agents drop or add it), whitespace
+ * collapsed, case folded.
+ * @param text A question's text.
+ * @returns Its comparison key.
+ */
+export function questionKey(text: string): string {
+	return text
+		.normalize('NFKC')
+		.replaceAll('→', '->')
+		.replace(/[‐‑‒–—―-]+/g, '-')
+		.replace(/[“”]/g, '"')
+		.replace(/[‘’]/g, "'")
+		.replace(/\s+/g, ' ')
+		.trim()
+		.replace(/^q\d+\s*[:.)]\s*/i, '')
+		.toLowerCase();
+}
+
+function fileNumber(path: string): number {
+	return Number(/response(\d+)\.md$/.exec(path)?.[1] ?? 0);
+}
+
+/**
+ * Which document answers which question, by the question each document records.
+ *
+ * A document recording one question is preferred over one recording several (a later answer
+ * beats an older category answer), and otherwise the lower file number wins. A document whose
+ * recorded questions match none of today's is returned as unmatched, so it is listed and kept.
  * @param questions Every question, in questions.md order.
- * @param answered The numbers whose answer file exists.
+ * @param documents Answer documents by `responses/responseN.md` path.
+ * @returns The answering document per question number, and the unmatched documents.
+ */
+export function bindResponseDocuments(
+	questions: readonly IndexedQuestion[],
+	documents: ReadonlyMap<string, string>,
+): { answered: Map<number, string>; unmatched: string[] } {
+	const byText = new Map<string, number>();
+	for (const question of questions) {
+		const key = questionKey(question.text);
+		if (!byText.has(key)) byText.set(key, question.number);
+	}
+	const recorded = [...documents.entries()]
+		.filter(([path]) => RESPONSE_FILE_NAME.test(path.split('/').pop() ?? ''))
+		.map(([path, content]) => ({ asked: recordedQuestions(content), path }))
+		.sort(
+			(a, b) =>
+				Number(a.asked.length !== 1) - Number(b.asked.length !== 1) ||
+				fileNumber(a.path) - fileNumber(b.path),
+		);
+	const answered = new Map<number, string>();
+	const unmatched: string[] = [];
+	for (const { asked, path } of recorded) {
+		const numbers = asked
+			.map((question) => byText.get(questionKey(question.prompt)))
+			.filter((number): number is number => number !== undefined);
+		if (numbers.length === 0) unmatched.push(path);
+		for (const number of numbers) if (!answered.has(number)) answered.set(number, path);
+	}
+	return { answered, unmatched: unmatched.sort((a, b) => fileNumber(a) - fileNumber(b)) };
+}
+
+/**
+ * The `responses.md` progress table over every question, linking each answered one to the
+ * document that answers it, then any document that answers none of today's questions.
+ * @param questions Every question, in questions.md order.
+ * @param answered The answering document's `responses/...` path per question number.
+ * @param unmatched Documents whose recorded question matches no current question.
  * @returns The index file's complete text.
  */
 export function renderInterviewIndex(
 	questions: readonly IndexedQuestion[],
-	answered: ReadonlySet<number>,
+	answered: ReadonlyMap<number, string>,
+	unmatched: readonly string[] = [],
 ): string {
 	const rows = questions.map((question) => {
-		const name = responseFileName(question.number);
-		const done = answered.has(question.number);
+		const path = answered.get(question.number);
+		const name = path?.split('/').pop();
 		return `| ${String(question.number)} | ${truncateQuestion(question.text)} | ${
-			done ? 'Done' : 'Pending'
-		} | ${done ? `[${name}](responses/${name})` : '-'} |`;
+			path ? 'Done' : 'Pending'
+		} | ${path ? `[${name}](${path})` : '-'} |`;
 	});
 	const doneCount = questions.filter((question) => answered.has(question.number)).length;
+	const kept =
+		unmatched.length === 0
+			? []
+			: [
+					'## Unmatched answers',
+					'',
+					'These answer a question the questionnaire no longer asks. They are kept as written.',
+					'',
+					...unmatched.map((path) => `- [${path.split('/').pop()}](${path})`),
+					'',
+				];
 	return [
 		'# Interview Responses',
 		'',
@@ -88,5 +246,6 @@ export function renderInterviewIndex(
 		'',
 		`**Progress:** ${String(doneCount)} / ${String(questions.length)} questions answered`,
 		'',
+		...kept,
 	].join('\n');
 }

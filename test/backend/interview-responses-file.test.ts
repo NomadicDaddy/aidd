@@ -103,7 +103,10 @@ describe('submitProjectInterviewAnswer', () => {
 				join(dir, '.aidd', 'responses', 'response2.md'),
 				'utf8',
 			);
-			expect(response2).toContain('## Question\n\nWhat is the target audience?\n');
+			// The question is recorded as the questionnaire's own bullet, so either reader matches it.
+			expect(response2).toContain(
+				'## Question\n\n- **[MED]** What is the target audience?\n',
+			);
 			expect(response2).toContain('## Response\n\nDevelopers.\n');
 
 			// A CLI interview run rewrites the index from the files. It must write the same

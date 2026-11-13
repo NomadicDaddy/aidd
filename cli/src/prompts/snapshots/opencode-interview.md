@@ -359,8 +359,6 @@ Write your response to `.aidd/responses/response1.md` using this format:
 
 ## Question
 
-[The full question text]
-
 ## Response
 
 [Your detailed, thorough answer based on codebase analysis]
@@ -369,6 +367,7 @@ Write your response to `.aidd/responses/response1.md` using this format:
 ### CRITICAL INSTRUCTIONS
 
 - You MUST write your response to the exact file path: `.aidd/responses/response1.md`
+- Copy the `## Question` section exactly as shown above; aidd matches the answer to its question by it
 - Create the directory `.aidd/responses` if it does not exist
 - Base your answer on actual code, files, and configuration — not assumptions
 - Be thorough and specific — reference file paths and code when relevant

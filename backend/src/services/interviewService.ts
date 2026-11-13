@@ -1,7 +1,9 @@
 import {
+	freeResponseFileName,
 	type IndexedQuestion,
 	renderInterviewIndex,
 	renderResponseDocument,
+	RESPONSE_FILE_NAME,
 	responseFileName,
 } from 'aidd-shared/interview/response-files';
 import { metadataPath } from 'aidd-shared/metadata/paths';
@@ -17,59 +19,9 @@ import type {
 import type { ParsedResponseEntry } from './interview/responsesFile.ts';
 
 import { readTextOrNull } from './fsHelpers.ts';
+import { resolveResponsesById } from './interview/bindResponses.ts';
 import { parseQuestions } from './interview/questionsFile.ts';
 import { parseResponsesFromDisk } from './interview/responsesFile.ts';
-
-function questionMatchKey(priority: string, prompt: string): string {
-	const normalizedPrompt = prompt
-		.normalize('NFKC')
-		.replaceAll('→', '->')
-		.replace(/[‐‑‒–—―-]+/g, '-')
-		.replace(/[“”]/g, '"')
-		.replace(/[‘’]/g, "'")
-		.replace(/\s+/g, ' ')
-		.trim();
-	return `${priority.trim().toUpperCase()}\u0000${normalizedPrompt}`;
-}
-
-/**
- * Bind parsed responses to questions by the question's stable id.
- *
- * responses.md and questions.md are independent index spaces (responses.md only
- * holds answered questions), so a positional join silently misbinds answers when
- * the lists diverge. Resolve each response to a not-yet-matched question by its
- * (priority, prompt) signature and key the result by `question.id`. A CLI document whose question
- * carries no bullet is the exception: its number is its place in questions.md itself, not in
- * responses.md, so it binds to that question directly.
- * @param questions
- * @param parsed
- * @returns A map from question id to its matching response entry.
- */
-function resolveResponsesById(
-	questions: ProjectInterviewQuestionDto[],
-	parsed: ParsedResponseEntry[],
-): Map<string, ParsedResponseEntry> {
-	const byId = new Map<string, ParsedResponseEntry>();
-	const consumed = new Set<string>();
-	for (const entry of parsed) {
-		if (entry.number !== undefined) {
-			const question = questions[entry.number - 1];
-			if (question && !consumed.has(question.id)) {
-				consumed.add(question.id);
-				byId.set(question.id, entry);
-			}
-			continue;
-		}
-		const key = questionMatchKey(entry.priority, entry.prompt);
-		const question = questions.find(
-			(q) => !consumed.has(q.id) && questionMatchKey(q.priority, q.prompt) === key,
-		);
-		if (!question) continue;
-		consumed.add(question.id);
-		byId.set(question.id, entry);
-	}
-	return byId;
-}
 
 export async function getProjectInterviewDetail(
 	projectDir: string,
@@ -135,7 +87,10 @@ interface SavedAnswer {
 }
 
 interface AnswerFilePlan {
-	answered: Set<number>;
+	/** The `responses/...` document answering each question number, for the index. */
+	answered: Map<number, string>;
+	/** The file the saved answer goes to, written last. */
+	savedName: string | undefined;
 	writes: { content: string; name: string }[];
 }
 
@@ -144,11 +99,11 @@ interface AnswerFilePlan {
  *
  * Every answer lives in responses/responseN.md, as the CLI keeps it, and responses.md is the index
  * over those files: the CLI rewrites that index from the files, so an answer kept only inline would
- * be erased by its next run. Answers already in a file stay where they are. The saved answer, and
- * any answer still inline, go to their question's file, which must be empty or already hold that
- * answer: an older document there may answer other questions, and it is never overwritten. When
- * the saved answer replaces its own older document, the other answers that document held move to
- * their own files first, under the same rule.
+ * be erased by its next run. Answers already in a file stay where they are. The saved answer
+ * replaces the document its previous answer came from; with no previous document it, like any
+ * answer still inline, goes to its question's file when no document uses that name, else to the
+ * next free name, so no other document is overwritten. The other answers a replaced document held
+ * move to files of their own first, under the same rule, so none is lost.
  * @param indexed Every question with its number, in questions.md order.
  * @param questions The same questions, for their ids.
  * @param responsesById Every bound answer, the saved one included.
@@ -163,43 +118,35 @@ function planAnswerFiles(
 	present: ReadonlySet<string>,
 	saved: SavedAnswer,
 ): AnswerFilePlan {
-	const plan: AnswerFilePlan = { answered: new Set(), writes: [] };
-	const replaced = replacedDocument(indexed, questions, saved);
+	const plan: AnswerFilePlan = { answered: new Map(), savedName: undefined, writes: [] };
+	// The saved answer replaces the document its previous answer came from, whatever that file's
+	// number: left in place, the older document would still record this question beside the new one.
+	const replaced = saved.previousFile;
+	// Names in use: every document present, plus each name claimed. The document this save replaces
+	// stays taken, so only the saved answer is written over it.
+	const taken = new Set(present);
 	for (const [index, q] of questions.entries()) {
 		const entry = responsesById.get(q.id);
 		const indexedQuestion = indexed[index];
 		if (!entry || !indexedQuestion) continue;
-		plan.answered.add(indexedQuestion.number);
 		const isSaved = q.id === saved.id;
-		if (!isSaved && staysInItsFile(entry, replaced)) continue;
-		const name = responseFileName(indexedQuestion.number);
-		assertFileFree(name, present, isSaved ? saved.previousFile : entry.file);
+		if (!isSaved && staysInItsFile(entry, replaced) && entry.file) {
+			plan.answered.set(indexedQuestion.number, entry.file);
+			continue;
+		}
+		const name =
+			isSaved && replaced !== undefined
+				? (replaced.split('/').pop() ?? responseFileName(indexedQuestion.number))
+				: freeResponseFileName(indexedQuestion.number, taken);
+		taken.add(name);
+		if (isSaved) plan.savedName = name;
+		plan.answered.set(indexedQuestion.number, `responses/${name}`);
 		plan.writes.push({
 			content: renderResponseDocument(indexedQuestion, entry.response),
 			name,
 		});
 	}
 	return plan;
-}
-
-/**
- * The document a save overwrites with the saved answer: its previous source, when that is the
- * saved question's own file. An older document there may answer other questions too, and those
- * answers must move to their own files first.
- * @param indexed Every question with its number.
- * @param questions The same questions, for their ids.
- * @param saved The saved question and its previous source.
- * @returns The replaced document's path, or undefined when nothing is replaced.
- */
-function replacedDocument(
-	indexed: readonly IndexedQuestion[],
-	questions: readonly ProjectInterviewQuestionDto[],
-	saved: SavedAnswer,
-): string | undefined {
-	const number = indexed[questions.findIndex((q) => q.id === saved.id)]?.number;
-	if (number === undefined) return undefined;
-	const own = `responses/${responseFileName(number)}`;
-	return saved.previousFile === own ? own : undefined;
 }
 
 /**
@@ -210,19 +157,6 @@ function replacedDocument(
  */
 function staysInItsFile(entry: ParsedResponseEntry, replaced: string | undefined): boolean {
 	return entry.file !== undefined && entry.file !== replaced;
-}
-
-function assertFileFree(
-	name: string,
-	present: ReadonlySet<string>,
-	source: string | undefined,
-): void {
-	if (!present.has(name) || source === `responses/${name}`) return;
-	const number = /\d+/.exec(name)?.[0] ?? name;
-	throw new Error(
-		`responses/${name} holds an answer recorded for another question, so it was not ` +
-			`overwritten; move it before answering question ${number} here`,
-	);
 }
 
 export async function submitProjectInterviewAnswer(
@@ -271,11 +205,20 @@ async function writeAnswerFiles(
 ): Promise<void> {
 	const responsesDir = join(metadataDir, 'responses');
 	const present = new Set(await readdir(responsesDir).catch(() => [] as string[]));
-	const indexed = questions.map((q, index) => ({ number: index + 1, text: q.prompt }));
-	const { answered, writes } = planAnswerFiles(indexed, questions, responsesById, present, saved);
+	const indexed: IndexedQuestion[] = questions.map((q, index) => ({
+		number: index + 1,
+		priority: q.priority,
+		text: q.prompt,
+	}));
+	const { answered, savedName, writes } = planAnswerFiles(
+		indexed,
+		questions,
+		responsesById,
+		present,
+		saved,
+	);
 	// The saved answer's file is written last: when it replaces an older document that also held
 	// other answers, those are already safe in their own files if a later write fails.
-	const savedName = responseFileName(questions.findIndex((q) => q.id === saved.id) + 1);
 	const ordered = [
 		...writes.filter((write) => write.name !== savedName),
 		...writes.filter((write) => write.name === savedName),
@@ -284,9 +227,14 @@ async function writeAnswerFiles(
 	for (const { content, name } of ordered) {
 		await writeFile(join(responsesDir, name), content, 'utf8');
 	}
+	// A document that answers none of today's questions is listed, never dropped (the CLI does too).
+	const used = new Set(answered.values());
+	const unmatched = [...present]
+		.filter((name) => RESPONSE_FILE_NAME.test(name) && !used.has(`responses/${name}`))
+		.map((name) => `responses/${name}`);
 	await writeFile(
 		join(metadataDir, 'responses.md'),
-		renderInterviewIndex(indexed, answered),
+		renderInterviewIndex(indexed, answered, unmatched),
 		'utf8',
 	);
 }

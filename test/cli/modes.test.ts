@@ -1480,7 +1480,11 @@ describe('mode handlers', () => {
 			'## First question?\nDetails one.\n\n## Second question?\nDetails two.\n',
 		);
 		await mkdir(join(projectDir, '.aidd', 'responses'), { recursive: true });
-		await writeFile(join(projectDir, '.aidd', 'responses', 'response1.md'), 'done\n');
+		// An answer counts by the question it records, not by its file name.
+		await writeFile(
+			join(projectDir, '.aidd', 'responses', 'response1.md'),
+			'# Q1\n\n## Question\n\n## First question?\nDetails one.\n\n## Response\n\ndone\n',
+		);
 
 		const work = await createModeHandler(plan(projectDir, ['--interview'])).selectWork({
 			projectDir,

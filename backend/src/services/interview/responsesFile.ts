@@ -7,11 +7,7 @@ import { parseQuestions, QUESTION_BULLET_LINE } from './questionsFile.ts';
 export interface ParsedResponseEntry {
 	/** The `responses/responseN.md` the answer was read from; absent for an inline answer. */
 	file?: string;
-	/**
-	 * Set only for a CLI response document whose question carries no priority bullet: the N of
-	 * `responseN.md`, the question's place in questions.md, which the CLI and the panel share.
-	 */
-	number?: number;
+	/** The recorded bullet's priority; empty for a plain-text recorded question. */
 	priority: string;
 	prompt: string;
 	response: string;
@@ -138,16 +134,14 @@ function sectionBody(lines: string[], start: number, end: number): string {
 }
 
 /**
- * The entries one linked document answers. An older CLI copied the question's priority bullet into
- * `## Question`, and those are matched by priority and prompt. The current CLI writes the
- * question's plain text there, which the agent may not copy exactly, so such a document is bound
- * by its number instead.
+ * The entries one linked document answers: one per bullet its `## Question` records, matched by
+ * priority and prompt, or one for a plain-text question, matched by its text alone. Never by the
+ * file's number, which is not a question's place (interview-answers-bind-by-question-not-filename).
  * @param content The linked document's Markdown.
  * @param file Its canonical `responses/responseN.md` path.
  * @returns The answered entries it holds, none when it has no answer.
  */
 function parseLinkedResponseDocument(content: string, file: string): ParsedResponseEntry[] {
-	const number = responseNumber(file);
 	const lines = content.split('\n').map((line) => line.replace(/\r$/, ''));
 	const questionIndex = lines.findIndex((line) => QUESTION_SECTION.test(line));
 	const responseIndex = lines.findIndex(
@@ -160,7 +154,7 @@ function parseLinkedResponseDocument(content: string, file: string): ParsedRespo
 	const questionText = sectionBody(lines, questionIndex + 1, responseIndex);
 	const bullets = parseQuestions(questionText);
 	if (bullets.length === 0) {
-		return [{ file, number, priority: '', prompt: questionText, response }];
+		return [{ file, priority: '', prompt: questionText, response }];
 	}
 	return bullets.map((question) => ({
 		file,
@@ -171,7 +165,6 @@ function parseLinkedResponseDocument(content: string, file: string): ParsedRespo
 }
 
 function responseKey(entry: ParsedResponseEntry): string {
-	if (entry.number !== undefined) return `#${entry.number}`;
 	return `${entry.priority}\u0000${entry.prompt}`;
 }
 
@@ -208,15 +201,22 @@ export function parseResponses(
 		inline.set(responseKey(entry), entry);
 		byQuestion.delete(responseKey(entry));
 	}
-	// Bind order: an inline answer, then a current numbered file, then an older bullet document.
-	// A numbered file is matched by position, so it would otherwise take a question an inline answer
-	// holds, and it is newer than any bullet document, which would otherwise shadow it.
-	const documents = [...byQuestion.values()];
-	return [
-		...inline.values(),
-		...documents.filter((entry) => entry.number !== undefined),
-		...documents.filter((entry) => entry.number === undefined),
+	// Bind order: an inline answer, then documents recording one question, then documents recording
+	// several (an older category answer), each by file number. The CLI binds in the same order.
+	const perFile = new Map<string, number>();
+	for (const entry of byQuestion.values()) {
+		if (entry.file) perFile.set(entry.file, (perFile.get(entry.file) ?? 0) + 1);
+	}
+	const rank = (entry: ParsedResponseEntry): [number, number] => [
+		Number((perFile.get(entry.file ?? '') ?? 0) !== 1),
+		responseNumber(entry.file ?? ''),
 	];
+	const documents = [...byQuestion.values()].sort((a, b) => {
+		const [aMulti, aNumber] = rank(a);
+		const [bMulti, bNumber] = rank(b);
+		return aMulti - bMulti || aNumber - bNumber;
+	});
+	return [...inline.values(), ...documents];
 }
 
 /**

@@ -66,8 +66,9 @@ describe('editing an answer whose document answers other questions too', () => {
 		}
 	});
 
-	test('refuses before writing when another answer has nowhere to move', async () => {
-		// q-2 would move to response2.md, which already answers q-3.
+	test('moves another answer to the next free file when its own name is taken', async () => {
+		// q-2 would move to response2.md, which already answers q-3, so it goes to response3.md and
+		// response2.md is left as it is.
 		const occupied = SHARED.replace(
 			'- **[HIGH]** What is the primary goal of this project?\n- **[MED]** What is the target audience?',
 			'- **[LOW]** What color scheme do you prefer?',
@@ -77,23 +78,20 @@ describe('editing an answer whose document answers other questions too', () => {
 			'responses/response2.md': occupied,
 		});
 		try {
-			const before = await answers(dir);
-			let refusal = '';
-			try {
-				await submitProjectInterviewAnswer(dir, {
-					answer: 'Ship a CLI.',
-					questionId: 'q-1',
-				});
-			} catch (error) {
-				refusal = error instanceof Error ? error.message : String(error);
-			}
-			expect(refusal).toContain(
-				'responses/response2.md holds an answer recorded for another',
+			await submitProjectInterviewAnswer(dir, { answer: 'Ship a CLI.', questionId: 'q-1' });
+			expect(await answers(dir)).toEqual(
+				new Map([
+					['q-1', 'Ship a CLI.'],
+					['q-2', 'Build a focused product for developers.'],
+					['q-3', 'Blue and slate.'],
+				]),
 			);
-			expect(await readFile(join(dir, '.aidd', 'responses', 'response1.md'), 'utf8')).toBe(
-				SHARED,
+			expect(await readFile(join(dir, '.aidd', 'responses', 'response2.md'), 'utf8')).toBe(
+				occupied,
 			);
-			expect(await answers(dir)).toEqual(before);
+			expect(
+				await readFile(join(dir, '.aidd', 'responses', 'response3.md'), 'utf8'),
+			).toContain('- **[MED]** What is the target audience?');
 		} finally {
 			await removeTempTree(dir);
 		}

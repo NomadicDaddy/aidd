@@ -75,7 +75,14 @@ async function setupLegacyProject(): Promise<string> {
 
 describe('legacy interview responses', () => {
 	test('parses linked CLI documents without mistaking table snippets for answers', () => {
+		// Bind order: a document recording one question, then one recording several.
 		expect(parseResponses(LEGACY_INDEX, legacyDocuments())).toEqual([
+			{
+				file: 'responses/response2.md',
+				priority: 'LOW',
+				prompt: 'What color scheme do you prefer?',
+				response: 'Blue and slate.',
+			},
 			{
 				file: 'responses/response1.md',
 				priority: 'HIGH',
@@ -87,12 +94,6 @@ describe('legacy interview responses', () => {
 				priority: 'MED',
 				prompt: 'What is the target audience?',
 				response: 'Build a focused product for developers.',
-			},
-			{
-				file: 'responses/response2.md',
-				priority: 'LOW',
-				prompt: 'What color scheme do you prefer?',
-				response: 'Blue and slate.',
 			},
 		]);
 	});
@@ -125,42 +126,39 @@ describe('legacy interview responses', () => {
 		}
 	});
 
-	test('refuses to overwrite an older document that answers another question', async () => {
-		// q-2's file would be response2.md, but that older document answers q-3, and q-2's own
-		// answer lives in response1.md with q-1's. Nothing may be overwritten or written.
+	test('re-answering a question in a shared document moves the other answer out and overwrites no other document', async () => {
+		// q-2's answer lives in response1.md with q-1's, and response2.md answers q-3. Saving q-2
+		// replaces response1.md, moves q-1 to the next free file first, and leaves response2.md alone.
 		const dir = await setupLegacyProject();
 		try {
 			const metadataDir = join(dir, '.aidd');
-			const before = await Promise.all(
-				['responses.md', 'responses/response1.md', 'responses/response2.md'].map((path) =>
-					readFile(join(metadataDir, ...path.split('/')), 'utf8'),
-				),
+			const response2 = await readFile(
+				join(metadataDir, 'responses', 'response2.md'),
+				'utf8',
 			);
-			let refusal = '';
-			try {
-				await submitProjectInterviewAnswer(dir, { answer: 'Everyone.', questionId: 'q-2' });
-			} catch (error) {
-				refusal = error instanceof Error ? error.message : String(error);
-			}
-			expect(refusal).toContain(
-				'responses/response2.md holds an answer recorded for another',
+			const updated = await submitProjectInterviewAnswer(dir, {
+				answer: 'Everyone.',
+				questionId: 'q-2',
+			});
+			const byId = new Map(updated.answeredQuestions.map((q) => [q.id, q.response]));
+			expect(byId.get('q-1')).toBe('Build a focused product for developers.');
+			expect(byId.get('q-2')).toBe('Everyone.');
+			expect(byId.get('q-3')).toBe('Blue and slate.');
+			expect(await readFile(join(metadataDir, 'responses', 'response2.md'), 'utf8')).toBe(
+				response2,
 			);
-			const after = await Promise.all(
-				['responses.md', 'responses/response1.md', 'responses/response2.md'].map((path) =>
-					readFile(join(metadataDir, ...path.split('/')), 'utf8'),
-				),
-			);
-			expect(after).toEqual(before);
-			expect((await getProjectInterviewDetail(dir)).answered).toBe(3);
+			expect(
+				await readFile(join(metadataDir, 'responses', 'response3.md'), 'utf8'),
+			).toContain('- **[HIGH]** What is the primary goal of this project?');
 		} finally {
 			await removeTempTree(dir);
 		}
 	});
 
-	test('binds a current CLI document, whose question is plain text, by its number', async () => {
-		// The CLI writes `## Question` as the question's text with no priority bullet, and the
-		// agent that writes the file may not copy it exactly ("Q1: " dropped here). The file's
-		// number is the question's place in questions.md, which the CLI and the panel share.
+	test('binds an older CLI document, whose question is plain text, by that text', async () => {
+		// An older CLI wrote `## Question` as plain text, and the agent that wrote the file may not
+		// have copied it exactly ("Q1: " dropped here). The text binds it, with the label ignored;
+		// the file's number does not (interview-answers-bind-by-question-not-filename).
 		const dir = await testTempDir('interview-numbered-');
 		try {
 			const metadataDir = join(dir, '.aidd');

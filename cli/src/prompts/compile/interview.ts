@@ -8,9 +8,13 @@ export function compileInterviewPrompt(plan: PromptPlan): string {
 	const questionNum = numberVariable(plan, 'interviewQuestionNumber', 1);
 	const totalQuestions = numberVariable(plan, 'interviewTotalQuestions', 1);
 	const questionText = stringVariable(plan, 'interviewQuestionText') ?? '';
+	const priority = stringVariable(plan, 'interviewQuestionPriority');
 	const metadataDir = normalizePromptPath(stringVariable(plan, 'metadataDir') ?? METADATA_DIR);
 	const responsesDir = `${metadataDir}/responses`;
-	const responseFile = `${responsesDir}/response${questionNum}.md`;
+	// The mode picks a file name no answer already uses, which need not be response<N>.md.
+	const responseFile = `${responsesDir}/${stringVariable(plan, 'interviewResponseFile') ?? `response${questionNum}.md`}`;
+	// Recorded exactly as the questionnaire states it, so the panel and the CLI can match it.
+	const recordedQuestion = priority ? `- **[${priority}]** ${questionText}` : questionText;
 
 	return `## YOUR ROLE - INTERVIEW MODE (Codebase Q&A)
 
@@ -36,7 +40,7 @@ Write your response to \`${responseFile}\` using this format:
 
 ## Question
 
-[The full question text]
+${recordedQuestion}
 
 ## Response
 
@@ -46,6 +50,7 @@ Write your response to \`${responseFile}\` using this format:
 ### CRITICAL INSTRUCTIONS
 
 - You MUST write your response to the exact file path: \`${responseFile}\`
+- Copy the \`## Question\` section exactly as shown above; aidd matches the answer to its question by it
 - Create the directory \`${responsesDir}\` if it does not exist
 - Base your answer on actual code, files, and configuration — not assumptions
 - Be thorough and specific — reference file paths and code when relevant

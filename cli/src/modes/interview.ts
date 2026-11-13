@@ -11,21 +11,21 @@ import type { PromptPlan, RunPlan } from 'aidd-shared/plan/types';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { readFile } from 'node:fs/promises';
-import { relative } from 'node:path';
+import { basename, relative } from 'node:path';
 
 import {
 	buildGenerateQuestionsDirective,
 	buildGenerateQuestionsRetryDirective,
 } from './interview-generate-questions.ts';
 import {
+	canonicalResponseDocument,
 	exists,
 	firstUnansweredQuestion,
 	type InterviewQuestion,
 	interviewQuestionsPath,
-	interviewResponsePath,
+	nextResponsePath,
+	rawInterviewAnswer,
 	readInterviewQuestions,
-	responseFromStructuredResult,
-	stringValue,
 	writeInterviewIndex,
 	writeInterviewResponse,
 } from './interview-questions.ts';
@@ -33,6 +33,8 @@ import {
 interface InterviewWorkData {
 	question?: InterviewQuestion;
 	questionsFile: string;
+	/** The answer's file, chosen free when the question was selected. */
+	responseFile?: string;
 	totalQuestions: number;
 }
 
@@ -88,7 +90,13 @@ export function createInterviewMode(plan: RunPlan): ModeHandler {
 					...plan.prompt.variables,
 					interviewFile: data.questionsFile,
 					interviewQuestionNumber: data.question.number,
+					...(data.question.priority
+						? { interviewQuestionPriority: data.question.priority }
+						: {}),
 					interviewQuestionText: data.question.text,
+					...(data.responseFile
+						? { interviewResponseFile: basename(data.responseFile) }
+						: {}),
 					interviewTotalQuestions: data.totalQuestions,
 					metadataDir: metadataPath(context.projectDir),
 				},
@@ -135,11 +143,21 @@ export function createInterviewMode(plan: RunPlan): ModeHandler {
 					summary: 'interview has no unanswered questions',
 				};
 			}
-			const responsePath = interviewResponsePath(context.projectDir, data.question.number);
-			const responseMarkdown =
-				stringValue(await readFile(responsePath, 'utf8').catch(() => undefined)) ??
-				responseFromStructuredResult(result, data.question);
-			await writeInterviewResponse(responsePath, responseMarkdown);
+			const responsePath =
+				data.responseFile ?? (await nextResponsePath(context.projectDir, data.question));
+			const written = await readFile(responsePath, 'utf8').catch(() => undefined);
+			// Always the canonical document, so the answer records its question in the reader's
+			// grammar whatever the agent copied (cli-interview-response-docs-readable-by-panel).
+			const { content, recorded } = canonicalResponseDocument(
+				data.question,
+				rawInterviewAnswer(result, written?.trim() ? written : undefined),
+			);
+			if (!recorded) {
+				console.warn(
+					`[interview] the answer to question ${data.question.number} did not record its question; ${relative(context.projectDir, responsePath)} now records it as the questionnaire bullet.`,
+				);
+			}
+			await writeInterviewResponse(responsePath, content);
 			const questions = await readInterviewQuestions(data.questionsFile);
 			await writeInterviewIndex(context.projectDir, questions);
 			const nextQuestion = await firstUnansweredQuestion(context.projectDir, questions);
@@ -180,6 +198,7 @@ export function createInterviewMode(plan: RunPlan): ModeHandler {
 				data: {
 					question,
 					questionsFile,
+					responseFile: await nextResponsePath(context.projectDir, question),
 					totalQuestions: questions.length,
 				} satisfies InterviewWorkData,
 				description: question.text,

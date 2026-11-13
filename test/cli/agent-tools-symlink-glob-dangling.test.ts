@@ -162,7 +162,7 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 				'cd -- -P && cat hop/sentinel.txt',
 				'cd +1 && cat hop/sentinel.txt',
 				'cd -- +1 && cat hop/sentinel.txt',
-				// Bash drops a backslash inside a word (Roger #44825, Morticia #44861).
+				// Bash drops a backslash inside a word (Roger #44825, Morticia #44828).
 				'c\\d sub && cat hop/sentinel.txt',
 				'builtin c\\d sub && cat hop/sentinel.txt',
 				'cd s\\ub && cat hop/sentinel.txt',
@@ -181,6 +181,25 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 			expect(checkBashWorkspacePolicy('cd -P .. && ls', workspace)).toContain(
 				"'cd' would escape workspace",
 			);
+		});
+	});
+
+	// Bash keeps a backslash inside single quotes, or one it escaped, so the folder entered is the
+	// one the backslash names: `s/ub` under Git Bash on Windows, a folder named `s\ub` on Unix. The
+	// workspace has no `sub`, so only that reading can find the link (Roger #44864).
+	test('a kept backslash in the cd target is judged as written', async () => {
+		await withFixture(async ({ outside, workspace }) => {
+			await mkdir(join(workspace, 's', 'ub'), { recursive: true });
+			await symlink(outside, join(workspace, 's', 'ub', 'hop'), 'junction');
+			for (const command of [
+				"cd 's\\ub' && cat hop/sentinel.txt",
+				'cd s\\\\ub && cat hop/sentinel.txt',
+			]) {
+				const result = await bash(command, workspace);
+				expect(result).toContain('outside workspace');
+				expect(result).not.toContain('OUTSIDE-SENTINEL');
+				expect(result).not.toContain('[exit code:');
+			}
 		});
 	});
 

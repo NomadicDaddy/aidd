@@ -91,32 +91,67 @@ const CD_OPTION = /^-[A-Za-z@]+$/;
  * through `sub/link` while `cat sub/link/x` was refused. This over-approximates (a subshell's
  * `cd`, a `popd`, a `cd` that fails), which only means a path is also judged from a folder it may
  * not run in; a target that cannot be read statically is already refused by the `cd` check.
- * Words are read after bash's backslash removal, so `c\d s\ub` is the `cd sub` bash runs.
+ * The expanded words no longer say whether a backslash was quoted, so each is read every way bash
+ * could have read it: `c\d s\ub` runs `cd sub`, while `cd 's\ub'` enters a folder named `s\ub`.
+ * A target with more than one reading branches the folders that follow it.
  * @param words The command's statically expanded words.
  * @param realRoot The workspace root's real path.
  * @returns The folders, in command order.
  */
 function cdFolders(words: readonly string[], realRoot: string): string[] {
-	const tokens = words.map((word) => word.split('\\').join(''));
+	const readings = words.map(backslashReadings);
+	const word = (at: number) => readings[at]?.at(-1) ?? '';
 	const resolveFn = process.platform === 'win32' ? win32Resolve : resolve;
 	const folders: string[] = [];
-	let current = realRoot;
-	for (let index = 0; index < tokens.length; index += 1) {
-		if (tokens[index] !== 'cd' && tokens[index] !== 'pushd') continue;
+	let currents = [realRoot];
+	for (let index = 0; index < words.length; index += 1) {
+		const command = readings[index] ?? [];
+		const isPushd = command.includes('pushd');
+		if (!command.includes('cd') && !isPushd) continue;
 		// Options come before the operand: `cd -P sub` and `pushd -n sub` still move into sub.
 		let at = index + 1;
-		while (CD_OPTION.test(tokens[at] ?? '')) at += 1;
-		const endOfOptions = tokens[at] === '--';
+		while (CD_OPTION.test(word(at))) at += 1;
+		const endOfOptions = word(at) === '--';
 		if (endOfOptions) at += 1;
-		const target = tokens[at];
-		// A lone `-` is the previous folder, already in the list. `+N`/`-N` rotate pushd's stack;
-		// to `cd` they are ordinary names, so `cd +1` and `cd -- -P` enter those folders.
-		if (target === undefined || target === '' || target === '-') continue;
-		if (tokens[index] === 'pushd' && !endOfOptions && /^[-+]\d+$/.test(target)) continue;
-		current = resolveFn(current, normalizePosixDrivePath(target, process.platform));
-		folders.push(current);
+		const targets = (readings[at] ?? []).filter(
+			// A lone `-` is the previous folder, already in the list. `+N`/`-N` rotate pushd's
+			// stack; to `cd` they are ordinary names, so `cd +1` and `cd -- -P` enter those folders.
+			(target) =>
+				target !== '' &&
+				target !== '-' &&
+				!(isPushd && !endOfOptions && /^[-+]\d+$/.test(target)),
+		);
+		if (targets.length === 0) continue;
+		const next = new Set<string>();
+		for (const base of currents) {
+			for (const target of targets) {
+				next.add(resolveFn(base, normalizePosixDrivePath(target, process.platform)));
+			}
+		}
+		currents = [...next].slice(0, MAX_CD_BRANCHES);
+		folders.push(...currents);
 	}
 	return folders;
+}
+
+/** How many folder readings a command keeps; past it, later `cd`s extend only the first ones. */
+const MAX_CD_BRANCHES = 16;
+
+/**
+ * Every way bash can read a word whose quoting static expansion has removed: as written (the
+ * backslash was quoted), with each backslash escaping the next character, and with every
+ * backslash gone. The last is the most common reading, and the one option words are matched on.
+ * @param word One expanded word.
+ * @returns The distinct readings, the fully unescaped one last.
+ */
+function backslashReadings(word: string): string[] {
+	if (!word.includes('\\')) return [word];
+	const escaped = word.replace(/\\(.)/gs, '$1');
+	const removed = word.split('\\').join('');
+	const readings = [word];
+	for (const reading of [escaped, removed])
+		if (!readings.includes(reading)) readings.push(reading);
+	return readings;
 }
 
 /**

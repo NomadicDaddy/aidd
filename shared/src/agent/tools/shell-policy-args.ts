@@ -81,6 +81,9 @@ export function checkArgumentContainment(command: string, root: string): null | 
 	return null;
 }
 
+/** A `cd`/`pushd` option word such as `-P`, `-L`, `-e`, `-@` or `-n`, never the folder itself. */
+const CD_OPTION = /^-[A-Za-z@]+$/;
+
 /**
  * Every folder a `cd` or `pushd` in the command can move into, each resolved from the one before,
  * so `cd a && cd b` gives `a` and `a/b`. A relative path after a `cd` is resolved there by bash,
@@ -92,9 +95,6 @@ export function checkArgumentContainment(command: string, root: string): null | 
  * @param realRoot The workspace root's real path.
  * @returns The folders, in command order.
  */
-/** A `cd`/`pushd` option word such as `-P`, `-L`, `-e`, `-@` or `-n`, never the folder itself. */
-const CD_OPTION = /^-[A-Za-z@]+$/;
-
 function cdFolders(tokens: readonly string[], realRoot: string): string[] {
 	const resolveFn = process.platform === 'win32' ? win32Resolve : resolve;
 	const folders: string[] = [];

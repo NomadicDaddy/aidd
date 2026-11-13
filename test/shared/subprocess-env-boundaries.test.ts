@@ -143,7 +143,7 @@ describe('aidd subprocesses are started with an explicit environment', () => {
 			'fixture.ts:5',
 			'fixture.ts:7',
 			'fixture.ts:8',
-			'fixture.ts:13',
+			'fixture.ts:12',
 		]);
 	});
 });

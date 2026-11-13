@@ -198,4 +198,34 @@ describe('shell workspace policy - destructive git, what bash and git do to the 
 			expect(verdict(command)).toBeNull();
 		},
 	);
+
+	// Bash expands a variable the command bound itself, and splits an unquoted value into words.
+	// Each of these returned null on c610f56f, and the reset, checkout and clean forms discarded
+	// work in a disposable repository.
+	test.each([
+		"x='git reset --hard'; $x",
+		'x="git reset"; $x --hard',
+		"x='git checkout -- .'; ${x}",
+		"x='git clean -fd'; $x",
+		'x="git push --force"; $x',
+		"d='. reset --hard'; git -C $d",
+		"c='a.b=1 reset --hard'; git -c $c",
+		'a=clean.require; b=Force=false; git -c "$a$b" clean -d',
+		'x=reForce; git -c clean.requi$x=false clean -d',
+		'x=reForce; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=clean.requi$x GIT_CONFIG_VALUE_0=false git clean -d',
+		'a=reset; b=$a; git $b --hard',
+	])('denies a destructive command spelled through a variable it binds: %j', (command) => {
+		expect(verdict(command)).toContain('destructive git');
+	});
+
+	test('denies a command that re-splits values with IFS', () => {
+		expect(verdict('IFS=,; x=git,reset,--hard; $x')).toContain('assigns IFS');
+	});
+
+	test.each(['c=ls; $c', 'g=git; $g status', 'd=sub; git -C "$d" status'])(
+		'allows a bound variable that runs nothing destructive: %j',
+		(command) => {
+			expect(verdict(command)).toBeNull();
+		},
+	);
 });

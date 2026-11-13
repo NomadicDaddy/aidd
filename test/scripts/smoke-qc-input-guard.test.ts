@@ -159,3 +159,83 @@ describe('the test step is cached only for the source its coverage ran against',
 		});
 	});
 });
+
+// A real `smoke:qc --fast` run, as a child process in a fixture: the check:max-lines command
+// edits a declared input before it exits 0, the way a concurrent editor would (clause 4; Roger
+// #45841, Morticia #45844). Every other fast step passes untouched.
+const SMOKE_QC = join(import.meta.dir, '..', '..', 'scripts', 'smoke-qc.ts');
+const FAST_STEP_LITERALS = [
+	'.prettierignore',
+	'.prettierrc',
+	'backend/package.json',
+	'backend/tsconfig.json',
+	'bun.lock',
+	'cli/package.json',
+	'cli/tsconfig.json',
+	'eslint.config.js',
+	'frontend/eslint.config.js',
+	'frontend/package.json',
+	'frontend/tsconfig.json',
+	'frontend/vite.config.ts',
+	'scripts/check-max-lines.ts',
+	'scripts/run-format.ts',
+	'shared/package.json',
+	'shared/tsconfig.json',
+	'tsconfig.json',
+];
+
+describe('a real smoke:qc run whose step edits its own input', () => {
+	test('exits nonzero, says the inputs changed, and caches no pass for that step', async () => {
+		const root = await testTempDir('aidd-qc-run-');
+		try {
+			for (const file of FAST_STEP_LITERALS) {
+				mkdirSync(dirname(join(root, file)), { recursive: true });
+				writeFileSync(join(root, file), '\n');
+			}
+			mkdirSync(join(root, 'cli', 'src'), { recursive: true });
+			writeFileSync(join(root, 'cli', 'src', 'a.ts'), 'export const a = 1;\n');
+			writeFileSync(
+				join(root, 'edit-during-check.ts'),
+				[
+					"import { writeFileSync } from 'node:fs';",
+					"writeFileSync('cli/src/a.ts', 'export const a = 2;');",
+					'',
+				].join('\n'),
+			);
+			const ok = `${JSON.stringify(process.execPath)} -e 0`;
+			writeFileSync(
+				join(root, 'package.json'),
+				JSON.stringify({
+					name: 'fixture',
+					scripts: {
+						'check:max-lines': `${JSON.stringify(process.execPath)} edit-during-check.ts`,
+						'format:check': ok,
+						'lint:fast': ok,
+						typecheck: ok,
+					},
+				}),
+			);
+			const qc = Bun.spawn([process.execPath, SMOKE_QC, '--fast'], {
+				cwd: root,
+				stderr: 'pipe',
+				stdout: 'pipe',
+			});
+			const [stdout, stderr, exitCode] = await Promise.all([
+				new Response(qc.stdout).text(),
+				new Response(qc.stderr).text(),
+				qc.exited,
+			]);
+			expect(exitCode).toBe(1);
+			expect(`${stdout}${stderr}`).toContain(
+				'[FAIL] check:max-lines - its inputs changed while it ran',
+			);
+			const cache = JSON.parse(readFileSync(getSmokeCachePath(root), 'utf8')) as {
+				steps: Record<string, unknown>;
+			};
+			expect(cache.steps['check:max-lines']).toBeUndefined();
+			expect(cache.steps.typecheck).toBeDefined();
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+});

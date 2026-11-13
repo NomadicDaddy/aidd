@@ -197,7 +197,9 @@ describe('a real smoke:qc run whose step edits its own input', () => {
 			writeFileSync(
 				join(root, 'edit-during-check.ts'),
 				[
-					"import { writeFileSync } from 'node:fs';",
+					"import { readFileSync, writeFileSync } from 'node:fs';",
+					// The check validates the input it was given, then an edit lands before it exits.
+					"if (!readFileSync('cli/src/a.ts', 'utf8').includes('a = 1')) process.exit(2);",
 					"writeFileSync('cli/src/a.ts', 'export const a = 2;');",
 					'',
 				].join('\n'),

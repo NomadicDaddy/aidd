@@ -219,6 +219,8 @@ describe('shell workspace policy - destructive git, what bash and git do to the 
 		'a=". reset --hard"; b=$a; c=$b; d=$c; e=$d; f=$e; g=$f; h=$g; git -C $h',
 		// A cycle never resolves, so the command can't be judged and is refused.
 		'a=$b; b=$a; git -C $a status',
+		// Nine values read twice are 81 readings, past the 64 judged, so it is refused unread.
+		'a=1; a=2; a=3; a=4; a=5; a=6; a=7; a=8; a=9; git -C $a$a status',
 	])('denies a destructive command spelled through a variable it binds: %j', (command) => {
 		expect(verdict(command)).toContain('destructive git');
 	});

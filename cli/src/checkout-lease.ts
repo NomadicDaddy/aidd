@@ -118,15 +118,20 @@ export async function holdCheckout(input: {
 			runId: input.runId,
 		});
 		if (lease.acquired) return lease.release;
-		if (lease.holder === null) {
-			const reason = lease.reason ?? 'its lease holder could not be identified';
+		// A refusal with a reason (an unprovable volume, an unreadable lease folder) won't change by
+		// waiting. A claim that couldn't be read names no holder and no reason: on Windows that is
+		// usually one being deleted, so it is waited on like any other holder (Morticia #46109).
+		if (lease.reason !== undefined) {
 			throw new CheckoutHeldError(
-				`aidd can't hold the checkout lease for ${input.projectDir} (${reason}), so another run could write there at the same time, and this run won't start.`,
+				`aidd can't hold the checkout lease for ${input.projectDir} (${lease.reason}), so another run could write there at the same time, and this run won't start.`,
 			);
 		}
 		if (Date.now() >= deadline) {
+			const holder = lease.holder
+				? `run ${lease.holder.runId} (pid ${String(lease.holder.pid)})`
+				: 'a run aidd could not identify';
 			throw new CheckoutHeldError(
-				`run ${lease.holder.runId} (pid ${String(lease.holder.pid)}) is writing to ${input.projectDir}. Wait for it to finish, then start this run again.`,
+				`${holder} is writing to ${input.projectDir}. Wait for it to finish, then start this run again.`,
 			);
 		}
 		await sleep(POLL_MS);

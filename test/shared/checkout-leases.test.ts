@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { beginRunCheckout, CheckoutHeldError, holdCheckout } from '../../cli/src/checkout-lease.ts';
@@ -146,6 +146,23 @@ describe('checkout leases', () => {
 		const release = await holdCheckout(writer(projectDir, 'run-setup'));
 		setTimeout(() => void release?.(), 300);
 		const next = await holdCheckout({ ...writer(projectDir, 'run-next'), waitMs: 10_000 });
+		expect(next).toBeDefined();
+		await next?.();
+	});
+
+	// A claim being deleted can read as unreadable on Windows: that names no holder, and is waited
+	// on, not taken as a final refusal (Morticia #46109).
+	test('an unreadable claim is waited on, then the checkout is taken once it is gone', async () => {
+		const projectDir = await makeGitProject('aidd-checkout-unreadable-');
+		const dir = await resolveCheckoutLeaseDir(projectDir);
+		await mkdir(dir, { recursive: true });
+		const claim = join(dir, 'unknown.1.claim.json');
+		await writeFile(claim, 'not json');
+		await expect(holdCheckout(writer(projectDir, 'run-now'))).rejects.toThrow(
+			'a run aidd could not identify is writing',
+		);
+		setTimeout(() => void rm(claim, { force: true }), 300);
+		const next = await holdCheckout({ ...writer(projectDir, 'run-later'), waitMs: 10_000 });
 		expect(next).toBeDefined();
 		await next?.();
 	});

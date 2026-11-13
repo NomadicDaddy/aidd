@@ -8,7 +8,7 @@
 		},
 		{
 			"defaultValue": "bun run deploy",
-			"description": "Command that performs the deployment (runs in the project directory)",
+			"description": "Command that performs the deployment (runs in the project directory). Any local process it leaves running (pm2 start, nohup, Start-Process) is ended when the step finishes",
 			"name": "deployCommand"
 		},
 		{

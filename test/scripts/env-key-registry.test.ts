@@ -37,6 +37,14 @@ type Category = 'build' | 'handoff' | 'provider' | 'secret' | 'shell' | 'toggle'
  * A key that belongs in `config.json` does not belong here; add it to the schema instead.
  */
 const REGISTRY: Record<string, { category: Category; why: string }> = {
+	AIDD_AGENT: {
+		category: 'handoff',
+		why: 'agent marker aidd sets on the CLIs it starts; a CLI run inside one refuses to start an agent run',
+	},
+	AIDD_AGENT_RUN_ID: {
+		category: 'handoff',
+		why: 'the enclosing run id beside the agent marker, named in a nested-run refusal',
+	},
 	AIDD_BASH: { category: 'toggle', why: 'overrides the bash binary the agent shell tool spawns' },
 	AIDD_DISABLE_FLAILING_GUARD: {
 		category: 'toggle',
@@ -98,6 +106,10 @@ const REGISTRY: Record<string, { category: Category; why: string }> = {
 	NATIVE_PROVIDER: { category: 'provider', why: 'native backend provider selection' },
 	OPENAI_API_KEY: { category: 'provider', why: 'OpenAI-compatible provider credential' },
 	PATH: { category: 'shell', why: 'binary resolution for spawned processes' },
+	Path: {
+		category: 'shell',
+		why: "Windows' spelling of PATH in an environment object, read when resolving an executable",
+	},
 	PATHEXT: { category: 'shell', why: 'Windows executable extensions for binary resolution' },
 	SHELL: { category: 'shell', why: 'POSIX login shell, for terminal shell detection' },
 	XAI_API_KEY: { category: 'provider', why: 'xAI provider credential' },

@@ -14,8 +14,11 @@ import { normalizePosixDrivePath } from './shell-policy-paths.ts';
 /** A `cd`/`pushd` option word such as `-P`, `-L`, `-e`, `-@` or `-n`, never the folder itself. */
 const CD_OPTION = /^-[A-Za-z@]+$/;
 
-/** How many folder readings a command keeps; past it, later `cd`s extend only the first ones. */
-const MAX_CD_BRANCHES = 16;
+/**
+ * How many folder readings one command may hold at once. Each ambiguous `cd` can double them, and
+ * the folder bash really enters may be any one, so past this the command is refused, never cut.
+ */
+export const MAX_CD_BRANCHES = 16;
 
 /**
  * Every way bash can read a word whose quoting static expansion has removed: as written (the
@@ -47,9 +50,9 @@ export function backslashReadings(word: string): string[] {
  * A target with more than one reading branches the folders that follow it.
  * @param words The command's statically expanded words.
  * @param realRoot The workspace root's real path.
- * @returns The folders, in command order.
+ * @returns The folders, in command order, or null when the readings pass MAX_CD_BRANCHES.
  */
-export function cdFolders(words: readonly string[], realRoot: string): string[] {
+export function cdFolders(words: readonly string[], realRoot: string): null | string[] {
 	const readings = words.map(backslashReadings);
 	const word = (at: number) => readings[at]?.at(-1) ?? '';
 	const resolveFn = process.platform === 'win32' ? win32Resolve : resolve;
@@ -79,7 +82,8 @@ export function cdFolders(words: readonly string[], realRoot: string): string[] 
 				next.add(resolveFn(base, normalizePosixDrivePath(target, process.platform)));
 			}
 		}
-		currents = [...next].slice(0, MAX_CD_BRANCHES);
+		if (next.size > MAX_CD_BRANCHES) return null;
+		currents = [...next];
 		folders.push(...currents);
 	}
 	return folders;

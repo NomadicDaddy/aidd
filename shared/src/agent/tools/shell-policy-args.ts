@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { resolve as win32Resolve } from 'node:path/win32';
 
 import { resolveRealRoot, verifyRealPathWithinRoot } from './constants.ts';
-import { backslashReadings, cdFolders } from './shell-policy-cd-folders.ts';
+import { backslashReadings, cdFolders, MAX_CD_BRANCHES } from './shell-policy-cd-folders.ts';
 import { expandShellTokens } from './shell-policy-expansion.ts';
 import { checkGlobMatches, hasGlobCharacters } from './shell-policy-glob.ts';
 import { isPathWithinWorkspaceRoot, normalizePosixDrivePath } from './shell-policy-paths.ts';
@@ -64,7 +64,11 @@ export function checkArgumentContainment(command: string, root: string): null | 
 	// `$a$a` or `$PWD/../x` is checked as the `..` that bash will actually hand to the program.
 	const expansion = expandShellTokens(words, shellStructure(words, scan.gap));
 	if ('error' in expansion) return expansion.error;
-	const folders = canResolveLinks ? [realRoot, ...cdFolders(expansion.tokens, realRoot)] : [];
+	const cdBases = canResolveLinks ? cdFolders(expansion.tokens, realRoot) : [];
+	if (cdBases === null) {
+		return `ERROR: bash command's cd targets can be read more than ${String(MAX_CD_BRANCHES)} ways, too many to bound to the workspace; spell each folder without a backslash`;
+	}
+	const folders = canResolveLinks ? [realRoot, ...cdBases] : [];
 	// Expansion has removed the quoting, so a backslash may have been dropped by bash (`h\op` is
 	// `hop`) or kept (`'h\op'`); each reading is judged, or `cat sub/h\op/x` passed the link check.
 	for (const token of expansion.tokens.flatMap(backslashReadings)) {

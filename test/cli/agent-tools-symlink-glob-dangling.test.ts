@@ -209,6 +209,27 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 		});
 	});
 
+	// Each `cd a\b` reads two ways, so readings double with every cd; dropping the excess once let
+	// the folder bash enters go unjudged at five cds (Morticia #44878). Past the cap it's refused.
+	test('too many ambiguous cd readings refuse the command instead of dropping some', async () => {
+		await withFixture(async ({ outside, workspace }) => {
+			const deep = (n: number) => join(workspace, ...Array.from({ length: n }, () => 'ab'));
+			for (const n of [4, 5]) {
+				await mkdir(deep(n), { recursive: true });
+				await symlink(outside, join(deep(n), `hop${String(n)}`), 'junction');
+			}
+			const cds = (n: number) => Array.from({ length: n }, () => 'cd a\\b').join(' && ');
+			const four = await bash(`${cds(4)} && cat hop4/sentinel.txt`, workspace);
+			expect(four).toContain('via a symlink');
+			const five = await bash(`${cds(5)} && cat hop5/sentinel.txt`, workspace);
+			expect(five).toContain('too many to bound');
+			for (const result of [four, five]) {
+				expect(result).not.toContain('OUTSIDE-SENTINEL');
+				expect(result).not.toContain('[exit code:');
+			}
+		});
+	});
+
 	test('a kept backslash in the cd target is judged as written', async () => {
 		await withFixture(async ({ outside, workspace }) => {
 			await mkdir(join(workspace, 's', 'ub'), { recursive: true });

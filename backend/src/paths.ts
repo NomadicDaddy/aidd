@@ -1,5 +1,6 @@
+import { resolveRealRoot, verifyRealPathWithinRoot } from 'aidd-shared/agent/tools/constants';
 import { createHash } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 
 import { HttpError } from './services/errors.ts';
@@ -141,10 +142,31 @@ export function pathIsInside(parent: string, candidate: string): boolean {
 	return !relation.startsWith('..') && !relation.startsWith('..\\');
 }
 
+/**
+ * Accept a path only when it lies inside an allowed root both as spelled and where the
+ * filesystem actually leads. A symlink or junction inside a root can point anywhere, and an
+ * encoded project id naming one resolved past the spelling check to outside metadata. The
+ * physical walk is the agent sandbox's own (`verifyRealPathWithinRoot`): each existing component
+ * through realpath, a dangling link by its target, and the nearest existing ancestor for a path
+ * that does not exist yet. The returned path keeps its spelling for the callers' identity rules.
+ * @param allowedRoots The configured roots.
+ * @param candidate The path to check.
+ * @returns The lexically resolved path.
+ */
 export function assertAllowedPath(allowedRoots: string[], candidate: string): string {
 	const resolved = resolve(candidate);
-	if (!allowedRoots.some((root) => pathIsInside(root, resolved))) {
+	const roots = allowedRoots.filter((root) => pathIsInside(root, resolved));
+	if (roots.length === 0) {
 		throw new HttpError(`Path is outside allowed roots: ${candidate}`, 400);
+	}
+	// A root that doesn't exist on disk has no links to follow, and the walk would climb past it
+	// and call its parent an escape; it keeps the spelling check alone, as the bash policy does.
+	const physicallyInside = roots.some(
+		(root) =>
+			!existsSync(root) || verifyRealPathWithinRoot(resolved, resolveRealRoot(root)) === null,
+	);
+	if (!physicallyInside) {
+		throw new HttpError(`Path leads outside allowed roots through a link: ${candidate}`, 400);
 	}
 	return resolved;
 }

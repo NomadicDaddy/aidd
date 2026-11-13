@@ -145,9 +145,12 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 		await withFixture(async ({ outside, workspace }) => {
 			await mkdir(join(workspace, 'sub'));
 			await symlink(outside, join(workspace, 'sub', 'hop'), 'junction');
-			// A folder whose name starts with a dash, reached only after `--` (Roger #44732).
-			await mkdir(join(workspace, '-P'));
-			await symlink(outside, join(workspace, '-P', 'hop'), 'junction');
+			// Folders named like options: `-P` after `--` (Roger #44732), and `+1`, which `cd` treats
+			// as an ordinary name (Morticia #44741).
+			for (const name of ['-P', '+1']) {
+				await mkdir(join(workspace, name));
+				await symlink(outside, join(workspace, name, 'hop'), 'junction');
+			}
 			for (const command of [
 				'cd sub && cat hop/sentinel.txt',
 				'cd sub && cat ho*/sentinel.txt',
@@ -156,6 +159,9 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 				// Options before the operand still move into sub (Roger 5Q-1, #44706).
 				'cd -P sub && cat hop/sentinel.txt',
 				'cd -L -- sub && cat hop/sentinel.txt',
+				'cd -- -P && cat hop/sentinel.txt',
+				'cd +1 && cat hop/sentinel.txt',
+				'cd -- +1 && cat hop/sentinel.txt',
 			]) {
 				const result = await bash(command, workspace);
 				expect(result).toContain('outside workspace');
@@ -163,12 +169,7 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 				expect(result).not.toContain('[exit code:');
 			}
 			expect(existsSync(join(outside, 'planted.txt'))).toBe(false);
-			// A dash-named folder after `--` is refused and never runs. Today the home-directory
-			// check refuses it first; the cd folder bases also cover it if that check narrows.
-			const dashFolder = await bash('cd -- -P && cat hop/sentinel.txt', workspace);
-			expect(dashFolder).toStartWith('ERROR:');
-			expect(dashFolder).not.toContain('OUTSIDE-SENTINEL');
-			expect(dashFolder).not.toContain('[exit code:');
+			// The argument check covers these on its own, whatever runs before it.
 			expect(
 				checkArgumentContainment('cd -- -P && cat hop/sentinel.txt', workspace),
 			).toContain('via a symlink');
@@ -182,9 +183,12 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 	test('ordinary commands after a cd still run', async () => {
 		await withFixture(async ({ workspace }) => {
 			await Bun.write(join(workspace, 'sub', 'a.txt'), 'in sub');
+			await mkdir(join(workspace, '-P'));
 			for (const command of [
 				'cd sub && ls',
 				'cd -P sub && ls',
+				// A dash-named folder after `--` has a target; it is not a cd to the home folder.
+				'cd -- -P && ls',
 				'cd src && cat a.txt',
 				'(cd sub) && cat sub/a.txt',
 			]) {

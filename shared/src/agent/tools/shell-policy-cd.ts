@@ -23,6 +23,13 @@ function isOperand(word: string): boolean {
 	return word === '-' || !word.startsWith('-');
 }
 
+/** After `--` every word is an operand, so `cd -- -P` has a target and stays in the workspace. */
+function hasOperand(args: string[]): boolean {
+	const endOfOptions = args.indexOf('--');
+	if (endOfOptions === -1) return args.some(isOperand);
+	return endOfOptions + 1 < args.length || args.slice(0, endOfOptions).some(isOperand);
+}
+
 /** `command -v cd` asks where `cd` is and does not run it. */
 function onlyLooksUp(words: string[], index: number): boolean {
 	const before = words.slice(0, index);
@@ -42,7 +49,7 @@ function goesHome(words: string[], index: number, bindings: Map<string, string>)
 		(_reference, variable: string) => bindings.get(variable) ?? '',
 	);
 	if (name !== 'cd' && name !== 'pushd') return false;
-	return !onlyLooksUp(words, index) && !words.slice(index + 1).some(isOperand);
+	return !onlyLooksUp(words, index) && !hasOperand(words.slice(index + 1));
 }
 
 export function leavesForHome(command: string): boolean {

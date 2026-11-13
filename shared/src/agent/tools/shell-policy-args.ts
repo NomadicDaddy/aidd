@@ -107,10 +107,10 @@ function cdFolders(tokens: readonly string[], realRoot: string): string[] {
 		const endOfOptions = tokens[at] === '--';
 		if (endOfOptions) at += 1;
 		const target = tokens[at];
-		if (target === undefined || target === '') continue;
-		// Without `--`, `-` is the previous folder and `+N`/`-N` a pushd stack entry, both already
-		// in the list. After `--`, a leading dash is part of a folder's name (`cd -- -P`).
-		if (!endOfOptions && /^[-+]/.test(target)) continue;
+		// A lone `-` is the previous folder, already in the list. `+N`/`-N` rotate pushd's stack;
+		// to `cd` they are ordinary names, so `cd +1` and `cd -- -P` enter those folders.
+		if (target === undefined || target === '' || target === '-') continue;
+		if (tokens[index] === 'pushd' && !endOfOptions && /^[-+]\d+$/.test(target)) continue;
 		current = resolveFn(current, normalizePosixDrivePath(target, process.platform));
 		folders.push(current);
 	}

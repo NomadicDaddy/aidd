@@ -109,9 +109,12 @@ export function promoteOldestQueuedRun(
 			mutating,
 		});
 		if (countManagedRunning(tx, row.projectPath) >= projectLimit) continue;
-		// A writer in the live tree waits while another owner's session is active there; the
-		// session's own child is how the session makes progress, so it is admitted.
+		// A writer in the live tree waits while another writer holds its checkout lease, which a
+		// standalone CLI run does without counting toward managed capacity. It also waits while
+		// another owner's session is active there; the session's own child is how the session
+		// makes progress, so it is admitted.
 		if (mutating && !isolated) {
+			if (args.occupiedCheckouts.includes(row.projectPath)) continue;
 			const session = activeSessionId(tx, row.projectPath);
 			if (session !== undefined && session !== row.pipelineSessionId) continue;
 		}

@@ -12,6 +12,7 @@ import { resolveRootDir } from 'aidd-shared/runtime';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
+import { holdCheckout } from './checkout-lease.ts';
 import { formatConfigMatrix } from './config-matrix.ts';
 import { printHelp } from './help.ts';
 import { initGitAfterScaffold } from './metadata/git.ts';
@@ -210,6 +211,7 @@ export async function run(argv: string[]): Promise<number> {
 						runId,
 					})
 				: undefined;
+		let releaseCheckout: (() => Promise<void>) | undefined;
 		try {
 			// Worktree isolation: when requested (and the project has a committed HEAD), the run
 			// executes in a throwaway git worktree on branch aidd/run-<id>, seeded with the
@@ -225,6 +227,14 @@ export async function run(argv: string[]): Promise<number> {
 				requested: args.worktree === true,
 				runId,
 				...(webDataDir ? { webDataDir } : {}),
+			});
+			// Only a coding worktree is isolated: an audit there still persists canonically.
+			releaseCheckout = await holdCheckout({
+				directiveReadonly: args.directiveReadonly === true,
+				isolated: plan.mode === 'coding' && plan.worktree !== undefined,
+				mode: plan.mode,
+				projectDir: plan.projectDir,
+				runId,
 			});
 			// Audit results are accepted and persisted by the runtime, never copied back from
 			// agent-written metadata. The agent still reads the seeded disposable checkout.
@@ -263,6 +273,8 @@ export async function run(argv: string[]): Promise<number> {
 			await featureLeases?.releaseAll();
 			throw err;
 		} finally {
+			// A hard death skips this; the next contender removes the claim once the pid is gone.
+			await releaseCheckout?.();
 			await heartbeat?.dispose();
 			await clearStaleStopFile(plan.projectDir, plan.stopPolicy.stopFile);
 		}

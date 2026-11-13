@@ -12,6 +12,7 @@ import type { LaunchContext } from './launch.ts';
 
 import { withSqliteRetry } from '../../db/retry.ts';
 import { webLogger } from '../../logger.ts';
+import { occupiedQueuedCheckouts } from './checkoutOccupancy.ts';
 import { HeartbeatWatcher } from './heartbeatWatcher.ts';
 import { failLaunch, recordSpawnedPid, releaseRunSlot } from './launchReservation.ts';
 import { getRun } from './queries.ts';
@@ -151,6 +152,7 @@ export async function admitQueuedRuns(ctx: LaunchContext, launchedRunId = ''): P
 	try {
 		for (;;) {
 			if (ctx.isDisposed()) return;
+			const occupiedCheckouts = await occupiedQueuedCheckouts(ctx.db);
 			const promoted = await withSqliteRetry(
 				() =>
 					ctx.commands.promoteOldestQueuedRun({
@@ -158,6 +160,7 @@ export async function admitQueuedRuns(ctx: LaunchContext, launchedRunId = ''): P
 						dataDir: ctx.config.web.dataDir,
 						maxConcurrentRuns: ctx.config.web.maxConcurrentRuns,
 						maxConcurrentRunsPerProject: ctx.config.web.maxConcurrentRunsPerProject,
+						occupiedCheckouts,
 					}),
 				{ label: 'run.admit.promote' },
 			);

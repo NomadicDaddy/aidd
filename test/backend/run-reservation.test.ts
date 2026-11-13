@@ -52,6 +52,7 @@ async function insertReservation(
 					dataDir: '/data',
 					maxConcurrentRuns: 10,
 					maxConcurrentRunsPerProject: 10,
+					occupiedCheckouts: [],
 				})
 			).kind,
 		).toBe('promoted');
@@ -109,6 +110,7 @@ describe('releaseRunReservation', () => {
 			dataDir: '/data',
 			maxConcurrentRuns: 1,
 			maxConcurrentRunsPerProject: 1,
+			occupiedCheckouts: [],
 		});
 		expect(next.kind).toBe('promoted');
 	});

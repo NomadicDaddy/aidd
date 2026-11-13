@@ -1,29 +1,20 @@
+import { modeMayMutateCheckout } from 'aidd-shared/metadata/checkout-leases';
+
 import type { RunLaunchRequest, WebRunMode } from '../../types.ts';
 
 /**
- * Modes whose child writes to the project checkout it runs in: source files, `.aidd` feature
- * state, and the git baseline the next run will read.
- *
- * Audit and validate runs also write project feature state and reports, so they contend for
- * the checkout. `director` executes in data/director instead of a project tree. `directive`
- * is decided per launch: a review-only directive runs under `--directive-readonly` and mutates
- * nothing, while an ordinary one is a coding run wearing a different hat.
+ * Whether a launch's child writes to the project checkout it runs in: source files, `.aidd`
+ * feature state, and the git baseline the next run will read. The CLI takes its checkout lease on
+ * the same classification, so admission and the child agree on what a writer is.
+ * @param mode - The launch mode.
+ * @param input - The launch's read-only directive flag.
+ * @returns True when the launch may mutate its checkout.
  */
-const MUTATING_MODES: ReadonlySet<WebRunMode> = new Set<WebRunMode>([
-	'audit',
-	'coding',
-	'interview',
-	'todo',
-	'triumvirate',
-	'validate',
-]);
-
 export function mayMutateProject(
 	mode: WebRunMode,
 	input: Pick<RunLaunchRequest, 'directiveReadonly'>,
 ): boolean {
-	if (mode === 'directive') return input.directiveReadonly !== true;
-	return MUTATING_MODES.has(mode);
+	return modeMayMutateCheckout(mode, input.directiveReadonly === true);
 }
 
 /**

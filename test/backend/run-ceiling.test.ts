@@ -35,6 +35,7 @@ async function queueAndPromote(
 		isolated?: boolean;
 		maxConcurrentRuns?: number;
 		mode?: WebRunMode;
+		occupied?: string[];
 		projectPath?: string;
 	},
 ) {
@@ -50,6 +51,7 @@ async function queueAndPromote(
 		dataDir: '/data',
 		maxConcurrentRuns: input.maxConcurrentRuns ?? 10,
 		maxConcurrentRunsPerProject: input.configured,
+		occupiedCheckouts: input.occupied ?? [],
 	});
 }
 
@@ -196,6 +198,32 @@ describe('admission through the mutation clamp', () => {
 		});
 	});
 
+	// A standalone CLI run takes no managed capacity and has no row until it ends, so the checkout
+	// lease it holds is what admission reads (audit-orchestrator-concurrency-1793600780).
+	test('a live-tree writer waits while another writer holds the checkout lease', async () => {
+		const occupied = ['/proj/a'];
+		const commands = makeCommands();
+		expect(await queueAndPromote(commands, { configured: 2, id: 'r1', occupied })).toEqual({
+			kind: 'none',
+		});
+		// Released: the writer that waited is admitted first.
+		const released = await queueAndPromote(commands, { configured: 2, id: 'r2' });
+		expect(released.kind === 'promoted' ? released.row.id : released.kind).toBe('r1');
+
+		// An isolated run, a read-only run and another project's writer are still admitted.
+		const others = makeCommands();
+		const cases: { id: string; isolated?: boolean; mode?: WebRunMode; projectPath?: string }[] =
+			[
+				{ id: 'iso', isolated: true },
+				{ id: 'ro', mode: 'director' },
+				{ id: 'other', projectPath: '/proj/b' },
+			];
+		for (const other of cases) {
+			const result = await queueAndPromote(others, { configured: 5, ...other, occupied });
+			expect(result.kind === 'promoted' ? result.row.id : result.kind).toBe(other.id);
+		}
+	});
+
 	// The orphan sweep spares a run with no heartbeat for a startup window measured from
 	// startedAt. That was queue time, so a run that waited longer than the window was already
 	// past it when admitted and could be failed before its first heartbeat.
@@ -211,6 +239,7 @@ describe('admission through the mutation clamp', () => {
 			dataDir: '/data',
 			maxConcurrentRuns: 10,
 			maxConcurrentRunsPerProject: 10,
+			occupiedCheckouts: [],
 		});
 		if (promoted.kind !== 'promoted') throw new Error('expected a promotion');
 		expect(promoted.row.startedAt).toBe(admittedAt);

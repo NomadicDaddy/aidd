@@ -112,6 +112,11 @@ export interface PromoteOldestQueuedRunArgs {
 	dataDir: string;
 	maxConcurrentRuns: number;
 	maxConcurrentRunsPerProject: number;
+	/**
+	 * Queued runs' project paths, exactly as stored, whose live checkout a writer may hold under a
+	 * checkout lease: a standalone CLI run, which has no row until it ends, or another child.
+	 */
+	occupiedCheckouts: readonly string[];
 }
 
 export type PromoteOldestQueuedRunResult =

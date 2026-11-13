@@ -47,6 +47,7 @@ function setup() {
 				dataDir: '/data',
 				maxConcurrentRuns: 10,
 				maxConcurrentRunsPerProject: 1,
+				occupiedCheckouts: [],
 			})
 		).kind;
 	};

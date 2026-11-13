@@ -76,8 +76,12 @@ export async function resolveFeatureLeaseDir(projectDir: string): Promise<null |
 	}
 }
 
-/** This process's start identity, read once more if the first read fails. */
-async function readOwnStartId(pid: number): Promise<string | undefined> {
+/**
+ * This process's start identity, read once more if the first read fails.
+ * @param pid - The process whose identity is read.
+ * @returns Its start identity, or undefined when it couldn't be read.
+ */
+export async function readOwnStartId(pid: number): Promise<string | undefined> {
 	for (let attempt = 0; attempt < 2; attempt++) {
 		const startId = (await readProcessEntry(pid).catch(() => null))?.startId;
 		if (startId !== undefined) return startId;
@@ -141,7 +145,14 @@ export function createFeatureLeaseService(input: {
 	};
 }
 
-async function acquireClaim(
+/**
+ * Holds the claim directory for an owner when no foreign claim there may still be alive. The
+ * checkout lease shares this protocol with feature leases.
+ * @param featureDir - The claim directory: one feature's, or one checkout's.
+ * @param owner - The record this attempt writes as its claim.
+ * @returns Whether the owner holds it, and otherwise the holder that kept it.
+ */
+export async function acquireClaim(
 	featureDir: string,
 	owner: FeatureLeaseRecord,
 ): Promise<FeatureLeaseAttempt> {

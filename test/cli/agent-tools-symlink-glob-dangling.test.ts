@@ -162,6 +162,10 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 				'cd -- -P && cat hop/sentinel.txt',
 				'cd +1 && cat hop/sentinel.txt',
 				'cd -- +1 && cat hop/sentinel.txt',
+				// Bash drops a backslash inside a word (Roger #44825, Morticia #44861).
+				'c\\d sub && cat hop/sentinel.txt',
+				'builtin c\\d sub && cat hop/sentinel.txt',
+				'cd s\\ub && cat hop/sentinel.txt',
 			]) {
 				const result = await bash(command, workspace);
 				expect(result).toContain('outside workspace');

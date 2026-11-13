@@ -91,11 +91,13 @@ const CD_OPTION = /^-[A-Za-z@]+$/;
  * through `sub/link` while `cat sub/link/x` was refused. This over-approximates (a subshell's
  * `cd`, a `popd`, a `cd` that fails), which only means a path is also judged from a folder it may
  * not run in; a target that cannot be read statically is already refused by the `cd` check.
- * @param tokens The command's statically expanded words.
+ * Words are read after bash's backslash removal, so `c\d s\ub` is the `cd sub` bash runs.
+ * @param words The command's statically expanded words.
  * @param realRoot The workspace root's real path.
  * @returns The folders, in command order.
  */
-function cdFolders(tokens: readonly string[], realRoot: string): string[] {
+function cdFolders(words: readonly string[], realRoot: string): string[] {
+	const tokens = words.map((word) => word.split('\\').join(''));
 	const resolveFn = process.platform === 'win32' ? win32Resolve : resolve;
 	const folders: string[] = [];
 	let current = realRoot;

@@ -30,6 +30,18 @@ describe('shell workspace policy — pushes that rewrite the remote', () => {
 		denied('git push origin +refs/heads/main:refs/heads/main');
 	});
 
+	// Options end at `--`, but the refspecs after it are still read (audit GIT-DESTRUCTIVE-SAFETY
+	// 1793588552): these returned null when reading stopped there.
+	test('reads the refspecs after -- and --end-of-options', () => {
+		denied('git push -- origin +main');
+		denied('git push -- origin :main');
+		denied("git push -- origin '+refs/heads/main:refs/heads/main'");
+		denied('git push --end-of-options origin +main');
+		allowed('git push -- origin main');
+		allowed('git push -- origin HEAD:refs/heads/feature');
+		allowed('git push -o ci.skip -- origin main');
+	});
+
 	test('blocks remote deletions, mirrors and prunes', () => {
 		denied('git push --delete origin old');
 		denied('git push -d origin old');

@@ -57,7 +57,10 @@ function lastSettingOn(args: string[], name: string): boolean {
 interface ReadOptions {
 	/** Long options and anything else before `--` that was not consumed as a value. */
 	long: string[];
-	/** Words that are neither an option nor an option's value: a remote, a refspec, a path. */
+	/**
+	 * Words that are neither an option nor an option's value: a remote, a refspec, a path. Every
+	 * word after `--` or `--end-of-options` is one, so `git push -- origin +main` still forces.
+	 */
 	positional: string[];
 	/** Every short flag letter git would act on. */
 	short: Set<string>;
@@ -74,12 +77,22 @@ function readOptions(subcommand: string, args: string[]): ReadOptions {
 	const valueLong = VALUE_LONG[subcommand] ?? [];
 	const read: ReadOptions = { long: [], positional: [], short: new Set() };
 	let nextIsValue = false;
-	for (const arg of optionWords(args)) {
+	// Reading stopped at `--` once, and the refspecs after it were never seen: `git push -- origin
+	// +main` and `-- origin :main` rewrote or deleted the remote branch unjudged (audit
+	// GIT-DESTRUCTIVE-SAFETY). Options end there; operands don't.
+	let operandsOnly = false;
+	for (const arg of args) {
+		if (operandsOnly) {
+			read.positional.push(arg);
+			continue;
+		}
 		if (nextIsValue) {
 			nextIsValue = false;
 			continue;
 		}
-		if (arg.startsWith('--')) {
+		if (arg === '--' || arg === '--end-of-options') {
+			operandsOnly = true;
+		} else if (arg.startsWith('--')) {
 			read.long.push(arg);
 			nextIsValue = !arg.includes('=') && valueLong.some((name) => isOption(arg, name));
 		} else if (arg.startsWith('-') && arg.length > 1) {

@@ -112,6 +112,7 @@ export function worktreeOrchestratorDeps(
 		const lease = await retakeCheckoutFor(retakeCheckout, worktree.dir);
 		if (!lease.held) {
 			return {
+				checkoutUnheld: true,
 				evidenceFiles: 0,
 				mergeStatus: 'withheld',
 				overrideExitCode: orchestratorExitCodes.mergeConflictParked,

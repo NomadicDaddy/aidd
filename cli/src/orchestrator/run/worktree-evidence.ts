@@ -25,6 +25,9 @@ import {
 export interface WorktreeFinalization {
 	/** Audit source changes are never merged; diff failures also fail closed. */
 	auditIntegrity?: { error?: string; paths: string[] };
+	/** Present when the run could not take the project's checkout lease back, so the merge was
+	 * withheld and the rest of the run must not write to the project beyond its ledger line. */
+	checkoutUnheld?: true;
 	/** Iteration files copied into the canonical `.aidd/iterations`. */
 	evidenceFiles: number;
 	/** Present when copying evidence into the canonical `.aidd` FAILED: the worktree (holding

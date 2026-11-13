@@ -99,6 +99,7 @@ describe('a worktree run takes the checkout again for its canonical writes', () 
 			retake,
 		);
 		expect(await deps.finalizeWorktree?.(orchestratorExitCodes.success)).toEqual({
+			checkoutUnheld: true,
 			evidenceFiles: 0,
 			mergeStatus: 'withheld',
 			overrideExitCode: orchestratorExitCodes.mergeConflictParked,

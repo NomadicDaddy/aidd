@@ -197,8 +197,10 @@ export async function writeRunSummary(
 	let effectiveExitCode = finalExitCode;
 	let effectiveStopReason: StopReason = stopReason;
 	let effectiveSummary = summaryWithRunEndChecks;
+	let checkoutUnheld = false;
 	if (deps.finalizeWorktree) {
 		const finalization = await deps.finalizeWorktree(finalExitCode);
+		checkoutUnheld = finalization.checkoutUnheld === true;
 		if (finalization.overrideExitCode !== undefined) {
 			effectiveExitCode = finalization.overrideExitCode;
 			if (finalization.auditIntegrity !== undefined) {
@@ -264,9 +266,8 @@ export async function writeRunSummary(
 	// aidd deliberately does not commit .aidd/runs.jsonl. The ledger holds unreviewed run metadata
 	// (AI-written summaries, commit subjects, file paths, cost totals) and is ignored in every
 	// profile, so there is nothing to commit. The follow-up ledger-commit flow was removed.
-	// Cleaning targets the canonical iterations dir — for worktree runs the evidence now lives
-	// there, and the worktree's own copy is gone with the worktree.
-	if (!plan.outputPolicy.noClean) {
+	// Cleaning rewrites the canonical iterations dir, so never without the checkout lease.
+	if (!plan.outputPolicy.noClean && !checkoutUnheld) {
 		await cleanIterationLogs(metadataPath(plan.projectDir, 'iterations')).catch(() => {});
 	}
 	// Release the run's cross-run feature leases last: every terminal outcome (completion,

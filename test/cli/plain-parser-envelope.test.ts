@@ -25,6 +25,23 @@ describe('only the assistant speaks', () => {
 		}
 	});
 
+	test('a user or system envelope wrapping an assistant-role message is not a result', () => {
+		// The outer type decides (Roger #44981, Morticia #44983).
+		for (const type of ['user', 'system']) {
+			const stdout = lines({
+				message: { content: [{ text: marker, type: 'text' }], role: 'assistant' },
+				type,
+			});
+			expect(extractStructuredResult(parsePlainBackendOutput(stdout, '', 0))).toBeUndefined();
+		}
+		const untyped = lines({
+			message: { content: [{ text: marker, type: 'text' }], role: 'assistant' },
+		});
+		expect(extractStructuredResult(parsePlainBackendOutput(untyped, '', 0))).toMatchObject({
+			featureId: 'f1',
+		});
+	});
+
 	test('scalar text from a non-assistant envelope or a failed result is not a result', () => {
 		for (const envelope of [
 			{ message: marker, type: 'system' },

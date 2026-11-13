@@ -79,8 +79,12 @@ function parseJsonLine(
 	}
 	// Only an assistant message, or a result that didn't fail, is the model speaking. User and
 	// system envelopes carry echoed input and notes, and their text must never become a result.
+	// The envelope's own type decides when it has one: a `user` envelope wrapping a message that
+	// claims the assistant role is still user input. The role counts only on an untyped line.
 	const fromAssistant =
-		type === 'assistant' || firstString(json, [['message', 'role']]) === 'assistant';
+		type === undefined
+			? firstString(json, [['message', 'role']]) === 'assistant'
+			: type === 'assistant';
 	const speaks = fromAssistant || (type === 'result' && getPath(json, ['is_error']) !== true);
 	const blockEvents = parseContentBlocks(json, toolNames, fromAssistant);
 	if (blockEvents.length > 0) {

@@ -92,10 +92,18 @@ export function acquireWriterLock(dbPath: string): WriterLock {
 		if (released) return;
 		released = true;
 		heldLocks.delete(sidecarPath);
-		// Only this acquisition's record is removed, and before the lock is given back, so a later
-		// holder's record is never touched.
-		if (readSidecar(sidecarPath)?.token === payload.token) rmSync(sidecarPath, { force: true });
-		osLock.release();
+		try {
+			// Only this acquisition's record is removed, and before the lock is given back, so a
+			// later holder's record is never touched.
+			if (readSidecar(sidecarPath)?.token === payload.token) {
+				rmSync(sidecarPath, { force: true });
+			}
+		} catch {
+			// A record left behind is harmless: the next holder overwrites it.
+		} finally {
+			// The record is only a diagnostic: failing to tidy it never keeps the lock (Roger #46276).
+			osLock.release();
+		}
 	};
 	// Synchronous backstop for crash exits where the orderly shutdown path never runs; the OS
 	// drops the lock itself on any exit, so this only tidies the record.

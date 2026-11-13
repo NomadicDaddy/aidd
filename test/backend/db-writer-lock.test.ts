@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -54,6 +54,42 @@ async function holdInChild(dbPath: string) {
 	const child = await contender(dbPath, go);
 	expect(await child.outcome).toBe('acquired');
 	return child.proc;
+}
+
+/**
+ * Makes a file readable but not removable. Windows: hold it open sharing read only, so a delete is
+ * refused. POSIX: make its folder read-only, so an unlink is refused.
+ */
+async function blockRemoval(path: string): Promise<() => Promise<void>> {
+	if (process.platform === 'win32') {
+		const { dlopen, FFIType } = await import('bun:ffi');
+		const { symbols } = dlopen('kernel32.dll', {
+			CloseHandle: { args: [FFIType.u64], returns: FFIType.i32 },
+			CreateFileW: {
+				args: [
+					FFIType.ptr,
+					FFIType.u32,
+					FFIType.u32,
+					FFIType.ptr,
+					FFIType.u32,
+					FFIType.u32,
+					FFIType.ptr,
+				],
+				returns: FFIType.u64,
+			},
+		});
+		const wide = new Uint8Array(Buffer.from(`${path}\0`, 'utf16le'));
+		// GENERIC_READ, FILE_SHARE_READ only, OPEN_EXISTING.
+		const handle = symbols.CreateFileW(wide, 0x80000000, 1, null, 3, 0x80, null) as bigint;
+		expect(handle).not.toBe(0xffffffffffffffffn);
+		return () => {
+			symbols.CloseHandle(handle);
+			return Promise.resolve();
+		};
+	}
+	const dir = resolve(path, '..');
+	await chmod(dir, 0o555);
+	return () => chmod(dir, 0o755);
 }
 
 describe('acquireWriterLock', () => {
@@ -152,6 +188,21 @@ describe('acquireWriterLock', () => {
 		await writeFile(lock.path, later);
 		lock.release();
 		expect(await readFile(lock.path, 'utf8')).toBe(later);
+	});
+
+	// Removing the record is only tidying: when it fails, release must still give the OS lock back,
+	// or the process keeps the database with its exit listener already gone (Roger #46276).
+	test('release gives the lock back even when the record cannot be removed', async () => {
+		const dbPath = await tempDbPath();
+		const lock = acquireWriterLock(dbPath);
+		const undo = await blockRemoval(lock.path);
+		try {
+			expect(() => lock.release()).not.toThrow();
+		} finally {
+			await undo();
+		}
+		const again = acquireWriterLock(dbPath);
+		again.release();
 	});
 
 	// The OS lock was taken before the record write; a write that throws must give it back, or the

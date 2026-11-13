@@ -109,6 +109,23 @@ describe('a worktree run takes the checkout again for its canonical writes', () 
 		await removeRunWorktree(root, worktree);
 	});
 
+	test('a coding finalize given no way to take the lease parks instead of writing', async () => {
+		const { context, plan, root, worktree } = await worktreeRun('unwired');
+		const head = git(root, 'rev-parse', 'HEAD');
+		const deps = worktreeOrchestratorDeps(
+			plan,
+			context,
+			new FileAiddStore(root),
+			async () => false,
+		);
+		expect((await deps.finalizeWorktree?.(orchestratorExitCodes.success))?.mergeStatus).toBe(
+			'withheld',
+		);
+		expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+		expect(existsSync(worktree.dir)).toBe(true);
+		await removeRunWorktree(root, worktree);
+	});
+
 	test('once free, it finalizes holding the checkout and gives it back', async () => {
 		const { context, plan, root } = await worktreeRun('free');
 		let heldDuring = false;

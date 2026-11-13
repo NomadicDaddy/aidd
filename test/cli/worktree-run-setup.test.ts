@@ -16,6 +16,8 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 
 const roots: string[] = [];
+// The lease itself is covered in worktree-finalize-checkout-lease.test.ts.
+const noRetake = (): Promise<undefined> => Promise.resolve(undefined);
 
 function git(cwd: string, ...args: string[]): void {
 	const result = Bun.spawnSync(['git', '-C', cwd, ...args], {
@@ -126,6 +128,7 @@ describe('worktree run setup', () => {
 				{ session: { baseline: new Map(), seededFiles: 1 } },
 				canonicalStore,
 				async () => false,
+				noRetake,
 			),
 		).toThrow('worktreeOrchestratorDeps requires plan.worktree');
 		const runPlan = plan(root);
@@ -136,6 +139,7 @@ describe('worktree run setup', () => {
 				{ session: { baseline: new Map(), seededFiles: 1 } },
 				canonicalStore,
 				async () => false,
+				noRetake,
 			).ledgerStore,
 		).toBe(canonicalStore);
 	});
@@ -155,7 +159,7 @@ describe('worktree run setup', () => {
 		await mkdir(join(worktree?.dir ?? '', '.aidd', 'iterations'), { recursive: true });
 		await writeFile(join(worktree?.dir ?? '', '.aidd', 'iterations', '001.log'), 'evidence');
 		await writeFile(join(root, '.aidd', 'iterations'), 'blocks directory creation');
-		await rollbackWorktreeRun(runPlan);
+		await rollbackWorktreeRun(runPlan, noRetake);
 		expect(existsSync(worktree?.dir ?? '')).toBe(true);
 		if (worktree) await removeRunWorktree(root, worktree);
 	});
@@ -171,7 +175,7 @@ describe('worktree run setup', () => {
 			webDataDir: join(root, 'data'),
 		});
 		const dir = runPlan.worktree?.dir ?? '';
-		await rollbackWorktreeRun(runPlan);
+		await rollbackWorktreeRun(runPlan, noRetake);
 		expect(existsSync(dir)).toBe(false);
 	});
 });

@@ -54,7 +54,8 @@ const FINALIZE_WAIT_MS = 10 * 60_000;
  * Takes the project's checkout again for a worktree run's canonical writes (evidence, merge-back,
  * metadata write-back), which it gave up after setup (Roger #46102). When another writer keeps it
  * past the wait, the caller withholds the merge and preserves the worktree instead of writing.
- * @param retake - Re-takes the lease; absent when the run never gave it up.
+ * @param retake - Re-takes the lease (a run that never gave it up re-enters its own claim). A
+ * caller that supplies none gets "not held", so a missing retake never writes unleased.
  * @param worktreeDir - The run's worktree, named in the warning when it is preserved.
  * @returns Whether the checkout is held, with its release.
  */
@@ -62,7 +63,12 @@ export async function retakeCheckoutFor(
 	retake: RetakeCheckout | undefined,
 	worktreeDir: string,
 ): Promise<{ held: false } | { held: true; release: (() => Promise<void>) | undefined }> {
-	if (retake === undefined) return { held: true, release: undefined };
+	if (retake === undefined) {
+		console.warn(
+			`[worktree] no checkout lease was supplied for finalization; nothing was written to the project; preserved worktree ${worktreeDir}.`,
+		);
+		return { held: false };
+	}
 	try {
 		return { held: true, release: await retake() };
 	} catch (err) {

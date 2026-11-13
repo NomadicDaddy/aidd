@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { credentialStoreAt, credentialStoreRefusal } from '../../lib/credential-paths.ts';
 import { killProcessTree, stopProcessTree, type TreeStopReport } from '../../lib/processTree.ts';
-import { AGENT_MARKER_ENV, buildToolSubprocessEnv } from '../../subprocess-env.ts';
+import { agentMarkerEnv, buildToolSubprocessEnv } from '../../subprocess-env.ts';
 import { augmentEnvPathForGitBash, resolvedBash } from './bash-runtime.ts';
 import {
 	excludedSearchDirs,
@@ -119,7 +119,7 @@ export async function runBash(
 			// policy above denies the spellings it knows, the hook judges the ref update itself.
 			env: augmentEnvPathForGitBash(bash.path, {
 				...buildToolSubprocessEnv(),
-				[AGENT_MARKER_ENV]: '1',
+				...agentMarkerEnv(),
 			}),
 			stderr: 'pipe',
 			stdout: 'pipe',

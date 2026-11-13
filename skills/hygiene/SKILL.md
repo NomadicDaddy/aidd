@@ -12,6 +12,8 @@ metadata:
 # Code Hygiene Audit
 
 > **Canonical source**: [audits/HYGIENE.md](../../audits/HYGIENE.md).
+>
+> **Where this runs**: this skill is for a session outside aidd, such as your own coding agent. Launched from aidd itself (the panel, a pipeline or the Director), `hygiene` doesn't run as a skill session: aidd starts the audit run directly, because a skill session would start a second aidd run from inside the first.
 
 Execute the HYGIENE audit as defined in `.aidd/audits/HYGIENE.md` (staged into this project; or `<aidd-root>/audits/HYGIENE.md` when running inside the aidd repo). Follow all phases, checklists, and report templates from the canonical audit definition.
 

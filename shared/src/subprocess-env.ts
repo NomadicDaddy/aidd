@@ -108,6 +108,20 @@ const backendEnvKeys = [
  */
 export const AGENT_MARKER_ENV = 'AIDD_AGENT';
 
+/** The id of the aidd run an agent process acts for, set beside the marker so a refusal can name it. */
+export const AGENT_RUN_ID_ENV = 'AIDD_AGENT_RUN_ID';
+
+/**
+ * The marker variables for a process that acts for an agent: the marker itself, and the id of the
+ * run the agent belongs to when this process is that run (the CLI records it at run start).
+ * @param source - The environment the run id is read from.
+ * @returns The variables to add to the agent process's environment.
+ */
+export function agentMarkerEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+	const runId = source[AGENT_RUN_ID_ENV];
+	return { [AGENT_MARKER_ENV]: '1', ...(runId ? { [AGENT_RUN_ID_ENV]: runId } : {}) };
+}
+
 /**
  * The environment without the agent marker, for processes that are not acting for the agent even
  * when an agent started them: the test suite's own CLI fixtures.
@@ -117,6 +131,7 @@ export const AGENT_MARKER_ENV = 'AIDD_AGENT';
 export function withoutAgentMarker(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const env = { ...source };
 	delete env[AGENT_MARKER_ENV];
+	delete env[AGENT_RUN_ID_ENV];
 	return env;
 }
 

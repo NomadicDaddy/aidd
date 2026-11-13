@@ -1,6 +1,6 @@
 import type { AiddMode } from 'aidd-shared/plan/types';
 
-import { AGENT_MARKER_ENV } from 'aidd-shared/subprocess-env';
+import { AGENT_MARKER_ENV, AGENT_RUN_ID_ENV } from 'aidd-shared/subprocess-env';
 
 /** An agent run was asked for from inside an aidd agent session. */
 export class NestedRunError extends Error {}
@@ -17,8 +17,9 @@ export class NestedRunError extends Error {}
  */
 export function refuseNestedAgentRun(mode: AiddMode, env: NodeJS.ProcessEnv = process.env): void {
 	if (env[AGENT_MARKER_ENV] !== '1' || mode === 'validate') return;
+	const enclosing = env[AGENT_RUN_ID_ENV] ? `run ${env[AGENT_RUN_ID_ENV]}` : 'an aidd run';
 	throw new NestedRunError(
-		`this command is running inside an aidd agent session (${AGENT_MARKER_ENV}=1), so a ${mode} run ` +
+		`this command is running inside the agent session of ${enclosing}, so a ${mode} run ` +
 			"started here would be a second run, outside the panel's queue and linked to nothing. " +
 			'Launch it from the panel or your own terminal instead; for audits, launch an audit run ' +
 			'rather than the execute-audit skill.',

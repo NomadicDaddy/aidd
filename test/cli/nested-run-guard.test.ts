@@ -8,7 +8,12 @@ import { join, resolve } from 'node:path';
 import { refuseNestedAgentRun } from '../../cli/src/nested-run.ts';
 import { prepareSkillRun } from '../../cli/src/skill-run.ts';
 import { parseArgs } from '../../shared/src/args/index.ts';
-import { AGENT_MARKER_ENV, withoutAgentMarker } from '../../shared/src/subprocess-env.ts';
+import {
+	AGENT_MARKER_ENV,
+	AGENT_RUN_ID_ENV,
+	agentMarkerEnv,
+	withoutAgentMarker,
+} from '../../shared/src/subprocess-env.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // The execute-audit skill, launched from the panel as a skill run, started a second aidd run from
@@ -24,8 +29,8 @@ async function skillArgs(skill: string, skillArgsText: string) {
 		projectDir,
 		'--skill',
 		skill,
-		'--skill-args',
-		skillArgsText,
+		// Inline, as the panel passes it: a value that starts with -- is still the value.
+		`--skill-args=${skillArgsText}`,
 	]);
 	const config = {
 		applicationsRoot: undefined,
@@ -60,6 +65,19 @@ describe('a skill that drives aidd becomes the run it would have started', () =>
 		]);
 	});
 
+	// The app word goes by position, whatever its case: an app called HUB is not an audit
+	// (Morticia #46628).
+	test('the first word is the app even when it looks like an audit name', async () => {
+		const { args } = await skillArgs('execute-audit', 'HUB SECURITY');
+		expect(args.auditNames).toEqual(['SECURITY']);
+		expect((await skillArgs('hygiene', 'HUB')).args.auditNames).toEqual(['HYGIENE']);
+		// With no app word, a leading flag is still read as the flag.
+		expect((await skillArgs('execute-audit', '--audit-all')).args.auditAll).toBe(true);
+		await expect(skillArgs('execute-audit', 'htmx-debugger security')).rejects.toThrow(
+			"got 'security', which is not an audit name",
+		);
+	});
+
 	test('execute-audit with nothing to run is refused', async () => {
 		await expect(skillArgs('execute-audit', 'htmx-debugger')).rejects.toThrow(
 			'needs audit names or --audit-all',
@@ -79,10 +97,14 @@ describe('an agent run is not started from inside an aidd agent session', () => 
 			'todo',
 		] as const) {
 			expect(() => refuseNestedAgentRun(mode, nested)).toThrow(
-				'inside an aidd agent session',
+				'inside the agent session of an aidd run',
 			);
 			expect(() => refuseNestedAgentRun(mode, {})).not.toThrow();
 		}
+		// The refusal names the enclosing run when the agent's process carries its id (Morticia #46628).
+		expect(() =>
+			refuseNestedAgentRun('audit', { ...nested, [AGENT_RUN_ID_ENV]: 'run_outer_1' }),
+		).toThrow('inside the agent session of run run_outer_1');
 		// A validate run starts no agent: metadata checks still work from an agent's shell.
 		expect(() => refuseNestedAgentRun('validate', nested)).not.toThrow();
 	});
@@ -106,6 +128,7 @@ describe('an agent run is not started from inside an aidd agent session', () => 
 				// (one did, against the unfixed code).
 				env: {
 					[AGENT_MARKER_ENV]: '1',
+					[AGENT_RUN_ID_ENV]: 'run_outer_2',
 					HOME: projectDir,
 					PATH: process.env.PATH ?? '',
 					SystemRoot: process.env.SystemRoot ?? '',
@@ -119,14 +142,27 @@ describe('an agent run is not started from inside an aidd agent session', () => 
 			},
 		);
 		const [code, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
-		expect(stderr).toContain('inside an aidd agent session');
+		expect(stderr).toContain('inside the agent session of run run_outer_2');
 		expect(code).not.toBe(0);
 		expect(existsSync(join(projectDir, '.aidd', 'active-runs'))).toBe(false);
 	});
 
+	test('agent processes carry the run id beside the marker', () => {
+		expect(agentMarkerEnv({ [AGENT_RUN_ID_ENV]: 'run_x' })).toEqual({
+			[AGENT_MARKER_ENV]: '1',
+			[AGENT_RUN_ID_ENV]: 'run_x',
+		});
+		expect(agentMarkerEnv({})).toEqual({ [AGENT_MARKER_ENV]: '1' });
+	});
+
 	test("the test suite's own CLI fixtures are not treated as nested", () => {
-		const env = withoutAgentMarker({ [AGENT_MARKER_ENV]: '1', PATH: 'x' });
+		const env = withoutAgentMarker({
+			[AGENT_MARKER_ENV]: '1',
+			[AGENT_RUN_ID_ENV]: 'run_x',
+			PATH: 'x',
+		});
 		expect(env[AGENT_MARKER_ENV]).toBeUndefined();
+		expect(env[AGENT_RUN_ID_ENV]).toBeUndefined();
 		expect(env.PATH).toBe('x');
 	});
 });

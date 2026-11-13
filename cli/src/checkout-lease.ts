@@ -2,6 +2,7 @@ import type { AiddMode } from 'aidd-shared/plan/types';
 
 import { createCliActiveRunId } from 'aidd-shared/metadata/active-runs/locate';
 import { acquireCheckoutLease, modeMayMutateCheckout } from 'aidd-shared/metadata/checkout-leases';
+import { AGENT_RUN_ID_ENV } from 'aidd-shared/subprocess-env';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { refuseNestedAgentRun } from './nested-run.ts';
@@ -42,6 +43,8 @@ export async function beginRunCheckout(
 	// A run that must not start at all is refused before anything is named or taken.
 	refuseNestedAgentRun(plan.mode as AiddMode);
 	const runId = externalRunId ?? createCliActiveRunId();
+	// Agents this run starts carry its id beside the marker, so a nested start can name this run.
+	process.env[AGENT_RUN_ID_ENV] = runId;
 	const hold = { directiveReadonly, mode: plan.mode, projectDir: plan.projectDir, runId };
 	let held = await holdCheckout(hold);
 	const release = async (): Promise<void> => {

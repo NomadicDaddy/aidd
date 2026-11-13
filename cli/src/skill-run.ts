@@ -24,15 +24,21 @@ const AUDIT_NAME_LIST = /^[A-Z][A-Z0-9_]*(?:,[A-Z][A-Z0-9_]*)*$/;
  */
 function runSkillAsAudit(args: ParsedArgs, skill: SkillDefinition): PreparedSkillRun {
 	const words = (args.skillArgs ?? '').trim().split(/\s+/).filter(Boolean);
-	// Audit names are upper case (HYGIENE, TS_STANDARDS); the app word, a name or a path, is not.
-	const named = words.filter((word) => AUDIT_NAME_LIST.test(word));
+	// The app is the first word, by position, whatever its case (an app may be called HUB); the run's
+	// project already names it. What follows is --audit-all or audit names, and nothing else.
+	const rest = words[0]?.startsWith('--') === true ? words : words.slice(1);
+	const named = rest.filter((word) => word !== '--audit-all');
+	const unknown = named.find((word) => !AUDIT_NAME_LIST.test(word));
+	if (unknown !== undefined) {
+		throw new Error(`skill '${skill.id}' got '${unknown}', which is not an audit name`);
+	}
 	const fixed = skill.metadata['aidd-run-audits'];
 	const names = [...(fixed ? [fixed] : []), ...named]
 		.flatMap((list) => list.split(','))
 		.map((name) => name.trim())
 		.filter(Boolean);
 	args.auditMode = true;
-	args.auditAll = words.includes('--audit-all');
+	args.auditAll = rest.includes('--audit-all');
 	args.auditNames = names;
 	if (!args.auditAll && names.length === 0) {
 		throw new Error(`skill '${skill.id}' needs audit names or --audit-all`);

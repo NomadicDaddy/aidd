@@ -12,6 +12,8 @@ metadata:
 # Watermark, Steganography, and Covert Telemetry Audit
 
 > **Canonical source**: [audits/WATERMARK.md](../../audits/WATERMARK.md).
+>
+> **Where this runs**: this skill is for a session outside aidd, such as your own coding agent. Launched from aidd itself (the panel, a pipeline or the Director), `watermark-audit` doesn't run as a skill session: aidd starts the audit run directly, because a skill session would start a second aidd run from inside the first.
 
 Execute the WATERMARK audit as defined in `.aidd/audits/WATERMARK.md` (staged into the target
 project; or `<aidd-root>/audits/WATERMARK.md` when running inside the aidd repo). Follow its

@@ -9,6 +9,8 @@ metadata:
 
 # Execute Audit
 
+> **Where this runs**: this skill is for a session outside aidd, such as your own coding agent. Launched from aidd itself (the panel, a pipeline or the Director), `execute-audit` doesn't run as a skill session: aidd starts the audit run directly, because a skill session would start a second aidd run from inside the first.
+
 Run one or more aidd audits against a local project through audit mode, preserving reports under
 `.aidd/audit-reports/` and actionable findings as `.aidd/features/audit-*`.
 

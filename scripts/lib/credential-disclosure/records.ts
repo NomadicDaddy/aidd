@@ -1,5 +1,5 @@
+import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 import { commandCredentialLabel } from './command.ts';
-import { credentialLabel } from './paths.ts';
 
 export interface DisclosureRecord {
 	command?: string | undefined;

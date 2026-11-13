@@ -1,8 +1,8 @@
 import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
+import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 import { searchReturnedOnlyFlags } from './flag-search.ts';
 import { loopVariableIsRead, maskInertHereStrings, stripInertHeredocs } from './inert-text.ts';
 import { isNonDisclosingInspection, reportedMissing } from './inspection-output.ts';
-import { credentialLabel } from './paths.ts';
 import { isEmptyScannerReport } from './scanner-output.ts';
 import { liftSubstitutions } from './substitution.ts';
 

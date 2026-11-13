@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { resolve as win32Resolve } from 'node:path/win32';
 
+import { credentialStoreAt } from '../../lib/credential-paths.ts';
 import { resolveRealRoot, verifyRealPathWithinRoot } from './constants.ts';
 import { backslashReadings, cdFolders, MAX_CD_BRANCHES } from './shell-policy-cd-folders.ts';
 import { expandShellTokens } from './shell-policy-expansion.ts';
@@ -226,6 +227,12 @@ function checkSymlinkContainment(
 	} catch {
 		// A token that cannot even be resolved as a path is not one; leave it to the other checks.
 		return null;
+	}
+	// Inside the workspace is not enough for a credential store: `cat .env` would hand its content
+	// to the provider. Every literal, cd-folder and glob reading of an argument passes through here.
+	const store = credentialStoreAt(lexical);
+	if (store !== undefined) {
+		return `ERROR: bash command names a credential store (${store}): ${candidate}; its contents are not available to the agent. To create or replace one, use write_file.`;
 	}
 	const detail = verifyRealPathWithinRoot(lexical, realRoot);
 	if (detail === null) return null;

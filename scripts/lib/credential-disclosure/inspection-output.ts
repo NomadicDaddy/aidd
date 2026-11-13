@@ -1,4 +1,4 @@
-import { credentialLabel } from './paths.ts';
+import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 
 /** Strip only recognizable shell startup lines, never arbitrary text before the first match. */
 function outputLines(output: string): string[] {

@@ -1,5 +1,7 @@
+import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { credentialStoreAt, credentialStoreRefusal } from '../../lib/credential-paths.ts';
 import { killProcessTree, stopProcessTree, type TreeStopReport } from '../../lib/processTree.ts';
 import { AGENT_MARKER_ENV, buildToolSubprocessEnv } from '../../subprocess-env.ts';
 import { augmentEnvPathForGitBash, resolvedBash } from './bash-runtime.ts';
@@ -166,6 +168,27 @@ async function readWithTimeout(read: Promise<string>, timeoutMs: number): Promis
 	return typeof result === 'string' ? result : '';
 }
 
+/**
+ * Drop every match from a credential store, so a directory search can't return what read_file
+ * refuses. rg ends each path with a NUL (`--null`), which no path contains; the colon it stands
+ * in for is put back on the lines that stay.
+ */
+function withoutCredentialStores(stdout: string, cwd: string): string {
+	const labels = new Map<string, string | undefined>();
+	const kept: string[] = [];
+	for (const line of stdout.split('\n')) {
+		const end = line.indexOf('\0');
+		if (end === -1) {
+			kept.push(line);
+			continue;
+		}
+		const path = line.slice(0, end);
+		if (!labels.has(path)) labels.set(path, credentialStoreAt(resolve(cwd, path)));
+		if (labels.get(path) === undefined) kept.push(`${path}:${line.slice(end + 1)}`);
+	}
+	return kept.join('\n');
+}
+
 export async function grepWorkspace(
 	args: Record<string, unknown>,
 	cwd: string,
@@ -176,8 +199,11 @@ export async function grepWorkspace(
 	}
 	const resolved = resolveWorkspacePath(args.path ?? '.', cwd);
 	if ('error' in resolved) return resolved.error;
+	const store = credentialStoreAt(resolved.path);
+	if (store !== undefined) return credentialStoreRefusal(resolved.path, store);
 	const rgArgs = [
 		'rg',
+		'--null',
 		'--no-heading',
 		'--line-number',
 		'--max-count',
@@ -215,8 +241,11 @@ export async function grepWorkspace(
 		if (exitCode === 1) return 'No matches found.';
 		if (exitCode !== 0) return `ERROR: grep failed: ${stderr}`;
 		return (
-			truncate(stdout.trim(), maxCommandOutputChars, 'output truncated at 50000 chars') ||
-			'No matches found.'
+			truncate(
+				withoutCredentialStores(stdout, cwd).trim(),
+				maxCommandOutputChars,
+				'output truncated at 50000 chars',
+			) || 'No matches found.'
 		);
 	} catch (error) {
 		return `ERROR: grep failed: ${error instanceof Error ? error.message : String(error)}`;

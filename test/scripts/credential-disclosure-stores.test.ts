@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { commandCredentialLabel } from '../../scripts/lib/credential-disclosure/command.ts';
-import { credentialLabel } from '../../scripts/lib/credential-disclosure/paths.ts';
+import { credentialLabel } from '../../shared/src/lib/credential-paths.ts';
 
 const returned = 'fixture contents that stand in for a credential and are not one';
 

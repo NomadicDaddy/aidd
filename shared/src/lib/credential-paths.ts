@@ -1,3 +1,10 @@
+import { existsSync, realpathSync } from 'node:fs';
+
+/**
+ * Credential stores by path. The retrospective disclosure scanner reads commands with these, and
+ * the agent's tools refuse to read a store before its content can reach a provider.
+ */
+
 /** A store's full file name: what follows must end the word, so `.example` and `.schema` do not. */
 function store(path: string): RegExp {
 	return new RegExp(path + String.raw`(?=$|[\s"'\`)>|;&])`, 'i');
@@ -43,4 +50,27 @@ export const CREDENTIAL_PATHS: { label: string; pattern: RegExp }[] = [
 
 export function credentialLabel(value: string): string | undefined {
 	return CREDENTIAL_PATHS.find(({ pattern }) => pattern.test(value))?.label;
+}
+
+/**
+ * The store an existing file is, by its own path or by where its links lead, so a link named
+ * `notes.txt` that points at `.env` is still a store. A path that doesn't exist holds nothing to
+ * disclose and is not one.
+ * @param path An absolute path.
+ * @returns The store's label, or undefined.
+ */
+export function credentialStoreAt(path: string): string | undefined {
+	if (!existsSync(path)) return undefined;
+	const label = credentialLabel(path);
+	if (label !== undefined) return label;
+	try {
+		return credentialLabel(realpathSync(path));
+	} catch {
+		return undefined;
+	}
+}
+
+/** The tool result for a refused store: it names the store and carries none of its content. */
+export function credentialStoreRefusal(path: string, label: string): string {
+	return `ERROR: ${path} is a credential store (${label}); its contents are not available to the agent. To create or replace one, use write_file.`;
 }

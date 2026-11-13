@@ -2,12 +2,21 @@ import { Glob } from 'bun';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+import { credentialStoreAt, credentialStoreRefusal } from '../../lib/credential-paths.ts';
 import { resolveWorkspacePath } from './constants.ts';
+
+/** A refusal when the path is a credential store, so its content never reaches the model. */
+function storeRefusal(path: string): null | string {
+	const label = credentialStoreAt(path);
+	return label === undefined ? null : credentialStoreRefusal(path, label);
+}
 
 export function readWorkspaceFile(args: Record<string, unknown>, cwd: string): string {
 	const resolved = resolveWorkspacePath(args.path, cwd);
 	if ('error' in resolved) return resolved.error;
 	if (!existsSync(resolved.path)) return `ERROR: File not found: ${resolved.path}`;
+	const refusal = storeRefusal(resolved.path);
+	if (refusal !== null) return refusal;
 	try {
 		const stats = statSync(resolved.path);
 		if (stats.isDirectory()) {
@@ -44,6 +53,8 @@ export function editWorkspaceFile(args: Record<string, unknown>, cwd: string): s
 	const resolved = resolveWorkspacePath(args.path, cwd);
 	if ('error' in resolved) return resolved.error;
 	if (!existsSync(resolved.path)) return `ERROR: File not found: ${resolved.path}`;
+	const refusal = storeRefusal(resolved.path);
+	if (refusal !== null) return refusal;
 	if (typeof args.old_string !== 'string' || typeof args.new_string !== 'string') {
 		return 'ERROR: old_string and new_string must be strings';
 	}

@@ -1,4 +1,4 @@
-import { credentialLabel } from './paths.ts';
+import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 
 /**
  * A numbered search of a credential file whose every returned line is a boolean setting.

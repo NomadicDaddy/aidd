@@ -183,39 +183,30 @@ export function parseResponses(
 	content: string,
 	linkedDocuments: ReadonlyMap<string, string> = new Map(),
 ): ParsedResponseEntry[] {
-	const byQuestion = new Map<string, ParsedResponseEntry>();
 	// The index may not link every answer file (the CLI counts a question answered when its file
 	// exists), so a canonical document passed in is read whether or not the index names it.
 	const documentPaths = [...linkedDocuments.keys()].filter((path) =>
 		CANONICAL_RESPONSE_PATH.test(path),
 	);
+	const perDocument: ParsedResponseEntry[][] = [];
 	for (const path of new Set([...linkedResponsePaths(content), ...documentPaths])) {
 		const document = linkedDocuments.get(path);
 		if (document === undefined) continue;
-		for (const entry of parseLinkedResponseDocument(document, path)) {
-			byQuestion.set(responseKey(entry), entry);
-		}
+		const entries = parseLinkedResponseDocument(document, path);
+		if (entries.length > 0) perDocument.push(entries);
 	}
 	const inline = new Map<string, ParsedResponseEntry>();
-	for (const entry of parseInlineResponses(content)) {
-		inline.set(responseKey(entry), entry);
-		byQuestion.delete(responseKey(entry));
-	}
-	// Bind order: an inline answer, then documents recording one question, then documents recording
-	// several (an older category answer), each by file number. The CLI binds in the same order.
-	const perFile = new Map<string, number>();
-	for (const entry of byQuestion.values()) {
-		if (entry.file) perFile.set(entry.file, (perFile.get(entry.file) ?? 0) + 1);
-	}
-	const rank = (entry: ParsedResponseEntry): [number, number] => [
-		Number((perFile.get(entry.file ?? '') ?? 0) !== 1),
-		responseNumber(entry.file ?? ''),
-	];
-	const documents = [...byQuestion.values()].sort((a, b) => {
-		const [aMulti, aNumber] = rank(a);
-		const [bMulti, bNumber] = rank(b);
-		return aMulti - bMulti || aNumber - bNumber;
-	});
+	for (const entry of parseInlineResponses(content)) inline.set(responseKey(entry), entry);
+	// Bind order, the CLI's exactly: an inline answer, then documents recording one question, then
+	// documents recording several (an older category answer), each by file number. Every entry is
+	// kept in that order, so the consumer's first match is the right one: deduplicating before
+	// ranking let an older category document's copy shadow a newer answer (Roger #47495).
+	perDocument.sort(
+		(a, b) =>
+			Number(a.length !== 1) - Number(b.length !== 1) ||
+			responseNumber(a[0]?.file ?? '') - responseNumber(b[0]?.file ?? ''),
+	);
+	const documents = perDocument.flat().filter((entry) => !inline.has(responseKey(entry)));
 	return [...inline.values(), ...documents];
 }
 

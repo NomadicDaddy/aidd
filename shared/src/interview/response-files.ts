@@ -183,9 +183,11 @@ export function bindResponseDocuments(
 	// Every number per folded text: two bullets can fold alike, and each recorded copy then answers
 	// the next one still open, so neither is left Pending for good (Morticia #47492).
 	const byText = new Map<string, number[]>();
+	const questionPriority = new Map<number, string | undefined>();
 	for (const question of questions) {
 		const key = questionKey(question.text);
 		byText.set(key, [...(byText.get(key) ?? []), question.number]);
+		questionPriority.set(question.number, question.priority);
 	}
 	const recorded = [...documents.entries()]
 		.filter(([path]) => RESPONSE_FILE_NAME.test(path.split('/').pop() ?? ''))
@@ -200,7 +202,13 @@ export function bindResponseDocuments(
 	for (const { asked, path } of recorded) {
 		let matched = false;
 		for (const question of asked) {
-			const candidates = byText.get(questionKey(question.prompt)) ?? [];
+			// A recorded priority must match too, as the panel requires (Roger #47495); a plain-text
+			// recorded question carries none, so its text alone decides.
+			const priority = question.priority?.trim().toUpperCase();
+			const candidates = (byText.get(questionKey(question.prompt)) ?? []).filter(
+				(number) =>
+					!priority || questionPriority.get(number)?.trim().toUpperCase() === priority,
+			);
 			if (candidates.length > 0) matched = true;
 			const open = candidates.find((number) => !answered.has(number));
 			if (open !== undefined) answered.set(open, path);

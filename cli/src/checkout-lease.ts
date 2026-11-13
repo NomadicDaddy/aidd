@@ -79,7 +79,7 @@ export async function retakeCheckoutFor(
 ): Promise<{ held: false } | { held: true; release: (() => Promise<void>) | undefined }> {
 	if (retake === undefined) {
 		console.warn(
-			`[worktree] no checkout lease was supplied for finalization; nothing was written to the project; preserved worktree ${worktreeDir}.`,
+			`[worktree] no checkout lease was supplied for finalization; only the run's ledger line will be written to the project; preserved worktree ${worktreeDir}.`,
 		);
 		return { held: false };
 	}
@@ -88,7 +88,7 @@ export async function retakeCheckoutFor(
 	} catch (err) {
 		if (!(err instanceof CheckoutHeldError)) throw err;
 		console.warn(
-			`[worktree] ${err.message} Nothing was written to the project; preserved worktree ${worktreeDir} for a later merge.`,
+			`[worktree] ${err.message} Only the run's ledger line will be written to the project; preserved worktree ${worktreeDir} for a later merge.`,
 		);
 		return { held: false };
 	}

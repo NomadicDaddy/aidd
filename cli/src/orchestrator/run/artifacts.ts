@@ -223,9 +223,9 @@ export async function writeRunSummary(
 			}
 		}
 	}
-	// The ledger line goes to the CANONICAL store: for worktree runs `deps.store` is rooted in
-	// the (by now possibly removed) throwaway checkout, whose gitignored `.aidd` never survives
-	// the run. Exactly one canonical entry per run, carrying the effective outcome.
+	// One canonical ledger line per run (a worktree store dies with its checkout). The one write a
+	// run makes without the checkout lease, when it parked unheld: a single whole-line append that
+	// concurrent appenders can't tear (run-ledger-concurrent-append.test.ts), never index or source.
 	await (deps.ledgerStore ?? deps.store).appendRunSummary({
 		...(deps.aiddProvenance ?? {
 			aiddDirty: null,

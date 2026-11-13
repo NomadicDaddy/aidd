@@ -7,6 +7,7 @@ import {
 	OpenAICompatibleAgentClient,
 	type OpenAICompatibleClientConfig,
 } from 'aidd-shared/agent/client';
+import { assertDirectAiComplete } from 'aidd-shared/agent/directAi';
 
 import type { DirectorRecipeSummary, FleetSummary, ProfileRow } from './types.ts';
 
@@ -96,6 +97,9 @@ export class DirectorChatAgent {
 			let response;
 			try {
 				response = await this.complete(client, messages, tools, reasoningEffort, turn);
+				// A reply cut off for length or withheld by a content filter is not a finished one:
+				// its text is partial and none of its tool calls may run.
+				assertDirectAiComplete(response, clientConfig.provider);
 			} catch (err) {
 				// A provider/abort err after at least one action would otherwise lose the trail of
 				// real side effects (e.g. a launched run). Surface what happened instead of throwing.

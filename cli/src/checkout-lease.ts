@@ -2,6 +2,24 @@ import { createCliActiveRunId } from 'aidd-shared/metadata/active-runs/locate';
 import { acquireCheckoutLease, modeMayMutateCheckout } from 'aidd-shared/metadata/checkout-leases';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+/** One run's hold on the project's checkout, from before setup to the end of the run. */
+export interface RunCheckout {
+	/**
+	 * After worktree setup a coding run writes only in its own worktree until it finishes, so it
+	 * gives the checkout back. An audit in a worktree still persists canonically, and a live-tree
+	 * run writes there throughout: both keep it.
+	 */
+	afterWorktreeSetup: (plan: { mode: string; worktree?: unknown }) => Promise<void>;
+	/** Gives the checkout back; the run's outer finally calls it once. */
+	release: () => Promise<void>;
+	/**
+	 * Takes it again for a worktree run's end-of-run writes, and keeps it until release(): after
+	 * the merge-back, the run's summary and its log cleaning write the project too (Roger #46102).
+	 */
+	retake: RetakeCheckout;
+	runId: string;
+}
+
 /**
  * Names the run and takes its checkout before setup writes anything, so the lease and the
  * heartbeat carry one id: the launcher's, or a new one for a bare CLI run.
@@ -10,37 +28,33 @@ import { setTimeout as sleep } from 'node:timers/promises';
  * @param plan.projectDir - The project's own checkout.
  * @param directiveReadonly - Whether a directive run promised to leave the project alone.
  * @param externalRunId - The id the launcher gave this run, when there is one.
- * @returns The run id, the lease's release (undefined when no lease is needed), and how to take
- * it again for a worktree run's finalization.
+ * @returns The run's hold on the checkout.
  */
 export async function beginRunCheckout(
 	plan: { mode: string; projectDir: string },
 	directiveReadonly: boolean,
 	externalRunId: string | undefined,
-): Promise<{ release: (() => Promise<void>) | undefined; retake: RetakeCheckout; runId: string }> {
+): Promise<RunCheckout> {
 	const runId = externalRunId ?? createCliActiveRunId();
 	const hold = { directiveReadonly, mode: plan.mode, projectDir: plan.projectDir, runId };
-	const release = await holdCheckout(hold);
-	return { release, retake: () => holdCheckout({ ...hold, waitMs: FINALIZE_WAIT_MS }), runId };
-}
-
-/**
- * After worktree setup, a coding run writes only in its own worktree until it finishes, so it gives
- * the project's checkout back; it takes it again for finalization (retakeCheckoutFor). An audit in
- * a worktree still persists canonically, and a live-tree run writes there throughout: both keep it.
- * @param plan - The run's mode and, once prepared, its worktree.
- * @param plan.mode - The run mode.
- * @param plan.worktree - The run's worktree, when it has one.
- * @param release - The held lease's release.
- * @returns The release still owed: undefined once given back.
- */
-export async function afterWorktreeSetup(
-	plan: { mode: string; worktree?: unknown },
-	release: (() => Promise<void>) | undefined,
-): Promise<(() => Promise<void>) | undefined> {
-	if (plan.mode !== 'coding' || plan.worktree === undefined) return release;
-	await release?.();
-	return undefined;
+	let held = await holdCheckout(hold);
+	const release = async (): Promise<void> => {
+		const giveBack = held;
+		held = undefined;
+		await giveBack?.();
+	};
+	return {
+		afterWorktreeSetup: async (setup) => {
+			if (setup.mode === 'coding' && setup.worktree !== undefined) await release();
+		},
+		release,
+		retake: async () => {
+			held ??= await holdCheckout({ ...hold, waitMs: FINALIZE_WAIT_MS });
+			// Kept until release(): the caller's own release is a no-op.
+			return undefined;
+		},
+		runId,
+	};
 }
 
 /** Re-takes the project's checkout for a worktree run's canonical finalization. */

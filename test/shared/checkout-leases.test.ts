@@ -172,10 +172,30 @@ describe('checkout leases', () => {
 		const plan = { mode: 'coding', projectDir };
 		const launched = await beginRunCheckout(plan, false, 'run_launcher_1');
 		expect(launched.runId).toBe('run_launcher_1');
-		await launched.release?.();
+		await launched.release();
 		const bare = await beginRunCheckout(plan, false, undefined);
 		expect(bare.runId).toMatch(/^cli_/);
-		await bare.release?.();
+		await bare.release();
+	});
+
+	// After the merge-back a worktree run still appends its summary and cleans the project's
+	// iteration logs, so the re-taken lease lasts until the run itself ends (Roger #46102).
+	test('a worktree run gives the checkout back after setup and keeps a retake until it ends', async () => {
+		const projectDir = await makeGitProject('aidd-checkout-retake-');
+		const run = await beginRunCheckout({ mode: 'coding', projectDir }, false, 'run_wt');
+		await run.afterWorktreeSetup({ mode: 'coding', worktree: {} });
+		expect(await checkoutMayBeHeld(projectDir)).toBe(false);
+		expect(await run.retake()).toBeUndefined();
+		expect(await checkoutMayBeHeld(projectDir)).toBe(true);
+		await run.retake();
+		expect(await checkoutMayBeHeld(projectDir)).toBe(true);
+		await run.release();
+		expect(await checkoutMayBeHeld(projectDir)).toBe(false);
+		// A live-tree run keeps it through setup.
+		const live = await beginRunCheckout({ mode: 'coding', projectDir }, false, 'run_live');
+		await live.afterWorktreeSetup({ mode: 'coding' });
+		expect(await checkoutMayBeHeld(projectDir)).toBe(true);
+		await live.release();
 	});
 
 	// Setup writes .aidd metadata, scaffolded assets, a git init and the stop file into the project's

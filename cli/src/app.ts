@@ -12,7 +12,7 @@ import { resolveRootDir } from 'aidd-shared/runtime';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
-import { afterWorktreeSetup, beginRunCheckout } from './checkout-lease.ts';
+import { beginRunCheckout, type RunCheckout } from './checkout-lease.ts';
 import { formatConfigMatrix } from './config-matrix.ts';
 import { printHelp } from './help.ts';
 import { initGitAfterScaffold } from './metadata/git.ts';
@@ -51,7 +51,7 @@ import { prepareSkillRun } from './skill-run.ts';
 const rootDir = resolveRootDir(import.meta.url, 2);
 
 export async function run(argv: string[]): Promise<number> {
-	let releaseCheckout: (() => Promise<void>) | undefined;
+	let checkout: RunCheckout | undefined;
 	try {
 		const args = parseArgs(argv);
 		if (args.help) {
@@ -101,7 +101,7 @@ export async function run(argv: string[]): Promise<number> {
 		}
 		const external = resolveExternalRunContext();
 		const start = await beginRunCheckout(plan, args.directiveReadonly === true, external.runId);
-		releaseCheckout = start.release;
+		checkout = start;
 		const store = new FileAiddStore(plan.projectDir);
 		// A validate run must not change the project's git state (BEH-006): rootDir installs the history
 		// guard, which staged .githooks and set core.hooksPath in a repo only being checked (2026-09-30).
@@ -231,7 +231,7 @@ export async function run(argv: string[]): Promise<number> {
 				...(webDataDir ? { webDataDir } : {}),
 			});
 			// Setup is done: a coding worktree run gives the project's checkout back until it finishes.
-			releaseCheckout = await afterWorktreeSetup(plan, releaseCheckout);
+			await start.afterWorktreeSetup(plan);
 			// Audit results are accepted and persisted by the runtime, never copied back from
 			// agent-written metadata. The agent still reads the seeded disposable checkout.
 			const runStore =
@@ -288,7 +288,7 @@ export async function run(argv: string[]): Promise<number> {
 		return 1;
 	} finally {
 		// Every return and throw; after a hard death the next contender clears the claim.
-		await releaseCheckout?.();
+		await checkout?.release();
 	}
 }
 

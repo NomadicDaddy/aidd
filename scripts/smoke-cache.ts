@@ -237,21 +237,26 @@ export async function getSmokeCacheStatus(
 	return entries;
 }
 
+/** `published` records the exact key a guarded run compared, rather than hashing a third time. */
 export async function recordStepResult(
 	projectRoot: string,
 	step: string,
 	result: SmokeStepResult,
 	durationMs: number,
+	published?: { coveredFiles?: string[]; dependencyHash: string },
 ): Promise<void> {
 	if (!isCacheableStep(step)) return;
 
 	const cache = await readCache(projectRoot);
 	const now = new Date().toISOString();
-	const coveredFiles =
-		step === TEST_STEP_NAME && result === 'pass'
+	const coveredFiles = published
+		? published.coveredFiles
+		: step === TEST_STEP_NAME && result === 'pass'
 			? await readTestCoverageFiles(projectRoot)
 			: undefined;
-	const dependencyHash = await hashCacheDependencies(projectRoot, step, null, coveredFiles);
+	const dependencyHash =
+		published?.dependencyHash ??
+		(await hashCacheDependencies(projectRoot, step, null, coveredFiles));
 	if (dependencyHash === null) {
 		throw new Error(`Cannot cache ${step}; one or more dependency files are missing.`);
 	}
@@ -276,17 +281,16 @@ export async function recordStepSuccess(
 	await recordStepResult(projectRoot, step, 'pass', durationMs);
 }
 
-/**
- * A step's key from a fresh enumeration of its declared dependencies (membership and contents),
- * taken before it runs and again after it passes; a pass is cached only when the two agree.
- * @param root The repository root.
- * @param step The step name.
- * @returns The key, or null when the step isn't cacheable or a dependency is missing.
- */
-export async function snapshotStepInputs(root: string, step: string): Promise<null | string> {
+// A step's key from a fresh enumeration of its declared dependencies (and the test step's covered
+// files, once read), or null; guarded-step.ts compares it before and after the step runs.
+export async function snapshotStepInputs(
+	root: string,
+	step: string,
+	covered?: string[],
+): Promise<null | string> {
 	if (!isCacheableStep(step)) return null;
 	const fresh = createSmokeCacheEvaluationContext();
-	return await hashCacheDependencies(root, step, null, undefined, fresh);
+	return await hashCacheDependencies(root, step, null, covered, fresh);
 }
 
 export function getSmokeCachePath(projectRoot: string): string {

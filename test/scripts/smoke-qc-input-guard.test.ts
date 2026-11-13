@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { runGuardedStep } from '../../scripts/lib/smoke-qc/guarded-step.ts';
 import {
 	canSkipStep,
 	createSmokeCacheEvaluationContext,
 	getSmokeCachePath,
+	snapshotStepInputs,
 } from '../../scripts/smoke-cache.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
@@ -81,6 +82,76 @@ describe('a QC step is cached only for the inputs it checked', () => {
 			expect(result).toMatchObject({ exitCode: 3, outcome: 'fail' });
 			const context = createSmokeCacheEvaluationContext();
 			expect(await canSkipStep(root, STEP, false, context)).toBe(false);
+		});
+	});
+});
+
+// The test step declares its tests and gate tooling; the source it exercises enters its key only
+// through the coverage read after it runs, so a source edit during the run was invisible to the
+// declared snapshot (Morticia, d12ab536).
+const TEST_STEP_LITERALS = [
+	'bun.lock',
+	'bunfig.toml',
+	'package.json',
+	'scripts/lib/test-run-lock.ts',
+	'scripts/lib/test-temp-root.ts',
+	'scripts/run-test-coverage.ts',
+	'scripts/run-tests.ts',
+	'scripts/smoke-cache.ts',
+	'scripts/smoke-qc.ts',
+];
+
+async function withTestStep(run: (root: string) => Promise<void>): Promise<void> {
+	const root = await testTempDir('aidd-qc-test-step-');
+	try {
+		for (const file of TEST_STEP_LITERALS) {
+			mkdirSync(dirname(join(root, file)), { recursive: true });
+			writeFileSync(join(root, file), '\n');
+		}
+		mkdirSync(join(root, 'backend', 'src'), { recursive: true });
+		writeFileSync(join(root, 'backend', 'src', 'x.ts'), 'export const x = 1;\n');
+		await Bun.sleep(200);
+		await run(root);
+	} finally {
+		await removeTempTree(root);
+	}
+}
+
+function writeCoverage(root: string): void {
+	mkdirSync(join(root, '.tmp-smoke-qc-coverage'), { recursive: true });
+	writeFileSync(
+		join(root, '.tmp-smoke-qc-coverage', 'lcov.info'),
+		'SF:backend/src/x.ts\nend_of_record\n',
+	);
+}
+
+describe('the test step is cached only for the source its coverage ran against', () => {
+	test('a covered source file edited during the run is not cached', async () => {
+		await withTestStep(async (root) => {
+			const result = await runGuardedStep(root, 'test', async () => {
+				writeCoverage(root);
+				writeFileSync(join(root, 'backend', 'src', 'x.ts'), 'export const x = 2;\n');
+				return 0;
+			});
+			expect(result.outcome).toBe('changed');
+			expect(existsSync(getSmokeCachePath(root))).toBe(false);
+		});
+	});
+
+	test('untouched covered source is cached with its coverage under the compared key', async () => {
+		await withTestStep(async (root) => {
+			const result = await runGuardedStep(root, 'test', async () => {
+				writeCoverage(root);
+				return 0;
+			});
+			expect(result.outcome).toBe('pass');
+			const cache = JSON.parse(readFileSync(getSmokeCachePath(root), 'utf8')) as {
+				steps: Record<string, { coveredFiles?: string[]; dependencyHash: string }>;
+			};
+			expect(cache.steps.test?.coveredFiles).toEqual(['backend/src/x.ts']);
+			const compared = await snapshotStepInputs(root, 'test', ['backend/src/x.ts']);
+			expect(compared).not.toBeNull();
+			expect(cache.steps.test?.dependencyHash ?? null).toBe(compared);
 		});
 	});
 });

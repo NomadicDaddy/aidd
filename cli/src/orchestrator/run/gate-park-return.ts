@@ -1,0 +1,61 @@
+import type { Feature } from 'aidd-shared/metadata/features';
+import type { AiddStore } from 'aidd-shared/metadata/store';
+
+import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
+
+/**
+ * Returns to backlog every record a red gate alone parked, once a coding run ends with its gate
+ * green and its work committed (parked-records-wait-on-a-named-condition, Phillip #11009).
+ *
+ * A completion a failing gate kept from committing is parked as `waiting_approval` with a
+ * `failed-gate` blocking context, and nothing used to return it: it sat until someone looked. A run
+ * whose commits went through the same gate is the evidence the gate is green again. Only that kind
+ * returns: a blocked-verification park, an agent's question, a record born waiting for approval
+ * and a park with no kind all keep waiting for a person. writeRunSummary calls this before the
+ * run's metadata commit, so the returned records ride in it.
+ * @param deps The run's store.
+ * @param plan The run's mode.
+ * @param acc The run's commits and id.
+ * @param exitCode The run's exit code.
+ * @param residualDirtySourceFiles Source files it left uncommitted; any means work was not committed.
+ * @returns The ids returned to backlog.
+ */
+export async function returnGateParkedRecords(
+	deps: { store: AiddStore },
+	plan: { mode: string },
+	acc: { commitsCreated: readonly unknown[]; runId: string },
+	exitCode: number,
+	residualDirtySourceFiles: readonly string[],
+): Promise<string[]> {
+	if (plan.mode !== 'coding' || exitCode !== orchestratorExitCodes.success) return [];
+	if (acc.commitsCreated.length === 0 || residualDirtySourceFiles.length > 0) return [];
+	const parked = (await deps.store.listFeatures({ includeAudit: true })).filter(
+		(feature) =>
+			feature.status === 'waiting_approval' &&
+			feature.blockingContext?.kind === 'failed-gate',
+	);
+	const now = new Date().toISOString();
+	for (const feature of parked) await deps.store.writeFeature(returned(feature, acc.runId, now));
+	return parked.map((feature) => feature.id);
+}
+
+function returned(feature: Feature, runId: string, now: string): Feature {
+	const { blockingContext, ...rest } = feature;
+	const gate = blockingContext?.commands.join(', ') || 'its gate';
+	const existing: unknown = feature['notes'];
+	const notes = Array.isArray(existing)
+		? existing.filter((note): note is string => typeof note === 'string')
+		: typeof existing === 'string'
+			? [existing]
+			: [];
+	return {
+		...rest,
+		notes: [
+			...notes,
+			`${now.slice(0, 10)} (aidd): returned to backlog by run ${runId}, which ended with ${gate} green and its work committed; a red gate alone had parked it.`,
+		],
+		passes: false,
+		status: 'backlog',
+		updatedAt: now,
+	};
+}

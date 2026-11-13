@@ -102,7 +102,8 @@ export async function parkCompletionsPendingCommit(input: {
 		if (feature.status !== 'completed' && feature.passes !== true) continue;
 		await input.store.writeFeature({
 			...feature,
-			blockingContext: input.blockingContext,
+			// A red gate parked it, so a later green, committed run returns it (gate-park-return.ts).
+			blockingContext: { ...input.blockingContext, kind: 'failed-gate' },
 			passes: false,
 			status: 'waiting_approval',
 			updatedAt: input.parkedAt,

@@ -14,6 +14,7 @@ import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
 import { auditIntegritySummary, liveAuditWarnings } from './audit-worktree.ts';
 import { classifyResidualDirtySourcePaths } from './dirty-source-attribution.ts';
+import { returnGateParkedRecords } from './gate-park-return.ts';
 import {
 	filterRunAttributedCommits,
 	gitCommitsDiffStat,
@@ -65,6 +66,7 @@ export async function writeRunSummary(
 	// The write guard's concurrent changes include commits, which run-end status cannot see.
 	const concurrent = [...(acc.concurrentAllowlistChanges ?? [])];
 	unattributedDirtySourceFiles = [...new Set([...unattributedDirtySourceFiles, ...concurrent])];
+	await returnGateParkedRecords(deps, plan, acc, finalExitCode, residualDirtySourceFiles);
 	// After reconciliation, so one commit carries every record the run wrote once the agent had
 	// stopped. A read-only directive is exempt: it promised to change nothing, and a commit of its
 	// own would break that promise even over metadata.
@@ -263,9 +265,7 @@ export async function writeRunSummary(
 		toolBreakdown: acc.toolBreakdownTotals,
 		totals: acc.runTotals,
 	});
-	// aidd deliberately does not commit .aidd/runs.jsonl. The ledger holds unreviewed run metadata
-	// (AI-written summaries, commit subjects, file paths, cost totals) and is ignored in every
-	// profile, so there is nothing to commit. The follow-up ledger-commit flow was removed.
+	// .aidd/runs.jsonl is never committed: unreviewed run metadata, ignored in every profile.
 	// Cleaning rewrites the canonical iterations dir, so never without the checkout lease.
 	if (!plan.outputPolicy.noClean && !checkoutUnheld) {
 		await cleanIterationLogs(metadataPath(plan.projectDir, 'iterations')).catch(() => {});

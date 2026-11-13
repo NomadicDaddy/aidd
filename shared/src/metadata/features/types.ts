@@ -4,8 +4,17 @@ import { z } from 'zod/v4';
 // failing output, and the machine reason. Persisted onto the feature record at parking time so the
 // decision queue and the next run's agent can see what they are approving past instead of a blind
 // bounce (see the waiting-approval-gate-context feature).
+/**
+ * Why a record was parked, so its return never string-matches `reason`: `failed-gate` for a
+ * completion a red gate kept from committing (it returns to backlog once a coding run ends green
+ * with its work committed), `blocked-verification` for a claimed completion the agent could not
+ * verify (it waits for a person). A park with no kind is left alone.
+ */
+export const FEATURE_PARK_KINDS = ['blocked-verification', 'failed-gate'] as const;
+
 const featureBlockingContextSchema = z.object({
 	commands: z.array(z.string()),
+	kind: z.enum(FEATURE_PARK_KINDS).optional(),
 	outcomeStatus: z.string().optional(),
 	outputExcerpt: z.string(),
 	parkedAt: z.string(),

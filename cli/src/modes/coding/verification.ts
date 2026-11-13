@@ -148,6 +148,8 @@ export async function parkBlockedVerificationFeature(
 		...feature,
 		blockingContext: {
 			commands: [],
+			// Waits for a person: a green run later does not return it (gate-park-return.ts).
+			kind: 'blocked-verification',
 			outcomeStatus: 'verification_blocked_claimed_complete',
 			outputExcerpt: admission.excerpt,
 			parkedAt,

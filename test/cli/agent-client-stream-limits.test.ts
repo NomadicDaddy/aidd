@@ -54,12 +54,17 @@ async function rejects(probe: Probe, options: Parameters<typeof readChatCompleti
 }
 
 describe('stream limits count everything the provider sends', () => {
-	test('ignored frames and comments count toward the byte ceiling', async () => {
-		const noise = `: ${'x'.repeat(4096)}\n${frame({ ignored: 'y'.repeat(4096) })}`;
-		await rejects(sse([noise, noise, frame({ choices: [{ finish_reason: 'stop' }] })]), {
-			maxBytes: 4096,
+	// Each probe sends chunks well under the ceiling that cross it only together, so every kind of
+	// ignored material is shown to count on its own (Roger #45054).
+	for (const [kind, piece] of [
+		['comments', `: ${'x'.repeat(1000)}\n`],
+		['ignored data frames', frame({ ignored: 'y'.repeat(1000) })],
+	] as const) {
+		test(`${kind} count toward the byte ceiling`, async () => {
+			expect(piece.length).toBeLessThan(1100);
+			await rejects(sse(Array.from({ length: 5 }, () => piece)), { maxBytes: 4096 });
 		});
-	});
+	}
 
 	test('a line that never ends is refused before it grows past the line limit', async () => {
 		const piece = 'data: {"choices":"'.padEnd(1024 * 1024, 'z');

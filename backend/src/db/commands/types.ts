@@ -233,6 +233,8 @@ export interface WriteScheduledTaskArgs {
 
 export interface SetRunPidArgs {
 	pid: number;
+	/** The process's start identity, or null when it couldn't be read. */
+	pidStartId: null | string;
 	runId: string;
 }
 

@@ -38,7 +38,12 @@ export async function persistRunLiveness(
 		heartbeatAt: record.heartbeatAt,
 		mode: record.mode,
 	};
-	if (record.pid !== null) set.pid = record.pid;
+	// The pid and its start identity move together, so the row never pairs a new pid with an old
+	// process's identity.
+	if (record.pid !== null) {
+		set.pid = record.pid;
+		set.pidStartId = record.pidStartId ?? null;
+	}
 	try {
 		await withSqliteRetry(
 			() =>

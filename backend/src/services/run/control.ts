@@ -86,7 +86,7 @@ export async function killRun(ctx: ControlContext, id: string): Promise<void> {
 	const { alive, pid, starting } = await resolveRunProcess(
 		run.projectPath,
 		id,
-		run.pid,
+		run,
 		run.startedAt,
 	);
 	if (alive && pid !== null) {
@@ -175,12 +175,7 @@ export async function stopRun(ctx: ControlContext, id: string): Promise<void> {
 		summary: { runId: id },
 		target: stopFile,
 	});
-	const { alive, starting } = await resolveRunProcess(
-		run.projectPath,
-		id,
-		run.pid,
-		run.startedAt,
-	);
+	const { alive, starting } = await resolveRunProcess(run.projectPath, id, run, run.startedAt);
 	// A run that is still starting keeps its stop file and its row: the child reads the request
 	// before its first iteration and its own heartbeat ends the row. If it never comes up, the
 	// orphan sweep reconciles the row once the startup window has passed.

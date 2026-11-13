@@ -132,6 +132,9 @@ export const runs = sqliteTable(
 		model: text('model'),
 		outputTokens: integer('output_tokens'),
 		pid: integer('pid'),
+		// The pid's process start identity (processTable startId), so a reused pid is never taken
+		// for the run.
+		pidStartId: text('pid_start_id'),
 		pipelineSessionId: text('pipeline_session_id'),
 		projectName: text('project_name').notNull(),
 		// Canonical spelling (backend/src/paths.ts canonicalProjectPath): on Windows a lowercase

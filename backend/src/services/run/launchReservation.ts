@@ -1,3 +1,5 @@
+import { readProcessEntry } from 'aidd-shared/lib/processTable';
+
 import type { DbCommands } from '../../db/commands.ts';
 import type { WebSocketHub } from '../../webSocketHub.ts';
 
@@ -53,7 +55,9 @@ export async function recordSpawnedPid(
 	pid: number,
 ): Promise<void> {
 	try {
-		await withSqliteRetry(() => commands.setRunPid({ pid, runId }), {
+		// Read now, while the child is surely alive, so a later Kill can tell it from a reused pid.
+		const pidStartId = (await readProcessEntry(pid).catch(() => null))?.startId ?? null;
+		await withSqliteRetry(() => commands.setRunPid({ pid, pidStartId, runId }), {
 			label: 'run.launch.pid',
 		});
 	} catch (err) {

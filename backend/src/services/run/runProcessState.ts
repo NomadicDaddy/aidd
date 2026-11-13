@@ -42,20 +42,31 @@ export async function leaveStopRequest(projectPath: string, runId: string): Prom
 // bridge never records one, so a run that is seconds old looks exactly like a dead one. The orphan
 // sweep already spares it (activeRunSweep.ts); Stop and Kill have to agree, or they mark the row
 // terminal while the child is still coming up and it then runs with nothing able to stop it.
+//
+// Without a heartbeat the row's pid is all there is, and the OS may have given it to an unrelated
+// process since. It is signalled only when the row's recorded start identity matches the live
+// process (audit-orchestrator-concurrency-1793600781). A mismatch is a dead run. An identity that
+// can't be established (none recorded, or unreadable) is never signalled either; the caller leaves
+// a stop request instead, as for a run still starting, so the real run still ends itself.
 export async function resolveRunProcess(
 	projectPath: string,
 	runId: string,
-	fallbackPid: null | number,
+	row: { pid: null | number; pidStartId: null | string },
 	startedAt: number,
 ): Promise<{ alive: boolean; pid: null | number; starting: boolean }> {
 	const heartbeat = await readHeartbeat(projectPath, runId);
-	const pid = heartbeat?.pid ?? fallbackPid ?? null;
+	const pid = heartbeat?.pid ?? row.pid ?? null;
 	if (pid === null) {
 		const starting = !heartbeat && Date.now() - startedAt <= CLI_ACTIVE_RUN_STALE_MS;
 		return { alive: false, pid: null, starting };
 	}
 	if (!isProcessAlive(pid)) return { alive: false, pid, starting: false };
-	if (heartbeat && Date.now() - heartbeat.heartbeatAt > CLI_ACTIVE_RUN_STALE_MS) {
+	if (!heartbeat) {
+		const liveness = await runProcessLiveness(pid, row.pidStartId);
+		if (liveness === 'alive') return { alive: true, pid, starting: false };
+		return { alive: false, pid: null, starting: liveness === 'unknown' };
+	}
+	if (Date.now() - heartbeat.heartbeatAt > CLI_ACTIVE_RUN_STALE_MS) {
 		// A stale heartbeat with a live pid is either this run, still working but failing to write
 		// its heartbeat, or a reused pid. Only a recorded start time tells them apart. When it
 		// matches, Stop must leave its request and Kill must signal: driving the row terminal would

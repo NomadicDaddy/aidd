@@ -40,6 +40,7 @@ function makeRow(overrides: Partial<RunRow> = {}): RunRow {
 		model: null,
 		outputTokens: null,
 		pid: null,
+		pidStartId: null,
 		pipelineSessionId: null,
 		projectName: 'demo',
 		projectPath: 'd:\\applications\\demo',

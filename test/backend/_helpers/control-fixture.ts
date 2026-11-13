@@ -9,11 +9,13 @@ import { testTempDir } from '../../_helpers/temp.ts';
 import { removeTempTree } from './remove-temp-tree.ts';
 
 /** A web run row named `runId`, still `running`, in a fresh project, ready for Stop/Kill. Its pid
- * is null unless one is given, as a detached launch's row is before its first heartbeat. */
+ * (and the pid's recorded start identity) is null unless given, as a detached launch's row is
+ * before its first heartbeat. */
 export async function controlFixture(
 	runId: string,
 	startedAt: number,
 	pid: null | number = null,
+	pidStartId: null | string = null,
 ): Promise<{
 	cleanup: () => Promise<void>;
 	ctx: ControlContext;
@@ -37,6 +39,7 @@ export async function controlFixture(
 		id: runId,
 		mode: 'coding',
 		pid,
+		pidStartId,
 		projectName: 'test',
 		projectPath,
 		source: 'web',

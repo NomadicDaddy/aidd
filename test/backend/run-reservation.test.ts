@@ -76,7 +76,7 @@ describe('setRunPid', () => {
 		const { commands, db } = harness;
 		await insertReservation(harness, 'r1');
 
-		expect(await commands.setRunPid({ pid: 4242, runId: 'r1' })).toBe(1);
+		expect(await commands.setRunPid({ pid: 4242, pidStartId: null, runId: 'r1' })).toBe(1);
 
 		const [row] = await db.select().from(runs).where(eq(runs.id, 'r1'));
 		expect(row?.pid).toBe(4242);
@@ -87,7 +87,7 @@ describe('setRunPid', () => {
 		const { commands, db } = harness;
 		await insertReservation(harness, 'r1', { status: 'failed' });
 
-		expect(await commands.setRunPid({ pid: 4242, runId: 'r1' })).toBe(0);
+		expect(await commands.setRunPid({ pid: 4242, pidStartId: null, runId: 'r1' })).toBe(0);
 
 		const [row] = await db.select().from(runs).where(eq(runs.id, 'r1'));
 		expect(row?.pid).toBeNull();

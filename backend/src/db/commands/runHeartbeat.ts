@@ -95,6 +95,7 @@ function buildRunInsertValues(
 		mode: record.mode,
 		model: record.model,
 		pid: record.pid,
+		pidStartId: record.pidStartId ?? null,
 		pipelineSessionId: null,
 		projectName: record.projectName,
 		// The CLI records the shell's spelling of the project directory; the row keeps the

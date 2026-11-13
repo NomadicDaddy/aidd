@@ -86,6 +86,51 @@ test('kill on a live run with a stale heartbeat really kills it', async () => {
 	}
 });
 
+// With no heartbeat at all, the row's pid was the whole story, and it may since belong to an
+// unrelated process (audit-orchestrator-concurrency-1793600781). It is signalled only when the
+// row's recorded start identity matches.
+const HOUR_AGO = (): number => Date.now() - 60 * 60_000;
+
+test('no heartbeat: a row pid with no recorded identity is never signalled', async () => {
+	const pid = spawnSleeper();
+	const fixture = await controlFixture(RUN, HOUR_AGO(), pid);
+	try {
+		await killRun(fixture.ctx, RUN);
+		expect(fixture.status()).toEqual({ status: 'killed' });
+		expect(isProcessAlive(pid)).toBe(true);
+		// Identity unknown, so the real run, if this were it, still finds a request to stop.
+		expect(existsSync(runStopFilePath(fixture.projectPath, RUN))).toBe(true);
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test('no heartbeat: a row pid now held by another process is never signalled', async () => {
+	const pid = spawnSleeper();
+	const fixture = await controlFixture(RUN, HOUR_AGO(), pid, 'some-other-process');
+	try {
+		await killRun(fixture.ctx, RUN);
+		expect(fixture.status()).toEqual({ status: 'killed' });
+		expect(isProcessAlive(pid)).toBe(true);
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test('no heartbeat: a row pid whose recorded identity matches is still killed', async () => {
+	const pid = spawnSleeper();
+	const startId = (await readProcessEntry(pid))?.startId ?? null;
+	expect(startId).not.toBeNull();
+	const fixture = await controlFixture(RUN, HOUR_AGO(), pid, startId);
+	try {
+		await killRun(fixture.ctx, RUN);
+		for (let i = 0; i < 40 && isProcessAlive(pid); i++) await Bun.sleep(50);
+		expect(isProcessAlive(pid)).toBe(false);
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
 test('a reused pid (different start time) is never signalled, and the row ends', async () => {
 	const pid = spawnSleeper();
 	const fixture = await controlFixture(RUN, Date.now() - 10 * 60_000);

@@ -22,7 +22,10 @@ export function setRunPid(tx: LocalTransaction, args: SetRunPidArgs): number {
 		.where(and(eq(runs.id, args.runId), eq(runs.status, 'running')))
 		.all();
 	if (matched.length === 0) return 0;
-	tx.update(runs).set({ pid: args.pid }).where(eq(runs.id, args.runId)).run();
+	tx.update(runs)
+		.set({ pid: args.pid, pidStartId: args.pidStartId })
+		.where(eq(runs.id, args.runId))
+		.run();
 	return matched.length;
 }
 

@@ -78,33 +78,30 @@ export async function resolveCheckoutLeaseDir(executionDir: string): Promise<str
 
 export type CheckoutLease =
 	| { acquired: false; holder: FeatureLeaseRecord | null; reason?: string }
-	| { acquired: true; release: () => Promise<void>; warning?: string };
+	| { acquired: true; release: () => Promise<void> };
 
 /**
  * Takes the checkout for one run. On a volume whose locality can't be proven (every macOS volume),
- * a holder's liveness can't be judged, so no lease is held there and the run is told why.
+ * a holder's liveness can't be judged, so the lease is refused with the reason, as a feature lease
+ * is: running unleased there would let two writers share the checkout (Morticia #46073).
  * @param input - The checkout and the run claiming it.
  * @param input.executionDir - The directory the run writes in.
  * @param input.pid - The run's process id.
+ * @param input.platform - The platform locality is judged for; tests inject it.
  * @param input.runId - The run's id.
- * @returns The held lease and its release, or the holder that kept it.
+ * @returns The held lease and its release, or the holder (or reason) that kept it.
  */
 export async function acquireCheckoutLease(input: {
 	executionDir: string;
 	pid: number;
+	platform?: NodeJS.Platform;
 	runId: string;
 }): Promise<CheckoutLease> {
 	const dir = await resolveCheckoutLeaseDir(input.executionDir);
 	// A project without git may not have its `.aidd` folder yet; locality is judged on a real path.
 	await mkdir(dirname(dir), { recursive: true }).catch(() => {});
-	const refusal = await volumeLocalityRefusal(dirname(dir));
-	if (refusal !== undefined) {
-		return {
-			acquired: true,
-			release: () => Promise.resolve(),
-			warning: `checkout lease not held: ${refusal}, so another run may write to this checkout at the same time`,
-		};
-	}
+	const refusal = await volumeLocalityRefusal(dirname(dir), input.platform);
+	if (refusal !== undefined) return { acquired: false, holder: null, reason: refusal };
 	const startId = await readOwnStartId(input.pid);
 	const attempt = await acquireClaim(dir, {
 		acquiredAt: new Date().toISOString(),

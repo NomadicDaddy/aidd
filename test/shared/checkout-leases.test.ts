@@ -115,6 +115,34 @@ describe('checkout leases', () => {
 		await release?.();
 	});
 
+	// Running unleased where locality can't be proven would let two writers share the checkout, so
+	// the lease is refused there, as a feature lease is (Morticia #46073).
+	test('a writer is refused where the lease cannot be held, and leaves no claim', async () => {
+		const projectDir = await makeGitProject('aidd-checkout-darwin-');
+		const lease = await acquireCheckoutLease({
+			executionDir: projectDir,
+			pid: process.pid,
+			platform: 'darwin',
+			runId: 'run-mac',
+		});
+		expect(lease).toEqual({
+			acquired: false,
+			holder: null,
+			reason: "volume locality can't be verified on macOS",
+		});
+		const refused = holdCheckout({ ...writer(projectDir, 'run-mac'), platform: 'darwin' });
+		await expect(refused).rejects.toThrow(CheckoutHeldError);
+		await expect(refused).rejects.toThrow('--worktree');
+		expect(await checkoutMayBeHeld(projectDir)).toBe(false);
+		// A run isolated in its own worktree, or a read-only one, is not affected.
+		const isolated = {
+			...writer(projectDir, 'iso'),
+			isolated: true,
+			platform: 'darwin' as const,
+		};
+		expect(await holdCheckout(isolated)).toBeUndefined();
+	});
+
 	test('an isolated or read-only run takes no lease and writes nothing', async () => {
 		const projectDir = await testTempDir('aidd-checkout-none-');
 		const isolated = { ...writer(projectDir, 'iso'), isolated: true };

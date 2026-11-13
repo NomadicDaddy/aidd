@@ -13,15 +13,18 @@ export class CheckoutHeldError extends Error {}
  * @param input.directiveReadonly - Whether a directive run promised to leave the project alone.
  * @param input.isolated - Whether the run executes in its own worktree.
  * @param input.mode - The run mode.
+ * @param input.platform - The platform volume locality is judged for; tests inject it.
  * @param input.projectDir - The live checkout.
  * @param input.runId - The run's id.
  * @returns The lease's release, or undefined when no lease is needed.
- * @throws {CheckoutHeldError} When another run may still be writing to the checkout.
+ * @throws {CheckoutHeldError} When another run may still be writing to the checkout, or the lease
+ * can't be held at all (a volume aidd can't prove local, every macOS volume among them).
  */
 export async function holdCheckout(input: {
 	directiveReadonly: boolean;
 	isolated: boolean;
 	mode: string;
+	platform?: NodeJS.Platform;
 	projectDir: string;
 	runId: string;
 }): Promise<(() => Promise<void>) | undefined> {
@@ -31,17 +34,17 @@ export async function holdCheckout(input: {
 	const lease = await acquireCheckoutLease({
 		executionDir: input.projectDir,
 		pid: process.pid,
+		...(input.platform === undefined ? {} : { platform: input.platform }),
 		runId: input.runId,
 	});
-	if (!lease.acquired) {
-		const holder = lease.holder
-			? `run ${lease.holder.runId} (pid ${String(lease.holder.pid)})`
-			: 'a run aidd could not identify';
-		const reason = lease.reason === undefined ? '' : ` (${lease.reason})`;
+	if (lease.acquired) return lease.release;
+	if (lease.holder !== null) {
 		throw new CheckoutHeldError(
-			`${holder} is writing to ${input.projectDir}${reason}. Wait for it to finish, or run with --worktree.`,
+			`run ${lease.holder.runId} (pid ${String(lease.holder.pid)}) is writing to ${input.projectDir}. Wait for it to finish, or run with --worktree.`,
 		);
 	}
-	if (lease.warning !== undefined) console.warn(`Warning: ${lease.warning}`);
-	return lease.release;
+	const reason = lease.reason ?? 'its lease holder could not be identified';
+	throw new CheckoutHeldError(
+		`aidd can't hold the checkout lease for ${input.projectDir} (${reason}), so another run could write there at the same time. Run with --worktree to work in a checkout of its own.`,
+	);
 }

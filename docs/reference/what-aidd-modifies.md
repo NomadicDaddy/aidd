@@ -140,11 +140,14 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   a remote deletion from such a process, whichever CLI or shell issued the command. The operator's
   own pushes are not affected.
 - That hook is skipped by `git push --no-verify` and by a `core.hooksPath` that doesn't lead to it.
-  The native agent's shell policy refuses both, along with `remote.<name>.push` or
-  `remote.<name>.mirror` settings on a push, and judges an alias the command defines as what it
-  expands to. An external CLI running with its permission checks bypassed has no aidd shell policy,
-  so it can still force-push past the hook. Only the remote's own protection against
-  non-fast-forward pushes (a protected branch, or `receive.denyNonFastForwards`) closes that.
+  The native agent's shell policy refuses `--no-verify`, and refuses a push in a command that sets
+  `core.hooksPath`, `remote.<name>.push`, `remote.<name>.mirror`, an include, or a substitute
+  `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM`. `git config` and `git remote add --mirror` may not write
+  those settings, and an alias the command defines is judged as what it expands to. It does not
+  stop a program or a redirect from writing `.git/config` directly, or an alias already in a config
+  file. An external CLI running with its permission checks bypassed has no aidd shell policy at
+  all. Only the remote's own protection against non-fast-forward pushes (a protected branch, or
+  `receive.denyNonFastForwards`) closes those.
 
 ## Configuration
 

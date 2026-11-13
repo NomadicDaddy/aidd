@@ -100,4 +100,27 @@ describe('shell workspace policy — pushes that rewrite the remote', () => {
 		allowed("git -c alias.st='status --short' st");
 		allowed('git -c alias.p=push p origin main');
 	});
+
+	// Morticia's review of ef8c34c7 (#45569): the alias reader stopped at the first bare word and
+	// read one level, and a mirror, an include or a substitute config file went unseen.
+	test('reads an alias past global options and through a chain of aliases', () => {
+		denied("git -C . -c alias.x='push --force origin main' x");
+		denied("git -c alias.x='push --no-verify origin main' -C . x");
+		denied("git -c alias.a=b -c alias.b='push --force origin main' a");
+		denied('git -c alias.a=b -c alias.b=a a');
+		allowed("git -C . -c alias.st='status --short' st");
+		allowed("git -c alias.a=b -c alias.b='log --oneline' a");
+	});
+
+	test('blocks a mirror remote, an include and a substitute config on a push', () => {
+		denied('git remote add --mirror=push m https://example.invalid/r.git');
+		denied('git remote add --mirror m https://example.invalid/r.git');
+		denied('git -c include.path=cfg push origin main');
+		denied('git -c includeIf.onbranch:main.path=cfg push origin main');
+		denied('GIT_CONFIG_GLOBAL=cfg git push origin main');
+		denied('GIT_CONFIG_SYSTEM=cfg git push origin main');
+		allowed('git remote add origin https://example.invalid/r.git');
+		allowed('git -c include.path=cfg log');
+		allowed('git log --grep=push -- core.hooksPath');
+	});
 });

@@ -85,16 +85,47 @@ function definedAliases(args: string[]): Map<string, string> | null {
 	return aliases;
 }
 
+/**
+ * The first word of an alias value as git reads it, and the raw text after it. Git splits an alias
+ * with shell quoting before it looks the first word up, so `"b"`, `'b'`, `b""` and `\b` all name
+ * alias `b`; splitting on spaces alone left the quotes on and missed the chain (Roger, a9d00ced).
+ */
+function aliasHead(value: string): { head: string; rest: string } {
+	let head = '';
+	let quote: '"' | "'" | null = null;
+	let index = value.length - value.trimStart().length;
+	for (; index < value.length; index += 1) {
+		const ch = value[index] ?? '';
+		if (quote === "'") {
+			if (ch === "'") quote = null;
+			else head += ch;
+		} else if (ch === '\\') {
+			index += 1;
+			head += value[index] ?? '';
+		} else if (quote === '"') {
+			if (ch === '"') quote = null;
+			else head += ch;
+		} else if (ch === '"' || ch === "'") {
+			quote = ch;
+		} else if (/\s/.test(ch)) {
+			break;
+		} else {
+			head += ch;
+		}
+	}
+	return { head, rest: value.slice(index) };
+}
+
 /** The text an alias finally runs, following aliases of aliases; null past the depth limit. */
 function resolveAlias(aliases: Map<string, string>, name: string, rest: string): null | string {
 	let value = aliases.get(name) ?? '';
 	let tail = rest;
 	for (let depth = 0; depth < MAX_ALIAS_DEPTH; depth += 1) {
 		if (value.startsWith('!')) return `${value.slice(1)} ${tail}`;
-		const [head = '', ...more] = value.trim().split(/\s+/);
+		const { head, rest: more } = aliasHead(value);
 		const next = aliases.get(head.toLowerCase());
 		if (next === undefined) return `git ${value} ${tail}`;
-		tail = `${more.join(' ')} ${tail}`;
+		tail = `${more} ${tail}`;
 		value = next;
 	}
 	return null;

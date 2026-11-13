@@ -108,6 +108,11 @@ describe('shell workspace policy — pushes that rewrite the remote', () => {
 		denied("git -c alias.x='push --no-verify origin main' -C . x");
 		denied("git -c alias.a=b -c alias.b='push --force origin main' a");
 		denied('git -c alias.a=b -c alias.b=a a');
+		// Git reads an alias head with shell quoting, so each of these names alias b (#45583).
+		for (const head of [`'"b"'`, `"'b'"`, `'b""'`, `'"b" '`, `'\\b'`, `' b'`]) {
+			denied(`git -c alias.a=${head} -c alias.b='push --force origin main' a`);
+		}
+		allowed(`git -c alias.a='"b"' -c alias.b=status a`);
 		allowed("git -C . -c alias.st='status --short' st");
 		allowed("git -c alias.a=b -c alias.b='log --oneline' a");
 	});

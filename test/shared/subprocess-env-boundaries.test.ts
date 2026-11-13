@@ -44,7 +44,7 @@ function childProcessBindings(sf: ts.SourceFile): {
 	for (const statement of sf.statements) {
 		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier))
 			continue;
-		if (!/^(node:)?child_process$/.test(statement.moduleSpecifier.text)) continue;
+		if (!/^((node:)?child_process|bun)$/.test(statement.moduleSpecifier.text)) continue;
 		const bindings = statement.importClause?.namedBindings;
 		const defaultName = statement.importClause?.name;
 		if (defaultName !== undefined) namespaces.add(defaultName.text);
@@ -134,12 +134,16 @@ describe('aidd subprocesses are started with an explicit environment', () => {
 			"cp.exec('ls');",
 			'/x/.exec(line);',
 			"sqlite.exec('PRAGMA x');",
+			// Bun's own named export, called bare (Morticia #47122).
+			"import { spawnSync as bunSpawnSync } from 'bun';",
+			"bunSpawnSync(['git']);",
 		].join('\n');
 		expect(sourceSpawnsWithoutEnv('fixture.ts', source)).toEqual([
 			'fixture.ts:4',
 			'fixture.ts:5',
 			'fixture.ts:7',
 			'fixture.ts:8',
+			'fixture.ts:13',
 		]);
 	});
 });

@@ -27,10 +27,8 @@ const NAME = '[A-Za-z_][A-Za-z0-9_]*';
 const ASSIGNMENT = new RegExp(`(?:^|[\\s;&|(])(${NAME})=('[^']*'|"[^"]*"|[^\\s;&|()<>]*)`, 'g');
 const REFERENCE = new RegExp(`\\$(?:\\{(${NAME})\\}|(${NAME}))`, 'g');
 
-/** Readings past this are not produced; the containment sweep refuses a command that wide. */
+/** More readings than this and the command is not judged but refused. */
 const MAX_READINGS = 64;
-/** `b=$a` binds through another name; chains deeper than this are not followed. */
-const MAX_ROUNDS = 4;
 
 export function liftRedirections(command: string): string {
 	return command.replace(REDIRECTION, ' ');
@@ -54,7 +52,7 @@ function bindings(command: string): Map<string, string[]> {
 }
 
 /** The text with each reference replaced, once, by each combination of its name's values. */
-function substituteOnce(text: string, bound: Map<string, string[]>): string[] {
+function substituteOnce(text: string, bound: Map<string, string[]>): null | string[] {
 	let readings = [''];
 	let cursor = 0;
 	for (const match of text.matchAll(REFERENCE)) {
@@ -63,33 +61,60 @@ function substituteOnce(text: string, bound: Map<string, string[]>): string[] {
 		const start = match.index ?? 0;
 		const literal = text.slice(cursor, start);
 		readings = readings.flatMap((reading) => values.map((value) => reading + literal + value));
-		readings = readings.slice(0, MAX_READINGS);
+		if (readings.length > MAX_READINGS) return null;
 		cursor = start + match[0].length;
 	}
 	return readings.map((reading) => reading + text.slice(cursor));
 }
 
+function refersToBound(text: string, bound: Map<string, string[]>): boolean {
+	return [...text.matchAll(REFERENCE)].some((match) => bound.has(match[1] ?? match[2] ?? ''));
+}
+
 /**
  * The command with every reference to a name it binds replaced by that name's value, unquoted
  * where the reference was, so the words split as bash splits them.
+ *
+ * Each round resolves one more link of a chain like `b=$a`, and a chain with no cycle has at most
+ * one link per bound name. A reading that still refers to a bound name after that many rounds
+ * (a cycle such as `a=$a`), or more readings than {@link MAX_READINGS}, can't be judged: the
+ * result is null and the command is refused. A fixed round limit used to stop short, so a
+ * five-link chain left `git -C $e` for the `-C` exemption to pass.
+ * @param command One reading of the command.
+ * @returns The substituted readings, or null when they can't all be resolved.
  */
-export function boundReadings(command: string): string[] {
+export function boundReadings(command: string): null | string[] {
 	const bound = bindings(command);
 	if (bound.size === 0) return [];
 	let readings = [command];
-	for (let round = 0; round < MAX_ROUNDS; round += 1) {
-		const next = [...new Set(readings.flatMap((text) => substituteOnce(text, bound)))];
-		const settled =
-			next.length === readings.length && next.every((text, i) => text === readings[i]);
-		readings = next.slice(0, MAX_READINGS);
-		if (settled) break;
+	for (let round = 0; round <= bound.size; round += 1) {
+		const next: string[] = [];
+		for (const text of readings) {
+			const substituted = substituteOnce(text, bound);
+			if (substituted === null) return null;
+			next.push(...substituted);
+		}
+		readings = [...new Set(next)];
+		if (readings.length > MAX_READINGS) return null;
+		if (!readings.some((text) => refersToBound(text, bound))) {
+			return readings.filter((text) => text !== command);
+		}
 	}
-	return readings.filter((text) => text !== command);
+	return null;
 }
 
-export function gitReadings(command: string): string[] {
+/**
+ * @param command The command as the agent sent it.
+ * @returns Every text bash could turn it into, or null when its bound variables can't be resolved.
+ */
+export function gitReadings(command: string): null | string[] {
 	const joined = command.replace(/\\\r?\n/g, '');
 	const base = [command, joined, liftRedirections(joined)];
-	const expanded = base.flatMap(boundReadings);
+	const expanded: string[] = [];
+	for (const reading of base) {
+		const readings = boundReadings(reading);
+		if (readings === null) return null;
+		expanded.push(...readings);
+	}
 	return [...new Set([...base, ...expanded, ...expanded.map(liftRedirections)])];
 }

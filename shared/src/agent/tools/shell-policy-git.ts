@@ -225,9 +225,12 @@ function unpacks(segment: string): boolean {
 }
 
 export function usesDestructiveGit(command: string, root: string): boolean {
+	// Variables the command binds that can't all be resolved leave words this check can't read.
+	const readings = gitReadings(command);
+	if (readings === null) return true;
 	// A quote inside a comment or after a backslash is not a real quote, and reading it as one
 	// hides the next command. Both readings are checked, and either can deny.
-	for (const reading of gitReadings(command)) {
+	for (const reading of readings) {
 		for (const honourQuotes of [true, false]) {
 			const segments = simpleCommands(reading, honourQuotes);
 			for (let index = 0; index < segments.length; index += 1) {

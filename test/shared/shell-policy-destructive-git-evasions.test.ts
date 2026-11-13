@@ -214,6 +214,11 @@ describe('shell workspace policy - destructive git, what bash and git do to the 
 		'x=reForce; git -c clean.requi$x=false clean -d',
 		'x=reForce; GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=clean.requi$x GIT_CONFIG_VALUE_0=false git clean -d',
 		'a=reset; b=$a; git $b --hard',
+		// A fixed four-round limit left `git -C $a` here for the -C exemption (Roger, 0350aece).
+		'a=". reset --hard"; b=$a; c=$b; d=$c; e=$d; git -C $e',
+		'a=". reset --hard"; b=$a; c=$b; d=$c; e=$d; f=$e; g=$f; h=$g; git -C $h',
+		// A cycle never resolves, so the command can't be judged and is refused.
+		'a=$b; b=$a; git -C $a status',
 	])('denies a destructive command spelled through a variable it binds: %j', (command) => {
 		expect(verdict(command)).toContain('destructive git');
 	});
@@ -222,10 +227,12 @@ describe('shell workspace policy - destructive git, what bash and git do to the 
 		expect(verdict('IFS=,; x=git,reset,--hard; $x')).toContain('assigns IFS');
 	});
 
-	test.each(['c=ls; $c', 'g=git; $g status', 'd=sub; git -C "$d" status'])(
-		'allows a bound variable that runs nothing destructive: %j',
-		(command) => {
-			expect(verdict(command)).toBeNull();
-		},
-	);
+	test.each([
+		'c=ls; $c',
+		'g=git; $g status',
+		'd=sub; git -C "$d" status',
+		'a=sub; b=$a; c=$b; d=$c; e=$d; f=$e; git -C "$f" status',
+	])('allows a bound variable that runs nothing destructive: %j', (command) => {
+		expect(verdict(command)).toBeNull();
+	});
 });

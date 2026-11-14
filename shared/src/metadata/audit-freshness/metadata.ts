@@ -71,12 +71,22 @@ export async function buildAuditReportMetadata(
 	projectDir: string,
 	timestamp = new Date(),
 	findings: AuditReportFindingReference[] = [],
+	inspectedGitHead?: null | string,
 ): Promise<AuditReportMetadata> {
 	const context = createAuditFreshnessContext();
 	return {
 		findings: findings.map((finding) => ({ ...finding })),
 		generatedAt: timestamp.toISOString(),
-		gitHead: await currentGitHead(projectDir, context),
+		// A run that audited a fixed checkout must stamp the revision it actually inspected, not
+		// whatever the destination's HEAD has become by persistence time: a later legitimate main
+		// movement must not change the recorded audited pin, or every freshness range starts past
+		// churn the audit never saw. Undefined means nobody captured one — a caller without a run
+		// identity or a replay from a dead run's log — and the destination's own HEAD is then the
+		// best known answer. Null stays null: a non-git checkout has no head to name.
+		gitHead:
+			inspectedGitHead !== undefined
+				? inspectedGitHead
+				: await currentGitHead(projectDir, context),
 		version: 2,
 	};
 }

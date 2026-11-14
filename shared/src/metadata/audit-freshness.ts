@@ -30,6 +30,7 @@ export {
 	type AuditFreshnessContext,
 	clearGitHistoryCache,
 	createAuditFreshnessContext,
+	currentGitHead,
 } from './audit-freshness/git.ts';
 export {
 	type AuditChangeCounts,
@@ -124,9 +125,15 @@ export async function writeAuditReportWithMetadata(
 	content: string,
 	timestamp = new Date(),
 	findings: AuditReportFindingReference[] = [],
+	inspectedGitHead?: null | string,
 ): Promise<string> {
 	const path = auditReportPath(projectDir, auditName, timestamp);
-	const metadata = await buildAuditReportMetadata(projectDir, timestamp, findings);
+	const metadata = await buildAuditReportMetadata(
+		projectDir,
+		timestamp,
+		findings,
+		inspectedGitHead,
+	);
 	const body = prependAuditReportMetadata(content, metadata);
 	await mkdir(auditReportsDir(projectDir), { recursive: true });
 	await writeFileAtomic(path, body.endsWith('\n') ? body : `${body}\n`);

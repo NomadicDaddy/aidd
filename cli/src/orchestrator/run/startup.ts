@@ -1,6 +1,7 @@
 import type { ModeContext, ModeHandler } from 'aidd-shared/modes/types';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
+import { createAuditFreshnessContext, currentGitHead } from 'aidd-shared/metadata/audit-freshness';
 import { runRepoDir } from 'aidd-shared/plan/types';
 import { randomUUID } from 'node:crypto';
 
@@ -38,6 +39,15 @@ function modeProjectDir(plan: RunPlan): string {
 	return plan.mode === 'audit' ? plan.projectDir : runRepoDir(plan);
 }
 
+// An audit inspects the execution checkout — the isolated worktree when one is active — and
+// persists into canonical metadata. The report's freshness pin must name the revision the audit
+// actually inspected, so it is read here, once, before any work runs: whatever main does between
+// this moment and persistence must not move the recorded audited pin. Null when the checkout has
+// no git history to name.
+async function captureInspectedSourceRevision(plan: RunPlan): Promise<null | string> {
+	return await currentGitHead(runRepoDir(plan), createAuditFreshnessContext());
+}
+
 function runTimeOrigin(plan: RunPlan): number {
 	return plan.runStartedAtMs ?? Date.now();
 }
@@ -69,6 +79,9 @@ export async function initializeOrchestratorRun(
 			// and agent execution below continue to inspect the isolated checkout.
 			projectDir: modeProjectDir(plan),
 			rootDir: deps.rootDir,
+			...(plan.mode === 'audit'
+				? { inspectedSourceRevision: await captureInspectedSourceRevision(plan) }
+				: {}),
 			runId: acc.runId,
 			store: deps.store,
 			...(deps.featureLeases ? { featureLeases: deps.featureLeases } : {}),

@@ -79,6 +79,8 @@ export interface AiddStore {
 		content: string,
 		timestamp?: Date,
 		findings?: AuditReportFindingReference[],
+		/** The inspected revision the report's freshness pin names; see audit-persist. */
+		inspectedGitHead?: null | string,
 	): Promise<string>;
 	writeChangelog(content?: string): Promise<string>;
 	writeFeature(feature: Feature): Promise<void>;
@@ -259,8 +261,18 @@ export class FileAiddStore implements AiddStore {
 		content: string,
 		timestamp = new Date(),
 		findings: AuditReportFindingReference[] = [],
+		// The report destination stays this canonical store; only the freshness pin is separate,
+		// because the run that produced the report may have inspected a different checkout.
+		inspectedGitHead?: null | string,
 	): Promise<string> {
-		return await writeAuditReport(this.projectDir, auditName, content, timestamp, findings);
+		return await writeAuditReport(
+			this.projectDir,
+			auditName,
+			content,
+			timestamp,
+			findings,
+			inspectedGitHead,
+		);
 	}
 
 	async validateFeatures(query: FeatureQuery = {}): Promise<FeatureValidationResult> {

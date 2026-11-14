@@ -10,6 +10,10 @@ export interface ModeContext {
 	featureLeases?: FeatureLeaseService;
 	/** Canonical project store for append-only lifecycle ledgers when `store` is worktree-rooted. */
 	findingLedgerStore?: AiddStore;
+	/** The git HEAD of the execution checkout, captured once at startup. Audit persistence pins
+	 * each report's freshness basis to the revision the run actually inspected, separately from
+	 * the canonical destination the reports land in. Undefined when it was not captured. */
+	inspectedSourceRevision?: null | string;
 	projectDir: string;
 	rootDir?: string;
 	runId?: string;

@@ -41,6 +41,14 @@ export async function writeAuditReport(
 	content: string,
 	timestamp: Date,
 	findings: AuditReportFindingReference[] = [],
+	inspectedGitHead?: null | string,
 ): Promise<string> {
-	return await writeAuditReportWithMetadata(projectDir, auditName, content, timestamp, findings);
+	return await writeAuditReportWithMetadata(
+		projectDir,
+		auditName,
+		content,
+		timestamp,
+		findings,
+		inspectedGitHead,
+	);
 }

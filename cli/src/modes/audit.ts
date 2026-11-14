@@ -191,6 +191,9 @@ async function processAuditResult(
 	const persisted = await persistAuditReports({
 		...(context.findingLedgerStore ? { ledgerStore: context.findingLedgerStore } : {}),
 		projectDir: context.projectDir,
+		...(context.inspectedSourceRevision !== undefined
+			? { inspectedGitHead: context.inspectedSourceRevision }
+			: {}),
 		...(context.runId ? { runId: context.runId } : {}),
 		selectedAudits: [auditName],
 		simulated: plan.simulation,

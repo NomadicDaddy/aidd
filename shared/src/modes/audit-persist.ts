@@ -26,6 +26,14 @@ import {
 } from './audit-unavailable.ts';
 
 export interface AuditPersistInput {
+	/**
+	 * The source revision the run actually inspected, captured once from the execution checkout at
+	 * startup. Reports are written to this canonical destination, but their freshness pin names the
+	 * inspected revision: main may legitimately move between inspection and persistence, and the
+	 * pin must not follow it. Undefined keeps the destination's own HEAD as the pin — the replay
+	 * path for a dead run has no checkout left to read.
+	 */
+	inspectedGitHead?: null | string;
 	ledgerStore?: AiddStore;
 	projectDir: string;
 	/** The run writing these reports; absent only for callers with no run identity. */
@@ -222,6 +230,7 @@ export async function persistAuditReports(input: AuditPersistInput): Promise<Aud
 						finalReport,
 						timestamp,
 						createdFindingReferences,
+						input.inspectedGitHead,
 					),
 			);
 		}

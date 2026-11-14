@@ -4,7 +4,11 @@ import { join } from 'node:path';
 
 import { testTempRoot } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
-import { parseAuditReportMetadata } from '../../shared/src/metadata/audit-freshness.ts';
+import {
+	clearGitHistoryCache,
+	evaluateAuditReportFreshness,
+	parseAuditReportMetadata,
+} from '../../shared/src/metadata/audit-freshness.ts';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
 import { findingFingerprint } from '../../shared/src/modes/audit-findings.ts';
 import { persistAuditReports } from '../../shared/src/modes/audit-persist.ts';
@@ -27,10 +31,16 @@ function auditFinding(id = 'audit-security-current') {
 	};
 }
 
-async function persist(projectDir: string, runId: string, id?: string) {
+async function persist(
+	projectDir: string,
+	runId: string,
+	id?: string,
+	inspectedGitHead?: null | string,
+) {
 	const store = new FileAiddStore(projectDir);
 	const result = await persistAuditReports({
 		projectDir,
+		...(inspectedGitHead !== undefined ? { inspectedGitHead } : {}),
 		runId,
 		selectedAudits: [auditName],
 		simulated: false,
@@ -268,5 +278,104 @@ describe('audit finding ledger persistence', () => {
 		const [event] = await store.readFindingEvents();
 		expect(event?.event).toBe('emitted');
 		expect(event && 'runId' in event).toBe(false);
+	});
+});
+
+// The report's destination is the canonical store, but its freshness pin must name the revision
+// the run actually inspected. A fixed isolated checkout while canonical main advances is the
+// exact provenance failure this pins down.
+
+async function runGit(projectDir: string, args: string[]): Promise<void> {
+	const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		stderr: 'pipe',
+		stdout: 'pipe',
+		windowsHide: true,
+	});
+	if ((await proc.exited) === 0) return;
+	const stderr = await new Response(proc.stderr).text();
+	throw new Error(`git ${args.join(' ')} failed: ${stderr}`);
+}
+
+async function gitOutput(projectDir: string, args: string[]): Promise<string> {
+	const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
+		stderr: 'pipe',
+		stdout: 'pipe',
+		windowsHide: true,
+	});
+	if ((await proc.exited) !== 0) {
+		const stderr = await new Response(proc.stderr).text();
+		throw new Error(`git ${args.join(' ')} failed: ${stderr}`);
+	}
+	return await new Response(proc.stdout).text();
+}
+
+async function initGitProject(name: string): Promise<string> {
+	const projectDir = join(rootDir, name);
+	await mkdir(projectDir, { recursive: true });
+	await runGit(projectDir, ['init']);
+	await runGit(projectDir, ['config', 'user.email', 'aidd-test@example.invalid']);
+	await runGit(projectDir, ['config', 'user.name', 'aidd Test']);
+	await writeFile(join(projectDir, 'package.json'), '{"name":"test-project"}\n');
+	await runGit(projectDir, ['add', 'package.json']);
+	await runGit(projectDir, ['commit', '-m', 'chore: init']);
+	return projectDir;
+}
+
+describe('audit report provenance', () => {
+	test('a fixed checkout pins the report while canonical main advances across writes', async () => {
+		clearGitHistoryCache();
+		const projectDir = await initGitProject('pinned-canonical');
+		const base = (await gitOutput(projectDir, ['rev-parse', 'HEAD'])).trim();
+		// The isolated checkout the run inspected, fixed at base while main moves on.
+		const checkout = join(rootDir, 'pinned-checkout');
+		await runGit(projectDir, ['worktree', 'add', checkout, base]);
+		try {
+			await persist(projectDir, 'run-pinned', undefined, base);
+			const first = await new FileAiddStore(projectDir).readAuditReport(
+				(await new FileAiddStore(projectDir).listAuditReports())[0]!,
+			);
+			expect(parseAuditReportMetadata(first)?.gitHead).toBe(base);
+
+			// Main legitimately advances between the two report writes.
+			await writeFile(join(projectDir, 'src-late.ts'), 'export const late = 1;\n');
+			await runGit(projectDir, ['add', 'src-late.ts']);
+			await runGit(projectDir, ['commit', '-m', 'feat: late']);
+			const advanced = (await gitOutput(projectDir, ['rev-parse', 'HEAD'])).trim();
+			expect(advanced).not.toBe(base);
+
+			await persist(projectDir, 'run-pinned-2', undefined, base);
+			const store = new FileAiddStore(projectDir);
+			const [reportName] = await store.listAuditReports();
+			const second = await store.readAuditReport(reportName!);
+			// The destination is the canonical store, and the pin is still the inspected
+			// revision: later main movement did not relabel the audited source.
+			expect(reportName).toContain('SECURITY-');
+			expect(parseAuditReportMetadata(second)?.gitHead).toBe(base);
+
+			// The freshness basis starts at the inspected pin, so churn the audit never saw
+			// counts instead of being silently skipped over.
+			const freshness = await evaluateAuditReportFreshness(projectDir, auditName);
+			expect(freshness.changes?.codeCommits).toBe(1);
+			expect(freshness.gitInspected).toBe(true);
+		} finally {
+			await runGit(projectDir, ['worktree', 'remove', '--force', checkout]);
+			clearGitHistoryCache();
+		}
+	}, 30_000);
+
+	test('a caller without a captured pin keeps the destination head as its basis', async () => {
+		clearGitHistoryCache();
+		const projectDir = await initGitProject('unpinned-canonical');
+		try {
+			await persist(projectDir, 'run-unpinned');
+			const store = new FileAiddStore(projectDir);
+			const [reportName] = await store.listAuditReports();
+			const report = await store.readAuditReport(reportName!);
+			expect(parseAuditReportMetadata(report)?.gitHead).toBe(
+				(await gitOutput(projectDir, ['rev-parse', 'HEAD'])).trim(),
+			);
+		} finally {
+			clearGitHistoryCache();
+		}
 	});
 });

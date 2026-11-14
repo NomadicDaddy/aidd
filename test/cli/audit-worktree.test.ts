@@ -1,5 +1,10 @@
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { parseArgs } from 'aidd-shared/args/index';
+import {
+	clearGitHistoryCache,
+	evaluateAuditReportFreshness,
+	parseAuditReportMetadata,
+} from 'aidd-shared/metadata/audit-freshness';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
@@ -267,3 +272,85 @@ test('audit finalization retains its checkout when tracked-file inspection fails
 		await removeRunWorktree(root, worktree);
 	}
 });
+
+test(
+	'the report names the revision the isolated audit inspected, not the main that moved on',
+	async () => {
+		clearGitHistoryCache();
+		const { root } = await fixture();
+		const inspectedHead = git(root, 'rev-parse', 'HEAD');
+		const store = new FileAiddStore(root);
+		await store.writeRoadmap({ features: {}, milestones: {} });
+		const plan = gitHeavyPlan(root, ['--audit', 'SECURITY']);
+		const context = await prepareWorktreeRun({
+			launcherManaged: false,
+			plan,
+			requested: false,
+			runId: 'provenance',
+			webDataDir: join(root, 'data'),
+		});
+		const checkout = plan.worktree!.dir;
+
+		// Main legitimately advances after the checkout was fixed, before the report is written.
+		await writeFile(join(root, 'source.txt'), 'operator work on main\n');
+		git(root, 'add', 'source.txt');
+		git(root, 'commit', '-m', 'feat: operator work');
+		const advancedHead = git(root, 'rev-parse', 'HEAD');
+		expect(advancedHead).not.toBe(inspectedHead);
+
+		const backend = new FakeBackend(
+			[
+				{
+					type: 'assistant_text',
+					chunk: `AIDD_RESULT: ${JSON.stringify({
+						auditName: 'SECURITY',
+						auditFindings: [
+							{
+								affectedFiles: ['source.txt'],
+								description: 'Verified: source.txt:1 - synthetic guard is missing.',
+								id: 'audit-security-provenance',
+								severity: 'Low',
+								spec: 'Add the missing guard.',
+								title: 'Synthetic missing guard',
+							},
+						],
+						reportMarkdown: '# SECURITY Audit Report\n\nOne synthetic finding.',
+					})}\n`,
+				},
+				{ type: 'done', exitCode: 0, filesModified: [] },
+			],
+			async (_call, input) => {
+				// The audit really inspected the fixed checkout, not the advanced main.
+				expect(input.cwd).toBe(checkout);
+			},
+		);
+		const code = await runOrchestrator(plan, {
+			backend,
+			rootDir,
+			store,
+			...worktreeOrchestratorDeps(plan, context!, store, async () => {
+				throw new Error('audit merge forbidden');
+			}),
+		});
+		expect(code).toBe(0);
+		expect(existsSync(checkout)).toBe(false);
+
+		// The report landed in the canonical store, and its pin is the inspected revision:
+		// main's movement did not relabel the audited source.
+		const [reportName] = await store.listAuditReports();
+		const report = await store.readAuditReport(reportName!);
+		expect(parseAuditReportMetadata(report)?.gitHead).toBe(inspectedHead);
+		expect(parseAuditReportMetadata(report)?.gitHead).not.toBe(advancedHead);
+
+		// The freshness basis starts at the inspected pin, so the main commit the audit never
+		// saw counts against staleness instead of being skipped over.
+		try {
+			const freshness = await evaluateAuditReportFreshness(root, 'SECURITY');
+			expect(freshness.changes?.codeCommits).toBe(1);
+			expect(freshness.gitInspected).toBe(true);
+		} finally {
+			clearGitHistoryCache();
+		}
+	},
+	saturatedSuiteTestTimeoutMs,
+);

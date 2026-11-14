@@ -49,10 +49,13 @@ function rowLink(row: FeatureStatusRow): string {
  * should have one answer.
  */
 export function FeatureStatusRows({ rows }: { rows: FeatureStatusRow[] }) {
+	// Priority first, matching the server's bucket order (priority, project, feature); the sort is
+	// stable, so equal priorities keep that project order. The Application header is one click
+	// back to the alphabetical view.
 	const [sort, setSort] = useState<{
 		direction: 'asc' | 'desc';
 		key: FeatureStatusSortKey;
-	}>({ direction: 'asc', key: 'application' });
+	}>({ direction: 'asc', key: 'priority' });
 	const sortValue = (row: FeatureStatusRow): number | string => {
 		switch (sort.key) {
 			case 'application':

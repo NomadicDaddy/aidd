@@ -88,9 +88,15 @@ function projectEntry(
 	};
 }
 
-// Every feature row of every rolled-up project, in the order the card used to produce by
-// flattening and sorting in the browser: project name, then feature directory. Only the first
-// `DASHBOARD_PREVIEW_ROWS` of each bucket survive into the response.
+// A row's place in the operational order: numeric priorities ascending, then everything without
+// one, which is where the card's own Priority sort puts them.
+function priorityRank(priority: DashboardFeatureStatusRowDto['priority']): number {
+	return typeof priority === 'number' ? priority : Number.MAX_SAFE_INTEGER;
+}
+
+// Every feature row of every rolled-up project in operational order: priority, then project name,
+// then feature directory. Only the first `DASHBOARD_PREVIEW_ROWS` of each bucket survive into the
+// response, so the preview is the fleet's most urgent rows, not the alphabetical head of it.
 function allFeatureRows(projects: ProjectSummaryDto[]): DashboardFeatureStatusRowDto[] {
 	const rows: DashboardFeatureStatusRowDto[] = [];
 	for (const project of projects) {
@@ -108,6 +114,8 @@ function allFeatureRows(projects: ProjectSummaryDto[]): DashboardFeatureStatusRo
 		}
 	}
 	return rows.sort((left, right) => {
+		const byPriority = priorityRank(left.priority) - priorityRank(right.priority);
+		if (byPriority !== 0) return byPriority;
 		const byProject = left.projectName.localeCompare(right.projectName);
 		if (byProject !== 0) return byProject;
 		return left.directory.localeCompare(right.directory);

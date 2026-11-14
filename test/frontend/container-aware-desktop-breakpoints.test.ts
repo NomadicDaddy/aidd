@@ -16,7 +16,7 @@ describe('container-aware desktop presentations', () => {
 		expect(queue).toContain('<Card className="@container" variant="panel">');
 		expect(queue).toContain('grid grid-cols-[minmax(0,1fr)] gap-3 @min-[44rem]:grid-cols-2');
 		expect(queue).not.toContain('lg:grid-cols-2');
-		expect(summary).toContain('<div className="@container">');
+		expect(summary).toContain('<div className={`@container ${tableColumnClass}`}>');
 		expect(summary).toContain('hidden px-2 @min-[44rem]:block');
 		expect(summary).toContain('space-y-2 @min-[44rem]:hidden');
 		expect(summary).not.toContain('overflow-y-auto @min-[44rem]:hidden');

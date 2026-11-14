@@ -8,6 +8,7 @@ import { SortableColumnHeader } from '../../components/shared/SortableColumnHead
 import {
 	contentSizedColumnClass,
 	contentSizedTableClass,
+	tableColumnClass,
 	tableHeadClass,
 	tableMeasureClass,
 } from '../../lib/tableStyles.ts';
@@ -90,10 +91,13 @@ export function FeatureSummaryRows({
 	rows: FeatureSummaryRow[];
 	totals: FeatureSummary;
 }) {
+	// Most pending first, so the preview opens on the applications with work waiting rather than
+	// the alphabetical head of the fleet. Ties keep the name order the rows arrive in, and the
+	// Application header is one click back to the alphabetical view.
 	const [sort, setSort] = useState<{
 		direction: 'asc' | 'desc';
 		key: keyof FeatureSummaryRow;
-	}>({ direction: 'asc', key: 'application' });
+	}>({ direction: 'desc', key: 'pending' });
 	const orderedRows = rows.toSorted((left, right) => {
 		const leftValue = left[sort.key];
 		const rightValue = right[sort.key];
@@ -110,8 +114,10 @@ export function FeatureSummaryRows({
 			key,
 		}));
 	}
+	// One declared column for the readout and the table it counts, so the readout ends where the
+	// table ends instead of at the edge of the full-width card.
 	return (
-		<div className="@container">
+		<div className={`@container ${tableColumnClass}`}>
 			<FilterToolbarReadout
 				className="mb-3"
 				filtered={displayedRows.length}

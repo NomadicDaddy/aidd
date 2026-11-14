@@ -219,6 +219,16 @@ Plan for ~3-5 minutes per app for small deltas (<20 files), longer for large del
 (`bun run check:drift`) is the source of truth for sync status; read its ordinary and
 `--target-version` output before starting Phase 5.
 
+**Preserve executable Git modes.** Before copying files, inspect every `100755` path in
+`git -C <target-template-root> ls-tree -r v{target}`. Windows copies can preserve the bytes while
+losing the executable mode. For an executable file this upgrade owns and touches, stage only that
+reviewed path and set its index mode with
+`git -C <app-root> update-index --chmod=+x -- <path>`. When `smokestack.lock` owns the path, have
+the Smokestack owner deliver it with the correct mode; do not copy or alter it in the app. Before
+the upgrade commit, compare `git -C <app-root> ls-files --stage -- <each executable path>` with
+the target tag and the app's shared-core lock where applicable. Resolve every mismatch and leave
+pre-existing unrelated edits unstaged.
+
 Continue to **Phase 4.5** (load template overrides), then proceed through Phases 5, 6, and 7 in order.
 
 ### Phase 4.5: Load Template Overrides

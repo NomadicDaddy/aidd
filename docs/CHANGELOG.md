@@ -21,6 +21,10 @@ All notable public aidd releases are documented here.
   own header holds Cancel and Save Mapping. The JSON box spans the card and is shorter, so the
   legend and the first rows of the matrix stay in view below it.
 
+### Security
+
+- The lockfile now resolves hono 4.13.16 and @hono/node-server 1.19.18, which `bun audit` no longer flags (five moderate advisories and one low: GHSA-jpvv-r467-5p4w, GHSA-4m76-xfj5-7975, GHSA-h7mg-cq63-vhpq, GHSA-46wx-v44x-9hh2, GHSA-4h7h-rv7c-7m2v and GHSA-3gg2-335m-rxc6). Both arrive only through the MCP SDK, and aidd uses only its stdio transport, so no aidd HTTP path ran the affected code. `bun run audit:dependencies` passes again.
+
 ### Fixed
 
 - Leaving a project's Notes tab with unsaved text now asks first. Changing tab, opening another

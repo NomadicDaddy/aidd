@@ -1,5 +1,4 @@
 import { default as Activity } from 'lucide-react/dist/esm/icons/activity';
-import { default as ArrowLeft } from 'lucide-react/dist/esm/icons/arrow-left';
 import { default as BookOpen } from 'lucide-react/dist/esm/icons/book-open';
 import { default as Bug } from 'lucide-react/dist/esm/icons/bug';
 import { default as Code2 } from 'lucide-react/dist/esm/icons/code-2';
@@ -16,17 +15,14 @@ import { default as Settings2 } from 'lucide-react/dist/esm/icons/settings-2';
 import { default as ShieldAlert } from 'lucide-react/dist/esm/icons/shield-alert';
 import { default as ShieldCheck } from 'lucide-react/dist/esm/icons/shield-check';
 import { Suspense } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 
-import { ApiError } from '../../api/client.ts';
 import { AppLaunchControl } from '../../components/shared/AppLaunchControl.tsx';
 import { FilePath } from '../../components/shared/FilePath.tsx';
 import { LoadingState } from '../../components/shared/LoadingState.tsx';
 import { PageHeader } from '../../components/shared/PageHeader.tsx';
 import { PageRail } from '../../components/shared/PageRail.tsx';
 import { TabIntro } from '../../components/shared/TabIntro.tsx';
-import { Button } from '../../components/ui/button.tsx';
-import { Card } from '../../components/ui/card.tsx';
 import { TabList, TabPanel } from '../../components/ui/tabs.tsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import {
@@ -38,7 +34,6 @@ import {
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
 import { tableColumnClass } from '../../lib/tableStyles.ts';
-import { touchTargetTextClass } from '../../lib/touchTarget.ts';
 import { ActiveRunsBanner } from './detail/ActiveRunsBanner.tsx';
 import { BlueprintImplementationCard } from './detail/BlueprintImplementationCard.tsx';
 import {
@@ -72,6 +67,8 @@ import { RecentActivity } from './detail/RecentActivity.tsx';
 import { useCanonicalProjectRoute } from './detail/useCanonicalProjectRoute.ts';
 import { useInterviewDrafts } from './detail/useInterviewDrafts.ts';
 import { OpenInTerminalButton } from './OpenInTerminalButton.tsx';
+import { projectDetailState } from './projectDetailState.ts';
+import { ProjectUnavailable } from './ProjectUnavailable.tsx';
 
 const PAGE_RAIL = pageRailByContentType.data;
 
@@ -110,32 +107,10 @@ export function ProjectDetailPage() {
 	useCanonicalProjectRoute(params.id, canonicalRouteId);
 	const tab = useProjectDetailTab(searchParams, setSearchParams);
 	useDocumentTitle(project.data ? `${project.data.name} · Projects` : 'Project');
-	const notFound = project.error instanceof ApiError && project.error.status === 404;
-	if (notFound) {
-		return (
-			<div className="space-y-5">
-				<Link
-					className={`inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground ${touchTargetTextClass}`}
-					to="/projects">
-					<ArrowLeft className="h-4 w-4" />
-					Projects
-				</Link>
-				<Card>
-					<h1 className="text-xl font-semibold text-foreground">Project not found</h1>
-					<p className="mt-2 text-sm text-muted-foreground">
-						No project matches this URL. The project may have been removed or the link
-						may be incorrect.
-					</p>
-					<div className="mt-4">
-						<Link to="/projects">
-							<Button>Back to Projects</Button>
-						</Link>
-					</div>
-				</Card>
-			</div>
-		);
-	}
 	const detail = project.data;
+	if (projectDetailState(project) === 'unavailable') {
+		return <ProjectUnavailable error={project.error} onRetry={() => void project.refetch()} />;
+	}
 	if (!detail) {
 		return <LoadingState message="Loading project…" />;
 	}

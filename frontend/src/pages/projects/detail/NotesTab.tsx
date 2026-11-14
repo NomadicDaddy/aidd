@@ -129,14 +129,14 @@ export function NotesTab({ projectId }: { projectId: string }) {
 						</>
 					}
 					status={
-						<span className="text-xs text-muted-foreground">
-							{savedAt}
+						<>
+							<span className="text-xs text-muted-foreground">{savedAt}</span>
 							{refreshFailed ? (
-								<span className={cn('block', toneText.red)} role="status">
+								<span className={cn('block text-xs', toneText.red)} role="status">
 									Couldn't refresh notes from disk. Your draft is kept.
 								</span>
 							) : null}
-						</span>
+						</>
 					}
 					title="Notes"
 				/>

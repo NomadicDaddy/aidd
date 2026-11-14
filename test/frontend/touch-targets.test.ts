@@ -345,7 +345,9 @@ const EXEMPT: Exemption[] = [
 		reason: 'A stretched link: `after:inset-0` makes the whole positioned row the target.',
 	},
 	{
-		file: 'pages/projects/ProjectDetailPage.tsx',
+		// The not-found card, with its Back to Projects button, moved here from ProjectDetailPage.tsx
+		// unchanged in abe4f244, so its exemption moves with it.
+		file: 'pages/projects/ProjectUnavailable.tsx',
 		marker: 'to="/projects"',
 		reason: 'A `<Link>` wrapping a `<Button>`, which carries the floor itself.',
 	},

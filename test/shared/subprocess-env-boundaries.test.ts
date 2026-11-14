@@ -183,7 +183,12 @@ describe('git started by aidd does not receive the panel credentials', () => {
 
 	beforeEach(async () => {
 		dir = await testTempDir('subprocess-env-');
-		Bun.spawnSync(['git', 'init', '-q'], { cwd: dir, stderr: 'ignore', stdout: 'ignore' });
+		Bun.spawnSync(['git', 'init', '-q'], {
+			cwd: dir,
+			stderr: 'ignore',
+			stdout: 'ignore',
+			windowsHide: true,
+		});
 	});
 
 	afterEach(async () => {

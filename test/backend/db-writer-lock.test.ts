@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { acquireWriterLock } from '../../backend/src/db/writerLock.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // The writer lock was a JSON file a process owned by having created it, and a dead holder's file
@@ -211,7 +212,7 @@ describe('acquireWriterLock', () => {
 		const dbPath = await tempDbPath();
 		await mkdir(`${dbPath}.lock`);
 		expect(() => acquireWriterLock(dbPath)).toThrow();
-		await rm(`${dbPath}.lock`, { recursive: true });
+		await removeTempTree(`${dbPath}.lock`);
 		const lock = acquireWriterLock(dbPath);
 		lock.release();
 	});

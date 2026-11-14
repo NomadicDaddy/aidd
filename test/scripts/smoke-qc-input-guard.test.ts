@@ -112,7 +112,7 @@ async function withTestStep(run: (root: string) => Promise<void>): Promise<void>
 		mkdirSync(join(root, 'backend', 'src'), { recursive: true });
 		writeFileSync(join(root, 'backend', 'src', 'x.ts'), 'export const x = 1;\n');
 		writeFileSync(join(root, '.gitignore'), '.tmp*/\nscripts/smoke-cache.json\n');
-		if (Bun.spawnSync(['git', 'init', '-q'], { cwd: root }).exitCode !== 0) {
+		if (Bun.spawnSync(['git', 'init', '-q'], { cwd: root, windowsHide: true }).exitCode !== 0) {
 			throw new Error('git init failed');
 		}
 		await run(root);

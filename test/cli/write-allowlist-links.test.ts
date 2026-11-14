@@ -90,7 +90,7 @@ describe('write-allowlist links that leave the repository', () => {
 			const gone = join(outside, 'gone');
 			await mkdir(gone);
 			await link(gone, join(repo, 'pages'));
-			await rm(gone, { recursive: true });
+			await removeTempTree(gone);
 			expect(allowlistLinkEscape(repo, ['pages'])).toBe(join(repo, 'pages'));
 		});
 	});
@@ -107,7 +107,7 @@ describe('write-allowlist links that leave the repository', () => {
 			const gone = join(outside, 'gone');
 			await mkdir(gone);
 			await link(gone, join(repo, '.aidd', 'link'));
-			await rm(gone, { recursive: true });
+			await removeTempTree(gone);
 			expect(allowlistLinkEscape(repo, ['.aidd'])).toBe(join(repo, '.aidd', 'link'));
 		});
 	});
@@ -147,7 +147,7 @@ describe('write-allowlist links that leave the repository', () => {
 
 	test('an allowlisted folder that is itself a link inside the repository is refused', async () => {
 		await withRepo(async ({ repo }) => {
-			await rm(join(repo, '.aidd'), { recursive: true });
+			await removeTempTree(join(repo, '.aidd'));
 			await link(join(repo, '.git'), join(repo, '.aidd'));
 			expect(allowlistLinkEscape(repo, ['.aidd'])).toBe(join(repo, '.aidd'));
 		});

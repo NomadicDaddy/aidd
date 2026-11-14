@@ -20,9 +20,11 @@ import { toneText } from '../../../lib/tones.ts';
  */
 export function ApplicabilityMappingEditor({
 	mapping,
+	onCancel,
 	onSaved,
 }: {
 	mapping: AuditProfileMapping;
+	onCancel: () => void;
 	onSaved: () => void;
 }) {
 	const update = useUpdateAuditProfileMapping();
@@ -53,21 +55,30 @@ export function ApplicabilityMappingEditor({
 
 	return (
 		<Card className="flex flex-col gap-3">
+			{/* The only way out of an edit: Cancel, then the one primary, in the PageHeader order. The
+			    toolbar's toggle is hidden while this is open (Jimmy #41027). */}
 			<CardHeader
 				action={
-					<Button disabled={update.isPending} onClick={save} variant="primary">
-						<Save className="h-4 w-4" />
-						{update.isPending ? 'Saving…' : 'Save Mapping'}
-					</Button>
+					<div className="flex flex-wrap items-center gap-2">
+						<Button disabled={update.isPending} onClick={onCancel} variant="secondary">
+							Cancel
+						</Button>
+						<Button disabled={update.isPending} onClick={save} variant="primary">
+							<Save className="h-4 w-4" />
+							{update.isPending ? 'Saving…' : 'Save Mapping'}
+						</Button>
+					</div>
 				}
 				className="mb-0"
 				title="Global Mapping JSON"
 			/>
+			{/* Full card width, and short enough that the legend and the first matrix rows stay in
+			    view below it at 1440x900, so the rules are edited beside the matrix they change. */}
 			<textarea
 				aria-describedby={error ? 'audit-mapping-error' : undefined}
 				aria-invalid={Boolean(error)}
 				aria-label="Audit profile mapping JSON"
-				className={`${monoTextareaClass} min-h-[clamp(22.5rem,calc(100dvh-24rem),42rem)] font-mono text-xs`}
+				className={`${monoTextareaClass} min-h-[clamp(12rem,calc(100dvh-38rem),28rem)] !max-w-none font-mono text-xs`}
 				onChange={(event) => setText(event.target.value)}
 				value={text}
 			/>

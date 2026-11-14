@@ -93,11 +93,13 @@ export function ApplicabilityTab() {
 							An asterisk marks additional facet constraints. Hover, focus, or tap a
 							cell for its source and rule id.
 						</p>
-						<Button
-							onClick={() => setEditorOpen((value) => !value)}
-							variant="secondary">
-							{editorOpen ? 'Cancel Edit' : 'Edit Global Mapping'}
-						</Button>
+						{/* Hidden, not disabled, while the editor is open: its own Cancel and Save are
+						    the way out, and a dead toggle beside a live editor reads as broken. */}
+						{editorOpen ? null : (
+							<Button onClick={() => setEditorOpen(true)} variant="secondary">
+								Edit Global Mapping
+							</Button>
+						)}
 					</div>
 				}
 				noun="audits"
@@ -110,6 +112,7 @@ export function ApplicabilityTab() {
 			{editorOpen && (
 				<ApplicabilityMappingEditor
 					mapping={mapping.data.mapping}
+					onCancel={() => setEditorOpen(false)}
 					onSaved={() => setEditorOpen(false)}
 				/>
 			)}

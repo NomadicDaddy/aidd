@@ -143,7 +143,12 @@ describe('container-aware CardHeader actions', () => {
 
 		expect(applicability).not.toContain('actionLayout="stacked"');
 		expect(applicability).toContain('<MatrixLegend />');
-		expect(applicability).toContain("editorOpen ? 'Cancel Edit' : 'Edit Global Mapping'");
+		// Changed expectation, by decision: remediation-20261105-applicability-editor-design-sweep-p2
+		// criterion 1 (Jimmy #41027) hides the toolbar toggle while the editor is open, and the
+		// editor's own Cancel, before Save Mapping, ends the edit. "Cancel Edit" is gone by design.
+		expect(applicability).toContain('editorOpen ? null : (');
+		expect(applicability).toContain('Edit Global Mapping');
+		expect(applicability).not.toContain('Cancel Edit');
 		expect(projectAudits).toContain('Run Selected');
 		expect(projectAudits).toContain('Review Selected');
 		expect(projectAudits).toContain('id="project-audits-run-help"');

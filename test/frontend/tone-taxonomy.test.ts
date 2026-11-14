@@ -80,7 +80,7 @@ describe('tone taxonomy', () => {
 		const auditContent = await source('projects', 'detail', 'auditRowContent.tsx');
 		const stateBadges = auditContent.slice(
 			auditContent.indexOf('export function AuditStateBadge'),
-			auditContent.indexOf('export function AuditPath'),
+			auditContent.indexOf('export function AuditDefinitionPath'),
 		);
 		expect(stateBadges).not.toMatch(/tone="(?:amber|emerald|red|teal|violet)"/);
 		// Colour was never the only signal on this column — each state still says its own word, and

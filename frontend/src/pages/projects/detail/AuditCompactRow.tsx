@@ -11,9 +11,9 @@ import { microLabelClass } from '../../../lib/typography.ts';
 import {
 	AuditActionButton,
 	AuditChangePotential,
+	AuditDefinitionPath,
 	AuditDetailsToggle,
 	AuditFindingList,
-	AuditPath,
 	AuditReportState,
 	AuditStateBadge,
 } from './auditRowContent.tsx';
@@ -69,10 +69,7 @@ export function AuditCompactRow({
 							onChange={onToggleSelected}
 						/>
 					</label>
-					<span className="min-w-0">
-						<span className="block font-medium text-foreground">{row.name}</span>
-						<AuditPath entry={row} />
-					</span>
+					<span className="block min-w-0 font-medium text-foreground">{row.name}</span>
 				</div>
 				<div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
 					<AuditStateBadge entry={row} />
@@ -131,14 +128,7 @@ export function AuditCompactRow({
 								</select>
 							</dd>
 						</div>
-						<div className="space-y-1 sm:col-span-3">
-							<dt className={`text-muted-foreground ${microLabelClass}`}>
-								Definition path
-							</dt>
-							<dd className="font-mono break-all text-muted-foreground">
-								{row.path}
-							</dd>
-						</div>
+						<AuditDefinitionPath className="sm:col-span-3" path={row.path} />
 					</dl>
 					<div className="mt-3 border-t border-border pt-3">
 						<AuditFindingList

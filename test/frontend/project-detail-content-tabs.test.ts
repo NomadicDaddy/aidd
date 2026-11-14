@@ -143,13 +143,38 @@ describe('audits tab', () => {
 		expect(table).not.toContain('${selectClass} w-full');
 	});
 
-	test('both row variants share the same keyboard-reachable audit path', async () => {
+	test('both row variants show the definition path in their Details expansion, not on the row', async () => {
+		// The row used to carry a 14px tooltip-only Info glyph (a 14px hit area on desktop, 44 of
+		// them a page); the path now reads as text where the row's details open.
 		const table = await detail('AuditsDesktopTable.tsx');
 		const list = await detail('AuditCompactRow.tsx');
 		const content = await detail('auditRowContent.tsx');
-		expect(table).toContain('<AuditPath entry={entry} />');
-		expect(list).toContain('<AuditPath entry={row} />');
-		expect(content).toContain('<Tooltip content={entry.path}>');
+		expect(table).toContain('<AuditDefinitionPath path={entry.path} />');
+		expect(list).toContain('<AuditDefinitionPath className="sm:col-span-3" path={row.path} />');
+		expect(content).toContain(
+			'<dd className="font-mono break-all text-muted-foreground">{path}</dd>',
+		);
+		for (const source of [table, list, content]) {
+			expect(source).not.toContain('AuditPath');
+			expect(source).not.toContain('icons/info');
+		}
+	});
+
+	test('a deliberately excluded audit reads "Not run", not a red Missing badge', async () => {
+		const content = await detail('auditRowContent.tsx');
+		const state = content.slice(content.indexOf('export function AuditReportState'));
+		expect(state.indexOf('if (!entry.enabled)')).toBeGreaterThan(-1);
+		expect(state.indexOf('if (!entry.enabled)')).toBeLessThan(
+			state.indexOf('<Badge tone="red">Missing</Badge>'),
+		);
+		expect(state).toContain('<span className="text-xs text-muted-foreground">Not run</span>');
+	});
+
+	test('the header, status strip and tab strip stay on the full rail on the Audits tab', async () => {
+		const page = await src('pages/projects/ProjectDetailPage.tsx');
+		expect(page).not.toContain("tab === 'audits' ? tableColumnClass");
+		const audits = await detail('AuditsTab.tsx');
+		expect(audits).toContain('className={`space-y-4 ${tableColumnClass}`}');
 	});
 
 	test('uses one container threshold and equivalent row affordances in both variants', async () => {

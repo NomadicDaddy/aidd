@@ -4,7 +4,6 @@ import {
 	isDismissableFinding,
 	isRemovableFeatureStatus,
 } from 'aidd-shared/contracts/finding-dispositions';
-import { default as Info } from 'lucide-react/dist/esm/icons/info';
 import { default as Trash2 } from 'lucide-react/dist/esm/icons/trash-2';
 
 import type { ProjectAuditEntry, ProjectFeature } from '../../../api/types.ts';
@@ -14,12 +13,9 @@ import { Badge } from '../../../components/ui/badge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { Tooltip } from '../../../components/ui/tooltip.tsx';
 import { bandTone, describeChangePotential } from '../../../lib/auditPresentation.ts';
-import { controlFocusClass } from '../../../lib/formStyles.ts';
 import { dangerRowActionClass, toneText } from '../../../lib/tones.ts';
 import { microLabelClass, proseMeasureClass } from '../../../lib/typography.ts';
 import { describeFreshAge, describeReportFreshness } from './auditsTabUtils.ts';
-
-const tooltipTriggerClass = `inline-flex max-w-full min-w-0 rounded-md border border-transparent text-left ${controlFocusClass} focus-visible:outline-none max-sm:min-h-11 max-sm:min-w-11`;
 
 function ExplainedBadge({ children, content }: { children: ReactNode; content: string }) {
 	return (
@@ -56,16 +52,17 @@ export function AuditStateBadge({ entry }: { entry: ProjectAuditEntry }) {
 	return <Badge tone="neutral">Disabled</Badge>;
 }
 
-export function AuditPath({ entry }: { entry: ProjectAuditEntry }) {
+/**
+ * The definition path, for a row's Details expansion. It used to be a 14px Info glyph under every
+ * audit name, a tooltip-only button with a 14px hit area on desktop and the most repeated mark on
+ * the page, which also set a 65px row pitch for one line of content.
+ */
+export function AuditDefinitionPath({ className, path }: { className?: string; path: string }) {
 	return (
-		<Tooltip content={entry.path}>
-			<button
-				aria-label={`Full path for ${entry.name}`}
-				className={`${tooltipTriggerClass} items-center justify-center text-muted-foreground`}
-				type="button">
-				<Info aria-hidden="true" className="h-3.5 w-3.5" />
-			</button>
-		</Tooltip>
+		<div className={`space-y-1 ${className ?? ''}`}>
+			<dt className={`text-muted-foreground ${microLabelClass}`}>Definition path</dt>
+			<dd className="font-mono break-all text-muted-foreground">{path}</dd>
+		</div>
 	);
 }
 
@@ -104,6 +101,10 @@ export function AuditReportState({ entry }: { entry: ProjectAuditEntry }) {
 			</span>
 		);
 	}
+	// An audit the project deliberately leaves off was never going to produce a report, so it is not
+	// a fault: the same quiet treatment as "No report", not the danger tone (auditPresentation.ts
+	// records the same lesson for the applicability matrix).
+	if (!entry.enabled) return <span className="text-xs text-muted-foreground">Not run</span>;
 	if (entry.missingReport) return <Badge tone="red">Missing</Badge>;
 	return <span className="text-xs text-muted-foreground">No report</span>;
 }

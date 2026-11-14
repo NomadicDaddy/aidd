@@ -15,9 +15,9 @@ import { interactiveTableRowClass, tableHeadClass } from '../../../lib/tableStyl
 import {
 	AuditActionButton,
 	AuditChangePotential,
+	AuditDefinitionPath,
 	AuditDetailsToggle,
 	AuditFindingList,
-	AuditPath,
 	AuditReportState,
 	AuditStateBadge,
 } from './auditRowContent.tsx';
@@ -178,15 +178,8 @@ export function AuditsDesktopTable({
 													onChange={() => onToggleSelected(entry.name)}
 												/>
 											</td>
-											<td className="px-3 py-3">
-												<div className="font-medium text-foreground">
-													{entry.name}
-												</div>
-												{/* The repo-relative tail, not the absolute path: the first 28
-									    characters were identical on all 42 rows and the last segment
-									    repeated the name above it, wrapping to a second line on the
-									    longer ones and inflating those rows. */}
-												<AuditPath entry={entry} />
+											<td className="px-3 py-3 font-medium text-foreground">
+												{entry.name}
 											</td>
 											<td className="px-3 py-3">
 												<AuditStateBadge entry={entry} />
@@ -257,6 +250,9 @@ export function AuditsDesktopTable({
 												<td
 													className="bg-muted py-3 pr-3 pl-12"
 													colSpan={7}>
+													<dl className="mb-3 text-xs">
+														<AuditDefinitionPath path={entry.path} />
+													</dl>
 													<AuditFindingList
 														auditName={entry.name}
 														dismissPending={dismissPending}

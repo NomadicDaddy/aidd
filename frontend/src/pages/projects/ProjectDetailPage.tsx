@@ -33,7 +33,6 @@ import {
 } from '../../hooks/useProjects.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
-import { tableColumnClass } from '../../lib/tableStyles.ts';
 import { ActiveRunsBanner } from './detail/ActiveRunsBanner.tsx';
 import { BlueprintImplementationCard } from './detail/BlueprintImplementationCard.tsx';
 import {
@@ -129,31 +128,31 @@ export function ProjectDetailPage() {
 				helpSlug="projects"
 				title={detail.name}
 			/>
-			<div className={tab === 'audits' ? tableColumnClass : undefined}>
-				<ProjectStatusStrip gitStatus={gitStatus.data?.status} project={detail} />
-			</div>
+			{/* The header, status strip and tab strip stay on the full rail on every tab. The Audits
+			    tab once narrowed the last two to the 80rem column, which left the header's actions
+			    ~520px past the inventory at 2250 and made the 16-tab strip overflow; AuditsTab's own
+			    root carries the column for its content. */}
+			<ProjectStatusStrip gitStatus={gitStatus.data?.status} project={detail} />
 			<ActiveRunsBanner projectPath={detail.path} />
-			<div className={tab === 'audits' ? tableColumnClass : undefined}>
-				<TabList
-					activeTab={tab}
-					ariaLabel="Project sections"
-					density="compact"
-					idPrefix="project-detail"
-					onChange={(nextTab) => {
-						traceDataMovement({
-							category: 'event',
-							layer: 'ui',
-							operation: 'project.tab.change',
-							source: 'ProjectDetailPage',
-							summary: { projectId: detail.id, tab: nextTab },
-						});
-						setSearchParams(projectDetailTabSearchParams(searchParams, nextTab), {
-							replace: false,
-						});
-					}}
-					tabs={PROJECT_TABS}
-				/>
-			</div>
+			<TabList
+				activeTab={tab}
+				ariaLabel="Project sections"
+				density="compact"
+				idPrefix="project-detail"
+				onChange={(nextTab) => {
+					traceDataMovement({
+						category: 'event',
+						layer: 'ui',
+						operation: 'project.tab.change',
+						source: 'ProjectDetailPage',
+						summary: { projectId: detail.id, tab: nextTab },
+					});
+					setSearchParams(projectDetailTabSearchParams(searchParams, nextTab), {
+						replace: false,
+					});
+				}}
+				tabs={PROJECT_TABS}
+			/>
 			<TabPanel activeTab={tab} id="overview" idPrefix="project-detail">
 				<div className="@container space-y-4">
 					{/* Every tab on this page opens with the same orienting line. Overview and

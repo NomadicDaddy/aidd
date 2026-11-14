@@ -3,11 +3,12 @@ import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 
+import type { ScheduledTaskState } from 'aidd-shared/contracts/scheduled-tasks';
 import type { WebDatabaseHandle } from '../../backend/src/db/client.ts';
 import type { ScheduledTaskDispatcher } from '../../backend/src/services/scheduled/dispatch.ts';
 import type { ScheduledTaskValidator } from '../../backend/src/services/scheduled/validator.ts';
 
-import { wrapWebDatabase } from '../../backend/src/db/client.ts';
+import { type WebDatabase, wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import {
 	directorCycles,
@@ -18,7 +19,15 @@ import {
 	scheduledTasks,
 } from '../../backend/src/db/schema.ts';
 import { ScheduledTaskRepository } from '../../backend/src/services/scheduled/repository.ts';
-import { ScheduledTaskRuntime } from '../../backend/src/services/scheduled/runtime.ts';
+import {
+	type CancelTimerFn,
+	type ScheduledTimerHandle,
+	type ScheduleTimerFn,
+} from '../../backend/src/services/scheduled/rearmTimer.ts';
+import {
+	ERROR_RETRY_FLOOR_MS,
+	ScheduledTaskRuntime,
+} from '../../backend/src/services/scheduled/runtime.ts';
 
 test('startup coalesces an overdue task into one catch-up execution', async () => {
 	const sqlite = new Database(':memory:');
@@ -576,5 +585,332 @@ test('Run now dispatches with the manual trigger, and the timer with a scheduled
 	runtime.dispose();
 
 	expect(triggers).toEqual(['manual', 'scheduled']);
+	await database.close();
+});
+
+// Re-arm recovery. Timer installs are captured and fired by hand, so a 15-second fallback never
+// really waits, and repository faults are injected at the two reads the re-arm makes.
+
+class FakeTimers {
+	readonly cleared: ScheduledTimerHandle[] = [];
+	readonly delays: number[] = [];
+	live: Map<ScheduledTimerHandle, { callback: () => void; delayMs: number }> = new Map();
+	throwNextInstall = false;
+
+	cancel: CancelTimerFn = (handle) => {
+		this.cleared.push(handle);
+		this.live.delete(handle);
+	};
+
+	schedule: ScheduleTimerFn = (callback, delayMs) => {
+		if (this.throwNextInstall) {
+			this.throwNextInstall = false;
+			throw new Error('injected timer install fault');
+		}
+		this.delays.push(delayMs);
+		const handle: ScheduledTimerHandle = {};
+		this.live.set(handle, { callback, delayMs });
+		return handle;
+	};
+
+	// Fires every pending timer the way the real event loop would: pending entries are gone before
+	// the callbacks run.
+	fireAll(): void {
+		const timers = [...this.live.values()];
+		this.live.clear();
+		for (const timer of timers) timer.callback();
+	}
+}
+
+async function waitFor(ready: () => boolean): Promise<void> {
+	for (let attempt = 0; attempt < 40; attempt += 1) {
+		if (ready()) return;
+		await Bun.sleep(5);
+	}
+}
+
+function insertTask(db: WebDatabase, id: string, nextRunAt: number): Promise<unknown> {
+	return db.insert(scheduledTasks).values({
+		createdAt: 1,
+		id,
+		name: 'Recovery',
+		nextRunAt,
+		projectScope: 'none',
+		scheduleExpression: '0 9 * * *',
+		scheduleKind: 'cron',
+		targetJson: '{"type":"director"}',
+		targetType: 'director',
+		timezone: 'UTC',
+		updatedAt: 1,
+	});
+}
+
+// A repository wrapper that delegates everything to the real one and fails individual reads on
+// cue, so a test injects the fault the re-arm path hits without disturbing the tick body.
+function faultedRepository(
+	real: ScheduledTaskRepository,
+	faults: {
+		failListCall?: number;
+		failActiveExecutionRead?: boolean;
+	},
+): ScheduledTaskRepository {
+	let listCalls = 0;
+	return {
+		get: (id: string) => real.get(id),
+		hasAnyActiveExecution: async () => {
+			if (faults.failActiveExecutionRead)
+				throw new Error('injected active-execution read failure');
+			return real.hasAnyActiveExecution();
+		},
+		list: async (states: ScheduledTaskState[] | undefined) => {
+			listCalls += 1;
+			if (faults.failListCall === listCalls) throw new Error('injected list read failure');
+			return real.list(states);
+		},
+	} as unknown as ScheduledTaskRepository;
+}
+
+test('a failed re-arm list read falls back to the error floor, then recovers', async () => {
+	const sqlite = new Database(':memory:');
+	migrateWebDatabase(sqlite);
+	const wrapped = wrapWebDatabase(sqlite);
+	const database: WebDatabaseHandle = {
+		close: async () => sqlite.close(),
+		commands: wrapped.commands,
+		db: wrapped.db,
+		path: ':memory:',
+		sqlite,
+	};
+	// Not due for an hour: the healthy delay would be the one-hour sleep cap, so a 15-second arm
+	// can only be the database-independent fallback.
+	await insertTask(wrapped.db, 'rearm-list', Date.now() + 3_600_000);
+	const timers = new FakeTimers();
+	const real = new ScheduledTaskRepository(wrapped.db, wrapped.commands);
+	const runtime = new ScheduledTaskRuntime(
+		database,
+		{
+			dispatch: async () => ({ children: [], errors: [] }),
+		} as unknown as ScheduledTaskDispatcher,
+		faultedRepository(real, { failListCall: 2 }),
+		{ validateTarget: async () => {} } as unknown as ScheduledTaskValidator,
+		{ cancelTimer: timers.cancel, scheduleTimer: timers.schedule },
+	);
+
+	runtime.start();
+	await waitFor(() => timers.live.size > 0);
+	expect(timers.delays).toEqual([ERROR_RETRY_FLOOR_MS]);
+
+	// The fault is spent on the re-arm's one failing call, so the next tick reads cleanly and
+	// re-arms on the real schedule: the failure delayed scheduling instead of ending it.
+	timers.fireAll();
+	await waitFor(() => timers.live.size > 0);
+	expect(timers.delays[1]).toBeGreaterThan(3_500_000);
+	runtime.dispose();
+	expect(timers.live.size).toBe(0);
+	await database.close();
+});
+
+test('a failed active-execution read falls back to the error floor, then recovers', async () => {
+	const sqlite = new Database(':memory:');
+	migrateWebDatabase(sqlite);
+	const wrapped = wrapWebDatabase(sqlite);
+	const database: WebDatabaseHandle = {
+		close: async () => sqlite.close(),
+		commands: wrapped.commands,
+		db: wrapped.db,
+		path: ':memory:',
+		sqlite,
+	};
+	await insertTask(wrapped.db, 'rearm-active', Date.now() + 3_600_000);
+	const timers = new FakeTimers();
+	const real = new ScheduledTaskRepository(wrapped.db, wrapped.commands);
+	const faults = { failActiveExecutionRead: true };
+	const runtime = new ScheduledTaskRuntime(
+		database,
+		{
+			dispatch: async () => ({ children: [], errors: [] }),
+		} as unknown as ScheduledTaskDispatcher,
+		faultedRepository(real, faults),
+		{ validateTarget: async () => {} } as unknown as ScheduledTaskValidator,
+		{ cancelTimer: timers.cancel, scheduleTimer: timers.schedule },
+	);
+
+	runtime.start();
+	await waitFor(() => timers.live.size > 0);
+	expect(timers.delays).toEqual([ERROR_RETRY_FLOOR_MS]);
+
+	faults.failActiveExecutionRead = false;
+	timers.fireAll();
+	await waitFor(() => timers.live.size > 0);
+	expect(timers.delays[1]).toBeGreaterThan(3_500_000);
+	runtime.dispose();
+	await database.close();
+});
+
+test('recovery dispatches an overdue occurrence once and never redispatches its claim', async () => {
+	const sqlite = new Database(':memory:');
+	migrateWebDatabase(sqlite);
+	const wrapped = wrapWebDatabase(sqlite);
+	const database: WebDatabaseHandle = {
+		close: async () => sqlite.close(),
+		commands: wrapped.commands,
+		db: wrapped.db,
+		path: ':memory:',
+		sqlite,
+	};
+	// Long overdue, so the first tick claims and dispatches it; the re-arm then fails.
+	await insertTask(wrapped.db, 'overdue', 10);
+	const dispatched: string[] = [];
+	const timers = new FakeTimers();
+	const real = new ScheduledTaskRepository(wrapped.db, wrapped.commands);
+	const runtime = new ScheduledTaskRuntime(
+		database,
+		{
+			dispatch: async (input: { executionId: string }) => {
+				dispatched.push(input.executionId);
+				return { children: [], errors: ['launch rejected'] };
+			},
+		} as unknown as ScheduledTaskDispatcher,
+		faultedRepository(real, { failListCall: 2 }),
+		{ validateTarget: async () => {} } as unknown as ScheduledTaskValidator,
+		{ cancelTimer: timers.cancel, scheduleTimer: timers.schedule },
+	);
+
+	runtime.start();
+	await waitFor(() => dispatched.length > 0 && timers.live.size > 0);
+	expect(timers.delays[0]).toBe(ERROR_RETRY_FLOOR_MS);
+
+	// The claim already advanced nextRunAt, so firing the fallback timer — and any number of ticks
+	// after it — must not dispatch the same occurrence again.
+	const task = (await real.get('overdue'))!;
+	expect(task.nextRunAt).toBeGreaterThan(Date.now());
+	timers.fireAll();
+	await waitFor(() => timers.live.size > 0);
+	timers.fireAll();
+	await Bun.sleep(20);
+	expect(dispatched).toHaveLength(1);
+	expect((await wrapped.db.select().from(scheduledTaskExecutions)).length).toBe(1);
+	runtime.dispose();
+	await database.close();
+});
+
+test('dispose cancels the pending re-arm timer', async () => {
+	const sqlite = new Database(':memory:');
+	migrateWebDatabase(sqlite);
+	const wrapped = wrapWebDatabase(sqlite);
+	const database: WebDatabaseHandle = {
+		close: async () => sqlite.close(),
+		commands: wrapped.commands,
+		db: wrapped.db,
+		path: ':memory:',
+		sqlite,
+	};
+	await insertTask(wrapped.db, 'dispose-armed', Date.now() + 3_600_000);
+	const timers = new FakeTimers();
+	const real = new ScheduledTaskRepository(wrapped.db, wrapped.commands);
+	const runtime = new ScheduledTaskRuntime(
+		database,
+		{
+			dispatch: async () => ({ children: [], errors: [] }),
+		} as unknown as ScheduledTaskDispatcher,
+		real,
+		{ validateTarget: async () => {} } as unknown as ScheduledTaskValidator,
+		{ cancelTimer: timers.cancel, scheduleTimer: timers.schedule },
+	);
+
+	runtime.start();
+	await waitFor(() => timers.live.size > 0);
+	runtime.dispose();
+	expect(timers.live.size).toBe(0);
+	expect(timers.cleared).toHaveLength(1);
+	// Firing after dispose must be a no-op: the callback was cancelled, never stored elsewhere.
+	timers.fireAll();
+	await Bun.sleep(20);
+	expect(timers.live.size).toBe(0);
+	await database.close();
+});
+
+test('a re-arm read still in flight cannot arm a timer behind dispose', async () => {
+	const sqlite = new Database(':memory:');
+	migrateWebDatabase(sqlite);
+	const wrapped = wrapWebDatabase(sqlite);
+	const database: WebDatabaseHandle = {
+		close: async () => sqlite.close(),
+		commands: wrapped.commands,
+		db: wrapped.db,
+		path: ':memory:',
+		sqlite,
+	};
+	await insertTask(wrapped.db, 'dispose-inflight', Date.now() + 3_600_000);
+	const timers = new FakeTimers();
+	const real = new ScheduledTaskRepository(wrapped.db, wrapped.commands);
+	// The tick body's list resolves; the re-arm's second list hangs until the test releases it.
+	let release: (tasks: never[]) => void = () => {};
+	let listCalls = 0;
+	const repository = {
+		get: (id: string) => real.get(id),
+		hasAnyActiveExecution: () => real.hasAnyActiveExecution(),
+		list: async (states?: never) => {
+			listCalls += 1;
+			if (listCalls === 2) return await new Promise((resolve) => (release = resolve));
+			return real.list(states);
+		},
+	} as unknown as ScheduledTaskRepository;
+	const runtime = new ScheduledTaskRuntime(
+		database,
+		{
+			dispatch: async () => ({ children: [], errors: [] }),
+		} as unknown as ScheduledTaskDispatcher,
+		repository,
+		{ validateTarget: async () => {} } as unknown as ScheduledTaskValidator,
+		{ cancelTimer: timers.cancel, scheduleTimer: timers.schedule },
+	);
+
+	runtime.start();
+	await waitFor(() => listCalls === 2);
+	runtime.dispose();
+	release([]);
+	await Bun.sleep(20);
+	expect(timers.live.size).toBe(0);
+	expect(timers.delays).toEqual([]);
+	await database.close();
+});
+
+test('a rejected tick is handled and still leaves one retry timer', async () => {
+	const sqlite = new Database(':memory:');
+	migrateWebDatabase(sqlite);
+	const wrapped = wrapWebDatabase(sqlite);
+	const database: WebDatabaseHandle = {
+		close: async () => sqlite.close(),
+		commands: wrapped.commands,
+		db: wrapped.db,
+		path: ':memory:',
+		sqlite,
+	};
+	await insertTask(wrapped.db, 'rejected-tick', Date.now() + 3_600_000);
+	const timers = new FakeTimers();
+	const real = new ScheduledTaskRepository(wrapped.db, wrapped.commands);
+	const runtime = new ScheduledTaskRuntime(
+		database,
+		{
+			dispatch: async () => ({ children: [], errors: [] }),
+		} as unknown as ScheduledTaskDispatcher,
+		real,
+		{ validateTarget: async () => {} } as unknown as ScheduledTaskValidator,
+		{ cancelTimer: timers.cancel, scheduleTimer: timers.schedule },
+	);
+
+	// The healthy re-arm reaches its install and the injected fault throws, which rejects the
+	// fire-and-forget tick. The rejection handler must arm exactly one retry timer on the floor.
+	timers.throwNextInstall = true;
+	runtime.start();
+	await waitFor(() => timers.live.size > 0);
+	expect(timers.delays).toEqual([ERROR_RETRY_FLOOR_MS]);
+
+	timers.fireAll();
+	await waitFor(() => timers.live.size > 0);
+	expect(timers.delays[1]).toBeGreaterThan(3_500_000);
+	runtime.dispose();
+	expect(timers.live.size).toBe(0);
 	await database.close();
 });

@@ -4,11 +4,12 @@ import type {
 	ScheduledTaskTarget,
 } from 'aidd-shared/contracts/scheduled-tasks';
 
-import { eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import type { WebDatabaseHandle } from '../../db/client.ts';
 import type { ClaimScheduledTaskResult } from '../../db/commands/types.ts';
 import type { ScheduledTaskDispatcher } from './dispatch.ts';
+import type { ScheduledTaskRuntimeOptions } from './rearmTimer.ts';
 import type { ScheduledTaskRepository } from './repository.ts';
 import type { ScheduledTaskValidator } from './validator.ts';
 
@@ -16,10 +17,14 @@ import { scheduledTaskExecutions } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { HttpError } from '../errors.ts';
 import { ScheduledExecutionReconciler } from './executionReconcile.ts';
+import { RearmTimer } from './rearmTimer.ts';
 import { nextOccurrence } from './recurrence.ts';
 
 const ACTIVE_RECONCILE_MS = 15_000;
-const ERROR_RETRY_FLOOR_MS = 15_000;
+// The database-independent retry floor a failed re-arm falls back to. Exported because the recovery
+// contract names it: a failed re-arm read must delay scheduling by exactly this much, not by
+// whatever a broken read returned and not by never.
+export const ERROR_RETRY_FLOOR_MS = 15_000;
 const MAX_TIMER_SLEEP_MS = 60 * 60 * 1_000;
 
 export function schedulerDelayMs(
@@ -48,10 +53,10 @@ export class ScheduledTaskRuntime {
 	// exists and finalize it as failed while its runs were still launching.
 	private readonly dispatching = new Set<string>();
 	private disposed = false;
+	private readonly rearm: RearmTimer;
 	private readonly reconciler: ScheduledExecutionReconciler;
 	private readonly repository: ScheduledTaskRepository;
 	private ticking = false;
-	private timer: null | ReturnType<typeof setTimeout> = null;
 	private readonly validator: ScheduledTaskValidator;
 
 	constructor(
@@ -59,30 +64,34 @@ export class ScheduledTaskRuntime {
 		dispatcher: ScheduledTaskDispatcher,
 		repository: ScheduledTaskRepository,
 		validator: ScheduledTaskValidator,
+		options: ScheduledTaskRuntimeOptions = {},
 	) {
 		this.database = database;
 		this.dispatcher = dispatcher;
+		this.rearm = new RearmTimer(
+			() => this.runTick(false),
+			options.scheduleTimer,
+			options.cancelTimer,
+		);
 		this.reconciler = new ScheduledExecutionReconciler(database);
 		this.repository = repository;
 		this.validator = validator;
 	}
 
 	start(): void {
-		if (this.disposed || this.timer) return;
-		void this.tick(true);
+		if (this.disposed || this.rearm.pending) return;
+		this.runTick(true);
 	}
 
 	dispose(): void {
 		this.disposed = true;
-		if (this.timer) clearTimeout(this.timer);
-		this.timer = null;
+		this.rearm.clear();
 	}
 
 	wake(): void {
 		if (this.disposed) return;
-		if (this.timer) clearTimeout(this.timer);
-		this.timer = null;
-		void this.tick(false);
+		this.rearm.clear();
+		this.runTick(false);
 	}
 
 	async runNow(task: ScheduledTask): Promise<void> {
@@ -115,6 +124,17 @@ export class ScheduledTaskRuntime {
 			projectScope: task.projectScope,
 			taskId: task.id,
 			trigger,
+		});
+	}
+
+	// Every fire-and-forget tick — start, wake, and the timer callback — lands here. A tick that
+	// rejects has left no timer behind, so the catch re-arms one on the error floor; without it an
+	// unexpected rejection would end automatic scheduling until an external event intervened.
+	private runTick(catchUp: boolean): void {
+		void this.tick(catchUp).catch((err: unknown) => {
+			webLogger.error({ catchUp, err }, 'Scheduled task tick rejected');
+			if (this.disposed) return;
+			this.rearm.install(ERROR_RETRY_FLOOR_MS);
 		});
 	}
 
@@ -232,20 +252,27 @@ export class ScheduledTaskRuntime {
 			.where(eq(scheduledTaskExecutions.id, result.executionId));
 	}
 
+	// Re-arms the single timer. A failed read falls back to the error floor — computed without the
+	// database — so a transient database failure delays scheduling instead of ending it; the next
+	// tick retries the reads. Claims are untouched by any of this: the fallback only delays when the
+	// next tick runs, and each occurrence is claimed atomically against its due time.
 	private async armTimer(floorMs = 0): Promise<void> {
 		if (this.disposed) return;
-		const tasks = await this.repository.list(['active']);
-		const next = tasks.find((task) => task.nextRunAt !== null)?.nextRunAt ?? null;
-		const active = await this.database.db
-			.select({ id: scheduledTaskExecutions.id })
-			.from(scheduledTaskExecutions)
-			.where(inArray(scheduledTaskExecutions.status, ['queued', 'running']))
-			.limit(1);
-		const delay = Math.max(floorMs, schedulerDelayMs(next, Date.now(), active.length > 0));
-		this.timer = setTimeout(() => {
-			this.timer = null;
-			void this.tick(false);
-		}, delay);
-		this.timer.unref?.();
+		let delay: number;
+		try {
+			const tasks = await this.repository.list(['active']);
+			const next = tasks.find((task) => task.nextRunAt !== null)?.nextRunAt ?? null;
+			const active = await this.repository.hasAnyActiveExecution();
+			delay = Math.max(floorMs, schedulerDelayMs(next, Date.now(), active));
+		} catch (err) {
+			webLogger.error(
+				{ err, floorMs },
+				'Scheduled task timer re-arm failed; falling back to the error retry floor',
+			);
+			delay = Math.max(floorMs, ERROR_RETRY_FLOOR_MS);
+		}
+		// dispose() may have run while the reads were in flight; never arm behind it.
+		if (this.disposed) return;
+		this.rearm.install(delay);
 	}
 }

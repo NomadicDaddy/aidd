@@ -149,6 +149,17 @@ export class ScheduledTaskRepository {
 		return row.length > 0;
 	}
 
+	// Whether any occurrence is queued or running, across all tasks. The runtime's re-arm reads this
+	// to reconcile active work on the short cadence instead of sleeping until the next due time.
+	async hasAnyActiveExecution(): Promise<boolean> {
+		const rows = await this.db
+			.select({ id: scheduledTaskExecutions.id })
+			.from(scheduledTaskExecutions)
+			.where(inArray(scheduledTaskExecutions.status, ['queued', 'running']))
+			.limit(1);
+		return rows.length > 0;
+	}
+
 	// Only an explicit selection pins a project. An all-project task resolves whatever exists when
 	// each occurrence is claimed, so deleting a project is a supported way for that set to shrink
 	// rather than a reference that has to be protected.

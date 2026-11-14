@@ -15,9 +15,16 @@ import {
 	intrinsicRefusal,
 	projectRefusal,
 	quotaRefusal,
+	refusalFor,
+	reorderSkipped,
 	siblingRefusal,
 } from './suggestionAutoLaunchBounds.ts';
 import { ProjectFactsCache } from './suggestionAutoLaunchFacts.ts';
+import {
+	type CycleAutoLaunchProgress,
+	emptyAutoLaunchProgress,
+	readCycleAutoLaunchProgress,
+} from './suggestionAutoLaunchProgress.ts';
 import { SuggestionClaimLostError } from './suggestionService.ts';
 
 /**
@@ -40,6 +47,13 @@ export interface SuggestionAutoLaunchDeps extends ProjectFactsSource {
 	launch(suggestionId: string): Promise<DirectorSuggestionLaunch>;
 	/** Suggestions still pending from this cycle, in the cycle's own rank order. */
 	listPending(cycleId: string): Promise<AutoLaunchCandidate[]>;
+	/**
+	 * Reads the cycle's durable launch progress: the quota earlier dispatches spent, the projects
+	 * they hold, the launches their outcome is known for. Optional so a harness without a database
+	 * can omit it; `runCycleAutoLaunch` always supplies the suggestion-table reader, so every
+	 * dispatch in production recovers rather than resets.
+	 */
+	readProgress?(cycleId: string): Promise<CycleAutoLaunchProgress>;
 }
 
 export interface CycleAutoLaunchRunnerDeps {
@@ -58,13 +72,9 @@ export interface CycleAutoLaunchRunnerDeps {
  * Fired by the cycle executor once results are persisted, and again by `reconcileStaleCycles` at
  * startup for every cycle whose decision the last process did not close. Both callers run exactly
  * this, because the decision to proceed is not theirs: it is the compare-and-set in
- * `claimAutoLaunchDecision`, which reads the cycle's own row. A person's cycle, a failed one, one
- * already finalized, one completed while auto-launch was off, and one another dispatch is holding
- * all fail to claim, and this returns having started nothing.
- *
- * That is also what makes it idempotent. Calling it twice for one cycle — the hook racing a
- * reconciliation, two reconciliations overlapping — dispatches once, because the second caller
- * loses the claim rather than re-reading a state the first has already moved on from.
+ * `claimAutoLaunchDecision`. A person's cycle, a failed one, one already finalized, one completed
+ * while auto-launch was off, and one another dispatch is holding all fail to claim, and this
+ * returns having started nothing — which is also what makes it idempotent.
  *
  * @param deps The database, the broadcast hub, and a builder for the launcher's own collaborators.
  * @param cycleId The cycle whose decision is being dispatched.
@@ -77,7 +87,7 @@ export async function runCycleAutoLaunch(
 		const claim = await claimAutoLaunchDecision(deps.db, cycleId, Date.now());
 		if (!claim.claimed) return;
 		const outcome = await autoLaunchCycleSuggestions(
-			boundedBy(deps.resolveDeps(), claim.bounds),
+			withProgressReader(boundedBy(deps.resolveDeps(), claim.bounds), deps.db),
 			cycleId,
 		);
 		// Finalized whatever the answer was, including the empty one. An unclosed claim is an
@@ -101,8 +111,8 @@ export async function runCycleAutoLaunch(
  * A cycle finished last night proposed work that last night's rules found acceptable. If the
  * dispatch reads today's Settings instead, raising the risk ceiling this morning retroactively
  * makes last night's riskier suggestions launchable — work an operator never approved under the
- * rules in force when it was proposed. So the snapshot wins where there is one, and the live bounds
- * serve only rows that predate the snapshot.
+ * rules in force when it was proposed. The snapshot wins where there is one; the live bounds serve
+ * only rows that predate it.
  *
  * @param deps The collaborators as the panel wires them, carrying the live bounds.
  * @param preserved The bounds recorded when the cycle completed, or null when none were.
@@ -118,6 +128,24 @@ function boundedBy(
 		config: preserved.config,
 		dirtyTreeThreshold: preserved.dirtyTreeThreshold,
 	};
+}
+
+/**
+ * Guarantees the dispatch reads durable progress, defaulting the reader to the suggestion table.
+ * A recovered dispatch must inherit the quota its predecessor spent and the projects it holds, or
+ * recovery would exceed `maxPerCycle`, take a second project a launch already claimed, and erase
+ * the earlier launches from the record.
+ *
+ * @param deps The collaborators, bounds already applied.
+ * @param db The web database the reader reads.
+ * @returns Collaborators that always read progress.
+ */
+function withProgressReader(
+	deps: SuggestionAutoLaunchDeps,
+	db: WebDatabase,
+): SuggestionAutoLaunchDeps {
+	if (deps.readProgress) return deps;
+	return { ...deps, readProgress: (cycleId) => readCycleAutoLaunchProgress(db, cycleId) };
 }
 
 /**
@@ -138,9 +166,8 @@ export async function autoLaunchCycleSuggestions(
 	} catch (err) {
 		// Reaching here means a collaborator failed outright — the project list, a git read, the
 		// suggestion query. The cycle stands and the suggestions stay pending for a person, but the
-		// failure is recorded on the cycle rather than only logged: "nothing launched" and "the
-		// launcher never got to ask" are different answers, and an operator cannot act on the
-		// second one if it looks exactly like auto-launch being switched off.
+		// failure is recorded on the cycle rather than only logged: an operator cannot act on "the
+		// launcher never got to ask" if it looks exactly like auto-launch being switched off.
 		webLogger.warn({ cycleId, err }, 'Director suggestion auto-launch failed');
 		return {
 			error: err instanceof Error ? err.message : String(err),
@@ -154,6 +181,10 @@ async function considerAndLaunch(
 	deps: SuggestionAutoLaunchDeps,
 	cycleId: string,
 ): Promise<DirectorCycleAutoLaunch> {
+	// Inherited before anything is considered: the quota earlier dispatches spent, the projects
+	// they hold, and the launches the record must keep. A recovered dispatch continues a half-done
+	// cycle; a blank slate would re-count its places and re-claim its projects.
+	const progress = (await deps.readProgress?.(cycleId)) ?? emptyAutoLaunchProgress();
 	const candidates = await deps.listPending(cycleId);
 	// A dismissed suggestion — whether an operator rejected it or the per-cycle retire sweep stood
 	// it down — is not pending, so it is already absent here. There is deliberately no branch on
@@ -161,7 +192,7 @@ async function considerAndLaunch(
 	const skipped: DirectorAutoLaunchSkipped[] = [];
 	const eligible: AutoLaunchCandidate[] = [];
 	const facts = new ProjectFactsCache(deps);
-	const claimedProjects = new Set<string>();
+	const claimedProjects = progress.claimedProjects;
 
 	// The scan decides eligibility and nothing else. The per-cycle ceiling is applied by whichever
 	// terminal path runs below, against the count that path can honestly report: a candidate refused
@@ -193,8 +224,8 @@ async function considerAndLaunch(
 		if (candidate.projectId !== null) claimedProjects.add(candidate.projectId);
 	}
 
-	if (eligible.length === 0) return { launched: [], skipped };
-	return await launchEligible(deps, cycleId, candidates, eligible, skipped);
+	if (eligible.length === 0) return { launched: [...progress.launched], skipped };
+	return await launchEligible(deps, cycleId, candidates, eligible, skipped, progress);
 }
 
 async function launchEligible(
@@ -203,14 +234,16 @@ async function launchEligible(
 	candidates: AutoLaunchCandidate[],
 	eligible: AutoLaunchCandidate[],
 	skipped: DirectorAutoLaunchSkipped[],
+	progress: CycleAutoLaunchProgress,
 ): Promise<DirectorCycleAutoLaunch> {
-	const launched: DirectorCycleAutoLaunch['launched'] = [];
+	const launched: DirectorCycleAutoLaunch['launched'] = [...progress.launched];
 	for (const candidate of eligible) {
-		// Counted against launches that actually happened rather than candidates considered. A
-		// candidate whose claim was lost, or whose launch threw, never occupied one of this cycle's
-		// places, so the next one in rank order gets it instead of being told the cycle had already
-		// launched its limit while nothing was running.
-		const quota = quotaRefusal(candidate, launched.length, deps.config.maxPerCycle);
+		// Counted against launches that actually happened rather than candidates considered, so a
+		// lost claim or failed launch gives its place back. Places taken before this dispatch count
+		// too: `launched` begins as the restored history, and `reservations` are claimed rows whose
+		// outcome is still unknown.
+		const taken = launched.length + progress.reservations;
+		const quota = quotaRefusal(candidate, taken, deps.config.maxPerCycle);
 		if (quota) {
 			skipped.push(quota);
 			continue;
@@ -262,27 +295,5 @@ async function launchEligible(
 			);
 		}
 	}
-	return { launched, skipped: reorder(skipped, candidates) };
-}
-
-function refusalFor(
-	candidate: AutoLaunchCandidate,
-	code: DirectorAutoLaunchSkipped['code'],
-	reason: string,
-): DirectorAutoLaunchSkipped {
-	return { code, reason, suggestionId: candidate.id, title: candidate.title };
-}
-
-// Refusals decided during the launch loop are appended after those decided during the scan, which
-// would show an operator a list out of the order the Director itself ranked. Restoring the read
-// order costs one pass and makes the record read top-down like the suggestion list beside it.
-function reorder(
-	skipped: DirectorAutoLaunchSkipped[],
-	candidates: AutoLaunchCandidate[],
-): DirectorAutoLaunchSkipped[] {
-	const position = new Map(candidates.map((candidate, index) => [candidate.id, index]));
-	return [...skipped].sort(
-		(left, right) =>
-			(position.get(left.suggestionId) ?? 0) - (position.get(right.suggestionId) ?? 0),
-	);
+	return { launched, skipped: reorderSkipped(skipped, candidates) };
 }

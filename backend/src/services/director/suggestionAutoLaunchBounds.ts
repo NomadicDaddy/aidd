@@ -45,6 +45,37 @@ function skip(
 	return { code, reason, suggestionId: candidate.id, title: candidate.title };
 }
 
+/**
+ * Builds the refusal record for one candidate, for callers outside the scan that hold the
+ * candidate rather than a refusal already shaped. Same shape the bound rules above produce.
+ *
+ * @param candidate The suggestion the refusal is about.
+ * @param code Why it was passed over.
+ * @param reason Human text naming the bound that stopped it.
+ * @returns The refusal record.
+ */
+export function refusalFor(
+	candidate: AutoLaunchCandidate,
+	code: DirectorAutoLaunchSkipCode,
+	reason: string,
+): DirectorAutoLaunchSkipped {
+	return skip(candidate, code, reason);
+}
+
+// Refusals decided during the launch loop are appended after those decided during the scan, which
+// would show an operator a list out of the order the Director itself ranked. Restoring the read
+// order costs one pass and makes the record read top-down like the suggestion list beside it.
+export function reorderSkipped(
+	skipped: DirectorAutoLaunchSkipped[],
+	candidates: AutoLaunchCandidate[],
+): DirectorAutoLaunchSkipped[] {
+	const position = new Map(candidates.map((candidate, index) => [candidate.id, index]));
+	return [...skipped].sort(
+		(left, right) =>
+			(position.get(left.suggestionId) ?? 0) - (position.get(right.suggestionId) ?? 0),
+	);
+}
+
 // directorRiskLevels is ordered LOW, MEDIUM, HIGH, so position is severity. An unrecognised value
 // sorts above every ceiling rather than below it: a risk level this build does not know about is
 // the one thing that must not slip under a bound by default.

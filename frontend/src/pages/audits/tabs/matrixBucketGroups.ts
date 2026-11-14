@@ -5,6 +5,32 @@ export interface MatrixBucketGroup {
 	buckets: AuditAssuranceBucket[];
 }
 
+/** What a grouped column says about itself: its visible range, how many buckets, and which. */
+export interface MatrixBucketGroupLabel {
+	count: number;
+	label: string;
+	members: string[];
+}
+
+/**
+ * Names a column that may stand for several equivalent buckets. A single bucket is its own label;
+ * a span reads "First – Last" and carries its count and members, so a reader looking for a bucket
+ * inside the range can find it (sweep P2, audits-applicability).
+ */
+export function bucketGroupLabel(
+	group: MatrixBucketGroup,
+	labels: Record<AuditAssuranceBucket, string>,
+): MatrixBucketGroupLabel {
+	const members = group.buckets.map((bucket) => labels[bucket]);
+	const first = members[0] ?? '';
+	const last = members.at(-1) ?? first;
+	return {
+		count: members.length,
+		label: members.length > 1 ? `${first} – ${last}` : first,
+		members,
+	};
+}
+
 function cellsMatch(left: AuditApplicabilityCell, right: AuditApplicabilityCell): boolean {
 	return (
 		left.applies === right.applies &&

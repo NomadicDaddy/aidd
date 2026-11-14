@@ -7,9 +7,9 @@ import { FilePath } from '../../../components/shared/FilePath.tsx';
 import { OverflowScroller } from '../../../components/shared/OverflowScroller.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
-import { CardHeader } from '../../../components/ui/card.tsx';
 import { Checkbox } from '../../../components/ui/checkbox.tsx';
 import { Input } from '../../../components/ui/input.tsx';
+import { microLabelClass } from '../../../lib/typography.ts';
 import { auditLaunchTargetsId } from '../auditsUtils.ts';
 
 interface LaunchTargetsCardProps {
@@ -55,37 +55,41 @@ export function LaunchTargetsCard({
 		// 1rem as `scroll-padding-top`, and a scroll margin here would add to it rather than replace
 		// it.
 		<section className="flex flex-col gap-3" id={auditLaunchTargetsId}>
-			<CardHeader
-				action={
-					<div className="flex flex-wrap items-center justify-end gap-2">
-						{open && (
-							<Input
-								aria-label="Filter launch targets"
-								className="w-full sm:w-56"
-								onChange={(event) => setFilter(event.target.value)}
-								placeholder="Filter projects"
-								value={filter}
-							/>
-						)}
-						<Button
-							aria-controls={PANEL_ID}
-							aria-expanded={open}
-							onClick={() => onOpenChange(!open)}
-							variant="secondary">
-							<DisclosureMarker open={open} />
-							{open ? 'Hide targets' : 'Choose targets'}
-						</Button>
-					</div>
-				}
-				badge={
+			{/* A labelled row at the same rank as the Audit availability, Run audits and Review
+			    audits clusters it gates, not a card title. The catalog's own "Audit Catalog" header
+			    is the one title-rank text above the table (sweep P2, audits-catalog). */}
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+					<span className={`text-muted-foreground ${microLabelClass}`}>
+						Launch targets
+					</span>
 					<Badge tone={selectedProjectIds.length > 0 ? 'emerald' : 'neutral'}>
-						{selectedProjectIds.length} of {projects.length} selected
+						{selectedProjectIds.length} of {projects.length} projects selected
 					</Badge>
-				}
-				className="mb-0"
-				description="Checked projects are shared by the Run and Review controls."
-				title="Launch Targets"
-			/>
+					<span className="text-xs text-muted-foreground">
+						Checked projects are shared by the Run and Review controls.
+					</span>
+				</div>
+				<div className="flex flex-wrap items-center justify-end gap-2">
+					{open && (
+						<Input
+							aria-label="Filter launch targets"
+							className="w-full sm:w-56"
+							onChange={(event) => setFilter(event.target.value)}
+							placeholder="Filter projects"
+							value={filter}
+						/>
+					)}
+					<Button
+						aria-controls={PANEL_ID}
+						aria-expanded={open}
+						onClick={() => onOpenChange(!open)}
+						variant="secondary">
+						<DisclosureMarker open={open} />
+						{open ? 'Hide targets' : 'Choose targets'}
+					</Button>
+				</div>
+			</div>
 			{open &&
 				(visible.length === 0 ? (
 					<p className="text-sm text-muted-foreground" id={PANEL_ID}>

@@ -21,6 +21,7 @@ import { OutcomeCostCell, OutcomeRateCell, ReportCounts } from './catalogCells.t
 interface CatalogCardsProps {
 	allSelected: boolean;
 	definitions: AuditDefinition[];
+	highlightSelected: boolean;
 	onClearAll: () => void;
 	onJumpToMatrix: () => void;
 	onSelect: (name: string) => void;
@@ -39,6 +40,7 @@ interface CatalogCardsProps {
 export function CatalogCards({
 	allSelected,
 	definitions,
+	highlightSelected,
 	onClearAll,
 	onJumpToMatrix,
 	onSelect,
@@ -65,7 +67,8 @@ export function CatalogCards({
 				</div>
 			) : null}
 			{definitions.map((item) => {
-				const active = selectedAudit === item.name;
+				const open = selectedAudit === item.name;
+				const active = highlightSelected && open;
 				return (
 					<Card
 						aria-label={item.name}
@@ -99,7 +102,7 @@ export function CatalogCards({
 								    same way the `Button` scale does. The text expansion is for a
 								    glyph-height box with no height to raise. */}
 								<button
-									aria-pressed={active}
+									aria-pressed={open}
 									className="min-w-0 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-sm:min-h-11 max-sm:min-w-11"
 									id={auditCatalogCardId(item.name)}
 									onClick={() => onSelect(item.name)}

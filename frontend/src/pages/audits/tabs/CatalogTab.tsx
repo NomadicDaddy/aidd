@@ -46,6 +46,9 @@ export function CatalogTab({ onJumpToMatrix }: { onJumpToMatrix: () => void }) {
 	const [launchTargetsOpen, setLaunchTargetsOpen] = useState(false);
 	const [content, setContent] = useState('');
 	const [selectionInitialized, setSelectionInitialized] = useState(false);
+	// The first audit opens in the editor on load, but its row is tinted only once the user picks a
+	// row, so the strongest selection signal on screen is never one nobody made (sweep P2).
+	const [userPickedAudit, setUserPickedAudit] = useState(false);
 	const definition = useAuditDefinition(selectedAudit);
 	const [contentSource, setContentSource] = useState({
 		audit: selectedAudit,
@@ -120,7 +123,12 @@ export function CatalogTab({ onJumpToMatrix }: { onJumpToMatrix: () => void }) {
 		showEditor,
 	} = useCatalogMobileNavigation({
 		dirty,
-		onSelectAudit: setSelectedAudit,
+		// Only a user's pick (or its confirmation over unsaved edits) reaches here; the first-load
+		// selection above sets the audit directly and leaves the row untinted.
+		onSelectAudit: (name) => {
+			setUserPickedAudit(true);
+			setSelectedAudit(name);
+		},
 		selectedAudit,
 	});
 	const runAllDisabledReason = !auditsEnabled
@@ -253,6 +261,7 @@ export function CatalogTab({ onJumpToMatrix }: { onJumpToMatrix: () => void }) {
 					allSelected={allVisibleAuditsSelected}
 					definitions={filteredDefinitions}
 					filters={catalogFilters.register}
+					highlightSelected={userPickedAudit}
 					onClearAll={clearVisibleAudits}
 					onJumpToMatrix={onJumpToMatrix}
 					onSelect={selectAudit}

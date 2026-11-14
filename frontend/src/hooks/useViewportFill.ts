@@ -30,6 +30,18 @@ interface ViewportFillOptions {
 	gutterPx?: number;
 	mode?: ViewportFillMode;
 	refreshKey?: unknown;
+	/** Round the cap down to the region's first table head plus a whole number of body rows. */
+	snapRows?: boolean;
+}
+
+/**
+ * Rounds a scrollport height down so it ends on a row boundary: the head, then as many whole rows as
+ * fit. A cap that bisects a row leaves a half-visible row as the region's resting state (sweep P2,
+ * audits-overrides). Returns the height unchanged when not even one row would fit.
+ */
+export function snapToWholeRows(heightPx: number, headPx: number, rowPx: number): number {
+	if (rowPx <= 0 || heightPx < headPx + rowPx) return heightPx;
+	return headPx + Math.floor((heightPx - headPx) / rowPx) * rowPx;
 }
 
 interface ViewportFillHeightOptions {
@@ -80,6 +92,7 @@ export function useViewportFill<T extends HTMLElement>({
 	gutterPx = 16,
 	mode = 'scrollport',
 	refreshKey,
+	snapRows = false,
 }: ViewportFillOptions = {}): RefObject<null | T> {
 	const ref = useRef<null | T>(null);
 
@@ -93,14 +106,22 @@ export function useViewportFill<T extends HTMLElement>({
 			const available = window.innerHeight - top - gutterPx;
 			const pageFlow =
 				mode === 'page-on-phone' && window.matchMedia(MOBILE_PAGE_FLOW_QUERY).matches;
-			node.style.setProperty(
-				'--fill-height',
-				viewportFillHeightValue(available, {
-					belowFoldAvailablePx: window.innerHeight - gutterPx,
-					floor,
-					pageFlow,
-				}),
-			);
+			let value = viewportFillHeightValue(available, {
+				belowFoldAvailablePx: window.innerHeight - gutterPx,
+				floor,
+				pageFlow,
+			});
+			const head = snapRows ? node.querySelector('thead') : null;
+			const row = snapRows ? node.querySelector('tbody tr') : null;
+			if (head && row && value.endsWith('px')) {
+				const snapped = snapToWholeRows(
+					Number.parseFloat(value),
+					head.getBoundingClientRect().height,
+					row.getBoundingClientRect().height,
+				);
+				value = `${String(Math.floor(snapped))}px`;
+			}
+			node.style.setProperty('--fill-height', value);
 		}
 
 		apply();
@@ -117,7 +138,7 @@ export function useViewportFill<T extends HTMLElement>({
 			window.removeEventListener('resize', apply);
 			observer.disconnect();
 		};
-	}, [floor, gutterPx, mode, refreshKey]);
+	}, [floor, gutterPx, mode, refreshKey, snapRows]);
 
 	return ref;
 }

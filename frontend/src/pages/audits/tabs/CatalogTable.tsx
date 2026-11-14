@@ -30,6 +30,8 @@ interface CatalogTableProps {
 	definitions: AuditDefinition[];
 	/** The filters that narrowed the catalog to nothing, when any are in force. */
 	filters: FilterRegister | undefined;
+	/** Tint the open row only once the user picked it; the editor still opens on the first audit. */
+	highlightSelected: boolean;
 	onClearAll: () => void;
 	onJumpToMatrix: () => void;
 	onSelect: (name: string) => void;
@@ -53,6 +55,7 @@ export function CatalogTable({
 	allSelected,
 	definitions,
 	filters,
+	highlightSelected,
 	onClearAll,
 	onJumpToMatrix,
 	onSelect,
@@ -180,7 +183,7 @@ export function CatalogTable({
 						<tbody>
 							{definitions.map((item) => (
 								<tr
-									className={`cursor-pointer border-b border-border last:border-0 ${selectedAudit === item.name ? 'bg-accent-muted text-accent-muted-foreground' : 'hover:bg-muted/60'}`}
+									className={`cursor-pointer border-b border-border last:border-0 ${highlightSelected && selectedAudit === item.name ? 'bg-accent-muted text-accent-muted-foreground' : 'hover:bg-muted/60'}`}
 									key={item.name}
 									onClick={() => onSelect(item.name)}>
 									<td className={compactCell}>
@@ -280,6 +283,7 @@ export function CatalogTable({
 			<CatalogCards
 				allSelected={allSelected}
 				definitions={definitions}
+				highlightSelected={highlightSelected}
 				onClearAll={onClearAll}
 				onJumpToMatrix={onJumpToMatrix}
 				onSelect={onSelect}

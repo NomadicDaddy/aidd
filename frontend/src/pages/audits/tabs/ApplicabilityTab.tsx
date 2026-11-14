@@ -16,8 +16,8 @@ import { tableColumnClass, tableHeadClass } from '../../../lib/tableStyles.ts';
 import { microLabelClass } from '../../../lib/typography.ts';
 import { bucketColumns } from '../auditsUtils.ts';
 import { ApplicabilityMappingEditor } from './ApplicabilityMappingEditor.tsx';
-import { groupEquivalentBuckets } from './matrixBucketGroups.ts';
-import { EffectCell, MatrixLegend } from './matrixCells.tsx';
+import { bucketGroupLabel, groupEquivalentBuckets } from './matrixBucketGroups.ts';
+import { BucketGroupHeading, EffectCell, MatrixLegend } from './matrixCells.tsx';
 import { type MatrixCellPosition, resolveMatrixCellFocus } from './matrixNavigation.ts';
 
 function matrixCellId(row: number, column: number, presentation: 'desktop' | 'mobile'): string {
@@ -150,23 +150,16 @@ export function ApplicabilityTab() {
 								<th className="bg-muted px-3 py-3" scope="col">
 									Audit
 								</th>
-								{bucketGroups.map((group) => {
-									const first = group.buckets[0]!;
-									const last = group.buckets.at(-1)!;
-									const label =
-										first === last
-											? bucketLabels[first]
-											: `${bucketLabels[first]} – ${bucketLabels[last]}`;
-									return (
-										<th
-											aria-label={label}
-											className="bg-muted px-3 py-3 text-center"
-											key={group.buckets.join(':')}
-											scope="col">
-											{label}
-										</th>
-									);
-								})}
+								{bucketGroups.map((group) => (
+									<th
+										className="bg-muted px-3 py-3 text-center"
+										key={group.buckets.join(':')}
+										scope="col">
+										<BucketGroupHeading
+											group={bucketGroupLabel(group, bucketLabels)}
+										/>
+									</th>
+								))}
 							</tr>
 						</thead>
 						<tbody>
@@ -243,11 +236,6 @@ export function ApplicabilityTab() {
 						<dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
 							{bucketGroups.map((group, columnIndex) => {
 								const first = group.buckets[0]!;
-								const last = group.buckets.at(-1)!;
-								const label =
-									first === last
-										? bucketLabels[first]
-										: `${bucketLabels[first]} – ${bucketLabels[last]}`;
 								return (
 									<div
 										className={`space-y-1 ${
@@ -258,7 +246,9 @@ export function ApplicabilityTab() {
 										}`}
 										key={group.buckets.join(':')}>
 										<dt className={`text-muted-foreground ${microLabelClass}`}>
-											{label}
+											<BucketGroupHeading
+												group={bucketGroupLabel(group, bucketLabels)}
+											/>
 										</dt>
 										<dd className="[&>span]:flex [&>span]:w-full">
 											<EffectCell

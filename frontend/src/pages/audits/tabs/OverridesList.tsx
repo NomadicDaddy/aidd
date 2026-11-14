@@ -9,7 +9,7 @@ import { useViewportFill } from '../../../hooks/useViewportFill.ts';
 import { overrideEffects } from '../../../lib/auditPresentation.ts';
 import { selectClass } from '../../../lib/formStyles.ts';
 import { tableHeadClass } from '../../../lib/tableStyles.ts';
-import { toneBorder } from '../../../lib/tones.ts';
+import { toneBorder, toneText } from '../../../lib/tones.ts';
 import { microLabelClass } from '../../../lib/typography.ts';
 
 type EffectValue = 'default' | AuditOverrideEffect;
@@ -43,6 +43,11 @@ function OverridesTable({
 					<th className="bg-muted px-3 py-3" scope="col">
 						Audit
 					</th>
+					{/* Its own column, so the inherited value no longer floats unlabelled between the
+					    name and the select with an "Inherited:" prefix on every row (sweep P2). */}
+					<th className="bg-muted px-3 py-3" scope="col">
+						Inherited
+					</th>
 					<th className="bg-muted px-3 py-3 text-right" scope="col">
 						Override
 					</th>
@@ -59,6 +64,11 @@ function OverridesTable({
 						overrideEffects.find((option) => option.value === inheritedValue)?.label ??
 						inheritedValue;
 					const inheritedId = `${tableId}-inherited-${definition.name}`;
+					// Switching off an audit the profile requires is a state of its own, not just another
+					// override, so it reads in the danger tone with a named badge. Amber stays Pending's.
+					const contradictsRequired =
+						inheritedValue === 'required' &&
+						(value === 'disabled' || value === 'excluded');
 					const markerClass = dirty
 						? `${toneBorder.amber} border-dashed font-semibold`
 						: overridden
@@ -72,13 +82,19 @@ function OverridesTable({
 								className={`border-l-2 px-3 py-2 font-mono wrap-anywhere text-foreground ${markerClass}`}>
 								{definition.name}
 							</td>
+							<td
+								className={`px-3 py-2 ${microLabelClass} ${contradictsRequired ? toneText.red : 'text-muted-foreground'}`}
+								id={inheritedId}>
+								<span className="sr-only">Inherited: </span>
+								{inheritedLabel}
+							</td>
 							<td className="px-3 py-2">
 								<div className="flex flex-wrap items-center justify-end gap-2">
-									<span
-										className={`text-muted-foreground ${microLabelClass}`}
-										id={inheritedId}>
-										Inherited: {inheritedLabel}
-									</span>
+									{contradictsRequired ? (
+										<Badge casing="preserve" tone="red">
+											Overrides required
+										</Badge>
+									) : null}
 									{dirty ? (
 										<Badge casing="preserve" tone="amber">
 											Pending
@@ -131,6 +147,8 @@ export function OverridesList({
 	const listRef = useViewportFill<HTMLDivElement>({
 		gutterPx: dirty ? 72 : 24,
 		refreshKey: `${definitions.length}:${dirty}`,
+		// The cap ends on a row boundary instead of bisecting a row at every viewport (sweep P2).
+		snapRows: true,
 	});
 	// Ahead of the Card rather than inside it. An empty two-column grid put a bare table row in
 	// the left half of a full-width box with the right half blank beside it, and the row could not

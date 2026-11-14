@@ -105,7 +105,11 @@ describe('audit workspace local remediation', () => {
 		const list = await read('OverridesList.tsx');
 		const tab = await read('OverridesTab.tsx');
 
-		expect(list).toContain('Inherited: {inheritedLabel}');
+		// Changed expectation (remediation-20261105-audits-overrides-design-sweep-p2, criterion 2):
+		// the inherited value has its own "Inherited" column now, so the visible per-row prefix is
+		// gone; the prefix stays for screen readers so the select's description still names it.
+		expect(list).toContain('<span className="sr-only">Inherited: </span>');
+		expect(list).toContain('{inheritedLabel}');
 		expect(list).toContain('aria-describedby={inheritedId}');
 		expect(list).toContain("ariaLabel.replaceAll(/[^a-z0-9]+/gi, '-').toLowerCase()");
 		expect(list).toContain('`${tableId}-inherited-${definition.name}`');

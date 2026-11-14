@@ -2,9 +2,11 @@ import type { FocusEventHandler, KeyboardEventHandler, ReactNode } from 'react';
 
 import type { AuditApplicabilityCell, AuditEffect } from '../../../api/types.ts';
 import type { Tone } from '../../../lib/tones.ts';
+import type { MatrixBucketGroupLabel } from './matrixBucketGroups.ts';
 
 import { Badge, StatusDot } from '../../../components/ui/badge.tsx';
 import { Tooltip } from '../../../components/ui/tooltip.tsx';
+import { microLabelClass } from '../../../lib/typography.ts';
 
 interface EffectAppearance {
 	className: string;
@@ -129,5 +131,28 @@ export function MatrixLegend() {
 			<EffectBadge effect="excluded">excluded</EffectBadge>
 			<span>* also constrained by non-bucket facets</span>
 		</span>
+	);
+}
+
+/**
+ * A column heading that may stand for several equivalent buckets. A span shows its count beside the
+ * range and lists every bucket in a tooltip that keyboard focus opens too, so a reader looking for
+ * one bucket inside the range finds it (sweep P2, audits-applicability).
+ */
+export function BucketGroupHeading({ group }: { group: MatrixBucketGroupLabel }) {
+	if (group.count === 1) return <>{group.label}</>;
+	const listing = `${String(group.count)} buckets: ${group.members.join(', ')}`;
+	return (
+		<Tooltip content={listing}>
+			<span
+				aria-label={`${group.label}, ${listing}`}
+				className="cursor-help rounded-sm"
+				tabIndex={0}>
+				{group.label}{' '}
+				<span className={`${microLabelClass} text-muted-foreground tabular-nums`}>
+					· {group.count} buckets
+				</span>
+			</span>
+		</Tooltip>
 	);
 }

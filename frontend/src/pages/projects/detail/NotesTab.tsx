@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CommitBar, commitBarClearanceClass } from '../../../components/shared/CommitBar.tsx';
+import { ConfirmDialog } from '../../../components/shared/ConfirmDialog.tsx';
 import { EmptyState } from '../../../components/shared/EmptyState.tsx';
 import { ErrorState } from '../../../components/shared/ErrorState.tsx';
 import { LoadingState } from '../../../components/shared/LoadingState.tsx';
@@ -10,11 +11,13 @@ import { MarkdownContent } from '../../../components/shared/MarkdownContent.tsx'
 import { Button } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { useProjectNotes, useSaveProjectNotes } from '../../../hooks/useProjectNotes.ts';
+import { useUnsavedGuard } from '../../../hooks/useUnsavedGuard.ts';
 import { useViewportFill } from '../../../hooks/useViewportFill.ts';
 import { cn } from '../../../lib/cn.ts';
 import { formatCount, formatDate } from '../../../lib/formatters.ts';
 import { monoTextareaClass } from '../../../lib/formStyles.ts';
 import { proseMeasureClass, sectionCaptionClass } from '../../../lib/typography.ts';
+import { notesDirty, syncedNotesDraft } from './notesDraft.ts';
 import { projectDetailViewportGutterPx } from './projectDetailViewport.ts';
 
 function formatSavedAt(updatedAt: null | number, hasContent: boolean): string {
@@ -39,8 +42,12 @@ export function NotesTab({ projectId }: { projectId: string }) {
 	const [syncedContent, setSyncedContent] = useState<string | undefined>(undefined);
 	if (serverContent !== undefined && serverContent !== syncedContent) {
 		setSyncedContent(serverContent);
-		setDraft(serverContent);
+		setDraft(syncedNotesDraft(draft, syncedContent, serverContent));
 	}
+	// Computed before the loading and error returns, so the guard hook runs on every render. It
+	// releases once the shown draft matches what the server holds, including after a save.
+	const dirty = notesDirty(serverContent, draft);
+	const blocker = useUnsavedGuard(dirty && !saveNotes.isPending);
 
 	if (notes.isLoading) {
 		return <LoadingState message="Loading notes…" />;
@@ -49,7 +56,6 @@ export function NotesTab({ projectId }: { projectId: string }) {
 		return <ErrorState message="Could not load this project's notes." />;
 	}
 
-	const dirty = draft !== notes.data.content;
 	const draftLength = draft.length;
 	const overLimit = draftLength > projectNotesMaxLength;
 	const nearLimit = draftLength >= projectNotesMaxLength * 0.9;
@@ -190,6 +196,15 @@ export function NotesTab({ projectId }: { projectId: string }) {
 				onSave={save}
 				pending={saveNotes.isPending}
 				saveLabel="Save Notes"
+			/>
+			<ConfirmDialog
+				confirmLabel="Discard changes"
+				description="You have unsaved notes. Leaving this page will discard them."
+				destructive
+				onClose={() => blocker.reset?.()}
+				onConfirm={() => blocker.proceed?.()}
+				open={blocker.state === 'blocked'}
+				title="Discard unsaved notes?"
 			/>
 		</div>
 	);

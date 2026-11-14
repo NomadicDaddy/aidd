@@ -27,7 +27,7 @@ the repository material distributed outside the npm graph.
 | [bun-pty](https://www.npmjs.com/package/bun-pty)                                     | 0.6.0   | MIT        |
 | [croner](https://www.npmjs.com/package/croner)                                       | 11.0.0  | MIT        |
 | [drizzle-orm](https://www.npmjs.com/package/drizzle-orm)                             | 0.45.4  | Apache-2.0 |
-| [elysia](https://www.npmjs.com/package/elysia)                                       | 1.4.30  | MIT        |
+| [elysia](https://www.npmjs.com/package/elysia)                                       | 1.4.32  | MIT        |
 | [pino](https://www.npmjs.com/package/pino)                                           | 10.4.0  | MIT        |
 | [zod](https://www.npmjs.com/package/zod)                                             | 4.6.7   | MIT        |
 
@@ -48,7 +48,7 @@ the repository material distributed outside the npm graph.
 | [@xterm/addon-webgl](https://www.npmjs.com/package/@xterm/addon-webgl)                                 | 0.19.0  | MIT        |
 | [@xterm/xterm](https://www.npmjs.com/package/@xterm/xterm)                                             | 6.0.0   | MIT        |
 | [cmdk](https://www.npmjs.com/package/cmdk)                                                             | 1.1.1   | MIT        |
-| [lucide-react](https://www.npmjs.com/package/lucide-react)                                             | 1.72.0  | ISC        |
+| [lucide-react](https://www.npmjs.com/package/lucide-react)                                             | 1.73.0  | ISC        |
 | [react](https://www.npmjs.com/package/react)                                                           | 19.3.1  | MIT        |
 | [react-dom](https://www.npmjs.com/package/react-dom)                                                   | 19.3.1  | MIT        |
 | [react-router](https://www.npmjs.com/package/react-router)                                             | 8.5.1   | MIT        |

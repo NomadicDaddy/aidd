@@ -48,8 +48,9 @@ describe('applicability grouped column', () => {
 			"const listing = `${String(group.count)} buckets: ${group.members.join(', ')}`;",
 		);
 		expect(cells).toContain('<Tooltip content={listing}>');
-		expect(cells).toContain('aria-label={`${group.label}, ${listing}`}');
-		expect(cells).toContain('tabIndex={0}');
+		// No aria-label on the role-less span (Morticia #49519): text plus describedby carry it.
+		expect(cells).not.toContain('aria-label={`${group.label}, ${listing}`}');
+		expect(cells).toContain('<span className="cursor-help rounded-sm" tabIndex={0}>');
 		expect(cells).toContain('· {group.count} buckets');
 	});
 });

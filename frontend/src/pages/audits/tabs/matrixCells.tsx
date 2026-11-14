@@ -144,10 +144,9 @@ export function BucketGroupHeading({ group }: { group: MatrixBucketGroupLabel })
 	const listing = `${String(group.count)} buckets: ${group.members.join(', ')}`;
 	return (
 		<Tooltip content={listing}>
-			<span
-				aria-label={`${group.label}, ${listing}`}
-				className="cursor-help rounded-sm"
-				tabIndex={0}>
+			{/* No aria-label: ARIA prohibits one on a role-less span. The visible text names the
+			    range and count, and the Tooltip's aria-describedby carries the member list. */}
+			<span className="cursor-help rounded-sm" tabIndex={0}>
 				{group.label}{' '}
 				<span className={`${microLabelClass} text-muted-foreground tabular-nums`}>
 					· {group.count} buckets

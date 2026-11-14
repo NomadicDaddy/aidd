@@ -32,6 +32,11 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
+- Feature validation no longer passes a record that will not load. A `feature.json` that fails to
+  parse or breaks the feature contract, such as a `blockingContext` set to `null`, used to drop out
+  of `--check-features`, validate runs and the run gates as if it had been deleted, leaving only a
+  "no longer exists" roadmap warning. It now counts as an invalid record, with its load error
+  named.
 - Leaving a project's Notes tab with unsaved text now asks first. Changing tab, opening another
   project or page, or closing the browser shows "Discard unsaved notes?": Cancel keeps the draft,
   and Discard changes leaves. Text typed while a save is still running is no longer replaced by

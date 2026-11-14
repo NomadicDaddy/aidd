@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { AuditReportFindingReference } from './audit-freshness.ts';
@@ -39,7 +39,11 @@ import {
 	readFeatureFile,
 } from './store/feature-files.ts';
 import { remediatedFindingEvent, remediationCandidate } from './store/finding-lifecycle.ts';
-import { collectFeatureReadFailures, type FeatureReadFailure } from './store/read-failures.ts';
+import {
+	type FeatureEntries,
+	type FeatureReadFailure,
+	readFeatureEntries,
+} from './store/read-failures.ts';
 import {
 	appendFindingEvent,
 	appendRunSummary,
@@ -97,37 +101,20 @@ export class FileAiddStore implements AiddStore {
 		this.metadataDir = metadataPath(projectDir);
 	}
 
+	// Unreadable or invalid entries are skipped here; listFeatureReadFailures and validateFeatures
+	// report them.
 	async listFeatures(query: FeatureQuery = {}): Promise<Feature[]> {
-		const featuresDir = join(this.metadataDir, 'features');
-		let entries: string[];
-		try {
-			entries = await readdir(featuresDir);
-		} catch {
-			return [];
-		}
-		// Read concurrently: the entries are independent files, so the sequential await only ever
-		// serialised I/O latency (28.9 ms against 4.8 ms on a 329-feature backlog). Unreadable or
-		// invalid entries still yield null and are skipped, exactly as the per-entry catch did.
-		const results = await Promise.all(
-			entries.map(async (entry) => {
-				try {
-					return await this.readFeature(entry);
-				} catch {
-					return null;
-				}
-			}),
-		);
-		const features = results.filter(
-			(feature): feature is Feature =>
-				feature !== null && featureMatchesQuery(feature, query),
-		);
-		return features.sort((a, b) => (a.directory ?? a.id).localeCompare(b.directory ?? b.id));
+		return (await this.readFeatureEntries()).features
+			.filter((feature) => featureMatchesQuery(feature, query))
+			.sort((a, b) => (a.directory ?? a.id).localeCompare(b.directory ?? b.id));
 	}
 
 	async listFeatureReadFailures(): Promise<FeatureReadFailure[]> {
-		return collectFeatureReadFailures(this.metadataDir, (directory) =>
-			this.readFeature(directory),
-		);
+		return (await this.readFeatureEntries()).failures;
+	}
+
+	private async readFeatureEntries(): Promise<FeatureEntries> {
+		return readFeatureEntries(this.metadataDir, (directory) => this.readFeature(directory));
 	}
 
 	async getFeatureStats(query: FeatureQuery = {}): Promise<FeatureStats> {
@@ -275,12 +262,15 @@ export class FileAiddStore implements AiddStore {
 		);
 	}
 
+	// A record that will not load counts as an invalid record, never as a deletion (#50327). The
+	// query cannot classify a record it cannot read, so every read failure is reported.
 	async validateFeatures(query: FeatureQuery = {}): Promise<FeatureValidationResult> {
-		const features = await this.listFeatures({
-			...query,
-			includeAudit: query.includeAudit ?? true,
-		});
-		return evaluateFeatureValidation(features, () => this.readRoadmap());
+		const entries = await this.readFeatureEntries();
+		const scoped = { ...query, includeAudit: query.includeAudit ?? true };
+		const features = entries.features
+			.filter((feature) => featureMatchesQuery(feature, scoped))
+			.sort((a, b) => (a.directory ?? a.id).localeCompare(b.directory ?? b.id));
+		return evaluateFeatureValidation(features, () => this.readRoadmap(), entries.failures);
 	}
 
 	async checkArtifacts(): Promise<ArtifactCheckResult> {

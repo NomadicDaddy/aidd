@@ -1,3 +1,5 @@
+import type { FeatureReadFailure } from './read-failures.ts';
+
 import {
 	type Feature,
 	type FeatureValidationResult,
@@ -18,13 +20,22 @@ const MILESTONE_NAME = /^(?:MVP|Deferred|v\d+\.\d+(?:\.\d+)?)$/u;
 // Combine per-feature contract issues, collection-level issues/warnings, and the
 // roadmap-assignment gate into a single validation result. `readRoadmap` is injected so
 // the store stays the only filesystem touchpoint. An absent roadmap is optional, but an
-// existing unreadable roadmap is a contract issue, even when every feature is valid.
+// existing unreadable roadmap is a contract issue, even when every feature is valid. A record whose
+// feature.json exists but will not load is an invalid record, counted in the total, and never a
+// directory the roadmap references in vain (#50327).
 export async function evaluateFeatureValidation(
 	features: Feature[],
 	readRoadmap: () => Promise<Roadmap>,
+	readFailures: FeatureReadFailure[] = [],
 ): Promise<FeatureValidationResult> {
 	const validatedAtMs = Date.now();
-	const issues = features.flatMap((feature) => validateFeatureContract(feature, validatedAtMs));
+	const issues: FeatureValidationResult['issues'] = readFailures.map((failure) => ({
+		id: failure.directory,
+		message: `feature.json could not be loaded: ${failure.message.replace(/\s+/gu, ' ').trim()}`,
+		path: `.aidd/features/${failure.directory}/feature.json`,
+	}));
+	const unreadable = new Set(readFailures.map((failure) => failure.directory));
+	issues.push(...features.flatMap((feature) => validateFeatureContract(feature, validatedAtMs)));
 	const collectionResult = validateFeatureCollection(features);
 	issues.push(...collectionResult.issues);
 	const warnings: NonNullable<FeatureValidationResult['warnings']> = [
@@ -47,6 +58,7 @@ export async function evaluateFeatureValidation(
 			});
 		}
 		for (const featureDirectory of gate.staleRoadmapFeatureDirectories) {
+			if (unreadable.has(featureDirectory)) continue;
 			warnings.push({
 				id: featureDirectory,
 				message: 'roadmap.json references a feature directory that no longer exists',
@@ -71,7 +83,7 @@ export async function evaluateFeatureValidation(
 	}
 	return {
 		issues,
-		total: features.length,
+		total: features.length + readFailures.length,
 		valid: issues.length === 0,
 		...(warnings.length > 0 ? { warnings } : {}),
 	};

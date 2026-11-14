@@ -66,7 +66,11 @@ export async function captureFeatureCompletionSnapshot(
 export interface FeatureScopeOptions {
 	/** The feature the mode's result says this iteration completed. */
 	allowedCompletedFeature?: string | undefined;
-	/** A read-only run changes nothing, so a feature completed while it ran is someone else's. */
+	/** A read-only run changes nothing, so a feature completed while it ran is someone else's.
+	 * The same exclusion applies to any work that cannot own a completion — an audit inspects and
+	 * reports and never completes a feature, so observing a canonical completion inside its window
+	 * must not credit the run, stamp the record, or park it. The audit's own findings and reports
+	 * persist through the mode result regardless. */
 	readOnly?: boolean;
 }
 

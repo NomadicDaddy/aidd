@@ -114,7 +114,8 @@ export async function finalizeIteration(
 			: undefined;
 	const featureScope = await auditFeatureScope(deps.store, work, featureSnapshotBefore, {
 		allowedCompletedFeature: completedResultFeature,
-		readOnly: plan.prompt.customDirectiveReadonly === true,
+		// An audit never completes a feature: a completion it observes is a concurrent writer's.
+		readOnly: plan.prompt.customDirectiveReadonly === true || plan.mode === 'audit',
 	});
 	// Classify the outcome and extract iteration details up front so the parking sites below can
 	// persist the failing-gate context onto the feature they demote (see buildFeatureBlockingContext).
@@ -221,8 +222,7 @@ export async function finalizeIteration(
 	const iterationSummary = appendPlanningRecoverySummary(baseIterationSummary, planningRecovery);
 	move({ result, type: 'write_artifacts' });
 	iterationProgress.setStage('write_artifacts', { last: `exit ${recordedExitCode}` });
-	// Ledger's backendExitCode: the raw exit, not recordedExitCode — a clean exit reclassified to 73
-	// would otherwise ledger backendExitCode: 73 while the summary reads "[backend exit 0]".
+	// Ledger's backendExitCode is the raw exit: a clean 0 reclassified to 73 must not ledger as 73.
 	acc.lastBackendExitCode = exitCode;
 	acc.iterationDurationsMs.push(durationMs);
 	accumulateIterationMetrics(acc, metrics);

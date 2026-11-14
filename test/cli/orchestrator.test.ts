@@ -1424,3 +1424,53 @@ describe('orchestrator write-allowlist in the live tree', () => {
 		slowOrchestratorTestTimeoutMs,
 	);
 });
+
+// The audit exclusion must not cost a coding run its own completion: the same finalize path, with
+// a feature selected and completed on disk the way an agent does (a direct edit, no store write),
+// still attributes the completion and stamps its instant.
+describe('a coding completion keeps its ordinary attribution', () => {
+	test('the selected feature is credited and its undated disk flip is stamped', async () => {
+		const store = await makeStore('coding-attribution-stamp');
+		const backend = new FakeBackend(
+			[
+				{
+					type: 'assistant_text',
+					chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
+				},
+				{ type: 'done', exitCode: 0, filesModified: [] },
+			],
+			// The agent flips the record on disk — no store write, no completedAt — which is the
+			// only path stampCompletedFeatures exists for.
+			async () => {
+				const path = join(
+					store.projectDir,
+					'.aidd',
+					'features',
+					'feature-core',
+					'feature.json',
+				);
+				const raw = await readFile(path, 'utf8');
+				const feature = JSON.parse(raw) as Record<string, unknown>;
+				await writeFile(
+					path,
+					`${JSON.stringify({ ...feature, passes: true, status: 'completed' }, null, '\t')}\n`,
+				);
+			},
+		);
+		const exitCode = await runOrchestrator(plan(store.projectDir), {
+			rootDir,
+			store,
+			backend,
+		});
+
+		expect(exitCode).toBe(orchestratorExitCodes.success);
+		const iteration = JSON.parse(
+			await readFile(join(store.metadataDir, 'iterations', '001.json'), 'utf8'),
+		) as { completedFeatures: string[]; selectedFeatures: string[] };
+		expect(iteration.completedFeatures).toEqual(['feature-core']);
+		expect(iteration.selectedFeatures).toEqual(['feature-core']);
+		const stamped = (await store.readFeature('feature-core')).completedAt;
+		expect(typeof stamped).toBe('string');
+		expect(Number.isNaN(Date.parse(stamped as string))).toBe(false);
+	});
+});

@@ -354,3 +354,111 @@ test(
 	},
 	saturatedSuiteTestTimeoutMs,
 );
+
+test(
+	'a feature a concurrent writer completes during an audit is not credited, stamped or parked',
+	async () => {
+		const { root } = await fixture();
+		const store = new FileAiddStore(root);
+		await store.writeRoadmap({ features: {}, milestones: {} });
+		const plan = gitHeavyPlan(root, ['--audit', 'SECURITY']);
+		const context = await prepareWorktreeRun({
+			launcherManaged: false,
+			plan,
+			requested: false,
+			runId: 'concurrent-completion',
+			webDataDir: join(root, 'data'),
+		});
+		const checkout = plan.worktree!.dir;
+
+		// Two canonical root features a concurrent writer will complete mid-run: one already dated,
+		// one the writer leaves without a completedAt for the stamp to fill in. Both start as open
+		// work, so the iteration's before-snapshot sees them incomplete and the completions land
+		// inside the run's window.
+		const writeRootFeature = async (id: string, fields: Record<string, unknown>) => {
+			const path = join(root, '.aidd', 'features', id, 'feature.json');
+			await mkdir(join(path, '..'), { recursive: true });
+			const body = `${JSON.stringify({ id, title: id, ...fields }, null, '\t')}\n`;
+			await writeFile(path, body);
+			return body;
+		};
+		await writeRootFeature('root-dated', { passes: false, status: 'backlog' });
+		await writeRootFeature('root-undated', { passes: false, status: 'backlog' });
+		let writerDatedBytes = '';
+		let writerUndatedBytes = '';
+
+		const backend = new FakeBackend(
+			[
+				{
+					type: 'assistant_text',
+					chunk: `AIDD_RESULT: ${JSON.stringify({
+						auditName: 'SECURITY',
+						auditFindings: [
+							{
+								affectedFiles: ['source.txt'],
+								description: 'Verified: source.txt:1 - synthetic guard is missing.',
+								id: 'audit-security-concurrent',
+								severity: 'Low',
+								spec: 'Add the missing guard.',
+								title: 'Synthetic missing guard',
+							},
+						],
+						reportMarkdown: '# SECURITY Audit Report\n\nOne synthetic finding.',
+					})}\n`,
+				},
+				{ type: 'done', exitCode: 0, filesModified: [] },
+			],
+			async () => {
+				// The concurrent writer lands while the audit is between selection and persistence,
+				// and its exact bytes are what the records must still hold afterwards.
+				writerDatedBytes = await writeRootFeature('root-dated', {
+					completedAt: '2026-01-01T00:00:00.000Z',
+					passes: true,
+					status: 'completed',
+				});
+				writerUndatedBytes = await writeRootFeature('root-undated', {
+					passes: true,
+					status: 'completed',
+				});
+			},
+		);
+		const code = await runOrchestrator(plan, {
+			backend,
+			rootDir,
+			store,
+			...worktreeOrchestratorDeps(plan, context!, store, async () => {
+				throw new Error('audit merge forbidden');
+			}),
+		});
+		expect(code).toBe(0);
+		expect(existsSync(checkout)).toBe(false);
+
+		// The iteration attributes no completions: selectedFeatures is empty because an audit
+		// selects no feature, and completedFeatures is empty because the completions observed
+		// were a concurrent writer's.
+		const iterationJson = await readFile(join(root, '.aidd', 'iterations', '001.json'), 'utf8');
+		const iteration = JSON.parse(iterationJson) as {
+			completedFeatures: string[];
+			selectedFeatures: string[];
+		};
+		expect(iteration.completedFeatures).toEqual([]);
+		expect(iteration.selectedFeatures).toEqual([]);
+
+		// The writer's bytes are exactly as they left them: no stamp filled the missing
+		// completedAt, nothing parked or rewrote either record.
+		expect(
+			await readFile(join(root, '.aidd', 'features', 'root-dated', 'feature.json'), 'utf8'),
+		).toBe(writerDatedBytes);
+		expect(
+			await readFile(join(root, '.aidd', 'features', 'root-undated', 'feature.json'), 'utf8'),
+		).toBe(writerUndatedBytes);
+
+		// The audit's own evidence persisted as usual.
+		const finding = await store.readFeature('audit-security-concurrent');
+		expect(finding.auditSource).toBe('SECURITY');
+		expect(await store.readAuditReport((await store.listAuditReports())[0]!)).toContain(
+			'One synthetic finding',
+		);
+	},
+	saturatedSuiteTestTimeoutMs,
+);

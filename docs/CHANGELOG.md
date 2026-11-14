@@ -18,6 +18,13 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
+- Leaving a project's Notes tab with unsaved text now asks first. Changing tab, opening another
+  project or page, or closing the browser shows "Discard unsaved notes?": Cancel keeps the draft,
+  and Discard changes leaves. Text typed while a save is still running is no longer replaced by
+  the saved copy when the save finishes.
+- Project Detail no longer shows "Loading project" for good when its first request fails. It
+  shows the failure with a Retry button and a link back to Projects; a missing project still says
+  "Project not found".
 - The interview now matches each answer file to the question it records, not to the number in its file name. An answer file written for an older questionnaire, which numbered categories rather than questions, used to be linked to the wrong question, and the questions it actually answered were asked again or skipped. A file that answers several questions now marks each one answered, a new answer never overwrites an older file, and a file that answers none of today's questions is kept and listed under "Unmatched answers" in `responses.md`. Answer files now record their question as the questionnaire's own priority bullet, so the web panel reads answers the CLI wrote. The panel's index links the file that really holds each answer.
 - On Windows, a `git.cmd`, `claude.cmd` or similar file committed to a project no longer runs in place of the real program when aidd works in that project. Windows used to look in the working directory before PATH. aidd now turns that off for itself at startup (`NoDefaultCurrentDirectoryInExePath`), and finds git, pwsh, bash, taskkill and every backend CLI by full path, from PATH's absolute entries only. A backend CLI that isn't on PATH is reported as missing instead of being started by bare name, and a configured backend command must be a name or an absolute path.
 - Starting the web panel no longer leaves an untracked `data/aidd-panel.db.writer` in the checkout. The writer lock moved to that file this release and `.gitignore` still named only the old `.db.lock`.

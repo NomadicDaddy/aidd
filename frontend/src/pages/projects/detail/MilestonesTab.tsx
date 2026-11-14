@@ -1,4 +1,3 @@
-import { default as CircleHelp } from 'lucide-react/dist/esm/icons/circle-help';
 import { default as Plus } from 'lucide-react/dist/esm/icons/plus';
 import { default as Wand2 } from 'lucide-react/dist/esm/icons/wand-2';
 import { useState } from 'react';
@@ -170,25 +169,18 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 				<CardHeader
 					action={
 						<div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-							<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-1 sm:flex sm:flex-none">
+							{/* The button's own Tooltip carries the help (on focus and hover), as on other
+							    action buttons; a separate 16px help glyph had no chrome or desktop target. */}
+							<Tooltip content={AUTO_PLACE_HELP} maxWidth="sm">
 								<Button
-									className="flex-1 sm:flex-none"
+									className="w-full sm:w-auto"
 									disabled={busy}
 									onClick={() => void start({ kind: 'reassign' })}>
 									<Wand2 className="h-4 w-4" />
 									<span className="sm:hidden">Auto-place</span>
 									<span className="max-sm:hidden">Auto-place features</span>
 								</Button>
-								<Tooltip
-									content={AUTO_PLACE_HELP}
-									disclosure
-									disclosureLabel="Explain auto-place features"
-									maxWidth="sm">
-									<span aria-hidden="true">
-										<CircleHelp className="h-4 w-4" />
-									</span>
-								</Tooltip>
-							</div>
+							</Tooltip>
 							<Button
 								className="flex-1 sm:flex-none"
 								disabled={busy}

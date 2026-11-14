@@ -75,8 +75,11 @@ describe('project detail primary tab polish', () => {
 		expect(milestones).not.toContain('variant="ghost"');
 		expect(tab).toContain('title="Roadmap order"');
 		expect(tab).toContain('maxWidth="sm"');
-		expect(tab).toContain('content={AUTO_PLACE_HELP}');
-		expect(tab).toContain('disclosureLabel="Explain auto-place features"');
+		// The repair help rides on the Auto-place button's own Tooltip (keyboard-reachable on focus),
+		// not on a separate 16px help glyph beside it.
+		expect(tab).toMatch(/<Tooltip content=\{AUTO_PLACE_HELP\} maxWidth="sm">\s*<Button/u);
+		expect(tab).not.toContain('disclosureLabel="Explain auto-place features"');
+		expect(tab).not.toContain('circle-help');
 		expect(tab).toContain('grid w-full grid-cols-2 gap-2');
 		expect(tab).not.toContain('title="Repair placement:');
 		expect(gate).toContain('maxWidth="sm"');

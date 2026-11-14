@@ -14,7 +14,7 @@ import type { Feature } from '../features.ts';
  * a 69-minute run with zero of everything.
  *
  * Only a missing record is absorbed. A record that exists but will not parse is a different fault
- * with its own reporting path (`collectFeatureReadFailures` /
+ * with its own reporting path (`readFeatureEntries` failures, `listFeatureReadFailures`,
  * `FeatureScopeAudit.invalidFeatureMetadata`), so those errors still propagate to callers that
  * expect them.
  */

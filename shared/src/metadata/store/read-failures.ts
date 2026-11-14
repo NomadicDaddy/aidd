@@ -61,10 +61,3 @@ export async function readFeatureEntries(
 	failures.sort((left, right) => left.directory.localeCompare(right.directory));
 	return { failures, features };
 }
-
-export async function collectFeatureReadFailures(
-	metadataDir: string,
-	readFeature: (directory: string) => Promise<Feature>,
-): Promise<FeatureReadFailure[]> {
-	return (await readFeatureEntries(metadataDir, readFeature)).failures;
-}

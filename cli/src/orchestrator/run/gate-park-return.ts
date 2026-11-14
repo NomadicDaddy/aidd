@@ -4,8 +4,9 @@ import type { AiddStore } from 'aidd-shared/metadata/store';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
 /**
- * Returns to backlog every record a red gate alone parked, once a coding run ends with its gate
- * green and its work committed (parked-records-wait-on-a-named-condition, Phillip #11009).
+ * Returns to backlog every record a red gate alone parked, once a coding run ends green with a
+ * completed feature and a commit in the run (parked-records-wait-on-a-named-condition, Phillip
+ * #11009; narrowed to that evidence by Phillip #48435).
  *
  * A completion a failing gate kept from committing is parked as `waiting_approval` with a
  * `failed-gate` blocking context, and nothing used to return it: it sat until someone looked. A run
@@ -13,9 +14,13 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * returns: a blocked-verification park, an agent's question, a record born waiting for approval
  * and a park with no kind all keep waiting for a person. Only a record parked before this run
  * started returns: one this run parked itself has had no later green, committed run (Morticia
- * #47608). The run's own committed work needs both a feature it completed and a commit: a commit
+ * #47608). The evidence is a feature the run completed and a commit in the run, both: a commit
  * alone may be another session's (Roger #47609), and a completion alone may have needed none, as a
- * verification-only completion in a project that ignores `.aidd` does (Morticia #47656).
+ * verification-only completion in a project that ignores `.aidd` does (Morticia #47656). The limit:
+ * a completion that needed no commit, beside another session's commit made during the run, still
+ * passes, because the run can't yet tell its own commits from others' (Roger #47693). That closes
+ * when remediation-20261113-completion-gate-counts-concurrent-commits gives the run its own-commit
+ * evidence (its clause 5).
  * writeRunSummary calls this before the run's metadata commit, so the returned records ride in it.
  * @param deps The run's store.
  * @param plan The run's mode.
@@ -69,7 +74,7 @@ function returned(feature: Feature, runId: string, now: string): Feature {
 		...rest,
 		notes: [
 			...notes,
-			`${now.slice(0, 10)} (aidd): returned to backlog by run ${runId}, which ended green with its work committed; it had been parked because ${why}.`,
+			`${now.slice(0, 10)} (aidd): returned to backlog by run ${runId}, which ended green with a completed feature and a commit in the run; it had been parked because ${why}.`,
 		],
 		passes: false,
 		status: 'backlog',

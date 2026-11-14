@@ -28,6 +28,9 @@ const noDefaultExportPlugin = {
 export default defineConfig([
 	{
 		ignores: [
+			// .aidd is gitignored project metadata, never source; aidd stages skill scripts there
+			// (Phillip #48906 on #48893).
+			'.aidd/**',
 			'**/*.min.js',
 			'**/dist/**',
 			'**/node_modules/**',

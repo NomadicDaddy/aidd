@@ -75,7 +75,8 @@ const REGISTERED: Readonly<Record<string, number>> = {
 	'pages/projects/detail/FeatureMobileCard.tsx': 1,
 	// The "Show unassigned" button moved here from FeaturesTab.tsx with its callout, unchanged.
 	'pages/projects/detail/FeatureRoadmapGateCallout.tsx': 1,
-	'pages/projects/detail/FeaturesTab.tsx': 1,
+	// FeaturesTab's "Work approved findings" ml-auto left with its card: the action now rides in
+	// FeatureLaunchTargetRow's strip behind `sm:ml-auto`, so it wraps flush-left at 390.
 	'pages/projects/detail/HistoryTab.tsx': 1,
 	'pages/projects/detail/MetadataRow.tsx': 1,
 	'pages/projects/detail/MilestoneFormDialog.tsx': 1,

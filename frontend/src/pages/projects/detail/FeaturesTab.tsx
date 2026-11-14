@@ -1,14 +1,11 @@
-import { default as ShieldCheck } from 'lucide-react/dist/esm/icons/shield-check';
-
 import type { ProjectDetail, ProjectRoadmapSummary } from '../../../api/types.ts';
 
 import { CardSortControl } from '../../../components/shared/CardSortControl.tsx';
 import { EmptyState } from '../../../components/shared/EmptyState.tsx';
 import { Pagination } from '../../../components/shared/Pagination.tsx';
 import { TabIntro } from '../../../components/shared/TabIntro.tsx';
-import { Button } from '../../../components/ui/button.tsx';
 import { Card } from '../../../components/ui/card.tsx';
-import { toneText } from '../../../lib/tones.ts';
+import { AuditFindingsWork } from './AuditFindingsWork.tsx';
 import { FeatureDetailsDialog } from './FeatureDetailsDialog.tsx';
 import { FeatureDispositionDialogs } from './FeatureDispositionDialogs.tsx';
 import { featureFilterRegister } from './featureFilterRegister.ts';
@@ -85,6 +82,15 @@ export function FeaturesTab({
 		updateFilterParam,
 	} = useFeaturesTab({ features, projectId, projectPath, roadmap });
 	const deemphasizePriority = prioritiesAreUniform;
+	const auditFindingsWork =
+		auditFindingsCount > 0 ? (
+			<AuditFindingsWork
+				count={auditFindingsCount}
+				disabled={isMutating || hasActiveRun}
+				onWork={onWorkAuditFindings}
+				source={auditFindingsSource}
+			/>
+		) : null;
 	const emptyFilters = featureFilterRegister(
 		{ milestoneFilter, priorityFilter, query, sourceFilter, statusFilter },
 		{ filterMilestoneOptions, filterPriorityOptions, sourceOptions },
@@ -100,7 +106,7 @@ export function FeaturesTab({
 	return (
 		<div className="space-y-4">
 			<TabIntro
-				description="Every feature recorded for this project, with its status, priority, milestone and dependencies."
+				description="Each feature's status, priority, milestone and dependencies."
 				title="Features"
 			/>
 			<FeatureFilters
@@ -120,26 +126,11 @@ export function FeaturesTab({
 			/>
 			<FeatureRoadmapGateCallout onShowUnassigned={showUnassigned} roadmap={roadmap} />
 
-			{auditFindingsCount > 0 ? (
-				<Card className="flex flex-wrap items-center gap-2">
-					<ShieldCheck className={`h-4 w-4 ${toneText.amber}`} />
-					<span className="text-sm text-muted-foreground">
-						{auditFindingsCount} approved audit finding
-						{auditFindingsCount === 1 ? '' : 's'}
-						{auditFindingsSource ? ` from ${auditFindingsSource}` : ''} ready to work
-					</span>
-					<Button
-						className="ml-auto"
-						disabled={isMutating || hasActiveRun}
-						onClick={onWorkAuditFindings}
-						title={
-							auditFindingsSource
-								? `Launch a coding sweep over approved ${auditFindingsSource} findings`
-								: 'Launch a coding sweep over all approved audit findings'
-						}>
-						<ShieldCheck className="h-4 w-4" />
-						Work approved findings
-					</Button>
+			{/* With the table hidden by filters, the findings action keeps its own card, capped at the
+			    104rem column the toolbar and table share; otherwise it rides in the table's strip. */}
+			{auditFindingsWork && filteredTotal === 0 ? (
+				<Card className="flex max-w-[104rem] flex-wrap items-center gap-2">
+					{auditFindingsWork}
 				</Card>
 			) : null}
 			{filteredTotal === 0 ? (
@@ -150,6 +141,7 @@ export function FeaturesTab({
 			{filteredTotal > 0 ? (
 				<Card className="@container max-w-[104rem] overflow-hidden p-0">
 					<FeatureLaunchTargetRow
+						actions={auditFindingsWork}
 						onChange={setLaunchTarget}
 						projectDir={projectPath}
 						value={launchTarget}

@@ -61,6 +61,15 @@ describe('project detail information design', () => {
 		expect(tab).toContain('const INTERVIEW_PAGE_SIZE = 12');
 		expect(tab.match(/<Pagination/gu)).toHaveLength(2);
 		expect(row).toContain('<DisclosureMarker open={false} />');
+		// The collapsed row leads with its marker, as the expanded row does, so the marker never sits
+		// at the far edge of the full rail: marker, then the badge column, then the prompt, last.
+		const collapsed = row.slice(row.indexOf('if (!expanded)'), row.indexOf('</button>'));
+		const marker = collapsed.indexOf('<DisclosureMarker open={false} />');
+		expect(marker).toBeGreaterThan(-1);
+		expect(marker).toBeLessThan(collapsed.indexOf('{chips}'));
+		expect(collapsed.indexOf('{chips}')).toBeLessThan(collapsed.indexOf('<MarkdownContent'));
+		// Nothing renders after the prompt: the only tag from there to `</button>` is the prompt itself.
+		expect(collapsed.slice(collapsed.indexOf('<MarkdownContent')).match(/</gu)).toHaveLength(1);
 	});
 
 	test('keeps project diary days compact until their activity is requested', async () => {

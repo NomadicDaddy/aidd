@@ -76,18 +76,24 @@ export function InterviewQuestionRow({
 					    and a prompt with no room left dropped below the badge entirely, so one list
 					    held 44px, 72px and 92px rows. 6rem clears `CRITICAL`, the longest of the
 					    four; the occasional `Draft` chip wraps under it rather than pushing forty
-					    prompts sideways for the one row that has a draft. */}
-					<span className="flex flex-wrap items-center gap-1.5 sm:w-24 sm:shrink-0">
-						{chips}
+					    prompts sideways for the one row that has a draft.
+					    The marker leads the row, as it does when expanded: trailing, it sat at the far
+					    edge of the full data rail, 1,000-1,500px past the prompt at 2250 and 2560, and
+					    swapped sides when the row opened. Grouped with the badge column, it shares the
+					    badge line on phone instead of taking a line of its own. */}
+					<span className="flex shrink-0 items-center gap-2">
+						<span className="text-muted-foreground">
+							<DisclosureMarker open={false} />
+						</span>
+						<span className="flex flex-wrap items-center gap-1.5 sm:w-24 sm:shrink-0">
+							{chips}
+						</span>
 					</span>
 					<MarkdownContent
 						className="min-w-0 flex-1 leading-normal text-foreground max-sm:[&>p]:line-clamp-3"
 						markdown={question.prompt}
 						measure="container"
 					/>
-					<span className="text-muted-foreground">
-						<DisclosureMarker open={false} />
-					</span>
 				</button>
 			</li>
 		);

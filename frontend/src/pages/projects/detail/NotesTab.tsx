@@ -17,7 +17,7 @@ import { cn } from '../../../lib/cn.ts';
 import { formatCount, formatDate } from '../../../lib/formatters.ts';
 import { monoTextareaClass } from '../../../lib/formStyles.ts';
 import { proseMeasureClass, sectionCaptionClass } from '../../../lib/typography.ts';
-import { notesDirty, syncedNotesDraft } from './notesDraft.ts';
+import { notesDirty, notesTabView, syncedNotesDraft } from './notesDraft.ts';
 import { projectDetailViewportGutterPx } from './projectDetailViewport.ts';
 
 function formatSavedAt(updatedAt: null | number, hasContent: boolean): string {
@@ -49,12 +49,16 @@ export function NotesTab({ projectId }: { projectId: string }) {
 	const dirty = notesDirty(serverContent, draft);
 	const blocker = useUnsavedGuard(dirty && !saveNotes.isPending);
 
-	if (notes.isLoading) {
+	const view = notesTabView(notes);
+	if (view === 'loading') {
 		return <LoadingState message="Loading notes…" />;
 	}
-	if (notes.isError || !notes.data) {
+	if (view === 'unavailable' || !notes.data) {
 		return <ErrorState message="Could not load this project's notes." />;
 	}
+	// A failed refresh keeps the cached notes: the editor, its draft and the discard dialog stay,
+	// with a notice, so a dirty draft is never stranded behind a guard with no dialog.
+	const refreshFailed = view === 'editor-refresh-failed';
 
 	const draftLength = draft.length;
 	const overLimit = draftLength > projectNotesMaxLength;
@@ -123,7 +127,16 @@ export function NotesTab({ projectId }: { projectId: string }) {
 							</span>
 						</>
 					}
-					status={<span className="text-xs text-muted-foreground">{savedAt}</span>}
+					status={
+						<span className="text-xs text-muted-foreground">
+							{savedAt}
+							{refreshFailed ? (
+								<span className="text-destructive block" role="status">
+									Couldn't refresh notes from disk. Your draft is kept.
+								</span>
+							) : null}
+						</span>
+					}
 					title="Notes"
 				/>
 				{/* The editor grows with the window in the wide preview layout, on the same principle as

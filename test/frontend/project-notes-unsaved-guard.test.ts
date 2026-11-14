@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { shouldBlockUnsavedNavigation } from '../../frontend/src/hooks/useUnsavedGuard.ts';
 import {
 	notesDirty,
+	notesTabView,
 	syncedNotesDraft,
 } from '../../frontend/src/pages/projects/detail/notesDraft.ts';
 
@@ -60,5 +61,19 @@ describe('Notes unsaved-text guard', () => {
 		const draft = syncedNotesDraft('v1 edited and more', 'v1', 'v1 edited');
 		expect(draft).toBe('v1 edited and more');
 		expect(notesDirty('v1 edited', draft)).toBe(true);
+	});
+
+	// Morticia #48363: a failed refetch keeps `data`; showing the error state then hid the editor
+	// and its discard dialog while the guard stayed armed, so every tab click looked dead.
+	test('a failed refresh keeps the editor and its dialog; only an empty load shows the error', () => {
+		const cached = { content: 'v1' };
+		expect(notesTabView({ data: cached, isError: true, isLoading: false })).toBe(
+			'editor-refresh-failed',
+		);
+		expect(notesTabView({ data: cached, isError: false, isLoading: false })).toBe('editor');
+		expect(notesTabView({ data: undefined, isError: true, isLoading: false })).toBe(
+			'unavailable',
+		);
+		expect(notesTabView({ data: undefined, isError: false, isLoading: true })).toBe('loading');
 	});
 });

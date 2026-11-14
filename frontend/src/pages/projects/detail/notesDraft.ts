@@ -11,6 +11,23 @@ export function syncedNotesDraft(
 	return syncedContent === undefined || draft === syncedContent ? serverContent : draft;
 }
 
+export type NotesTabView = 'editor-refresh-failed' | 'editor' | 'loading' | 'unavailable';
+
+/**
+ * Which Notes view to render. A failed refresh keeps the cached notes (TanStack Query keeps `data`
+ * on a refetch error), so the editor, its draft and the discard dialog stay, with a notice. Only a
+ * load with nothing cached shows the error state (Morticia #48363).
+ */
+export function notesTabView(query: {
+	data: unknown;
+	isError: boolean;
+	isLoading: boolean;
+}): NotesTabView {
+	if (query.isLoading) return 'loading';
+	if (query.data === undefined) return 'unavailable';
+	return query.isError ? 'editor-refresh-failed' : 'editor';
+}
+
 /** Whether leaving would discard text: the shown draft differs from what the server holds. */
 export function notesDirty(serverContent: string | undefined, draft: string): boolean {
 	return serverContent !== undefined && draft !== serverContent;

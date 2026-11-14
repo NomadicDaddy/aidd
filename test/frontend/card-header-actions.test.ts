@@ -153,7 +153,9 @@ describe('container-aware CardHeader actions', () => {
 		expect(projectAudits).toContain('Review Selected');
 		expect(projectAudits).toContain('id="project-audits-run-help"');
 		expect(diary).toContain("'Write today’s entry'");
-		expect(diary).toContain('filterAction={');
+		// Changed by decision: remediation-20261105-project-diary-design-sweep-p2
+		expect(diary).toContain('headerAction={');
+		expect(diary).not.toContain('filterAction={');
 		expect(diary).not.toContain('actionLayout="stacked"');
 		expect(settings).toContain('Restart');
 		expect(settings).toContain('Shutdown');

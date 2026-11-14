@@ -15,11 +15,13 @@ function frontend(...parts: string[]): Promise<string> {
 }
 
 describe('Project Detail content and admin tabs polish', () => {
-	test('keeps diary work in the filter surface and notes status beside the save action', async () => {
+	test('keeps the diary primary out of the filter surface and notes status beside the save action', async () => {
 		const diary = await detail('DiaryTab.tsx');
 		const notes = await detail('NotesTab.tsx');
 
-		expect(diary).toContain('filterAction={');
+		// Changed by decision: remediation-20261105-project-diary-design-sweep-p2
+		expect(diary).toContain('headerAction={');
+		expect(diary).not.toContain('filterAction={');
 		expect(diary).not.toContain('title="Today’s entry"');
 		expect(notes).toContain('<span className="text-xs text-muted-foreground">{savedAt}</span>');
 		expect(notes).toContain('aria-label="Rendered notes preview"');

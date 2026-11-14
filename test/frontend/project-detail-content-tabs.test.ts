@@ -307,7 +307,16 @@ describe('diary surfaces', () => {
 		expect(bar).toContain('<FilterToolbar');
 		expect(bar).toContain('noun="loaded activities"');
 		expect(bar).not.toContain('contentRailClass');
-		expect(bar).toContain('actions={action}');
+		// Changed by decision: remediation-20261105-project-diary-design-sweep-p2
+		expect(bar).not.toContain('actions=');
+		expect(bar).not.toContain('actionRole=');
+		// The page's primary rides its own right-aligned row above the toolbar, after the heading,
+		// and the toolbar keeps the heading only when there is no such row (the fleet Diary page).
+		expect(feed).toMatch(
+			/\{headerAction \? \(\s*<div className="flex items-center justify-end gap-2">\s*\{filterHeader\}\s*\{headerAction\}/u,
+		);
+		expect(feed).toContain('header={headerAction ? undefined : filterHeader}');
+		expect(feed.indexOf('{headerAction}')).toBeLessThan(feed.indexOf('<DiaryFilterBar'));
 		expect(bar).toContain('primaryControlCount={2}');
 		expect(bar).not.toContain('<Card className="flex flex-wrap items-center justify-between');
 	});

@@ -28,7 +28,6 @@ const WINDOW_OPTIONS: readonly SegmentedControlOption<DiaryWindowFilter>[] = (
  * discovered project, and until this it had no way to isolate one of them.
  */
 export function DiaryFilterBar({
-	action,
 	header,
 	kind,
 	onKindChange,
@@ -38,7 +37,6 @@ export function DiaryFilterBar({
 	timeWindow,
 	total,
 }: {
-	action?: ReactNode;
 	header?: ReactNode;
 	kind: DiaryKindFilter;
 	onKindChange: (value: DiaryKindFilter) => void;
@@ -52,8 +50,6 @@ export function DiaryFilterBar({
 	return (
 		<div className="@container">
 			<FilterToolbar
-				actionRole="display"
-				actions={action}
 				activeFilterCount={countActiveFilters(timeWindow !== 'all')}
 				columns="grid-cols-[minmax(0,1fr)_auto]"
 				filtered={shown}

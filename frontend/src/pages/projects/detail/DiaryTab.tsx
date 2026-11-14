@@ -21,7 +21,8 @@ export function DiaryTab({ projectPath }: { projectName: string; projectPath: st
 			<DiaryFeed
 				activityDisclosureLimit={8}
 				emptyMessage="No diary entries yet — write today’s entry to get started."
-				filterAction={
+				filterHeader={<TabIntro title="Diary" />}
+				headerAction={
 					<Button
 						disabled={writeEntry.isPending}
 						onClick={() => writeEntry.mutate()}
@@ -30,7 +31,6 @@ export function DiaryTab({ projectPath }: { projectName: string; projectPath: st
 						{writeEntry.isPending ? 'Starting…' : actionLabel}
 					</Button>
 				}
-				filterHeader={<TabIntro title="Diary" />}
 				projectPath={projectPath}
 			/>
 		</div>

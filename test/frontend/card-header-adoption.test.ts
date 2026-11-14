@@ -230,7 +230,9 @@ describe('CardHeader adoption', () => {
 		expect(milestones).toContain('title="Milestones"');
 
 		const diary = await source('projects', 'detail', 'DiaryTab.tsx');
-		expect(diary).toContain('filterAction={');
+		// Changed by decision: remediation-20261105-project-diary-design-sweep-p2
+		expect(diary).toContain('headerAction={');
+		expect(diary).not.toContain('filterAction={');
 		expect(diary).not.toContain('title="Today’s entry"');
 	});
 

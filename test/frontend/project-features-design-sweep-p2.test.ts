@@ -19,9 +19,20 @@ describe('project features design sweep P2', () => {
 		);
 		// Only the capped fallback remains as a standalone card; the old uncapped one is gone.
 		expect(tab).not.toContain('<Card className="flex flex-wrap items-center gap-2">');
-		expect(row).toContain(
-			'<div className="flex flex-wrap items-center gap-2 sm:ml-auto">{actions}</div>',
-		);
+		// The actions are siblings in the strip's own row, not a wrapper pushed to the right.
+		expect(row).toMatch(/value=\{value\} \/>\s*\{actions\}\s*<\/div>/u);
+		expect(row).not.toContain('ml-auto');
+	});
+
+	test('count on the left, button on the right, in the strip and the fallback card alike', async () => {
+		const work = await detail('AuditFindingsWork.tsx');
+		const count = work.indexOf('approved audit finding');
+		const pushed = work.indexOf('<span className="sm:ml-auto">');
+
+		// The trailing margin is on the button's own wrapper (a disabled Button sits inside a
+		// Tooltip span), after the count, so both placements put the count left and button right.
+		expect(pushed).toBeGreaterThan(count);
+		expect(work.slice(pushed)).toMatch(/^<span className="sm:ml-auto">\s*<Button/u);
 	});
 
 	test('the action keeps its count, source, title and disabled rule', async () => {

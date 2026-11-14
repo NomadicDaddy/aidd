@@ -30,17 +30,22 @@ export function AuditFindingsWork({
 				{count} approved audit finding{count === 1 ? '' : 's'}
 				{source ? ` from ${source}` : ''} ready to work
 			</span>
-			<Button
-				disabled={disabled}
-				onClick={onWork}
-				title={
-					source
-						? `Launch a coding sweep over approved ${source} findings`
-						: 'Launch a coding sweep over all approved audit findings'
-				}>
-				<ShieldCheck className="h-4 w-4" />
-				Work approved findings
-			</Button>
+			{/* The margin sits on a wrapper, not the Button: a disabled Button renders inside a
+			    Tooltip span, so the outer box is what has to move. From sm it pushes the button to
+			    the row's trailing edge, with the count staying on the left; at 390 it wraps flush-left. */}
+			<span className="sm:ml-auto">
+				<Button
+					disabled={disabled}
+					onClick={onWork}
+					title={
+						source
+							? `Launch a coding sweep over approved ${source} findings`
+							: 'Launch a coding sweep over all approved audit findings'
+					}>
+					<ShieldCheck className="h-4 w-4" />
+					Work approved findings
+				</Button>
+			</span>
 		</>
 	);
 }

@@ -16,8 +16,9 @@ import { LaunchTargetControl } from '../../../components/shared/LaunchTargetCont
 // The label is fixed rather than a prop. The two call sites had drifted to `Feature runs use` and
 // `Runs use` for the same control governing the same kind of run.
 //
-// `actions` is a run started under the same target (the Features tab's approved-findings sweep),
-// held at the strip's trailing edge.
+// `actions` is a run started under the same target (the Features tab's approved-findings sweep).
+// It renders as siblings in the strip's own flex row, so its count sits beside the control and its
+// button carries its own trailing margin.
 export function FeatureLaunchTargetRow({
 	actions,
 	onChange,
@@ -33,9 +34,7 @@ export function FeatureLaunchTargetRow({
 		<div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
 			<span className="text-xs text-muted-foreground">Feature runs use</span>
 			<LaunchTargetControl onChange={onChange} projectDir={projectDir} value={value} />
-			{actions ? (
-				<div className="flex flex-wrap items-center gap-2 sm:ml-auto">{actions}</div>
-			) : null}
+			{actions}
 		</div>
 	);
 }

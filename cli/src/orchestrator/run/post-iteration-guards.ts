@@ -34,21 +34,28 @@ import { buildWallClockTimeoutSummary } from './run-ending.ts';
 async function pushFeatureContractIssues(
 	acc: RunAccumulator,
 	deps: OrchestratorDeps,
+	alreadyReported: readonly string[],
 ): Promise<void> {
-	// Fail-soft: an unreadable collection is already reported by the invalid-metadata guard, and a
-	// validator that throws must not be what ends an otherwise good iteration. `try` rather than
-	// `.catch()` — a store stub without the method throws synchronously, before there is a promise.
+	// Fail-soft: a validator that throws must not be what ends an otherwise good iteration. `try`
+	// rather than `.catch()` — a store stub without the method throws synchronously, before there is
+	// a promise. Validation now reports a record that will not load as an issue on its feature.json;
+	// the invalid-metadata guard has already named those, so they are left out here and the agent
+	// gets one note per file.
 	let result;
 	try {
 		result = await deps.store.validateFeatures({ includeAudit: true });
 	} catch {
 		return;
 	}
-	if (result.valid || result.issues.length === 0) return;
-	for (const issue of result.issues) {
+	const named = new Set(alreadyReported.map((dir) => `.aidd/features/${dir}/feature.json`));
+	const issues = result.issues.filter(
+		(issue) => issue.path === undefined || !named.has(issue.path),
+	);
+	if (issues.length === 0) return;
+	for (const issue of issues) {
 		console.error(`[check-features] ${issue.id}: ${issue.message}`);
 	}
-	acc.pendingCarryoverNotes.push(featureContractIssuesNote(result.issues));
+	acc.pendingCarryoverNotes.push(featureContractIssuesNote(issues));
 }
 
 // A feature leased by another LIVE run is that run's for the duration: its agent is mid-flight
@@ -200,7 +207,11 @@ export async function endRunIfIterationGuardTripped(input: {
 	// still act on it. Run-end reconciliation reports the same issues, but only to the operator and
 	// only once the agent has gone; catching it here is what makes the loop closeable. Advisory by
 	// design — like the metadata guard above, the agent is the one who can fix it.
-	await pushFeatureContractIssues(acc, deps);
+	await pushFeatureContractIssues(
+		acc,
+		deps,
+		finalize.featureScope.invalidFeatureMetadata.map((failure) => failure.directory),
+	);
 
 	await pushDestroyedLeasedFeatures(acc, deps, plan, featureSnapshotBefore);
 

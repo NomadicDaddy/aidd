@@ -45,13 +45,16 @@ function finalize(): FinalizeIterationResult {
 	} as unknown as FinalizeIterationResult;
 }
 
-async function runGuard(projectDir: string): Promise<RunAccumulator> {
+async function runGuard(
+	projectDir: string,
+	result: FinalizeIterationResult = finalize(),
+): Promise<RunAccumulator> {
 	const acc = accumulator();
 	const exit = await endRunIfIterationGuardTripped({
 		acc,
 		deps: { store: new FileAiddStore(projectDir) } as unknown as OrchestratorDeps,
 		featureSnapshotBefore: emptySnapshot(),
-		finalize: finalize(),
+		finalize: result,
 		move: () => undefined,
 		plan: {} as never,
 		wallClockTimedOut: false,
@@ -91,6 +94,42 @@ describe('post-iteration feature contract check', () => {
 		expect(acc.pendingCarryoverNotes).toHaveLength(1);
 		expect(acc.pendingCarryoverNotes[0]).toContain('does not satisfy its contract');
 		expect(acc.pendingCarryoverNotes[0]).toContain('ghost');
+	});
+
+	// Validation counts a record that will not load as an issue on its feature.json (#50327). The
+	// invalid-metadata guard already names it with its own repair note, so the agent must get one
+	// note for that file, not two (Morticia #50393).
+	async function projectWithUnreadable(prefix: string): Promise<string> {
+		const projectDir = await healthyProject(prefix);
+		await writeJson(join(projectDir, '.aidd', 'features', 'feature-broken', 'feature.json'), {
+			blockingContext: null,
+			description: 'broken work',
+			id: 'feature-broken',
+			status: 'backlog',
+			title: 'Broken',
+		});
+		return projectDir;
+	}
+
+	test('an unreadable record the metadata guard named gets one note, not two', async () => {
+		const projectDir = await projectWithUnreadable('aidd-contract-unreadable-');
+		const named = finalize();
+		named.featureScope.invalidFeatureMetadata = [
+			{ directory: 'feature-broken', message: 'blockingContext: expected object' },
+		];
+		const acc = await runGuard(projectDir, named);
+		expect(acc.pendingCarryoverNotes).toHaveLength(1);
+		expect(acc.pendingCarryoverNotes[0]).not.toContain('does not satisfy its contract');
+		expect(acc.pendingCarryoverNotes[0]).toContain('feature-broken');
+	});
+
+	test('an unreadable record the metadata guard missed still reaches the agent', async () => {
+		const acc = await runGuard(
+			await projectWithUnreadable('aidd-contract-unreadable-unnamed-'),
+		);
+		expect(acc.pendingCarryoverNotes).toHaveLength(1);
+		expect(acc.pendingCarryoverNotes[0]).toContain('does not satisfy its contract');
+		expect(acc.pendingCarryoverNotes[0]).toContain('feature-broken');
 	});
 
 	test('stays silent on a clean collection, so a good run carries no nag', async () => {

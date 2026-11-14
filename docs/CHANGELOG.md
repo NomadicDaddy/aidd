@@ -21,7 +21,8 @@ All notable public aidd releases are documented here.
 - Leaving a project's Notes tab with unsaved text now asks first. Changing tab, opening another
   project or page, or closing the browser shows "Discard unsaved notes?": Cancel keeps the draft,
   and Discard changes leaves. Text typed while a save is still running is no longer replaced by
-  the saved copy when the save finishes.
+  the saved copy when the save finishes. If refreshing the notes fails, the editor and the draft
+  stay, with a short notice, instead of an error page.
 - Project Detail no longer shows "Loading project" for good when its first request fails. It
   shows the failure with a Retry button and a link back to Projects; a missing project still says
   "Project not found".

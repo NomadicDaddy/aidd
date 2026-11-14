@@ -16,6 +16,7 @@ import { useViewportFill } from '../../../hooks/useViewportFill.ts';
 import { cn } from '../../../lib/cn.ts';
 import { formatCount, formatDate } from '../../../lib/formatters.ts';
 import { monoTextareaClass } from '../../../lib/formStyles.ts';
+import { toneText } from '../../../lib/tones.ts';
 import { proseMeasureClass, sectionCaptionClass } from '../../../lib/typography.ts';
 import { notesDirty, notesTabView, syncedNotesDraft } from './notesDraft.ts';
 import { projectDetailViewportGutterPx } from './projectDetailViewport.ts';
@@ -131,7 +132,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
 						<span className="text-xs text-muted-foreground">
 							{savedAt}
 							{refreshFailed ? (
-								<span className="text-destructive block" role="status">
+								<span className={cn('block', toneText.red)} role="status">
 									Couldn't refresh notes from disk. Your draft is kept.
 								</span>
 							) : null}

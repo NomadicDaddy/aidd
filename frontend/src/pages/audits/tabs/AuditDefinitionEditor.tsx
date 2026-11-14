@@ -20,9 +20,11 @@ interface AuditDefinitionEditorProps {
 }
 
 /**
- * The catalog's definition editor. It runs full width under the row it edits, and selecting a row
- * scrolls it into view; sharing a narrow right-hand column with the launch-target picker would cost
- * the table ~470px of width it needs more.
+ * The catalog's definition editor. It runs full width after the catalog table, not under the row it
+ * edits, and selecting a row scrolls it into view; sharing a narrow right-hand column with the
+ * launch-target picker would cost the table ~470px of width it needs more. Because it sits after the
+ * table, the picked row carries a persistent selected state (the sidebar's active tone and teal edge,
+ * CatalogTable.tsx) so it stays identifiable when the table is scrolled back into view.
  */
 export function AuditDefinitionEditor({
 	auditPath,

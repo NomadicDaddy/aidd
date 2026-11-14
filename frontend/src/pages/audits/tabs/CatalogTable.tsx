@@ -71,6 +71,7 @@ export function CatalogTable({
 		if (allSelected) onClearAll();
 		else onSelectAll();
 	}
+	const isPicked = (name: string): boolean => highlightSelected && selectedAudit === name;
 	const hasSelectableDefinitions = definitions.some((item) => item.enabled);
 	// One empty state for both presentations, drawn ahead of the table rather than as a bare row
 	// under ten column labels here and a centred sentence in the card list below.
@@ -183,10 +184,12 @@ export function CatalogTable({
 						<tbody>
 							{definitions.map((item) => (
 								<tr
-									className={`cursor-pointer border-b border-border last:border-0 ${highlightSelected && selectedAudit === item.name ? 'bg-accent-muted text-accent-muted-foreground' : 'hover:bg-muted/60'}`}
+									className={`cursor-pointer border-b border-border last:border-0 ${isPicked(item.name) ? 'bg-accent-muted text-accent-muted-foreground' : 'hover:bg-muted/60'}`}
 									key={item.name}
 									onClick={() => onSelect(item.name)}>
-									<td className={compactCell}>
+									{/* Picked row's teal edge, on the cell: a <tr> box-shadow is unreliable. */}
+									<td
+										className={`${compactCell} ${isPicked(item.name) ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}>
 										<Checkbox
 											aria-label={`Select ${item.name} for launch`}
 											checked={selectedAuditNames.includes(item.name)}

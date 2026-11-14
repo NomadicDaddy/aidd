@@ -80,9 +80,12 @@ describe('catalog ranks and selection', () => {
 			/setSelectionInitialized\(true\);\s*setSelectedAudit\(firstVisibleAudit\);/u,
 		);
 		const table = await read('CatalogTable.tsx');
+		// Changed expectation (remediation-20261105-audit-definition-design-sweep-p2): the picked-row
+		// test moved into isPicked(), which both the row tint and its teal edge use.
 		expect(table).toContain(
-			"highlightSelected && selectedAudit === item.name ? 'bg-accent-muted",
+			'const isPicked = (name: string): boolean => highlightSelected && selectedAudit === name;',
 		);
+		expect(table).toContain("isPicked(item.name) ? 'bg-accent-muted");
 		expect(table).toContain('aria-pressed={selectedAudit === item.name}');
 		const cards = await read('CatalogCards.tsx');
 		expect(cards).toContain('const active = highlightSelected && open;');
@@ -120,5 +123,27 @@ describe('overrides', () => {
 		expect(snapToWholeRows(70, 40, 44)).toBe(70);
 		expect(snapToWholeRows(600, 40, 0)).toBe(600);
 		expect(await read('OverridesList.tsx')).toContain('snapRows: true');
+	});
+});
+
+// remediation-20261105-audit-definition-design-sweep-p2: the editor sits after the table, so the
+// picked row keeps a persistent selected state and the doc comment says where the editor is.
+describe('audit definition editor', () => {
+	test('the picked row carries the sidebar active tone and a teal edge', async () => {
+		const table = await read('CatalogTable.tsx');
+		expect(table).toContain(
+			"isPicked(item.name) ? 'bg-accent-muted text-accent-muted-foreground'",
+		);
+		expect(table).toContain(
+			"isPicked(item.name) ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''",
+		);
+	});
+
+	test('the doc comment places the editor after the table, not under its row', async () => {
+		const editor = await read('AuditDefinitionEditor.tsx');
+		expect(editor).toContain(
+			'It runs full width after the catalog table, not under the row it',
+		);
+		expect(editor).not.toContain('It runs full width under the row it edits');
 	});
 });

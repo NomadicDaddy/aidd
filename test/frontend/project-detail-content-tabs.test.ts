@@ -303,7 +303,8 @@ describe('diary surfaces', () => {
 		// The filter Card owns the measure so its chrome and both control groups end together.
 		const bar = await src('components/shared/diary/DiaryFilterBar.tsx');
 		const feed = await src('components/shared/diary/DiaryFeed.tsx');
-		expect(feed).toContain('<div className="page-reveal max-w-[80rem] space-y-5">');
+		// The feed restates no page maximum (remediation-20261105-diary-design-sweep-p2).
+		expect(feed).toContain('<div className="page-reveal space-y-5">');
 		expect(bar).toContain('<FilterToolbar');
 		expect(bar).toContain('noun="loaded activities"');
 		expect(bar).not.toContain('contentRailClass');

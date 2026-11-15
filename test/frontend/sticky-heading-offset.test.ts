@@ -90,11 +90,14 @@ describe('generated prose cannot force the page sideways', () => {
 
 	test('the diary card breaks the fields it renders itself', async () => {
 		const card = stripComments(
-			await read('components', 'shared', 'diary', 'DiaryEntryCard.tsx'),
+			await read('components', 'shared', 'diary', 'DiaryEntryRow.tsx'),
 		);
 
 		// Title and summary are generated text outside MarkdownContent, so they need their own rule.
 		expect(card).toContain('font-semibold break-words text-foreground');
-		expect(card).toContain('mt-1 text-sm break-words text-foreground ${proseMeasureClass}');
+		// The summary is one clamped line of the row until the entry is opened
+		// (remediation-20261105-diary-design-sweep-p2).
+		expect(card).toContain("'break-words text-muted-foreground',");
+		expect(card).toContain("!expanded && 'line-clamp-1',");
 	});
 });

@@ -125,13 +125,17 @@ describe('dashboard local design findings', () => {
 describe('diary local design findings', () => {
 	test('aligns card actions and timeline columns while preserving readable prose', async () => {
 		const [entry, timeline, columns, detail] = await Promise.all([
-			source('components/shared/diary/DiaryEntryCard.tsx'),
+			source('components/shared/diary/DiaryEntryRow.tsx'),
 			source('components/shared/diary/DiaryTimelineList.tsx'),
 			source('components/shared/diary/diaryTimelineColumns.ts'),
 			source('components/shared/diary/DiaryTimelineDetail.tsx'),
 		]);
 
-		expect(entry).toContain('<div className="flex flex-wrap items-center gap-2">');
+		// Changed by decision: remediation-20261105-diary-design-sweep-p2: an entry row wraps as a
+		// flex line on a phone and lays its cells onto the feed's tracks from 45rem.
+		expect(entry).toContain(
+			'<div className="flex min-w-0 flex-wrap items-center gap-2 @min-[45rem]:contents">',
+		);
 		expect(entry).toContain('variant="embedded"');
 		expect(entry).not.toContain('font-mono');
 		expect(timeline).toContain('@min-[45rem]:grid-cols-(--diary-grid-columns)');

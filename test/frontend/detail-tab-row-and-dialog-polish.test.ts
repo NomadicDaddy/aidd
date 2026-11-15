@@ -94,7 +94,7 @@ describe('Project Detail row and dialog polish', () => {
 	});
 
 	test('exposes diary disclosure state and one advertised Notes save state', async () => {
-		const entry = await diary('DiaryEntryCard.tsx');
+		const entry = await diary('DiaryEntryRow.tsx');
 		const notes = await detail('NotesTab.tsx');
 
 		expect(entry).toContain('aria-controls={detailsId}');

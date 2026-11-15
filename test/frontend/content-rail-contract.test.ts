@@ -21,7 +21,7 @@ const pageCompositions = {
 	'pages/about/AboutPage.tsx': 'reading',
 	'pages/audits/AuditsPage.tsx': 'catalog',
 	'pages/dashboard/DashboardPage.tsx': 'data',
-	'pages/diary/DiaryPage.tsx': 'data',
+	'pages/diary/DiaryPage.tsx': 'workflow',
 	'pages/director/DirectorPage.tsx': 'data',
 	'pages/docs/DocsNotFound.tsx': 'reading',
 	'pages/docs/DocsPage.tsx': 'reading',

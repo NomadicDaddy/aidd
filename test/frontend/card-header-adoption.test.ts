@@ -24,7 +24,7 @@ const sectionHeadingClass =
 // Files that carry a heading at a CardHeader rank for a reason other than titling a card section.
 // Every entry is a claim that CardHeader would be the wrong component there, not merely awkward.
 const exemptions: { file: string; why: string }[] = [
-	{ file: 'diary/DiaryEntryCard.tsx', why: 'list-item title inside a feed row, not a section' },
+	{ file: 'diary/DiaryEntryRow.tsx', why: 'list-item title inside a feed row, not a section' },
 	{ file: 'director/DirectorChatSection.tsx', why: 'label for the session rail, not a section' },
 	// The launch-preview dialog moved out of DirectorSuggestions.tsx when the queue rows changed
 	// shape and pushed the module past the per-file line cap; its title went with it. What is left

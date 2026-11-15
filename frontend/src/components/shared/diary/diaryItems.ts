@@ -8,6 +8,8 @@ export interface DiaryDayGroup {
 	items: DiaryTimelineItem[];
 	key: string;
 	label: string;
+	/** Today or Yesterday: the label already says how recent the day is. */
+	recent: boolean;
 }
 
 const KIND_LABELS: Record<DiaryTimelineKind, string> = {
@@ -88,6 +90,7 @@ export function groupDiaryByDay(
 			items: [],
 			key,
 			label: dayLabelForKey(key, todayKey),
+			recent: key === todayKey || key === shiftDayKey(todayKey, -1),
 		};
 		groups.set(key, created);
 		return created;

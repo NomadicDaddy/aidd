@@ -11,7 +11,6 @@ import { sectionCaptionClass } from '../../../lib/typography.ts';
 import { Button } from '../../ui/button.tsx';
 import { EmptyState } from '../EmptyState.tsx';
 import { LoadingState } from '../LoadingState.tsx';
-import { DiaryEntryCard } from './DiaryEntryCard.tsx';
 import { DiaryFilterBar } from './DiaryFilterBar.tsx';
 import { diaryFilterRegister, filterDiaryEntries, filterTimelineItems } from './diaryFilters.ts';
 import { groupDiaryByDay } from './diaryItems.ts';
@@ -61,8 +60,10 @@ export function DiaryFeed({
 
 	return (
 		// PageRail owns the shared width, so every child border, rule, hover band, and control ends on
-		// the same edge without restating the page measure.
-		<div className="page-reveal max-w-[80rem] space-y-5">
+		// the same edge without restating the page measure. Changed by decision:
+		// remediation-20261105-diary-design-sweep-p2: the feed's own 80rem cap stopped the toolbar and
+		// day cards 682px (2250x1309) to 992px (2560x1440) short of the Diary page's header action.
+		<div className="page-reveal space-y-5">
 			{/* A run-starting primary is not a filter: in the toolbar it sat between the time window
 			    and the readout as the page's heaviest control inside display chrome. It takes its own
 			    row on the rail, right-aligned from `sm` up, and stays visible at phone width and over
@@ -115,25 +116,27 @@ export function DiaryFeed({
 									'sticky top-[var(--app-topbar-height,0px)] z-10 mb-2 border-t border-border bg-background/90 pt-4 pb-2 backdrop-blur',
 								)}>
 								<span>{group.label}</span>
-								<span
-									className="ml-2 font-normal tracking-normal normal-case"
-									title={new Date(`${group.key}T00:00:00`).toLocaleDateString()}>
-									·{' '}
-									{formatRelativeAge(
-										new Date(`${group.key}T00:00:00`).toISOString(),
-									)}
-								</span>
+								{/* Changed by decision: remediation-20261105-diary-design-sweep-p2.
+								    Measured from local midnight, Today's age read 'Today · 6h ago'
+								    above a row stamped 25 minutes earlier, and 'Yesterday · 1d ago'
+								    restated its own label. Today and Yesterday carry their recency
+								    in the label; an older day's label is its date, so its age is
+								    the useful addition. */}
+								{group.recent ? null : (
+									<span className="ml-2 font-normal tracking-normal normal-case">
+										·{' '}
+										{formatRelativeAge(
+											new Date(`${group.key}T00:00:00`).toISOString(),
+										)}
+									</span>
+								)}
 							</DayHeading>
-							<div className="col-span-full grid grid-cols-subgrid gap-x-2 gap-y-3">
-								{group.entries.map((entry) => (
-									<div className="col-span-full" key={entry.id}>
-										<DiaryEntryCard entry={entry} showProject={showProject} />
-									</div>
-								))}
+							<div className="col-span-full grid grid-cols-subgrid gap-x-2">
 								<DiaryTimelineList
 									{...(activityDisclosureLimit === undefined
 										? {}
 										: { initiallyVisible: activityDisclosureLimit })}
+									entries={group.entries}
 									items={group.items}
 									kindFilter={kind}
 									scopeLabel={group.label}

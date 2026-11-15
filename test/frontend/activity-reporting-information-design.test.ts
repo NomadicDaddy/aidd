@@ -17,10 +17,12 @@ describe('activity and report hierarchy', () => {
 		expect(table).toContain('divide-y divide-border');
 	});
 
-	test('aligns the Diary action and record feed to the data rail', async () => {
+	test('aligns the Diary action and record feed to one bounded rail', async () => {
 		const diary = await source('pages/diary/DiaryPage.tsx');
 
-		expect(diary).toContain('const PAGE_RAIL = pageRailByContentType.data;');
+		// Changed by decision: remediation-20261105-diary-design-sweep-p2: the bounded rail ends the
+		// header action, toolbar and day cards on one edge.
+		expect(diary).toContain('const PAGE_RAIL = pageRailByContentType.workflow;');
 		expect(diary).toContain('<PageRail className="page-reveal space-y-5" rail={PAGE_RAIL}>');
 		expect(diary.indexOf('rail={PAGE_RAIL}')).toBeLessThan(diary.indexOf('title="Diary"'));
 	});

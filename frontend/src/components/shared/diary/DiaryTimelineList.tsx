@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 
-import type { DiaryTimelineItem } from '../../../api/types.ts';
+import type { DiaryEntry, DiaryTimelineItem } from '../../../api/types.ts';
 import type { DiaryKindFilter } from './diaryFilters.ts';
 
 import { cn } from '../../../lib/cn.ts';
@@ -13,6 +13,7 @@ import { Button } from '../../ui/button.tsx';
 import { Card } from '../../ui/card.tsx';
 import { DisclosureMarker } from '../DisclosureMarker.tsx';
 import { classifyDiaryTimelineRun } from '../local-aidd-history/outcome.ts';
+import { DiaryEntryRow } from './DiaryEntryRow.tsx';
 import { timelineItemTone, timelineKindLabel } from './diaryItems.ts';
 import { DiaryKindIcon } from './DiaryKindIcon.tsx';
 import {
@@ -210,12 +211,15 @@ function DiaryTimelineRow({
 }
 
 export function DiaryTimelineList({
+	entries = [],
 	initiallyVisible,
 	items,
 	kindFilter = 'all',
 	scopeLabel,
 	showProject = false,
 }: {
+	/** The day's narrative entries: rows above its activity, outside the activity disclosure. */
+	entries?: DiaryEntry[];
 	initiallyVisible?: number;
 	items: DiaryTimelineItem[];
 	kindFilter?: DiaryKindFilter;
@@ -225,7 +229,7 @@ export function DiaryTimelineList({
 	const [expanded, setExpanded] = useState(false);
 	const listId = useId();
 	const columns = diaryTimelineColumns(kindFilter, showProject);
-	if (items.length === 0) return null;
+	if (entries.length === 0 && items.length === 0) return null;
 	const visibleLimit =
 		typeof initiallyVisible === 'number' && initiallyVisible > 0
 			? initiallyVisible
@@ -241,6 +245,9 @@ export function DiaryTimelineList({
 			<ul
 				className="col-span-full grid grid-cols-subgrid gap-x-2 divide-y divide-border text-sm"
 				id={listId}>
+				{entries.map((entry) => (
+					<DiaryEntryRow columns={columns} entry={entry} key={entry.id} />
+				))}
 				{visibleItems.map((item) => (
 					<DiaryTimelineRow columns={columns} item={item} key={item.id} />
 				))}

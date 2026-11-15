@@ -21,15 +21,25 @@ describe('Project Detail measure alignment', () => {
 
 	test('lifts diary and artifact row measures to their containing compositions', async () => {
 		const feed = await read('components', 'shared', 'diary', 'DiaryFeed.tsx');
-		const entry = await read('components', 'shared', 'diary', 'DiaryEntryCard.tsx');
+		const entry = await read('components', 'shared', 'diary', 'DiaryEntryRow.tsx');
 		const filter = await read('components', 'shared', 'diary', 'DiaryFilterBar.tsx');
 		const timeline = await read('components', 'shared', 'diary', 'DiaryTimelineList.tsx');
 		const artifacts = await read('pages', 'projects', 'detail', 'ArtifactsTab.tsx');
 		const artifactRow = await read('pages', 'projects', 'detail', 'ArtifactInventoryRow.tsx');
 
-		expect(feed).toContain('<div className="page-reveal max-w-[80rem] space-y-5">');
+		// Changed by decision: remediation-20261105-diary-design-sweep-p2. The feed restates no
+		// page-area maximum: the Diary page's bounded rail ends header, toolbar and day cards on one
+		// edge, and an entry is a row of its day card on the feed's shared tracks.
+		expect(feed).toContain('<div className="page-reveal space-y-5">');
+		expect(feed).not.toContain('max-w-[80rem]');
 		expect(feed).not.toContain('mx-auto max-w-[61rem] space-y-5');
-		expect(entry).toContain('<Card variant="panel">');
+		expect(entry).toContain(
+			'<li className="col-span-full grid grid-cols-subgrid items-start px-3 py-2">',
+		);
+		expect(entry).not.toContain('<Card');
+		expect(timeline).toContain(
+			'<DiaryEntryRow columns={columns} entry={entry} key={entry.id} />',
+		);
 		expect(filter).toContain('<FilterToolbar');
 		expect(feed).toContain('<DiaryTimelineGrid kindFilter={kind} showProject={showProject}>');
 		expect(timeline).toContain(

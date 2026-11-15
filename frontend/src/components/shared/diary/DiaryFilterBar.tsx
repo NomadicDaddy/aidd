@@ -4,6 +4,7 @@ import type { SegmentedControlOption } from '../../ui/segmented-control.tsx';
 import type { DiaryKindFilter, DiaryWindowFilter } from './diaryFilters.ts';
 
 import { countActiveFilters } from '../../../lib/filterFields.ts';
+import { FieldRow } from '../../ui/field.tsx';
 import { SegmentedControl } from '../../ui/segmented-control.tsx';
 import { FilterToolbar } from '../FilterToolbar.tsx';
 import { DIARY_KINDS, diaryKindLabels, diaryWindowLabels } from './diaryFilters.ts';
@@ -60,22 +61,25 @@ export function DiaryFilterBar({
 				primaryControlCount={2}
 				readoutLabel="Showing"
 				total={total}>
-				<div className="min-w-0">
+				{/* Changed by decision: remediation-20261105-diary-design-sweep-p2. Each control takes
+				    the visible group caption TelemetryFilterToolbar gives its own, so the two
+				    selected 'All' segments are told apart on screen, not only by their aria-label. */}
+				<FieldRow className="min-w-0" group label="Event kind">
 					<SegmentedControl
 						ariaLabel="Event kind"
 						onChange={onKindChange}
 						options={KIND_OPTIONS}
 						value={kind}
 					/>
-				</div>
-				<div className="min-w-0">
+				</FieldRow>
+				<FieldRow className="min-w-0" group label="Time window">
 					<SegmentedControl
 						ariaLabel="Time window"
 						onChange={onWindowChange}
 						options={WINDOW_OPTIONS}
 						value={timeWindow}
 					/>
-				</div>
+				</FieldRow>
 			</FilterToolbar>
 		</div>
 	);

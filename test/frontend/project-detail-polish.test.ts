@@ -538,7 +538,9 @@ describe('diary tab', () => {
 		// The route provides the page rail once, so cards, sticky rules, hover bands, filters, and
 		// content inherit one edge.
 		expect(feed).not.toContain('max-w-5xl');
-		expect(feed).toContain('<div className="page-reveal max-w-[80rem] space-y-5">');
+		// No 80rem of its own either (remediation-20261105-diary-design-sweep-p2).
+		expect(feed).toContain('<div className="page-reveal space-y-5">');
+		expect(feed).not.toContain('max-w-[80rem]');
 		expect(feed).toContain('border-t border-border');
 		expect(feed).not.toContain('contentRailClass');
 		const page = await readFile(resolve(FRONTEND_SRC, 'pages/diary/DiaryPage.tsx'), 'utf8');

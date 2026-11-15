@@ -205,7 +205,9 @@ describe('diary feed chrome', () => {
 		expect(page).toContain('page-reveal space-y-5');
 		expect(page).not.toContain('max-w-5xl');
 		expect(feed).not.toContain('max-w-5xl');
-		expect(feed).toContain('<div className="page-reveal max-w-[80rem] space-y-5">');
+		// The rail owns the width (remediation-20261105-diary-design-sweep-p2).
+		expect(feed).toContain('<div className="page-reveal space-y-5">');
+		expect(page).toContain('const PAGE_RAIL = pageRailByContentType.workflow;');
 		expect(feed).toContain('border-t border-border');
 		expect(feed).not.toContain('contentRailClass');
 		expect(feed).toContain('filterReset="toolbar"');
@@ -229,14 +231,43 @@ describe('diary feed chrome', () => {
 
 		expect(bar).toContain('ariaLabel="Event kind"');
 		expect(bar).toContain('ariaLabel="Time window"');
+		// Each selected 'All' is told apart by a visible caption, as on Telemetry
+		// (remediation-20261105-diary-design-sweep-p2).
+		expect(bar).toContain('<FieldRow className="min-w-0" group label="Event kind">');
+		expect(bar).toContain('<FieldRow className="min-w-0" group label="Time window">');
 		expect(bar).toContain('filtered={shown}');
 		expect(bar).toContain('total={total}');
+	});
+
+	test('names recency once: Today and Yesterday carry no age, older days do', async () => {
+		const now = new Date(2026, 10, 15, 6, 40).getTime();
+		const item = (id: string, startedAt: number) =>
+			({ id, kind: 'run', startedAt, status: 'completed', title: id }) as DiaryTimelineItem;
+		const groups = groupDiaryByDay(
+			[],
+			[
+				item('today', new Date(2026, 10, 15, 6, 15).getTime()),
+				item('yesterday', new Date(2026, 10, 14, 22, 0).getTime()),
+				item('older', new Date(2026, 10, 12, 9, 0).getTime()),
+			],
+			now,
+		);
+		expect(groups.map((group) => [group.label, group.recent])).toEqual([
+			['Today', true],
+			['Yesterday', true],
+			[groups[2]?.label ?? '', false],
+		]);
+		const feed = await readFile(
+			resolve(FRONTEND_ROOT, 'src/components/shared/diary/DiaryFeed.tsx'),
+			'utf8',
+		);
+		expect(feed).toContain('{group.recent ? null : (');
 	});
 
 	test('keeps the diary off raw palette colours', async () => {
 		const sources = await Promise.all(
 			[
-				'DiaryEntryCard.tsx',
+				'DiaryEntryRow.tsx',
 				'DiaryFeed.tsx',
 				'DiaryFilterBar.tsx',
 				'DiaryTimelineList.tsx',

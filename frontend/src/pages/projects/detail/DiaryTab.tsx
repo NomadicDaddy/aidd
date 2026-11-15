@@ -16,8 +16,9 @@ export function DiaryTab({ projectPath }: { projectName: string; projectPath: st
 
 	return (
 		<div>
-			{/* The project tab follows the same bounded measure as its siblings. Prose inside each
-			    entry keeps its own reading cap; widening the feed gives metadata and controls room. */}
+			{/* The feed takes the project page's rail, the width its sibling tabs already use; it
+			    no longer carries a cap of its own (remediation-20261105-diary-design-sweep-p2).
+			    Prose inside each entry keeps its own reading cap. */}
 			<DiaryFeed
 				activityDisclosureLimit={8}
 				emptyMessage="No diary entries yet — write today’s entry to get started."

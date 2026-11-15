@@ -10,6 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- In a feature's details, a long unbroken command, path or URL in the Description or Spec card now wraps inside the card instead of running past its border into the Metadata column.
 - On a project's Diary tab, Write today's entry (or Update today's entry) has its own row above the filters, on the right, instead of sitting in the middle of the filter bar between the time window and the "Showing" count. The filter bar now holds only the filters, the count and Reset. The button stays in view on a phone and when the diary is empty.
 - On a project's Interview tab, each question's open arrow now leads the row, before its priority badge, as it does once the question is open. It no longer sits alone at the far right edge of a wide screen, more than a thousand pixels past the question, and it no longer jumps sides when you open a question.
 - On a project's Milestones tab, the Auto-place features button explains itself: hover it or tab to it and its tooltip says what auto-place repairs. The small question-mark icon beside it, a 16px target with no button outline, is gone, so the button and New milestone sit at the same spacing as the rest of the row.

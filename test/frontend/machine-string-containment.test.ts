@@ -7,6 +7,7 @@ const FRONTEND_ROOT = join(ROOT, 'frontend');
 
 interface RenderedSurfaces {
 	command: string;
+	featureText: string;
 	invocations: string;
 	leaderboard: string;
 	notFound: string;
@@ -18,6 +19,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { NotFoundPage } from './src/pages/notFound/NotFoundPage.tsx';
+import { FeatureTextSection } from './src/pages/projects/detail/FeatureDetailSections.tsx';
 import { RunCommandBlock } from './src/components/shared/run-detail/runDetailParts.tsx';
 import { InvocationsTable } from './src/pages/telemetry/InvocationsTable.tsx';
 import { LeaderboardCard } from './src/pages/telemetry/LeaderboardCard.tsx';
@@ -26,6 +28,7 @@ const resourceName = 'AGENT_TOOL_SANDBOX+' + 'ARCHITECTURE+'.repeat(42);
 const resourceId = 'audit-' + 'unbroken-key-'.repeat(42);
 const pathname = '/' + 'unbroken-path-segment'.repeat(7);
 const command = 'bun run start -- --project-dir D:\\applications\\' + 'unbroken-folder'.repeat(12);
+const specToken = '([System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve+NamedCurves]::nistP256).ExportECPrivateKeyPem())';
 
 const row = {
 	avgDurationMs: 1000,
@@ -84,6 +87,7 @@ console.log(JSON.stringify({
 		command: { args: [], display: command, source: 'exact' },
 		runId: 'run-machine-string',
 	})),
+	featureText: render(createElement(FeatureTextSection, { children: '1. Run ' + specToken, title: 'Spec' })),
 	invocations: render(createElement(InvocationsTable, { invocations: [invocation] })),
 	leaderboard: render(createElement(LeaderboardCard, { rows: [row] })),
 	notFound: renderToStaticMarkup(createElement(
@@ -136,5 +140,8 @@ describe('machine strings stay inside the surface that owns them', () => {
 		expect(rendered.notFound).toContain('unbroken-path-segment'.repeat(7));
 		expect(rendered.command).toContain('break-words [overflow-wrap:anywhere]');
 		expect(rendered.command).toContain('unbroken-folder'.repeat(12));
+		expect(rendered.featureText).toContain('whitespace-pre-wrap');
+		expect(rendered.featureText).toContain('break-words [overflow-wrap:anywhere]');
+		expect(rendered.featureText).toContain('ExportECPrivateKeyPem()');
 	});
 });

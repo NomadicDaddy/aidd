@@ -3,7 +3,7 @@ import type { ProjectFeatureApproval, ProjectFeatureBlockingContext } from '../.
 import { cn } from '../../../lib/cn.ts';
 import { formatDate } from '../../../lib/formatters.ts';
 import { toneBorder, toneText } from '../../../lib/tones.ts';
-import { sectionCaptionClass } from '../../../lib/typography.ts';
+import { machineTextBreakClass, sectionCaptionClass } from '../../../lib/typography.ts';
 
 // Presentational sections for the feature details dialog, split out to keep the dialog module under
 // the file-size budget. Each renders nothing when it has no data so callers can drop them in
@@ -14,7 +14,11 @@ export function FeatureTextSection({ children, title }: { children: string; titl
 	return (
 		<section>
 			<h3 className={sectionCaptionClass}>{title}</h3>
-			<p className="mt-2 rounded-md border border-border bg-muted p-3 text-sm leading-6 whitespace-pre-wrap text-foreground">
+			<p
+				className={cn(
+					'mt-2 rounded-md border border-border bg-muted p-3 text-sm leading-6 whitespace-pre-wrap text-foreground',
+					machineTextBreakClass,
+				)}>
 				{children}
 			</p>
 		</section>

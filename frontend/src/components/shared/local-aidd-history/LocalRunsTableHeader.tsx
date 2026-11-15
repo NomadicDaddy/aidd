@@ -12,11 +12,13 @@ export function LocalRunsTableHeader({
 }) {
 	return (
 		<>
-			{/* Started is fixed, not a share: formatDate's longest label ("Nov 13, 2026, 11:17 PM")
-			    measures 130px at text-xs, so w-44 holds it on one line with its px-4 padding, where
-			    12% left 121px at 2250 and 106px at 1440 and orphaned the meridiem. Result gives up
-			    the slack (its badges measured 129px in a 275px track); Execution target keeps 26%
-			    for its chip row. Summary takes what remains. */}
+			{/* Started is fixed, not a share: the en-US formatDate label ("Nov 13, 2026, 11:17 PM")
+			    measures 130px at text-xs, so w-44 fits it on one line with its px-4 padding, where
+			    12% left 121px at 2250 and 106px at 1440 and orphaned the meridiem. The width does
+			    this, not nowrap: formatDate follows the browser locale, and a longer label must wrap
+			    inside the column rather than paint over Execution target. Result gives up the slack
+			    (its badges measured 129px in a 275px track); Execution target keeps 26% for its chip
+			    row. Summary takes what remains. */}
 			<colgroup>
 				<col className="w-11" />
 				<col className="w-44" />

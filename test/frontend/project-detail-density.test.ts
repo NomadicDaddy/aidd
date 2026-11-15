@@ -155,7 +155,12 @@ describe('project detail density contracts', () => {
 		expect(tableHeader).toContain('<col className="w-44" />');
 		expect(tableHeader).toContain('<col className="w-[20%]" />');
 		expect(tableHeader).not.toContain('w-[12%]');
-		expect(table).toMatch(/<td className="[^"]*whitespace-nowrap[^"]*">\s*\{startedLabel\}/u);
+		// The width holds the en-US label on one line; nowrap would push a longer locale's label
+		// over the Execution target column instead of letting it wrap.
+		expect(table).toContain('<td className="px-4 py-3 text-xs text-muted-foreground">');
+		expect(table).not.toMatch(
+			/<td className="[^"]*whitespace-nowrap[^"]*">\s*\{startedLabel\}/u,
+		);
 		expect(tableHeader.match(/<SortableColumnHeader/gu)).toHaveLength(3);
 		expect(tableHeader).toContain('<col className="w-28" />');
 		expect(tableHeader).toContain('<col />');

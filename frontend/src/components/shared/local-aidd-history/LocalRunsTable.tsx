@@ -233,7 +233,7 @@ export function LocalRunsTable({
 														</span>
 													)}
 												</td>
-												<td className="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground">
+												<td className="px-4 py-3 text-xs text-muted-foreground">
 													{startedLabel}
 												</td>
 												<td className="px-4 py-3">

@@ -50,6 +50,12 @@ describe('settings tab local design contracts', () => {
 		expect(sharedMetadata).toContain('size="compact"');
 		expect(sharedMetadata).toContain('aria-label="Add shared file entry"');
 		expect(sharedMetadata).not.toContain('FileSymlink');
+		// Changed by decision: remediation-20261105-settings-workspace-design-sweep-p2
+		// The Shared Files card measures its own Source/Target grid, not the page rail.
+		expect(sharedMetadata).toContain('<Card className="@container flex flex-col gap-2">');
+		expect(sharedMetadata).toContain(
+			'<FormGrid className="flex-1 gap-2 @min-[45rem]:grid-cols-2">',
+		);
 		expect(sharedMetadata).not.toContain('FolderSymlink');
 	});
 

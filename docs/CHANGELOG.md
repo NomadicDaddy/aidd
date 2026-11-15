@@ -10,6 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- In Settings → Workspace, each Shared Files entry now shows its Source and Target paths one above the other at the card's full width, instead of two narrow boxes side by side with little room for a path longer than d:\applications\AGENTS.md.
 - In the Import skill dialog, Category now sits under Local folder, above Preview, so the steps read in order: choose the folder and category, preview, then import. Before, Preview came between the two, and picking a category after previewing cleared the preview and left Import disabled.
 - On the Projects page, the table's column chooser now reads "Optional columns 0/8" instead of "Columns 0/8", so its count no longer suggests that no columns are showing.
 - On a project's Dependencies tab, the lines between features are easier to see at rest, fade further when you select a feature, and have their own entry in the legend. In a wide graph, the most-connected features in a column now sit next to the features that depend on them, so their lines no longer run under unrelated cards.

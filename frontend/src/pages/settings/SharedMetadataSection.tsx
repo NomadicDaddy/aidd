@@ -60,7 +60,12 @@ export function SharedMetadataSection({
 				/>
 			</Card>
 
-			<Card className="flex flex-col gap-2">
+			{/* Its own container: the Source/Target grid's 45rem query otherwise measured the 80rem
+			    page rail and split this half-width card into two ~270px path fields, too narrow
+			    for a path much longer than d:\applications\AGENTS.md, while Shared Directories
+			    beside it got the full card. Measured against the card, it stays one column until
+			    the card is 45rem. */}
+			<Card className="@container flex flex-col gap-2">
 				<CardHeader
 					className="mb-0"
 					description="Copied during scaffolding to a project-relative target, or the source filename at the project root. Existing files can be overwritten; write allowlists limit the permitted targets."

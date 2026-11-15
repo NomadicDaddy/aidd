@@ -173,7 +173,13 @@ describe('the pinned seam is drawn from one token', () => {
 		expect(styles).toContain(
 			"export const pinnedLeftEdgeClass = 'shadow-[inset_-8px_0_8px_-8px_rgba(0,0,0,0.35)]';",
 		);
-		expect(styles).not.toContain('pinnedRightEdgeClass');
+		// Changed by decision: remediation-20261105-recipes-table-design-sweep-p2
+		// The right-pinned seam is now shared too (Features and Recipes Actions). A positive x-offset
+		// lays it along the left inner edge, facing the columns that scroll beneath it.
+		expect(styles).toContain('export const pinnedRightEdgeClass =');
+		expect(styles).toContain(
+			"'shadow-[inset_8px_0_8px_-8px_rgba(0,0,0,0.35)] border-l border-control-border'",
+		);
 	});
 
 	test('every pinned cell imports the seam instead of spelling one', async () => {

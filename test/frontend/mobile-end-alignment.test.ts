@@ -158,6 +158,15 @@ const GATED: readonly {
 		present: ['sm:ml-auto', 'sm:justify-end'],
 	},
 	{
+		// Changed by decision: remediation-20261115-diary-feed-end-alignment-gate
+		absent: ['flex items-center justify-end gap-2'],
+		file: 'components/shared/diary/DiaryFeed.tsx',
+		measured:
+			"Write today's entry alone on its line at 390x844 and 360x800, right edge 374 and 344 " +
+			'(.aidd/screenshots/20261114-project-diary-after)',
+		present: ['flex items-center sm:justify-end'],
+	},
+	{
 		absent: ['grid-cols-[auto_auto] items-end justify-end'],
 		file: 'components/shared/CardSortControl.tsx',
 		measured: 'Sort by caption 155px of a 324px rail',

@@ -26,8 +26,6 @@ const REVIEWED_GATED_GRIDS: Record<string, string> = {
 	'pages/settings/DirectorProfileSection.tsx': 'form controls carry min-w-0',
 	'pages/projects/CandidateIntakePreview.tsx': 'the hash-bearing dd carries min-w-0',
 	'pages/projects/detail/ArtifactInventoryRow.tsx': 'items carry min-w-0 and truncate',
-	'pages/projects/detail/AuditCompactRow.tsx':
-		'items carry min-w-0; the mono dd carries break-all',
 	'pages/projects/detail/FeatureDetailsDialog.tsx':
 		'prose and pre content wraps; the inner detail grid declares a base template',
 	'pages/projects/detail/HistoryTab.tsx':

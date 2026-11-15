@@ -65,10 +65,13 @@ export function DiaryFeed({
 		<div className="page-reveal max-w-[80rem] space-y-5">
 			{/* A run-starting primary is not a filter: in the toolbar it sat between the time window
 			    and the readout as the page's heaviest control inside display chrome. It takes its own
-			    row on the rail, right-aligned, and stays visible at phone width and over an empty
-			    feed. The panel heading moves with it so the heading still precedes the action. */}
+			    row on the rail, right-aligned from `sm` up, and stays visible at phone width and over
+			    an empty feed. On a phone it is alone on its line, so it starts at the left edge rather
+			    than floating right. The panel heading moves with it so the heading still precedes the
+			    action; it renders for assistive tech only, so the row has no gap, which would push
+			    the button 8px in from the content edge on a phone. */}
 			{headerAction ? (
-				<div className="flex items-center justify-end gap-2">
+				<div className="flex items-center sm:justify-end">
 					{filterHeader}
 					{headerAction}
 				</div>

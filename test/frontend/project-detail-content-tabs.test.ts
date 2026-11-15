@@ -310,10 +310,12 @@ describe('diary surfaces', () => {
 		// Changed by decision: remediation-20261105-project-diary-design-sweep-p2
 		expect(bar).not.toContain('actions=');
 		expect(bar).not.toContain('actionRole=');
-		// The page's primary rides its own right-aligned row above the toolbar, after the heading,
-		// and the toolbar keeps the heading only when there is no such row (the fleet Diary page).
+		// The page's primary rides its own row above the toolbar, after the heading, right-aligned
+		// from `sm` up and start-aligned on a phone where it is alone on its line, and the toolbar
+		// keeps the heading only when there is no such row (the fleet Diary page).
+		// Changed by decision: remediation-20261115-diary-feed-end-alignment-gate
 		expect(feed).toMatch(
-			/\{headerAction \? \(\s*<div className="flex items-center justify-end gap-2">\s*\{filterHeader\}\s*\{headerAction\}/u,
+			/\{headerAction \? \(\s*<div className="flex items-center sm:justify-end">\s*\{filterHeader\}\s*\{headerAction\}/u,
 		);
 		expect(feed).toContain('header={headerAction ? undefined : filterHeader}');
 		expect(feed.indexOf('{headerAction}')).toBeLessThan(feed.indexOf('<DiaryFilterBar'));

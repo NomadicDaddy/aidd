@@ -182,10 +182,10 @@ describe('shared form primitives', () => {
 	test('keeps shared focus and textarea variants intact at their rendered call sites', async () => {
 		const source = (path: string) =>
 			Bun.file(resolve(import.meta.dir, '../../frontend/src', path)).text();
-		const focusUsers = await Promise.all([
-			source('components/ui/tooltip.tsx'),
-			source('pages/projects/detail/auditRowContent.tsx'),
-		]);
+		// auditRowContent.tsx left this list when 6f7ca82e removed its tooltip-only Info button: its
+		// remaining controls are Button, which owns its focus ring.
+		// Changed by decision: remediation-20261115-audit-compact-row-stale-grid-entry
+		const focusUsers = await Promise.all([source('components/ui/tooltip.tsx')]);
 		for (const user of focusUsers) {
 			expect(user).toContain('controlFocusClass');
 			expect(user).not.toContain('focus-visible:ring-ring/40');

@@ -10,6 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- On a phone, a project's Diary tab now puts Write today's entry (or Update today's entry) at the left of its row instead of alone at the right edge; on wider screens it stays on the right.
 - On a project's Artifacts tab, an artifact you can open now shows the word View beside its name, where before only a small eye icon hinted that clicking the row opens the viewer.
 - On a project's Management tab, the rename, move, re-run intake and delete cards are now sized to their forms and laid out two to a row on wide screens, instead of growing wider than their forms in three columns and leaving Delete project alone on a row of its own.
 - On a project's Artifacts tab, the maturity groups always read in stage order (Specified, Structured, Mapped and on), even when one of them is open, and each artifact row's size, age and Mark N/A action now sit at the row's right edge instead of partway across it.

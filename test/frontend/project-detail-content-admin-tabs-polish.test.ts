@@ -207,8 +207,11 @@ describe('Project Detail content and admin tabs polish', () => {
 		const management = await detail('ManagementTab.tsx');
 		const rename = await detail('RenameProjectCard.tsx');
 
-		expect(management).toContain('@min-[61rem]:grid-cols-2');
-		expect(management).toContain('@min-[100rem]:grid-cols-3');
+		// Changed by decision: remediation-20261105-project-management-design-sweep-p2
+		expect(management).toContain(
+			'@min-[61rem]:grid-cols-[repeat(2,minmax(0,calc(38rem_+_2px)))]',
+		);
+		expect(management).not.toContain('grid-cols-3');
 		expect(deletion).toContain("deleteMode === 'directory' && toneSurface.red");
 		expect(deletion).toContain('className={fieldLabelClass}>Project path</div>');
 		expect(deletion).toContain('Deletes the project directory and everything under it.');

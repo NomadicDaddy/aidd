@@ -255,4 +255,18 @@ describe('mobile filter disclosure consumers', () => {
 		expect(trigger).toContain("showLabelOnMobile ? 'px-3' : 'px-0'");
 		expect(trigger).toContain("showLabelOnMobile && !collapsed && 'w-auto justify-start'");
 	});
+
+	test('gives the empty Reports tab a framed File report button, not the rail ghost', () => {
+		// Changed by decision: remediation-20261105-project-reports-design-sweep-p2
+		const reports = source('pages/projects/detail/ReportsTab.tsx');
+		const empty = reports.slice(
+			reports.indexOf('<EmptyState'),
+			reports.indexOf('No reports filed for this project.'),
+		);
+
+		expect(empty).toContain('label="File report"');
+		expect(empty).toContain('showLabelOnMobile');
+		expect(empty).toContain('variant="secondary"');
+		expect(empty).not.toContain('variant="ghost"');
+	});
 });

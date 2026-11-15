@@ -86,6 +86,8 @@ export function ReportsTab({
 							collapsed={false}
 							defaultProjectId={projectId}
 							label="File report"
+							showLabelOnMobile
+							variant="secondary"
 						/>
 					}>
 					No reports filed for this project.

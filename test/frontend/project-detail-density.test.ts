@@ -151,6 +151,11 @@ describe('project detail density contracts', () => {
 		expect(table).not.toContain('className="sm:ml-auto"');
 		expect(tableHeader).toContain('<col className="w-11" />');
 		expect(tableHeader).toContain('<col className="w-[26%]" />');
+		// Changed by decision: remediation-20261105-project-runs-design-sweep-p2
+		expect(tableHeader).toContain('<col className="w-44" />');
+		expect(tableHeader).toContain('<col className="w-[20%]" />');
+		expect(tableHeader).not.toContain('w-[12%]');
+		expect(table).toMatch(/<td className="[^"]*whitespace-nowrap[^"]*">\s*\{startedLabel\}/u);
 		expect(tableHeader.match(/<SortableColumnHeader/gu)).toHaveLength(3);
 		expect(tableHeader).toContain('<col className="w-28" />');
 		expect(tableHeader).toContain('<col />');

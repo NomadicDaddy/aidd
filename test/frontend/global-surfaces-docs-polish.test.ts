@@ -192,7 +192,13 @@ describe('gallery and standalone pages', () => {
 
 		expect(lab).toContain('representativeIdentities.map');
 		expect(lab).toContain('function MeasuredSpecimen');
-		expect(lab).toContain('renders at ${renderedWidth}px');
+		// Changed by decision: remediation-20261105-badge-lab-design-sweep-p2: every specimen
+		// carries the same two-line caption (one nowrap budget line, one reserved verdict line),
+		// so the badges in a row share a baseline instead of sitting under 2 to 4 wrapped lines.
+		expect(lab).toContain('<span className="sr-only">renders at </span>');
+		expect(lab).toContain('<div className="whitespace-nowrap">');
+		expect(lab).toContain("<div className={cn('min-h-4', microLabelClass)}>{verdict}</div>");
+		expect(lab).not.toContain('flex flex-wrap items-baseline gap-x-1.5 font-mono');
 		expect(lab).toContain(
 			'<ExecutionIdentityBadges {...identity} paintedRef={badgeRef} variant="compact" />',
 		);

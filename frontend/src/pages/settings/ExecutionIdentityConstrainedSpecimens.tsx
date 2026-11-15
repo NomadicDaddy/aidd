@@ -93,6 +93,8 @@ function MeasuredSpecimen({
 	);
 	const renderedWidth = measurement?.width ?? null;
 	const clipped = measurement?.clipped ?? false;
+	let verdict: null | string = null;
+	if (renderedWidth !== null) verdict = clipped ? 'Clipped' : 'Fits';
 
 	useLayoutEffect(() => {
 		const badge = badgeRef.current;
@@ -119,16 +121,29 @@ function MeasuredSpecimen({
 
 	return (
 		<div className={cn('min-w-0', width.className)}>
+			{/* Changed by decision: remediation-20261105-badge-lab-design-sweep-p2. One fixed
+			    two-line caption per specimen, so the badges in a row share a baseline. The
+			    sentence "179px budget · renders at 158px" was wider than the 179, 120 and 96px
+			    boxes it heads and wrapped to 2, 3, 3 and 4 lines across one row. Screen readers
+			    still hear the words; sight gets "budget · rendered" on one nowrap line over a
+			    verdict line that keeps its height before the first measurement. */}
 			<div
 				className={cn(
-					'mb-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-xs',
+					'mb-1 font-mono text-xs',
 					clipped ? toneText.amber : 'text-muted-foreground',
 				)}>
-				{width.label} budget
-				{renderedWidth === null ? '' : ` · renders at ${renderedWidth}px`}
-				{renderedWidth === null ? null : (
-					<span className={microLabelClass}>{clipped ? 'Clipped' : 'Fits'}</span>
-				)}
+				<div className="whitespace-nowrap">
+					{width.label}
+					<span className="sr-only"> budget</span>
+					{renderedWidth === null ? null : (
+						<>
+							{' · '}
+							<span className="sr-only">renders at </span>
+							{`${renderedWidth}px`}
+						</>
+					)}
+				</div>
+				<div className={cn('min-h-4', microLabelClass)}>{verdict}</div>
 			</div>
 			<div className="min-w-0">
 				<ExecutionIdentityBadges {...identity} paintedRef={badgeRef} variant="compact" />

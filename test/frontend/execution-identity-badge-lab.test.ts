@@ -51,8 +51,12 @@ describe('ExecutionIdentityBadgeLabPage', () => {
 		);
 		expect(constrained.match(/tabindex="0"/g)).toHaveLength(16);
 		expect(constrained.match(/constrained-width comparison/g)).toHaveLength(4);
-		expect(constrained).toContain('240px budget');
-		expect(constrained).toContain('96px budget');
+		// Changed by decision: remediation-20261105-badge-lab-design-sweep-p2. The caption shows
+		// "240px · 199px" on one nowrap line; the words stay in the accessible name.
+		expect(constrained).toContain('240px<span class="sr-only"> budget</span>');
+		expect(constrained).toContain('96px<span class="sr-only"> budget</span>');
+		expect(constrained.match(/<div class="whitespace-nowrap">/g)).toHaveLength(16);
+		expect(constrained.match(/class="min-h-4 text-2xs/g)).toHaveLength(16);
 		for (const cli of cliCatalog) {
 			// Catalog chips and their accessible names use the same canonical CLI display label.
 			expect(html).toContain(`aria-label="CLI ${cli}`);

@@ -103,6 +103,19 @@ describe('skill import keeps constraints and outcomes beside their controls', ()
 		expect(dialog).not.toContain('sm:grid-cols-[minmax(0,1fr)_13rem_auto]');
 	});
 
+	test('reads top to bottom: path, category, Preview, result', async () => {
+		// Changed by decision: remediation-20261105-skill-import-design-sweep-p2
+		// Preview sends the category, and changing it afterwards clears the preview, so Preview comes
+		// after both inputs it reads.
+		const dialog = await read('frontend/src/pages/skills/SkillImportDialog.tsx');
+		const at = (needle: string): number => dialog.indexOf(needle);
+
+		expect(at('label="Local folder"')).toBeGreaterThan(-1);
+		expect(at('label="Local folder"')).toBeLessThan(at('label="Category"'));
+		expect(at('label="Category"')).toBeLessThan(at('onClick={previewSource}'));
+		expect(at('onClick={previewSource}')).toBeLessThan(at('aria-live="polite" role="status"'));
+	});
+
 	test('renders preview errors and the allowed-root constraint at the path field', async () => {
 		const dialog = await read('frontend/src/pages/skills/SkillImportDialog.tsx');
 
@@ -144,7 +157,10 @@ describe('skill import keeps constraints and outcomes beside their controls', ()
 		const categoryAt = dialog.indexOf('<FieldRow className="sm:max-w-52" label="Category">');
 
 		expect(previewAt).toBeGreaterThan(-1);
-		expect(categoryAt).toBeGreaterThan(previewAt);
+		// Changed by decision: remediation-20261105-skill-import-design-sweep-p2
+		// Category now precedes Preview, which reads it; this pin had recorded the 3.0.0 placement.
+		expect(categoryAt).toBeGreaterThan(-1);
+		expect(categoryAt).toBeLessThan(previewAt);
 		expect(dialog).toContain('aria-describedby={previewDisabledReason ? previewReasonId');
 		expect(dialog).toContain('aria-describedby={importDisabledReason ? importReasonId');
 		expect(dialog).toContain('Enter a local folder path.');

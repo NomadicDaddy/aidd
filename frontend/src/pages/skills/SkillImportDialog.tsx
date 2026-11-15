@@ -165,22 +165,9 @@ export function SkillImportDialog({ onClose, open }: { onClose: () => void; open
 							value={sourcePath}
 						/>
 					</FieldRow>
-					<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-						<Button
-							aria-describedby={previewDisabledReason ? previewReasonId : undefined}
-							disabled={!hasSourcePath || previewImport.isPending}
-							onClick={previewSource}
-							variant="secondary">
-							{previewImport.isPending ? 'Checking…' : 'Preview'}
-						</Button>
-						{previewDisabledReason ? (
-							<p
-								className="min-w-0 text-xs text-muted-foreground"
-								id={previewReasonId}>
-								{previewDisabledReason}
-							</p>
-						) : null}
-					</div>
+					{/* Both inputs Preview reads come before it. Preview sends the category and a
+					    later category change clears the result, so with Preview between the two the
+					    natural order (Preview, then pick Category) left Import disabled again. */}
 					<FieldRow className="sm:max-w-52" label="Category">
 						<select
 							className={selectClass}
@@ -198,6 +185,22 @@ export function SkillImportDialog({ onClose, open }: { onClose: () => void; open
 							))}
 						</select>
 					</FieldRow>
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+						<Button
+							aria-describedby={previewDisabledReason ? previewReasonId : undefined}
+							disabled={!hasSourcePath || previewImport.isPending}
+							onClick={previewSource}
+							variant="secondary">
+							{previewImport.isPending ? 'Checking…' : 'Preview'}
+						</Button>
+						{previewDisabledReason ? (
+							<p
+								className="min-w-0 text-xs text-muted-foreground"
+								id={previewReasonId}>
+								{previewDisabledReason}
+							</p>
+						) : null}
+					</div>
 					<div aria-live="polite" role="status">
 						{preview ? (
 							<div className="rounded-md border border-border p-3">

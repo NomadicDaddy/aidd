@@ -35,11 +35,34 @@ describe('shared dialog layer motion, shape, scrolling and focus', () => {
 	test('pins the long feature header while its body owns scrolling', async () => {
 		const featureDetails = await read('pages/projects/detail/FeatureDetailsDialog.tsx');
 
-		expect(featureDetails).toContain('Dialog, DialogBody, DialogPanel');
+		// Changed by decision: remediation-20261105-project-feature-editor-design-sweep-p2
+		expect(featureDetails).toContain('Dialog, DialogBody, DialogFooter, DialogPanel');
 		expect(featureDetails).toContain(
 			'<DialogPanel className="flex w-full max-w-4xl flex-col overflow-hidden xl:max-w-6xl">',
 		);
 		expect(featureDetails).toContain('<DialogBody className="px-5 pb-5">');
+	});
+
+	test('pins the feature edit actions in a footer, dismiss before the primary commit', async () => {
+		const featureDetails = await read('pages/projects/detail/FeatureDetailsDialog.tsx');
+		const body = featureDetails.slice(
+			featureDetails.indexOf('<DialogBody'),
+			featureDetails.indexOf('</DialogBody>'),
+		);
+		const footer = featureDetails.slice(
+			featureDetails.indexOf('</DialogBody>'),
+			featureDetails.indexOf('</DialogPanel>'),
+		);
+
+		expect(body).not.toContain('onClick={saveMetadata}');
+		expect(body).not.toContain('onClick={cancelEditing}');
+		expect(footer).toContain('{editing ? (');
+		expect(footer).toContain('<DialogFooter className="border-t border-border p-5">');
+		expect(footer.indexOf('onClick={cancelEditing}')).toBeGreaterThan(-1);
+		expect(footer.indexOf('onClick={cancelEditing}')).toBeLessThan(
+			footer.indexOf('onClick={saveMetadata}'),
+		);
+		expect(footer).toMatch(/onClick=\{saveMetadata\}\s+variant="primary"/u);
 	});
 
 	test('focuses the report and directive composers instead of their close controls', async () => {

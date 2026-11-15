@@ -3,12 +3,18 @@ import type { ProjectFeatureApproval, ProjectFeatureBlockingContext } from '../.
 import { cn } from '../../../lib/cn.ts';
 import { formatDate } from '../../../lib/formatters.ts';
 import { toneBorder, toneText } from '../../../lib/tones.ts';
-import { machineTextBreakClass, sectionCaptionClass } from '../../../lib/typography.ts';
+import {
+	machineTextBreakClass,
+	proseMeasureClass,
+	sectionCaptionClass,
+} from '../../../lib/typography.ts';
 
 // Presentational sections for the feature details dialog, split out to keep the dialog module under
 // the file-size budget. Each renders nothing when it has no data so callers can drop them in
 // unconditionally.
 
+// The read block takes the same 46ch cap as the edit textareas (formStyles textareaClass): both are
+// text-sm with p-3/px-3 and a border, so one cap gives one box, one left edge and one line length.
 export function FeatureTextSection({ children, title }: { children: string; title: string }) {
 	if (!children) return null;
 	return (
@@ -17,6 +23,7 @@ export function FeatureTextSection({ children, title }: { children: string; titl
 			<p
 				className={cn(
 					'mt-2 rounded-md border border-border bg-muted p-3 text-sm leading-6 whitespace-pre-wrap text-foreground',
+					proseMeasureClass,
 					machineTextBreakClass,
 				)}>
 				{children}

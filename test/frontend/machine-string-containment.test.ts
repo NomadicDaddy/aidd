@@ -144,4 +144,10 @@ describe('machine strings stay inside the surface that owns them', () => {
 		expect(rendered.featureText).toContain('break-words [overflow-wrap:anywhere]');
 		expect(rendered.featureText).toContain('ExportECPrivateKeyPem()');
 	});
+
+	test('feature read prose shares the edit textareas 46ch measure', () => {
+		// Changed by decision: remediation-20261105-project-feature-editor-design-sweep-p2
+		expect(rendered.featureText).toContain('max-w-[46ch]');
+		expect(rendered.featureText).toContain('p-3 text-sm');
+	});
 });

@@ -9,7 +9,7 @@ import type { ProjectFeature } from '../../../api/types.ts';
 import { DERIVED_FEATURE_KEYS, onDiskFeature } from '../../../api/types.ts';
 import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.tsx';
 import { Button, IconButton } from '../../../components/ui/button.tsx';
-import { Dialog, DialogBody, DialogPanel } from '../../../components/ui/dialog.tsx';
+import { Dialog, DialogBody, DialogFooter, DialogPanel } from '../../../components/ui/dialog.tsx';
 import { useGuardedClose } from '../../../hooks/useGuardedClose.tsx';
 import { useProjectFeature, useUpdateProjectFeatureMetadata } from '../../../hooks/useProjects.ts';
 import { textareaClass } from '../../../lib/formStyles.ts';
@@ -207,22 +207,6 @@ export function FeatureDetailsDialog({
 								) : (
 									<FeatureListSection items={notes} mono={false} title="Notes" />
 								)}
-								{editing ? (
-									<div className="flex gap-2">
-										<Button
-											disabled={updateMetadata.isPending}
-											onClick={saveMetadata}>
-											<Check className="h-4 w-4" />
-											{updateMetadata.isPending ? 'Saving…' : 'Save'}
-										</Button>
-										<Button
-											disabled={updateMetadata.isPending}
-											onClick={cancelEditing}
-											variant="secondary">
-											Cancel
-										</Button>
-									</div>
-								) : null}
 								<details className="group rounded-md border border-border bg-muted p-3">
 									<summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-foreground marker:content-none">
 										<DisclosureMarker />
@@ -279,6 +263,23 @@ export function FeatureDetailsDialog({
 							</div>
 						</div>
 					</DialogBody>
+					{editing ? (
+						<DialogFooter className="border-t border-border p-5">
+							<Button
+								disabled={updateMetadata.isPending}
+								onClick={cancelEditing}
+								variant="secondary">
+								Cancel
+							</Button>
+							<Button
+								disabled={updateMetadata.isPending}
+								onClick={saveMetadata}
+								variant="primary">
+								<Check className="h-4 w-4" />
+								{updateMetadata.isPending ? 'Saving…' : 'Save'}
+							</Button>
+						</DialogFooter>
+					) : null}
 				</DialogPanel>
 			</Dialog>
 			{guard.discardDialog}

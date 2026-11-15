@@ -125,8 +125,9 @@ export function DependencyEdgeLayer({
 					// Edges are the substrate, not the subject. Three hundred of them at full
 					// opacity in the text colour made the connections the highest-contrast thing on
 					// the tab, drawn over the node cards they connect — so they sit on the control
-					// boundary token,
-					// hairline, and dimmed until a node picks one out.
+					// boundary token as a hairline. At rest they are 40%, legible enough to read the
+					// graph by; 15% was faint enough to lose the arrowheads and left nothing for a
+					// selection to demote, so it is now kept for edges outside the selected path.
 					<path
 						className={cn(
 							'transition-[color,opacity] duration-150',
@@ -138,7 +139,7 @@ export function DependencyEdgeLayer({
 										? 'text-accent opacity-100'
 										: isDimmedEdge
 											? 'text-control-border opacity-15'
-											: 'text-control-border opacity-15',
+											: 'text-control-border opacity-40',
 						)}
 						d={edgePath(source, target)}
 						fill="none"

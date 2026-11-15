@@ -51,6 +51,10 @@ export function GraphSourceLegend({ action }: { action?: ReactNode }) {
 					A must ship before B
 				</span>
 				<span className="inline-flex items-center gap-1.5" role="listitem">
+					<span aria-hidden="true" className="h-px w-5 bg-control-border opacity-40" />
+					Dependency
+				</span>
+				<span className="inline-flex items-center gap-1.5" role="listitem">
 					<span aria-hidden="true" className="h-px w-5 bg-accent" />
 					Selected path
 				</span>

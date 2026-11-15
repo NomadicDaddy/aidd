@@ -20,8 +20,14 @@ describe('dependency-graph edges', () => {
 
 		expect(edges).toContain('strokeWidth={isSelectedEdge || isCycleEdge ? 2 : 1}');
 		expect(edges).toContain("'text-accent opacity-100'");
-		expect(edges).toContain("'text-control-border opacity-15'");
+		// Changed by decision: remediation-20261105-project-dependencies-design-sweep-p2
+		// 40% at rest, 15% only for edges a selection leaves out.
+		expect(edges).toContain(": 'text-control-border opacity-40'");
+		expect(edges).toMatch(/isDimmedEdge\s*\?\s*'text-control-border opacity-15'/u);
 		expect(edges).not.toContain("'text-control-border opacity-100'");
+		// The legend keys the resting edge too, with the same token and opacity.
+		const legend = await detail('dependencyGraphComponents.tsx');
+		expect(legend).toContain('className="h-px w-5 bg-control-border opacity-40"');
 		expect(panels).toContain('<Card className="min-w-0 overflow-hidden p-0" variant="sunken">');
 		expect(panels).toContain('className="relative origin-top-left"');
 		expect(panels).not.toContain('linear-gradient');

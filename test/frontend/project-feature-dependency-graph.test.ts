@@ -278,6 +278,30 @@ describe('project feature dependency graph', () => {
 		expect(fitted.width).toBe(graph.width);
 	});
 
+	test('a widened layer puts its most-connected nodes beside the next layer', () => {
+		// Changed by decision: remediation-20261105-project-dependencies-design-sweep-p2
+		// Filled left to right in connections-first order, the two connected roots took the
+		// sub-column farthest from their dependent and their edges ran under every other root.
+		const graph = buildFeatureDependencyGraph([
+			feature({ directory: 'core-a' }),
+			feature({ directory: 'core-b' }),
+			...Array.from({ length: 10 }, (_, index) => feature({ directory: `root-${index}` })),
+			feature({ dependencies: ['core-a', 'core-b'], directory: 'dependent' }),
+		]);
+		const visible = new Set(graph.nodes.map((node) => node.directory));
+		const fitted = fitFeatureDependencyGraph(graph, visible, 2_400);
+		const roots = fitted.nodes.filter((node) => node.layer === 0);
+		const rootColumns = new Set(roots.map((node) => node.x));
+		const nearest = Math.max(...rootColumns);
+		const at = (directory: string) =>
+			fitted.nodes.find((node) => node.directory === directory)?.x;
+
+		expect(rootColumns.size).toBeGreaterThan(1);
+		expect(at('core-a')).toBe(nearest);
+		expect(at('core-b')).toBe(nearest);
+		expect(nearest).toBeLessThan(at('dependent') ?? 0);
+	});
+
 	test('retains every relationship in a filtered graph larger than one page of nodes', () => {
 		const graph = buildFeatureDependencyGraph(
 			Array.from({ length: 121 }, (_, index) => {

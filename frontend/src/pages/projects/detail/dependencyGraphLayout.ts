@@ -181,13 +181,19 @@ export function positionNodes(
 	}
 	const positioned: FeatureDependencyNode[] = [];
 	let columnOffset = 0;
+	const lastLayer = orderedLayers.at(-1)?.[0];
 	for (const [layer, rows] of orderedLayers) {
 		rows.sort((left, right) => compareNodes(left, right, order));
 		const layerColumns = columnsByLayer.get(layer) ?? 1;
 		const rowsPerColumn = Math.ceil(rows.length / layerColumns);
 		for (let index = 0; index < rows.length; index++) {
 			const node = rows[index] as FeatureDependencyNode;
-			const subcolumn = Math.floor(index / rowsPerColumn);
+			// A widened layer fills its sub-columns from the side nearest the next layer, so the
+			// nodes the sort puts first (the most connected, by default) sit beside their
+			// dependents instead of sending every edge under the rest of the layer. The last layer
+			// has no next layer, and its nearest neighbour is already on its left.
+			const fill = Math.floor(index / rowsPerColumn);
+			const subcolumn = layer === lastLayer ? fill : layerColumns - 1 - fill;
 			const row = index % rowsPerColumn;
 			positioned.push({
 				...node,

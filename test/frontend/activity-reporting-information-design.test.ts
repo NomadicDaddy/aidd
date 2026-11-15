@@ -22,7 +22,7 @@ describe('activity and report hierarchy', () => {
 
 		// Changed by decision: remediation-20261105-diary-design-sweep-p2: the bounded rail ends the
 		// header action, toolbar and day cards on one edge.
-		expect(diary).toContain('const PAGE_RAIL = pageRailByContentType.workflow;');
+		expect(diary).toContain('const PAGE_RAIL = pageRailByContentType.timeline;');
 		expect(diary).toContain('<PageRail className="page-reveal space-y-5" rail={PAGE_RAIL}>');
 		expect(diary.indexOf('rail={PAGE_RAIL}')).toBeLessThan(diary.indexOf('title="Diary"'));
 	});

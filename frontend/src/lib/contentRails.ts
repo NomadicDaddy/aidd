@@ -7,19 +7,22 @@ import { createContext, use } from 'react';
  * Rail choice follows the page's dominant content type rather than a page-specific width guess.
  * Record feeds, data displays, and catalogs use `full`; their rows, tables, or repeating cards
  * benefit from available space. Long-form single-column content uses `reading`. Control-heavy or
- * multi-pane workflows use `bounded`. Nested prose, form, and table measures size only their own
- * element; they must not duplicate the page cap or strand a narrower surface inside a full rail.
- * Every tier is pinned to the shell's left content edge; page compositions must not restate
- * horizontal placement.
+ * multi-pane workflows use `bounded`. A timeline (a dated feed whose every row ends in a trailing
+ * timestamp, such as the Diary) also uses `bounded`: on the full rail that stamp sits across the
+ * whole rail from the title it dates (remediation-20261105-diary-design-sweep-p2). Nested prose, form,
+ * and table measures size only their own element; they must not duplicate the page cap or strand a
+ * narrower surface inside a full rail. Every tier is pinned to the shell's left content edge; page
+ * compositions must not restate horizontal placement.
  */
 export type ContentRail = 'bounded' | 'full' | 'reading';
 
-export type PageContentType = 'catalog' | 'data' | 'reading' | 'workflow';
+export type PageContentType = 'catalog' | 'data' | 'reading' | 'timeline' | 'workflow';
 
 export const pageRailByContentType = {
 	catalog: 'full',
 	data: 'full',
 	reading: 'reading',
+	timeline: 'bounded',
 	workflow: 'bounded',
 } as const satisfies Record<PageContentType, ContentRail>;
 

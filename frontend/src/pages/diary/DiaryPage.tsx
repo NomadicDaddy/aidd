@@ -7,11 +7,11 @@ import { buttonClassName } from '../../components/ui/button.tsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 
-// Changed by decision: remediation-20261105-diary-design-sweep-p2. The bounded rail, like the other
-// left-pinned operational pages: the feed's rows end in an auto time track, which on the full rail
-// sat a screen away from its title, so the feed carried an 80rem cap of its own and the PageHeader
-// ran 682px (2250x1309) to 992px (2560x1440) past the toolbar and day cards it heads.
-const PAGE_RAIL = pageRailByContentType.workflow;
+// Changed by decision: remediation-20261105-diary-design-sweep-p2. A timeline: its rows end in an
+// auto time track, which on the full rail sat a screen away from its title, so the feed carried an
+// 80rem cap of its own and the PageHeader ran 682px (2250x1309) to 992px (2560x1440) past the
+// toolbar and day cards it heads. The rail now owns that bound.
+const PAGE_RAIL = pageRailByContentType.timeline;
 
 export function DiaryPage() {
 	useDocumentTitle('Diary');

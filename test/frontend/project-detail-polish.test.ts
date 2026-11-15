@@ -528,6 +528,10 @@ describe('diary tab', () => {
 	test('the page and feed keep the shared shell while chrome-owning children carry the measure', async () => {
 		const tab = await detail('DiaryTab.tsx');
 		expect(tab).not.toContain('width="full"');
+		// The tab is a timeline composition inside the project page's full rail, bounded like
+		// /diary (remediation-20261105-diary-design-sweep-p2).
+		expect(tab).toContain('const TAB_RAIL = pageRailByContentType.timeline;');
+		expect(tab).toContain('<PageRail rail={TAB_RAIL}>');
 		expect(tab).toContain('filterHeader={<TabIntro title="Diary" />}');
 		expect(tab).not.toContain('contentRailClass');
 

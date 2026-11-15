@@ -207,7 +207,7 @@ describe('diary feed chrome', () => {
 		expect(feed).not.toContain('max-w-5xl');
 		// The rail owns the width (remediation-20261105-diary-design-sweep-p2).
 		expect(feed).toContain('<div className="page-reveal space-y-5">');
-		expect(page).toContain('const PAGE_RAIL = pageRailByContentType.workflow;');
+		expect(page).toContain('const PAGE_RAIL = pageRailByContentType.timeline;');
 		expect(feed).toContain('border-t border-border');
 		expect(feed).not.toContain('contentRailClass');
 		expect(feed).toContain('filterReset="toolbar"');

@@ -21,7 +21,7 @@ const pageCompositions = {
 	'pages/about/AboutPage.tsx': 'reading',
 	'pages/audits/AuditsPage.tsx': 'catalog',
 	'pages/dashboard/DashboardPage.tsx': 'data',
-	'pages/diary/DiaryPage.tsx': 'workflow',
+	'pages/diary/DiaryPage.tsx': 'timeline',
 	'pages/director/DirectorPage.tsx': 'data',
 	'pages/docs/DocsNotFound.tsx': 'reading',
 	'pages/docs/DocsPage.tsx': 'reading',
@@ -76,6 +76,8 @@ describe('content rail contract', () => {
 			catalog: 'full',
 			data: 'full',
 			reading: 'reading',
+			// A dated feed whose rows end in a timestamp (remediation-20261105-diary-design-sweep-p2).
+			timeline: 'bounded',
 			workflow: 'bounded',
 		});
 	});

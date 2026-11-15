@@ -2,10 +2,14 @@ import { default as PenLine } from 'lucide-react/dist/esm/icons/pen-line';
 
 import { DiaryFeed } from '../../../components/shared/diary/DiaryFeed.tsx';
 import { dayKeyFromMs, hasEntryForDay } from '../../../components/shared/diary/diaryItems.ts';
+import { PageRail } from '../../../components/shared/PageRail.tsx';
 import { TabIntro } from '../../../components/shared/TabIntro.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { useDiaryEntries, useWriteDiaryEntry } from '../../../hooks/useDiary.ts';
 import { useNow } from '../../../hooks/useNow.ts';
+import { pageRailByContentType } from '../../../lib/contentRails.ts';
+
+const TAB_RAIL = pageRailByContentType.timeline;
 
 export function DiaryTab({ projectPath }: { projectName: string; projectPath: string }) {
 	const writeEntry = useWriteDiaryEntry(projectPath);
@@ -15,10 +19,10 @@ export function DiaryTab({ projectPath }: { projectName: string; projectPath: st
 	const actionLabel = hasTodayEntry ? 'Update today’s entry' : 'Write today’s entry';
 
 	return (
-		<div>
-			{/* The feed takes the project page's rail, the width its sibling tabs already use; it
-			    no longer carries a cap of its own (remediation-20261105-diary-design-sweep-p2).
-			    Prose inside each entry keeps its own reading cap. */}
+		// A timeline composition inside the project page's full rail, so the tab bounds the feed
+		// the way /diary does: on the full rail each activity time sat across the rail from its title
+		// (remediation-20261105-diary-design-sweep-p2). Prose inside each entry keeps its own cap.
+		<PageRail rail={TAB_RAIL}>
 			<DiaryFeed
 				activityDisclosureLimit={8}
 				emptyMessage="No diary entries yet — write today’s entry to get started."
@@ -34,6 +38,6 @@ export function DiaryTab({ projectPath }: { projectName: string; projectPath: st
 				}
 				projectPath={projectPath}
 			/>
-		</div>
+		</PageRail>
 	);
 }

@@ -139,6 +139,11 @@ describe('directive launcher form policy', () => {
 		expect(submit).toContain('setPromptTouched(true);');
 		expect(modal).toContain("'Select a project before launching.'");
 		expect(modal).toContain("'Enter a directive before launching.'");
+		// The field errors say it once: no toast repeats them over the phone's stacked Cancel
+		// (Morticia #52412). A launch that fails still toasts its error.
+		expect(submit).toContain('if (!projectDir || !directive) return;');
+		expect(submit).not.toContain('toast.error(');
+		expect(modal).toContain("'Directive launch failed'");
 	});
 
 	test('submits only Ctrl+Enter or Cmd+Enter', () => {

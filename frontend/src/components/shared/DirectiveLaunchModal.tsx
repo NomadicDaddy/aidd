@@ -105,14 +105,10 @@ export function DirectiveLaunchModal({ onClose, open }: DirectiveLaunchModalProp
 		setProjectTouched(true);
 		setPromptTouched(true);
 		const directive = prompt.trim();
-		if (!projectDir) {
-			toast.error('Select a project before launching');
-			return;
-		}
-		if (!directive) {
-			toast.error('Enter a directive before launching');
-			return;
-		}
+		// The touched flags above print the reason beside each empty field. A toast repeating it
+		// covered the stacked Cancel button at 390x844 once a click could reach this path
+		// (remediation-20261105-directive-launch-design-sweep-p2), so validation says it once.
+		if (!projectDir || !directive) return;
 
 		traceDataMovement({
 			category: 'event',

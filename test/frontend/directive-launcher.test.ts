@@ -4,7 +4,6 @@ import { join } from 'node:path';
 
 import { launchDirectiveRun } from '../../frontend/src/api/runs.ts';
 import {
-	canLaunchDirective,
 	DIRECTIVE_PROMPT_SAFETY_NOTICE,
 	isDirectiveSubmitShortcut,
 } from '../../frontend/src/components/shared/directive-launch-policy.ts';
@@ -118,35 +117,28 @@ describe('global directive launcher API', () => {
 });
 
 describe('directive launcher form policy', () => {
-	test('requires a project and non-blank prompt while no launch is pending', () => {
-		expect(
-			canLaunchDirective({
-				isPending: false,
-				projectDir: 'D:\\applications\\aidd',
-				prompt: 'Inspect this change.',
-			}),
-		).toBe(true);
-		expect(
-			canLaunchDirective({
-				isPending: false,
-				projectDir: '',
-				prompt: 'Inspect this change.',
-			}),
-		).toBe(false);
-		expect(
-			canLaunchDirective({
-				isPending: false,
-				projectDir: 'D:\\applications\\aidd',
-				prompt: '   ',
-			}),
-		).toBe(false);
-		expect(
-			canLaunchDirective({
-				isPending: true,
-				projectDir: 'D:\\applications\\aidd',
-				prompt: 'Inspect this change.',
-			}),
-		).toBe(false);
+	test('keeps Launch live at rest so a click explains an incomplete form', async () => {
+		// Changed by decision: remediation-20261105-directive-launch-design-sweep-p2. The primary
+		// is blocked only while a launch is in flight. Disabled for an incomplete form, it was a
+		// grey plate under a heavier Cancel and a click did nothing, because requestSubmit()
+		// ignores a disabled submitter; only Ctrl+Enter reached submit() and its field errors.
+		const modal = await readFile(
+			join(process.cwd(), 'frontend/src/components/shared/DirectiveLaunchModal.tsx'),
+			'utf8',
+		);
+		expect(modal).toContain('disabled={launch.isPending}');
+		expect(modal).not.toContain('disabled={!canSubmit}');
+		expect(modal).not.toContain('canLaunchDirective');
+		// submit() owns both the in-flight guard and the explanation, for click and shortcut alike.
+		const submit = modal.slice(
+			modal.indexOf('function submit('),
+			modal.indexOf('traceDataMovement('),
+		);
+		expect(submit).toContain('if (launch.isPending) return;');
+		expect(submit).toContain('setProjectTouched(true);');
+		expect(submit).toContain('setPromptTouched(true);');
+		expect(modal).toContain("'Select a project before launching.'");
+		expect(modal).toContain("'Enter a directive before launching.'");
 	});
 
 	test('submits only Ctrl+Enter or Cmd+Enter', () => {

@@ -24,7 +24,6 @@ import { Button } from '../ui/button.tsx';
 import { Dialog, DialogBody, DialogFooter, DialogPanel } from '../ui/dialog.tsx';
 import { FieldRow } from '../ui/field.tsx';
 import {
-	canLaunchDirective,
 	DIRECTIVE_PROMPT_SAFETY_NOTICE,
 	isDirectiveSubmitShortcut,
 } from './directive-launch-policy.ts';
@@ -59,7 +58,6 @@ export function DirectiveLaunchModal({ onClose, open }: DirectiveLaunchModalProp
 	const [promptTouched, setPromptTouched] = useState(false);
 	const projectSeedRef = useRef(createDirectiveProjectSeedState());
 	const selectedProject = projects.find((project) => project.path === projectDir);
-	const canSubmit = canLaunchDirective({ isPending: launch.isPending, projectDir, prompt });
 	const projectError =
 		projectTouched && !projectDir ? 'Select a project before launching.' : null;
 	const promptError =
@@ -101,6 +99,9 @@ export function DirectiveLaunchModal({ onClose, open }: DirectiveLaunchModalProp
 
 	function submit(event: FormEvent<HTMLFormElement>): void {
 		event.preventDefault();
+		// Ctrl+Enter calls requestSubmit() with no submitter, which a disabled Launch button does
+		// not stop, so the in-flight guard lives here for both paths.
+		if (launch.isPending) return;
 		setProjectTouched(true);
 		setPromptTouched(true);
 		const directive = prompt.trim();
@@ -254,7 +255,13 @@ export function DirectiveLaunchModal({ onClose, open }: DirectiveLaunchModalProp
 									applyChanges && toneSurfaceHover.amber,
 									applyChanges && toneTextHoverStrong.amber,
 								)}
-								disabled={!canSubmit}
+								// Changed by decision: remediation-20261105-directive-launch-design-sweep-p2.
+								// Blocked only while a launch is in flight. Disabled whenever the form was
+								// incomplete, the dialog's one primary rendered as a grey plate under a
+								// heavier Cancel, and a click did nothing: requestSubmit() ignores a
+								// disabled submitter, so only Ctrl+Enter reached submit() and its
+								// 'Select a project' / 'Enter a directive' field errors. A click now does.
+								disabled={launch.isPending}
 								type="submit"
 								variant={applyChanges ? 'secondary' : 'primary'}>
 								<Play className="h-4 w-4" />

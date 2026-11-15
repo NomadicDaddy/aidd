@@ -45,6 +45,10 @@ describe('Project Detail content and admin tabs polish', () => {
 		expect(row).toContain('cursor-pointer');
 		expect(row).toContain("closest('button')");
 		expect(row).toContain('onOpen(viewerTarget)');
+		// Changed by decision: remediation-20261105-project-artifact-viewer-design-sweep-p2
+		// A viewable row shows the word, not only the glyph; the button's label still names it.
+		expect(row).toMatch(/<Eye className="h-3\.5 w-3\.5" \/>\s*View\s*<\/span>/u);
+		expect(row).toContain('aria-label={`View ${nameOfRow}`}');
 	});
 
 	test('orders and filters unanswered interview work while keeping NICE quiet', async () => {

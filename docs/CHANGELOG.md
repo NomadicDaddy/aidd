@@ -10,6 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- On a project's Artifacts tab, an artifact you can open now shows the word View beside its name, where before only a small eye icon hinted that clicking the row opens the viewer.
 - On a project's Management tab, the rename, move, re-run intake and delete cards are now sized to their forms and laid out two to a row on wide screens, instead of growing wider than their forms in three columns and leaving Delete project alone on a row of its own.
 - On a project's Artifacts tab, the maturity groups always read in stage order (Specified, Structured, Mapped and on), even when one of them is open, and each artifact row's size, age and Mark N/A action now sit at the row's right edge instead of partway across it.
 - On a project's Runs tab, the Local runs table's Started column now fits a full date and time on one line instead of pushing AM or PM onto a line of its own; the Result column gives up the space, and Summary gains a little width.

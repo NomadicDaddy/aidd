@@ -58,11 +58,16 @@ export function ArtifactInventoryRow({
 		<div className="flex min-w-0 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
 			<span className="flex max-w-full min-w-0 shrink-0 items-center gap-2">
 				<span className="truncate text-sm font-medium text-foreground">{nameOfRow}</span>
+				{/* The viewer's only visible cue was a 3.5px glyph; "View" lived in the aria-label
+				    alone, so the affordance had to be inferred. The word is shown now, and hidden
+				    from assistive tech because the button's own label already says it. */}
 				{viewable ? (
-					<Eye
+					<span
 						aria-hidden="true"
-						className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-					/>
+						className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+						<Eye className="h-3.5 w-3.5" />
+						View
+					</span>
 				) : null}
 			</span>
 			{labelAddsNothing(identifier, label) ? null : (

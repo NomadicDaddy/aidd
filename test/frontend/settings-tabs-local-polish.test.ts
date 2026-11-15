@@ -69,8 +69,11 @@ describe('settings tab local design contracts', () => {
 		expect(limits).toContain('className="max-w-xs self-end rounded-none border-0 px-0"');
 		expect(limits).toContain('border-border p-4');
 		expect(limits).not.toContain('ConfigKey');
-		expect(defaults).toContain('Shared default (${sharedIdleTimeoutSeconds ?? 900})');
-		expect(defaults).toContain('Shared default (${sharedIdleNudgeTimeoutSeconds ?? 600})');
+		// Changed by decision: remediation-20261105-settings-run-engine-design-sweep-p2
+		// (the fallback is resolved once, then shared with the hint).
+		expect(defaults).toContain('const sharedIdleTimeout = sharedIdleTimeoutSeconds ?? 900;');
+		expect(defaults).toContain('Shared default (${sharedIdleTimeout})');
+		expect(defaults).toContain('Shared default (${sharedIdleNudgeTimeout})');
 		expect(table).toContain('<colgroup>');
 		expect(table).toContain('className="w-64"');
 		expect(probe).toContain('detail.toLowerCase() === status.status');

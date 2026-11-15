@@ -7,6 +7,9 @@ import { FieldCheckbox, FieldRow, FormGrid } from '../../components/ui/field.tsx
 import { Input } from '../../components/ui/input.tsx';
 import { nullableNumber, numberValue } from './settingsUtils.ts';
 
+// Sits under each budget field it explains, not under the idle row two rows below them.
+const budgetHint = 'Cumulative across the run; exceeding it warns but does not stop it.';
+
 function NumberFieldRow({
 	error,
 	hint,
@@ -141,6 +144,7 @@ export function RunLimitsSection({
 						value={form.maxTurns}
 					/>
 					<NumberFieldRow
+						hint={budgetHint}
 						label="Max tokens per run"
 						min={0}
 						onChange={(value) => setField('maxTokens', value)}
@@ -148,6 +152,7 @@ export function RunLimitsSection({
 						value={form.maxTokens}
 					/>
 					<NumberFieldRow
+						hint={budgetHint}
 						label="Max cost per run (USD)"
 						min={0}
 						onChange={(value) => setField('maxCostUsd', value)}
@@ -155,27 +160,21 @@ export function RunLimitsSection({
 						step={0.01}
 						value={form.maxCostUsd}
 					/>
-					<div className="grid gap-3 @min-[32rem]:col-span-2 @min-[32rem]:grid-cols-2 @min-[61rem]:col-span-3">
-						<NumberFieldRow
-							label="Idle timeout (seconds)"
-							min={0}
-							onChange={(value) => setField('idleTimeoutSeconds', value)}
-							placeholder="900"
-							value={form.idleTimeoutSeconds}
-						/>
-						<NumberFieldRow
-							label="Idle nudge timeout (seconds)"
-							min={0}
-							onChange={(value) => setField('idleNudgeTimeoutSeconds', value)}
-							placeholder="600"
-							value={form.idleNudgeTimeoutSeconds}
-						/>
-					</div>
+					<NumberFieldRow
+						label="Idle timeout (seconds)"
+						min={0}
+						onChange={(value) => setField('idleTimeoutSeconds', value)}
+						placeholder="900"
+						value={form.idleTimeoutSeconds}
+					/>
+					<NumberFieldRow
+						label="Idle nudge timeout (seconds)"
+						min={0}
+						onChange={(value) => setField('idleNudgeTimeoutSeconds', value)}
+						placeholder="600"
+						value={form.idleNudgeTimeoutSeconds}
+					/>
 				</FormGrid>
-				<p className="mt-2 text-xs text-muted-foreground">
-					Token and cost limits are cumulative across the run; exceeding either budget
-					warns but does not stop it.
-				</p>
 			</SettingsBlock>
 
 			<SettingsBlock

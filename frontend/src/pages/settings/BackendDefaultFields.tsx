@@ -26,6 +26,15 @@ const modelPlaceholders: Record<BackendName, string> = {
 const reasoningOptions: ReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
 
 /**
+ * Captions a cell only when its value actually differs from the shared one. An inherited cell
+ * already says so through its 'Shared default (n)' placeholder, and a cell that restates the
+ * shared number overrides nothing visible, so neither repeats a caption under every row.
+ */
+function overrideHint(local: null | number, shared: number): string | undefined {
+	return local !== null && local !== shared ? 'Local override' : undefined;
+}
+
+/**
  * The four per-backend default controls.
  *
  * `layout="cells"` emits each control as its own `<td>` so the browser's table algorithm aligns
@@ -57,8 +66,10 @@ export function BackendDefaultFields({
 }) {
 	const Cell = layout === 'cells' ? 'td' : 'div';
 	const cellClass = layout === 'cells' ? 'px-3 py-2 align-top' : 'min-w-0';
-	const idleTimeoutPlaceholder = `Shared default (${sharedIdleTimeoutSeconds ?? 900})`;
-	const idleNudgeTimeoutPlaceholder = `Shared default (${sharedIdleNudgeTimeoutSeconds ?? 600})`;
+	const sharedIdleTimeout = sharedIdleTimeoutSeconds ?? 900;
+	const sharedIdleNudgeTimeout = sharedIdleNudgeTimeoutSeconds ?? 600;
+	const idleTimeoutPlaceholder = `Shared default (${sharedIdleTimeout})`;
+	const idleNudgeTimeoutPlaceholder = `Shared default (${sharedIdleNudgeTimeout})`;
 	const cliLabel = backendLabel(backend);
 	return (
 		<>
@@ -112,9 +123,7 @@ export function BackendDefaultFields({
 			<Cell className={cellClass}>
 				<FieldRow
 					className="min-w-0"
-					hint={
-						defaults.idleTimeoutSeconds === null ? 'Shared default' : 'Local override'
-					}
+					hint={overrideHint(defaults.idleTimeoutSeconds, sharedIdleTimeout)}
 					label="Idle timeout (seconds)"
 					labelHidden={!showLabels}>
 					<NumberStepper
@@ -132,11 +141,7 @@ export function BackendDefaultFields({
 			<Cell className={cellClass}>
 				<FieldRow
 					className="min-w-0"
-					hint={
-						defaults.idleNudgeTimeoutSeconds === null
-							? 'Shared default'
-							: 'Local override'
-					}
+					hint={overrideHint(defaults.idleNudgeTimeoutSeconds, sharedIdleNudgeTimeout)}
 					label="Idle nudge timeout (seconds)"
 					labelHidden={!showLabels}>
 					<NumberStepper

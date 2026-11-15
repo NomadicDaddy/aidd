@@ -61,8 +61,47 @@ describe('Settings local remediation boundaries', () => {
 			html.indexOf('Budgets &amp; Timeouts'),
 			html.indexOf('Backoff &amp; Safeguards'),
 		);
-		expect(budgets.match(/cumulative across the run/g)).toHaveLength(1);
-		expect(budgets).toContain('warns but does not stop it');
+		// Changed by decision: remediation-20261105-settings-run-engine-design-sweep-p2.
+		// The sentence sits under each budget field it explains, not under the idle row two rows
+		// away, and the idle pair joins the card's 20rem tracks.
+		const hint = 'Cumulative across the run; exceeding it warns but does not stop it.';
+		expect(budgets.split(hint)).toHaveLength(3);
+		const tokens = budgets.indexOf('Max tokens per run');
+		const cost = budgets.indexOf('Max cost per run (USD)');
+		expect(budgets.indexOf(hint, tokens)).toBeLessThan(cost);
+		expect(budgets.indexOf(hint, cost)).toBeLessThan(budgets.indexOf('Idle timeout (seconds)'));
+		expect(budgets).not.toContain('col-span-3');
+		expect(budgets).not.toContain('exceeding either budget');
+	});
+
+	test('captions a CLI idle timeout only where it differs from the shared value', () => {
+		const cell = (idle: null | number, nudge: null | number): string =>
+			render(
+				"import { BackendDefaultFields } from './src/pages/settings/BackendDefaultFields.tsx';",
+				`createElement(BackendDefaultFields, {
+					backend: 'codex',
+					defaults: {
+						idleNudgeTimeoutSeconds: ${nudge},
+						idleTimeoutSeconds: ${idle},
+						model: null,
+						reasoningEffort: null,
+					},
+					setBackendDefault: () => {},
+					sharedIdleNudgeTimeoutSeconds: null,
+					sharedIdleTimeoutSeconds: 900,
+				})`,
+			);
+
+		// Changed by decision: remediation-20261105-settings-run-engine-design-sweep-p2.
+		// Inherited and restated cells carry no caption; the placeholder names the shared value.
+		expect(cell(null, null)).not.toContain('Local override');
+		expect(cell(null, null)).not.toMatch(/<div[^>]*>Shared default<\/div>/);
+		expect(cell(null, null)).toContain('placeholder="Shared default (900)"');
+		expect(cell(null, null)).toContain('placeholder="Shared default (600)"');
+		expect(cell(900, 600)).not.toContain('Local override');
+		expect(cell(300, 600).match(/Local override/g)).toHaveLength(1);
+		expect(cell(900, 120).match(/Local override/g)).toHaveLength(1);
+		expect(cell(300, 120).match(/Local override/g)).toHaveLength(2);
 	});
 
 	test('presents Direct AI values as provider overrides with one credential owner', () => {

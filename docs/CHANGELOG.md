@@ -10,6 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- In Settings → Run Engine, the Budgets & Timeouts card now gives Idle timeout and Idle nudge timeout the same width as every other field, and says that token and cost limits are cumulative and only warn directly under Max tokens and Max cost. In the CLI table, "Local override" now appears only under an idle timeout that differs from the shared value; an inherited cell shows the shared value in its placeholder instead of a caption under every row.
 - On the Recipes page, the table's Actions column now stays pinned to the right edge when the table is wider than the window, so Launch and Details are always in view and the other columns scroll beneath them. Before, at 1440 pixels wide, both buttons sat behind a horizontal scroll.
 - In Settings → Workspace, each Shared Files entry now shows its Source and Target paths one above the other at the card's full width, instead of two narrow boxes side by side with little room for a path longer than d:\applications\AGENTS.md.
 - In the Import skill dialog, Category now sits under Local folder, above Preview, so the steps read in order: choose the folder and category, preview, then import. Before, Preview came between the two, and picking a category after previewing cleared the preview and left Import disabled.

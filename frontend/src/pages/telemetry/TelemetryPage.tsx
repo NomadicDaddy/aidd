@@ -140,7 +140,7 @@ export function TelemetryPage() {
 				title="Telemetry"
 			/>
 			<TelemetryFilterToolbar
-				filtered={visibleInvocations.length}
+				filtered={outcomeTotal}
 				onOutcomeChange={selectOutcome}
 				onTypeChange={(value) => {
 					setTypeFilter(value);

@@ -24,6 +24,7 @@ interface RenderedProjectCost {
 	empty: string;
 	failed: string;
 	loading: string;
+	long: string;
 	queryKeys: string;
 	rows: string;
 }
@@ -66,6 +67,11 @@ function renderProjectCost(): RenderedProjectCost {
 		'\tempty: section({ rows: [] }),',
 		'\tfailed: section({ isError: true, rows: [] }),',
 		'\tloading: section({ isLoading: true, rows: [] }),',
+		'\tlong: section({',
+		'\t\trows: [rows[0], ...Array.from({ length: 9 }, (_, i) => ({',
+		'\t\t\t...rows[1], invocationCount: 20 - i, projectName: `Idle${i + 1}`, projectPath: `d:/apps/idle${i + 1}`,',
+		'\t\t}))],',
+		'\t}),',
 		'\tqueryKeys: JSON.stringify(client.getQueryCache().getAll().map((query) => query.queryKey)),',
 		'\trows: section({ rows }),',
 		'}));',
@@ -181,10 +187,33 @@ describe('the Cost by project card', () => {
 
 	test('a project with invocations but no reported cost reads as unknown', () => {
 		expect(rendered.rows).toContain('Gamma');
-		expect(rendered.rows).toContain('Unknown');
+		// Changed by decision: remediation-20261105-telemetry-design-sweep-p2. The bold value
+		// slot is for money: an unpriced row shows a muted, aria-hidden dash, and the caption is
+		// the only words.
+		expect(rendered.rows).not.toContain('Unknown');
+		expect(rendered.rows).toContain(
+			'<div aria-hidden="true" class="text-sm text-muted-foreground">—</div>',
+		);
 		expect(rendered.rows).toContain('no reported cost');
+		expect(rendered.rows).toContain(
+			'<div class="text-sm font-semibold text-foreground tabular-nums">$4.50</div>',
+		);
 		// The whole point of costedInvocationCount: an unpriced project must never claim $0.00.
 		expect(rendered.rows).not.toContain('$0.00');
+	});
+
+	test('folds unpriced projects past the busiest three behind a disclosure', () => {
+		// Changed by decision: remediation-20261105-telemetry-design-sweep-p2. Fifteen sunken
+		// cards ran the left column about 590px below the right; every priced project and the three
+		// busiest unpriced ones stay, and the rest open from a "Show N more projects" disclosure.
+		const [lead = '', rest = ''] = rendered.long.split('<details');
+		expect(lead).toContain('Beta');
+		for (const name of ['Idle1', 'Idle3']) expect(lead).toContain(`>${name}<`);
+		for (const name of ['Idle4', 'Idle9']) expect(rest).toContain(`>${name}<`);
+		expect(lead).not.toContain('>Idle4<');
+		expect(rest.replaceAll('<!-- -->', '')).toContain('Show 6 more projects');
+		expect(rest).toContain('Show fewer projects');
+		expect(rendered.rows).not.toContain('<details');
 	});
 
 	test('tells apart loading, a failed request, and a window with no projects', () => {

@@ -181,6 +181,13 @@ describe('telemetry local design findings', () => {
 		expect(page).toContain('id="recent-invocations"');
 		expect(page).toContain('availableResources={availableResources}');
 		expect(page).toContain('invocations={visibleInvocations}');
+		// Changed by decision: remediation-20261105-telemetry-design-sweep-p2. The toolbar
+		// readout counts the window, not the 50-row table cap; only an outcome tile narrows it.
+		expect(page).toContain('filtered={outcomeTotal}');
+		expect(page).not.toContain('filtered={visibleInvocations.length}');
+		expect(page).toContain(
+			'const outcomeTotal = outcomeFilter ? totals[outcomeFilter] : totals.total;',
+		);
 	});
 
 	test('keeps table context and exact chart values available in long views', async () => {

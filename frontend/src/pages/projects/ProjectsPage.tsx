@@ -115,8 +115,9 @@ export function ProjectsPage() {
 				sortKey={sortKey}
 			/>
 		) : (
+			// The chooser's own label: its counter is enabled optional columns over optional
+			// columns, so "Columns 0/8" read as zero columns showing beside six visible ones.
 			<ColumnChooser
-				label="Columns"
 				onReset={() => setStoredColumns([])}
 				onToggle={(key) => {
 					const next = new Set(enabledColumns);

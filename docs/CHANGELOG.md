@@ -10,6 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- On the Projects page, the table's column chooser now reads "Optional columns 0/8" instead of "Columns 0/8", so its count no longer suggests that no columns are showing.
 - On a project's Dependencies tab, the lines between features are easier to see at rest, fade further when you select a feature, and have their own entry in the legend. In a wide graph, the most-connected features in a column now sit next to the features that depend on them, so their lines no longer run under unrelated cards.
 - On a phone, a project's Diary tab now puts Write today's entry (or Update today's entry) at the left of its row instead of alone at the right edge; on wider screens it stays on the right.
 - On a project's Artifacts tab, an artifact you can open now shows the word View beside its name, where before only a small eye icon hinted that clicking the row opens the viewer.

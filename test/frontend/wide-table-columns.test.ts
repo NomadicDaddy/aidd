@@ -296,4 +296,16 @@ describe('wide table column strategy', () => {
 		expect(page).toContain('<SegmentedControl');
 		expect(page).toContain('ariaLabel="Profile matrix columns"');
 	});
+
+	test('the Projects table chooser keeps the label its counter describes', async () => {
+		// Changed by decision: remediation-20261105-projects-table-design-sweep-p2
+		// The counter is enabled optional columns over optional columns; labelled "Columns" it read
+		// "Columns 0/8" beside six visible columns.
+		const projects = await readFile(
+			join(frontendSource, 'pages', 'projects', 'ProjectsPage.tsx'),
+			'utf8',
+		);
+		expect(projects).toContain('<ColumnChooser');
+		expect(projects).not.toContain('label="Columns"');
+	});
 });

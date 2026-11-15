@@ -176,7 +176,8 @@ describe('project detail density contracts', () => {
 	test('keeps long artifact groups in the page scroll flow', async () => {
 		const groups = await detail('ArtifactGroups.tsx');
 
-		expect(groups).toContain('grid grid-flow-dense items-start');
+		// Changed by decision: remediation-20261105-project-artifacts-design-sweep-p2
+		expect(groups).toContain("'grid items-start gap-x-4 gap-y-3 @min-[70rem]:grid-cols-2'");
 		expect(groups).toContain('className="mt-2 flex flex-col gap-2"');
 		expect(groups).not.toContain('max-h-[28rem]');
 		expect(groups).not.toContain('<OverflowScroller');

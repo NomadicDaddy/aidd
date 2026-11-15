@@ -33,7 +33,8 @@ describe('Project Detail content and admin tabs polish', () => {
 		const row = await detail('ArtifactInventoryRow.tsx');
 		const tab = await detail('ArtifactsTab.tsx');
 
-		expect(groups).toContain('grid-flow-dense');
+		// Changed by decision: remediation-20261105-project-artifacts-design-sweep-p2
+		expect(groups).not.toContain('grid-flow-dense');
 		expect(groups).toContain('[&[open]]:col-span-full');
 		expect(groups).toContain("open={filter !== 'all' || group.id === defaultOpenGroupId}");
 		// Group health stays based on the full inventory while the count reports the visible subset.

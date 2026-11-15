@@ -148,9 +148,13 @@ export function ArtifactGroups({
 	return (
 		<div className="@container space-y-3">
 			<InventoryFilter onChange={onFilterChange} value={filter} />
+			{/* Sparse auto-placement on purpose: an open group spans both columns, and dense packing
+			    backfilled the slot it left with the next group, so the maturity ladder read
+			    specified, mapped, structured. Sparse placement makes the open group force a row break,
+			    and the stages keep their order. */}
 			<div
 				className={cn(
-					'grid grid-flow-dense items-start gap-x-4 gap-y-3 @min-[70rem]:grid-cols-2',
+					'grid items-start gap-x-4 gap-y-3 @min-[70rem]:grid-cols-2',
 					className,
 				)}>
 				{visibleGroups.map((group) => {

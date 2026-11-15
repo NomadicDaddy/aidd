@@ -56,7 +56,8 @@ describe('Project Detail wide-screen composition', () => {
 		expect(diary).not.toContain('contentRailClass');
 		expect(artifacts).toContain('<div className="@container space-y-4">');
 		expect(artifacts).not.toContain('contentRailClass');
-		expect(groups).toContain('grid grid-flow-dense items-start');
+		// Changed by decision: remediation-20261105-project-artifacts-design-sweep-p2
+		expect(groups).toContain("'grid items-start gap-x-4 gap-y-3 @min-[70rem]:grid-cols-2'");
 		expect(groups).toContain('[&[open]]:col-span-full');
 		expect(artifacts).not.toContain('@min-[80rem]:grid-cols-2');
 		expect(interview).toContain('<div className="@container space-y-4">');

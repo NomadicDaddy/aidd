@@ -78,11 +78,13 @@ export function ArtifactInventoryRow({
 		//
 		// The parent composition owns the measure. Keeping the cap here instead made the surrounding
 		// card, metric strip, and headings continue for another half-screen after every row ended.
+		// The identity track absorbs the slack so the metadata and its one action dock at the row's
+		// trailing edge, like the page's other action clusters, instead of stopping 760px short.
 		<div
 			className={
 				viewable
-					? 'flex cursor-pointer flex-col gap-2 rounded-md border border-border px-2.5 py-1.5 transition-colors hover:bg-muted/60 sm:grid sm:grid-cols-[minmax(0,44rem)_minmax(23rem,28rem)] sm:items-center sm:justify-start'
-					: 'flex flex-col gap-2 rounded-md border border-border px-2.5 py-1.5 sm:grid sm:grid-cols-[minmax(0,44rem)_minmax(23rem,28rem)] sm:items-center sm:justify-start'
+					? 'flex cursor-pointer flex-col gap-2 rounded-md border border-border px-2.5 py-1.5 transition-colors hover:bg-muted/60 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(23rem,28rem)] sm:items-center'
+					: 'flex flex-col gap-2 rounded-md border border-border px-2.5 py-1.5 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(23rem,28rem)] sm:items-center'
 			}
 			onClick={(event) => {
 				if (!viewable || (event.target as HTMLElement).closest('button')) return;

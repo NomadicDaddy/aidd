@@ -11,8 +11,10 @@ import { createContext, use } from 'react';
  * timestamp, such as the Diary) also uses `bounded`: on the full rail that stamp sits across the
  * whole rail from the title it dates (remediation-20261105-diary-design-sweep-p2). Nested prose, form,
  * and table measures size only their own element; they must not duplicate the page cap or strand a
- * narrower surface inside a full rail. Every tier is pinned to the shell's left content edge; page
- * compositions must not restate horizontal placement.
+ * narrower surface inside a full rail. The one allowed nesting is a composition with a content type
+ * of its own: a tab that is itself a timeline (DiaryTab, inside the project page's full rail)
+ * declares its own PageRail from this map, never a width. Every tier is pinned to the shell's left
+ * content edge; page compositions must not restate horizontal placement.
  */
 export type ContentRail = 'bounded' | 'full' | 'reading';
 

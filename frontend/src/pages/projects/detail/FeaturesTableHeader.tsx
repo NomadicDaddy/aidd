@@ -2,9 +2,9 @@ import type { ProjectFeature } from '../../../api/types.ts';
 import type { FeatureSortDir, FeatureSortKey } from './features-list-sort.ts';
 
 import { SortableColumnHeader } from '../../../components/shared/SortableColumnHeader.tsx';
-import { tableHeadClass } from '../../../lib/tableStyles.ts';
+import { pinnedRightEdgeClass, tableHeadClass } from '../../../lib/tableStyles.ts';
 import { FEATURE_SORT_COLUMNS } from './features-list-sort.ts';
-import { featureActionEdgeClass, featureActionTrack } from './featureTableWidths.ts';
+import { featureActionTrack } from './featureTableWidths.ts';
 
 /**
  * The feature table's column widths and its nine sortable headers.
@@ -89,7 +89,7 @@ export function FeaturesTableHeader({
 					))}
 					{/* Actions stays a plain header: there is nothing to order five buttons by. */}
 					<th
-						className={`sticky right-0 z-20 bg-muted px-4 py-3 whitespace-nowrap ${featureActionEdgeClass}`}
+						className={`sticky right-0 z-20 bg-muted px-4 py-3 whitespace-nowrap ${pinnedRightEdgeClass}`}
 						scope="col">
 						Actions
 					</th>

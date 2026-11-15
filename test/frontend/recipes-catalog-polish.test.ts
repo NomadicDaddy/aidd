@@ -122,6 +122,18 @@ describe('both catalog views identify a recipe by the same facts', () => {
 		expect(columns).toBe(8);
 		expect(page).toContain(`columns={${columns}}`);
 	});
+
+	// Changed by decision: remediation-20261105-recipes-table-design-sweep-p2
+	test('a row keeps its actions in view when the table scrolls sideways', async () => {
+		const grid = await read('pages/recipes/RecipeGrid.tsx');
+
+		expect(grid).toContain(
+			'className={`sticky right-0 z-20 px-3 py-2 ${pinnedRightEdgeClass}`}',
+		);
+		expect(grid).toContain(
+			'className={`sticky right-0 z-[5] bg-card px-3 py-2 ${pinnedRightEdgeClass}`}',
+		);
+	});
 });
 
 describe('the launch panel is a titled card, not a block of loose text', () => {

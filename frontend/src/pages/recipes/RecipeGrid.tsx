@@ -12,6 +12,7 @@ import { cn } from '../../lib/cn.ts';
 import {
 	contentSizedColumnClass,
 	contentSizedTableClass,
+	pinnedRightEdgeClass,
 	tableHeadClass,
 } from '../../lib/tableStyles.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
@@ -191,7 +192,10 @@ export function RecipeTable({
 									onSort={onSort}
 									sortKey="usage"
 								/>
-								<th className="px-3 py-2" scope="col">
+								{/* Pinned right: at 1440x900 Launch and Details sat behind a scroll. */}
+								<th
+									className={`sticky right-0 z-20 px-3 py-2 ${pinnedRightEdgeClass}`}
+									scope="col">
 									Actions
 								</th>
 							</tr>
@@ -263,7 +267,8 @@ export function RecipeTable({
 											title={formatUsageBadge(usage) ?? undefined}>
 											{usageLine ?? '—'}
 										</td>
-										<td className="px-3 py-2">
+										<td
+											className={`sticky right-0 z-[5] bg-card px-3 py-2 ${pinnedRightEdgeClass}`}>
 											<div className="flex flex-nowrap items-center gap-2">
 												<RecipeLaunchButton
 													recipe={recipe}

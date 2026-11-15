@@ -2,10 +2,6 @@ import type { ProjectFeature } from '../../../api/types.ts';
 
 import { stringValue } from './shared.ts';
 
-/** The seam cast by the right-pinned Actions track over columns scrolling beneath its left edge. */
-export const featureActionEdgeClass =
-	'shadow-[inset_8px_0_8px_-8px_rgba(0,0,0,0.35)] border-l border-control-border';
-
 /**
  * The action track, and the table floor that goes with it.
  *

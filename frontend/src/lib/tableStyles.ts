@@ -89,6 +89,16 @@ export const tableMeasureClass = 'w-max min-w-[min(100%,80rem)] max-w-full';
 /** The seam a left-pinned column casts over cells scrolling beneath its right edge. */
 export const pinnedLeftEdgeClass = 'shadow-[inset_-8px_0_8px_-8px_rgba(0,0,0,0.35)]';
 
+/**
+ * The seam a right-pinned Actions column casts over cells scrolling beneath its left edge.
+ *
+ * A table wider than its scrollport pins its row actions with `sticky right-0` on the header and
+ * body cells of that column (header `bg-muted`, body `bg-card`), so the controls a row exists for
+ * never sit behind a horizontal scroll. The Features table and the Recipes table share it.
+ */
+export const pinnedRightEdgeClass =
+	'shadow-[inset_8px_0_8px_-8px_rgba(0,0,0,0.35)] border-l border-control-border';
+
 /** Shared feedback for rows containing focusable controls or destinations. */
 export const interactiveTableRowClass =
 	'transition-colors hover:bg-muted/40 focus-within:bg-muted/40';

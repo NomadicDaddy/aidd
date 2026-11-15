@@ -169,11 +169,13 @@ describe('per-row action cells', () => {
 			"column: 'w-36', table: 'min-w-[60rem] @min-[88rem]:min-w-[77rem]'",
 		);
 		expect(header).toContain('hidden px-4 py-3 @min-[88rem]:table-cell');
-		expect(widths).toContain(
+		// Changed by decision: remediation-20261105-recipes-table-design-sweep-p2
+		// The right-pinned seam moved to lib/tableStyles.ts so the Recipes table pins with it too.
+		expect(await src('lib/tableStyles.ts')).toContain(
 			"'shadow-[inset_8px_0_8px_-8px_rgba(0,0,0,0.35)] border-l border-control-border'",
 		);
 		expect(header).toContain('sticky right-0 z-20 bg-muted');
-		expect(header).toContain('${featureActionEdgeClass}');
+		expect(header).toContain('${pinnedRightEdgeClass}');
 		expect(await detail('FeaturesDesktopTable.tsx')).toContain('sticky right-0 z-[5] bg-card');
 
 		// Below that floor the OverflowScroller scrolls — the house answer every other wide table

@@ -10,6 +10,7 @@ import { RelativeAge } from '../../../components/shared/RelativeAge.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
 import { useViewportFill, viewportFillScrollerClass } from '../../../hooks/useViewportFill.ts';
 import { humanizeEnum } from '../../../lib/formatters.ts';
+import { pinnedRightEdgeClass } from '../../../lib/tableStyles.ts';
 import { featurePassesDisagrees } from './featureLaunchEligibility.ts';
 import {
 	FeatureActions,
@@ -20,7 +21,7 @@ import {
 import { featureSearchContext } from './featureSearchUtils.ts';
 import { FeaturesTableHeader } from './FeaturesTableHeader.tsx';
 import { featureDirectory, featureShippedVersion } from './featuresUtils.ts';
-import { featureActionEdgeClass, featureActionTrack } from './featureTableWidths.ts';
+import { featureActionTrack } from './featureTableWidths.ts';
 import { featureAddedAt, featureCompletedAt } from './featureTimestamps.ts';
 import { projectDetailViewportGutterPx } from './projectDetailViewport.ts';
 import { statusTone, stringValue } from './shared.ts';
@@ -183,7 +184,7 @@ export function FeaturesDesktopTable({
 									<RelativeAge value={featureCompletedAt(feature)?.iso ?? null} />
 								</td>
 								<td
-									className={`sticky right-0 z-[5] bg-card px-4 py-3 transition-colors group-hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] ${featureActionEdgeClass}`}>
+									className={`sticky right-0 z-[5] bg-card px-4 py-3 transition-colors group-hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] ${pinnedRightEdgeClass}`}>
 									<FeatureActions
 										decision={decision}
 										disabled={isMutating}

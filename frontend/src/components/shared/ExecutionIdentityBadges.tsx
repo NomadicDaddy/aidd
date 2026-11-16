@@ -138,11 +138,11 @@ export function ExecutionIdentityBadges({
 	paintedRef?: Ref<HTMLSpanElement>;
 	/**
 	 * `compact` is for a table cell with a fixed budget. It removes the default label floors while
-	 * retaining every available identity fact as visible, independently truncatable text.
-	 * `stacked` is compact with the CLI on a line of its own above model and reasoning, for a
-	 * table whose rows are already two lines tall (Runs, Jimmy #41178).
+	 * retaining every available identity fact as visible, independently truncatable text, on one
+	 * line. Runs used to stack the CLI above model and reasoning (Jimmy #41178); Phillip asked for
+	 * one compact line instead (#52870, remediation-20261115-runs-table-row-space).
 	 */
-	variant?: 'compact' | 'default' | 'stacked';
+	variant?: 'compact' | 'default';
 	withTooltip?: boolean;
 } & ExecutionIdentity) {
 	const items: DisplayExecutionIdentityItem[] = executionIdentityItems({
@@ -158,11 +158,6 @@ export function ExecutionIdentityBadges({
 	if (items.length === 0) return null;
 	const compact = variant !== 'default';
 	const constrainedCompact = compact && items.length > 1;
-	const firstItem = items[0];
-	const stackedBackend =
-		variant === 'stacked' && constrainedCompact && firstItem?.kind === 'backend'
-			? firstItem
-			: undefined;
 	const cleanProvider = cleanIdentityValue(provider);
 	function segment(item: DisplayExecutionIdentityItem, index: number) {
 		return (
@@ -212,7 +207,6 @@ export function ExecutionIdentityBadges({
 			className={cn(
 				'max-w-full min-w-0 items-stretch gap-0 overflow-hidden p-0',
 				constrainedCompact && 'w-full',
-				stackedBackend !== undefined && 'flex-col',
 				// Only the ones that actually hold more. The Badge Lab renders 34 chips in one
 				// treatment of which 10 are keyboard-focusable tooltip triggers, and at rest they
 				// were pixel-identical to the 24 inert ones: same fill, `cursor: auto`, no hover
@@ -227,16 +221,7 @@ export function ExecutionIdentityBadges({
 			)}
 			ref={paintedRef}
 			role={withTooltip ? undefined : 'group'}>
-			{stackedBackend ? (
-				<>
-					{segment(stackedBackend, 0)}
-					<span className="flex min-w-0 border-t border-control-border">
-						{items.slice(1).map((item, index) => segment(item, index))}
-					</span>
-				</>
-			) : (
-				items.map((item, index) => segment(item, index))
-			)}
+			{items.map((item, index) => segment(item, index))}
 		</Badge>
 	);
 	// Every identity that is allowed a tooltip gets one, unconditionally.

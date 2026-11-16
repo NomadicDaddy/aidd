@@ -104,11 +104,13 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 							aria-label={title}
 							className="w-full min-w-[63rem] table-fixed text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(5)>span]:whitespace-normal">
 							{/* Fixed layout, so both feeds compute the same column boundaries whatever their
-							    rows hold (070ccaef). Name alone takes the remainder. Model's 240px track puts
-							    the CLI on its own line, so model · reasoning up to about "claude-sonnet-5-5 ·
-							    high" shows in full on the line below; longer text truncates, with the full
-							    identity in the badge's tooltip (Jimmy #41062, #41178).
+							    rows hold (070ccaef). Name alone takes the remainder. Model's 240px track holds
+							    the identity on one compact line (CLI, model, reasoning); a segment that runs out
+							    truncates on its own, with the full identity in the badge's tooltip (Jimmy
+							    #41062).
 							    Changed by decision: remediation-20261115-runs-table-row-space (Phillip #52870).
+							    Model was two stacked lines (#41178), the tallest thing in most rows, repeating
+							    one identity down the page; it is one line now.
 							    Kind and Status were 12rem each for one badge while Name truncated at 136px
 							    with a run selected at 1920. Each is 9rem now, its badges wrapping onto the
 							    row's existing second line; Project gains 1rem so a project name stops

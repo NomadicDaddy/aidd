@@ -158,7 +158,7 @@ export function ActiveRunRow({
 						model={run.model}
 						provider={run.provider}
 						reasoningEffort={run.reasoningEffort}
-						variant="stacked"
+						variant="compact"
 					/>
 				</div>
 			</td>

@@ -229,7 +229,7 @@ export function PipelineSessionRow(props: PipelineSessionRowProps) {
 				<PipelineSessionIdentityBadges
 					compactReasoningLabel
 					identities={session.executionIdentities}
-					variant="stacked"
+					variant="compact"
 				/>
 			</td>
 			<td className="px-3 py-3">

@@ -57,7 +57,12 @@ export function EditRecipeEditor({
 				blockReason={blockReason}
 				pendingLabel="Saving…"
 				saveLabel="Save">
-				<Button onClick={onReload} size="compact" variant="ghost">
+				{/* Secondary, not ghost: a borderless Reload beside the policy badges read as one more
+				    badge, not a command that can replace the draft. Cancel and Save stay in the shared
+				    sticky EditorActionBar every editor wears (shared-ui-primitives-pass), not in
+				    PageHeader as the record proposed: the strip's dirty state and block reason are
+				    why it exists (remediation-20261105-recipe-edit-design-sweep-p2 clause 2). */}
+				<Button onClick={onReload} size="compact" variant="secondary">
 					<RefreshCw className="h-4 w-4" />
 					Reload
 				</Button>

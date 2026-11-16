@@ -227,6 +227,13 @@ describe('recipe detail keeps one composition across modes', () => {
 		);
 		expect(edit).not.toContain('actions={');
 		expect(actionBar).toContain('max-sm:flex-nowrap max-sm:overflow-hidden');
+		// Reload is a bordered command, not a ghost that read as one more badge; a parameter's
+		// description grows to its text instead of being cut mid-sentence in a one-line input
+		// (remediation-20261105-recipe-edit-design-sweep-p2 clauses 2 and 3).
+		expect(edit).toContain('<Button onClick={onReload} size="compact" variant="secondary">');
+		const parameters = await read('pages/recipes/detail/RecipeParametersCard.tsx');
+		expect(parameters).toContain('className={cn(textareaClass, parameterDescriptionClass)}');
+		expect(parameters).toContain("'min-h-11 py-1.5 field-sizing-content sm:min-h-9'");
 	});
 
 	test('edit expands one step and keeps saved JSON folded by default', async () => {

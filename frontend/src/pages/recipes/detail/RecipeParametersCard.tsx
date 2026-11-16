@@ -10,8 +10,13 @@ import { Button, IconButton } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { FieldRow } from '../../../components/ui/field.tsx';
 import { Input } from '../../../components/ui/input.tsx';
-import { fieldLabelClass, formGridMeasureClass } from '../../../lib/formStyles.ts';
+import { cn } from '../../../lib/cn.ts';
+import { fieldLabelClass, formGridMeasureClass, textareaClass } from '../../../lib/formStyles.ts';
 import { dangerRowActionClass } from '../../../lib/tones.ts';
+
+// The shared textarea at the inputs' height (36px at `sm`, the 44px touch floor below), one row
+// at rest and growing with its text; `cn` merges away `textareaClass`'s `min-h-28` and `py-2`.
+const parameterDescriptionClass = 'min-h-11 py-1.5 field-sizing-content sm:min-h-9';
 
 const parameterGridTracks = `${formGridMeasureClass} @min-[61rem]:grid-cols-[minmax(0,20rem)_minmax(0,36rem)_minmax(0,20rem)_auto]`;
 
@@ -84,7 +89,13 @@ export function RecipeParametersCard({
 							/>
 						</FieldRow>
 						<FieldRow label={`Parameter ${index + 1} description`} labelHidden>
-							<Input
+							{/* A one-row textarea that grows to its text, not an Input: a description is a
+							    sentence, and the input cut 'source' mid-sentence ('…HTML/JSX file,
+							    template repo root,' at 2250) with no sign more followed
+							    (remediation-20261105-recipe-edit-design-sweep-p2). Without field-sizing
+							    support it stays one resizable row, as before. */}
+							<textarea
+								className={cn(textareaClass, parameterDescriptionClass)}
 								onChange={(event) =>
 									setParameters((current) =>
 										current.map((entry, entryIndex) =>
@@ -95,6 +106,7 @@ export function RecipeParametersCard({
 									)
 								}
 								placeholder="description"
+								rows={1}
 								value={parameter.description ?? ''}
 							/>
 						</FieldRow>

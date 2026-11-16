@@ -89,6 +89,29 @@ describe('a version declared in a manifest other than package.json', () => {
 		expect(await versionOf({ 'Cargo.toml': '[package\nversion = "1.0"\n' })).toBeNull();
 		expect(await versionOf({ 'Cargo.toml': '[workspace]\nmembers = []\n' })).toBeNull();
 	});
+
+	// A manifest that exists but can't be read (here a directory where a file should be, which
+	// raises EISDIR; EACCES and EPERM go the same way) must not fail the project (Roger 5Q-2).
+	test('moves on past a manifest that cannot be read, to a later one that declares a version', async () => {
+		expect(
+			await versionOf({
+				'Cargo.toml/x': '',
+				'a.psd1/x': '',
+				'b.psd1': "@{\n    ModuleVersion = '4.2'\n}\n",
+			}),
+		).toBe('4.2');
+		expect(
+			await versionOf({
+				'app/build.gradle.kts/x': '',
+				'build.gradle':
+					"android {\n    defaultConfig {\n        versionName '5.0'\n    }\n}\n",
+			}),
+		).toBe('5.0');
+	});
+
+	test('is nothing, without failing, when every manifest present cannot be read', async () => {
+		expect(await versionOf({ 'Cargo.toml/x': '', 'pyproject.toml/x': '' })).toBeNull();
+	});
 });
 
 describe("a project's listed version", () => {

@@ -21,10 +21,30 @@ import { readTextOrNull } from '../fsHelpers.ts';
  */
 export async function readManifestVersion(projectDir: string): Promise<null | string> {
 	for (const read of [cargoVersion, pyprojectVersion, psd1Version, gradleVersion]) {
-		const version = await read(projectDir);
+		let version: null | string = null;
+		try {
+			version = await read(projectDir);
+		} catch {
+			// A candidate that fails in a way its reader did not foresee declares nothing.
+		}
 		if (version !== null) return version;
 	}
 	return null;
+}
+
+/**
+ * A manifest's text, or null when it is missing or cannot be read. readTextOrNull returns null only
+ * for a missing file and rethrows EACCES, EPERM or EISDIR; an optional manifest must never fail
+ * the project's metadata, so here any failed read is treated as no manifest (Roger 5Q-2 #54464).
+ * @param path The manifest's path.
+ * @returns Its text, or null when it is missing or cannot be read.
+ */
+async function readOptional(path: string): Promise<null | string> {
+	try {
+		return await readTextOrNull(path);
+	} catch {
+		return null;
+	}
 }
 
 function nonEmpty(value: unknown): null | string {
@@ -41,7 +61,7 @@ function field(table: unknown, ...path: string[]): unknown {
 }
 
 async function toml(path: string): Promise<null | Record<string, unknown>> {
-	const text = await readTextOrNull(path);
+	const text = await readOptional(path);
 	if (text === null) return null;
 	try {
 		return Bun.TOML.parse(text) as Record<string, unknown>;
@@ -76,7 +96,7 @@ async function psd1Version(projectDir: string): Promise<null | string> {
 		return null;
 	}
 	for (const name of names) {
-		const text = await readTextOrNull(join(projectDir, name));
+		const text = await readOptional(join(projectDir, name));
 		const match =
 			text === null ? null : /^\s*ModuleVersion\s*=\s*['"]([^'"\r\n]+)['"]/mu.exec(text);
 		const version = nonEmpty(match?.[1]);
@@ -94,7 +114,7 @@ const GRADLE_FILES = [
 
 async function gradleVersion(projectDir: string): Promise<null | string> {
 	for (const file of GRADLE_FILES) {
-		const text = await readTextOrNull(join(projectDir, file));
+		const text = await readOptional(join(projectDir, file));
 		const match =
 			text === null ? null : /^\s*versionName\s*=?\s*["']([^"'\r\n]+)["']/mu.exec(text);
 		const version = nonEmpty(match?.[1]);

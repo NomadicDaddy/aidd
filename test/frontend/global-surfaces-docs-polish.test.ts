@@ -246,15 +246,16 @@ describe('documentation local polish', () => {
 		expect(typography).toContain('export const definitionTermClass');
 		// One term track sized to the longest term, capped at 10rem, shared by every entry through
 		// subgrid (remediation-20261105-docs-glossary-design-sweep-p2); was a fixed 12rem per entry.
-		// The list stays MarkdownContent's direct child (the prose measure's [&>dl>div>dd]) and
-		// queries that root, which becomes the definitions container only when it holds a list.
-		expect(definitions).toContain('<dl className="grid gap-4 pt-2 pb-4 ');
+		// The list stays its own container, so a shrink-to-fit host keeps its width (Morticia on
+		// e1cb71c2): the tracks are always declared, and rows become subgrid rows only when wide.
 		expect(definitions).toContain(
-			'@min-[36rem]/definitions:grid-cols-[fit-content(10rem)_minmax(0,1fr)]',
+			'<dl className="@container/definitions grid grid-cols-[fit-content(10rem)_minmax(0,1fr)]',
 		);
-		expect(definitions).toContain('@min-[36rem]/definitions:grid-cols-subgrid');
+		expect(definitions).toContain(
+			'col-span-2 grid gap-1 @min-[36rem]/definitions:grid-cols-subgrid',
+		);
 		expect(definitions).not.toContain('grid-cols-[12rem');
-		expect(renderer).toContain("block.type === 'definitions') && '@container/definitions'");
+		expect(renderer).not.toContain('@container/definitions');
 		expect(definitions).toContain("id !== undefined && 'group scroll-mt-20'");
 		expect(definitions).toContain('{id !== undefined ? (');
 		expect(definitions).toContain('aria-label={termLabel}');

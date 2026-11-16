@@ -82,12 +82,27 @@ describe('the skills catalog uses the shared catalog composition', () => {
 		expect(catalog).not.toContain('@min-[40rem]:h-full');
 	});
 
-	test('lets phone identifiers take their own line before metadata wraps', async () => {
+	test('lets identifiers take their own line at every width before metadata wraps', async () => {
 		const catalog = await read('frontend/src/pages/skills/SkillCatalog.tsx');
 
+		// Every width, not only phones: in the 20rem desktop track a shared line truncated 13 ids
+		// (remediation-20261105-skills-design-sweep-p2).
 		expect(catalog).toContain('flex min-w-0 flex-wrap items-center gap-x-2');
-		expect(catalog).toContain('min-w-0 font-mono break-words max-sm:basis-full sm:truncate');
+		expect(catalog).toContain('<span className="min-w-0 basis-full font-mono break-words">');
+		expect(catalog).not.toContain('sm:truncate');
+		expect(catalog).not.toContain('sm:flex-nowrap');
 		expect(catalog).toContain('<span className="shrink-0">{tags.join');
+	});
+
+	test('puts the launch controls first below the 80rem detail split', async () => {
+		const page = await read('frontend/src/pages/skills/SkillsPage.tsx');
+
+		// After the details card, Run directive sat below the 1440x900 fold.
+		const column = page.indexOf('<div className="flex min-w-0 flex-col gap-4">');
+		const launch = page.indexOf('<div className="min-w-0 @max-[80rem]:order-first">');
+		expect(column).toBeGreaterThan(-1);
+		expect(launch).toBeGreaterThan(column);
+		expect(page.indexOf('<LaunchForm', launch)).toBeGreaterThan(launch);
 	});
 });
 

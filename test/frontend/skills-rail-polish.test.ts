@@ -115,7 +115,7 @@ describe('a rail row says each thing once', () => {
 		expect(catalog).toContain(
 			'<span className="truncate text-sm font-semibold text-foreground">',
 		);
-		expect(catalog).toContain('min-w-0 font-mono break-words max-sm:basis-full sm:truncate');
+		expect(catalog).toContain('<span className="min-w-0 basis-full font-mono break-words">');
 		expect(catalog).toContain('flex min-w-0 flex-wrap items-center');
 		expect(catalog).toContain('<span className="shrink-0">{tags.join');
 	});

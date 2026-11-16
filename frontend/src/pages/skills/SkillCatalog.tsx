@@ -141,10 +141,12 @@ function SkillCatalogRow({
 				) : null}
 			</div>
 			<p className="line-clamp-1 text-xs text-muted-foreground">{skillSummary(skill)}</p>
-			<p className="flex min-w-0 flex-wrap items-center gap-x-2 text-2xs text-muted-foreground sm:flex-nowrap">
-				<span className="min-w-0 font-mono break-words max-sm:basis-full sm:truncate">
-					{skill.id}
-				</span>
+			{/* The id is the token an operator passes to a launch, so it takes its own line at every
+			    width and never truncates; the usage group wraps beneath it. In the 20rem track a
+			    shared line clipped 13 ids ('audit-finding-…', 'codebase-analy…') at every desktop size
+			    (remediation-20261105-skills-design-sweep-p2). */}
+			<p className="flex min-w-0 flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
+				<span className="min-w-0 basis-full font-mono break-words">{skill.id}</span>
 				{tags.length > 0 ? <span className="shrink-0">{tags.join(' · ')}</span> : null}
 			</p>
 		</>

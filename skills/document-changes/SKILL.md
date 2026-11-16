@@ -150,32 +150,47 @@ for discovery, not permission to migrate files or broaden the invocation.
 
 ### Phase 4 - Stamp the version the milestone calls for
 
-10. **Decide whether this merge stamps a version.** It does when the changes documented here will
-    reach main in one merge and at least one of them changes shipped behaviour: any Added, Changed,
-    Fixed or Security entry from Phase 3. Docs, tests, records, formatting and refactors with no
-    behaviour change do not; their entries, if any, stay under `## [Unreleased]`. When the changes
-    are on a branch that will not merge as it stands (more work is to follow on it), stamp nothing
-    yet and say so in the summary. Stamp at most once per merge: if this branch already carries a
-    version that main does not, put this run's entries under that heading and do not bump again.
+10. **Choose the target heading** for this run's entries. Phases 6 and 7 write to it and check
+    it, so pick it once, here, and name it in the summary. It is exactly one of:
+    - **The branch's version heading.** This branch already carries a version that main does not
+      (an earlier run stamped it, and the branch has not merged yet). Reuse it: this run's entries
+      go under that heading, and nothing is bumped again. One version per merge.
+    - **A new version heading**, from steps 11 and 12. This needs the changes to reach main in one
+      merge with at least one that changes shipped behaviour: any Added, Changed, Fixed or Security
+      entry from Phase 3.
+    - **`## [Unreleased]`** in every other case. That means docs, tests, records, formatting or
+      refactors with no behaviour change, a branch that will not merge as it stands because more
+      work is to follow, or a version that does not map to its milestone (step 12).
 
-11. **Find the current milestone** in `.aidd/roadmap.json`, the way aidd does: the first milestone,
-    in ascending `priority` order, that has at least one record not deferred and not yet passing;
-    or the last milestone when every one is complete. Its name gives `X.Y` when it reads as
-    `vX.Y` (`v0.10`, `v3.9`).
+11. **Find the milestone this merge delivers** in `.aidd/roadmap.json`: the milestone that
+    `features.<id>.milestone` names for the records this merge completes or revises. Do not use the
+    first unfinished milestone. That is a progress summary, and on the merge that completes a
+    milestone's last record it already names the next milestone, which Phillip may not have
+    approved yet (R24). A milestone starts only when a merge delivers one of its records, and
+    coding reaches those only after its approval.
+    - One milestone across those records: that is the one.
+    - Records in more than one milestone: the one whose `vX.Y` matches the current version's
+      `A.B`, if there is one. Otherwise there is no clean mapping (step 12).
+    - No record touched, as with a fix outside any tracked feature: the milestone whose `vX.Y`
+      matches `A.B`, since the merge continues it. Otherwise there is no clean mapping.
+
+    Its name gives `X.Y` when it reads as `vX.Y` (`v0.10`, `v3.9`).
 
 12. **Work out the version** from the current one, `A.B.C`:
-    - `A.B` below `X.Y`: the milestone is starting, so the version is `X.Y.0`.
+    - `A.B` below `X.Y`: this merge starts the milestone, so the version is `X.Y.0`.
     - `A.B` equal to `X.Y`: the next patch, `A.B.(C+1)`.
-    - `A.B` above `X.Y`, a milestone name that does not read as `vX.Y`, or no roadmap: the version
-      and milestone do not map cleanly. Stamp nothing, leave the entries under `## [Unreleased]`,
-      and report the mismatch for the app's lead to settle with Steward. Never invent a milestone
-      or renumber one to make it fit.
+    - `A.B` above `X.Y`, a milestone name that does not read as `vX.Y`, no clean mapping from step
+      11, or no roadmap: the version and milestone do not map cleanly. The target is
+      `## [Unreleased]`; report the mismatch for the app's lead to settle with Steward. Never invent
+      a milestone or renumber one to make it fit.
 
-13. **Write it** (Phase 7 applies it): the version manifest and `VERSION` (when present) take the new
-    version; the semver changelog's `## [Unreleased]` becomes `## [X.Y.Z] - YYYY-MM-DD` (today's
-    local date) and a fresh `## [Unreleased]` stays above it only if entries remain that this
-    version does not include. Each record this merge completes or revises takes it as
-    `shippedVersion` (step 14). Never tag: the tag, the push and any publication remain Phillip's
+13. **Write it** (Phase 7 applies it). For a new version heading: the version manifest and `VERSION`
+    (when present) take the new version, and the semver changelog's `## [Unreleased]` becomes
+    `## [X.Y.Z] - YYYY-MM-DD` (today's local date). For the branch's version heading: the manifest
+    and `VERSION` already hold it and stay as they are, and the heading keeps its version and date.
+    In both cases a fresh `## [Unreleased]` stays above the version only if entries remain that it
+    does not include. Each record this merge completes or revises takes the version as
+    `shippedVersion` (step 16). Never tag: the tag, the push and any publication remain Phillip's
     Yes.
 
 ### Phase 5 - Draft feature.json create/update
@@ -238,9 +253,10 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     ]
     ```
 
-    Name the version Phase 4 stamped, and set `shippedVersion` to it on each record this merge
-    completes or revises. When Phase 4 stamped nothing, write `Revision Unreleased` and leave
-    `shippedVersion` as it is; the next stamping merge names the version. Revision detail must be
+    Name the target heading's version from Phase 4 (new, or the branch's reused one), and set
+    `shippedVersion` to it on each record this merge completes or revises. When the target is
+    `## [Unreleased]`, write `Revision Unreleased` and leave `shippedVersion` as it is; the next
+    stamping merge names the version. Revision detail must be
     specific (what behavior/area changed), not a generic "updated".
 
     **Trim notes that have grown too long.** Notes only ever grow, and this step is where they grow
@@ -274,10 +290,16 @@ user rather than praising the change.
 17. Write the entry in the **detected file's existing format**:
 
     **Semver / Keep a Changelog** (`docs/CHANGELOG.md`, `docs/template/CHANGELOG.md`): write the
-    entries under one `## [Unreleased]` section at the top, above the newest version. If it already
-    exists, add to its subsections and keep what is there; otherwise create it. When Phase 4
-    stamped a version, that section becomes `## [X.Y.Z] - YYYY-MM-DD`, carrying every entry the
-    merge ships; otherwise it stays `## [Unreleased]`. Write no other version heading.
+    entries under the target heading Phase 4 chose, adding to its subsections and keeping what is
+    there:
+    - **The branch's version heading:** add to it where it stands. Do not create or move an
+      `## [Unreleased]` section for these entries.
+    - **A new version heading:** gather the entries under `## [Unreleased]` at the top, then rename
+      that section `## [X.Y.Z] - YYYY-MM-DD`, so it carries every entry the merge ships.
+    - **`## [Unreleased]`:** add to that section at the top, above the newest version, creating it
+      if it is missing.
+
+    Write no other version heading.
 
     ```markdown
     ## [Unreleased]
@@ -317,7 +339,7 @@ user rather than praising the change.
     ```
 
 18. If both a semver and a date-headed changelog are active, put the grouped notes under the semver
-    changelog's top section (`[Unreleased]`, or the version Phase 4 stamped), and a per-change
+    changelog's target heading from Phase 4, and a per-change
     dated entry in `.aidd/CHANGELOG.md`, consistent with how the project already uses each. The
     date-headed log records when a change was made, so its dated headings are not version headings.
 
@@ -326,27 +348,32 @@ user rather than praising the change.
 19. Write:
     - Changelog file(s)
     - All `feature.json` create/update operations
-    - When Phase 4 stamped a version: the version manifest and `VERSION` (when present), and
-      nothing else of the project's
+    - When the target is a new version heading: the version manifest and `VERSION` (when present),
+      and nothing else of the project's. A reused branch heading or `## [Unreleased]` writes neither
 
 20. Normalize and validate (best effort, non-fatal; report failures, do not auto-"fix" code):
     - If a formatter exists, run it on touched files (e.g. `bun run format`, `ruff format`, `cargo fmt`).
     - Do not shell into the aidd installation to validate feature files. aidd re-validates every
       record when the run ends and reports any contract issues with the run; read back what you
       wrote instead, and report a record you could not make valid.
-    - Verify the version: when Phase 4 stamped one, the manifest, `VERSION` and the changelog's
-      top version heading all read the same `X.Y.Z`, and no older heading changed. When it stamped
-      nothing, the manifest and `VERSION` read as they did at Phase 1, and a semver changelog this
-      run wrote to has `## [Unreleased]` at the top. A project with only a date-headed changelog has
-      no `[Unreleased]` section, and this check does not ask for one.
+    - Verify the target heading:
+        - **New version heading:** the manifest, `VERSION` and the changelog's topmost version
+          heading all read the same `X.Y.Z`, and no older heading changed.
+        - **Branch's version heading:** the manifest and `VERSION` read as they did at Phase 1, they
+          equal that heading's version, and this run's entries sit under it.
+        - **`## [Unreleased]`:** the manifest and `VERSION` read as they did at Phase 1, and the semver
+          changelog this run wrote to has `## [Unreleased]` at the top.
+
+        A project with only a date-headed changelog has no version or `[Unreleased]` heading, and
+        this check does not ask for one.
 
 21. Leave the working tree ready for the commit phase. Do **not** tag or push at any point.
 
 ### Phase 8 - Commit
 
 22. Group the uncommitted changes into coherent bundles. Typical groups for a documentation run:
-    - **docs**: the changelog file(s), with the version manifest and `VERSION` when Phase 4 stamped
-      a version, so the number and its heading land in one commit.
+    - **docs**: the changelog file(s), with the version manifest and `VERSION` when the target is a
+      new version heading, so the number and its heading land in one commit.
     - **features**: `.aidd/features/**/feature.json` create/update batch (one bundle, or split
       per major feature area if the set is large and naturally separable).
     - **code**: any product code changes the user already had in the dirty tree. Group these by
@@ -378,10 +405,11 @@ user rather than praising the change.
 ### Phase 9 - Summary
 
 23. Report:
-    - Version: the one stamped (`<old>` to `<new>`, and the milestone that set it), or unchanged at
-      `<current>` with the reason (no shipped behaviour, the branch merges later, or the version and
-      milestone do not map cleanly)
-    - Changelog file(s) updated, and under which heading
+    - Target heading: a new version (`<old>` to `<new>`, and the milestone this merge delivers),
+      the branch's version reused (`<version>`, nothing bumped), or `## [Unreleased]` with the
+      reason (no shipped behaviour, the branch merges later, or the version and milestone do not
+      map cleanly, naming both)
+    - Changelog file(s) updated
     - feature.json: N created, M updated (list IDs)
     - Notes trimmed this pass (with characters before and after), and other records due a trim
     - All files written

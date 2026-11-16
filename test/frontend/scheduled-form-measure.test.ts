@@ -46,19 +46,35 @@ test('Scheduled form placement, safety copy and paused Next state follow the 11-
 	expect(page).toContain('className="scheduled-content-reveal max-w-[80rem]"');
 	// Every target type explains unattended changes, and the launch target says what an unset
 	// target resolves to (scheduled-new clause 3).
-	expect(safety).toContain('Lets the target change project files with no one watching.');
+	// One line each in the ~458px safety column at 1440, so Save and its reason stay in the
+	// 1440x900 viewport (Roger #53728, scheduled-tasks #34).
+	expect(safety).toContain("'Lets it change project files with no one watching.'");
+	expect(safety).toContain("'Lets it change files under the applications root unattended.'");
+	expect(safety).not.toContain('You confirm it in a second step.');
 	// Project tasks resolve per project; an applications-root task has no project and takes the
 	// configured default (Morticia #53699).
-	expect(safety).toContain(
-		"'With no target set here, each project runs on its own configured launch target.'",
-	);
-	expect(safety).toContain(
-		"'With no target set here, the task uses the configured default launch target.'",
-	);
-	expect(safety).not.toContain('hint="With no target set here, each project');
+	expect(safety).toContain("'If unset, each project uses its own launch target.'");
+	expect(safety).toContain("'If unset, the configured default launch target is used.'");
+	expect(safety).not.toContain('hint="If unset');
 	// The consent sits under the toggle that asks for it (scheduled-edit clause 1).
 	expect(safety).toContain("className={cn(compactFieldMeasureClass, 'sm:col-start-2')}");
 	// A paused task never shows a live countdown (scheduled-paused clause 1).
 	expect(card).toContain('Not scheduled while paused');
 	expect(card).toContain("paused={task.state === 'paused'}");
+});
+
+test('Scheduled keeps its commit row in the 1440x900 viewport by giving Preview the cell beside Timezone', async () => {
+	const fields = await source('frontend/src/pages/scheduled/ScheduleFields.tsx');
+	// Preview fills the empty cell beside Timezone for every non-weekly builder, in #34's order
+	// (Cadence, schedule field, Timezone, Preview); weekly keeps it after its Weekdays. Its own row
+	// pushed Save and its reason below the 1440x900 fold (Roger #53728).
+	const timezone = fields.indexOf('label="Timezone"');
+	const inGrid = fields.indexOf("{draft.builder === 'weekly' ? null : previewButton}");
+	const weekdays = fields.indexOf("{draft.builder === 'weekly' && (");
+	const afterWeekdays = fields.indexOf("{draft.builder === 'weekly' ? previewButton : null}");
+	expect(timezone).toBeGreaterThan(-1);
+	expect(inGrid).toBeGreaterThan(timezone);
+	expect(weekdays).toBeGreaterThan(inGrid);
+	expect(afterWeekdays).toBeGreaterThan(weekdays);
+	expect(fields).toContain('className="justify-self-start sm:self-end"');
 });

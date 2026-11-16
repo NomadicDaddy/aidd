@@ -5,15 +5,20 @@ import { compactFieldMeasureClass } from '../../lib/typography.ts';
 import { useScheduledDraft } from './scheduledDraftContext.ts';
 import { scheduledFormTwoColumnMeasureClass } from './scheduledFormMeasure.ts';
 
-/** What allowing unattended changes lets this target do; the amber consent below confirms it. */
+/**
+ * What allowing unattended changes lets this target do; the amber consent appears below it once
+ * ticked. One line in the ~458px safety column at 1440: two-line copy here and in the launch
+ * target's hint pushed Save and its blocking reason below the 1440x900 fold (Roger #53728;
+ * scheduled-tasks #34 keeps that feedback in the initial viewport).
+ */
 function unattendedChangesDescription(recipe: boolean, noProject: boolean): string {
 	if (recipe) {
 		return 'Recipes can contain mutating steps, so scheduled recipe targets always require unattended-change consent.';
 	}
 	if (noProject) {
-		return 'Lets the target change files anywhere under the applications root with no one watching. You confirm it in a second step.';
+		return 'Lets it change files under the applications root unattended.';
 	}
-	return 'Lets the target change project files with no one watching. You confirm it in a second step.';
+	return 'Lets it change project files with no one watching.';
 }
 
 export function ScheduledSafetyFields({
@@ -37,8 +42,8 @@ export function ScheduledSafetyFields({
 					// An applications-root task has no project; its dispatch passes no override, so it
 					// takes the configured default (Morticia #53699).
 					noProject
-						? 'With no target set here, the task uses the configured default launch target.'
-						: 'With no target set here, each project runs on its own configured launch target.'
+						? 'If unset, the configured default launch target is used.'
+						: 'If unset, each project uses its own launch target.'
 				}
 				label="Launch target">
 				<LaunchTargetControl

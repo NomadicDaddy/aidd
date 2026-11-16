@@ -42,6 +42,16 @@ export function ScheduleFields(props: ScheduleFieldsProps) {
 		draft.builder === 'advanced' ? advancedScheduleDescription(draft.cron) : null;
 	const showNextRun = props.nextRunAt !== undefined && props.preview === null;
 	const showCronDetails = cronDescription !== null || showNextRun;
+	const previewButton = (
+		<Button
+			className="justify-self-start sm:self-end"
+			disabled={props.previewDisabled}
+			onClick={props.onPreview}
+			size="compact"
+			variant="secondary">
+			Preview next five
+		</Button>
+	);
 	return (
 		<>
 			<div className={`grid gap-3 sm:grid-cols-2 ${scheduledFormTwoColumnMeasureClass}`}>
@@ -127,6 +137,11 @@ export function ScheduleFields(props: ScheduleFieldsProps) {
 						))}
 					</select>
 				</FieldRow>
+				{/* Preview takes the empty cell beside Timezone, keeping the Cadence, schedule field,
+				    Timezone, Preview order (scheduled-tasks #34): its own row pushed Save and its
+				    blocking reason below the 1440x900 fold, which #34 forbids (Roger #53728). Weekly
+				    keeps it after the Weekdays it previews. */}
+				{draft.builder === 'weekly' ? null : previewButton}
 			</div>
 			{draft.builder === 'weekly' && (
 				<fieldset aria-required="true" className="space-y-2">
@@ -163,15 +178,8 @@ export function ScheduleFields(props: ScheduleFieldsProps) {
 					)}
 				</fieldset>
 			)}
-			<div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
-				<Button
-					className="justify-self-start"
-					disabled={props.previewDisabled}
-					onClick={props.onPreview}
-					size="compact"
-					variant="secondary">
-					Preview next five
-				</Button>
+			<div className="mt-3 grid items-start gap-3 empty:hidden sm:grid-cols-2">
+				{draft.builder === 'weekly' ? previewButton : null}
 				{props.preview !== null ? (
 					<div className="scheduled-content-reveal">
 						<div className="scheduled-content-reveal-inner">

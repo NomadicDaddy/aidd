@@ -466,7 +466,11 @@ describe('lists and explicitly authored definitions keep their own structure', (
 		);
 		expect(bodies[0]).not.toContain('Link to term');
 		expect(bodies[0]).toContain('<dd class="text-foreground">');
-		expect(bodies[0]).toContain('<dl class="@container/definitions grid gap-4 pt-2 pb-4"');
+		// The list is the content root's direct child; the root is the definitions container it
+		// queries (remediation-20261105-docs-glossary-design-sweep-p2).
+		expect(bodies[0]).toMatch(
+			/^<div class="[^"]*@container\/definitions[^"]*"><dl class="grid gap-4 pt-2 pb-4 /u,
+		);
 		expect(bodies[0]).not.toMatch(/divide-|border-/);
 		expect(bodies[0]).not.toContain('<ul');
 	});
@@ -683,7 +687,15 @@ describe('running prose owns its measure', () => {
 
 		const html = renderMarkdownContent('Term\n: Definition text.', 2);
 		expect(html).toContain('<dl');
-		expect(html).toContain('@min-[36rem]/definitions:grid-cols-[12rem_minmax(0,1fr)]');
+		// One shared term track, as wide as the longest term up to 10rem
+		// (remediation-20261105-docs-glossary-design-sweep-p2), measured against the content root.
+		expect(html).toContain(
+			'@min-[36rem]/definitions:grid-cols-[fit-content(10rem)_minmax(0,1fr)]',
+		);
+		expect(html).toMatch(/^<div class="[^"]*@container\/definitions/u);
+		expect(renderMarkdownContent('Just a paragraph.', 2)).not.toContain(
+			'@container/definitions',
+		);
 		expect(html).toContain('<dd class="text-foreground">Definition text.</dd>');
 	});
 

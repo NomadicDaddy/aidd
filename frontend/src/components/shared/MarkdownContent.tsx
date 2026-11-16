@@ -187,6 +187,10 @@ export function MarkdownContent({
 		<div
 			className={cn(
 				'min-w-0 space-y-2 text-sm leading-relaxed break-words text-foreground [&>*:first-child]:mt-0 [&>p+p]:mt-3',
+				// MarkdownDefinitionList's two-column layout queries this width: a list cannot be
+				// the container it measures once its own grid carries the shared term track. Only
+				// content with a definition list becomes a container, as the list itself was before.
+				blocks.some((block) => block.type === 'definitions') && '@container/definitions',
 				measure === 'prose' && markdownRunningProseMeasureClass,
 				className,
 			)}>

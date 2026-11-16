@@ -244,9 +244,17 @@ describe('documentation local polish', () => {
 		expect(renderer).toContain('markdownRunningProseMeasureClass');
 		expect(typography).toContain('export const markdownRunningProseMeasureClass');
 		expect(typography).toContain('export const definitionTermClass');
+		// One term track sized to the longest term, capped at 10rem, shared by every entry through
+		// subgrid (remediation-20261105-docs-glossary-design-sweep-p2); was a fixed 12rem per entry.
+		// The list stays MarkdownContent's direct child (the prose measure's [&>dl>div>dd]) and
+		// queries that root, which becomes the definitions container only when it holds a list.
+		expect(definitions).toContain('<dl className="grid gap-4 pt-2 pb-4 ');
 		expect(definitions).toContain(
-			'<dl className="@container/definitions grid gap-4 pt-2 pb-4">',
+			'@min-[36rem]/definitions:grid-cols-[fit-content(10rem)_minmax(0,1fr)]',
 		);
+		expect(definitions).toContain('@min-[36rem]/definitions:grid-cols-subgrid');
+		expect(definitions).not.toContain('grid-cols-[12rem');
+		expect(renderer).toContain("block.type === 'definitions') && '@container/definitions'");
 		expect(definitions).toContain("id !== undefined && 'group scroll-mt-20'");
 		expect(definitions).toContain('{id !== undefined ? (');
 		expect(definitions).toContain('aria-label={termLabel}');

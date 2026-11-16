@@ -38,7 +38,8 @@ export const pageRailByContentType = {
  * the first value at which the docs article track clears the 36rem container query in
  * MarkdownDefinitionList: the three-track docs grid gives the article 640px of card and 590px
  * inside it, past the 576px gate, so a glossary entry renders as a term beside its definition
- * (192px + 378px) instead of stacking. At 61rem that track was 430px and every definition stacked.
+ * instead of stacking (on /docs/glossary each list's term column is 84-117px and its definitions
+ * 469-502px). At 61rem that track was 430px and every definition stacked.
  */
 export const contentRailClass: Record<ContentRail, string> = {
 	bounded: 'mr-auto w-full max-w-[80rem]',

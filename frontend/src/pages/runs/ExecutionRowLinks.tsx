@@ -49,7 +49,7 @@ export function ProjectDetailLink({
 	label,
 	name,
 }: {
-	className?: string;
+	className?: string | undefined;
 	href: string;
 	label: string;
 	name: string;
@@ -70,10 +70,22 @@ export function ProjectDetailLink({
 }
 
 /**
- * Project and Kind, as text on the name cell's date line, when the table's card is too narrow to
- * give them columns (narrowOnlyMetaClass). The full Kind badges and the project link return with
- * their columns on a wider card.
+ * Project and Kind on the name cell's date line, when the table's card is too narrow to give them
+ * columns (narrowOnlyMetaClass). `project` is the same link the Project column carries, so the app
+ * name opens its project at every width (Phillip #54294); callers pass it with className="inline"
+ * so the truncating line still ends in an ellipsis. The Kind badges return with their column.
  */
-export function NarrowRowMeta({ parts }: { parts: readonly string[] }) {
-	return <span className={narrowOnlyMetaClass}>{`${parts.join(' · ')} · `}</span>;
+export function NarrowRowMeta({
+	parts,
+	project,
+}: {
+	parts: readonly string[];
+	project: ReactNode;
+}) {
+	return (
+		<span className={narrowOnlyMetaClass}>
+			{project}
+			{` · ${parts.join(' · ')} · `}
+		</span>
+	);
 }

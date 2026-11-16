@@ -78,7 +78,6 @@ export function ActiveRunRow({
 	const source = runSourceLabel(run);
 	const directorCycle = run.source === 'director' && run.mode === 'director';
 	const narrowMeta = [
-		run.projectName,
 		'Run',
 		...(directorCycle ? [] : [source]),
 		presentRunRecordInitiator(run).label,
@@ -89,6 +88,14 @@ export function ActiveRunRow({
 	const projectLabel = directorCycleProjection
 		? 'Open Director'
 		: `Open ${run.projectName} project details`;
+	const narrowProject = (
+		<ProjectDetailLink
+			className="inline"
+			href={projectHref}
+			label={projectLabel}
+			name={run.projectName}
+		/>
+	);
 	function selectRun(): void {
 		traceDataMovement({
 			category: 'event',
@@ -138,14 +145,14 @@ export function ActiveRunRow({
 							tabIndex={0}>
 							{/* The span, rather than the line: the summary shares this line and is prose,
 							    which has no columns to line up and reads worse under fixed-width digits. */}
-							<NarrowRowMeta parts={narrowMeta} />
+							<NarrowRowMeta parts={narrowMeta} project={narrowProject} />
 							<span className="tabular-nums">{formatDate(run.startedAt)}</span>
 							{` · ${run.aiSummary}`}
 						</div>
 					</Tooltip>
 				) : (
 					<div className="mt-1 truncate text-xs text-muted-foreground tabular-nums">
-						<NarrowRowMeta parts={narrowMeta} />
+						<NarrowRowMeta parts={narrowMeta} project={narrowProject} />
 						{formatDate(run.startedAt)}
 					</div>
 				)}

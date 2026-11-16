@@ -161,14 +161,16 @@ function selectSession(onSelect: (id: string) => void, session: PipelineSessionR
 }
 
 function SessionProjectLink({
+	className,
 	projectRouteId,
 	session,
-}: Pick<PipelineSessionRowProps, 'projectRouteId' | 'session'>) {
+}: { className?: string } & Pick<PipelineSessionRowProps, 'projectRouteId' | 'session'>) {
 	if (projectRouteId === undefined) {
 		return <span className="text-muted-foreground">{session.projectName}</span>;
 	}
 	return (
 		<ProjectDetailLink
+			className={className}
 			href={`/projects/${encodeURIComponent(projectRouteId)}`}
 			label={`Open ${session.projectName} project details`}
 			name={session.projectName}
@@ -215,10 +217,8 @@ export function PipelineSessionRow(props: PipelineSessionRowProps) {
 				<SessionTitle {...props} />
 				<div className="mt-1 truncate text-xs text-muted-foreground tabular-nums">
 					<NarrowRowMeta
-						parts={[
-							session.projectName,
-							isSkillSession(session) ? 'Skill' : 'Pipeline',
-						]}
+						parts={[isSkillSession(session) ? 'Skill' : 'Pipeline']}
+						project={<SessionProjectLink {...props} className="inline" />}
 					/>
 					{formatDate(session.startedAt)}
 				</div>

@@ -88,6 +88,25 @@ describe('Runs row consistency', () => {
 		expect(html).toContain('>Completed</span>');
 	});
 
+	test('the narrow date line keeps the project name a link to its project', async () => {
+		// Below 75rem of card the Project column folds onto the date line; it was plain text there,
+		// so the app name opened nothing at the width most desktops show (Phillip #54294).
+		const html = renderPipelineRow();
+		const narrow = /<span class="hidden @max-\[75rem\]\/execution:inline">(.*?)<\/span>/.exec(
+			html,
+		);
+		expect(narrow?.[1]).toMatch(
+			/^<a [^>]*href="\/projects\/project-route"[^>]*>Project One<\/a> · Pipeline · $/,
+		);
+		expect(narrow?.[1]).toMatch(/class="[^"]*\binline\b(?!-)/);
+		expect(html.match(/href="\/projects\/project-route"/g)).toHaveLength(2);
+		const runRow = await readRunSource('ActiveRunRow.tsx');
+		expect(
+			runRow.match(/<NarrowRowMeta parts=\{narrowMeta\} project=\{narrowProject\} \/>/g),
+		).toHaveLength(2);
+		expect(runRow).not.toContain('narrowMeta = [\n\t\trun.projectName');
+	});
+
 	test('run rows use the same Name, Project, and Kind contract on desktop and mobile', async () => {
 		for (const file of ['ActiveRunRow.tsx', 'ActiveRunMobileCard.tsx']) {
 			const source = await readRunSource(file);

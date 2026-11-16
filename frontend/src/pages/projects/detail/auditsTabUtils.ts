@@ -64,3 +64,25 @@ export function describeFreshAge(entry: ProjectAuditEntry): string | undefined {
 	if (ageDays === 1) return '1 day old';
 	return `${ageDays} days old`;
 }
+
+/**
+ * Scrolls the table's scrollport up just enough that no audit row sits partly under its sticky
+ * header. Expanding a row in a part-scrolled table left a ~22px sliver of the row above under the
+ * header at 1440x900, its badges and selects cut through their glyphs
+ * (remediation-20261105-audits-desktop-table-design-sweep). Detail rows (they carry an id) are
+ * tall continuations of their summary row and are left where they are.
+ */
+export function revealRowUnderHeader(table: HTMLTableElement | null): void {
+	const head = table?.tHead;
+	let port = table?.parentElement ?? null;
+	while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY))
+		port = port.parentElement;
+	if (!table || !head || !port) return;
+	const headBottom = head.getBoundingClientRect().bottom;
+	for (const row of table.tBodies[0]?.rows ?? []) {
+		const box = row.getBoundingClientRect();
+		if (box.bottom <= headBottom + 0.5) continue;
+		if (box.top < headBottom - 0.5 && !row.id) port.scrollTop -= headBottom - box.top;
+		return;
+	}
+}

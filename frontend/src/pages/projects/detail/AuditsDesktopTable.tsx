@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 
 import type { ProjectAuditEntry, ProjectFeature } from '../../../api/types.ts';
 import type { FilterRegister } from '../../../lib/filterFields.ts';
@@ -26,6 +26,7 @@ import {
 	type AuditSort,
 	type AuditSortKey,
 	type OverrideValue,
+	revealRowUnderHeader,
 } from './auditsTabUtils.ts';
 import { projectDetailViewportGutterPx } from './projectDetailViewport.ts';
 
@@ -68,10 +69,14 @@ export function AuditsDesktopTable({
 	updateOverridesPending: boolean;
 }) {
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+	// snapRows: the cap ends on a row boundary. Unsnapped it sliced the last row at every desktop
+	// size (51 of 61px at 1440x900) with the scroll cue over its text.
 	const tableRef = useViewportFill<HTMLDivElement>({
 		gutterPx: projectDetailViewportGutterPx,
 		refreshKey: rows,
+		snapRows: true,
 	});
+	const auditTableRef = useRef<HTMLTableElement>(null);
 	const allSelected =
 		selectableNames.length > 0 && selectableNames.every((n) => selected.includes(n));
 	const someSelected = selectableNames.some((n) => selected.includes(n));
@@ -100,7 +105,8 @@ export function AuditsDesktopTable({
 					scrollerClassName={viewportFillScrollerClass}>
 					<table
 						aria-label="Project audits"
-						className="w-full min-w-[960px] text-left text-sm">
+						className="w-full min-w-[960px] text-left text-sm"
+						ref={auditTableRef}>
 						<thead className={tableHeadClass}>
 							<tr>
 								<th className="px-3 py-3" scope="col">
@@ -218,15 +224,23 @@ export function AuditsDesktopTable({
 														detailsId={detailsId}
 														expanded={isExpanded}
 														findingCount={findings.length}
-														onToggle={() =>
+														onToggle={() => {
+															const opening = !isExpanded;
 															setExpanded((current) => {
 																const next = new Set(current);
 																if (next.has(entry.name))
 																	next.delete(entry.name);
 																else next.add(entry.name);
 																return next;
-															})
-														}
+															});
+															// After the details row renders, no row is left under the header.
+															if (opening)
+																requestAnimationFrame(() =>
+																	revealRowUnderHeader(
+																		auditTableRef.current,
+																	),
+																);
+														}}
 													/>
 													<AuditActionButton
 														auditName={entry.name}

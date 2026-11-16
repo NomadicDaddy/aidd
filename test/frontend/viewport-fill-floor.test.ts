@@ -114,4 +114,20 @@ describe('viewport-fill floor', () => {
 		expect(projectAudits).toContain('viewportFillPhonePageRootClass');
 		expect(projectDependencies).not.toContain("mode: 'page-on-phone'");
 	});
+
+	test('the project Audits table ends on a row and leaves no row under its header', async () => {
+		const [table, utils] = await Promise.all([
+			source('pages/projects/detail/AuditsDesktopTable.tsx'),
+			source('pages/projects/detail/auditsTabUtils.ts'),
+		]);
+
+		// Unsnapped, the cap sliced the last row at every desktop size (51 of 61px at 1440x900), and
+		// expanding a row in a part-scrolled table left a sliver of the row above under the header
+		// (remediation-20261105-audits-desktop-table-design-sweep).
+		expect(table).toContain('snapRows: true,');
+		expect(table).toContain('ref={auditTableRef}');
+		expect(table).toMatch(/revealRowUnderHeader\(\s*auditTableRef\.current,?\s*\)/);
+		expect(utils).toContain('export function revealRowUnderHeader(');
+		expect(utils).toContain('!row.id');
+	});
 });

@@ -71,12 +71,16 @@ export function ActiveRunRow({
 		run.source === 'director' && run.mode === 'director' && !run.canStop && !run.canKill;
 	const outcome = classifyRunRecord(run, stopping);
 	const displayName = runDisplayName(run);
-	// A Director cycle's project and source are both "Director"; name it once on the date line.
+	// A Director cycle's project and source are both "Director"; name it once on the date line. Keyed
+	// on the backend's own rule for that project name (canonicalRunProjectName: director mode and
+	// source), not on matching text, so a project that happens to be called "Web" keeps its source
+	// (Morticia #53432).
 	const source = runSourceLabel(run);
+	const directorCycle = run.source === 'director' && run.mode === 'director';
 	const narrowMeta = [
 		run.projectName,
 		'Run',
-		...(source === run.projectName ? [] : [source]),
+		...(directorCycle ? [] : [source]),
 		presentRunRecordInitiator(run).label,
 	];
 	const projectHref = directorCycleProjection

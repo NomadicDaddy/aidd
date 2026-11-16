@@ -182,10 +182,13 @@ describe('Runs row consistency', () => {
 		expect(stepRows).toContain('wideOnlyColumnClass)} colSpan={7}');
 		expect(stepRows).toContain('narrowOnlyCellClass)} colSpan={5}');
 		// A Director cycle's project and source are both "Director": its date line names it once
-		// rather than reading "Director · Run · Director" (Jimmy #53414 after set).
-		expect(await readRunSource('ActiveRunRow.tsx')).toContain(
-			'...(source === run.projectName ? [] : [source])',
-		);
+		// rather than reading "Director · Run · Director" (Jimmy #53414 after set). It is keyed on the
+		// backend's rule for that name, not on text, so a project called "Web" keeps its source
+		// (Morticia #53432).
+		const runRow = await readRunSource('ActiveRunRow.tsx');
+		expect(runRow).toContain("run.source === 'director' && run.mode === 'director'");
+		expect(runRow).toContain('...(directorCycle ? [] : [source])');
+		expect(runRow).not.toContain('source === run.projectName');
 		expect(columns).not.toContain('showLifecycleControls');
 		expect(table).toContain('[&_td:nth-child(2)]:wrap-anywhere');
 		expect(table).toContain('[&_td:nth-child(5)>span]:whitespace-normal');

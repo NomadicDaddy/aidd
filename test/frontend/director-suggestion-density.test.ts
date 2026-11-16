@@ -176,6 +176,11 @@ describe('Director suggestion review disclosure', () => {
 			'>deeper: remediate &quot;agentSummary is a read-model assembler&quot;</h3>',
 		);
 		expect(targeted).toMatch(new RegExp(`font-mono[^>]*>${id}<`, 'u'));
+		// A long id cannot push the row past a phone's width (Roger on f57305c4).
+		const badgeClass = new RegExp(`class="([^"]*)"[^>]*>${id}<`, 'u').exec(targeted)?.[1] ?? '';
+		for (const guard of ['max-w-full', 'min-w-0', 'break-all', 'whitespace-normal'])
+			expect(badgeClass.split(' ')).toContain(guard);
+		expect(badgeClass.split(' ')).not.toContain('whitespace-nowrap');
 		expect(targeted).toContain('line-clamp-2');
 		expect(unrelated).toContain('>aidd: tidy the queue (keep-md)</h3>');
 	});

@@ -118,9 +118,11 @@ export function DirectorSuggestionRow({
 							</Badge>
 						)}
 						{targetId === null ? null : (
+							// An id has no spaces and can outrun a phone-width row, so the badge is
+							// capped at the row and the exact id wraps anywhere (Roger on f57305c4).
 							<Badge
 								casing="preserve"
-								className="font-mono text-2xs"
+								className="max-w-full min-w-0 font-mono text-2xs break-all whitespace-normal"
 								title="Target feature">
 								{targetId}
 							</Badge>

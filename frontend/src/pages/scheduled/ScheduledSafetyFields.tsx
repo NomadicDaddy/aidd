@@ -1,6 +1,5 @@
 import { LaunchTargetControl } from '../../components/shared/LaunchTargetControl.tsx';
 import { FieldCheckbox, FieldRow } from '../../components/ui/field.tsx';
-import { cn } from '../../lib/cn.ts';
 import { compactFieldMeasureClass } from '../../lib/typography.ts';
 import { useScheduledDraft } from './scheduledDraftContext.ts';
 import { scheduledFormTwoColumnMeasureClass } from './scheduledFormMeasure.ts';
@@ -55,30 +54,37 @@ export function ScheduledSafetyFields({
 					value={draft.launchTarget}
 				/>
 			</FieldRow>
-			<FieldCheckbox
-				checked={draft.applyChanges}
-				description={unattendedChangesDescription(draft.targetType === 'recipe', noProject)}
-				disabled={draft.targetType === 'recipe'}
-				label="Allow changes without an operator present"
-				onChange={(event) => patch({ applyChanges: event.target.checked })}
-			/>
-			{/* sm:col-start-2: the consent sits directly under the toggle that asks for it. Auto-placed,
-			    it fell into the first column under Launch target
-			    (remediation-20261105-scheduled-edit-design-sweep-p2). */}
-			{draft.applyChanges ? (
+			{/* The toggle and the consent it asks for share one cell, so the consent sits directly
+			    under its toggle (auto-placed, it fell into the first column under Launch target:
+			    remediation-20261105-scheduled-edit-design-sweep-p2), and the safety section takes one
+			    grid row, not two, which keeps the commit row in the 1440x900 viewport (Roger #53728,
+			    scheduled-tasks #34). */}
+			<div className="space-y-3">
 				<FieldCheckbox
-					aria-required="true"
-					checked={draft.confirmed}
-					className={cn(compactFieldMeasureClass, 'sm:col-start-2')}
-					label={
-						noProject
-							? 'I understand this target may change files anywhere under the applications root, unattended.'
-							: 'I understand this target may change project files unattended.'
-					}
-					onChange={(event) => patch({ confirmed: event.target.checked })}
-					tone="amber"
+					checked={draft.applyChanges}
+					description={unattendedChangesDescription(
+						draft.targetType === 'recipe',
+						noProject,
+					)}
+					disabled={draft.targetType === 'recipe'}
+					label="Allow changes without an operator present"
+					onChange={(event) => patch({ applyChanges: event.target.checked })}
 				/>
-			) : null}
+				{draft.applyChanges ? (
+					<FieldCheckbox
+						aria-required="true"
+						checked={draft.confirmed}
+						className={compactFieldMeasureClass}
+						label={
+							noProject
+								? 'I understand this target may change files anywhere under the applications root, unattended.'
+								: 'I understand this target may change project files unattended.'
+						}
+						onChange={(event) => patch({ confirmed: event.target.checked })}
+						tone="amber"
+					/>
+				) : null}
+			</div>
 		</div>
 	);
 }

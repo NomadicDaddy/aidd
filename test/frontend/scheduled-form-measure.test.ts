@@ -57,7 +57,16 @@ test('Scheduled form placement, safety copy and paused Next state follow the 11-
 	expect(safety).toContain("'If unset, the configured default launch target is used.'");
 	expect(safety).not.toContain('hint="If unset');
 	// The consent sits under the toggle that asks for it (scheduled-edit clause 1).
-	expect(safety).toContain("className={cn(compactFieldMeasureClass, 'sm:col-start-2')}");
+	// It shares one cell with its toggle, so the safety section takes one grid row (Roger #53728).
+	const stack = safety.indexOf('<div className="space-y-3">');
+	expect(stack).toBeGreaterThan(-1);
+	expect(safety.indexOf('label="Allow changes without an operator present"')).toBeGreaterThan(
+		stack,
+	);
+	expect(safety.indexOf('aria-required="true"')).toBeGreaterThan(
+		safety.indexOf('label="Allow changes without an operator present"'),
+	);
+	expect(safety).not.toContain('sm:col-start-2');
 	// A paused task never shows a live countdown (scheduled-paused clause 1).
 	expect(card).toContain('Not scheduled while paused');
 	expect(card).toContain("paused={task.state === 'paused'}");

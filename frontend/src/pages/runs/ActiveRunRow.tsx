@@ -25,8 +25,10 @@ import {
 	leadingSlotClass,
 	runDisplayName,
 	runSourceLabel,
+	wideOnlyColumnClass,
 } from '../../lib/runRowUtils.ts';
-import { ConsoleSelectionButton, ProjectDetailLink } from './ExecutionRowLinks.tsx';
+import { ConsoleSelectionButton, NarrowRowMeta, ProjectDetailLink } from './ExecutionRowLinks.tsx';
+import { presentRunRecordInitiator } from './runInitiator.ts';
 import { RunInitiatorBadge } from './RunInitiatorBadge.tsx';
 import { continuationTitle, isRunStopping } from './runsUtils.ts';
 
@@ -69,6 +71,12 @@ export function ActiveRunRow({
 		run.source === 'director' && run.mode === 'director' && !run.canStop && !run.canKill;
 	const outcome = classifyRunRecord(run, stopping);
 	const displayName = runDisplayName(run);
+	const narrowMeta = [
+		run.projectName,
+		'Run',
+		runSourceLabel(run),
+		presentRunRecordInitiator(run).label,
+	] as const;
 	const projectHref = directorCycleProjection
 		? '/director'
 		: `/projects/${encodeURIComponent(run.projectId)}`;
@@ -124,20 +132,22 @@ export function ActiveRunRow({
 							tabIndex={0}>
 							{/* The span, rather than the line: the summary shares this line and is prose,
 							    which has no columns to line up and reads worse under fixed-width digits. */}
+							<NarrowRowMeta parts={narrowMeta} />
 							<span className="tabular-nums">{formatDate(run.startedAt)}</span>
 							{` · ${run.aiSummary}`}
 						</div>
 					</Tooltip>
 				) : (
 					<div className="mt-1 truncate text-xs text-muted-foreground tabular-nums">
+						<NarrowRowMeta parts={narrowMeta} />
 						{formatDate(run.startedAt)}
 					</div>
 				)}
 			</td>
-			<td className="px-3 py-3">
+			<td className={cn('px-3 py-3', wideOnlyColumnClass)}>
 				<ProjectDetailLink href={projectHref} label={projectLabel} name={run.projectName} />
 			</td>
-			<td className="px-3 py-3">
+			<td className={cn('px-3 py-3', wideOnlyColumnClass)}>
 				{/* The launch source rides beside the badge and wraps onto the second line when the
 				    9rem column runs out. Every row already has two lines (title and time), so the
 				    wrap costs no height (remediation-20261115-runs-table-row-space). */}

@@ -8,6 +8,8 @@ import { EmptyState } from '../../components/shared/EmptyState.tsx';
 import { OverflowScroller } from '../../components/shared/OverflowScroller.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
 import { useNow } from '../../hooks/useNow.ts';
+import { cn } from '../../lib/cn.ts';
+import { wideOnlyColumnClass } from '../../lib/runRowUtils.ts';
 import { tableColumnClass, tableHeadClass } from '../../lib/tableStyles.ts';
 import { ActiveRunMobileCard, ActiveRunRow } from './ActiveRunRow.tsx';
 import { PipelineSessionMobileCard, PipelineSessionRow } from './PipelineSessionRow.tsx';
@@ -83,7 +85,7 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 		// The title and its description live inside the Card as the house header row (icon + title,
 		// description beneath) rather than floating on the page background above an unlabelled
 		// rectangle, which is how Dashboard and Director render the same type step.
-		<Card className={`overflow-hidden p-0 ${tableColumnClass}`}>
+		<Card className={`@container/execution overflow-hidden p-0 ${tableColumnClass}`}>
 			<CardHeader
 				className="mb-0 border-b border-border px-4 py-3"
 				description={props.description}
@@ -102,7 +104,7 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 					<OverflowScroller ariaLabel={title} className="hidden xl:block">
 						<table
 							aria-label={title}
-							className="w-full min-w-[63rem] table-fixed text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(5)>span]:whitespace-normal">
+							className="w-full min-w-[63rem] table-fixed text-left text-sm @max-[75rem]/execution:min-w-[48rem] [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(5)>span]:whitespace-normal">
 							{/* Fixed layout, so both feeds compute the same column boundaries whatever their
 							    rows hold (070ccaef). Name alone takes the remainder. Model's 240px track holds
 							    the identity on one compact line (CLI, model, reasoning); a segment that runs out
@@ -115,16 +117,10 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 							    with a run selected at 1920. Each is 9rem now, its badges wrapping onto the
 							    row's existing second line; Project gains 1rem so a project name stops
 							    breaking mid-word, and the table's floor drops by the 5rem Name gained, so the
-							    table fits its card beside the console instead of scrolling Actions away. */}
-							<colgroup>
-								<col />
-								<col className="w-32" />
-								<col className="w-36" />
-								<col className="w-60" />
-								<col className="w-36" />
-								<col className="w-22" />
-								<col className="w-32" />
-							</colgroup>
+							    table fits its card beside the console instead of scrolling Actions away.
+							    Below 75rem of card, Project and Kind fold onto the name cell's date line
+							    (wideOnlyColumnClass). That is why the widths sit on the header cells rather
+							    than a colgroup: a hidden <th> drops its column, a <col> cannot be hidden. */}
 							{/* Pinned per-cell rather than on the <thead>: a sticky thead leaves the cells
 							    transparent, so rows scrolled through the headings. Each th carries the
 							    strip background it needs to sit over them. */}
@@ -133,22 +129,26 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 									<th className="py-3 pr-3 pl-4" scope="col">
 										Name
 									</th>
-									<th className="px-3 py-3" scope="col">
+									<th
+										className={cn('w-32 px-3 py-3', wideOnlyColumnClass)}
+										scope="col">
 										Project
 									</th>
-									<th className="px-3 py-3" scope="col">
+									<th
+										className={cn('w-36 px-3 py-3', wideOnlyColumnClass)}
+										scope="col">
 										Kind
 									</th>
-									<th className="px-3 py-3" scope="col">
+									<th className="w-60 px-3 py-3" scope="col">
 										Model
 									</th>
-									<th className="px-3 py-3" scope="col">
+									<th className="w-36 px-3 py-3" scope="col">
 										Status
 									</th>
-									<th className="px-3 py-3" scope="col">
+									<th className="w-22 px-3 py-3" scope="col">
 										Duration
 									</th>
-									<th className="py-3 pr-4 pl-3" scope="col">
+									<th className="w-32 py-3 pr-4 pl-3" scope="col">
 										Actions
 									</th>
 								</tr>

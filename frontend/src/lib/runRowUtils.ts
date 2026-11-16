@@ -19,6 +19,15 @@ export const containerSelectedClass =
 // row is what keeps the three row types sharing one left edge.
 export const leadingSlotClass = 'flex w-6 shrink-0 items-center justify-center' as const;
 
+// The execution tables' two tiers, measured on the table's own card (`@container/execution`).
+// Below 75rem (a run open beside the tables, or a 1440 window) the six fixed tracks left Name
+// 136-278px and every recipe name truncated, so Project and Kind leave their columns and ride on
+// the name cell's date line instead (remediation-20261115-runs-table-row-space, Phillip #52870).
+// The cells stay in the DOM and the header hides with them, so the fixed layout drops the whole
+// column rather than shifting later cells left.
+export const wideOnlyColumnClass = '@max-[75rem]/execution:hidden' as const;
+export const narrowOnlyMetaClass = 'hidden @max-[75rem]/execution:inline' as const;
+
 // Pointer-only convenience target. The row/card is not focusable and emulates no keys, so it adds
 // neither a tab stop nor a second accessible control — ConsoleSelectionButton stays the semantic
 // selection control. Clicks landing on a nested link or button belong to that control instead.

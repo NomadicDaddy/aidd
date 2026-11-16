@@ -176,15 +176,18 @@ describe('execution identity survives a narrow column', () => {
 
 		// MODEL keeps a fixed 240px budget, enough for a full identity up to about
 		// "claude-sonnet-5-5 · high"; longer text truncates per segment, with the tooltip (Jimmy #41062).
-		expect(table).toContain('<col className="w-60" />');
-		expect(table).toContain('<col className="w-36" />');
+		// Widths sit on the header cells: a hidden <th> drops its column on a narrow card, where a
+		// <col> could not be hidden (remediation-20261115-runs-table-row-space, Phillip #52870).
+		expect(table).not.toContain('<colgroup>');
+		expect(table).toContain('<th className="w-60 px-3 py-3" scope="col">');
+		expect(table).toContain('<th className="w-36 px-3 py-3" scope="col">');
 		expect(table).not.toContain('w-[23%]');
 		expect(table).not.toContain('w-[20%]');
 		expect(table).not.toContain('w-[17%]');
 		expect(table).not.toContain('w-[24%]');
 		expect(table).not.toContain('w-[14%]');
 		// The sub-rows follow it by being rows of this table rather than by restating the colgroup
-		// as `fr` units: seven `<td>` under seven `<col>`, nothing to restate.
+		// as `fr` units: seven `<td>` under seven `<th>`, nothing to restate.
 		expect(steps).not.toContain('grid-cols-[');
 		expect(await read('pages', 'runs', 'PipelineStepTableRows.tsx')).not.toContain(
 			'grid-cols-[',

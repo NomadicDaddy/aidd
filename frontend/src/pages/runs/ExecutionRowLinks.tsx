@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { cn } from '../../lib/cn.ts';
+import { narrowOnlyMetaClass } from '../../lib/runRowUtils.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
 
 // The accent token, not a raw teal. The literal computed lighter and mintier than the accent the
@@ -66,4 +67,13 @@ export function ProjectDetailLink({
 			{name}
 		</Link>
 	);
+}
+
+/**
+ * Project and Kind, as text on the name cell's date line, when the table's card is too narrow to
+ * give them columns (narrowOnlyMetaClass). The full Kind badges and the project link return with
+ * their columns on a wider card.
+ */
+export function NarrowRowMeta({ parts }: { parts: readonly string[] }) {
+	return <span className={narrowOnlyMetaClass}>{`${parts.join(' · ')} · `}</span>;
 }

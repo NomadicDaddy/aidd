@@ -25,8 +25,9 @@ import {
 	containerSelectedClass,
 	containerSelectionHandler,
 	leadingSlotClass,
+	wideOnlyColumnClass,
 } from '../../lib/runRowUtils.ts';
-import { ConsoleSelectionButton, ProjectDetailLink } from './ExecutionRowLinks.tsx';
+import { ConsoleSelectionButton, NarrowRowMeta, ProjectDetailLink } from './ExecutionRowLinks.tsx';
 import { FailureReason } from './FailureReason.tsx';
 import { PipelineSessionIdentityBadges } from './PipelineSessionIdentityBadges.tsx';
 import { isMultiStepSession, isSkillSession } from './unifiedEntries.ts';
@@ -212,14 +213,20 @@ export function PipelineSessionRow(props: PipelineSessionRowProps) {
 			onClick={containerSelectionHandler(() => selectSession(onSelect, session))}>
 			<td className="max-w-0 py-3 pr-3 pl-4">
 				<SessionTitle {...props} />
-				<div className="mt-1 text-xs text-muted-foreground tabular-nums">
+				<div className="mt-1 truncate text-xs text-muted-foreground tabular-nums">
+					<NarrowRowMeta
+						parts={[
+							session.projectName,
+							isSkillSession(session) ? 'Skill' : 'Pipeline',
+						]}
+					/>
 					{formatDate(session.startedAt)}
 				</div>
 			</td>
-			<td className="px-3 py-3">
+			<td className={cn('px-3 py-3', wideOnlyColumnClass)}>
 				<SessionProjectLink {...props} />
 			</td>
-			<td className="px-3 py-3">
+			<td className={cn('px-3 py-3', wideOnlyColumnClass)}>
 				<Badge tone="neutral">{isSkillSession(session) ? 'Skill' : 'Pipeline'}</Badge>
 			</td>
 			{/* The desktop MODEL cell has a fixed budget and a session can carry more than one

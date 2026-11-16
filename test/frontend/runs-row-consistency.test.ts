@@ -162,19 +162,20 @@ describe('Runs row consistency', () => {
 		const steps = await readRunSource('PipelineStepSubRows.tsx');
 
 		expect(table).toContain('min-w-[63rem] table-fixed');
-		expect(table).toContain('<colgroup>');
+		expect(table).not.toContain('<colgroup>');
 		// Auto-layout let each feed choose different widths. Content and lifecycle controls must
-		// no longer move column boundaries; Name alone absorbs the remaining table width.
-		const columns = table.slice(table.indexOf('<colgroup>'), table.indexOf('</colgroup>'));
-		expect(columns.match(/<col(?: className="[^"]+")? \/>/g)).toEqual([
-			'<col />',
-			'<col className="w-32" />',
-			'<col className="w-36" />',
-			'<col className="w-60" />',
-			'<col className="w-36" />',
-			'<col className="w-22" />',
-			'<col className="w-32" />',
+		// no longer move column boundaries; Name alone absorbs the remaining table width. The widths
+		// sit on the header cells so a narrow card can drop Project and Kind whole.
+		const columns = table.slice(table.indexOf('<thead'), table.indexOf('</thead>'));
+		expect(columns.match(/w-(?:\d+)(?= )/g)).toEqual([
+			'w-32',
+			'w-36',
+			'w-60',
+			'w-36',
+			'w-22',
+			'w-32',
 		]);
+		expect(columns.match(/wideOnlyColumnClass/g)).toHaveLength(2);
 		expect(columns).not.toContain('showLifecycleControls');
 		expect(table).toContain('[&_td:nth-child(2)]:wrap-anywhere');
 		expect(table).toContain('[&_td:nth-child(5)>span]:whitespace-normal');

@@ -29,13 +29,14 @@ describe('runs, pipelines, identity lab, and diary desktop findings', () => {
 
 		expect(table).toContain('min-w-[63rem] table-fixed');
 		// Model is a fixed 240px track and Name alone takes the remainder (Jimmy #41062).
-		expect(table).toContain('<col className="w-60" />');
-		expect(table.match(/<col \/>/g)).toHaveLength(1);
+		expect(table).toContain('<th className="w-60 px-3 py-3" scope="col">');
+		// Name alone has no width token, so it takes the remainder.
+		expect(table).toContain('<th className="py-3 pr-3 pl-4" scope="col">');
 		// Kind and Status hold one badge each, so 9rem; their extras wrap onto the row's second
 		// line (remediation-20261115-runs-table-row-space, Phillip #52870).
-		expect(table).toContain('<col className="w-36" />');
-		expect(table).not.toContain('<col className="w-48" />');
-		expect(table).toContain('<col className="w-32" />');
+		expect(table).toContain('<th className="w-36 px-3 py-3" scope="col">');
+		expect(table).not.toContain('w-48');
+		expect(table).toContain('<th className="w-32 py-3 pr-4 pl-3" scope="col">');
 		expect(runRow).toContain('flex flex-wrap items-center gap-x-1.5 gap-y-1');
 		expect(runRow).toContain('flex min-w-0 flex-nowrap items-center gap-2');
 	});

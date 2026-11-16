@@ -57,15 +57,28 @@ function renderTable(showLifecycleControls: boolean): string {
 	return new TextDecoder().decode(result.stdout).trim();
 }
 
+// The width token of each header cell, '' for Name, which takes the remainder.
 function columnClasses(html: string): string[] {
-	return Array.from(html.matchAll(/<col class="([^"]+)"/g), (match) => match[1] ?? '');
+	return Array.from(
+		html.matchAll(/<th class="([^"]+)"/g),
+		(match) => (match[1] ?? '').split(' ').find((token) => /^w-\d/.test(token)) ?? '',
+	);
+}
+
+function wideOnlyHeaders(html: string): string[] {
+	return Array.from(html.matchAll(/<th class="([^"]+)"[^>]*>([^<]+)</g), (match) =>
+		(match[1] ?? '').includes('@max-[75rem]/execution:hidden') ? (match[2] ?? '').trim() : '',
+	).filter(Boolean);
 }
 
 describe('Runs History column budget', () => {
 	test('renders shared column widths through the real execution table', () => {
 		const html = renderTable(false);
 
-		expect(columnClasses(html)).toEqual(['w-32', 'w-36', 'w-60', 'w-36', 'w-22', 'w-32']);
+		expect(columnClasses(html)).toEqual(['', 'w-32', 'w-36', 'w-60', 'w-36', 'w-22', 'w-32']);
+		// Below 75rem of card, Project and Kind fold onto the name cell's date line.
+		expect(wideOnlyHeaders(html)).toEqual(['Project', 'Kind']);
+		expect(html).toContain('@container/execution');
 		expect(html).toContain('table-fixed');
 		expect(html).toContain('max-w-[80rem]');
 		expect(html).toContain('Feature Review');

@@ -7,13 +7,21 @@ import { Button } from '../../components/ui/button.tsx';
 import { cn } from '../../lib/cn.ts';
 import { formatActiveDuration } from '../../lib/formatters.ts';
 import { sessionStatusTone, stepStatusLabel } from '../../lib/pipelineSessionStatus.ts';
-import { containerSelectedClass } from '../../lib/runRowUtils.ts';
+import {
+	containerSelectedClass,
+	narrowOnlyMetaClass,
+	wideOnlyColumnClass,
+} from '../../lib/runRowUtils.ts';
 import { stepTypeLabel } from '../../lib/stepTypeLabel.ts';
 import { FailureReason } from './FailureReason.tsx';
 import { stepIndentPx, usePipelineStepSubRows } from './pipelineStepSubRowModel.ts';
 
 const cellClass = 'px-3 py-2 align-top text-xs';
 const nameCellClass = 'max-w-0 py-2 pr-3 align-top text-xs';
+// Project (always empty on a step) and Kind leave with their columns on a narrow card; the step
+// type then rides beside the step name (remediation-20261115-runs-table-row-space).
+const wideCellClass = cn(cellClass, wideOnlyColumnClass);
+const narrowStepTypeClass = cn('shrink-0 text-muted-foreground', narrowOnlyMetaClass);
 
 function NoticeRow({ children }: { children: string }) {
 	return (
@@ -69,10 +77,13 @@ export function PipelineStepTableRows({
 										{row.sequenceNumber}.
 									</span>
 									<span className="truncate">{row.step.name}</span>
+									<span className={narrowStepTypeClass}>
+										{stepTypeLabel(row.step.stepType)}
+									</span>
 								</div>
 							</td>
-							<td className={cellClass} />
-							<td className={cellClass}>
+							<td className={wideCellClass} />
+							<td className={wideCellClass}>
 								<Badge tone="neutral">{stepTypeLabel(row.step.stepType)}</Badge>
 							</td>
 							<td className={cellClass}>—</td>
@@ -106,10 +117,13 @@ export function PipelineStepTableRows({
 									{anchor ? `${step.sequenceNumber}.` : '·'}
 								</span>
 								<span className="truncate text-foreground">{step.stepName}</span>
+								<span className={narrowStepTypeClass}>
+									{stepTypeLabel(step.stepType)}
+								</span>
 							</div>
 						</td>
-						<td className={cellClass} />
-						<td className={cellClass}>
+						<td className={wideCellClass} />
+						<td className={wideCellClass}>
 							<Badge tone="neutral">{stepTypeLabel(step.stepType)}</Badge>
 						</td>
 						<td className={cellClass}>

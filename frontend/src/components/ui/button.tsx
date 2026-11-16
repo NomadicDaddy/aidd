@@ -84,12 +84,16 @@ const sizes: Record<ButtonSize, string> = {
 
    Call sites signal blocking with either native `disabled` or `aria-disabled`. The latter keeps
    pointer events so a focusable control can still explain itself; both signals use this same visual
-   contract. Each override therefore repeats its hover surface explicitly. */
+   contract. Each override therefore repeats its hover surface explicitly.
+
+   Primary keeps its teal plate too, dimmed like the others (blocked-button-keeps-variant-identity
+   clause 5, "primary remains teal"). It had swapped to the secondary's grey skin at 60%, so an
+   untouched form's one commit action read weaker than the Cancel beside it on eight surfaces
+   (remediation-20261105-button-design-sweep; Phillip #54005 on #53916). */
 const blockedVariants: Record<ButtonVariant, string> = {
 	danger: cn('cursor-not-allowed opacity-50 shadow-none', blockedDangerButtonHoverClass),
 	ghost: 'cursor-not-allowed opacity-50 shadow-none hover:border-transparent hover:bg-transparent',
-	primary:
-		'cursor-not-allowed border-control-border bg-card text-muted-foreground opacity-60 shadow-none hover:border-control-border hover:bg-card',
+	primary: 'cursor-not-allowed opacity-50 shadow-none hover:border-accent hover:bg-accent',
 	secondary:
 		'cursor-not-allowed opacity-50 shadow-none hover:border-control-border hover:bg-card dark:hover:border-control-border dark:hover:bg-card',
 };

@@ -47,22 +47,28 @@ function renderButton(props: Record<string, boolean | string>): string {
 }
 
 describe('disabled control weight', () => {
-	test('gives a blocked primary the same inert surface as neighboring controls', () => {
+	test('a blocked primary keeps its teal plate rather than taking the secondary skin', () => {
+		// blocked-button-keeps-variant-identity clause 5: "primary remains teal". The grey
+		// secondary skin it used to swap to made an untouched form's commit read weaker than its
+		// Cancel (remediation-20261105-button-design-sweep; Phillip #54005 on #53916).
 		const primaryClasses = blockedButtonClasses('primary');
 		const secondaryClasses = blockedButtonClasses('secondary');
 
-		expect(primaryClasses).toContain('border-control-border');
-		expect(primaryClasses).toContain('bg-card');
-		expect(primaryClasses).toContain('text-muted-foreground');
+		expect(primaryClasses).toContain('border-accent');
+		expect(primaryClasses).toContain('bg-accent');
+		expect(primaryClasses).toContain('text-accent-foreground');
+		expect(primaryClasses).not.toContain('bg-card');
+		expect(primaryClasses).not.toContain('text-muted-foreground');
+		expect(primaryClasses).toContain('hover:bg-accent');
 		expect(secondaryClasses).toContain('bg-card');
 		expect(primaryClasses).not.toBe(secondaryClasses);
 	});
 
-	test('lowers every blocked variant and neutralizes the primary plate', () => {
-		for (const variant of ['danger', 'ghost', 'secondary'] as const) {
+	test('lowers every blocked variant by the same uniform weight', () => {
+		for (const variant of ['danger', 'ghost', 'primary', 'secondary'] as const) {
 			expect(blockedButtonClasses(variant)).toContain('opacity-50');
 		}
-		expect(blockedButtonClasses('primary')).toContain('opacity-60');
+		expect(blockedButtonClasses('primary')).not.toContain('opacity-60');
 
 		const dangerClasses = blockedButtonClasses('danger');
 		expect(dangerClasses).toContain('border-red-800');

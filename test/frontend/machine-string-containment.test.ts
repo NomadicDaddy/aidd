@@ -7,6 +7,7 @@ const FRONTEND_ROOT = join(ROOT, 'frontend');
 
 interface RenderedSurfaces {
 	command: string;
+	featureMono: string;
 	featureNotes: string;
 	featureRich: string;
 	featureText: string;
@@ -89,7 +90,15 @@ console.log(JSON.stringify({
 		command: { args: [], display: command, source: 'exact' },
 		runId: 'run-machine-string',
 	})),
-	featureNotes: render(createElement(FeatureListSection, { items: ['A note in prose.'], mono: false, title: 'Notes' })),
+	featureNotes: render(createElement(FeatureListSection, {
+		items: [['The proposed ', 'check:hooks', ' gate was dropped; 0 */12 * * * stays literal.'].join(String.fromCharCode(96))],
+		mono: false,
+		title: 'Notes',
+	})),
+	featureMono: render(createElement(FeatureListSection, {
+		items: ['frontend/src/' + String.fromCharCode(96) + 'raw' + String.fromCharCode(96) + '.ts'],
+		title: 'Affected files',
+	})),
 	featureRich: render(createElement(FeatureTextSection, {
 		children: ['1. Run ', 'bun run test', ' first.\n2. Schedule 0 */12 * * * every day.\n\nVerified: ', 'a*b*c', ' kept.'].join(String.fromCharCode(96)),
 		title: 'Spec',
@@ -171,5 +180,19 @@ describe('machine strings stay inside the surface that owns them', () => {
 		expect(rendered.featureRich).not.toContain('<em>');
 		expect(rendered.featureRich.match(/<p>/g)).toHaveLength(3);
 		expect(rendered.featureRich).toContain('whitespace-pre-wrap');
+	});
+
+	test('prose Notes rows set backtick spans in mono too, and the mono rows stay as written', () => {
+		// remediation-20261116-feature-notes-render-backtick-spans criterion 1.
+		expect(rendered.featureNotes.match(/<code /g)).toHaveLength(1);
+		expect(rendered.featureNotes).toContain('>check:hooks</code>');
+		expect(rendered.featureNotes).not.toContain('`');
+		expect(rendered.featureNotes).toContain('0 */12 * * * stays literal.');
+		expect(rendered.featureNotes).not.toContain('<em>');
+		expect(rendered.featureNotes).toContain('max-w-[46ch]');
+		// A note's unbroken sha256 crossed the row's right edge (x 666 against 592 at 1440x900).
+		expect(rendered.featureNotes).toContain('break-words [overflow-wrap:anywhere]');
+		expect(rendered.featureMono).not.toContain('<code');
+		expect(rendered.featureMono).toContain('frontend/src/`raw`.ts');
 	});
 });

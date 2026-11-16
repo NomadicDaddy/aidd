@@ -83,12 +83,16 @@ export function FeatureListSection({
 								? 'min-w-0 rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs break-all text-foreground'
 								: cn(
 										'rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground',
-										// Notes share Description and Spec's 46ch box and edges (738px against 427).
+										// Notes share Description and Spec's 46ch box and edges (738px against 427), and
+										// their break rule, so an unbroken sha256 wraps inside the row instead of crossing it.
 										proseMeasureClass,
+										machineTextBreakClass,
 									)
 						}
 						key={item}>
-						{item}
+						{/* Prose rows (Notes) take the same backtick-only code spans as Description and
+						    Spec; the mono rows are machine strings already and render as written. */}
+						{mono ? item : withCodeSpans(item)}
 					</li>
 				))}
 			</ul>

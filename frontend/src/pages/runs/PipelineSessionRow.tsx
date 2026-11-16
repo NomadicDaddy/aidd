@@ -136,7 +136,7 @@ function SessionTitle({
 					label={`Show ${session.recipeName} pipeline in Live Console`}
 					onSelect={() => selectSession(onSelect, session)}
 					selected={selected}>
-					{session.recipeName}
+					<span title={session.recipeName}>{session.recipeName}</span>
 				</ConsoleSelectionButton>
 			</div>
 			{multiStep && (

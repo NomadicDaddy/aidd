@@ -68,6 +68,7 @@ export function ActiveRunRow({
 	const directorCycleProjection =
 		run.source === 'director' && run.mode === 'director' && !run.canStop && !run.canKill;
 	const outcome = classifyRunRecord(run, stopping);
+	const displayName = runDisplayName(run);
 	const projectHref = directorCycleProjection
 		? '/director'
 		: `/projects/${encodeURIComponent(run.projectId)}`;
@@ -94,17 +95,20 @@ export function ActiveRunRow({
 			)}
 			onClick={containerSelectionHandler(selectRun)}>
 			<td className="max-w-0 py-3 pr-3 pl-4">
-				<div className="flex flex-wrap items-center gap-2">
+				{/* One line: the title truncates and the command control stays beside it. Wrapping
+				    stood a Director row three lines tall, its copy control alone on the middle line
+				    (remediation-20261115-runs-table-row-space, Phillip #52870). */}
+				<div className="flex min-w-0 flex-nowrap items-center gap-2">
 					{/* Empty leading slot: session rows spend these 24px on a chevron or the
 					    Workflow icon, so reserving them here is what gives the column one left
 					    edge across all three row types. */}
 					<span aria-hidden="true" className={leadingSlotClass} />
 					<ConsoleSelectionButton
-						className="capitalize"
+						className="min-w-0 truncate capitalize"
 						label={consoleSelectionLabel(run)}
 						onSelect={selectRun}
 						selected={selected}>
-						{runDisplayName(run)}
+						<span title={displayName}>{displayName}</span>
 					</ConsoleSelectionButton>
 					<RunCommandInfo command={run.launchCommand} runId={run.id} />
 				</div>
@@ -134,10 +138,10 @@ export function ActiveRunRow({
 				<ProjectDetailLink href={projectHref} label={projectLabel} name={run.projectName} />
 			</td>
 			<td className="px-3 py-3">
-				{/* One line in both branches of the column: a session row's KIND cell is a single
-				    badge, so the launch source rides beside the badge rather than adding a second
-				    line that only run rows carry. */}
-				<div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+				{/* The launch source rides beside the badge and wraps onto the second line when the
+				    9rem column runs out. Every row already has two lines (title and time), so the
+				    wrap costs no height (remediation-20261115-runs-table-row-space). */}
+				<div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
 					<Badge tone="neutral">Run</Badge>
 					<span className="text-xs text-muted-foreground">{runSourceLabel(run)}</span>
 					<RunInitiatorBadge run={run} />

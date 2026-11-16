@@ -177,7 +177,7 @@ describe('execution identity survives a narrow column', () => {
 		// MODEL keeps a fixed 240px budget, enough for a full identity up to about
 		// "claude-sonnet-5-5 · high"; longer text truncates per segment, with the tooltip (Jimmy #41062).
 		expect(table).toContain('<col className="w-60" />');
-		expect(table).toContain('<col className="w-48" />');
+		expect(table).toContain('<col className="w-36" />');
 		expect(table).not.toContain('w-[23%]');
 		expect(table).not.toContain('w-[20%]');
 		expect(table).not.toContain('w-[17%]');

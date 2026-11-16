@@ -102,18 +102,24 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 					<OverflowScroller ariaLabel={title} className="hidden xl:block">
 						<table
 							aria-label={title}
-							className="w-full min-w-[68rem] table-fixed text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(5)>span]:whitespace-normal">
+							className="w-full min-w-[63rem] table-fixed text-left text-sm [&_td:nth-child(2)]:wrap-anywhere [&_td:nth-child(5)>span]:whitespace-normal">
 							{/* Fixed layout, so both feeds compute the same column boundaries whatever their
 							    rows hold (070ccaef). Name alone takes the remainder. Model's 240px track puts
 							    the CLI on its own line, so model · reasoning up to about "claude-sonnet-5-5 ·
 							    high" shows in full on the line below; longer text truncates, with the full
-							    identity in the badge's tooltip (Jimmy #41062, #41178). */}
+							    identity in the badge's tooltip (Jimmy #41062, #41178).
+							    Changed by decision: remediation-20261115-runs-table-row-space (Phillip #52870).
+							    Kind and Status were 12rem each for one badge while Name truncated at 136px
+							    with a run selected at 1920. Each is 9rem now, its badges wrapping onto the
+							    row's existing second line; Project gains 1rem so a project name stops
+							    breaking mid-word, and the table's floor drops by the 5rem Name gained, so the
+							    table fits its card beside the console instead of scrolling Actions away. */}
 							<colgroup>
 								<col />
-								<col className="w-28" />
-								<col className="w-48" />
+								<col className="w-32" />
+								<col className="w-36" />
 								<col className="w-60" />
-								<col className="w-48" />
+								<col className="w-36" />
 								<col className="w-22" />
 								<col className="w-32" />
 							</colgroup>

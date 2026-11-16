@@ -18,8 +18,9 @@ This skill **documents** existing change and then commits the documentation + tr
 logical bundles. It does not modify product code, and it does not push or tag.
 
 **The version follows the project's current aidd milestone** (fleet rule R5, Phillip #54844,
-#54850): `X.Y.0` when milestone `vX.Y` starts, then patch `+1`, with its dated changelog heading, at
-each merge to main that changes shipped behaviour. A merge that changes no shipped behaviour (docs,
+#54850; Steward #54915): `X.Y.0` is the unwritten base when milestone `vX.Y` starts, and each merge
+to main that changes shipped behaviour takes the next patch with its dated changelog heading, so the
+milestone's first such merge is `X.Y.1`. A merge that changes no shipped behaviour (docs,
 tests, records only) stays under `## [Unreleased]`. Pushing, tagging and publishing still need
 Phillip's Yes, so a dated heading here is a version on main, not a published release. Phase 4 says
 how to work out the number.
@@ -177,10 +178,15 @@ for discovery, not permission to migrate files or broaden the invocation.
     Its name gives `X.Y` when it reads as `vX.Y` (`v0.10`, `v3.9`).
 
 12. **Work out the version** from the current one, `A.B.C`:
-    - `A.B` below `X.Y`: this merge starts the milestone, so the version is `X.Y.0`.
+    - `A.B` below `X.Y`: this merge starts the milestone. Its base is `X.Y.0`, which is never
+      written as a heading of its own, and this first behaviour-changing merge takes `X.Y.1`
+      (bosic 0.1.0 to 0.6.1; repose 1.5.0 to 1.6.1; R5 as Steward ruled it, #54915).
     - `A.B` equal to `X.Y`: the next patch, `A.B.(C+1)`.
-    - `A.B` above `X.Y`, a milestone name that does not read as `vX.Y`, no clean mapping from step
-      11, or no roadmap: the version and milestone do not map cleanly. The target is
+    - `A.B` above `X.Y`: the merge revises a record of an earlier milestone, such as a fix to a
+      v1.5 feature while the app is at 1.6.x. The version continues where it is, with the next
+      patch `A.B.(C+1)`; an earlier milestone never pulls the version back.
+    - A milestone name that does not read as `vX.Y`, no clean mapping from step 11, or no
+      roadmap: the version and milestone do not map cleanly. The target is
       `## [Unreleased]`; report the mismatch for the app's lead to settle with Steward. Never invent
       a milestone or renumber one to make it fit.
 
@@ -422,7 +428,7 @@ user rather than praising the change.
 | ---------------------------------------------- | ----------------------------------------------------------------------- |
 | Pasting commit subjects / diffs into changelog | Rewrite as concise, user-facing natural language                        |
 | `feature-YYYYMMDD-slug` IDs for new base work  | Clean descriptive slug; directory name equals `id`                      |
-| Choosing a version by the size of the change   | The current milestone sets it: `X.Y.0` at its start, then patch `+1`    |
+| Choosing a version by the size of the change   | The milestone sets it: base `X.Y.0`, first merge `X.Y.1`, then `+1`     |
 | Stamping a merge that ships no behaviour       | Docs, tests and records stay under `## [Unreleased]`                    |
 | Bumping twice before one merge                 | One version per merge; later runs add to that heading                   |
 | Forcing a version that does not fit            | Stamp nothing and report the mismatch to the lead and Steward           |

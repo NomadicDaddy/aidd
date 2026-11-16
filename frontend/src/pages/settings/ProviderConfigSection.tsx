@@ -94,7 +94,7 @@ function ProviderCard({
 	const baseUrlError = providerBaseUrlValidationError(provider.baseUrl, name);
 
 	return (
-		<Card className="overflow-hidden p-0">
+		<Card className="overflow-hidden p-0" variant="sunken">
 			{/* `ring-inset`, and the `--ring` token rather than a raw palette teal.
 			    The row is 1960x44 inside a 1962x46 card that clips its overflow, so an
 			    outward-drawn 2px ring had one pixel of card to be drawn into on each edge and
@@ -267,31 +267,32 @@ export function ProviderConfigSection({
 							</select>
 						</FieldRow>
 					</FormGrid>
+					{/* The rows belong to the Providers card its header describes (sunken, like DirectorProfileSection). */}
+					{providerNames.length > 0 ? (
+						<div className="space-y-2">
+							{providerNames.map((name) => (
+								<ProviderCard
+									defaultOpen={name === form.defaultProvider}
+									form={form}
+									key={name}
+									name={name}
+									provider={form.providers[name]!}
+									setField={setField}
+								/>
+							))}
+						</div>
+					) : (
+						<Card className="px-4 py-6 text-center" variant="sunken">
+							<p className="text-sm text-muted-foreground">
+								No providers configured. Add providers to your{' '}
+								<code className="rounded bg-muted px-1.5 py-0.5 text-xs">
+									config.json
+								</code>{' '}
+								to edit them here.
+							</p>
+						</Card>
+					)}
 				</Card>
-				{providerNames.length > 0 ? (
-					<div className="space-y-2">
-						{providerNames.map((name) => (
-							<ProviderCard
-								defaultOpen={name === form.defaultProvider}
-								form={form}
-								key={name}
-								name={name}
-								provider={form.providers[name]!}
-								setField={setField}
-							/>
-						))}
-					</div>
-				) : (
-					<Card className="px-4 py-6 text-center">
-						<p className="text-sm text-muted-foreground">
-							No providers configured. Add providers to your{' '}
-							<code className="rounded bg-muted px-1.5 py-0.5 text-xs">
-								config.json
-							</code>{' '}
-							to edit them here.
-						</p>
-					</Card>
-				)}
 			</section>
 		</FormGrid>
 	);

@@ -48,4 +48,20 @@ describe('settings operational state clarity', () => {
 		expect(limits).toBeGreaterThan(-1);
 		expect(matrix).toBeGreaterThan(limits);
 	});
+
+	test('nests the provider rows inside the Providers card they belong to', async () => {
+		const providers = await read('ProviderConfigSection.tsx');
+
+		// As sibling Cards the five rows read as five top-level sections of the tab
+		// (remediation-20261105-settings-ai-director-design-sweep-p2).
+		const heading = providers.indexOf('id="provider-settings-heading"');
+		const rows = providers.indexOf('{providerNames.map((name) => (', heading);
+		const end = providers.indexOf('</section>', rows);
+		expect(heading).toBeGreaterThan(-1);
+		expect(rows).toBeGreaterThan(heading);
+		// The empty state's card and then the Providers card itself close after the rows.
+		expect(providers.slice(rows, end).match(/<\/Card>/g)).toHaveLength(2);
+		expect(providers).toContain('<Card className="overflow-hidden p-0" variant="sunken">');
+		expect(providers).toContain('<Card className="px-4 py-6 text-center" variant="sunken">');
+	});
 });

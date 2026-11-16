@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import type { ProjectPorts, ProjectRoadmapSummary } from '../../types.ts';
 
 import { readJsonOrNull, readTextOrNull, statOrNull } from '../fsHelpers.ts';
+import { readManifestVersion } from './manifestVersion.ts';
 import { gatherRuntimePorts, isTcpPort } from './runtimePortDiscovery.ts';
 
 interface PackageJson {
@@ -40,8 +41,12 @@ export async function gatherVersionInfo(
 }> {
 	const pkg = await readJsonOrNull<PackageJson>(join(projectDir, 'package.json'));
 	const stack = await detectProjectStack(projectDir, stackOptions);
+	// package.json first; a project without one (Rust, Python, PowerShell, Gradle) declares its
+	// version in its own manifest instead (manifestVersion.ts).
+	const declared =
+		typeof pkg?.version === 'string' && pkg.version.trim() !== '' ? pkg.version : null;
 	return {
-		appVersion: typeof pkg?.version === 'string' ? pkg.version : null,
+		appVersion: declared ?? (await readManifestVersion(projectDir)),
 		stack,
 		templateVersion: typeof pkg?.spernakit_version === 'string' ? pkg.spernakit_version : null,
 	};

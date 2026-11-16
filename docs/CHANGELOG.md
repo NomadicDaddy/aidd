@@ -61,6 +61,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
+- A project whose package.json gives no version now shows the one its own manifest declares, instead of "Not declared": a Cargo package or workspace version (such as repose's `[workspace.package]`), pyproject's `[project]` or Poetry version, a PowerShell module manifest's `ModuleVersion`, or Gradle's `versionName`. Nothing is run to find it, a version computed at build time still reads as not declared, and a manifest that won't parse is skipped.
 - Feature validation no longer passes a record that will not load. A `feature.json` that fails to
   parse or breaks the feature contract, such as a `blockingContext` set to `null`, used to drop out
   of `--check-features`, validate runs and the run gates as if it had been deleted, leaving only a

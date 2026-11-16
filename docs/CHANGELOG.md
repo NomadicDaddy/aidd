@@ -6,6 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Added
 
+- A `purpose-gap-review` skill compares what an application is meant to do with what users can actually do: missing planned capabilities, incomplete workflows, operational gaps and stale specifications, with requirements kept apart from suggestions and non-goals. It only reads, and reports in the conversation unless asked to save it.
 - `aidd leases [project]` lists the feature leases held against a project, with each holder's run, process and whether it may still be alive. It only reads.
 
 ### Changed

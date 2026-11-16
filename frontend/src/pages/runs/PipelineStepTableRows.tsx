@@ -9,6 +9,7 @@ import { formatActiveDuration } from '../../lib/formatters.ts';
 import { sessionStatusTone, stepStatusLabel } from '../../lib/pipelineSessionStatus.ts';
 import {
 	containerSelectedClass,
+	narrowOnlyCellClass,
 	narrowOnlyMetaClass,
 	wideOnlyColumnClass,
 } from '../../lib/runRowUtils.ts';
@@ -23,10 +24,17 @@ const nameCellClass = 'max-w-0 py-2 pr-3 align-top text-xs';
 const wideCellClass = cn(cellClass, wideOnlyColumnClass);
 const narrowStepTypeClass = cn('shrink-0 text-muted-foreground', narrowOnlyMetaClass);
 
+// One cell per tier: a 7-wide notice under the narrow tier's 5 columns would add two widthless
+// columns sharing Name's remainder (Morticia #53397).
+const noticeCellClass = 'px-4 py-3 text-xs text-muted-foreground';
+
 function NoticeRow({ children }: { children: string }) {
 	return (
 		<tr className="border-b bg-muted/60 last:border-0">
-			<td className="px-4 py-3 text-xs text-muted-foreground" colSpan={7}>
+			<td className={cn(noticeCellClass, wideOnlyColumnClass)} colSpan={7}>
+				{children}
+			</td>
+			<td className={cn(noticeCellClass, narrowOnlyCellClass)} colSpan={5}>
 				{children}
 			</td>
 		</tr>
@@ -37,7 +45,7 @@ function NoticeRow({ children }: { children: string }) {
  * The steps of an expanded pipeline session, as rows of the table they belong to.
  *
  * Not one `colSpan={7}` cell containing a private CSS grid whose columns restate the parent's
- * `<colgroup>` percentages as `fr` units. Restating them is the bug: the parent and its cells
+ * column widths as `fr` units. Restating them is the bug: the parent and its cells
  * carry their own sizing and asymmetric padding, so the two column systems agree only by hand and
  * drift apart the moment either side is touched — a step's KIND badge sitting over the gap between
  * the parent's KIND and MODEL columns. Real `<tr>` elements take the parent's widths by

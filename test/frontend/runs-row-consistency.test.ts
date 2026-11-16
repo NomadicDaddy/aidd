@@ -176,6 +176,11 @@ describe('Runs row consistency', () => {
 			'w-32',
 		]);
 		expect(columns.match(/wideOnlyColumnClass/g)).toHaveLength(2);
+		// A step notice spans the columns each tier shows, so the narrow tier gains no widthless
+		// columns beside Name (Morticia #53397).
+		const stepRows = await readRunSource('PipelineStepTableRows.tsx');
+		expect(stepRows).toContain('wideOnlyColumnClass)} colSpan={7}');
+		expect(stepRows).toContain('narrowOnlyCellClass)} colSpan={5}');
 		expect(columns).not.toContain('showLifecycleControls');
 		expect(table).toContain('[&_td:nth-child(2)]:wrap-anywhere');
 		expect(table).toContain('[&_td:nth-child(5)>span]:whitespace-normal');

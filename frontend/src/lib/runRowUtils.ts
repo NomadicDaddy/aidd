@@ -27,6 +27,7 @@ export const leadingSlotClass = 'flex w-6 shrink-0 items-center justify-center' 
 // column rather than shifting later cells left.
 export const wideOnlyColumnClass = '@max-[75rem]/execution:hidden' as const;
 export const narrowOnlyMetaClass = 'hidden @max-[75rem]/execution:inline' as const;
+export const narrowOnlyCellClass = 'hidden @max-[75rem]/execution:table-cell' as const;
 
 // Pointer-only convenience target. The row/card is not focusable and emulates no keys, so it adds
 // neither a tab stop nor a second accessible control — ConsoleSelectionButton stays the semantic

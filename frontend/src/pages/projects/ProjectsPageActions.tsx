@@ -29,15 +29,18 @@ export function ProjectsPageActions({
 		// PageHeader owns the responsive wrap. Keeping this cluster intact with the compact spacing
 		// step lets every desktop label fit beside freshness in the 736px content column.
 		<div className="flex flex-nowrap items-center gap-1">
-			{/* The page's one primary, and primary at rest — going teal only once the intake panel
-			    is open would leave the resting header with no primary at all while the card grid
-			    below it carries one teal Start per project. `aria-pressed` carries the open state,
-			    so tone does not have to. */}
+			{/* The page's one primary at rest — going teal only once the intake panel is open would
+			    leave the resting header with no primary at all while the card grid below it carries
+			    one teal Start per project. `aria-pressed` carries the open state, so tone does not
+			    have to. While the intake is open it steps down to secondary, as Import Existing
+			    does, so the intake's own submit holds the one primary plate: open, this button only
+			    closes the form being filled in, and as the teal it drew the eye away from the
+			    form's own Create (remediation-20261105-intake-from-github-design-sweep-p2). */}
 			<Button
 				aria-label="New project"
 				aria-pressed={newOpen}
 				onClick={onToggleNew}
-				variant="primary">
+				variant={newOpen ? 'secondary' : 'primary'}>
 				<Plus className="h-4 w-4" />
 				<span className="hidden sm:inline">New Project</span>
 			</Button>

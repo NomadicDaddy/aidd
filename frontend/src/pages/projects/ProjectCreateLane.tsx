@@ -156,18 +156,22 @@ export function ProjectCreateLane({
 
 	return (
 		<div className="space-y-4">
-			{lane === 'template' ? (
-				<ProjectTemplatePicker
-					onChange={setTemplateName}
-					selectedTemplate={selectedTemplate}
-					templateName={templateName}
-					templates={templates}
-				/>
-			) : null}
-
+			{/* One grid for the whole lane. The source field (Template or GitHub repository) takes
+			    the first track on a row of its own, and Name starts the next row, so every control
+			    shares Name's right edge: above the grid, the Template select ran the full card width
+			    (about 1250px at 2250) over a 620px Name, and the GitHub field pushed Name into the
+			    second track (remediation-20261105-intake-from-template-design-sweep-p2). */}
 			<div className="grid gap-3 sm:grid-cols-2">
+				{lane === 'template' ? (
+					<ProjectTemplatePicker
+						onChange={setTemplateName}
+						selectedTemplate={selectedTemplate}
+						templateName={templateName}
+						templates={templates}
+					/>
+				) : null}
 				{lane === 'github' ? <GithubRepoField source={github} /> : null}
-				<FieldRow error={nameError} label="Name" required>
+				<FieldRow className="sm:col-start-1" error={nameError} label="Name" required>
 					<Input
 						onChange={(event) => github.editName(event.target.value)}
 						placeholder="my-new-app"

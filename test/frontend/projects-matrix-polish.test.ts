@@ -356,7 +356,9 @@ describe('one primary action on the page', () => {
 	test('New Project is primary at rest and says its open state with aria-pressed', async () => {
 		const actions = await read('pages/projects/ProjectsPageActions.tsx');
 		expect(actions).toContain('aria-pressed={newOpen}');
-		expect(actions).toContain('variant="primary"');
+		// Primary at rest; secondary while its intake is open, so the intake's own submit holds the
+		// one primary plate (remediation-20261105-intake-from-github-design-sweep-p2).
+		expect(stripComments(actions)).toContain("variant={newOpen ? 'secondary' : 'primary'}");
 		expect(stripComments(actions)).not.toContain("newOpen ? 'primary'");
 	});
 

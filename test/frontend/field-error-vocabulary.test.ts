@@ -174,7 +174,9 @@ describe('one vocabulary for an invalid field', () => {
 		// A system recipe's reserved name is a field of its own, shown but never required.
 		expect(recipe).toContain('<FieldRow label="Name" required>');
 		expect(milestone).toContain('required>');
-		expect(create).toContain('<FieldRow error={nameError} label="Name" required>');
+		expect(create).toContain(
+			'<FieldRow className="sm:col-start-1" error={nameError} label="Name" required>',
+		);
 		// The one hand-drawn `*` in the app is gone; the marker travels with `aria-required` now.
 		expect(create).not.toMatch(/<span className=\{toneText\.red\}> \*<\/span>/);
 	});

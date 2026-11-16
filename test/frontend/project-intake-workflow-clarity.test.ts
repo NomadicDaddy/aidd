@@ -110,6 +110,13 @@ describe('project intake workflow clarity', () => {
 		expect(projectsPage).toContain('Project catalog paused while intake is open.');
 		expect(projectsPage).not.toContain('<Card className="py-3');
 		expect(createLane).toMatch(/grid gap-3 sm:grid-cols-2[\s\S]*GithubRepoField/);
+		// One grid for the lane: the Template picker sits inside it, before Name, and Name starts
+		// its own row so every control shares its right edge
+		// (remediation-20261105-intake-from-template-design-sweep-p2).
+		expect(createLane).toMatch(
+			/grid gap-3 sm:grid-cols-2[\s\S]*ProjectTemplatePicker[\s\S]*label="Name"/,
+		);
+		expect(createLane).toContain('className="sm:col-start-1" error={nameError} label="Name"');
 		expect(await read('pages/projects/ProjectIngestFilters.tsx')).toContain(
 			'actionLayout="stacked"',
 		);

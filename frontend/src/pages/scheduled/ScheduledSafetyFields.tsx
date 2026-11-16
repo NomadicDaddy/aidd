@@ -33,7 +33,13 @@ export function ScheduledSafetyFields({
 			    (remediation-20261105-scheduled-new-design-sweep-p2). */}
 			<FieldRow
 				group
-				hint="With no target set here, each project runs on its own configured launch target."
+				hint={
+					// An applications-root task has no project; its dispatch passes no override, so it
+					// takes the configured default (Morticia #53699).
+					noProject
+						? 'With no target set here, the task uses the configured default launch target.'
+						: 'With no target set here, each project runs on its own configured launch target.'
+				}
 				label="Launch target">
 				<LaunchTargetControl
 					customBadge

@@ -47,9 +47,15 @@ test('Scheduled form placement, safety copy and paused Next state follow the 11-
 	// Every target type explains unattended changes, and the launch target says what an unset
 	// target resolves to (scheduled-new clause 3).
 	expect(safety).toContain('Lets the target change project files with no one watching.');
+	// Project tasks resolve per project; an applications-root task has no project and takes the
+	// configured default (Morticia #53699).
 	expect(safety).toContain(
-		'hint="With no target set here, each project runs on its own configured launch target."',
+		"'With no target set here, each project runs on its own configured launch target.'",
 	);
+	expect(safety).toContain(
+		"'With no target set here, the task uses the configured default launch target.'",
+	);
+	expect(safety).not.toContain('hint="With no target set here, each project');
 	// The consent sits under the toggle that asks for it (scheduled-edit clause 1).
 	expect(safety).toContain("className={cn(compactFieldMeasureClass, 'sm:col-start-2')}");
 	// A paused task never shows a live countdown (scheduled-paused clause 1).

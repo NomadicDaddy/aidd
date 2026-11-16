@@ -18,8 +18,9 @@ This skill **documents** existing change and then commits the documentation + tr
 logical bundles. It does not modify product code, and it does not push or tag.
 
 **The version follows the project's current aidd milestone** (fleet rule R5, Phillip #54844,
-#54850): `X.Y.0` when milestone `vX.Y` starts, then patch `+1`, with its dated changelog heading, at
-each merge to main that changes shipped behaviour. A merge that changes no shipped behaviour (docs,
+#54850): `X.Y.0` is the base when milestone `vX.Y` starts, then patch `+1`, with its dated
+changelog heading, at each merge to main that changes shipped behaviour, so the milestone's first
+such merge is `X.Y.1` (Steward #54873, #54884). A merge that changes no shipped behaviour (docs,
 tests, records only) stays under `## [Unreleased]`. Pushing, tagging and publishing still need
 Phillip's Yes, so a dated heading here is a version on main, not a published release. Phase 4 says
 how to work out the number.
@@ -164,7 +165,9 @@ for discovery, not permission to migrate files or broaden the invocation.
     `vX.Y` (`v0.10`, `v3.9`).
 
 12. **Work out the version** from the current one, `A.B.C`:
-    - `A.B` below `X.Y`: the milestone is starting, so the version is `X.Y.0`.
+    - `A.B` below `X.Y`: the milestone is starting. Its base is `X.Y.0`, which is never written
+      as a heading of its own, and this first behaviour-changing merge takes the patch after it,
+      `X.Y.1` (bosic 0.1.0 to 0.6.1, Steward #54873; repose 1.5.0 to 1.6.1, #54884).
     - `A.B` equal to `X.Y`: the next patch, `A.B.(C+1)`.
     - `A.B` above `X.Y`, a milestone name that does not read as `vX.Y`, or no roadmap: the version
       and milestone do not map cleanly. Stamp nothing, leave the entries under `## [Unreleased]`,
@@ -394,7 +397,7 @@ user rather than praising the change.
 | ---------------------------------------------- | ----------------------------------------------------------------------- |
 | Pasting commit subjects / diffs into changelog | Rewrite as concise, user-facing natural language                        |
 | `feature-YYYYMMDD-slug` IDs for new base work  | Clean descriptive slug; directory name equals `id`                      |
-| Choosing a version by the size of the change   | The current milestone sets it: `X.Y.0` at its start, then patch `+1`    |
+| Choosing a version by the size of the change   | The current milestone sets it: base `X.Y.0`, then patch `+1` per merge  |
 | Stamping a merge that ships no behaviour       | Docs, tests and records stay under `## [Unreleased]`                    |
 | Bumping twice before one merge                 | One version per merge; later runs add to that heading                   |
 | Forcing a version that does not fit            | Stamp nothing and report the mismatch to the lead and Steward           |

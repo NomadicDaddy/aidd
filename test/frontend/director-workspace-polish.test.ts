@@ -66,7 +66,9 @@ describe('Director workspace local design contracts', () => {
 		]);
 
 		expect(cycles).toContain("cycles.length === 1 ? 'cycle' : 'cycles'");
-		expect(filters).toContain('Showing {displayedCount} of {totalCount}');
+		expect(filters).toContain('filtered={displayedCount}');
+		expect(filters).toContain('total={totalCount}');
+		expect(filters).toContain('noun="suggestions"');
 		expect(suggestions).toContain('totalCount={filteredSuggestions.length}');
 		expect(suggestions).toContain('const openCount = visibleSuggestions.filter(');
 		expect(cycles).toContain('<MetaItem separated>');

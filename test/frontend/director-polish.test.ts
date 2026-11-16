@@ -142,7 +142,13 @@ describe('the suggestion queue is a list, not a stack of cards', () => {
 		expect(rowBlock).toContain('expanded ? (');
 		expect(rowBlock).toContain('<NarrativeSection title="Suggestion">');
 		expect(rowBlock).toContain('<NarrativeSection title="Reasoning">');
-		expect(rowBlock).not.toContain('line-clamp');
+		// The narrative is never clamped. Only the heading may clamp, at two lines, with the
+		// full title kept in its title attribute (remediation-20261105-director-design-sweep-p2).
+		const narrative = /function NarrativeSection[\s\S]*?\n\}\n/u.exec(rowBlock)?.[0] ?? '';
+		expect(narrative).toContain('<p className=');
+		expect(narrative).not.toContain('line-clamp');
+		expect(rowBlock.match(/line-clamp-\d/gu)).toEqual(['line-clamp-2']);
+		expect(rowBlock).toContain('title={suggestion.title}');
 	});
 
 	test('the row stays bounded without a private responsive breakpoint', async () => {
@@ -187,25 +193,35 @@ describe('the differentiating metadata carries the visual weight', () => {
 
 /**
  * The two SegmentedControls sat flush left at an 8px gap with no labels between them, so "All types"
- * beside "All risk" read as one four-segment control over one axis.
+ * beside "All risk" read as one four-segment control over one axis. The readout first sat between
+ * them to split the axes; each axis now carries its own label, as the other in-card filter rows do
+ * (Feature Status), and the readout names its noun and offers Reset at the end of the row
+ * (remediation-20261105-director-design-sweep-p2).
  */
 describe('the filter row reads as two axes', () => {
-	test('the groups are pushed apart with the readout between them', () => {
+	test('each axis is labelled and the readout counts suggestions at the end of the row', () => {
 		const html = renderQueue([
 			suggestion({}),
 			suggestion({ id: 'sug_b', taskType: 'ci_failure' }),
 		]);
 		const bar =
-			/<div class="mt-3 flex flex-wrap items-center justify-between gap-3">.*?<div class="mt-3 space-y-2"/su.exec(
+			/<div class="@container mt-3 flex flex-wrap items-end gap-3">.*?<div class="mt-3 space-y-2"/su.exec(
 				html,
 			);
 
 		expect(bar).not.toBeNull();
-		const markup = bar?.[0] ?? '';
-		const readout = markup.indexOf('role="status"');
-		expect(readout).toBeGreaterThan(markup.indexOf('Filter suggestions by task type'));
-		expect(readout).toBeLessThan(markup.indexOf('Filter suggestions by risk level'));
-		expect(markup).toContain('Showing 2 of 2');
+		const markup = (bar?.[0] ?? '').replaceAll('<!-- -->', '');
+		const type = markup.indexOf('>Type<');
+		const risk = markup.indexOf('>Risk<');
+		expect(type).toBeGreaterThan(-1);
+		expect(type).toBeLessThan(markup.indexOf('Filter suggestions by task type'));
+		expect(risk).toBeGreaterThan(markup.indexOf('Filter suggestions by task type'));
+		expect(risk).toBeLessThan(markup.indexOf('Filter suggestions by risk level'));
+		expect(markup.indexOf('role="status"')).toBeGreaterThan(
+			markup.indexOf('Filter suggestions by risk level'),
+		);
+		expect(markup).toContain('Showing 2 of 2 suggestions');
+		expect(markup).toContain('aria-label="Reset filters"');
 	});
 
 	test('the readout denominator follows the filtered list', async () => {
@@ -214,9 +230,11 @@ describe('the filter row reads as two axes', () => {
 			read('pages', 'director', 'DirectorSuggestionFilters.tsx'),
 		]);
 
+		expect(list).toContain('displayedCount={displayedSuggestions.length}');
 		expect(list).toContain('totalCount={filteredSuggestions.length}');
-		expect(filters).toContain('Showing {displayedCount} of {totalCount}');
-		expect(filters).not.toContain('Showing {displayedCount} of {openSuggestions.length}');
+		expect(filters).toContain('filtered={displayedCount}');
+		expect(filters).toContain('total={totalCount}');
+		expect(filters).not.toContain('openSuggestions.length');
 	});
 });
 

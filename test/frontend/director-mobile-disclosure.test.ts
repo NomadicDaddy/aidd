@@ -100,9 +100,9 @@ describe('Director mobile suggestion disclosure', () => {
 		const html = renderMobileQueue(12);
 
 		expect(
-			html.match(/<h3 class="[^"]*text-sm font-semibold text-foreground"[^>]*>Suggestion /gu),
+			html.match(/<h3 class="[^"]*text-sm font-semibold[^"]*"[^>]*>Suggestion /gu),
 		).toHaveLength(SUGGESTION_BATCH_SIZE);
-		expect(html).toContain('Showing 10 of 12');
+		expect(html.replaceAll('<!-- -->', '')).toContain('Showing 10 of 12 suggestions');
 		expect(html).toContain('Show 2 more');
 		expect(html).toContain('aria-controls="director-suggestion-items"');
 	});

@@ -9,16 +9,12 @@ import type { DirectorSuggestionRecord } from '../../api/types.ts';
 import type { Tone } from '../../lib/tones.ts';
 
 import { DisclosureMarker } from '../../components/shared/DisclosureMarker.tsx';
-import { OverflowScroller } from '../../components/shared/OverflowScroller.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { riskLabel, riskTone } from '../../lib/directorConstants.ts';
 import { humanizeEnum } from '../../lib/formatters.ts';
-import {
-	microLabelClass,
-	monoEditorMeasureClass,
-	proseMeasureClass,
-} from '../../lib/typography.ts';
+import { microLabelClass, proseMeasureClass } from '../../lib/typography.ts';
+import { DirectorSuggestionEvidence } from './DirectorSuggestionEvidence.tsx';
 
 function TaskReading({ taskType }: { taskType: DirectorSuggestionRecord['taskType'] }) {
 	return <span className="text-xs text-muted-foreground">{humanizeEnum(taskType)}</span>;
@@ -41,30 +37,35 @@ function NarrativeSection({ children, title }: { children: string; title: string
 	);
 }
 
-function formatStructuredEvidence(evidence: string): string {
-	try {
-		const value: unknown = JSON.parse(evidence);
-		return JSON.stringify(value, null, 2) ?? evidence;
-	} catch {
-		return evidence;
-	}
+/**
+ * A targeted suggestion's title ends with the feature id it targets, in brackets
+ * (backend priority/targetedWork.ts). That id is split off only when it is the one the suggestion
+ * would launch with (suggestedArgs `feature` or `filterValue`), so a title that merely ends in
+ * brackets stays whole.
+ */
+function splitTargetId(suggestion: DirectorSuggestionRecord): {
+	heading: string;
+	id: null | string;
+} {
+	const whole = { heading: suggestion.title, id: null };
+	const match = /^(.+) \(([a-z0-9][a-z0-9-]*)\)$/s.exec(suggestion.title);
+	if (!match?.[1] || !match[2]) return whole;
+	return launchTargetOf(suggestion.suggestedArgs) === match[2]
+		? { heading: match[1], id: match[2] }
+		: whole;
 }
 
-function StructuredEvidence({ evidence }: { evidence: string }) {
-	return (
-		<section>
-			<h4 className={`${microLabelClass} text-muted-foreground`}>Evidence</h4>
-			<OverflowScroller
-				ariaLabel="Suggestion evidence"
-				className={`mt-1 ${monoEditorMeasureClass}`}
-				scrollerClassName="rounded-md border border-border bg-card"
-				surface="card">
-				<pre className="w-max min-w-full p-3 font-mono text-xs text-foreground">
-					<code>{formatStructuredEvidence(evidence)}</code>
-				</pre>
-			</OverflowScroller>
-		</section>
-	);
+/** The feature id a suggestion launches against, from its JSON `suggestedArgs`, if any. */
+function launchTargetOf(suggestedArgs: null | string): unknown {
+	if (!suggestedArgs) return undefined;
+	try {
+		const args: unknown = JSON.parse(suggestedArgs);
+		if (args === null || typeof args !== 'object') return undefined;
+		const record = args as Record<string, unknown>;
+		return record.feature ?? record.filterValue;
+	} catch {
+		return undefined;
+	}
 }
 
 export function DirectorSuggestionRow({
@@ -83,6 +84,7 @@ export function DirectorSuggestionRow({
 	suggestion: DirectorSuggestionRecord;
 }) {
 	const detailsId = useId();
+	const { heading, id: targetId } = splitTargetId(suggestion);
 	const isFleetWide = suggestion.projectId === null;
 	const launchHref = suggestion.launchedPipelineSessionId
 		? `/pipeline-sessions/${encodeURIComponent(suggestion.launchedPipelineSessionId)}`
@@ -94,10 +96,14 @@ export function DirectorSuggestionRow({
 		<div className="rounded-md bg-muted p-3">
 			<div className="flex flex-wrap items-start justify-between gap-2">
 				<div className="min-w-0 flex-[1_1_20rem]">
+					{/* Changed by decision: remediation-20261105-director-design-sweep-p2. The
+					    sentence gets two lines before it clips, and the target feature id moves to
+					    the meta row in the mono face; truncating one string cut both at every
+					    viewport, so the id was never fully visible. */}
 					<h3
-						className="truncate text-sm font-semibold text-foreground"
+						className="line-clamp-2 text-sm font-semibold break-words text-foreground"
 						title={suggestion.title}>
-						{suggestion.title}
+						{heading}
 					</h3>
 					<div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
 						{/* The order the Director chose, not the row's position on screen — filters
@@ -109,6 +115,14 @@ export function DirectorSuggestionRow({
 								casing="preserve"
 								title="Rank within the cycle that produced this suggestion">
 								#{suggestion.rank}
+							</Badge>
+						)}
+						{targetId === null ? null : (
+							<Badge
+								casing="preserve"
+								className="font-mono text-2xs"
+								title="Target feature">
+								{targetId}
 							</Badge>
 						)}
 						{suggestion.projectId ? (
@@ -150,9 +164,6 @@ export function DirectorSuggestionRow({
 						<NarrativeSection title="Reasoning">
 							{suggestion.reasoning}
 						</NarrativeSection>
-						{suggestion.evidence ? (
-							<StructuredEvidence evidence={suggestion.evidence} />
-						) : null}
 						{isFleetWide ? (
 							<p className={`text-xs text-muted-foreground ${proseMeasureClass}`}>
 								Fleet-wide suggestions are guidance rather than launchable project
@@ -200,6 +211,13 @@ export function DirectorSuggestionRow({
 							</Button>
 						) : null}
 					</div>
+					{/* The decision first, the machine output after it: evidence above the bar put
+					    Launch below the fold at three of the four desktop sizes. */}
+					{suggestion.evidence ? (
+						<div className="mt-3 border-t border-border pt-3">
+							<DirectorSuggestionEvidence evidence={suggestion.evidence} />
+						</div>
+					) : null}
 				</div>
 			) : null}
 		</div>

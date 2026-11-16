@@ -86,6 +86,7 @@ export function DirectorSuggestionsList({
 				{!showingInitialLoading && visibleSuggestions.length > 0 ? (
 					<DirectorSuggestionFilters
 						displayedCount={displayedSuggestions.length}
+						onReset={() => dispatchDisclosure({ type: 'reset-filters' })}
 						onRiskFilterChange={(filter) =>
 							dispatchDisclosure({ filter, type: 'set-risk-filter' })
 						}

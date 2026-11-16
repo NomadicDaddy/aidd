@@ -114,7 +114,9 @@ describe('Director suggestion batching', () => {
 		const headings = html.match(/<h3 class="[^"]*"[^>]*>Suggestion \d+<\/h3>/gu);
 
 		expect(headings).toHaveLength(SUGGESTION_BATCH_SIZE);
-		expect(html).toContain('Showing 10 of 23');
+		// The readout names its noun (remediation-20261105-director-design-sweep-p2); React's
+		// static markup splits the interpolated text with empty comments.
+		expect(html.replaceAll('<!-- -->', '')).toContain('Showing 10 of 23 suggestions');
 		expect(html).toContain('Show 10 more');
 		expect(html).not.toContain('Suggestion 10</h3>');
 	});
@@ -140,14 +142,37 @@ describe('Director suggestion review disclosure', () => {
 		expect(html).toContain('aria-expanded="true"');
 		expect(html).toContain('Complete suggestion narrative 0');
 		expect(html).toContain('Reasoning for suggestion 0');
-		expect(html).toContain('<pre');
-		expect(html).toContain('<code>');
+		// The decision comes before the machine output: Launch precedes Evidence, which reads as
+		// labelled values with the raw JSON one toggle away, closed by default
+		// (remediation-20261105-director-design-sweep-p2).
+		expect(html.indexOf('aria-label="Launch suggestion:')).toBeLessThan(
+			html.indexOf('>Evidence<'),
+		);
+		expect(html).toContain('<dl');
+		expect(html).toContain('>Stale threshold days</dt>');
 		expect(html).toContain('font-mono');
-		expect(html).toContain('&quot;staleThresholdDays&quot;: 30');
+		expect(html).toContain('Raw evidence');
+		expect(html).not.toContain('<pre');
 		expect(html).toContain('justify-start');
 		expect(html).toContain('aria-label="Preview launch for suggestion: Suggestion 0"');
 		expect(html).toContain('aria-label="Launch suggestion: Suggestion 0"');
 		expect(html).toContain('aria-label="Dismiss suggestion: Suggestion 0"');
+	});
+
+	test('moves a targeted feature id out of the heading only when it is the launch target', () => {
+		const id = 'audit-complication-1791704127-agentsummary';
+		const targeted = renderRow(false, {
+			suggestedArgs: JSON.stringify({ filterBy: 'id', filterValue: id }),
+			title: `deeper: remediate "agentSummary is a read-model assembler" (${id})`,
+		});
+		const unrelated = renderRow(false, { title: 'aidd: tidy the queue (keep-md)' });
+
+		expect(targeted).toContain(
+			'>deeper: remediate &quot;agentSummary is a read-model assembler&quot;</h3>',
+		);
+		expect(targeted).toMatch(new RegExp(`font-mono[^>]*>${id}<`, 'u'));
+		expect(targeted).toContain('line-clamp-2');
+		expect(unrelated).toContain('>aidd: tidy the queue (keep-md)</h3>');
 	});
 
 	test('keeps Dismiss exclusive to pending suggestions and preserves launched output', () => {

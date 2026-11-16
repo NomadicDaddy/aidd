@@ -30,7 +30,10 @@ describe('the recipes catalog spends emphasis on the committing action', () => {
 
 		expect(button).toContain('aria-controls={launchPanelId}');
 		expect(button).toContain('aria-expanded={launchPanelId ? activeRecipeId === recipe.id');
-		expect(button).toContain('variant="primary"');
+		// The repeated row Launch is secondary; the dialog's own Launch (form) is the one primary
+		// (Phillip #54002 on #53804; remediation-20261105-recipes-cards-design-sweep-p2).
+		expect(button).toContain('variant="secondary"');
+		expect(button).not.toContain('variant="primary"');
 		expect(grid).toContain('launch.activeRecipeId === recipe.id');
 		expect(grid).toContain('border-accent/40 ring-1 ring-accent/30');
 		expect(page).toContain('activeRecipeId: selectedRecipe?.id ?? null');

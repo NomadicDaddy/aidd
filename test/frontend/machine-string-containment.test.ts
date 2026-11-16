@@ -7,6 +7,8 @@ const FRONTEND_ROOT = join(ROOT, 'frontend');
 
 interface RenderedSurfaces {
 	command: string;
+	featureNotes: string;
+	featureRich: string;
 	featureText: string;
 	invocations: string;
 	leaderboard: string;
@@ -19,7 +21,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { NotFoundPage } from './src/pages/notFound/NotFoundPage.tsx';
-import { FeatureTextSection } from './src/pages/projects/detail/FeatureDetailSections.tsx';
+import { FeatureListSection, FeatureTextSection } from './src/pages/projects/detail/FeatureDetailSections.tsx';
 import { RunCommandBlock } from './src/components/shared/run-detail/runDetailParts.tsx';
 import { InvocationsTable } from './src/pages/telemetry/InvocationsTable.tsx';
 import { LeaderboardCard } from './src/pages/telemetry/LeaderboardCard.tsx';
@@ -87,6 +89,11 @@ console.log(JSON.stringify({
 		command: { args: [], display: command, source: 'exact' },
 		runId: 'run-machine-string',
 	})),
+	featureNotes: render(createElement(FeatureListSection, { items: ['A note in prose.'], mono: false, title: 'Notes' })),
+	featureRich: render(createElement(FeatureTextSection, {
+		children: ['1. Run ', 'bun run test', ' first.\n2. Schedule 0 */12 * * * every day.\n\nVerified: ', 'a*b*c', ' kept.'].join(String.fromCharCode(96)),
+		title: 'Spec',
+	})),
 	featureText: render(createElement(FeatureTextSection, { children: '1. Run ' + specToken, title: 'Spec' })),
 	invocations: render(createElement(InvocationsTable, { invocations: [invocation] })),
 	leaderboard: render(createElement(LeaderboardCard, { rows: [row] })),
@@ -149,5 +156,20 @@ describe('machine strings stay inside the surface that owns them', () => {
 		// Changed by decision: remediation-20261105-project-feature-editor-design-sweep-p2
 		expect(rendered.featureText).toContain('max-w-[46ch]');
 		expect(rendered.featureText).toContain('p-3 text-sm');
+		// Notes rows hold the same measure (remediation-20261105-feature-text-section-design-sweep).
+		expect(rendered.featureNotes).toContain('max-w-[46ch]');
+	});
+
+	test('feature text sets backtick spans in mono and splits steps, without other markdown', () => {
+		// remediation-20261105-feature-text-section-design-sweep criterion 2. Only backtick spans
+		// become code: a cron string outside backticks must stay literal, never emphasis.
+		expect(rendered.featureRich.match(/<code /g)).toHaveLength(2);
+		expect(rendered.featureRich).toContain('>bun run test</code>');
+		expect(rendered.featureRich).toContain('>a*b*c</code>');
+		expect(rendered.featureRich).not.toContain('`');
+		expect(rendered.featureRich).toContain('0 */12 * * * every day.');
+		expect(rendered.featureRich).not.toContain('<em>');
+		expect(rendered.featureRich.match(/<p>/g)).toHaveLength(3);
+		expect(rendered.featureRich).toContain('whitespace-pre-wrap');
 	});
 });

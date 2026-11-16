@@ -8,6 +8,10 @@ import { ShortcutChord } from './KeyboardShortcut.tsx';
 // One spelling keeps router and external links visually aligned.
 const LINK_CLASS = 'text-accent underline underline-offset-2 hover:text-accent/80';
 
+/** The inline code span, shared with plain-text surfaces that render only backtick spans. */
+export const inlineCodeClass =
+	'rounded-sm border border-border bg-muted box-decoration-clone px-0.5 py-px font-mono text-[0.9em] [overflow-wrap:anywhere] text-foreground';
+
 // Anything that is not plainly an http(s) or in-app destination renders as text. A markdown link
 // target arriving from imported content is untrusted input, and `javascript:` in an href is the one
 // thing a renderer with no dangerouslySetInnerHTML could still hand an attacker.
@@ -31,9 +35,7 @@ export function renderMarkdownInline(text: string): ReactNode[] {
 			nodes.push(<em key={`i${key++}`}>{match[3]}</em>);
 		} else if (match[4] !== undefined) {
 			nodes.push(
-				<code
-					className="rounded-sm border border-border bg-muted box-decoration-clone px-0.5 py-px font-mono text-[0.9em] [overflow-wrap:anywhere] text-foreground"
-					key={`c${key++}`}>
+				<code className={inlineCodeClass} key={`c${key++}`}>
 					{match[4]}
 				</code>,
 			);

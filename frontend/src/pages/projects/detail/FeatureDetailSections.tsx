@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react';
+
 import type { ProjectFeatureApproval, ProjectFeatureBlockingContext } from '../../../api/types.ts';
 
+import { inlineCodeClass } from '../../../components/shared/markdownInline.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { formatDate } from '../../../lib/formatters.ts';
 import { toneBorder, toneText } from '../../../lib/tones.ts';
@@ -13,21 +16,45 @@ import {
 // the file-size budget. Each renders nothing when it has no data so callers can drop them in
 // unconditionally.
 
+// A blank line, or a line that starts a numbered step, begins a new block, so a spec's steps and its
+// "Verified …" evidence paragraph no longer run together as one ~25-line paragraph.
+const FEATURE_TEXT_BLOCK_BREAK = /\n\s*\n|\n(?=\d+\.\s)/;
+const BACKTICK_SPAN = /(`[^`\n]+`)/g;
+
+// Backtick spans only, set in the mono face like the dialog's id and Affected files. Deliberately
+// not renderMarkdownInline: feature text is plain, and its `*`/`**` grammar would turn a cron
+// string such as `0 */12 * * *` or a glob written outside backticks into emphasis.
+function withCodeSpans(text: string): ReactNode[] {
+	return text.split(BACKTICK_SPAN).map((part, index) =>
+		index % 2 === 1 ? (
+			<code className={inlineCodeClass} key={index}>
+				{part.slice(1, -1)}
+			</code>
+		) : (
+			part
+		),
+	);
+}
+
 // The read block takes the same 46ch cap as the edit textareas (formStyles textareaClass): both are
 // text-sm with p-3/px-3 and a border, so one cap gives one box, one left edge and one line length.
+// It keeps whitespace-pre-wrap and machineTextBreakClass (in-progress-feature-launch-and-edit #11).
 export function FeatureTextSection({ children, title }: { children: string; title: string }) {
 	if (!children) return null;
+	const blocks = children.split(FEATURE_TEXT_BLOCK_BREAK).filter((block) => block.trim() !== '');
 	return (
 		<section>
 			<h3 className={sectionCaptionClass}>{title}</h3>
-			<p
+			<div
 				className={cn(
-					'mt-2 rounded-md border border-border bg-muted p-3 text-sm leading-6 whitespace-pre-wrap text-foreground',
+					'mt-2 space-y-2 rounded-md border border-border bg-muted p-3 text-sm leading-6 whitespace-pre-wrap text-foreground',
 					proseMeasureClass,
 					machineTextBreakClass,
 				)}>
-				{children}
-			</p>
+				{blocks.map((block, index) => (
+					<p key={index}>{withCodeSpans(block)}</p>
+				))}
+			</div>
 		</section>
 	);
 }
@@ -54,7 +81,11 @@ export function FeatureListSection({
 						className={
 							mono
 								? 'min-w-0 rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs break-all text-foreground'
-								: 'rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground'
+								: cn(
+										'rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground',
+										// Notes share Description and Spec's 46ch box and edges (738px against 427).
+										proseMeasureClass,
+									)
 						}
 						key={item}>
 						{item}

@@ -85,5 +85,9 @@ test('Scheduled keeps its commit row in the 1440x900 viewport by giving Preview 
 	expect(inGrid).toBeGreaterThan(timezone);
 	expect(weekdays).toBeGreaterThan(inGrid);
 	expect(afterWeekdays).toBeGreaterThan(weekdays);
-	expect(fields).toContain('className="justify-self-start sm:self-end"');
+	// Bottom-aligned only beside Timezone; in weekly's lower grid it stays level with the results
+	// panel it opens, as on main (the 739e3dc1 preview frame showed it dropped below them).
+	expect(fields).toContain(
+		"draft.builder === 'weekly' ? 'justify-self-start' : 'justify-self-start sm:self-end'",
+	);
 });

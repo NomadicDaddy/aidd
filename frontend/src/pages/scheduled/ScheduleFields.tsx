@@ -42,9 +42,13 @@ export function ScheduleFields(props: ScheduleFieldsProps) {
 		draft.builder === 'advanced' ? advancedScheduleDescription(draft.cron) : null;
 	const showNextRun = props.nextRunAt !== undefined && props.preview === null;
 	const showCronDetails = cronDescription !== null || showNextRun;
+	// Beside Timezone it aligns with that select's input (sm:self-end). In the lower grid it stays
+	// at the top of its cell, level with the results panel it opens.
 	const previewButton = (
 		<Button
-			className="justify-self-start sm:self-end"
+			className={
+				draft.builder === 'weekly' ? 'justify-self-start' : 'justify-self-start sm:self-end'
+			}
 			disabled={props.previewDisabled}
 			onClick={props.onPreview}
 			size="compact"

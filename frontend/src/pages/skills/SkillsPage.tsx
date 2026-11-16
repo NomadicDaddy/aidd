@@ -194,36 +194,29 @@ export function SkillsPage() {
 							    an elastic document track. All additional width goes to the SKILL.md rather
 							    than stretching two-option controls across the page. */}
 							<div className="grid items-start gap-4 @min-[80rem]:grid-cols-[minmax(18rem,36rem)_minmax(0,1fr)]">
-								{/* Below the 80rem split the column stacks above the definition, so the launch
-								    controls come first: after the details card, Run directive sat below the
-								    1440x900 fold inside the region's own scrollport with nothing on screen
-								    saying it existed (remediation-20261105-skills-design-sweep-p2). Above the
-								    split the details card keeps its place over the launch form. */}
-								<div className="flex min-w-0 flex-col gap-4">
+								<div className="min-w-0 space-y-4">
 									<SkillDetailsCard
 										onDelete={() => setDeleteTarget(selected.id)}
 										skill={selected}
 									/>
-									<div className="min-w-0 @max-[80rem]:order-first">
-										<LaunchForm
-											args={args}
-											executionIntent={executionIntent}
-											launchLabel={
-												executionIntent === 'review-only'
-													? 'Run review-only directive'
-													: 'Run changes-allowed directive'
-											}
-											launchPending={runSkill.isPending}
-											launchTarget={launchTarget}
-											onExecutionIntentChange={setExecutionIntent}
-											onLaunch={() => launch(selected)}
-											onLaunchTargetChange={setLaunchTarget}
-											projectDir={projectDir}
-											projects={projects.data?.projects ?? []}
-											setArgs={setArgs}
-											setProjectDir={setProjectDir}
-										/>
-									</div>
+									<LaunchForm
+										args={args}
+										executionIntent={executionIntent}
+										launchLabel={
+											executionIntent === 'review-only'
+												? 'Run review-only directive'
+												: 'Run changes-allowed directive'
+										}
+										launchPending={runSkill.isPending}
+										launchTarget={launchTarget}
+										onExecutionIntentChange={setExecutionIntent}
+										onLaunch={() => launch(selected)}
+										onLaunchTargetChange={setLaunchTarget}
+										projectDir={projectDir}
+										projects={projects.data?.projects ?? []}
+										setArgs={setArgs}
+										setProjectDir={setProjectDir}
+									/>
 								</div>
 								<SkillDefinitionCard skillId={selected.id} />
 							</div>

@@ -94,15 +94,20 @@ describe('the skills catalog uses the shared catalog composition', () => {
 		expect(catalog).toContain('<span className="shrink-0">{tags.join');
 	});
 
-	test('puts the launch controls first below the 80rem detail split', async () => {
+	test('keeps Run directive visible without reordering the detail column', async () => {
 		const page = await read('frontend/src/pages/skills/SkillsPage.tsx');
+		const form = await read('frontend/src/components/shared/LaunchForm.tsx');
 
-		// After the details card, Run directive sat below the 1440x900 fold.
-		const column = page.indexOf('<div className="flex min-w-0 flex-col gap-4">');
-		const launch = page.indexOf('<div className="min-w-0 @max-[80rem]:order-first">');
-		expect(column).toBeGreaterThan(-1);
-		expect(launch).toBeGreaterThan(column);
-		expect(page.indexOf('<LaunchForm', launch)).toBeGreaterThan(launch);
+		// After the details card, Run directive sat below the 1440x900 fold. A visual-only reorder
+		// would send focus through the details card's Delete before the controls shown above it
+		// (Morticia #53821), so the DOM keeps details, then form, and the Run row is sticky.
+		const details = page.indexOf('<SkillDetailsCard');
+		expect(details).toBeGreaterThan(-1);
+		expect(page.indexOf('<LaunchForm')).toBeGreaterThan(details);
+		expect(page).not.toContain('order-first');
+		const row = form.indexOf('<div className="sticky bottom-0 bg-card py-2">');
+		expect(row).toBeGreaterThan(-1);
+		expect(form.indexOf('onClick={onLaunch}', row)).toBeGreaterThan(row);
 	});
 });
 

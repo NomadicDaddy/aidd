@@ -122,10 +122,18 @@ export function LaunchForm({
 					size="default"
 					value={launchTarget}
 				/>
-				<Button disabled={disabled} onClick={onLaunch} variant="primary">
-					<Play className="h-4 w-4" />
-					{launchLabel}
-				</Button>
+				{/* The Run row pins to the bottom of whatever scrolls the form, so the one action the
+				    form exists for stays visible while the fields and the definition scroll behind it.
+				    Below the Skills page's 80rem split the details card stacks above this form, and at
+				    1440x900 Run sat below the fold in the detail region's own scrollport with nothing
+				    on screen saying it existed (remediation-20261105-skills-design-sweep-p2). Sticky,
+				    not a reorder: the DOM, focus and reading order stay details, then form. */}
+				<div className="sticky bottom-0 bg-card py-2">
+					<Button disabled={disabled} onClick={onLaunch} variant="primary">
+						<Play className="h-4 w-4" />
+						{launchLabel}
+					</Button>
+				</div>
 			</div>
 		</Card>
 	);

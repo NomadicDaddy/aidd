@@ -10,9 +10,9 @@ import { ALL_SUGGESTIONS } from './directorDisclosure.ts';
 // Changed by decision: remediation-20261105-director-design-sweep-p2.
 // The filters sit inside the Suggestions card, so they take the in-card filter row the Feature
 // Status card uses (labelled fields and FilterToolbarReadout) rather than FilterToolbar, which
-// draws a card of its own. The count keeps its basis, the rows on screen out of the filtered list
-// (director-workspace-polish #3), and now names its noun, so "Showing 10 of 22 suggestions" beside
-// the header's "20 open" reads as two counts, not one count disagreeing with itself.
+// draws a card of its own. The count keeps the basis an earlier Director polish fixed (clause 3:
+// a readout agrees with the list it sits above), the rows on screen out of the filtered list, and
+// now names its noun; the header's "20 open · 2 launched" accounts for the rest.
 export function DirectorSuggestionFilters({
 	displayedCount,
 	onReset,

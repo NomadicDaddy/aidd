@@ -9,7 +9,7 @@ import {
 } from '../../frontend/src/lib/markdownBlocks.ts';
 import { NAV_DESTINATION_GROUPS } from '../../frontend/src/components/layout/nav-destinations.ts';
 import { DOC_SECTIONS } from '../../frontend/src/components/shared/docs/docs-manifest.ts';
-import { docsNeighbors } from '../../frontend/src/pages/docs/docsPagination.ts';
+import { docsNeighbors, offRailDocument } from '../../frontend/src/pages/docs/docsPagination.ts';
 
 const DOCS_DIR = resolve(import.meta.dir, '../../frontend/content/docs');
 
@@ -83,6 +83,23 @@ describe('docs content', () => {
 		});
 		expect(docsNeighbors('dashboard')).toEqual({ next: undefined, previous: undefined });
 		expect(docsNeighbors('missing')).toEqual({ next: undefined, previous: undefined });
+	});
+
+	test('gives every off-rail document a current row and only routed ones a way back', () => {
+		// Clause 38 keeps one visible current document; membership in the rail's corpus decides it,
+		// not whether the document has a route (Roger #53925). The Open link uses the manifest's
+		// route only, so a routeless document never gets a guessed one.
+		expect(offRailDocument('projects')).toMatchObject({
+			route: '/projects',
+			title: 'Projects',
+		});
+		expect(offRailDocument('dashboard')).toMatchObject({ route: '/' });
+		const matrix = offRailDocument('profile-matrix');
+		expect(matrix?.slug).toBe('profile-matrix');
+		expect(matrix?.route).toBeUndefined();
+		expect(offRailDocument('getting-started')).toBeUndefined();
+		expect(offRailDocument('glossary')).toBeUndefined();
+		expect(offRailDocument('missing')).toBeUndefined();
 	});
 
 	test('every section route maps to a known app route', () => {

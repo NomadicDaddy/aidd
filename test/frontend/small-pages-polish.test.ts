@@ -16,10 +16,14 @@ describe('the docs rail groups in the accessibility tree, not just on screen', (
 		// Overview, Activity, Catalog, and System groups and their destination labels.
 		expect(manifest).toContain("{ label: 'Guides', slugs: ['getting-started', 'pipelines'] }");
 		expect(manifest).toContain("{ label: 'Reference', slugs: ['faq', 'glossary'] }");
-		expect(docs.match(/<nav\s+aria-label=/g)).toHaveLength(1);
+		// Two landmarks in source: one per group inside the group map, and one uncaptioned
+		// current-document nav that renders only while an off-rail document is open (in-app-docs
+		// clauses 25, 32, 38; remediation-20261105-docs-sidebar-design-sweep). It is not a group.
+		expect(docs.match(/<nav\s+aria-label=/g)).toHaveLength(2);
 		expect(docs).toContain('DOCS_SIDEBAR_GROUPS.map((group)');
-		// The one landmark in source sits inside the group map, so one renders per group.
-		expect(docs.indexOf('<nav\n')).toBeGreaterThan(docs.indexOf('DOCS_SIDEBAR_GROUPS.map'));
+		expect(docs.lastIndexOf('<nav')).toBeGreaterThan(docs.indexOf('DOCS_SIDEBAR_GROUPS.map'));
+		expect(docs).toContain('const current = offRailDocument(');
+		expect(docs).toMatch(/\{current \? \(\s*<nav aria-label=\{instance \? `Current document/);
 	});
 
 	test('the two simultaneous copies stay distinguishable', async () => {

@@ -1,19 +1,27 @@
-import { NavLink } from 'react-router';
+import { NavLink, useParams } from 'react-router';
 
-import { DOC_SECTIONS, DOCS_SIDEBAR_GROUPS } from '../../components/shared/docs/docs-manifest.ts';
+import {
+	DEFAULT_DOC_SLUG,
+	DOC_SECTIONS,
+	DOCS_SIDEBAR_GROUPS,
+	type DocSection,
+} from '../../components/shared/docs/docs-manifest.ts';
 import { Card } from '../../components/ui/card.tsx';
 import { cn } from '../../lib/cn.ts';
 import { touchTargetRowClass } from '../../lib/touchTarget.ts';
 import { sectionCaptionClass } from '../../lib/typography.ts';
 import { docsCurrentLocationClass, docsNavigationFocusClass } from './docsNavigationStyles.ts';
+import { offRailDocument } from './docsPagination.ts';
 
 /**
  * Documentation-owned wayfinding for the docs page.
  *
  * The application shell already links to every documented page. This rail therefore carries only
  * destinations the shell cannot provide: the entry guide, pipeline-session guide, FAQ, and
- * glossary. The pager follows this same visible sequence; route-specific documents remain
- * reachable from their contextual help buttons without creating an unselected rail state.
+ * glossary. The pager follows this same visible sequence. A document outside that corpus (a page
+ * document, or profile-matrix) gets one uncaptioned row of its own while it is open, so the rail
+ * still shows one current document (in-app-docs clause 38); it names the open /docs document, not
+ * an application destination, and is never a group (clauses 25, 32).
  *
  * The selected document keeps semantic current state and an accent indicator without copying the
  * shell's filled primary selection. One named landmark per documentation group preserves the
@@ -23,8 +31,17 @@ import { docsCurrentLocationClass, docsNavigationFocusClass } from './docsNaviga
  * the wide sidebar — since duplicate landmark names are as unhelpful as no names at all.
  */
 export function DocsSidebar({ framed = false, instance }: { framed?: boolean; instance?: string }) {
+	const params = useParams<{ slug?: string }>();
+	const current = offRailDocument(params.slug ?? DEFAULT_DOC_SLUG);
 	const groups = (
 		<>
+			{current ? (
+				<nav aria-label={instance ? `Current document (${instance})` : 'Current document'}>
+					<ul className="space-y-0.5">
+						<li>{railLink(current)}</li>
+					</ul>
+				</nav>
+			) : null}
 			{DOCS_SIDEBAR_GROUPS.map((group) => {
 				const slugs: readonly string[] = group.slugs;
 				const sections = DOC_SECTIONS.filter((section) => slugs.includes(section.slug));
@@ -60,39 +77,7 @@ export function DocsSidebar({ framed = false, instance }: { framed?: boolean; in
 						) : null}
 						<ul className="space-y-0.5">
 							{sections.map((section) => (
-								<li key={section.slug}>
-									<NavLink
-										className={({ isActive }) =>
-											cn(
-												'relative flex items-center rounded-lg px-3 py-1.5 text-sm font-medium',
-												// 32px at `py-1.5`, and on a phone this list is the
-												// only way into the docs. The row idiom, not the
-												// text one: `space-y-0.5` puts 2px between rows, so
-												// anything that borrowed space above would land its
-												// hit area on the section above it.
-												touchTargetRowClass,
-												'transition-[color,background-color,border-color,box-shadow] duration-150',
-												docsNavigationFocusClass,
-												isActive
-													? docsCurrentLocationClass
-													: 'text-muted-foreground hover:bg-muted hover:text-foreground',
-											)
-										}
-										to={`/docs/${section.slug}`}>
-										{({ isActive }) => (
-											<>
-												<span
-													aria-hidden="true"
-													className={cn(
-														'absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-accent transition-opacity',
-														isActive ? 'opacity-100' : 'opacity-0',
-													)}
-												/>
-												{section.title}
-											</>
-										)}
-									</NavLink>
-								</li>
+								<li key={section.slug}>{railLink(section)}</li>
 							))}
 						</ul>
 					</nav>
@@ -109,5 +94,40 @@ export function DocsSidebar({ framed = false, instance }: { framed?: boolean; in
 		<Card className="grid gap-5 p-3" variant="sunken">
 			{groups}
 		</Card>
+	);
+}
+
+/** One rail row: NavLink sets aria-current="page" and the accent bar while its document is open. */
+function railLink(section: DocSection) {
+	return (
+		<NavLink
+			className={({ isActive }) =>
+				cn(
+					'relative flex items-center rounded-lg px-3 py-1.5 text-sm font-medium',
+					// 32px at `py-1.5`, and on a phone this list is the only way into the docs. The
+					// row idiom, not the text one: `space-y-0.5` puts 2px between rows, so anything
+					// that borrowed space above would land its hit area on the section above it.
+					touchTargetRowClass,
+					'transition-[color,background-color,border-color,box-shadow] duration-150',
+					docsNavigationFocusClass,
+					isActive
+						? docsCurrentLocationClass
+						: 'text-muted-foreground hover:bg-muted hover:text-foreground',
+				)
+			}
+			to={`/docs/${section.slug}`}>
+			{({ isActive }) => (
+				<>
+					<span
+						aria-hidden="true"
+						className={cn(
+							'absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-accent transition-opacity',
+							isActive ? 'opacity-100' : 'opacity-0',
+						)}
+					/>
+					{section.title}
+				</>
+			)}
+		</NavLink>
 	);
 }

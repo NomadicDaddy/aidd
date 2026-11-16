@@ -89,9 +89,13 @@ export function RecipeLaunchPanel({
 	}
 
 	return (
+		// `max-w-5xl`, the Parameters card's width directly below: spanning the catalog rail, the
+		// card left its close X ~1200px from a 455-570px form at 2250 and ran wider than the card
+		// under it (remediation-20261105-recipe-launch-design-sweep-p2). On the region itself, so the
+		// focus ring fits the card it outlines.
 		<div
 			aria-labelledby={headingId}
-			className="@container rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/80"
+			className="@container max-w-5xl rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/80"
 			onKeyDown={(event) => {
 				if (
 					event.key !== 'Escape' ||

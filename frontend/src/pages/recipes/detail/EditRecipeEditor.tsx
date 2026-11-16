@@ -6,8 +6,6 @@ import { PageHeader } from '../../../components/shared/PageHeader.tsx';
 import { PageRail } from '../../../components/shared/PageRail.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { pageRailByContentType } from '../../../lib/contentRails.ts';
-import { policyStepsFromDrafts } from '../recipe-steps.ts';
-import { RecipePolicyBadges } from '../RecipeMetadataBadges.tsx';
 import {
 	RecipeEditorActionBar,
 	RecipeEditorParameters,
@@ -44,9 +42,13 @@ export function EditRecipeEditor({
 		// cards sit straight inside it. `@container` on the same element: the cards measure the
 		// content column, and a card cannot query containment it declares on itself.
 		<PageRail className="page-reveal @container space-y-5" rail={PAGE_RAIL}>
+			{/* Each fact once above the fold: the header names the recipe (no description, which the
+			    Description field below is the live copy of), the action bar holds only its actions,
+			    and the policy badges live on the Steps card they describe. Stacked three times, they
+			    pushed the first step's fields to the bottom edge at 1440x900
+			    (remediation-20261105-recipe-edit-design-sweep-p2). */}
 			<PageHeader
 				breadcrumb={{ label: 'Recipes', to: '/recipes' }}
-				description={state.description}
 				helpSlug="recipes"
 				identifier={id}
 				title={state.name || id}
@@ -55,8 +57,6 @@ export function EditRecipeEditor({
 				blockReason={blockReason}
 				pendingLabel="Saving…"
 				saveLabel="Save">
-				<span className="truncate font-medium text-foreground">{state.name || id}</span>
-				<RecipePolicyBadges recipe={{ steps: policyStepsFromDrafts(state.steps) }} />
 				<Button onClick={onReload} size="compact" variant="ghost">
 					<RefreshCw className="h-4 w-4" />
 					Reload

@@ -130,6 +130,12 @@ describe('recipe launch accounts for every parameter', () => {
 		expect(form).toContain('Cancel');
 		expect(detail).toContain("event.key !== 'Escape'");
 		expect(detail).toContain('event.currentTarget.contains(event.target)');
+		// The inline launch card is the Parameters card's width, not the catalog rail's
+		// (remediation-20261105-recipe-launch-design-sweep-p2).
+		expect(detail).toContain('className="@container max-w-5xl rounded-xl outline-none');
+		expect(await read('pages/recipes/detail/RecipeParamsOverview.tsx')).toContain(
+			'<Card className="max-w-5xl">',
+		);
 	});
 });
 
@@ -207,12 +213,18 @@ describe('recipe detail keeps one composition across modes', () => {
 		]);
 
 		expect(edit).toContain("breadcrumb={{ label: 'Recipes', to: '/recipes' }}");
-		expect(edit).toContain('description={state.description}');
 		expect(edit).toContain('identifier={id}');
 		expect(edit).toContain('<RecipeEditorActionBar');
 		expect(parts).toContain('<EditorActionBar');
 		expect(edit).toContain('<RefreshCw className="h-4 w-4" />');
-		expect(edit).toContain('<RecipePolicyBadges');
+		// Each fact once above the fold: no header description (the Description field is the live
+		// copy), no name or policy badges in the action bar; the badges stay on the Steps card
+		// (remediation-20261105-recipe-edit-design-sweep-p2).
+		expect(edit).not.toContain('description={state.description}');
+		expect(edit).not.toContain('<RecipePolicyBadges');
+		expect(parts).toContain(
+			'<RecipePolicyBadges recipe={{ steps: policyStepsFromDrafts(steps) }} />',
+		);
 		expect(edit).not.toContain('actions={');
 		expect(actionBar).toContain('max-sm:flex-nowrap max-sm:overflow-hidden');
 	});

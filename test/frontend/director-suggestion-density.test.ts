@@ -150,6 +150,11 @@ describe('Director suggestion review disclosure', () => {
 		);
 		expect(html).toContain('<dl');
 		expect(html).toContain('>Stale threshold days</dt>');
+		expect(
+			renderRow(true, {
+				evidence: JSON.stringify({ missingRequired: ['CONTEXT.md', 'spec.md'] }),
+			}),
+		).toContain('>CONTEXT.md, spec.md</dd>');
 		expect(html).toContain('font-mono');
 		expect(html).toContain('Raw evidence');
 		expect(html).not.toContain('<pre');

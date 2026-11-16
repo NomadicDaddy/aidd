@@ -51,6 +51,8 @@ export function DirectorSuggestionsList({
 	const openCount = visibleSuggestions.filter(
 		(suggestion) => suggestion.status === 'pending',
 	).length;
+	// Not dismissed and not pending: launching or launched.
+	const launchedCount = visibleSuggestions.length - openCount;
 	const displayedSuggestions = filteredSuggestions.slice(0, disclosure.visibleCount);
 	const hasMoreSuggestions = displayedSuggestions.length < filteredSuggestions.length;
 	const showingInitialLoading = loading && suggestions.length === 0;
@@ -74,8 +76,11 @@ export function DirectorSuggestionsList({
 			<Card>
 				<CardHeader
 					badge={
+						// The rest of the live list has launched, so the header says so: "20 open · 2
+						// launched" accounts for the readout's 22 (Morticia on f57305c4).
 						<Badge showDot tone="neutral">
 							{openCount} open
+							{launchedCount > 0 ? ` · ${String(launchedCount)} launched` : null}
 						</Badge>
 					}
 					className="mb-0"

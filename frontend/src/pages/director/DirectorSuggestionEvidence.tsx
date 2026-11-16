@@ -25,6 +25,9 @@ function displayValue(value: unknown): string {
 	if (typeof value === 'string') return ISO_INSTANT.test(value) ? formatDate(value) : value;
 	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
 	if (value === null) return '—';
+	// A list of names (missingRequired, missingRecommended) reads as a list, not as JSON.
+	if (Array.isArray(value) && value.every((item) => typeof item === 'string'))
+		return value.length > 0 ? value.join(', ') : '—';
 	return JSON.stringify(value);
 }
 

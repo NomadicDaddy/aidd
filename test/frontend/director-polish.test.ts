@@ -236,6 +236,20 @@ describe('the filter row reads as two axes', () => {
 		expect(filters).toContain('total={totalCount}');
 		expect(filters).not.toContain('openSuggestions.length');
 	});
+
+	test('the header accounts for every live suggestion the readout counts', () => {
+		const mixed = renderQueue([
+			suggestion({}),
+			suggestion({ id: 'sug_b', status: 'launched' }),
+		]).replaceAll('<!-- -->', '');
+		const pendingOnly = renderQueue([suggestion({})]).replaceAll('<!-- -->', '');
+
+		// "1 open · 1 launched" beside "Showing 2 of 2 suggestions" (Morticia on f57305c4).
+		expect(mixed).toContain('1 open · 1 launched');
+		expect(mixed).toContain('Showing 2 of 2 suggestions');
+		expect(pendingOnly).toContain('1 open');
+		expect(pendingOnly).not.toContain('launched');
+	});
 });
 
 /**

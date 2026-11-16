@@ -33,6 +33,30 @@ export const initialSuggestionDisclosureState: SuggestionDisclosureState = {
 	visibleCount: SUGGESTION_BATCH_SIZE,
 };
 
+interface TitledSession extends IdentifiedSession {
+	title: string;
+	updatedAt: number;
+}
+
+/** The backend's title for a session no user message has named yet. */
+const UNTITLED_CHAT = 'Director Chat';
+
+// Changed by decision: remediation-20261105-director-chat-design-sweep-p2.
+// A row carries one timestamp, its subtitle. Untitled rows once appended the clock to their title,
+// so each printed the same instant twice in two shapes and four rows still read alike. The backend
+// retitles a session from its first message; until then, when several are untitled, an ordinal
+// (oldest first) tells them apart in the list and in the delete dialog.
+export function chatSessionTitles(sessions: readonly TitledSession[]): Map<string, string> {
+	const titles = new Map(sessions.map((session) => [session.id, session.title]));
+	const untitled = sessions
+		.filter((session) => session.title === UNTITLED_CHAT)
+		.sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id));
+	untitled.forEach((session, index) => {
+		titles.set(session.id, untitled.length > 1 ? `New chat ${index + 1}` : 'New chat');
+	});
+	return titles;
+}
+
 export function compactChatSessions<T extends IdentifiedSession>(
 	sessions: readonly T[],
 	activeSessionId: string | undefined,

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { DirectorSuggestionRecord } from '../../frontend/src/api/types.ts';
 
 import {
+	chatSessionTitles,
 	compactChatSessions,
 	initialSuggestionDisclosureState,
 	SUGGESTION_BATCH_SIZE,
@@ -68,6 +69,29 @@ describe('Director mobile chat disclosure', () => {
 			'chat_1',
 			'chat_5',
 		]);
+	});
+
+	test('names untitled chats without a clock, numbering them oldest first only when needed', () => {
+		const untitled = (id: string, updatedAt: number) => ({
+			id,
+			title: 'Director Chat',
+			updatedAt,
+		});
+
+		expect([...chatSessionTitles([untitled('chat_a', 5)]).values()]).toEqual(['New chat']);
+		expect(
+			Object.fromEntries(
+				chatSessionTitles([
+					untitled('chat_new', 30),
+					{ id: 'chat_named', title: 'Fleet priorities', updatedAt: 20 },
+					untitled('chat_old', 10),
+				]),
+			),
+		).toEqual({
+			chat_named: 'Fleet priorities',
+			chat_new: 'New chat 2',
+			chat_old: 'New chat 1',
+		});
 	});
 });
 

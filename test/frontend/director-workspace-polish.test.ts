@@ -76,10 +76,16 @@ describe('Director workspace local design contracts', () => {
 	test('default sessions remain distinguishable and the composer accepts line breaks', () => {
 		const html = renderChatSection();
 
+		// One timestamp per row (remediation-20261105-director-chat-design-sweep-p2): untitled rows
+		// carry an ordinal, oldest first, never the clock their subtitle already prints.
 		expect(
-			html.match(/<div class="truncate font-medium max-sm:flex-1">New chat ·/gu),
-		).toHaveLength(2);
-		expect(html).toContain('Fleet priorities');
+			html.match(/<div class="truncate font-medium max-sm:flex-1">[^<]*<\/div>/gu),
+		).toEqual([
+			'<div class="truncate font-medium max-sm:flex-1">New chat 1</div>',
+			'<div class="truncate font-medium max-sm:flex-1">New chat 2</div>',
+			'<div class="truncate font-medium max-sm:flex-1">Fleet priorities</div>',
+		]);
+		expect(html.match(/text-muted-foreground tabular-nums max-sm:mt-0/gu)).toHaveLength(3);
 		expect(html).toContain('<textarea');
 		expect(html).toContain(['First line', 'Second line'].join(String.fromCharCode(10)));
 		expect(html).toContain('>Shift</kbd>');

@@ -19,10 +19,14 @@ import { OverflowScroller } from '../../components/shared/OverflowScroller.tsx';
 import { Button, IconButton } from '../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
 import { usePinnedChatTranscript } from '../../hooks/usePinnedChatTranscript.ts';
-import { formatDate, formatTimeOfDay } from '../../lib/formatters.ts';
+import { formatDate } from '../../lib/formatters.ts';
 import { toneText } from '../../lib/tones.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
-import { compactChatSessions, MOBILE_CHAT_PREVIEW_COUNT } from './directorDisclosure.ts';
+import {
+	chatSessionTitles,
+	compactChatSessions,
+	MOBILE_CHAT_PREVIEW_COUNT,
+} from './directorDisclosure.ts';
 
 export type ChatSession = { id: string; title: string; updatedAt: number };
 export type ChatMessage = {
@@ -31,12 +35,6 @@ export type ChatMessage = {
 	id: string;
 	role: 'assistant' | 'system' | 'user';
 };
-
-function chatSessionTitle(session: ChatSession): string {
-	return session.title === 'Director Chat'
-		? `New chat · ${formatTimeOfDay(session.updatedAt)}`
-		: session.title;
-}
 
 function ChatActionTrail({ actions }: { actions: ChatAgentAction[] }) {
 	return (
@@ -120,6 +118,9 @@ export function DirectorChatSection({
 	const displayedSessions =
 		isMobileLayout && !showAllChats ? compactChatSessions(sessions, activeSessionId) : sessions;
 	const hasHiddenSessions = sessions.length > MOBILE_CHAT_PREVIEW_COUNT;
+	const sessionTitles = chatSessionTitles(sessions);
+	const titleOf = (session: ChatSession): string =>
+		sessionTitles.get(session.id) ?? session.title;
 
 	return (
 		// Chat stays available beside the operational queue without claiming the viewport's height.
@@ -131,7 +132,7 @@ export function DirectorChatSection({
 				confirmLabel="Delete Chat"
 				description={
 					deleteSession
-						? `Delete "${chatSessionTitle(deleteSession)}" and its message history?`
+						? `Delete "${titleOf(deleteSession)}" and its message history?`
 						: undefined
 				}
 				destructive
@@ -181,7 +182,7 @@ export function DirectorChatSection({
 							showTopCue>
 							{displayedSessions.map((session) => {
 								const isActive = session.id === activeSessionId;
-								const displayTitle = chatSessionTitle(session);
+								const displayTitle = titleOf(session);
 								const sessionContext = `${displayTitle} (${formatDate(
 									session.updatedAt,
 								)})`;
@@ -210,7 +211,7 @@ export function DirectorChatSection({
 											<div className="truncate font-medium max-sm:flex-1">
 												{displayTitle}
 											</div>
-											<div className="mt-1 shrink-0 text-xs text-muted-foreground max-sm:mt-0">
+											<div className="mt-1 shrink-0 text-xs text-muted-foreground tabular-nums max-sm:mt-0">
 												{formatDate(session.updatedAt)}
 											</div>
 										</button>

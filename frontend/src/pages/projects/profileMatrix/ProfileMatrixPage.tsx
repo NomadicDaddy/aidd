@@ -102,60 +102,69 @@ export function ProfileMatrixPage() {
 
 	return (
 		<PageRail className="page-reveal space-y-5" rail={PAGE_RAIL}>
-			<PageHeader
-				actions={
-					<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-						<SegmentedControl
-							ariaLabel="Profile matrix columns"
-							onChange={setMode}
-							options={modeOptions}
-							value={mode}
-						/>
-						<DataFreshness
-							label="Profile matrix"
-							onRefresh={refreshMatrix}
-							sources={[
-								{ label: 'Project profiles', query: projects },
-								{ label: 'Audit previews', query: previews },
-							]}
-						/>
-						{dirtyRows.length > 0 ? (
-							<span
-								className={`text-xs font-medium whitespace-nowrap tabular-nums ${toneText.amber}`}>
-								{unsavedProfileEditLabel(dirtyRows.length)}
-							</span>
-						) : null}
-						{dirtyRows.length > 0 ? (
-							<>
-								<Button
-									onClick={revealFirstDirtyRow}
-									size="compact"
-									variant="ghost">
-									Jump to first edit
-								</Button>
-								<Button
-									disabled={isSavingAny}
-									onClick={() => {
-										void saveAll();
-									}}
-									size="compact"
-									variant="primary">
-									{isSavingAny ? (
-										<Loader2 className="h-4 w-4 animate-spin" />
-									) : (
-										<Save className="h-4 w-4" />
-									)}
-									Save all changed
-								</Button>
-							</>
-						) : null}
-					</div>
-				}
-				breadcrumb={{ label: 'Projects', to: '/projects' }}
-				description="Compare assurance posture and audit applicability across the fleet."
-				helpSlug="profile-matrix"
-				title="Profile Matrix"
-			/>
+			{/* The header stops at the bounded 80rem line in both modes. Summary caps its content
+			    there (project-profile-matrix), and a full-rail header left the mode toggle, freshness
+			    and Refresh ~700px past the table at 2250 (~1000px at 2560); the header changing width
+			    with the mode instead would move the toggle the user just pressed. Edit facets keeps its
+			    full-width table below (remediation-20261105-matrix-summary-design-sweep-p2). A plain
+			    measure, like the Summary cap below: the page provider alone owns content-rail classes
+			    (content-rail-contract). */}
+			<div className="max-w-[80rem]">
+				<PageHeader
+					actions={
+						<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+							<SegmentedControl
+								ariaLabel="Profile matrix columns"
+								onChange={setMode}
+								options={modeOptions}
+								value={mode}
+							/>
+							<DataFreshness
+								label="Profile matrix"
+								onRefresh={refreshMatrix}
+								sources={[
+									{ label: 'Project profiles', query: projects },
+									{ label: 'Audit previews', query: previews },
+								]}
+							/>
+							{dirtyRows.length > 0 ? (
+								<span
+									className={`text-xs font-medium whitespace-nowrap tabular-nums ${toneText.amber}`}>
+									{unsavedProfileEditLabel(dirtyRows.length)}
+								</span>
+							) : null}
+							{dirtyRows.length > 0 ? (
+								<>
+									<Button
+										onClick={revealFirstDirtyRow}
+										size="compact"
+										variant="ghost">
+										Jump to first edit
+									</Button>
+									<Button
+										disabled={isSavingAny}
+										onClick={() => {
+											void saveAll();
+										}}
+										size="compact"
+										variant="primary">
+										{isSavingAny ? (
+											<Loader2 className="h-4 w-4 animate-spin" />
+										) : (
+											<Save className="h-4 w-4" />
+										)}
+										Save all changed
+									</Button>
+								</>
+							) : null}
+						</div>
+					}
+					breadcrumb={{ label: 'Projects', to: '/projects' }}
+					description="Compare assurance posture and audit applicability across the fleet."
+					helpSlug="profile-matrix"
+					title="Profile Matrix"
+				/>
+			</div>
 
 			{projects.isError || previews.isError ? (
 				<div className="space-y-3">

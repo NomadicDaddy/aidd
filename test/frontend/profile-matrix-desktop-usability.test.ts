@@ -175,6 +175,10 @@ describe('Profile Matrix desktop usability', () => {
 		expect(row).toContain('<span className="text-muted-foreground">apply</span>');
 		expect(row).not.toContain('microLabelClass');
 		expect(page).toContain("mode === 'summary' ? 'max-w-[80rem] space-y-5'");
+		// The header stops at the same 80rem line in both modes, so Summary's controls sit at its
+		// table's edge and the mode toggle never moves when pressed
+		// (remediation-20261105-matrix-summary-design-sweep-p2).
+		expect(page).toMatch(/<div className="max-w-\[80rem\]">\s*<PageHeader/);
 	});
 
 	test('shares desktop Summary space without capping the project identity', async () => {

@@ -181,6 +181,11 @@ describe('Runs row consistency', () => {
 		const stepRows = await readRunSource('PipelineStepTableRows.tsx');
 		expect(stepRows).toContain('wideOnlyColumnClass)} colSpan={7}');
 		expect(stepRows).toContain('narrowOnlyCellClass)} colSpan={5}');
+		// A Director cycle's project and source are both "Director": its date line names it once
+		// rather than reading "Director · Run · Director" (Jimmy #53414 after set).
+		expect(await readRunSource('ActiveRunRow.tsx')).toContain(
+			'...(source === run.projectName ? [] : [source])',
+		);
 		expect(columns).not.toContain('showLifecycleControls');
 		expect(table).toContain('[&_td:nth-child(2)]:wrap-anywhere');
 		expect(table).toContain('[&_td:nth-child(5)>span]:whitespace-normal');

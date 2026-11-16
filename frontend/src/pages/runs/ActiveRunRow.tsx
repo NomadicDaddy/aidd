@@ -71,12 +71,14 @@ export function ActiveRunRow({
 		run.source === 'director' && run.mode === 'director' && !run.canStop && !run.canKill;
 	const outcome = classifyRunRecord(run, stopping);
 	const displayName = runDisplayName(run);
+	// A Director cycle's project and source are both "Director"; name it once on the date line.
+	const source = runSourceLabel(run);
 	const narrowMeta = [
 		run.projectName,
 		'Run',
-		runSourceLabel(run),
+		...(source === run.projectName ? [] : [source]),
 		presentRunRecordInitiator(run).label,
-	] as const;
+	];
 	const projectHref = directorCycleProjection
 		? '/director'
 		: `/projects/${encodeURIComponent(run.projectId)}`;
@@ -153,7 +155,7 @@ export function ActiveRunRow({
 				    wrap costs no height (remediation-20261115-runs-table-row-space). */}
 				<div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
 					<Badge tone="neutral">Run</Badge>
-					<span className="text-xs text-muted-foreground">{runSourceLabel(run)}</span>
+					<span className="text-xs text-muted-foreground">{source}</span>
 					<RunInitiatorBadge run={run} />
 				</div>
 			</td>

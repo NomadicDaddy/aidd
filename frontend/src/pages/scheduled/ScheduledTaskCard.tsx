@@ -57,6 +57,30 @@ function taskIdentifierLabel(id: string, expanded: boolean): string {
 	return `${displayId.slice(0, TASK_IDENTIFIER_START_LENGTH)}…${displayId.slice(-TASK_IDENTIFIER_END_LENGTH)}`;
 }
 
+/**
+ * The card's NEXT value. A paused task says it won't run, in muted text: a live foreground
+ * countdown beside its amber Paused badge read as about to run
+ * (remediation-20261105-scheduled-paused-design-sweep-p2). It promises no resume time, since
+ * resuming can reschedule.
+ */
+function NextRunValue({ nextRunAt, paused }: { nextRunAt: null | number; paused: boolean }) {
+	if (paused) {
+		return <span className="text-sm text-muted-foreground">Not scheduled while paused</span>;
+	}
+	if (nextRunAt === null) {
+		return <span className="text-sm text-muted-foreground">No future occurrence</span>;
+	}
+	return (
+		<span className="justify-self-start">
+			<RelativeAge
+				className="text-sm text-foreground tabular-nums"
+				compact
+				value={nextRunAt}
+			/>
+		</span>
+	);
+}
+
 export function ScheduledTaskCard({
 	action,
 	expanded,
@@ -98,17 +122,7 @@ export function ScheduledTaskCard({
 			/>
 			<div className="grid max-w-[58rem] grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
 				<span className={`${microLabelClass} text-muted-foreground`}>Next</span>
-				{task.nextRunAt === null ? (
-					<span className="text-sm text-muted-foreground">No future occurrence</span>
-				) : (
-					<span className="justify-self-start">
-						<RelativeAge
-							className="text-sm text-foreground tabular-nums"
-							compact
-							value={task.nextRunAt}
-						/>
-					</span>
-				)}
+				<NextRunValue nextRunAt={task.nextRunAt} paused={task.state === 'paused'} />
 				<span className={`${microLabelClass} text-muted-foreground`}>Last</span>
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
 					{lastOccurrence ? (

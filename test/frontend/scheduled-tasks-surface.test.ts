@@ -241,7 +241,10 @@ test('Scheduled badges distinguish system identity, task state, and occurrence o
 	expect(card).toContain('tone={TASK_STATE_TONES[task.state]}');
 	expect(card).toContain('{humanizeEnum(task.state)}');
 	expect(card).toContain('value={lastOccurrence.startedAt}');
-	expect(card).toContain('value={task.nextRunAt}');
+	// The NEXT countdown renders through NextRunValue, which a paused task skips
+	// (remediation-20261105-scheduled-paused-design-sweep-p2).
+	expect(card).toContain('nextRunAt={task.nextRunAt}');
+	expect(card).toContain('value={nextRunAt}');
 	expect(sessionStatusTone('completed')).toBe('emerald');
 	expect(sessionStatusTone('completed_with_failures')).toBe('amber');
 	expect(sessionStatusTone('failed')).toBe('red');

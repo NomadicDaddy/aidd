@@ -109,8 +109,14 @@ function ScheduledTasks() {
 				helpSlug="scheduled-tasks"
 				title="Scheduled"
 			/>
+			{/* The form sits on the bounded 80rem rail (scheduled-tasks #34: forms compose across the
+			    bounded page rail, with no card, section or footer caps), not the catalog's full rail,
+			    where its card ran to x~1978 at 2250 around a 58rem field grid
+			    (remediation-20261105-scheduled-new-design-sweep-p2). The task list keeps the full rail. */}
 			{form.open && (
-				<div className="scheduled-content-reveal" data-scheduled-form-motion="">
+				<div
+					className="scheduled-content-reveal max-w-[80rem]"
+					data-scheduled-form-motion="">
 					<div className="scheduled-content-reveal-inner">
 						{/* The draft resets in the provider; this key restarts the form's own
 						    schedule-preview requests when the operator switches tasks. */}

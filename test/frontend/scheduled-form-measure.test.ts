@@ -34,3 +34,25 @@ test('Scheduled forms inherit the page rail and keep an exit beside the commit a
 	expect(actions).toContain('onCancel');
 	expect(form).not.toContain('<ScheduledFormSection title="Actions">');
 });
+
+test('Scheduled form placement, safety copy and paused Next state follow the 11-02 sweep fixes', async () => {
+	const [page, safety, card] = await Promise.all([
+		source('frontend/src/pages/scheduled/ScheduledPage.tsx'),
+		source('frontend/src/pages/scheduled/ScheduledSafetyFields.tsx'),
+		source('frontend/src/pages/scheduled/ScheduledTaskCard.tsx'),
+	]);
+	// The form sits on the bounded 80rem rail with no card cap (scheduled-tasks #34;
+	// remediation-20261105-scheduled-new-design-sweep-p2 clause 1).
+	expect(page).toContain('className="scheduled-content-reveal max-w-[80rem]"');
+	// Every target type explains unattended changes, and the launch target says what an unset
+	// target resolves to (scheduled-new clause 3).
+	expect(safety).toContain('Lets the target change project files with no one watching.');
+	expect(safety).toContain(
+		'hint="With no target set here, each project runs on its own configured launch target."',
+	);
+	// The consent sits under the toggle that asks for it (scheduled-edit clause 1).
+	expect(safety).toContain("className={cn(compactFieldMeasureClass, 'sm:col-start-2')}");
+	// A paused task never shows a live countdown (scheduled-paused clause 1).
+	expect(card).toContain('Not scheduled while paused');
+	expect(card).toContain("paused={task.state === 'paused'}");
+});

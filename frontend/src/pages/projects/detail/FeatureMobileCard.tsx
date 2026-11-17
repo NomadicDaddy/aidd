@@ -22,7 +22,6 @@ import { statusTone, stringValue } from './shared.ts';
 
 export function FeatureMobileCard({
 	decision,
-	deemphasizePriority,
 	disabled,
 	feature,
 	inventory,
@@ -38,11 +37,11 @@ export function FeatureMobileCard({
 	onSourceChange,
 	onStatusChange,
 	query,
+	quietPriority,
 	roadmap,
 	runActive,
 }: {
 	decision: string;
-	deemphasizePriority: boolean;
 	disabled: boolean;
 	feature: ProjectFeature;
 	/** Every feature the project has, so the launch rule can test this one's prerequisites. */
@@ -59,6 +58,8 @@ export function FeatureMobileCard({
 	onSourceChange: (feature: ProjectFeature, category: string) => void;
 	onStatusChange: (feature: ProjectFeature, status: ProjectFeatureStatus) => void;
 	query: string;
+	/** The priority rendered neutral (`featureQuietPriority`), so only the outliers carry a tone. */
+	quietPriority: number | undefined;
 	roadmap: null | ProjectRoadmapSummary;
 	runActive: boolean;
 }) {
@@ -98,7 +99,7 @@ export function FeatureMobileCard({
 					<dt className={`text-muted-foreground ${microLabelClass}`}>Priority</dt>
 					<dd>
 						<FeaturePriorityControl
-							deemphasized={deemphasizePriority}
+							deemphasized={feature.priority === quietPriority}
 							disabled={disabled}
 							feature={feature}
 							onChange={(priority) => onPriorityChange(feature, priority)}

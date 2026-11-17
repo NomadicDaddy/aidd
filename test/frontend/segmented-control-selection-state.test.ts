@@ -230,7 +230,7 @@ describe('segmented-control selection state', () => {
 	test('owns the visual treatment for optional segment counts', () => {
 		const markup = renderCountedSegmentedControl();
 		expect(markup).toContain(
-			'<span class="inline-flex items-center gap-1.5">Active<span class="tabular-nums text-raised-foreground">12</span></span>',
+			'<span class="inline-flex items-center gap-1.5">Active<span aria-hidden="true" class="tabular-nums text-raised-foreground">12</span><span class="sr-only"> (12)</span></span>',
 		);
 	});
 

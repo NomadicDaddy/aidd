@@ -102,7 +102,9 @@ describe('project detail information design', () => {
 		expect(reports).toContain('total={ordered.length}');
 		expect(reports).toContain('<Pagination');
 		expect(reports).not.toContain('visible.length > REPORTS_PAGE_SIZE');
-		expect(pagination).toContain('Showing {start}–{end} of {total} items');
+		// The noun defaults to 'items'; a list whose toolbar counts something named passes it.
+		expect(pagination).toContain('Showing {start}–{end} of {total} {noun}');
+		expect(pagination).toContain("noun = 'items'");
 		expect(pagination).toContain('Array.from({ length: totalPages }');
 		expect(reports).toContain('total={visible.length}');
 		expect(reports).toContain('<Pagination');

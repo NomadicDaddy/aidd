@@ -145,9 +145,13 @@ export function ScheduledTaskCard({
 					{humanizeEnum(task.target.type)} ·{' '}
 					{projectScopeLabel(task.projectScope, task.projects.length)}
 				</p>
-				<p
-					className="flex flex-wrap gap-x-3 font-mono text-xs text-muted-foreground"
-					title={scheduleDescription ?? undefined}>
+				{/* The plain-language reading is shown, not left in a title: on hover alone it was
+				    out of reach for keyboard and touch, and '15 4 29 3 *' takes cron fluency to
+				    read. The raw expression stays beneath it in mono, as the machine line. */}
+				{scheduleDescription ? (
+					<p className="text-sm text-muted-foreground">{scheduleDescription}</p>
+				) : null}
+				<p className="flex flex-wrap gap-x-3 font-mono text-xs text-muted-foreground">
 					{task.schedule.kind === 'cron' ? (
 						<>
 							<span>{task.schedule.expression}</span>

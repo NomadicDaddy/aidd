@@ -45,6 +45,10 @@ const sanctionedSteps = new Set([
 	// column is 1632px and the 2250 one's is 1962px, while 1536 and 1440 sit below it and keep the
 	// original ratio.
 	'100rem',
+	// The Badge Lab's specimen row goes to four columns once its widest badge fits each cell: four
+	// 454px custom identities plus 32px of cell padding and three 1px gaps is 1947px. 123rem would be
+	// 1968px, past the 2250 window's 1962px column, which would put that desk back on two columns.
+	'122rem',
 	// Project cards return to a 16px gutter once four 30rem tracks plus three gaps fit.
 	'123rem',
 	// Scheduled task-card action groups clear their complete 36px controls at this card width.

@@ -4,7 +4,7 @@ import { default as Save } from 'lucide-react/dist/esm/icons/save';
 import { FilePath } from '../../../components/shared/FilePath.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
-import { monoTextareaClass } from '../../../lib/formStyles.ts';
+import { auditFileEditorHeightClass, monoTextareaClass } from '../../../lib/formStyles.ts';
 import { monoEditorMeasureCardClass } from '../../../lib/typography.ts';
 import { auditDefinitionEditorId } from '../auditsUtils.ts';
 
@@ -59,7 +59,7 @@ export function AuditDefinitionEditor({
 					className="mb-0"
 					description={
 						auditPath ? (
-							<FilePath className="break-all" path={auditPath} />
+							<FilePath path={auditPath} wrapAtSeparators />
 						) : (
 							'Select a row in the catalog above to edit its definition.'
 						)
@@ -79,7 +79,7 @@ export function AuditDefinitionEditor({
 				    empty gutter to the right. */}
 				<textarea
 					aria-label="Audit definition markdown"
-					className={`${monoTextareaClass} min-h-[320px] font-mono text-xs`}
+					className={`${monoTextareaClass} ${auditFileEditorHeightClass} font-mono text-xs`}
 					onChange={(event) => onContentChange(event.target.value)}
 					value={content}
 				/>

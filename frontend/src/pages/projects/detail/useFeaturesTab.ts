@@ -18,11 +18,11 @@ import { useLaunchRun, useRuns } from '../../../hooks/useRuns.ts';
 import { clampPage } from '../../../lib/pagination.ts';
 import { hasInFlightRun } from '../../../lib/runLiveness.ts';
 import { priorityFilterOptions } from './featurePriorityFilters.ts';
+import { featureQuietPriority } from './featureQuietPriority.ts';
 import { compareFeatures } from './features-list-sort.ts';
 import {
 	featureDirectory,
 	featureMatchesFilters,
-	featurePrioritiesAreUniform,
 	featureSourceLabel,
 	milestoneFilterOptions,
 	sortedSourceOptions,
@@ -110,7 +110,7 @@ export function useFeaturesTab({
 		)
 		.toSorted((left, right) => compareFeatures(left, right, sortKey, sortDir, roadmap));
 	const filteredTotal = filteredFeatures.length;
-	const prioritiesAreUniform = featurePrioritiesAreUniform(filteredFeatures);
+	const quietPriority = featureQuietPriority(filteredFeatures);
 	// Another project starts at the first page, and a shrinking result set pulls the page back into
 	// range. Both adjust during render.
 	const [pagedProjectId, setPagedProjectId] = useState(projectId);
@@ -274,9 +274,9 @@ export function useFeaturesTab({
 		page,
 		pendingDelete,
 		pendingDismissal,
-		prioritiesAreUniform,
 		priorityFilter,
 		query,
+		quietPriority,
 		resetFilters,
 		selectedFeature,
 		setDecisions,

@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { Button } from '../../../../components/ui/button.tsx';
 import { Dialog, DialogPanel } from '../../../../components/ui/dialog.tsx';
 import { useGuardedClose } from '../../../../hooks/useGuardedClose.tsx';
-import { textareaClass } from '../../../../lib/formStyles.ts';
+import { dialogTextareaClass } from '../../../../lib/formStyles.ts';
 
 // Mirrors commitMessageMaxLength in backend/src/services/git/workingTreeCommit.ts, so the textarea
 // stops at the same point the route schema would reject.
@@ -62,7 +62,7 @@ export function CommitMessageDialog({
 					</p>
 					<textarea
 						aria-label="Commit message"
-						className={`${textareaClass} mt-4`}
+						className={`${dialogTextareaClass} mt-4`}
 						disabled={isPending}
 						maxLength={commitMessageMaxLength}
 						onChange={(event) => setMessage(event.target.value)}

@@ -7,7 +7,7 @@ import type { ProjectReportKind } from '../../api/types.ts';
 
 import { useProjectNames, useSubmitProjectReport } from '../../hooks/useProjects.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
-import { selectClass, textareaClass } from '../../lib/formStyles.ts';
+import { dialogTextareaClass, selectClass } from '../../lib/formStyles.ts';
 import { compactFieldMeasureClass } from '../../lib/typography.ts';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogBody, DialogFooter, DialogPanel } from '../ui/dialog.tsx';
@@ -222,9 +222,15 @@ export function ProjectReportDialog({
 							label="Description"
 							required>
 							<textarea
-								className={`${textareaClass} min-h-36`}
+								className={`${dialogTextareaClass} min-h-36`}
 								id="project-report-description"
-								onBlur={() => setDescriptionTouched(true)}
+								// The dialog opens with focus here, so the first click on the
+								// report type blurred an untouched field and showed its error
+								// before anything was typed. An empty field only errs after a
+								// submit attempt; the disabled Submit already says why.
+								onBlur={() => {
+									if (description.length > 0) setDescriptionTouched(true);
+								}}
 								onChange={(event) => setDescription(event.target.value)}
 								placeholder="What happened, or what should aidd add?"
 								ref={descriptionRef}

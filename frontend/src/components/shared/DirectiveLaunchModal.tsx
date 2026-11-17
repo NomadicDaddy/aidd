@@ -208,7 +208,12 @@ export function DirectiveLaunchModal({ onClose, open }: DirectiveLaunchModalProp
 								required>
 								<textarea
 									className={`${textareaClass} min-h-40 resize-y`}
-									onBlur={() => setPromptTouched(true)}
+									// Focus opens here, so blurring an untouched field is only the
+									// first click elsewhere, not a failed attempt. An empty prompt
+									// errs after a launch attempt; the disabled Launch says why.
+									onBlur={() => {
+										if (prompt.length > 0) setPromptTouched(true);
+									}}
 									onChange={(event) => setPrompt(event.target.value)}
 									onKeyDown={(event) => {
 										if (isDirectiveSubmitShortcut(event)) {

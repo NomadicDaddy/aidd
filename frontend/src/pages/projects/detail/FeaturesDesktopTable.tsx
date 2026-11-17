@@ -30,7 +30,6 @@ const dateCellClass = 'px-2 py-3 text-xs whitespace-nowrap text-muted-foreground
 
 export function FeaturesDesktopTable({
 	decisions,
-	deemphasizePriority,
 	inventory,
 	isMutating,
 	launchingFeature,
@@ -46,6 +45,7 @@ export function FeaturesDesktopTable({
 	onStatusChange,
 	onToggleSort,
 	query,
+	quietPriority,
 	roadmap,
 	rows,
 	runActive,
@@ -53,7 +53,6 @@ export function FeaturesDesktopTable({
 	sortKey,
 }: {
 	decisions: Record<string, string>;
-	deemphasizePriority: boolean;
 	/** Every feature the project has, not the filtered rows, so the launch rule sees prerequisites
 	 * a filter is hiding. */
 	inventory: ProjectFeature[];
@@ -71,6 +70,8 @@ export function FeaturesDesktopTable({
 	onStatusChange: (feature: ProjectFeature, status: ProjectFeatureStatus) => void;
 	onToggleSort: (key: FeatureSortKey) => void;
 	query: string;
+	/** The priority rendered neutral (`featureQuietPriority`), so only the outliers carry a tone. */
+	quietPriority: number | undefined;
 	roadmap: null | ProjectRoadmapSummary;
 	rows: ProjectFeature[];
 	runActive: boolean;
@@ -161,7 +162,7 @@ export function FeaturesDesktopTable({
 								</td>
 								<td className="px-4 py-3">
 									<FeaturePriorityControl
-										deemphasized={deemphasizePriority}
+										deemphasized={feature.priority === quietPriority}
 										disabled={isMutating}
 										feature={feature}
 										onChange={(priority) => onPriorityChange(feature, priority)}

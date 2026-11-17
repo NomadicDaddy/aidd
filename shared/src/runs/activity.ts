@@ -73,14 +73,22 @@ function runStatusLabel(status: string): string {
 	return status.replaceAll(/[-_]+/gu, ' ').trim() || status;
 }
 
+/**
+ * The verb that ends a run title, `${mode} run ${verb}`. It sits mid-sentence, so it is always
+ * lowercase: the old sentence-case fallback printed 'Directive run Blocked'. A stop that has been
+ * asked for but not finished is present tense, so the title agrees with its 'Stop requested' badge
+ * instead of claiming the run was already stopped.
+ */
 function statusVerb(status: string): string {
 	if (status === 'success') return 'succeeded';
 	if (status === 'completed') return 'completed';
 	if (status === 'running') return 'is running';
 	if (status === 'failed' || status === 'error') return 'failed';
 	if (status === 'killed') return 'was killed';
-	if (status === 'stopped' || status === 'stop_requested') return 'was stopped';
-	return sentenceCase(status);
+	if (status === 'stopped') return 'was stopped';
+	if (status === 'stop_requested') return 'is stopping';
+	if (status === 'blocked') return 'was blocked';
+	return runStatusLabel(status);
 }
 
 function modeLabel(mode: null | string, fallback: string): string {

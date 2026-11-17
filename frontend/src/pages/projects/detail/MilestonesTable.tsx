@@ -54,7 +54,10 @@ function MilestoneProgress({ milestone }: { milestone: ProjectMilestone }) {
 				aria-valuemax={100}
 				aria-valuemin={0}
 				aria-valuenow={percent}
-				className="h-1.5 overflow-hidden rounded-full bg-muted"
+				// The track is the perceptible hairline token, as on the Interview tab's bar:
+				// `bg-muted` on the card is near-invisible, so a 0% milestone read as a row with no
+				// bar at all beside its neighbours' teal slivers.
+				className="h-1.5 overflow-hidden rounded-full bg-control-border"
 				role="progressbar">
 				<div className="h-full bg-accent" style={{ width: `${percent}%` }} />
 			</div>

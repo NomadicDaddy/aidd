@@ -186,6 +186,7 @@ export function RunsPage() {
 				query={page.query}
 				statusFilter={page.statusFilter}
 				totalCount={page.loadedEntryCount}
+				totalIsLowerBound={page.hasMoreHistory}
 			/>
 			<RunsPanelTabs
 				activeCount={page.activeEntries.length}
@@ -273,6 +274,7 @@ export function RunsPage() {
 								<Pagination
 									hasNextPage={page.hasMoreHistory}
 									isLoadingNextPage={page.isFetchingMore}
+									noun="runs"
 									onChange={page.setHistoryPage}
 									onLoadNextPage={() => void page.fetchNextHistoryPage()}
 									page={page.historyPage}

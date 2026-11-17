@@ -22,8 +22,20 @@ export function scheduleSummary(schedule: ScheduledTaskSchedule): string {
 	return `Once at ${formatZonedDate(schedule.runAt, schedule.timezone)}`;
 }
 
+/**
+ * A plain-language reading of a cron expression, for the shapes it can state exactly: an hourly
+ * step, a daily time and a fixed date each year. Anything else returns null, so a surface shows the
+ * raw expression alone rather than a reading that says less than it does.
+ */
 export function advancedScheduleDescription(expression: string): null | string {
-	const match = HOURLY_STEP_EXPRESSION.exec(expression.trim());
+	const trimmed = expression.trim();
+	return (
+		hourlyStepDescription(trimmed) ?? dailyDescription(trimmed) ?? yearlyDescription(trimmed)
+	);
+}
+
+function hourlyStepDescription(expression: string): null | string {
+	const match = HOURLY_STEP_EXPRESSION.exec(expression);
 	if (!match) return null;
 	const minute = Number(match[1]);
 	const interval = Number(match[2]);
@@ -33,6 +45,47 @@ export function advancedScheduleDescription(expression: string): null | string {
 			? 'on the hour'
 			: `at ${minute} minute${minute === 1 ? '' : 's'} past the hour`;
 	return `Every ${interval} hour${interval === 1 ? '' : 's'}, ${minuteDescription}.`;
+}
+
+const DAILY_EXPRESSION = /^(\d{1,2}) (\d{1,2}) \* \* \*$/;
+const YEARLY_EXPRESSION = /^(\d{1,2}) (\d{1,2}) (\d{1,2}) (\d{1,2}) \*$/;
+const MONTH_NAMES = [
+	'January',
+	'February',
+	'March',
+	'April',
+	'May',
+	'June',
+	'July',
+	'August',
+	'September',
+	'October',
+	'November',
+	'December',
+] as const;
+
+/** `HH:MM` on the 24-hour clock the expression is written in, or null when out of range. */
+function clockTime(minuteField: string | undefined, hourField: string | undefined): null | string {
+	const minute = Number(minuteField);
+	const hour = Number(hourField);
+	if (minute > 59 || hour > 23) return null;
+	return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+function dailyDescription(expression: string): null | string {
+	const match = DAILY_EXPRESSION.exec(expression);
+	const time = match ? clockTime(match[1], match[2]) : null;
+	return time === null ? null : `Every day at ${time}.`;
+}
+
+function yearlyDescription(expression: string): null | string {
+	const match = YEARLY_EXPRESSION.exec(expression);
+	if (!match) return null;
+	const time = clockTime(match[1], match[2]);
+	const day = Number(match[3]);
+	const month = MONTH_NAMES[Number(match[4]) - 1];
+	if (time === null || month === undefined || day < 1 || day > 31) return null;
+	return `Every year on ${day} ${month} at ${time}.`;
 }
 
 export function nextRunLabel(nextRunAt: null | number, timezone: string): string {

@@ -141,9 +141,14 @@ export function LaunchTargetControl({
 				onClick={() => setOpen(true)}
 				type="button">
 				<Settings2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+				{/* With no visible label the chip is an icon and three badges, and its name read
+				    'Nativeglm-5.3high' with nothing saying what it sets. The prefix is then
+				    for assistive tech only, so the chip keeps its width. */}
 				{role || label ? (
 					<span className="font-medium">{role ? roleLabels[role] : label}:</span>
-				) : null}
+				) : (
+					<span className="sr-only">Launch target: </span>
+				)}
 				{display.shownBackend || display.shownModel || display.shownReasoningEffort ? (
 					<ExecutionIdentityBadges
 						backend={display.shownBackend}

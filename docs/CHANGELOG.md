@@ -2,6 +2,26 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.4] - 2026-11-17
+
+### Changed
+
+- On the Projects page, an idle sync is now a plain grey badge instead of a green one, so the Sync column stays quiet and an error stands out. A maturity stage that is under way is teal instead of amber, which is left for real warnings such as an old spec. Progress bars on the Projects table and the Milestones tab now show a visible track at 0%, as the Interview tab's bar already did.
+- On a project's Features tab, the priority most rows share is shown plain, so only the rows that differ carry a colour. Before, one P1 among twelve P2s left twelve amber chips down the page. A P1 keeps its red unless every row is P1.
+- In the History timeline, a run title now reads as one sentence: "Directive run was blocked" instead of "Directive run Blocked", and a run whose stop was requested but hasn't finished reads "is stopping", agreeing with its Stop requested badge.
+- On the Runs page, the History footer counts "runs", as the filter bar does, instead of "items". While more history can still load, the filter bar's total carries the same "+" as the footer.
+- On the Scheduled page, a daily or once-a-year cron schedule now shows a plain reading, such as "Every year on 29 March at 04:15.", above the raw expression. Before, the reading appeared only on hover, and only for hourly schedules. The schedule editor and the Director cadence read these schedules the same way.
+- The permission toggles in Settings (Director chat file edits, scheduled Director auto-launch and local network access) are amber only while they are switched on, so you can see at a glance which of them is enabled.
+- The audit definition and project-rules editors on the Audits page now use most of the window's height instead of a fixed 320 or 260 pixels, and the audit file's path wraps after a slash rather than in the middle of a folder name.
+- In a menu that ends with a destructive action, such as Delete on a recipe, a divider now separates it from the routine actions above.
+- In the Report a bug and Report a feature dialog, the Directive dialog and the milestone and commit message dialogs, the description field now lines up with the full-width fields beside it. The report and Directive dialogs no longer show the "describe the issue" error on the first click elsewhere; it appears only after you try to submit.
+- On the Docs pages, the On this page outline now always marks one section, including an article short enough to fit without scrolling.
+- An artifact row with no label shows its path in the monospace face used for paths. A project's cost with no reported runs reads "Unknown" in muted text, so it steps back from real figures. The skill import dialog's example path starts with "e.g.", so the empty field no longer looks filled. In the Badge Lab, the specimens go to four columns only once the widest one fits.
+
+### Fixed
+
+- Screen readers now read a segmented option's count apart from its label, as "Features (12)" instead of "Features12". The launch target chip on a project's overview is read as "Launch target: Native, glm-5.3, high" instead of "Nativeglm-5.3high", and a maturity stage's header gets the same pauses between its parts.
+
 ## [3.9.3] - 2026-11-17
 
 ### Security

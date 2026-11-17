@@ -7,15 +7,16 @@ function renderPagination(
 	page: number,
 	pageSize: number,
 	total: number,
-	options: { hasNextPage?: boolean; isLoadingNextPage?: boolean } = {},
+	options: { hasNextPage?: boolean; isLoadingNextPage?: boolean; noun?: string } = {},
 ): string {
+	const noun = options.noun === undefined ? '' : `noun: ${JSON.stringify(options.noun)}, `;
 	const script = [
 		"import { createElement } from 'react';",
 		"import { renderToStaticMarkup } from 'react-dom/server';",
 		"import { Pagination } from './src/components/shared/Pagination.tsx';",
 		'const onChange = () => undefined;',
 		'const onLoadNextPage = () => undefined;',
-		`console.log(renderToStaticMarkup(createElement(Pagination, { hasNextPage: ${options.hasNextPage ?? false}, isLoadingNextPage: ${options.isLoadingNextPage ?? false}, onChange, onLoadNextPage, page: ${page}, pageSize: ${pageSize}, total: ${total} })));`,
+		`console.log(renderToStaticMarkup(createElement(Pagination, { hasNextPage: ${options.hasNextPage ?? false}, isLoadingNextPage: ${options.isLoadingNextPage ?? false}, ${noun}onChange, onLoadNextPage, page: ${page}, pageSize: ${pageSize}, total: ${total} })));`,
 	].join('\n');
 	const result = Bun.spawnSync([process.execPath, '-e', script], {
 		cwd: FRONTEND_ROOT,
@@ -53,6 +54,14 @@ describe('project detail pagination control', () => {
 		expect(markup).toContain('Showing 1–5 of 5+ items');
 		expect(markup).toContain('<span>of 1+</span>');
 		expect(markup.match(/disabled=""/gu)).toHaveLength(1);
+	});
+
+	test("counts the list in its own toolbar's noun", () => {
+		// Runs read 'Matching 62 of 62 runs' above and '… of 62+ items' below: one list, two nouns.
+		const markup = renderPagination(0, 5, 62, { hasNextPage: true, noun: 'runs' });
+
+		expect(markup).toContain('Showing 1–5 of 62+ runs');
+		expect(markup).not.toContain('+ items');
 	});
 
 	test('disables Next while another cursor page is loading', () => {

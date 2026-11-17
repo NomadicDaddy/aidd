@@ -23,12 +23,17 @@ const GAP_DEGREES = 4;
    card, out-shouting the project name it belongs to.
 
    The tone layer declares complete class names so Tailwind can discover them while every ring
-   consumer follows the shared status palette. */
+   consumer follows the shared status palette.
+
+   A partial stage is progress, not a warning, so it takes the active teal. Amber painted most of
+   the projects table's Maturity column for projects that were simply mid-pipeline, beside spec-age
+   and git-dirty chips whose amber marks a real threshold: two ambers meaning two things in one
+   row. */
 const TRACK_STROKE_CLASS = 'stroke-border';
 const STROKE_CLASS_BY_STATUS: Record<MaturityStageStatus, string> = {
 	complete: toneStroke.emerald,
 	empty: toneStroke.neutral,
-	partial: toneStroke.amber,
+	partial: toneStroke.teal,
 };
 
 function describeArc(

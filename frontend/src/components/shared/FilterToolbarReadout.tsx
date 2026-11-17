@@ -15,7 +15,8 @@ interface FilterToolbarReadoutBaseProps {
 	readoutLabel?: string;
 	readoutSuffix?: ReactNode;
 	responsiveScope?: 'container' | 'viewport';
-	total: number;
+	/** The count as shown: `FilterToolbar` passes `62+` when the total is only a floor. */
+	total: number | string;
 }
 
 type FilterToolbarReadoutResetProps =

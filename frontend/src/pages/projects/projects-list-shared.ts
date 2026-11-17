@@ -169,10 +169,16 @@ export const releaseArtifactOptions: ProjectReleaseArtifacts[] = [
 // bucket, so a correctly-configured regulated project rendered red on three separate surfaces while
 // nothing was wrong. The bucket is a configuration reading; `bucketLabels` already names it.
 
+/**
+ * Idle is a resting state, so it is neutral like `unknown`. It was emerald, which lib/tones.ts
+ * keeps for a healthy or successful outcome, and nearly every row sits idle, so the Sync column was
+ * a stack of green chips beside the Git column's green 'main clean' chips, and the one red error
+ * competed with about a hundred of them. The relative age beneath already says the sync is
+ * current.
+ */
 export function syncTone(state: ProjectSyncState): BadgeTone {
 	if (state === 'error') return 'red';
 	if (state === 'syncing') return 'teal';
-	if (state === 'idle') return 'emerald';
 	return 'neutral';
 }
 

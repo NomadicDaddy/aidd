@@ -8,6 +8,7 @@ import { IconButton } from '../ui/button.tsx';
 export function Pagination({
 	hasNextPage = false,
 	isLoadingNextPage = false,
+	noun = 'items',
 	onChange,
 	onLoadNextPage,
 	page,
@@ -16,6 +17,11 @@ export function Pagination({
 }: {
 	hasNextPage?: boolean;
 	isLoadingNextPage?: boolean;
+	/**
+	 * What is being counted, already plural. A list whose toolbar counts `runs` passes the same
+	 * noun, so the readout and the footer don't name one list two ways.
+	 */
+	noun?: string;
 	onChange: (page: number) => void;
 	onLoadNextPage?: (() => void) | undefined;
 	page: number;
@@ -32,10 +38,10 @@ export function Pagination({
 		<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
 			<span>
 				{hasNextPage ? (
-					`Showing ${start}–${end} of ${total}+ items`
+					`Showing ${start}–${end} of ${total}+ ${noun}`
 				) : (
 					<>
-						Showing {start}–{end} of {total} items
+						Showing {start}–{end} of {total} {noun}
 					</>
 				)}
 			</span>

@@ -61,13 +61,19 @@ export function MaturityStageBlock({
 							{stage.order}. {stage.label}
 						</span>
 					</div>
+					{/* The parts are set apart by layout alone, so the button's name ran them
+					    together: '…are captured.3/3complete'. The sr-only commas give a screen
+					    reader the pauses the eye gets from the spacing. */}
 					<span className="min-w-0 text-xs text-muted-foreground lg:truncate">
+						<span className="sr-only">, </span>
 						{stage.description}
 					</span>
 				</div>
 				<div className="flex shrink-0 items-center gap-2">
 					<span className="font-mono text-xs text-muted-foreground">
+						<span className="sr-only">, </span>
 						{stage.complete}/{stage.required}
+						<span className="sr-only">, </span>
 					</span>
 					<Badge
 						tone={

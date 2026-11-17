@@ -25,11 +25,7 @@ function useActiveHeadingId(headingIds: readonly string[]): null | string {
 				return heading === null ? [] : [{ id, top: heading.getBoundingClientRect().top }];
 			});
 			const activationOffset = window.scrollY <= 1 ? 0 : window.innerHeight / 3;
-			const documentScrollable =
-				document.documentElement.scrollHeight > window.innerHeight + 1;
-			setActiveHeadingId(
-				activeOutlineHeadingId(positions, activationOffset, documentScrollable),
-			);
+			setActiveHeadingId(activeOutlineHeadingId(positions, activationOffset));
 		};
 		const scheduleUpdate = () => {
 			if (frame !== null) return;

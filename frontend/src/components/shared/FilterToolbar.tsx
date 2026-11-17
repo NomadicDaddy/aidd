@@ -34,6 +34,7 @@ export function FilterToolbar({
 	readoutLabel = 'Showing',
 	readoutSuffix,
 	total,
+	totalIsLowerBound = false,
 }: {
 	actionLayout?: 'inline' | 'stacked';
 	/** Declares whether the trailing controls act on the page, display, or selected rows. */
@@ -71,7 +72,14 @@ export function FilterToolbar({
 	/** Extra qualification after the count — the root a projects list is scoped to. */
 	readoutSuffix?: ReactNode;
 	total: number;
+	/**
+	 * More records exist than were loaded, so `total` is a floor and reads `62+`. It is the same
+	 * rule the list's Pagination footer applies, so the readout and the footer never disagree about
+	 * whether the count is final.
+	 */
+	totalIsLowerBound?: boolean;
 }) {
+	const totalText = totalIsLowerBound ? `${total}+` : String(total);
 	const gapClass = gap === 'compact' ? 'gap-2' : 'gap-3 @max-[36rem]:gap-2';
 	const paddingClass =
 		padding === 'compact' ? 'p-3' : padding === 'roomy' ? 'p-4' : 'p-4 @max-[36rem]:p-3';
@@ -170,10 +178,11 @@ export function FilterToolbar({
 											{mobileCountPlacement === 'trigger' ? (
 												<span className="text-xs font-normal text-muted-foreground tabular-nums">
 													<span aria-hidden="true">
-														{filtered}/{total}
+														{filtered}/{totalText}
 													</span>
 													<span className="sr-only">
-														{readoutLabel} {filtered} of {total} {noun}
+														{readoutLabel} {filtered} of {totalText}{' '}
+														{noun}
 													</span>
 												</span>
 											) : null}
@@ -183,10 +192,10 @@ export function FilterToolbar({
 												className="ml-auto text-xs text-muted-foreground tabular-nums"
 												role="status">
 												<span aria-hidden="true">
-													{filtered}/{total}
+													{filtered}/{totalText}
 												</span>
 												<span className="sr-only">
-													{readoutLabel} {filtered} of {total} {noun}
+													{readoutLabel} {filtered} of {totalText} {noun}
 												</span>
 											</span>
 										) : null}
@@ -214,7 +223,7 @@ export function FilterToolbar({
 							onReset={onReset}
 							readoutLabel={readoutLabel}
 							readoutSuffix={readoutSuffix}
-							total={total}
+							total={totalText}
 						/>
 					</div>
 					{actions && actionLayout === 'stacked' ? (

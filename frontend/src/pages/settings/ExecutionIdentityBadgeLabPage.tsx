@@ -96,8 +96,12 @@ export function ExecutionIdentityBadgeLabPage() {
 					{/* A third step, so all four specimens sit in one comparable row once there is
 					    room for it. At two columns and 1962px the cells measured 980px against
 					    badges of 226, 223, 454 and 75px — up to 872px of empty cell each, on a
-					    sheet whose whole job is side-by-side comparison. */}
-					<div className="grid gap-px bg-border @min-[32rem]:grid-cols-2 @min-[61rem]:grid-cols-4">
+					    sheet whose whole job is side-by-side comparison. The step waits for the widest
+					    specimen, though: at 61rem a 1440px desk gave each cell about 287px, and the
+					    454px custom identity rendered clipped, which is a host-width failure the lab
+					    shouldn't stage as the badge's look. 122rem is four 454px badges plus each
+					    cell's 32px of padding, so the 1962px column still gets one row. */}
+					<div className="grid gap-px bg-border @min-[32rem]:grid-cols-2 @min-[122rem]:grid-cols-4">
 						{representativeIdentities.map(({ description, identity, label }) => (
 							<div className="min-w-0 bg-card p-4" key={label}>
 								{/* The card contract's own subsection step, not a hand-rolled

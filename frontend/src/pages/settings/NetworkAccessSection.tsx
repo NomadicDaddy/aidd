@@ -62,7 +62,7 @@ export function NetworkAccessSection({
 							}
 							label="Allow local network access"
 							onChange={(event) => requestAllowRemote(event.target.checked)}
-							tone={form.allowRemote ? 'amber' : 'neutral'}
+							tone="amber"
 						/>
 						<FormGrid className="gap-4 @min-[32rem]:grid-cols-2">
 							<FieldRow

@@ -187,7 +187,10 @@ interface FieldCheckboxProps extends Omit<
 	meta?: ReactNode;
 	/**
 	 * `amber` is for a toggle that widens what the app is allowed to do — the two that let an agent
-	 * write files or open a port. It is the box that changes colour, not a sentence beside it.
+	 * write files or open a port. It is the box that changes colour, not a sentence beside it, and
+	 * only while the toggle is on: painted regardless of state, a checked and an unchecked toggle
+	 * were identical apart from the 16px glyph, so nobody scanning the tab could tell which
+	 * capability was actually enabled.
 	 */
 	tone?: 'amber' | 'neutral';
 }
@@ -211,7 +214,7 @@ export function FieldCheckbox({
 }: FieldCheckboxProps) {
 	const descriptionId = useId();
 	const labelId = useId();
-	const toned = tone === 'amber';
+	const toned = tone === 'amber' && props.checked === true;
 	const describedBy =
 		[props['aria-describedby'], description ? descriptionId : undefined]
 			.filter(Boolean)

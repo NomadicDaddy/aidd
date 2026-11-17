@@ -59,9 +59,9 @@ export function FeaturesTab({
 		page,
 		pendingDelete,
 		pendingDismissal,
-		prioritiesAreUniform,
 		priorityFilter,
 		query,
+		quietPriority,
 		resetFilters,
 		selectedFeature,
 		setDecisions,
@@ -81,7 +81,6 @@ export function FeaturesTab({
 		total,
 		updateFilterParam,
 	} = useFeaturesTab({ features, projectId, projectPath, roadmap });
-	const deemphasizePriority = prioritiesAreUniform;
 	const auditFindingsWork =
 		auditFindingsCount > 0 ? (
 			<AuditFindingsWork
@@ -148,7 +147,6 @@ export function FeaturesTab({
 					/>
 					<FeaturesDesktopTable
 						decisions={decisions}
-						deemphasizePriority={deemphasizePriority}
 						inventory={features}
 						isMutating={isMutating}
 						launchingFeature={launchingFeature}
@@ -166,6 +164,7 @@ export function FeaturesTab({
 						onStatusChange={onStatusChange}
 						onToggleSort={toggleSort}
 						query={query}
+						quietPriority={quietPriority}
 						roadmap={roadmap}
 						rows={slice}
 						runActive={hasActiveRun}
@@ -185,7 +184,6 @@ export function FeaturesTab({
 							return (
 								<FeatureMobileCard
 									decision={decisions[directory] ?? ''}
-									deemphasizePriority={deemphasizePriority}
 									disabled={isMutating}
 									feature={feature}
 									inventory={features}
@@ -207,6 +205,7 @@ export function FeaturesTab({
 									onSourceChange={onSourceChange}
 									onStatusChange={onStatusChange}
 									query={query}
+									quietPriority={quietPriority}
 									roadmap={roadmap}
 									runActive={hasActiveRun}
 								/>

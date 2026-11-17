@@ -5,7 +5,7 @@ import type {
 	RefObject,
 } from 'react';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 
 import { cn } from '../../lib/cn.ts';
 import { toneSurfaceFocus, toneSurfaceHover, toneText } from '../../lib/tones.ts';
@@ -163,31 +163,43 @@ export function DropdownMenu({ align = 'end', className, items, trigger }: Dropd
 					{items.map((item, index) => {
 						const tone = item['data-tone'] ?? 'neutral';
 						const isDisabled = item.disabled === true;
+						// A destructive item after routine ones starts its own group. Without the
+						// rule, Delete sat one row-height under Reload in a flat list, set apart
+						// only by its red text, so every menu ending in a destructive action now
+						// separates it the same way.
+						const startsDangerGroup =
+							tone === 'danger' &&
+							index > 0 &&
+							items[index - 1]?.['data-tone'] !== 'danger';
 						return (
-							<button
-								className={cn(
-									'flex w-full items-center gap-2 px-3 py-2 text-left text-sm outline-none max-sm:min-h-11',
-									'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-									toneClass[tone],
-									isDisabled && 'cursor-not-allowed opacity-60',
-									item.className,
-								)}
-								disabled={isDisabled}
-								key={index}
-								onClick={() => {
-									if (isDisabled) return;
-									close();
-									item.onSelect();
-								}}
-								ref={(node) => {
-									itemRefs.current[index] = node;
-								}}
-								role="menuitem"
-								tabIndex={-1}
-								type="button">
-								{item.icon ? <span aria-hidden="true">{item.icon}</span> : null}
-								<span className="flex-1">{item.label}</span>
-							</button>
+							<Fragment key={index}>
+								{startsDangerGroup ? (
+									<div className="my-1 border-t border-border" role="separator" />
+								) : null}
+								<button
+									className={cn(
+										'flex w-full items-center gap-2 px-3 py-2 text-left text-sm outline-none max-sm:min-h-11',
+										'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+										toneClass[tone],
+										isDisabled && 'cursor-not-allowed opacity-60',
+										item.className,
+									)}
+									disabled={isDisabled}
+									onClick={() => {
+										if (isDisabled) return;
+										close();
+										item.onSelect();
+									}}
+									ref={(node) => {
+										itemRefs.current[index] = node;
+									}}
+									role="menuitem"
+									tabIndex={-1}
+									type="button">
+									{item.icon ? <span aria-hidden="true">{item.icon}</span> : null}
+									<span className="flex-1">{item.label}</span>
+								</button>
+							</Fragment>
 						);
 					})}
 				</div>

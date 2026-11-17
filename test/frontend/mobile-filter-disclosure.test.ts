@@ -71,6 +71,7 @@ function renderConsumerCounts(): Record<string, string> {
 		' onHistoryProjectChange: noop, onInitiatorFilterChange: noop, onKindFilterChange: noop,',
 		' onModeFilterChange: noop, onQueryChange: noop, onStatusFilterChange: noop,',
 		" projects: [], query: '', statusFilter: 'failed', totalCount: 8,",
+		' totalIsLowerBound: false,',
 		'});',
 		'const defaults = createElement(FilterToolbar, {',
 		" columns: '@min-[36rem]:grid-cols-2', filtered: 3, hasFilters: false,",

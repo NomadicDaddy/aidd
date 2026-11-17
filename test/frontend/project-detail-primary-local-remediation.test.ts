@@ -63,8 +63,9 @@ describe('project detail primary local remediation', () => {
 		const hook = await detail('useFeaturesTab.ts');
 
 		expect(filters).toContain('className="max-w-[104rem]"');
-		expect(tab).toContain('deemphasizePriority = prioritiesAreUniform');
-		expect(hook).toContain('featurePrioritiesAreUniform(filteredFeatures)');
+		expect(tab).toContain('quietPriority={quietPriority}');
+		expect(hook).toContain('featureQuietPriority(filteredFeatures)');
+		expect(desktop).toContain('deemphasized={feature.priority === quietPriority}');
 		expect(desktop).toContain('truncate font-mono text-xs text-muted-foreground');
 		expect(desktop).toContain('<mark className="bg-accent/20 text-foreground">');
 	});

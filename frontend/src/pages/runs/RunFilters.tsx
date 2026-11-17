@@ -80,6 +80,7 @@ export function RunFilters({
 	query,
 	statusFilter,
 	totalCount,
+	totalIsLowerBound,
 }: {
 	displayedCount: number;
 	filteredCount: number;
@@ -98,6 +99,8 @@ export function RunFilters({
 	query: string;
 	statusFilter: UnifiedStatusFilter;
 	totalCount: number;
+	/** More history exists than has loaded, so `totalCount` is a floor. */
+	totalIsLowerBound: boolean;
 }) {
 	return (
 		// This row was four controls on four lines. Each select carried `min-w-*` and inherited a
@@ -142,7 +145,10 @@ export function RunFilters({
 			readoutSuffix={
 				displayedCount < filteredCount ? ` · ${displayedCount} shown` : undefined
 			}
-			total={totalCount}>
+			// While more history can load, the total carries the History footer's '+', so the
+			// readout and the footer agree on whether 62 is final.
+			total={totalCount}
+			totalIsLowerBound={totalIsLowerBound}>
 			<FilterSearch
 				ariaLabel="Search runs"
 				onChange={onQueryChange}

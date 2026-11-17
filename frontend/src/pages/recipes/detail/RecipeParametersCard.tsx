@@ -127,7 +127,9 @@ export function RecipeParametersCard({
 						</FieldRow>
 						{/* Same treatment as the step delete, and now literally the same class:
 						    removing one row of a list is not the destructive climax of the
-						    form, so it stays quiet until hover. */}
+						    form, so it takes no filled plate. Its icon stays red at rest, though,
+						    so a touch user, who gets no hover preview, can still read the
+						    consequence (dangerRowActionClass). */}
 						<IconButton
 							ariaLabel={`Remove parameter ${index + 1}`}
 							className={dangerRowActionClass}

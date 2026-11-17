@@ -1,0 +1,176 @@
+import { describe, expect, test } from 'bun:test';
+import { resolve } from 'node:path';
+
+// remediation-20261105-shared-component-polish-design-sweep: the items with no closer home. Each
+// test names the sweep finding it settles; rendered markup is asserted where a static render can
+// reach the state, and source where the component needs a live hook or an opened menu.
+
+const FRONTEND_ROOT = resolve(import.meta.dir, '../../frontend');
+
+async function source(file: string): Promise<string> {
+	return await Bun.file(resolve(FRONTEND_ROOT, 'src', file)).text();
+}
+
+function render(body: string): string {
+	const script = [
+		"import { createElement } from 'react';",
+		"import { renderToStaticMarkup } from 'react-dom/server';",
+		body,
+	].join('\n');
+	const result = Bun.spawnSync([process.execPath, '-e', script], {
+		cwd: FRONTEND_ROOT,
+		stderr: 'pipe',
+		stdout: 'pipe',
+		windowsHide: true,
+	});
+	if (result.exitCode !== 0) throw new Error(new TextDecoder().decode(result.stderr));
+	return new TextDecoder().decode(result.stdout).trim();
+}
+
+describe('shared-component polish sweep', () => {
+	test('an audit path wraps after a separator, never inside a segment', () => {
+		const markup = render(
+			[
+				"import { FilePath } from './src/components/shared/FilePath.tsx';",
+				'console.log(renderToStaticMarkup(createElement(FilePath, {',
+				"\tpath: 'D:/applications.worktrees/aidd/jimmy/sweep-db5fc123/audits/DEAD_CODE.md',",
+				'\twrapAtSeparators: true,',
+				'})));',
+			].join('\n'),
+		);
+		// break-words, not break-all: the hash 'sweep-db5fc123' can no longer split into '…12'
+		// and a second line reading as a path that starts '3/audits/'.
+		expect(markup).toContain('break-words');
+		expect(markup).not.toContain('break-all');
+		expect(markup).toContain('sweep-db5fc123/<wbr/>audits/<wbr/>DEAD_CODE.md');
+	});
+
+	test('a permission toggle is amber only while it is on', () => {
+		const markup = (checked: boolean) =>
+			render(
+				[
+					"import { FieldCheckbox } from './src/components/ui/field.tsx';",
+					'console.log(renderToStaticMarkup(createElement(FieldCheckbox, {',
+					`\tchecked: ${checked}, label: 'Allow edits', onChange: () => {}, tone: 'amber',`,
+					'})));',
+				].join('\n'),
+			);
+		const off = markup(false);
+		const on = markup(true);
+		expect(off).toContain('border-border');
+		expect(off).not.toContain('amber');
+		expect(on).toContain('amber');
+		expect(on).not.toContain(' border-border ');
+	});
+
+	test('identity segments are read with pauses between them', () => {
+		const markup = render(
+			[
+				"import { ExecutionIdentityBadges } from './src/components/shared/ExecutionIdentityBadges.tsx';",
+				'console.log(renderToStaticMarkup(createElement(ExecutionIdentityBadges, {',
+				"\tbackend: 'native', model: 'glm-5.3', reasoningEffort: 'high', withTooltip: false,",
+				'})));',
+			].join('\n'),
+		);
+		// Two separators for three segments, so the name reads 'Native, glm-5.3, high'.
+		expect(markup.match(/<span class="sr-only">, <\/span>/gu)).toHaveLength(2);
+	});
+
+	test('an unlabelled launch target chip still says what it sets', async () => {
+		expect(await source('components/shared/LaunchTargetControl.tsx')).toContain(
+			'<span className="sr-only">Launch target: </span>',
+		);
+		const stage = await source('pages/projects/detail/MaturityStageBlock.tsx');
+		expect(stage.match(/<span className="sr-only">, <\/span>/gu)).toHaveLength(3);
+	});
+
+	test('progress tracks share the perceptible hairline token', async () => {
+		for (const file of [
+			'pages/projects/detail/MilestonesTable.tsx',
+			'pages/projects/ProjectsTableCells.tsx',
+			'pages/projects/detail/InterviewTab.tsx',
+		]) {
+			const text = await source(file);
+			expect(text).toContain('rounded-full bg-control-border');
+			expect(text).not.toContain('rounded-full bg-muted"');
+		}
+	});
+
+	test('a partial maturity stage is progress, not a warning', async () => {
+		const ring = await source('components/shared/MaturityRing.tsx');
+		expect(ring).toContain('partial: toneStroke.teal,');
+		expect(ring).not.toContain('toneStroke.amber');
+	});
+
+	test('a bare artifact path is set in mono, a labelled name is not', async () => {
+		expect(await source('pages/projects/detail/ArtifactInventoryRow.tsx')).toContain(
+			"label === undefined && 'font-mono'",
+		);
+	});
+
+	test('an unreported cost steps back from reported dollars', async () => {
+		const panel = await source('pages/projects/detail/ProjectUsagePanel.tsx');
+		expect(panel).toContain('usage.runsWithReportedCost === 0');
+		expect(panel).toContain("'font-normal text-muted-foreground tabular-nums'");
+		expect(panel.match(/costValueClass\(usage\)/gu)).toHaveLength(2);
+	});
+
+	test('a destructive menu item starts its own group', async () => {
+		const menu = await source('components/ui/dropdown-menu.tsx');
+		expect(menu).toContain("items[index - 1]?.['data-tone'] !== 'danger'");
+		expect(menu).toContain('<div className="my-1 border-t border-border" role="separator" />');
+	});
+
+	test('a dialog textarea fills its row instead of the prose cap', async () => {
+		const styles = await source('lib/formStyles.ts');
+		expect(styles).toContain(
+			"export const dialogTextareaClass = cn(textareaClass, 'max-w-none');",
+		);
+		for (const file of [
+			'components/layout/ProjectReportDialog.tsx',
+			'pages/projects/detail/MilestoneFormDialog.tsx',
+			'pages/projects/detail/workingTree/CommitMessageDialog.tsx',
+		]) {
+			expect(await source(file)).toContain('dialogTextareaClass');
+		}
+	});
+
+	test('an untouched field is not told off by the first click elsewhere', async () => {
+		expect(await source('components/layout/ProjectReportDialog.tsx')).toContain(
+			'if (description.length > 0) setDescriptionTouched(true);',
+		);
+		expect(await source('components/shared/DirectiveLaunchModal.tsx')).toContain(
+			'if (prompt.length > 0) setPromptTouched(true);',
+		);
+	});
+
+	test('the audit editors size to the viewport, not a fixed pixel floor', async () => {
+		for (const file of [
+			'pages/audits/tabs/AuditDefinitionEditor.tsx',
+			'pages/audits/tabs/OverridesRulesCard.tsx',
+		]) {
+			const text = await source(file);
+			expect(text).toContain('auditFileEditorHeightClass');
+			expect(text).not.toMatch(/min-h-\[(?:320|260)px\]/u);
+		}
+	});
+
+	test('a cron schedule shows its reading, not only a hover title', async () => {
+		const card = await source('pages/scheduled/ScheduledTaskCard.tsx');
+		expect(card).toContain(
+			'<p className="text-sm text-muted-foreground">{scheduleDescription}</p>',
+		);
+		expect(card).not.toContain('title={scheduleDescription');
+	});
+
+	test('the badge lab waits for the widest specimen before four columns', async () => {
+		const lab = await source('pages/settings/ExecutionIdentityBadgeLabPage.tsx');
+		expect(lab).toContain('@min-[32rem]:grid-cols-2 @min-[122rem]:grid-cols-4');
+	});
+
+	test('the skill path placeholder reads as an example', async () => {
+		expect(await source('pages/skills/SkillImportDialog.tsx')).toContain(
+			'placeholder="e.g. D:\\skills\\my-skill"',
+		);
+	});
+});

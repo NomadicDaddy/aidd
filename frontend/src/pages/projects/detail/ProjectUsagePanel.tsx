@@ -27,6 +27,12 @@ import { UsageTableColumns } from './UsageTableColumns.tsx';
 function costLabel(usage: ProjectUsageTotals): string {
 	return formatReportedCost(usage);
 }
+/** With no reported cost, 'Unknown' is absent data, so it steps back from real dollar figures. */
+function costValueClass(usage: ProjectUsageTotals): string {
+	return usage.runsWithReportedCost === 0
+		? 'font-normal text-muted-foreground tabular-nums'
+		: 'font-medium tabular-nums';
+}
 function MetricSummary({ detail, label, value }: { detail: string; label: string; value: string }) {
 	return (
 		<div className="min-w-0 bg-card px-4 py-3">
@@ -51,7 +57,7 @@ function UsageMetricCells({ usage }: { usage: ProjectUsageTotals }) {
 				</div>
 			</td>
 			<td className="px-3 py-2 text-right">
-				<div className="font-medium tabular-nums">{costLabel(usage)}</div>
+				<div className={costValueClass(usage)}>{costLabel(usage)}</div>
 				<div className="text-2xs whitespace-nowrap text-muted-foreground tabular-nums">
 					{usage.runsWithReportedCost}/{usage.runCount} reported
 				</div>
@@ -79,7 +85,7 @@ function UsageMetricFields({ usage }: { usage: ProjectUsageTotals }) {
 			</div>
 			<div>
 				<dt className={`text-muted-foreground ${microLabelClass}`}>Reported cost</dt>
-				<dd className="mt-0.5 font-medium tabular-nums">{costLabel(usage)}</dd>
+				<dd className={`mt-0.5 ${costValueClass(usage)}`}>{costLabel(usage)}</dd>
 				<dd className="text-2xs text-muted-foreground tabular-nums">
 					{usage.runsWithReportedCost}/{usage.runCount} reported
 				</dd>

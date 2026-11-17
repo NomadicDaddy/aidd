@@ -83,6 +83,17 @@ describe('scheduled task cadence decoding', () => {
 		expect(advancedScheduleDescription('0 */0 * * *')).toBeNull();
 	});
 
+	test('reads the daily and fixed-date cadences the Scheduled cards show', () => {
+		// The sweep's archived cards: '15 4 29 3 *' took cron fluency to read as 04:15 on 29 March.
+		expect(advancedScheduleDescription('15 4 29 3 *')).toBe('Every year on 29 March at 04:15.');
+		expect(advancedScheduleDescription('0 9 * * *')).toBe('Every day at 09:00.');
+		// Out of range, or a shape it cannot state exactly: no reading rather than a wrong one.
+		expect(advancedScheduleDescription('0 24 * * *')).toBeNull();
+		expect(advancedScheduleDescription('0 9 32 1 *')).toBeNull();
+		expect(advancedScheduleDescription('0 9 1 13 *')).toBeNull();
+		expect(advancedScheduleDescription('0 9 * * 1')).toBeNull();
+	});
+
 	test('Director uses prose when it can decode cadence and marks raw fallback as machine text', () => {
 		expect(
 			directorCycleCadence({

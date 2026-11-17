@@ -1,4 +1,5 @@
 import { default as ClipboardCopy } from 'lucide-react/dist/esm/icons/clipboard-copy';
+import { Fragment, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { cn } from '../../lib/cn.ts';
@@ -18,23 +19,32 @@ import { IconButton } from '../ui/button.tsx';
  *
  * A caller that renders a *shortened* path — a basename in a narrow column — passes `title` to say
  * what the hover should recover instead, because the displayed text is no longer the whole answer.
+ *
+ * `wrapAtSeparators` is for a path that wraps instead of truncating. `break-all` splits wherever the
+ * line runs out, so a worktree hash broke mid-token and the second line read as a separate path
+ * starting `3/audits/…`. With it, the path breaks after a `/` first and splits a segment only when
+ * that segment alone is wider than the line.
  */
 export function FilePath({
 	className,
 	copyable = false,
 	path,
 	title,
+	wrapAtSeparators = false,
 }: {
 	className?: string;
 	copyable?: boolean;
 	path: null | string;
 	title?: string;
+	wrapAtSeparators?: boolean;
 }) {
 	const display = formatFilesystemPath(path);
 	const full = formatFilesystemPath(title ?? path);
 	const value = (
-		<span className={cn('font-mono', className)} title={full}>
-			{display}
+		<span
+			className={cn('font-mono', wrapAtSeparators && 'break-words', className)}
+			title={full}>
+			{wrapAtSeparators ? breakAfterSeparators(display) : display}
 		</span>
 	);
 	if (!copyable || !full) return value;
@@ -55,4 +65,14 @@ export function FilePath({
 			</IconButton>
 		</span>
 	);
+}
+
+/** The path's segments, with a break opportunity after each `/` so the separator ends its line. */
+function breakAfterSeparators(display: string): ReactNode[] {
+	return display.split(/(?<=\/)/).map((segment, index) => (
+		<Fragment key={index}>
+			{index > 0 && <wbr />}
+			{segment}
+		</Fragment>
+	));
 }

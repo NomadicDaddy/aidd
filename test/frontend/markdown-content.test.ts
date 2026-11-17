@@ -743,10 +743,16 @@ describe('the outline is shared, and the width the measure releases is claimed',
 			{ id: 'third', top: 420 },
 		];
 
-		expect(activeOutlineHeadingId([], 16, true)).toBeNull();
-		expect(activeOutlineHeadingId(positions, 16, true)).toBe('second');
-		expect(activeOutlineHeadingId(positions, -200, true)).toBe('first');
-		expect(activeOutlineHeadingId(positions, 16, false)).toBeNull();
+		expect(activeOutlineHeadingId([], 16)).toBeNull();
+		expect(activeOutlineHeadingId(positions, 16)).toBe('second');
+		expect(activeOutlineHeadingId(positions, -200)).toBe('first');
+		// An article that fits without scrolling, at the top: nothing has crossed the line, and
+		// the first heading still owns it, so the outline always marks one entry.
+		const unscrolled = [
+			{ id: 'first', top: 120 },
+			{ id: 'second', top: 480 },
+		];
+		expect(activeOutlineHeadingId(unscrolled, 0)).toBe('first');
 	});
 
 	test('the plain form of a heading drops the markers and keeps the words', () => {
@@ -838,7 +844,10 @@ describe('the outline is shared, and the width the measure releases is claimed',
 		expect(rail).not.toContain('bg-accent-muted');
 		expect(rail).not.toContain('shadow-sm');
 		expect(rail).toContain('activeOutlineHeadingId(');
-		expect(rail).toContain('documentScrollable');
+		// An article that fits without scrolling still marks its first section, so the rail no
+		// longer asks whether the document scrolls.
+		expect(rail).toContain('activeOutlineHeadingId(positions, activationOffset)');
+		expect(rail).not.toContain('documentScrollable');
 		expect(rail).toContain("'relative block rounded-lg py-1.5 text-sm'");
 		expect(rail).toContain('duration-150');
 	});

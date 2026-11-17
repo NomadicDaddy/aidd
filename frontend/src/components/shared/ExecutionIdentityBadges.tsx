@@ -206,6 +206,9 @@ export function ExecutionIdentityBadges({
 					constrainedCompact,
 				})}
 				key={item.kind}>
+				{/* The segments are divided by a border, which is nothing to a screen reader: read
+				    from content, a badge inside a button came out 'Nativeglm-5.3high'. */}
+				{index > 0 ? <span className="sr-only">, </span> : null}
 				{constrainedCompact ? null : <ItemIcon kind={item.kind} />}
 				<span
 					className={cn(

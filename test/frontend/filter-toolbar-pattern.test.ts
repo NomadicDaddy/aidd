@@ -329,10 +329,14 @@ describe('a checkbox owns its box, its label and its description', () => {
 		expect(field).toContain("'mt-1 block text-xs'");
 	});
 
-	test('the two toggles that widen what the app may do paint amber', () => {
+	test('the toggles that widen what the app may do paint amber, only while they are on', () => {
 		expect(source('pages/settings/DirectAiSection.tsx')).toContain('tone="amber"');
-		expect(source('pages/settings/NetworkAccessSection.tsx')).toContain(
-			"tone={form.allowRemote ? 'amber' : 'neutral'}",
+		expect(source('pages/settings/DirectorAutoLaunchFields.tsx')).toContain('tone="amber"');
+		expect(source('pages/settings/NetworkAccessSection.tsx')).toContain('tone="amber"');
+		// The box owns the on-only rule, so no call site restates it, and an unchecked toggle
+		// keeps the neutral border instead of looking identical to a checked one.
+		expect(source('components/ui/field.tsx')).toContain(
+			"const toned = tone === 'amber' && props.checked === true;",
 		);
 	});
 });

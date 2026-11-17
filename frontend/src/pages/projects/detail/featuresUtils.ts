@@ -11,17 +11,6 @@ export function featurePriorityTone(priority: number): Tone {
 	return 'neutral';
 }
 
-/** Whether every visible feature carries the same numeric priority. */
-export function featurePrioritiesAreUniform(
-	features: readonly Pick<ProjectFeature, 'priority'>[],
-): boolean {
-	if (features.length < 2) return false;
-	const priority = features[0]?.priority;
-	return (
-		typeof priority === 'number' && features.every((feature) => feature.priority === priority)
-	);
-}
-
 export const FEATURE_STATUS_OPTIONS = [
 	'backlog',
 	'in_progress',

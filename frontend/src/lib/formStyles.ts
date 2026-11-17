@@ -80,6 +80,21 @@ export const textareaClass = `min-h-28 w-full min-w-0 resize-y rounded-lg border
 /** A canonical textarea whose authored content is structured monospace text. */
 export const monoTextareaClass = cn(textareaClass, monoEditorMeasureClass);
 
+/**
+ * A prose textarea inside a `max-w-lg` dialog. The panel's 472px track is already a short reading
+ * line, so the 46ch cap only bit inside it: the textarea stopped about 44px short of the full-width
+ * select above it, and the form's right edge read as ragged. Here it fills its row instead.
+ */
+export const dialogTextareaClass = cn(textareaClass, 'max-w-none');
+
+/**
+ * How tall a whole-file editor on the Audits page stands. A fixed 320px floor showed about 14 lines
+ * of a several-hundred-line audit definition and left the rest of the viewport empty beneath it,
+ * with the resize grip as the only way to see more. A floor tied to the viewport lets the definition
+ * editor and the overrides editor beside it grow the same way at every desk size.
+ */
+export const auditFileEditorHeightClass = 'min-h-[60vh]';
+
 export const fieldLabelClass = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
 
 /**

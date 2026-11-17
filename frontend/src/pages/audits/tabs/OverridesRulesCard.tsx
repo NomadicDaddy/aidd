@@ -1,6 +1,6 @@
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { FieldRow } from '../../../components/ui/field.tsx';
-import { monoTextareaClass } from '../../../lib/formStyles.ts';
+import { auditFileEditorHeightClass, monoTextareaClass } from '../../../lib/formStyles.ts';
 import { monoEditorMeasureCardClass } from '../../../lib/typography.ts';
 
 /** The project-scoped rules escape hatch: raw JSON layered above the global mapping. */
@@ -22,7 +22,7 @@ export function OverridesRulesCard({
 			/>
 			<FieldRow error={error} label="Project audit rules JSON" labelHidden>
 				<textarea
-					className={`${monoTextareaClass} min-h-[260px] font-mono text-xs`}
+					className={`${monoTextareaClass} ${auditFileEditorHeightClass} font-mono text-xs`}
 					onChange={(event) => onChange(event.target.value)}
 					value={value}
 				/>

@@ -5,6 +5,7 @@ import { type ReactNode } from 'react';
 
 import { RelativeAge } from '../../../components/shared/RelativeAge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
+import { cn } from '../../../lib/cn.ts';
 import { artifactRowButtonClass } from './artifactRowStyles.ts';
 import { type ArtifactViewerTarget, formatBytes, labelAddsNothing } from './artifactsUtils.ts';
 
@@ -57,7 +58,16 @@ export function ArtifactInventoryRow({
 		// name were cut at once and neither said which artifact this was.
 		<div className="flex min-w-0 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
 			<span className="flex max-w-full min-w-0 shrink-0 items-center gap-2">
-				<span className="truncate text-sm font-medium text-foreground">{nameOfRow}</span>
+				{/* A row with no human label falls back to its repo path, and mono marks a machine
+				    identifier: 'questions.md' and 'docs/' set in the body face read as names, not
+				    paths, beside a labelled row whose identifier is mono. */}
+				<span
+					className={cn(
+						'truncate text-sm font-medium text-foreground',
+						label === undefined && 'font-mono',
+					)}>
+					{nameOfRow}
+				</span>
 				{/* The viewer's only visible cue was a 3.5px glyph; "View" lived in the aria-label
 				    alone, so the affordance had to be inferred. The word is shown now, and hidden
 				    from assistive tech because the button's own label already says it. */}

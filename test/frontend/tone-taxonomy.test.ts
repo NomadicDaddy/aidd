@@ -128,7 +128,9 @@ describe('tone taxonomy', () => {
 		// wrong still says so, or the screens would lose the signal instead of sharpening it.
 		expect(syncTone('error')).toBe('red');
 		expect(syncTone('syncing')).toBe('teal');
-		expect(syncTone('idle')).toBe('emerald');
+		// Idle is a resting state, not a success, so it reads neutral; only a real sync or an
+		// error carries a tone (shared-component polish item 12, the projects table's Sync column).
+		expect(syncTone('idle')).toBe('neutral');
 		expect(artifactTone.missing).toBe('red');
 		expect(artifactTone.stale).toBe('amber');
 		expect(artifactTone.fresh).toBe('emerald');

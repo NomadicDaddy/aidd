@@ -7,7 +7,7 @@ import { Dialog, DialogPanel } from '../../../components/ui/dialog.tsx';
 import { FieldRow } from '../../../components/ui/field.tsx';
 import { Input } from '../../../components/ui/input.tsx';
 import { useGuardedClose } from '../../../hooks/useGuardedClose.tsx';
-import { textareaClass } from '../../../lib/formStyles.ts';
+import { dialogTextareaClass } from '../../../lib/formStyles.ts';
 import { proseMeasureClass } from '../../../lib/typography.ts';
 
 export interface MilestoneFormValues {
@@ -100,7 +100,7 @@ export function MilestoneFormDialog({
 					<FieldRow label="Description">
 						<textarea
 							aria-label="Milestone description"
-							className={textareaClass}
+							className={dialogTextareaClass}
 							onChange={(event) => setDescription(event.target.value)}
 							value={description}
 						/>

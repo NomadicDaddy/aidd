@@ -190,7 +190,7 @@ export function FeatureProgressCell({
 				aria-valuemin={0}
 				aria-valuenow={pct}
 				aria-valuetext={`${passing} passing of ${total} features, ${failing} failing`}
-				className="h-1.5 overflow-hidden rounded-full bg-muted"
+				className="h-1.5 overflow-hidden rounded-full bg-control-border"
 				role="progressbar">
 				{total > 0 ? (
 					<div

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { featurePrioritiesAreUniform } from '../../frontend/src/pages/projects/detail/featuresUtils.ts';
+import { featureQuietPriority } from '../../frontend/src/pages/projects/detail/featureQuietPriority.ts';
 
 const FRONTEND_SRC = resolve(import.meta.dir, '../../frontend/src');
 
@@ -32,10 +32,20 @@ describe('badge tone semantics', () => {
 		expect(interview).toContain('<Badge tone="neutral">Draft</Badge>');
 	});
 
-	test('de-emphasizes a priority only when every visible row shares it', () => {
-		expect(featurePrioritiesAreUniform([{ priority: 1 }, { priority: 1 }])).toBe(true);
-		expect(featurePrioritiesAreUniform([{ priority: 1 }, { priority: 2 }])).toBe(false);
-		expect(featurePrioritiesAreUniform([{ priority: 1 }])).toBe(false);
-		expect(featurePrioritiesAreUniform([{ priority: 1 }, {}])).toBe(false);
+	test('quiets the priority most visible rows hold, so only outliers carry a tone', () => {
+		// The sweep's case: twelve P2s and one P1 read as twelve amber warnings.
+		const twelveP2 = Array.from({ length: 12 }, () => ({ priority: 2 }));
+		expect(featureQuietPriority([...twelveP2, { priority: 1 }])).toBe(2);
+		expect(featureQuietPriority([{ priority: 3 }, { priority: 3 }, { priority: 2 }])).toBe(3);
+		expect(featureQuietPriority([{ priority: 2 }, { priority: 2 }])).toBe(2);
+		// No majority, no quiet priority.
+		expect(featureQuietPriority([{ priority: 2 }, { priority: 3 }])).toBeUndefined();
+		// P1 is quieted only when every row is P1; beside other priorities it keeps its red.
+		expect(featureQuietPriority([{ priority: 1 }, { priority: 1 }])).toBe(1);
+		expect(featureQuietPriority([{ priority: 1 }, { priority: 1 }, { priority: 2 }])).toBe(
+			undefined,
+		);
+		expect(featureQuietPriority([{ priority: 1 }])).toBeUndefined();
+		expect(featureQuietPriority([{ priority: 1 }, {}])).toBeUndefined();
 	});
 });

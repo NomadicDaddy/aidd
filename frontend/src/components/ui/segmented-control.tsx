@@ -164,8 +164,11 @@ export function SegmentedControl<T extends string>({
 							) : (
 								<span className="inline-flex items-center gap-1.5">
 									{option.label}
+									{/* The visible count is a bare number beside the word, so read
+									    aloud it fused with it: 'Features12'. A screen reader gets
+									    ' (12)' instead, and the painted digits stay out of the name. */}
 									<span
-										aria-hidden={option.countAriaHidden}
+										aria-hidden="true"
 										className={cn(
 											'tabular-nums',
 											isActive
@@ -174,6 +177,9 @@ export function SegmentedControl<T extends string>({
 										)}>
 										{option.count}
 									</span>
+									{option.countAriaHidden ? null : (
+										<span className="sr-only"> ({option.count})</span>
+									)}
 								</span>
 							)}
 						</Button>

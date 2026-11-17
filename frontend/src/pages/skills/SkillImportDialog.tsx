@@ -150,7 +150,10 @@ export function SkillImportDialog({ onClose, open }: { onClose: () => void; open
 
 						    `font-mono` because what is typed here is a filesystem path, and it was
 						    the only path on this surface set in Geist Sans — the skill id, the
-						    support-file paths and the model chip beside it are all mono. */}
+						    support-file paths and the model chip beside it are all mono.
+
+						    'e.g.' because a bare path in mono, inside the focus ring, read as a value
+						    already entered while both reason lines said to enter one. */}
 						<Input
 							{...machineTextProps}
 							className="font-mono"
@@ -161,7 +164,7 @@ export function SkillImportDialog({ onClose, open }: { onClose: () => void; open
 								setPreviewError(null);
 								setSourcePath(event.target.value);
 							}}
-							placeholder="D:\skills\my-skill"
+							placeholder="e.g. D:\skills\my-skill"
 							value={sourcePath}
 						/>
 					</FieldRow>

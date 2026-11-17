@@ -64,6 +64,17 @@ describe('settings toolbar while pinned', () => {
 		expect(html.match(/id="settings-toolbar-status"/g)).toHaveLength(1);
 	});
 
+	test('below 68rem the resting line keeps its own row, so the tabs keep their width', () => {
+		// At 1280 the inline line took about 190px from the tab strip and clipped Control Panel
+		// (the 22f0cf83 capture). The inline copy hides below 68rem and a plain copy shows there.
+		const html = renderToolbar({ dirty: false, saveBlockReason: null });
+		expect(buttonRow(html)).toContain('<div class="@max-[68rem]:hidden">');
+		const rest = html.slice(html.indexOf('Save Settings'));
+		expect(rest).toMatch(
+			/<p class="[^"]*@min-\[68rem\]:hidden[^"]*">No unsaved changes on this tab\.<\/p>/u,
+		);
+	});
+
 	test.each([
 		['unsaved changes', { dirty: true, saveBlockReason: null }, 'Unsaved changes on this tab.'],
 		[

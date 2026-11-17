@@ -57,34 +57,34 @@ function placementFinding(
 	appVersion: null | string,
 	app: null | VersionBound,
 ): CompletedAheadOfVersion | null {
-	const placed = completedPlacement(roadmap, feature);
+	const placed = judgedPlacement(roadmap, feature, app);
 	if (placed === null) return null;
-	const { featureDirectory, milestone } = placed;
+	const { app: appBound, bound, featureDirectory, milestone } = placed;
 	const shippedVersion = feature.shippedVersion ?? null;
 	const expectedMilestone =
 		shippedVersion === null ? null : shippedMilestoneOverride(roadmap, feature);
 	const misplaced =
-		shippedVersion === null ? milestoneAboveApp(milestone, app) : expectedMilestone !== null;
+		shippedVersion === null ? compareBounds(bound, appBound) > 0 : expectedMilestone !== null;
 	if (!misplaced) return null;
 	return { appVersion, expectedMilestone, featureDirectory, milestone, shippedVersion };
 }
 
-/** A completed record's directory and its defined milestone, or null for anything else. */
-function completedPlacement(
+/**
+ * A record this check judges at all, with its milestone's version bound: completed, mapped to a
+ * defined, version-named milestone (never MVP or Deferred), in an app that declares a version. The
+ * same exclusions hold for stamped and unstamped records alike (Roger 5Q-1 on b68e90b0).
+ */
+function judgedPlacement(
 	roadmap: Roadmap,
 	feature: Feature,
-): { featureDirectory: string; milestone: string } | null {
-	if (feature.status !== 'completed') return null;
+	app: null | VersionBound,
+): { app: VersionBound; bound: VersionBound; featureDirectory: string; milestone: string } | null {
+	if (feature.status !== 'completed' || app === null) return null;
 	const featureDirectory = featureNodeId(feature);
 	const milestone = roadmap.features[featureDirectory]?.milestone;
 	if (milestone === undefined || roadmap.milestones[milestone] === undefined) return null;
-	return { featureDirectory, milestone };
-}
-
-/** Whether a milestone's v<major>.<minor> bound is above the app's version; never for MVP and the like. */
-function milestoneAboveApp(milestone: string, app: null | VersionBound): boolean {
 	const bound = parseMilestoneVersionBound(milestone);
-	return app !== null && bound !== null && compareBounds(bound, app) > 0;
+	return bound === null ? null : { app, bound, featureDirectory, milestone };
 }
 
 /**

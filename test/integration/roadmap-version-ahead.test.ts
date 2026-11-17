@@ -100,6 +100,20 @@ describe('findCompletedAheadOfAppVersion', () => {
 		]);
 		expect(findCompletedAheadOfAppVersion(roadmap, features, null)).toEqual([]);
 	});
+
+	test('the exclusions hold for stamped records too (Roger 5Q-1)', () => {
+		// The exact shape of the finding: v1.0, v1.1, Deferred, and a record shipped in 1.0.0.
+		const milestones = ['v1.0', 'v1.1', 'Deferred'];
+		const stamped = [record('shipped-early', { shippedVersion: '1.0.0' })];
+		const inV11 = roadmapOf(milestones, { 'shipped-early': 'v1.1' });
+		const inDeferred = roadmapOf(milestones, { 'shipped-early': 'Deferred' });
+		// Control: with the app's version known and a version-named milestone, it is reported.
+		expect(findCompletedAheadOfAppVersion(inV11, stamped, '1.1.1')).toHaveLength(1);
+		// An app that declares no version is never judged, stamped or not.
+		expect(findCompletedAheadOfAppVersion(inV11, stamped, null)).toEqual([]);
+		// Deferred is never judged, stamped or not.
+		expect(findCompletedAheadOfAppVersion(inDeferred, stamped, '1.1.1')).toEqual([]);
+	});
 });
 
 describe('check-features reports a misplaced completed record as a warning', () => {

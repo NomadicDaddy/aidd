@@ -1,6 +1,7 @@
 import type { AgentEvent } from 'aidd-shared/backends/types';
 import type { BackendName, RunPlan } from 'aidd-shared/plan/types';
 
+import { featureValidationSummary } from 'aidd-shared/metadata/store/validation';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { restFromRateLimit } from 'aidd-shared/provider-rest/store';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -58,13 +59,7 @@ export async function handlePreRunChecks(
 		const exitCode = result.valid
 			? orchestratorExitCodes.success
 			: orchestratorExitCodes.validationError;
-		const roadmapDetail = result.issues.some((issue) => issue.path === '.aidd/roadmap.json')
-			? '; roadmap.json unreadable'
-			: '';
-		const summary = result.valid
-			? `feature validation passed: ${result.total} feature file(s) valid`
-			: `feature validation FAILED: ${result.issues.length} contract issue(s); ${result.total} feature file(s) checked${roadmapDetail}`;
-		return completePreRunCheck(move, exitCode, summary);
+		return completePreRunCheck(move, exitCode, featureValidationSummary(result));
 	}
 
 	if (plan.checks.artifacts) {

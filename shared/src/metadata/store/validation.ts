@@ -21,6 +21,39 @@ import {
 // Only the version forms take part in shipped-version placement (version-mapping.ts).
 const MILESTONE_NAME = /^(?:MVP|Deferred|v\d+\.\d+(?:\.\d+)?)$/u;
 
+/**
+ * The path every roadmap warning carries, so a summary can count roadmap problems apart from
+ * record warnings.
+ */
+const ROADMAP_PATH = '.aidd/roadmap.json';
+
+/**
+ * A validate run's one-line result. Warnings never fail it, but they are counted here: a line that
+ * named only the files checked read as clean while placed-ahead records and other roadmap problems
+ * remained (Phillip #56618), and this line is all the run table and the room show.
+ * @param result The feature validation result.
+ * @returns The summary.
+ */
+export function featureValidationSummary(result: FeatureValidationResult): string {
+	const warnings = result.warnings ?? [];
+	const roadmapWarnings = warnings.filter((warning) => warning.path === ROADMAP_PATH).length;
+	const otherWarnings = warnings.length - roadmapWarnings;
+	const findings = [
+		...(roadmapWarnings > 0 ? [`${roadmapWarnings} roadmap problem(s)`] : []),
+		...(otherWarnings > 0 ? [`${otherWarnings} other warning(s)`] : []),
+	].join(', ');
+	if (result.valid) {
+		return findings === ''
+			? `feature validation passed: ${result.total} feature file(s) valid`
+			: `feature validation passed with ${findings}: ${result.total} feature file(s) valid; check-features lists each`;
+	}
+	const unreadable = result.issues.some((issue) => issue.path === ROADMAP_PATH)
+		? '; roadmap.json unreadable'
+		: '';
+	const also = findings === '' ? '' : `; also ${findings}`;
+	return `feature validation FAILED: ${result.issues.length} contract issue(s); ${result.total} feature file(s) checked${unreadable}${also}`;
+}
+
 // Combine per-feature contract issues, collection-level issues/warnings, and the
 // roadmap-assignment gate into a single validation result. `readRoadmap` is injected so
 // the store stays the only filesystem touchpoint. An absent roadmap is optional, but an
@@ -84,6 +117,7 @@ function placementWarnings(
 	return findCompletedAheadOfAppVersion(roadmap, features, appVersion).map((entry) => ({
 		id: entry.featureDirectory,
 		message: describeCompletedAheadOfVersion(entry),
+		path: ROADMAP_PATH,
 	}));
 }
 
@@ -124,6 +158,7 @@ function addRoadmapFindings(
 		found.warnings.push({
 			id: featureDirectory,
 			message: 'roadmap.json references a feature directory that no longer exists',
+			path: ROADMAP_PATH,
 		});
 	}
 	for (const name of Object.keys(roadmap.milestones)) {
@@ -131,7 +166,7 @@ function addRoadmapFindings(
 		found.warnings.push({
 			id: name,
 			message: `Milestone '${name}' is not named MVP, Deferred, vX.X or vX.X.X`,
-			path: '.aidd/roadmap.json',
+			path: ROADMAP_PATH,
 		});
 	}
 }

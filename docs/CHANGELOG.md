@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.9] - 2026-11-17
+
+### Fixed
+
+- A validate run's summary, which is the line the run table and the team room show, now counts the warnings `--check-features` found instead of reading as clean. A project whose records are all valid but whose roadmap still has problems used to end "feature validation passed" or "validate found no feature contract issues". It now ends, for example, "feature validation passed with 2 roadmap problem(s): 2 feature file(s) valid; check-features lists each". Roadmap problems are placed-ahead records, roadmap entries for records that no longer exist and badly named milestones, and they're counted apart from other warnings. Warnings still don't fail validation, so the exit code is unchanged.
+
 ## [3.9.8] - 2026-11-17
 
 ### Added

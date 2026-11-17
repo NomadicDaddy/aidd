@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { AgentEvent } from 'aidd-shared/backends/types';
 import type { RunPlan } from 'aidd-shared/plan/types';
+import { featureValidationSummary } from 'aidd-shared/metadata/store/validation';
 import { readProviderRests } from 'aidd-shared/provider-rest/store';
 
 import type { OrchestratorDeps } from '../../cli/src/orchestrator/run/types.ts';
@@ -129,5 +130,40 @@ describe('handlePreRunChecks — stop before the run', () => {
 			summary: 'stop requested before run',
 		});
 		expect(moves).toEqual([{ reason: 'stop requested before run', type: 'stopped' }]);
+	});
+});
+
+describe('featureValidationSummary — the validate run line counts what remains', () => {
+	const roadmap = { id: 'notes-page', message: 'placed ahead', path: '.aidd/roadmap.json' };
+	const record = { id: 'notes-page', message: 'notes are long' };
+
+	test('a clean result says only that it passed', () => {
+		expect(featureValidationSummary({ issues: [], total: 2, valid: true })).toBe(
+			'feature validation passed: 2 feature file(s) valid',
+		);
+	});
+
+	test('a pass with roadmap problems names them instead of reading as clean (#56618)', () => {
+		const summary = featureValidationSummary({
+			issues: [],
+			total: 2,
+			valid: true,
+			warnings: [roadmap, { ...roadmap, id: 'other' }, record],
+		});
+		expect(summary).toBe(
+			'feature validation passed with 2 roadmap problem(s), 1 other warning(s): 2 feature file(s) valid; check-features lists each',
+		);
+	});
+
+	test('a failure still reports an unreadable roadmap and adds the warnings it found', () => {
+		const summary = featureValidationSummary({
+			issues: [{ id: 'roadmap.json', message: 'unreadable', path: '.aidd/roadmap.json' }],
+			total: 3,
+			valid: false,
+			warnings: [record],
+		});
+		expect(summary).toBe(
+			'feature validation FAILED: 1 contract issue(s); 3 feature file(s) checked; roadmap.json unreadable; also 1 other warning(s)',
+		);
 	});
 });

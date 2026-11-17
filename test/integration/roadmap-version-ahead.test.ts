@@ -151,6 +151,8 @@ describe('check-features reports a misplaced completed record as a warning', () 
 		expect(warning?.message).toContain("milestone 'v1.2'");
 		expect(warning?.message).toContain('1.1.1');
 		expect(warning?.message).toContain('stamp the version it shipped in and move it back');
+		// Tagged as a roadmap problem, so the validate run's summary line counts it (#56618).
+		expect(warning?.path).toBe('.aidd/roadmap.json');
 		// A warning, never an issue: the record is valid, only its placement is wrong.
 		expect(result.issues.some((issue) => issue.id === 'room-history-page')).toBe(false);
 	});

@@ -2,6 +2,16 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.5] - 2026-11-17
+
+### Security
+
+- A direnv `.envrc` file is now treated as a credential store, like `.env`, since it usually holds lines such as `export TOKEN=...`. The agent's file, search and shell tools refuse to show it to the model, and the disclosure scanner flags a command that read it. Only the exact name counts, so a checked-in `.envrc.example` or `.envrc.sample` stays readable.
+
+### Fixed
+
+- Starting a run no longer waits forever on a repository with a slow or hung `core.fsmonitor` program. The check that records which aidd revision a run came from now gives each git command ten seconds, then stops it and everything it started, and records the working tree's state as unknown. It also no longer starts git in a way that, on Windows, could leave the control panel's port held after aidd stops.
+
 ## [3.9.4] - 2026-11-17
 
 ### Changed

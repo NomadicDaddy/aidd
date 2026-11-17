@@ -42,31 +42,39 @@ async function within<T>(work: Promise<T>, timeoutMs: number): Promise<'timeout'
 	}
 }
 
-/** How a probe runs; tests change the deadline, and the program to stand in for a retained pipe. */
-export interface ProbeOptions {
-	/** The program run in place of git, given `args`. */
-	program?: string;
-	timeoutMs?: number;
-}
-
 /**
- * One git command for the provenance. The deadline covers the whole of it, the exit and the
- * output together: a process git started can keep its stdout open after git itself has exited
- * (Roger #55676), and waiting on that would be the unbounded wait the deadline is for.
+ * One git command for the provenance, bounded by its deadline.
  * @param args - git's arguments.
  * @param cwd - The aidd installation.
- * @param options - The deadline and program; tests change them.
+ * @param timeoutMs - The deadline; tests shorten it.
  * @returns git's exit and stdout, or a failed probe when git can't start or overruns.
  */
 export async function boundedGitProbe(
 	args: readonly string[],
 	cwd: string,
-	options: ProbeOptions = {},
+	timeoutMs = PROVENANCE_PROBE_TIMEOUT_MS,
 ): Promise<AiddGitProbeResult> {
-	const timeoutMs = options.timeoutMs ?? PROVENANCE_PROBE_TIMEOUT_MS;
+	return await boundedCommand([gitExecutable(), ...args], cwd, timeoutMs);
+}
+
+/**
+ * One command under the probe's deadline, which covers the whole of it, the exit and the output
+ * together: a process the command started can keep its stdout open after the command itself has
+ * exited (Roger #55676), and waiting on that would be the unbounded wait the deadline is for.
+ * @param command - The command line, its program already resolved: gitExecutable() for a
+ *   probe, process.execPath in the retained-pipe test.
+ * @param cwd - Where it runs.
+ * @param timeoutMs - The deadline.
+ * @returns Its exit and stdout, or a failed probe when it can't start or overruns.
+ */
+export async function boundedCommand(
+	command: readonly string[],
+	cwd: string,
+	timeoutMs: number,
+): Promise<AiddGitProbeResult> {
 	let proc: ReturnType<typeof Bun.spawn>;
 	try {
-		proc = Bun.spawn([options.program ?? gitExecutable(), ...args], {
+		proc = Bun.spawn([...command], {
 			cwd,
 			env: buildProjectCommandEnv(),
 			stderr: 'ignore',
@@ -75,7 +83,7 @@ export async function boundedGitProbe(
 			windowsHide: true,
 		});
 	} catch {
-		// Bun.spawn throws, rather than exiting non-zero, when git is missing.
+		// Bun.spawn throws, rather than exiting non-zero, when the program is missing.
 		return FAILED_PROBE;
 	}
 	const stdout = new Response(proc.stdout as ReadableStream<Uint8Array>).text();

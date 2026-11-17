@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
+	boundedCommand,
 	boundedGitProbe,
 	resolveAiddRunProvenance,
 } from '../../shared/src/run-provenance-resolve.ts';
@@ -82,7 +83,7 @@ describe('the provenance probe has a deadline', () => {
 		await withSlowMonitor(async ({ marker, repo }) => {
 			const started = Date.now();
 			const provenance = await resolveAiddRunProvenance(repo, (args, cwd) =>
-				boundedGitProbe(args, cwd, { timeoutMs: 500 }),
+				boundedGitProbe(args, cwd, 500),
 			);
 			expect(Date.now() - started).toBeLessThan(MONITOR_SLEEP_S * 1000);
 			expect(provenance.aiddRevision).toMatch(/^[0-9a-f]{40}$/);
@@ -114,10 +115,11 @@ describe('the provenance probe has a deadline', () => {
 			"console.log('exited');",
 		].join('\n');
 		const started = Date.now();
-		const result = await boundedGitProbe(['-e', holdsStdout], process.cwd(), {
-			program: process.execPath,
-			timeoutMs: 500,
-		});
+		const result = await boundedCommand(
+			[process.execPath, '-e', holdsStdout],
+			process.cwd(),
+			500,
+		);
 		expect(Date.now() - started).toBeLessThan(3000);
 		expect(result).toEqual({ exitCode: 1, stdout: '' });
 	}, 30_000);

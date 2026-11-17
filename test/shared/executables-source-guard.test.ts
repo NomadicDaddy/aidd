@@ -59,6 +59,10 @@ const RESOLVED_ELSEWHERE: Record<string, { from: string; sites: number }> = {
 		from: 'the payload argv, headed by process.execPath in buildDetachedRunSpawnPlan',
 		sites: 1,
 	},
+	'shared/src/run-provenance-resolve.ts#boundedCommand': {
+		from: 'command, headed by gitExecutable() in boundedGitProbe, its only caller in source',
+		sites: 1,
+	},
 };
 
 /** The name of the nearest named function, or function-valued variable, around a node. */

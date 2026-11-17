@@ -65,14 +65,25 @@ export function credentialLabel(value: string): string | undefined {
 function openedName(path: string): string {
 	return path
 		.split(/([/\\])/)
-		.map((part, index) => {
-			if (part === '/' || part === '\\' || part === '.' || part === '..') return part;
-			const from = index === 0 && /^[A-Za-z]:/.test(part) ? 2 : 0;
-			const colon = part.indexOf(':', from);
-			const name = colon === -1 ? part : part.slice(0, colon);
-			return name.replace(/[. ]+$/, '');
-		})
+		.map(openedPart)
 		.join('');
+}
+
+/** Separators and the two dot names, which `openedName` keeps as they are. */
+const KEPT_PARTS = new Set(['.', '..', '/', '\\']);
+
+/**
+ * One component of `openedName`'s split, as the filesystem opens it.
+ * @param part A separator or a path component.
+ * @param index Its place in the split; the first component may start with a drive letter.
+ * @returns The component without a stream suffix or trailing dots and spaces.
+ */
+function openedPart(part: string, index: number): string {
+	if (KEPT_PARTS.has(part)) return part;
+	const from = index === 0 && /^[A-Za-z]:/.test(part) ? 2 : 0;
+	const colon = part.indexOf(':', from);
+	const name = colon === -1 ? part : part.slice(0, colon);
+	return name.replace(/[. ]+$/, '');
 }
 
 /**

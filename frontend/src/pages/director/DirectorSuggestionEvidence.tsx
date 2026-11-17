@@ -21,14 +21,51 @@ function keyLabel(key: string): string {
 	return humanizeEnum(key.replace(/([a-z0-9])([A-Z])/g, '$1 $2'));
 }
 
+/** A list of names (missingRequired, missingRecommended), which reads as a list, not as JSON. */
+function isNameList(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/** A string value, with an ISO instant shown as a date. */
+function displayText(value: string): string {
+	return ISO_INSTANT.test(value) ? formatDate(value) : value;
+}
+
 function displayValue(value: unknown): string {
-	if (typeof value === 'string') return ISO_INSTANT.test(value) ? formatDate(value) : value;
+	if (typeof value === 'string') return displayText(value);
 	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
 	if (value === null) return '—';
-	// A list of names (missingRequired, missingRecommended) reads as a list, not as JSON.
-	if (Array.isArray(value) && value.every((item) => typeof item === 'string'))
-		return value.length > 0 ? value.join(', ') : '—';
+	if (isNameList(value)) return value.length > 0 ? value.join(', ') : '—';
 	return JSON.stringify(value);
+}
+
+/** The evidence's labelled values, when it is a JSON object. */
+function evidenceEntries(parsed: unknown): [string, unknown][] {
+	return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+		? Object.entries(parsed)
+		: [];
+}
+
+/** The evidence as the raw toggle shows it. */
+function prettyEvidence(parsed: unknown): string {
+	return typeof parsed === 'string' ? parsed : (JSON.stringify(parsed, null, 2) ?? '');
+}
+
+function EvidenceList({ entries }: { entries: [string, unknown][] }) {
+	return (
+		<dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+			{entries.map(([key, value]) => (
+				<div className="contents" key={key}>
+					<dt className={`${microLabelClass} pt-0.5 text-muted-foreground`}>
+						{keyLabel(key)}
+					</dt>
+					<dd className="min-w-0 font-mono text-xs break-all text-foreground tabular-nums">
+						{displayValue(value)}
+					</dd>
+				</div>
+			))}
+		</dl>
+	);
 }
 
 // Changed by decision: remediation-20261105-director-design-sweep-p2.
@@ -40,29 +77,13 @@ export function DirectorSuggestionEvidence({ evidence }: { evidence: string }) {
 	const [rawOpen, setRawOpen] = useState(false);
 	const rawId = useId();
 	const parsed = parseEvidence(evidence);
-	const entries =
-		parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-			? Object.entries(parsed)
-			: [];
-	const pretty = typeof parsed === 'string' ? parsed : (JSON.stringify(parsed, null, 2) ?? '');
+	const entries = evidenceEntries(parsed);
+	const pretty = prettyEvidence(parsed);
 
 	return (
 		<section>
 			<h4 className={`${microLabelClass} text-muted-foreground`}>Evidence</h4>
-			{entries.length > 0 ? (
-				<dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-					{entries.map(([key, value]) => (
-						<div className="contents" key={key}>
-							<dt className={`${microLabelClass} pt-0.5 text-muted-foreground`}>
-								{keyLabel(key)}
-							</dt>
-							<dd className="min-w-0 font-mono text-xs break-all text-foreground tabular-nums">
-								{displayValue(value)}
-							</dd>
-						</div>
-					))}
-				</dl>
-			) : null}
+			{entries.length > 0 ? <EvidenceList entries={entries} /> : null}
 			<Button
 				aria-controls={rawId}
 				aria-expanded={rawOpen}

@@ -62,14 +62,19 @@ export async function endChildren(
 		const children = liveChildren();
 		if (children.length === 0) return { quiet: true, stopped: [...stopped] };
 		if (Date.now() > deadline) return { quiet: false, stopped: [...stopped] };
-		for (const pid of children) {
-			try {
-				process.kill(pid, 'SIGKILL');
-				stopped.add(pid);
-			} catch {
-				// Already gone between the read and the kill.
-			}
-		}
+		killEach(children, stopped);
 		await Bun.sleep(25);
+	}
+}
+
+/** Kill each of `pids`, adding every one that was still there to `stopped`. */
+function killEach(pids: number[], stopped: Set<number>): void {
+	for (const pid of pids) {
+		try {
+			process.kill(pid, 'SIGKILL');
+			stopped.add(pid);
+		} catch {
+			// Already gone between the read and the kill.
+		}
 	}
 }

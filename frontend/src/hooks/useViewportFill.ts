@@ -67,6 +67,37 @@ export function viewportFillHeightValue(
 	return `${Math.round(Math.max(VIEWPORT_FILL_FLOOR_PX[floor], measuredAvailablePx))}px`;
 }
 
+type MeasuredFillOptions = Required<Omit<ViewportFillOptions, 'refreshKey'>>;
+
+/** The `--fill-height` value for `node` as the page lays out now. */
+function measuredFillHeight(
+	node: HTMLElement,
+	{ floor, gutterPx, mode, snapRows }: MeasuredFillOptions,
+): string {
+	const top = node.getBoundingClientRect().top + window.scrollY;
+	const available = window.innerHeight - top - gutterPx;
+	const pageFlow = mode === 'page-on-phone' && window.matchMedia(MOBILE_PAGE_FLOW_QUERY).matches;
+	const value = viewportFillHeightValue(available, {
+		belowFoldAvailablePx: window.innerHeight - gutterPx,
+		floor,
+		pageFlow,
+	});
+	return snapRows ? snappedToRows(node, value) : value;
+}
+
+/** A pixel `value` rounded down to `node`'s first table head plus whole body rows. */
+function snappedToRows(node: HTMLElement, value: string): string {
+	const head = node.querySelector('thead');
+	const row = node.querySelector('tbody tr');
+	if (!head || !row || !value.endsWith('px')) return value;
+	const snapped = snapToWholeRows(
+		Number.parseFloat(value),
+		head.getBoundingClientRect().height,
+		row.getBoundingClientRect().height,
+	);
+	return `${String(Math.floor(snapped))}px`;
+}
+
 /**
  * Sizes an element to the space left between its own top edge and the bottom of the viewport, by
  * writing `--fill-height` onto the element itself.
@@ -102,25 +133,7 @@ export function useViewportFill<T extends HTMLElement>({
 
 		function apply(): void {
 			if (!node) return;
-			const top = node.getBoundingClientRect().top + window.scrollY;
-			const available = window.innerHeight - top - gutterPx;
-			const pageFlow =
-				mode === 'page-on-phone' && window.matchMedia(MOBILE_PAGE_FLOW_QUERY).matches;
-			let value = viewportFillHeightValue(available, {
-				belowFoldAvailablePx: window.innerHeight - gutterPx,
-				floor,
-				pageFlow,
-			});
-			const head = snapRows ? node.querySelector('thead') : null;
-			const row = snapRows ? node.querySelector('tbody tr') : null;
-			if (head && row && value.endsWith('px')) {
-				const snapped = snapToWholeRows(
-					Number.parseFloat(value),
-					head.getBoundingClientRect().height,
-					row.getBoundingClientRect().height,
-				);
-				value = `${String(Math.floor(snapped))}px`;
-			}
+			const value = measuredFillHeight(node, { floor, gutterPx, mode, snapRows });
 			node.style.setProperty('--fill-height', value);
 		}
 

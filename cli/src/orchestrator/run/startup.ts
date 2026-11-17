@@ -52,6 +52,28 @@ function runTimeOrigin(plan: RunPlan): number {
 	return plan.runStartedAtMs ?? Date.now();
 }
 
+/** The context every mode handler of this run is given. */
+async function runContext(
+	plan: RunPlan,
+	deps: OrchestratorDeps,
+	runId: string,
+): Promise<OrchestratorModeContext> {
+	return {
+		findingLedgerStore: deps.ledgerStore ?? deps.store,
+		// Audit runtime persistence and freshness use canonical metadata; prompt compilation
+		// and agent execution below continue to inspect the isolated checkout.
+		projectDir: modeProjectDir(plan),
+		rootDir: deps.rootDir,
+		...(plan.mode === 'audit'
+			? { inspectedSourceRevision: await captureInspectedSourceRevision(plan) }
+			: {}),
+		runId,
+		store: deps.store,
+		...(deps.featureLeases ? { featureLeases: deps.featureLeases } : {}),
+		...(deps.scoringRoots ? { scoringRoots: deps.scoringRoots } : {}),
+	};
+}
+
 export async function initializeOrchestratorRun(
 	plan: RunPlan,
 	deps: OrchestratorDeps,
@@ -73,20 +95,7 @@ export async function initializeOrchestratorRun(
 
 	return {
 		acc,
-		context: {
-			findingLedgerStore: deps.ledgerStore ?? deps.store,
-			// Audit runtime persistence and freshness use canonical metadata; prompt compilation
-			// and agent execution below continue to inspect the isolated checkout.
-			projectDir: modeProjectDir(plan),
-			rootDir: deps.rootDir,
-			...(plan.mode === 'audit'
-				? { inspectedSourceRevision: await captureInspectedSourceRevision(plan) }
-				: {}),
-			runId: acc.runId,
-			store: deps.store,
-			...(deps.featureLeases ? { featureLeases: deps.featureLeases } : {}),
-			...(deps.scoringRoots ? { scoringRoots: deps.scoringRoots } : {}),
-		},
+		context: await runContext(plan, deps, acc.runId),
 		kind: 'ready',
 		mode: createModeHandler(plan),
 		promptContext: new IterationPromptContext(

@@ -36,6 +36,18 @@ function MetaItem({ children, separated = false }: { children: ReactNode; separa
 	);
 }
 
+/** A failed cycle's reason, when it recorded one. */
+function CycleFailure({ cycle }: { cycle: DirectorCycle }) {
+	if (cycle.status !== 'failed' || !cycle.failureReason) return null;
+	return (
+		<div
+			className={`mt-2 flex items-start gap-1.5 rounded-md border p-2 text-xs ${toneBorder.red} ${toneSurface.red} ${toneText.red}`}>
+			<AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+			<span className="break-words">{cycle.failureReason}</span>
+		</div>
+	);
+}
+
 function CycleRow({
 	cycle,
 	highlighted,
@@ -82,13 +94,7 @@ function CycleRow({
 					</>
 				) : null}
 			</div>
-			{cycle.status === 'failed' && cycle.failureReason && (
-				<div
-					className={`mt-2 flex items-start gap-1.5 rounded-md border p-2 text-xs ${toneBorder.red} ${toneSurface.red} ${toneText.red}`}>
-					<AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
-					<span className="break-words">{cycle.failureReason}</span>
-				</div>
-			)}
+			<CycleFailure cycle={cycle} />
 			{cycle.inputCoverage === 'pages_partial' && <PartialInputNote className="mt-2" />}
 			{cycle.autoLaunch && <CycleAutoLaunchSummary autoLaunch={cycle.autoLaunch} />}
 		</div>

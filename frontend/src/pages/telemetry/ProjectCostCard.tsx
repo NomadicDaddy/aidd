@@ -16,6 +16,31 @@ import { formatProjectCost, projectCostCoverage } from './projectCostPresenter.t
 const LEAD_UNPRICED = 3;
 
 /**
+ * Every priced row and the first LEAD_UNPRICED unpriced ones lead; the rest fold away. The server
+ * orders rows by cost, then invocation count, so the unpriced rows kept are the busiest ones; order
+ * is preserved across the split.
+ */
+function splitLead(rows: TelemetryProjectCostRow[]): {
+	lead: TelemetryProjectCostRow[];
+	rest: TelemetryProjectCostRow[];
+} {
+	const lead: TelemetryProjectCostRow[] = [];
+	const rest: TelemetryProjectCostRow[] = [];
+	let unpricedShown = 0;
+	for (const row of rows) {
+		if (row.costedInvocationCount > 0) {
+			lead.push(row);
+		} else if (unpricedShown < LEAD_UNPRICED) {
+			lead.push(row);
+			unpricedShown += 1;
+		} else {
+			rest.push(row);
+		}
+	}
+	return { lead, rest };
+}
+
+/**
  * Reported spend per project over the window the toolbar selects.
  *
  * Every figure comes from the server aggregation over the full filtered invocation set, not from
@@ -32,21 +57,7 @@ export function ProjectCostCard({ rows }: { rows: TelemetryProjectCostRow[] }) {
 	// row holds the same figure, and says nothing at all when no row reported cost.
 	const ranks = max > 0 && max !== Math.min(...costs);
 	const listClass = `grid grid-cols-[minmax(0,1fr)] gap-2 ${rows.length > 1 ? '@min-[45rem]:grid-cols-2' : ''}`;
-	// The server orders rows by cost, then invocation count, so the unpriced rows kept here are the
-	// busiest ones; order is preserved across the split.
-	const lead: TelemetryProjectCostRow[] = [];
-	const rest: TelemetryProjectCostRow[] = [];
-	let unpricedShown = 0;
-	for (const row of rows) {
-		if (row.costedInvocationCount > 0) {
-			lead.push(row);
-		} else if (unpricedShown < LEAD_UNPRICED) {
-			lead.push(row);
-			unpricedShown += 1;
-		} else {
-			rest.push(row);
-		}
-	}
+	const { lead, rest } = splitLead(rows);
 	return (
 		<div>
 			<ol className={listClass}>
@@ -79,6 +90,37 @@ export function ProjectCostCard({ rows }: { rows: TelemetryProjectCostRow[] }) {
 	);
 }
 
+function ProjectCostFigure({ row }: { row: TelemetryProjectCostRow }) {
+	return (
+		<div className="shrink-0 text-right">
+			{/* The bold slot is for money. With no reading, a muted dash holds the column and the
+			    caption below says why, once (the dash InvocationsTable uses for a missing duration). */}
+			{row.costedInvocationCount > 0 ? (
+				<div className="text-sm font-semibold text-foreground tabular-nums">
+					{formatProjectCost(row)}
+				</div>
+			) : (
+				<div aria-hidden="true" className="text-sm text-muted-foreground">
+					—
+				</div>
+			)}
+			<div className="text-2xs text-muted-foreground">{projectCostCoverage(row)}</div>
+		</div>
+	);
+}
+
+function ProjectCostBar({ max, row }: { max: number; row: TelemetryProjectCostRow }) {
+	return (
+		<div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+			<div
+				aria-hidden="true"
+				className="h-full rounded-full bg-accent"
+				style={{ width: `${Math.round((row.costUsd / max) * 100)}%` }}
+			/>
+		</div>
+	);
+}
+
 function ProjectCostItem({
 	max,
 	ranks,
@@ -101,33 +143,9 @@ function ProjectCostItem({
 							path={row.projectPath}
 						/>
 					</div>
-					<div className="shrink-0 text-right">
-						{/* The bold slot is for money. With no reading, a muted dash holds the column
-						    and the caption below says why, once (the dash InvocationsTable uses for
-						    a missing duration). */}
-						{row.costedInvocationCount > 0 ? (
-							<div className="text-sm font-semibold text-foreground tabular-nums">
-								{formatProjectCost(row)}
-							</div>
-						) : (
-							<div aria-hidden="true" className="text-sm text-muted-foreground">
-								—
-							</div>
-						)}
-						<div className="text-2xs text-muted-foreground">
-							{projectCostCoverage(row)}
-						</div>
-					</div>
+					<ProjectCostFigure row={row} />
 				</div>
-				{ranks ? (
-					<div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-						<div
-							aria-hidden="true"
-							className="h-full rounded-full bg-accent"
-							style={{ width: `${Math.round((row.costUsd / max) * 100)}%` }}
-						/>
-					</div>
-				) : null}
+				{ranks ? <ProjectCostBar max={max} row={row} /> : null}
 				<div className="mt-1.5 flex flex-wrap justify-between gap-2 text-2xs text-muted-foreground">
 					<span className="tabular-nums">
 						{row.invocationCount}{' '}

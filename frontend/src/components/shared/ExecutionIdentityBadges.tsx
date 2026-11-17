@@ -48,6 +48,44 @@ function itemClass(item: DisplayExecutionIdentityItem): string {
 		: 'font-mono font-medium text-muted-foreground';
 }
 
+interface SegmentLayout {
+	compact: boolean;
+	compactReasoningLabel: boolean;
+	/** A compact badge with more than one field. */
+	constrainedCompact: boolean;
+}
+
+/** The default variant's per-field width rules, in the established shrink order. */
+const DEFAULT_KIND_CLASS: Partial<Record<ExecutionIdentityKind, string>> = {
+	backend: 'shrink-0',
+	model: 'min-w-[4.5rem]',
+	reasoning: 'max-w-32 shrink-[2]',
+};
+
+/**
+ * A compact multi-field badge divides its real budget between the variable values; no long model
+ * or reasoning floor can starve another identity field.
+ */
+function constrainedSegmentClass(item: DisplayExecutionIdentityItem): string {
+	return cn('gap-0 px-0.5', item.kind === 'backend' ? 'shrink-0' : 'flex-auto');
+}
+
+function segmentClass(
+	item: DisplayExecutionIdentityItem,
+	index: number,
+	layout: SegmentLayout,
+): string {
+	const { compact, compactReasoningLabel, constrainedCompact } = layout;
+	return cn(
+		'inline-flex min-w-0 items-center gap-1 px-2 py-1',
+		constrainedCompact && constrainedSegmentClass(item),
+		compactReasoningLabel && !constrainedCompact && item.kind === 'reasoning' && 'px-1.5',
+		!compact && DEFAULT_KIND_CLASS[item.kind],
+		index > 0 ? 'border-l border-control-border' : '',
+		itemClass(item),
+	);
+}
+
 function itemFieldLabel(kind: ExecutionIdentityKind): string {
 	if (kind === 'backend') return 'CLI';
 	if (kind === 'model') return 'Model';
@@ -162,24 +200,11 @@ export function ExecutionIdentityBadges({
 	function segment(item: DisplayExecutionIdentityItem, index: number) {
 		return (
 			<span
-				className={cn(
-					'inline-flex min-w-0 items-center gap-1 px-2 py-1',
-					constrainedCompact && 'gap-0 px-0.5',
-					compactReasoningLabel &&
-						!constrainedCompact &&
-						item.kind === 'reasoning' &&
-						'px-1.5',
-					// The default variant preserves the established shrink order. A compact
-					// multi-field badge divides its real budget between the variable values;
-					// no long model or reasoning floor can starve another identity field.
-					constrainedCompact && item.kind === 'backend' && 'shrink-0',
-					constrainedCompact && item.kind !== 'backend' && 'flex-auto',
-					!compact && item.kind === 'backend' && 'shrink-0',
-					!compact && item.kind === 'model' && 'min-w-[4.5rem]',
-					!compact && item.kind === 'reasoning' && 'max-w-32 shrink-[2]',
-					index > 0 ? 'border-l border-control-border' : '',
-					itemClass(item),
-				)}
+				className={segmentClass(item, index, {
+					compact,
+					compactReasoningLabel,
+					constrainedCompact,
+				})}
 				key={item.kind}>
 				{constrainedCompact ? null : <ItemIcon kind={item.kind} />}
 				<span

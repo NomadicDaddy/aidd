@@ -123,18 +123,28 @@ export function escapingAllowlistLink(projectDir: string, allowlist: string[]): 
 	if (realProject === null) return projectDir;
 	const budget = { left: MAX_ALLOWLIST_ENTRIES };
 	for (const entry of allowlist) {
-		if (entry.length === 0) continue;
-		const start = resolve(projectDir, entry);
-		// The folder, or while it doesn't exist its nearest existing ancestor, must be where its
-		// spelling says: reached through no link at all, so `.aidd` as a junction to `.git`, or
-		// `docs/notes` under a `docs` junction, is refused before anything runs.
-		const existing = nearestExisting(start);
-		const realExisting = realPath(existing);
-		const spelled = resolve(realProject, relative(resolve(projectDir), existing));
-		if (realExisting === null || !samePath(realExisting, spelled)) return existing;
-		if (existing !== start) continue;
-		const escape = walkFolder(start, realExisting, budget);
+		const escape = entryEscape(projectDir, realProject, entry, budget);
 		if (escape !== null) return escape;
 	}
 	return null;
+}
+
+/** One allowlist entry's escaping path, as `escapingAllowlistLink` reads it, or null. */
+function entryEscape(
+	projectDir: string,
+	realProject: string,
+	entry: string,
+	budget: { left: number },
+): null | string {
+	if (entry.length === 0) return null;
+	const start = resolve(projectDir, entry);
+	// The folder, or while it doesn't exist its nearest existing ancestor, must be where its
+	// spelling says: reached through no link at all, so `.aidd` as a junction to `.git`, or
+	// `docs/notes` under a `docs` junction, is refused before anything runs.
+	const existing = nearestExisting(start);
+	const realExisting = realPath(existing);
+	const spelled = resolve(realProject, relative(resolve(projectDir), existing));
+	if (realExisting === null || !samePath(realExisting, spelled)) return existing;
+	if (existing !== start) return null;
+	return walkFolder(start, realExisting, budget);
 }

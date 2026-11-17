@@ -43,13 +43,29 @@ export async function gatherVersionInfo(
 	const stack = await detectProjectStack(projectDir, stackOptions);
 	// package.json first; a project without one (Rust, Python, PowerShell, Gradle) declares its
 	// version in its own manifest instead (manifestVersion.ts).
-	const declared =
-		typeof pkg?.version === 'string' && pkg.version.trim() !== '' ? pkg.version : null;
 	return {
-		appVersion: declared ?? (await readManifestVersion(projectDir)),
+		appVersion: packageVersion(pkg) ?? (await readManifestVersion(projectDir)),
 		stack,
-		templateVersion: typeof pkg?.spernakit_version === 'string' ? pkg.spernakit_version : null,
+		templateVersion: packageTemplateVersion(pkg),
 	};
+}
+
+/**
+ * package.json's own non-empty `version`.
+ * @param pkg - The parsed package.json, or null when there is none.
+ * @returns The version, or null.
+ */
+function packageVersion(pkg: null | PackageJson): null | string {
+	return typeof pkg?.version === 'string' && pkg.version.trim() !== '' ? pkg.version : null;
+}
+
+/**
+ * package.json's `spernakit_version`.
+ * @param pkg - The parsed package.json, or null when there is none.
+ * @returns The template version, or null.
+ */
+function packageTemplateVersion(pkg: null | PackageJson): null | string {
+	return typeof pkg?.spernakit_version === 'string' ? pkg.spernakit_version : null;
 }
 
 function extractPorts(cfg: RawConfigShape): null | ProjectPorts {

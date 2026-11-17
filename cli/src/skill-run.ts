@@ -22,21 +22,40 @@ const AUDIT_NAME_LIST = /^[A-Z][A-Z0-9_]*(?:,[A-Z][A-Z0-9_]*)*$/;
  * @param skill - The skill definition.
  * @returns The run's provenance: still the skill, which is what the operator launched.
  */
-function runSkillAsAudit(args: ParsedArgs, skill: SkillDefinition): PreparedSkillRun {
+/**
+ * The skill arguments after the app: `--audit-all` or audit names, and nothing else.
+ * @param args - The parsed arguments.
+ * @param skill - The skill definition, for the error.
+ * @returns Every word after the app.
+ * @throws Error when a word is neither `--audit-all` nor an audit name.
+ */
+function auditWords(args: ParsedArgs, skill: SkillDefinition): string[] {
 	const words = (args.skillArgs ?? '').trim().split(/\s+/).filter(Boolean);
 	// The app is the first word, by position, whatever its case (an app may be called HUB); the run's
-	// project already names it. What follows is --audit-all or audit names, and nothing else.
+	// project already names it.
 	const rest = words[0]?.startsWith('--') === true ? words : words.slice(1);
-	const named = rest.filter((word) => word !== '--audit-all');
-	const unknown = named.find((word) => !AUDIT_NAME_LIST.test(word));
+	const unknown = rest.find((word) => word !== '--audit-all' && !AUDIT_NAME_LIST.test(word));
 	if (unknown !== undefined) {
 		throw new Error(`skill '${skill.id}' got '${unknown}', which is not an audit name`);
 	}
+	return rest;
+}
+
+/** The skill's own `aidd-run-audits` followed by the named ones, split on commas. */
+function skillAuditNames(skill: SkillDefinition, named: string[]): string[] {
 	const fixed = skill.metadata['aidd-run-audits'];
-	const names = [...(fixed ? [fixed] : []), ...named]
+	return [...(fixed ? [fixed] : []), ...named]
 		.flatMap((list) => list.split(','))
 		.map((name) => name.trim())
 		.filter(Boolean);
+}
+
+function runSkillAsAudit(args: ParsedArgs, skill: SkillDefinition): PreparedSkillRun {
+	const rest = auditWords(args, skill);
+	const names = skillAuditNames(
+		skill,
+		rest.filter((word) => word !== '--audit-all'),
+	);
 	args.auditMode = true;
 	args.auditAll = rest.includes('--audit-all');
 	args.auditNames = names;

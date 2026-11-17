@@ -188,7 +188,20 @@ async function processAuditResult(
 	if (reason !== undefined) {
 		return await failedSessionResult(plan, state, context, auditName, { reason, result });
 	}
-	const persisted = await persistAuditReports({
+	const persisted = await persistAuditReports(
+		auditPersistOptions(plan, context, auditName, result),
+	);
+	return await persistedSessionResult(plan, state, context, auditName, persisted);
+}
+
+/** What `persistAuditReports` is given for one finished audit session. */
+function auditPersistOptions(
+	plan: RunPlan,
+	context: ModeContext,
+	auditName: string,
+	result: AgentRunResult,
+): Parameters<typeof persistAuditReports>[0] {
+	return {
 		...(context.findingLedgerStore ? { ledgerStore: context.findingLedgerStore } : {}),
 		projectDir: context.projectDir,
 		...(context.inspectedSourceRevision !== undefined
@@ -199,8 +212,7 @@ async function processAuditResult(
 		simulated: plan.simulation,
 		store: context.store,
 		structured: result.structuredResult,
-	});
-	return await persistedSessionResult(plan, state, context, auditName, persisted);
+	};
 }
 
 async function selectAuditWork(

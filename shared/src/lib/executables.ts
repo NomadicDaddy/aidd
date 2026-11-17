@@ -71,33 +71,66 @@ export function resolveExecutable(
 	platform: NodeJS.Platform = process.platform,
 ): string {
 	if (isAbsolute(name)) return name;
-	const pathValue = env['PATH'] ?? env['Path'] ?? '';
-	const key = `${platform}\0${name}\0${pathValue}\0${env['PATHEXT'] ?? ''}`;
+	const pathValue = searchPath(env);
+	const key = cacheKey(name, env, platform);
 	const cached = cache.get(key);
 	if (cached !== undefined && isFile(cached)) return cached;
 	const windows = platform === 'win32';
-	const separator = windows ? ';' : delimiter;
-	const extensions = windows
-		? (env['PATHEXT']?.split(';').filter((ext) => ext.length > 0) ?? DEFAULT_PATHEXT)
-		: [''];
-	// A name that already carries one of the extensions is tried as given first.
+	const found = findOnPath(
+		name,
+		pathFolders(pathValue, windows),
+		extensionsToTry(name, env, windows),
+	);
+	if (found === undefined) throw new ExecutableNotFoundError(name);
+	cache.set(key, found);
+	return found;
+}
+
+/** What a resolution is remembered under: everything it was found from. */
+function cacheKey(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
+	const pathValue = searchPath(env);
+	return `${platform}\0${name}\0${pathValue}\0${env['PATHEXT'] ?? ''}`;
+}
+
+/** The PATH value to search, under either spelling Windows uses. */
+function searchPath(env: NodeJS.ProcessEnv): string {
+	return env['PATH'] ?? env['Path'] ?? '';
+}
+
+/**
+ * The absolute folders of a PATH value, in order. Windows allows an entry in double quotes
+ * ("C:\Program Files\Git\cmd"); the quotes are not part of the folder (Morticia #47338).
+ */
+function pathFolders(pathValue: string, windows: boolean): string[] {
+	return pathValue
+		.split(windows ? ';' : delimiter)
+		.map((entry) => (windows ? entry.replaceAll('"', '') : entry))
+		.filter((dir) => dir !== '' && isAbsolute(dir));
+}
+
+/**
+ * The suffixes to try after the name: PATHEXT's on Windows, nothing elsewhere. A name that already
+ * carries one of the extensions is tried as given first.
+ */
+function extensionsToTry(name: string, env: NodeJS.ProcessEnv, windows: boolean): string[] {
+	if (!windows) return [''];
+	const extensions =
+		env['PATHEXT']?.split(';').filter((ext) => ext.length > 0) ?? DEFAULT_PATHEXT;
 	const hasExtension = extensions.some(
 		(ext) => ext !== '' && name.toUpperCase().endsWith(ext.toUpperCase()),
 	);
-	for (const entry of pathValue.split(separator)) {
-		// Windows allows an entry in double quotes ("C:\Program Files\Git\cmd"); the quotes are not
-		// part of the folder (Morticia #47338).
-		const dir = windows ? entry.replaceAll('"', '') : entry;
-		if (dir === '' || !isAbsolute(dir)) continue;
-		for (const ext of hasExtension ? ['', ...extensions] : extensions) {
+	return hasExtension ? ['', ...extensions] : extensions;
+}
+
+/** The first file `name` plus an extension names, folder by folder, or undefined. */
+function findOnPath(name: string, folders: string[], extensions: string[]): string | undefined {
+	for (const dir of folders) {
+		for (const ext of extensions) {
 			const candidate = join(dir, name + ext);
-			if (isFile(candidate)) {
-				cache.set(key, candidate);
-				return candidate;
-			}
+			if (isFile(candidate)) return candidate;
 		}
 	}
-	throw new ExecutableNotFoundError(name);
+	return undefined;
 }
 
 /**

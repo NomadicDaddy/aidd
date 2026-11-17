@@ -2,8 +2,9 @@
 // line-limit, the function-size ratchet, types, formatting and lint — no test suite, no builds, no
 // slow project checks. The ratchet is here because a branch that passed the fast gate, both reviews
 // and the full test still merged over it once (3.9.4, 857/737 against 853/736).
-// This is the inner-loop gate: run it repeatedly while fixing errors, then run the full
-// `bun run smoke:qc` once before commit.
+// This is the normal gate: run it repeatedly while fixing errors, with the focused tests for what
+// changed. The full `bun run smoke:qc` is for a gate-pipeline change before merge and for a public
+// release.
 //
 // The order is measured, not intuited. runSmokeQc runs every fast step and reports the aggregate,
 // so the order does not change how long a failing run takes; it decides how soon the first

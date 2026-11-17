@@ -137,8 +137,9 @@ Steps (in order):
 ## Fast gate (`bun run smoke:qc:fast`)
 
 The inner-loop gate: line limit, the function-size ratchet, types, formatting and lint. No test
-suite, no builds, no project checks. Run it repeatedly while fixing errors, then run the full gate
-once before committing. The ratchet is here because it once ran only in the full gate, and a
+suite, no builds, no project checks. It's the normal gate: run it repeatedly while fixing errors,
+with the focused tests for what changed. The full gate is for a gate-pipeline change before merge
+and for a public release. The ratchet is here because it once ran only in the full gate, and a
 branch that passed this gate, both reviews and the full test still merged over it.
 
 Its order is measured rather than intuited (cost ÷ P(fail), with the numbers recorded in

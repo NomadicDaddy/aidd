@@ -3,7 +3,10 @@ import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 
 import { featureNodeId, isFeatureDeferred } from 'aidd-shared/metadata/features';
 import { evaluateRoadmapCodingGate, orderedMilestoneNames } from 'aidd-shared/metadata/roadmap';
-import { findCrossMilestoneViolations } from 'aidd-shared/metadata/roadmap-milestones';
+import {
+	findCompletedAheadOfAppVersion,
+	findCrossMilestoneViolations,
+} from 'aidd-shared/metadata/roadmap-milestones';
 
 import type { ProjectMilestonesViewDto } from '../../types/project/milestones.ts';
 
@@ -39,16 +42,18 @@ function tallyMilestones(
 
 // Builds the editable milestone view from a roadmap plus the features on disk. Milestone membership
 // lives only in roadmap.json (feature.json has no milestone field), so every count here is derived,
-// never read back.
+// never read back. `appVersion` is the app's own version, for completed records placed ahead of it.
 export function buildMilestonesView(
 	roadmap: Roadmap,
 	features: Feature[],
+	appVersion: null | string,
 ): ProjectMilestonesViewDto {
 	const gate = evaluateRoadmapCodingGate(roadmap, features);
 	const order = orderedMilestoneNames(roadmap);
 	const tallies = tallyMilestones(roadmap, features, order);
 	return {
 		activeMilestone: gate.activeMilestone,
+		aheadOfVersion: findCompletedAheadOfAppVersion(roadmap, features, appVersion),
 		gateBlocked: gate.blocked,
 		lifecycle: roadmap.lifecycle ?? 'active',
 		milestones: order.map((name, index) => {

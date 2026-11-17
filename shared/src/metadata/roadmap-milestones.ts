@@ -18,6 +18,11 @@ export {
 	type MilestoneWarningCode,
 } from './roadmap-milestones/types.ts';
 export {
+	type CompletedAheadOfVersion,
+	describeCompletedAheadOfVersion,
+	findCompletedAheadOfAppVersion,
+} from './roadmap-milestones/version-ahead.ts';
+export {
 	milestoneForShippedVersion,
 	reconcileShippedPlacement,
 } from './roadmap-milestones/version-mapping.ts';

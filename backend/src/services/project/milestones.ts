@@ -3,6 +3,7 @@ import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 import type { MilestonePlan } from 'aidd-shared/metadata/roadmap-milestones';
 import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
+import { readAppVersion } from 'aidd-shared/metadata/app-version';
 import { orderedMilestoneNames } from 'aidd-shared/metadata/roadmap';
 import {
 	MilestoneOperationError,
@@ -34,6 +35,8 @@ export type HasActiveRuns = (projectPath: string) => Promise<boolean>;
 type MilestoneOperation = 'create' | 'delete' | 'reassign' | 'update';
 
 interface MilestoneState {
+	/** The app's own version (app-version.ts), for the placement check in the view. */
+	appVersion: null | string;
 	features: Feature[];
 	roadmap: Roadmap;
 	store: FileAiddStore;
@@ -58,7 +61,12 @@ async function loadState(ctx: MilestoneContext, projectId: string): Promise<Mile
 		if (err instanceof Error) throw new HttpError(err.message, 400);
 		throw err;
 	}
-	return { features: await store.listFeatures({ includeAudit: true }), roadmap, store };
+	return {
+		appVersion: await readAppVersion(store.projectDir),
+		features: await store.listFeatures({ includeAudit: true }),
+		roadmap,
+		store,
+	};
 }
 
 // Milestone names travel in the URL path, so reject the separators before they reach the planner.
@@ -119,6 +127,7 @@ async function settle(
 	const view: ProjectMilestonesViewDto = buildMilestonesView(
 		milestonePlan.roadmap,
 		state.features,
+		state.appVersion,
 	);
 	return {
 		applied: !options.dryRun,
@@ -158,7 +167,7 @@ export async function getMilestones(
 	projectId: string,
 ): Promise<ProjectMilestonesViewDto> {
 	const state = await loadState(ctx, projectId);
-	return buildMilestonesView(state.roadmap, state.features);
+	return buildMilestonesView(state.roadmap, state.features, state.appVersion);
 }
 
 export async function createMilestone(

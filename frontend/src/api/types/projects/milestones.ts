@@ -1,10 +1,12 @@
 import type {
+	CompletedAheadOfVersion,
 	CrossMilestoneViolation,
 	MilestoneMove,
 	MilestoneWarning,
 } from 'aidd-shared/metadata/roadmap-milestones';
 
 export type {
+	CompletedAheadOfVersion,
 	MilestoneMove,
 	MilestoneMoveReason,
 	MilestoneWarningCode,
@@ -24,6 +26,8 @@ export interface ProjectMilestone {
 /** The editable milestone view — `ProjectRoadmapSummary` drops `description` and `priority`. */
 export interface ProjectMilestonesView {
 	activeMilestone: null | string;
+	/** Completed records placed later than they can have shipped. Amber, no gate effect. */
+	aheadOfVersion: CompletedAheadOfVersion[];
 	gateBlocked: boolean;
 	lifecycle: 'active' | 'locked' | 'lts';
 	/** In coding-gate order (ascending priority), not key order. */

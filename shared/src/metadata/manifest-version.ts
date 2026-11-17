@@ -1,7 +1,5 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
-import { readTextOrNull } from '../fsHelpers.ts';
 
 /**
  * A project's version from its own manifest, for a project whose package.json declares none
@@ -33,15 +31,15 @@ export async function readManifestVersion(projectDir: string): Promise<null | st
 }
 
 /**
- * A manifest's text, or null when it is missing or cannot be read. readTextOrNull returns null only
- * for a missing file and rethrows EACCES, EPERM or EISDIR; an optional manifest must never fail
- * the project's metadata, so here any failed read is treated as no manifest (Roger 5Q-2 #54464).
+ * A manifest's text, or null when it is missing or cannot be read. An optional manifest must never
+ * fail the project's metadata, so any failed read (missing, EACCES, EPERM, EISDIR) is treated as no
+ * manifest (Roger 5Q-2 #54464).
  * @param path The manifest's path.
  * @returns Its text, or null when it is missing or cannot be read.
  */
 async function readOptional(path: string): Promise<null | string> {
 	try {
-		return await readTextOrNull(path);
+		return await readFile(path, 'utf8');
 	} catch {
 		return null;
 	}

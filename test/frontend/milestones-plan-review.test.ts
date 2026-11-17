@@ -18,6 +18,7 @@ function plan(overrides: Partial<ProjectMilestonePlan> = {}): ProjectMilestonePl
 		moves: [],
 		view: {
 			activeMilestone: 'MVP',
+			aheadOfVersion: [],
 			gateBlocked: false,
 			lifecycle: 'active',
 			milestones: [],

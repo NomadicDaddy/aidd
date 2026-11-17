@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
-import { readManifestVersion } from '../../backend/src/services/projectMetadata/manifestVersion.ts';
+import { readManifestVersion } from '../../shared/src/metadata/manifest-version.ts';
 import { gatherVersionInfo } from '../../backend/src/services/projectMetadata/versionHelpers.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';

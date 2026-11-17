@@ -9,6 +9,7 @@ import type {
 } from './findings-ledger.ts';
 
 import { writeFileAtomic } from '../lib/atomicWrite.ts';
+import { readAppVersion } from './app-version.ts';
 import {
 	type Feature,
 	FEATURE_STATUSES,
@@ -270,7 +271,12 @@ export class FileAiddStore implements AiddStore {
 		const features = entries.features
 			.filter((feature) => featureMatchesQuery(feature, scoped))
 			.sort((a, b) => (a.directory ?? a.id).localeCompare(b.directory ?? b.id));
-		return evaluateFeatureValidation(features, () => this.readRoadmap(), entries.failures);
+		return evaluateFeatureValidation(
+			features,
+			() => this.readRoadmap(),
+			entries.failures,
+			() => readAppVersion(this.projectDir),
+		);
 	}
 
 	async checkArtifacts(): Promise<ArtifactCheckResult> {

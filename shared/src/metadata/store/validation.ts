@@ -7,6 +7,10 @@ import {
 	validateFeatureContract,
 } from '../features.ts';
 import {
+	describeCompletedAheadOfVersion,
+	findCompletedAheadOfAppVersion,
+} from '../roadmap-milestones/version-ahead.ts';
+import {
 	describeRoadmapError,
 	evaluateRoadmapCodingGate,
 	isMissingRoadmap,
@@ -22,11 +26,14 @@ const MILESTONE_NAME = /^(?:MVP|Deferred|v\d+\.\d+(?:\.\d+)?)$/u;
 // the store stays the only filesystem touchpoint. An absent roadmap is optional, but an
 // existing unreadable roadmap is a contract issue, even when every feature is valid. A record whose
 // feature.json exists but will not load is an invalid record, counted in the total, and never a
-// directory the roadmap references in vain (#50327).
+// directory the roadmap references in vain (#50327). `readAppVersion` is injected the same way: a
+// completed record placed above the app's own version is a warning (version-ahead.ts). It never
+// throws; an app that declares no version reads as null and is never judged.
 export async function evaluateFeatureValidation(
 	features: Feature[],
 	readRoadmap: () => Promise<Roadmap>,
 	readFailures: FeatureReadFailure[] = [],
+	readAppVersion: () => Promise<null | string> = () => Promise.resolve(null),
 ): Promise<FeatureValidationResult> {
 	const validatedAtMs = Date.now();
 	const issues: FeatureValidationResult['issues'] = readFailures.map((failure) => ({
@@ -42,7 +49,9 @@ export async function evaluateFeatureValidation(
 		...collectionResult.warnings,
 	];
 	try {
-		addRoadmapFindings(await readRoadmap(), features, unreadable, { issues, warnings });
+		const roadmap = await readRoadmap();
+		addRoadmapFindings(roadmap, features, unreadable, { issues, warnings });
+		warnings.push(...placementWarnings(roadmap, features, await readAppVersion()));
 	} catch (error) {
 		if (!isMissingRoadmap(error)) {
 			issues.push({
@@ -58,6 +67,24 @@ export async function evaluateFeatureValidation(
 		valid: issues.length === 0,
 		...(warnings.length > 0 ? { warnings } : {}),
 	};
+}
+
+/**
+ * A warning for each completed record placed later than it can have shipped (version-ahead.ts).
+ * @param roadmap The project's roadmap.
+ * @param features Every loaded feature.
+ * @param appVersion The app's declared version, or null.
+ * @returns The warnings, one per misplaced record.
+ */
+function placementWarnings(
+	roadmap: Roadmap,
+	features: Feature[],
+	appVersion: null | string,
+): NonNullable<FeatureValidationResult['warnings']> {
+	return findCompletedAheadOfAppVersion(roadmap, features, appVersion).map((entry) => ({
+		id: entry.featureDirectory,
+		message: describeCompletedAheadOfVersion(entry),
+	}));
 }
 
 /**

@@ -7,6 +7,7 @@ import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { Tooltip } from '../../../components/ui/tooltip.tsx';
 import { toneText } from '../../../lib/tones.ts';
 import { proseMeasureClass } from '../../../lib/typography.ts';
+import { AheadOfVersionList } from './AheadOfVersionList.tsx';
 
 /**
  * The two ways a roadmap can be wrong, rendered with the same red treatment the features tab uses
@@ -25,7 +26,8 @@ import { proseMeasureClass } from '../../../lib/typography.ts';
  */
 export function MilestonesGateCallout({ view }: { view: ProjectMilestonesView }) {
 	const unmapped = view.unmappedFeatureDirectories;
-	if (unmapped.length === 0 && view.violations.length === 0) return null;
+	const ahead = view.aheadOfVersion;
+	if (unmapped.length === 0 && view.violations.length === 0 && ahead.length === 0) return null;
 	const unreachable = view.violations.filter((violation) => !violation.featurePasses).length;
 	const outOfOrder = view.violations.length - unreachable;
 	const stopsWork = unmapped.length > 0 || unreachable > 0;
@@ -45,6 +47,9 @@ export function MilestonesGateCallout({ view }: { view: ProjectMilestonesView })
 						) : null}
 						{outOfOrder > 0 ? (
 							<Badge tone="amber">{outOfOrder} out of order</Badge>
+						) : null}
+						{ahead.length > 0 ? (
+							<Badge tone="amber">{ahead.length} placed ahead</Badge>
 						) : null}
 					</>
 				}
@@ -98,6 +103,7 @@ export function MilestonesGateCallout({ view }: { view: ProjectMilestonesView })
 					) : null}
 				</div>
 			) : null}
+			<AheadOfVersionList entries={ahead} />
 		</Card>
 	);
 }

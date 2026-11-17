@@ -8,9 +8,11 @@ const FRONTEND = resolve(import.meta.dir, '../../frontend');
 function view(
 	violations: { featureDirectory: string; featurePasses: boolean }[],
 	unmappedFeatureDirectories: string[] = [],
+	aheadOfVersion: ProjectMilestonesView['aheadOfVersion'] = [],
 ): ProjectMilestonesView {
 	return {
 		activeMilestone: 'v3.0',
+		aheadOfVersion,
 		gateBlocked: unmappedFeatureDirectories.length > 0,
 		lifecycle: 'active',
 		milestones: [
@@ -110,6 +112,41 @@ describe('milestones gate callout severity', () => {
 		expect(markup).toContain('1 unreachable');
 		expect(markup).toContain('1 out of order');
 		expect(markup).not.toContain('3 blocking');
+	});
+
+	test('lists completed records placed ahead of the app in amber, with the fix each needs', () => {
+		// summon at 1.1.1 kept completed records in v1.2 (#55973): one unstamped, one stamped earlier.
+		const [markup = ''] = renderCallout([
+			view(
+				[],
+				[],
+				[
+					{
+						appVersion: '1.1.1',
+						expectedMilestone: null,
+						featureDirectory: 'room-history-page',
+						milestone: 'v1.2',
+						shippedVersion: null,
+					},
+					{
+						appVersion: '1.1.1',
+						expectedMilestone: 'v1.0',
+						featureDirectory: 'windows-bundled-installer',
+						milestone: 'v1.1',
+						shippedVersion: '1.0.0',
+					},
+				],
+			),
+		]);
+
+		expect(markup).toContain('2 placed ahead');
+		expect(markup).toContain('the app is at 1.1.1');
+		expect(markup).toContain('room-history-page');
+		expect(markup).toContain('no shippedVersion');
+		expect(markup).toContain('shipped in 1.0.0: belongs in v1.0');
+		expect(markup).toContain('text-amber-800');
+		expect(markup).not.toContain('text-red-700');
+		expect(markup).not.toContain('blocking');
 	});
 
 	test('renders nothing when the roadmap is sound', () => {

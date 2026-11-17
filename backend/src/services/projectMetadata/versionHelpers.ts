@@ -2,6 +2,7 @@ import type { Feature } from 'aidd-shared/metadata/features';
 import type { DetectProjectStackOptions, ProjectStack } from 'aidd-shared/metadata/project-stack';
 import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
+import { readAppVersion } from 'aidd-shared/metadata/app-version';
 import { isFeatureDeferred } from 'aidd-shared/metadata/features';
 import { detectProjectStack } from 'aidd-shared/metadata/project-stack';
 import { evaluateRoadmapCodingGate, orderedMilestoneNames } from 'aidd-shared/metadata/roadmap';
@@ -11,12 +12,10 @@ import { join } from 'node:path';
 import type { ProjectPorts, ProjectRoadmapSummary } from '../../types.ts';
 
 import { readJsonOrNull, readTextOrNull, statOrNull } from '../fsHelpers.ts';
-import { readManifestVersion } from './manifestVersion.ts';
 import { gatherRuntimePorts, isTcpPort } from './runtimePortDiscovery.ts';
 
 interface PackageJson {
 	spernakit_version?: unknown;
-	version?: unknown;
 }
 
 interface RawConfigShape {
@@ -41,22 +40,12 @@ export async function gatherVersionInfo(
 }> {
 	const pkg = await readJsonOrNull<PackageJson>(join(projectDir, 'package.json'));
 	const stack = await detectProjectStack(projectDir, stackOptions);
-	// package.json first; a project without one (Rust, Python, PowerShell, Gradle) declares its
-	// version in its own manifest instead (manifestVersion.ts).
+	// One rule for the app's version, shared with check-features (aidd-shared/metadata/app-version).
 	return {
-		appVersion: packageVersion(pkg) ?? (await readManifestVersion(projectDir)),
+		appVersion: await readAppVersion(projectDir),
 		stack,
 		templateVersion: packageTemplateVersion(pkg),
 	};
-}
-
-/**
- * package.json's own non-empty `version`.
- * @param pkg - The parsed package.json, or null when there is none.
- * @returns The version, or null.
- */
-function packageVersion(pkg: null | PackageJson): null | string {
-	return typeof pkg?.version === 'string' && pkg.version.trim() !== '' ? pkg.version : null;
 }
 
 /**

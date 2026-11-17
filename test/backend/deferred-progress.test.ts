@@ -37,7 +37,7 @@ describe('deferred records and progress figures', () => {
 	});
 
 	test('a milestone fraction leaves its deferred members out and still lists them', () => {
-		const view = buildMilestonesView(roadmap, features);
+		const view = buildMilestonesView(roadmap, features, null);
 		const byName = new Map(view.milestones.map((milestone) => [milestone.name, milestone]));
 
 		expect(byName.get('MVP')).toMatchObject({ completed: 1, deferred: 1, total: 2 });

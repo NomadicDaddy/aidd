@@ -214,12 +214,6 @@ describe('web v2 cutover QC', () => {
 		// Any other banned surface term in these files still fails, so the guard is
 		// never wholesale-disabled for a file.
 		const allowedSurfaceTerms = new Map<string, ReadonlySet<string>>([
-			// Cargo's manifest table is literally `[workspace.package]`, where a Rust workspace
-			// declares the version its members inherit (Phillip #54298). Not a product surface.
-			[
-				resolve('backend/src/services/projectMetadata/manifestVersion.ts'),
-				new Set(['workspace']),
-			],
 			[resolve('frontend/src/api/types/projects-profile.ts'), new Set(['rbac'])],
 			[
 				resolve('frontend/src/pages/projects/detail/profile/profile-facets.ts'),

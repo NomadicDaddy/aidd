@@ -1,10 +1,12 @@
 import type {
+	CompletedAheadOfVersion,
 	CrossMilestoneViolation,
 	MilestoneMove,
 	MilestoneWarning,
 } from 'aidd-shared/metadata/roadmap-milestones';
 
 export type {
+	CompletedAheadOfVersion,
 	CrossMilestoneViolation,
 	MilestoneMove,
 	MilestoneWarning,
@@ -27,6 +29,8 @@ export interface ProjectMilestoneDto {
  */
 export interface ProjectMilestonesViewDto {
 	activeMilestone: null | string;
+	/** Completed records placed later than they can have shipped (version-ahead.ts). No gate effect. */
+	aheadOfVersion: CompletedAheadOfVersion[];
 	gateBlocked: boolean;
 	lifecycle: 'active' | 'locked' | 'lts';
 	/** In `orderedMilestoneNames` order — the order the coding gate actually walks. */

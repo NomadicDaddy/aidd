@@ -5,7 +5,7 @@ import type { MilestoneMove } from './types.ts';
 import { featureNodeId } from '../features.ts';
 import { orderedMilestoneNames } from '../roadmap.ts';
 
-interface VersionBound {
+export interface VersionBound {
 	major: number;
 	minor: number;
 	patch: number;
@@ -18,7 +18,7 @@ interface VersionBound {
  * so `v1.1.1` sits above it. Anything else — `MVP`, `Deferred` — is not a bound: it can still
  * receive pre-first-version features as the first milestone, but never participates in range math.
  */
-function parseMilestoneVersionBound(name: string): null | VersionBound {
+export function parseMilestoneVersionBound(name: string): null | VersionBound {
 	const match = /^v(\d+)\.(\d+)(?:\.(\d+))?$/.exec(name);
 	if (!match) return null;
 	return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3] ?? 0) };
@@ -26,13 +26,13 @@ function parseMilestoneVersionBound(name: string): null | VersionBound {
 
 /** Accepts `1.4.1`, `v1.4.1`, `1.4`, prerelease/build suffixes. A missing patch reads as 0; the
  *  suffix is ignored, so `1.999.3` still compares below `2.0`. */
-function parseShippedVersion(value: string): null | VersionBound {
+export function parseShippedVersion(value: string): null | VersionBound {
 	const match = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-+].*)?$/.exec(value.trim());
 	if (!match) return null;
 	return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3] ?? 0) };
 }
 
-function compareBounds(a: VersionBound, b: VersionBound): number {
+export function compareBounds(a: VersionBound, b: VersionBound): number {
 	return a.major - b.major || a.minor - b.minor || a.patch - b.patch;
 }
 

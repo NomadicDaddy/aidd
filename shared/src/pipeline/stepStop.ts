@@ -43,7 +43,13 @@ export function stepFailedOnlyByStop(
 	);
 }
 
-/** Failed steps that failed on their own: every failed step except the stop-caused ones. */
+/**
+ * Failed steps that failed on their own: every failed step except the stop-caused ones. It counts
+ * every attempt at any depth, on purpose. summarizeSessionOutcome counts only deciding attempts,
+ * but a stopped session never reaches that outcome, so a nested failure (a recipe-ref child's
+ * boundary or allowlist violation) is the only place its failure shows. On the live panel 6 of
+ * 42 stopped sessions read amber, 5 of them only through such nested failures (Morticia #55727).
+ */
 export function countOwnStepFailures(
 	steps: readonly { errorMessage: null | string; status: string }[],
 	sessionStatus: string,

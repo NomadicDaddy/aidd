@@ -88,6 +88,33 @@ describe('native tools refuse credential stores', () => {
 		});
 	});
 
+	test('every tool refuses a direnv .envrc, and reads its checked-in example', async () => {
+		await withStores(async (cwd) => {
+			// remediation-20261112-direnv-envrc-is-not-a-credential-store.
+			await writeFile(join(cwd, '.envrc'), `export TOKEN=${MARKER}\n`, 'utf8');
+			await writeFile(join(cwd, '.envrc.example'), `export TOKEN=${EXAMPLE}\n`, 'utf8');
+			const read = await tool('read_file', { path: '.envrc' }, cwd);
+			expect(read).toContain('credential store (direnv envrc)');
+			expect(read).not.toContain(MARKER);
+			const edit = await tool(
+				'edit_file',
+				{ new_string: 'x', old_string: 'export', path: '.envrc' },
+				cwd,
+			);
+			expect(edit).toContain('credential store');
+			expect(await readFile(join(cwd, '.envrc'), 'utf8')).toBe(`export TOKEN=${MARKER}\n`);
+			const bash = await tool('bash', { command: 'cat .envrc' }, cwd);
+			expect(bash).toContain('names a credential store');
+			expect(bash).not.toContain(MARKER);
+			if (ripgrepAvailable) {
+				const grep = await tool('grep', { path: '.envrc', pattern: 'TOKEN' }, cwd);
+				expect(grep).toContain('credential store');
+				expect(grep).not.toContain(MARKER);
+			}
+			expect(await tool('read_file', { path: '.envrc.example' }, cwd)).toContain(EXAMPLE);
+		});
+	});
+
 	test('edit_file refuses a store, so a miss cannot probe its content', async () => {
 		await withStores(async (cwd) => {
 			const result = await tool(

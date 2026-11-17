@@ -25,6 +25,8 @@ const stores: [string, string][] = [
 	['D:/secrets/service.key', 'secrets directory'],
 	['/d/secrets/service.key', 'secrets directory'],
 	['/mnt/d/secrets/service.key', 'secrets directory'],
+	// direnv (remediation-20261112-direnv-envrc-is-not-a-credential-store).
+	['~/project/.envrc', 'direnv envrc'],
 ];
 
 describe('credential stores an external backend can reach', () => {
@@ -60,6 +62,9 @@ describe('credential stores an external backend can reach', () => {
 			'~/.codex/auth.json.schema',
 			'~/.config/gh/hosts.yml.example',
 			'~/.pgpass.example',
+			'~/project/.envrc.example',
+			'~/project/.envrc.sample',
+			'docs/envrc.md',
 		]) {
 			expect(credentialLabel(path)).toBeUndefined();
 		}

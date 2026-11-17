@@ -6,7 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Security
 
-- A direnv `.envrc` file is now treated as a credential store, like `.env`, since it usually holds lines such as `export TOKEN=...`. The agent's file, search and shell tools refuse to show it to the model, and the disclosure scanner flags a command that read it. Only the exact name counts, so a checked-in `.envrc.example` or `.envrc.sample` stays readable.
+- A direnv `.envrc` file is now treated as a credential store, like `.env`, since it usually holds lines such as `export TOKEN=...`. Reading, editing and searching refuse it without showing its contents, a bash command that names it as an argument is refused, and the disclosure scanner flags a command that read it. As with `.env`, a bash command that finds files for itself, such as `grep -r`, can still read one. Only the exact name counts, so a checked-in `.envrc.example` or `.envrc.sample` stays readable.
 
 ### Fixed
 

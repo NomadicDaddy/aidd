@@ -6,7 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Security
 
-- The agent's glob tool now stays inside the project. A pattern that could reach outside it (one starting with a drive letter or a slash, or with a `..` step, including one inside braces such as `{..,src}`) is refused before anything is searched. A link or junction inside the project that leads out is no longer followed, so nothing beyond it is listed, and the result says how many were left out. Every match is also checked against the project the way read and write paths are.
+- The agent's glob tool now stays inside the project. A pattern that could reach outside it (one starting with a drive letter or a slash, or with a `..` step, including one inside braces such as `{..,src}`) is refused before anything is searched. A link or junction inside the project that leads out is no longer followed, so nothing beyond it is listed, and the result says how many such links were left out, not how many files lie beyond them. Every match is also checked against the project the way read and write paths are.
 
 ### Fixed
 

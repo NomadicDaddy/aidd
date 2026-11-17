@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.2] - 2026-11-16
+
+### Changed
+
+- In Settings, the toolbar that stays pinned while you scroll is now solid, so the form no longer shows faintly through it between the tabs and Discard. When there is nothing to save, its "No unsaved changes on this tab." line sits beside Discard and Save Settings, so the bar is one row (59 pixels instead of 83) and covers less of the form. Unsaved changes and a blocked save still get their own line under the buttons.
+
 ## [3.9.1] - 2026-11-16
 
 ### Added

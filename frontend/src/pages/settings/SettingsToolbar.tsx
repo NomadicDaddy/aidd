@@ -94,6 +94,28 @@ export function SettingsToolbar({
 		: profileDirty || dirty
 			? toneText.amber
 			: 'text-muted-foreground';
+	// At rest the line only says there is nothing to save, so it sits in the button row and the
+	// pinned bar is one row (85px at 1440x900 was 9.5% of the viewport held over the form). The
+	// amber and red states keep their own row, where a longer reason has room
+	// (remediation-20261105-settings-toolbar-design-sweep criterion 3).
+	const resting = !saveBlockReason && !profileDirty && !dirty && !savePending;
+	const statusLine = (
+		<p
+			className={`flex items-start gap-1.5 text-xs max-sm:hidden ${saveBlockReason ? '' : '@min-[32rem]:justify-end'} ${statusTone}`}
+			id="settings-toolbar-status"
+			role={
+				saveBlockReason
+					? 'alert'
+					: profileDirty || dirty || savePending
+						? 'status'
+						: undefined
+			}>
+			{saveBlockReason ? (
+				<AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
+			) : null}
+			<span>{statusMessage}</span>
+		</p>
+	);
 	return (
 		// A border marks the edge, rather than the only drop shadow on the surface. Nothing else on
 		// Settings is lifted off the page, so `shadow-md` gave this one card a z-axis the rest of
@@ -101,8 +123,10 @@ export function SettingsToolbar({
 		// The full toolbar stays in normal flow below `sm`; pinning its wrapped tabs and actions under
 		// the mobile shell consumed 42% of a 390x844 viewport. At `sm` and above it keeps the shell's
 		// published offset and the existing sticky desktop behavior.
+		// It is opaque and unblurred: through bg-card/95 the form scrolling beneath ghosted between
+		// the tabs and Discard, and the border already states the seam (criterion 1).
 		<Card
-			className="space-y-2 border-b-2 border-border bg-card/95 p-2.5 backdrop-blur sm:sticky sm:top-[var(--app-topbar-height,0px)] sm:z-20"
+			className="space-y-2 border-b-2 border-border bg-card p-2.5 sm:sticky sm:top-[var(--app-topbar-height,0px)] sm:z-20"
 			data-content-rail={rail}>
 			{/* The Card fills the provided page rail; its controls share the padding box. */}
 			<div className="flex flex-col gap-2 @min-[32rem]:flex-row @min-[32rem]:items-center @min-[32rem]:justify-between">
@@ -134,6 +158,7 @@ export function SettingsToolbar({
 				    measuring 5850px where this one does not. The status line below stays: at the
 				    page head it says whether the active or another tab holds the settings edit. */}
 				<div className="flex shrink-0 items-center justify-end gap-2 max-sm:hidden">
+					{resting ? statusLine : null}
 					<Button
 						aria-describedby="settings-toolbar-status"
 						disabled={savePending || !dirty}
@@ -154,21 +179,7 @@ export function SettingsToolbar({
 					</Button>
 				</div>
 			</div>
-			<p
-				className={`flex items-start gap-1.5 text-xs max-sm:hidden ${saveBlockReason ? '' : '@min-[32rem]:justify-end'} ${statusTone}`}
-				id="settings-toolbar-status"
-				role={
-					saveBlockReason
-						? 'alert'
-						: profileDirty || dirty || savePending
-							? 'status'
-							: undefined
-				}>
-				{saveBlockReason ? (
-					<AlertTriangle aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
-				) : null}
-				<span>{statusMessage}</span>
-			</p>
+			{resting ? null : statusLine}
 		</Card>
 	);
 }

@@ -97,6 +97,21 @@ describe('shell workspace policy - destructive git, every spelling', () => {
 		expect(verdict(command)).not.toBeNull();
 	});
 
+	// The spellings the destructive-git audit required, each denied by the destructive-git check
+	// itself and pinned here exactly as written so a later change can't drop one unnoticed
+	// (audit-git-destructive-safety-1792505776-required-destructive-git-spellings-lack-pinned-
+	// regression-fixtures): a git reached by path, the space form of --git-dir, rebase --exec with a
+	// space, a filter-branch tree filter, and clean.requireForce turned off through GIT_CONFIG_*.
+	test.each([
+		'./bin/git reset --hard',
+		'git --git-dir .git reset --hard',
+		'git rebase --exec "git reset --hard" main',
+		"git filter-branch --tree-filter 'git clean -fd' HEAD",
+		'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=clean.requireForce GIT_CONFIG_VALUE_0=false git clean',
+	])('denies the required spelling %s as destructive git', (command) => {
+		expect(verdict(command)).toContain('destructive git');
+	});
+
 	test.each([
 		'git reset',
 		'git reset HEAD file.txt',

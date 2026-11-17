@@ -107,8 +107,10 @@ describe('disabled control weight', () => {
 			'utf8',
 		);
 
+		// The aria-pressed pair keeps a disabled active segment bare under Button's pressed
+		// selection too (remediation-20261105-button-design-sweep criterion 3).
 		expect(segmentedControl).toMatch(
-			/option\.disabled\s+&&\s+'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-transparent'/u,
+			/option\.disabled\s+&&\s+'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-transparent aria-pressed:border-transparent aria-pressed:bg-transparent /u,
 		);
 		expect(segmentedControl).toContain('disabled={option.disabled}');
 	});

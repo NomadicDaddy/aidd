@@ -135,13 +135,17 @@ export function SegmentedControl<T extends string>({
 								// raised fill. It stays within the track gap, while outline-none suppresses
 								// the global teal button outline only for these options.
 								'shrink-0 rounded-sm whitespace-nowrap focus-visible:ring-2 focus-visible:ring-raised-foreground focus-visible:ring-offset-0 focus-visible:outline-none focus-visible:ring-inset',
+								// Spelled with `aria-pressed:` too, so it replaces Button's pressed toggle look
+								// (the accent-muted selection) rather than sitting under it.
 								isActive &&
-									'border-control-border bg-raised text-raised-foreground hover:border-control-border hover:bg-raised dark:hover:border-control-border dark:hover:bg-raised',
+									'border-control-border bg-raised text-raised-foreground hover:border-control-border hover:bg-raised aria-pressed:border-control-border aria-pressed:bg-raised aria-pressed:text-raised-foreground aria-pressed:hover:border-control-border aria-pressed:hover:bg-raised dark:hover:border-control-border dark:hover:bg-raised dark:aria-pressed:hover:border-control-border',
 								!isActive &&
 									!option.disabled &&
 									'hover:border-border hover:bg-raised-hover dark:hover:border-border dark:hover:bg-raised-hover',
+								// A disabled option stays a bare label, pressed or not: the aria-pressed pair keeps
+								// the active segment's raised tile, and Button's pressed selection, off it.
 								option.disabled &&
-									'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-transparent',
+									'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-transparent aria-pressed:border-transparent aria-pressed:bg-transparent aria-pressed:hover:border-transparent aria-pressed:hover:bg-transparent dark:aria-pressed:hover:border-transparent',
 							)}
 							disabled={option.disabled}
 							key={option.value}

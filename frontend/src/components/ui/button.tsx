@@ -45,13 +45,23 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    'primary'` on a shared confirm, whose destructiveness is a runtime fact about one role;
    `active ? 'secondary' : 'ghost'` for the toggle-group row above; and `compact ? 'secondary' :
    'primary'` in `AppLaunchControl`, where `compact` is how that component is told it is in a row. */
+/* A toggle that is on (`aria-pressed="true"`) rests in TabList's subtle selection, with or without
+   the pointer on it, so an open panel's toggle or an active console view reads as on at a glance.
+   Without it the only on-state cue was the secondary hover left behind by the click, which vanished
+   when the pointer moved (remediation-20261105-button-design-sweep criterion 3). Secondary and
+   ghost only: a pressed primary is already the teal plate, and SegmentedControl keeps its own tile. */
+const pressedClass =
+	'aria-pressed:border-accent aria-pressed:bg-accent-muted aria-pressed:text-accent-muted-foreground aria-pressed:hover:border-accent aria-pressed:hover:bg-accent-muted dark:aria-pressed:hover:border-accent';
+
 const variants: Record<ButtonVariant, string> = {
 	danger: dangerButtonClass,
-	ghost: 'border-transparent bg-transparent text-foreground hover:bg-muted',
+	ghost: cn('border-transparent bg-transparent text-foreground hover:bg-muted', pressedClass),
 	primary:
 		'border-accent bg-accent text-accent-foreground shadow-sm shadow-accent/10 hover:border-accent/80 hover:bg-accent/90 dark:shadow-accent/20',
-	secondary:
+	secondary: cn(
 		'border-control-border bg-card text-foreground hover:border-accent/50 hover:bg-accent-muted dark:hover:border-accent/40 dark:hover:bg-accent-muted',
+		pressedClass,
+	),
 };
 
 /* Every size carries a 44px floor below `sm` and restores its desk height from `sm` up. The shape is

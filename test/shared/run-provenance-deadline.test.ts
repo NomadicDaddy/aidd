@@ -82,7 +82,7 @@ describe('the provenance probe has a deadline', () => {
 		await withSlowMonitor(async ({ marker, repo }) => {
 			const started = Date.now();
 			const provenance = await resolveAiddRunProvenance(repo, (args, cwd) =>
-				boundedGitProbe(args, cwd, 500),
+				boundedGitProbe(args, cwd, { timeoutMs: 500 }),
 			);
 			expect(Date.now() - started).toBeLessThan(MONITOR_SLEEP_S * 1000);
 			expect(provenance.aiddRevision).toMatch(/^[0-9a-f]{40}$/);
@@ -99,5 +99,26 @@ describe('the provenance probe has a deadline', () => {
 			expect(provenance.aiddRevision).toMatch(/^[0-9a-f]{40}$/);
 			expect(existsSync(marker)).toBe(true);
 		});
+	}, 30_000);
+
+	test('a process that keeps stdout open after the command exits does not hold the answer', async () => {
+		// Roger #55676: the deadline covers the output too. The stand-in exits at once, leaving a
+		// detached child that holds the inherited stdout open for 5 s (node:child_process passes the
+		// handle on; Bun.spawn's inherit doesn't keep it); waiting on stdout after the exit, as the
+		// probe first did, took those 5 s.
+		const holdsStdout = [
+			"const { spawn } = require('node:child_process');",
+			"const child = spawn(process.execPath, ['-e', 'await Bun.sleep(5000)'],",
+			"\t{ detached: true, stdio: ['ignore', 'inherit', 'ignore'] });",
+			'child.unref();',
+			"console.log('exited');",
+		].join('\n');
+		const started = Date.now();
+		const result = await boundedGitProbe(['-e', holdsStdout], process.cwd(), {
+			program: process.execPath,
+			timeoutMs: 500,
+		});
+		expect(Date.now() - started).toBeLessThan(3000);
+		expect(result).toEqual({ exitCode: 1, stdout: '' });
 	}, 30_000);
 });

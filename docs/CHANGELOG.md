@@ -10,7 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- Starting a run no longer waits forever on a repository with a slow or hung `core.fsmonitor` program. The check that records which aidd revision a run came from now gives each git command ten seconds, then stops it and everything it started, and records the working tree's state as unknown. It also no longer starts git in a way that, on Windows, could leave the control panel's port held after aidd stops.
+- Starting a run no longer waits forever on a repository with a slow or hung `core.fsmonitor` program. The check that records which aidd revision a run came from now gives each git command ten seconds, output included, then stops waiting, stops git and the processes it started that can still be found, and records the working tree's state as unknown. It also no longer starts git in a way that, on Windows, could leave the control panel's port held after aidd stops.
 
 ## [3.9.4] - 2026-11-17
 

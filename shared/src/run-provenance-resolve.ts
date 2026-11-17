@@ -29,34 +29,44 @@ export const PROVENANCE_PROBE_TIMEOUT_MS = 10_000;
 
 const FAILED_PROBE: AiddGitProbeResult = { exitCode: 1, stdout: '' };
 
-/** `exited`, or 'timeout' once `timeoutMs` passes first; the timer never outlives the wait. */
-async function exitWithin(exited: Promise<number>, timeoutMs: number): Promise<'timeout' | number> {
+/** `work`, or 'timeout' once `timeoutMs` passes first; the timer never outlives the wait. */
+async function within<T>(work: Promise<T>, timeoutMs: number): Promise<'timeout' | T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const timeout = new Promise<'timeout'>((resolve) => {
 		timer = setTimeout(() => resolve('timeout'), timeoutMs);
 	});
 	try {
-		return await Promise.race([exited, timeout]);
+		return await Promise.race([work, timeout]);
 	} finally {
 		clearTimeout(timer);
 	}
 }
 
+/** How a probe runs; tests change the deadline, and the program to stand in for a retained pipe. */
+export interface ProbeOptions {
+	/** The program run in place of git, given `args`. */
+	program?: string;
+	timeoutMs?: number;
+}
+
 /**
- * One git command for the provenance, bounded by its deadline.
+ * One git command for the provenance. The deadline covers the whole of it, the exit and the
+ * output together: a process git started can keep its stdout open after git itself has exited
+ * (Roger #55676), and waiting on that would be the unbounded wait the deadline is for.
  * @param args - git's arguments.
  * @param cwd - The aidd installation.
- * @param timeoutMs - The deadline; tests shorten it.
- * @returns git's exit and stdout, or a failed probe when git can't start or runs past its deadline.
+ * @param options - The deadline and program; tests change them.
+ * @returns git's exit and stdout, or a failed probe when git can't start or overruns.
  */
 export async function boundedGitProbe(
 	args: readonly string[],
 	cwd: string,
-	timeoutMs = PROVENANCE_PROBE_TIMEOUT_MS,
+	options: ProbeOptions = {},
 ): Promise<AiddGitProbeResult> {
+	const timeoutMs = options.timeoutMs ?? PROVENANCE_PROBE_TIMEOUT_MS;
 	let proc: ReturnType<typeof Bun.spawn>;
 	try {
-		proc = Bun.spawn([gitExecutable(), ...args], {
+		proc = Bun.spawn([options.program ?? gitExecutable(), ...args], {
 			cwd,
 			env: buildProjectCommandEnv(),
 			stderr: 'ignore',
@@ -69,12 +79,15 @@ export async function boundedGitProbe(
 		return FAILED_PROBE;
 	}
 	const stdout = new Response(proc.stdout as ReadableStream<Uint8Array>).text();
-	const exit = await exitWithin(proc.exited, timeoutMs);
-	if (exit === 'timeout') {
+	const done = await within(Promise.all([proc.exited, stdout]), timeoutMs);
+	if (done === 'timeout') {
+		// A best effort: a process git started that has already left git's tree can't be found
+		// from it, so the probe stops waiting whatever the stop reports.
 		await stopProcessTree(proc.pid);
 		return FAILED_PROBE;
 	}
-	return exit === 0 ? { exitCode: 0, stdout: await stdout } : { exitCode: exit, stdout: '' };
+	const [exit, text] = done;
+	return exit === 0 ? { exitCode: 0, stdout: text } : { exitCode: exit, stdout: '' };
 }
 
 /**

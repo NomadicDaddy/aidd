@@ -2,6 +2,7 @@ import type { Feature } from '../features.ts';
 import type { Roadmap } from '../roadmap.ts';
 
 import { featureNodeId } from '../features.ts';
+import { evaluateRoadmapCodingGate } from '../roadmap.ts';
 import {
 	compareBounds,
 	parseMilestoneVersionBound,
@@ -30,7 +31,8 @@ export interface CompletedAheadOfVersion {
  * Completed records sitting ahead of where they can have shipped. A stamped record is judged by its
  * own shippedVersion, through the same pull-back rule the store applies on write
  * (shippedMilestoneOverride), so it is never asked to move forward. An unstamped one is judged
- * against the app's own version: its milestone's v<major>.<minor> bound must not be above it. MVP,
+ * against the app's own version: its milestone's v<major>.<minor> bound must not be above it, unless
+ * it is the active milestone, which runs ahead of the version until its first behaviour merge. MVP,
  * Deferred and other unversioned milestones, an app that declares no version, and unfinished
  * records are never reported.
  * @param roadmap The project's roadmap.
@@ -43,19 +45,34 @@ export function findCompletedAheadOfAppVersion(
 	features: Feature[],
 	appVersion: null | string,
 ): CompletedAheadOfVersion[] {
-	const app = appVersion === null ? null : parseShippedVersion(appVersion);
+	const judged: Judged = {
+		active: evaluateRoadmapCodingGate(roadmap, features).activeMilestone,
+		app: appVersion === null ? null : parseShippedVersion(appVersion),
+		appVersion,
+	};
 	return features
-		.map((feature) => placementFinding(roadmap, feature, appVersion, app))
+		.map((feature) => placementFinding(roadmap, feature, judged))
 		.filter((entry): entry is CompletedAheadOfVersion => entry !== null)
 		.sort((a, b) => a.featureDirectory.localeCompare(b.featureDirectory));
+}
+
+/**
+ * What every record is judged against: the app's version, and the milestone the coding gate is
+ * working on. Under R5 a newly opened milestone runs ahead of the app's version until its first
+ * behaviour-changing merge (X.Y.0 is an unwritten base), so an unstamped record completed in the
+ * active milestone is where it belongs (Morticia L1 on b68e90b0).
+ */
+interface Judged {
+	active: null | string;
+	app: null | VersionBound;
+	appVersion: null | string;
 }
 
 /** One completed, mapped record's finding, or null when it sits where it can have shipped. */
 function placementFinding(
 	roadmap: Roadmap,
 	feature: Feature,
-	appVersion: null | string,
-	app: null | VersionBound,
+	{ active, app, appVersion }: Judged,
 ): CompletedAheadOfVersion | null {
 	const placed = judgedPlacement(roadmap, feature, app);
 	if (placed === null) return null;
@@ -64,7 +81,9 @@ function placementFinding(
 	const expectedMilestone =
 		shippedVersion === null ? null : shippedMilestoneOverride(roadmap, feature);
 	const misplaced =
-		shippedVersion === null ? compareBounds(bound, appBound) > 0 : expectedMilestone !== null;
+		shippedVersion === null
+			? milestone !== active && compareBounds(bound, appBound) > 0
+			: expectedMilestone !== null;
 	if (!misplaced) return null;
 	return { appVersion, expectedMilestone, featureDirectory, milestone, shippedVersion };
 }

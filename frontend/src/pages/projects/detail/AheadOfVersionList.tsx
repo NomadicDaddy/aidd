@@ -5,18 +5,26 @@ import { proseMeasureClass } from '../../../lib/typography.ts';
 
 const SHOWN = 8;
 
-/** The sentence above the list: how many, and the fix Convention A asks. */
+/**
+ * The sentence above the list states only the problem; each line carries its own fix (Jimmy #56034).
+ * The app's version matters only to an unstamped record, so it is named only when one is listed.
+ */
 function summary(entries: CompletedAheadOfVersion[]): string {
 	const one = entries.length === 1;
-	const appVersion = entries[0]?.appVersion ?? null;
-	const app = appVersion === null ? '' : ` (the app is at ${appVersion})`;
-	return `${entries.length} completed record${one ? ' sits' : 's sit'} in a later milestone than ${one ? 'it' : 'they'} can have shipped in${app}. A completed record belongs in the milestone it shipped in: stamp its shippedVersion and move it back.`;
+	const unstamped = entries.find((entry) => entry.expectedMilestone === null);
+	const app =
+		unstamped?.appVersion === undefined || unstamped.appVersion === null
+			? ''
+			: ` (the app is at ${unstamped.appVersion})`;
+	return `${entries.length} completed record${one ? ' sits' : 's sit'} in a later milestone than the one ${one ? 'it' : 'they'} shipped in${app}. Each line says where it belongs.`;
 }
 
-/** What is wrong with one record's placement, after its name and milestone. */
+/** One record's problem and its fix, after its name and milestone. */
 function entryNote(entry: CompletedAheadOfVersion): string {
-	if (entry.expectedMilestone === null) return ', no shippedVersion';
-	return `, shipped in ${entry.shippedVersion ?? '?'}: belongs in ${entry.expectedMilestone}`;
+	if (entry.expectedMilestone === null) {
+		return `: above the app's ${entry.appVersion ?? 'version'}, with no shippedVersion. Stamp where it shipped and move it there`;
+	}
+	return `: shipped in ${entry.shippedVersion ?? '?'}, so it belongs in ${entry.expectedMilestone}`;
 }
 
 /**

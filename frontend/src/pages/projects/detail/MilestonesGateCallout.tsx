@@ -79,8 +79,8 @@ export function MilestonesGateCallout({ view }: { view: ProjectMilestonesView })
 				<div className="space-y-1">
 					<p className={`${proseMeasureClass} text-sm text-muted-foreground`}>
 						{view.violations.length} feature
-						{view.violations.length === 1 ? '' : 's'} depend on work scheduled in a
-						later milestone, and the gate reports none of it.{' '}
+						{view.violations.length === 1 ? ' depends' : 's depend'} on work scheduled
+						in a later milestone, and the gate reports none of it.{' '}
 						{unreachable > 0
 							? `${unreachable} of them cannot be selected at all while their own milestone is active.`
 							: 'Every one of them is already completed, so this is roadmap accounting rather than stranded work.'}

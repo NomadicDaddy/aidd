@@ -6,7 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Added
 
-- `--check-features` warns, and the Milestones tab's Roadmap problems box lists in amber, a completed record placed later than it can have shipped in. That's one with no `shippedVersion` sitting in a milestone above the app's own version (summon at 1.1.1 had completed records in v1.2 and v1.7), or one whose `shippedVersion` belongs to an earlier milestone than the one it sits in. Each line says the fix: stamp the version it shipped in and move it back. It is a warning only and changes nothing the coding gate selects. MVP, Deferred and other unversioned milestones, unfinished records, and apps that declare no version are never judged.
+- `--check-features` warns, and the Milestones tab's Roadmap problems box lists in amber, a completed record placed later than it can have shipped in. That's one with no `shippedVersion` sitting in a milestone above the app's own version (summon at 1.1.1 had completed records in v1.2 and v1.7), or one whose `shippedVersion` belongs to an earlier milestone than the one it sits in. Each line says where that record belongs. It is a warning only and changes nothing the coding gate selects. MVP, Deferred and other unversioned milestones, unfinished records, and apps that declare no version are never judged, and nor is an unstamped record in the milestone currently being worked on, which runs ahead of the app's version until its first release.
 
 ### Changed
 

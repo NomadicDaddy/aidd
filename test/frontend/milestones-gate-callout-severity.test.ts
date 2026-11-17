@@ -141,12 +141,42 @@ describe('milestones gate callout severity', () => {
 
 		expect(markup).toContain('2 placed ahead');
 		expect(markup).toContain('the app is at 1.1.1');
+		expect(markup).toContain('Each line says where it belongs');
 		expect(markup).toContain('room-history-page');
-		expect(markup).toContain('no shippedVersion');
-		expect(markup).toContain('shipped in 1.0.0: belongs in v1.0');
+		expect(markup).toContain(
+			'above the app&#x27;s 1.1.1, with no shippedVersion. Stamp where it shipped and move it there',
+		);
+		expect(markup).toContain('shipped in 1.0.0, so it belongs in v1.0');
+		// Each line carries its own fix, so the summary never tells a stamped record to stamp itself.
+		expect(markup).not.toContain('stamp its shippedVersion');
 		expect(markup).toContain('text-amber-800');
 		expect(markup).not.toContain('text-red-700');
 		expect(markup).not.toContain('blocking');
+	});
+
+	test('names the app version only when an unstamped record is listed (Jimmy #56034)', () => {
+		const [markup = ''] = renderCallout([
+			view(
+				[{ featureDirectory: 'shipped', featurePasses: true }],
+				[],
+				[
+					{
+						appVersion: '1.1.1',
+						expectedMilestone: 'v1.0',
+						featureDirectory: 'windows-bundled-installer',
+						milestone: 'v1.1',
+						shippedVersion: '1.0.0',
+					},
+				],
+			),
+		]);
+
+		expect(markup).toContain(
+			'1 completed record sits in a later milestone than the one it shipped in.',
+		);
+		expect(markup).not.toContain('the app is at');
+		// The out-of-order sentence beside it agrees in number.
+		expect(markup).toContain('1 feature depends on work scheduled');
 	});
 
 	test('renders nothing when the roadmap is sound', () => {

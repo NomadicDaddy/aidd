@@ -87,7 +87,7 @@ describe('findCompletedAheadOfAppVersion', () => {
 	test('unfinished records, unversioned milestones and an app with no version are never judged', () => {
 		const roadmap = roadmapOf(SUMMON_MILESTONES, {
 			deferred: 'Deferred',
-			open: 'v1.7',
+			open: 'v1.2',
 			later: 'v1.7',
 		});
 		const features = [
@@ -99,6 +99,26 @@ describe('findCompletedAheadOfAppVersion', () => {
 			expect.objectContaining({ featureDirectory: 'later' }),
 		]);
 		expect(findCompletedAheadOfAppVersion(roadmap, features, null)).toEqual([]);
+	});
+
+	test('an unstamped record in the active milestone is not reported; one past it is (Morticia L1)', () => {
+		// aidd's own shape: app 3.8.0 under R5, v3.9 opened and active, a refactor completed in it
+		// before the first behaviour merge takes 3.9.1. Beside it, summon's: active v1.1, record in v1.2.
+		const roadmap = roadmapOf(['v3.8', 'v3.9', 'v3.10'], {
+			'next-milestone-work': 'v3.10',
+			'refactor-in-active': 'v3.9',
+			'still-open': 'v3.9',
+		});
+		const features = [
+			record('refactor-in-active'),
+			record('still-open', { passes: false, status: 'backlog' }),
+			record('next-milestone-work'),
+		];
+		expect(
+			findCompletedAheadOfAppVersion(roadmap, features, '3.8.0').map(
+				(entry) => entry.featureDirectory,
+			),
+		).toEqual(['next-milestone-work']);
 	});
 
 	test('the exclusions hold for stamped records too (Roger 5Q-1)', () => {

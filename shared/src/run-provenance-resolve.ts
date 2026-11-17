@@ -47,14 +47,22 @@ async function within<T>(work: Promise<T>, timeoutMs: number): Promise<'timeout'
  * @param args - git's arguments.
  * @param cwd - The aidd installation.
  * @param timeoutMs - The deadline; tests shorten it.
- * @returns git's exit and stdout, or a failed probe when git can't start or overruns.
+ * @returns git's exit and stdout, or a failed probe when git is missing, can't start or overruns.
  */
 export async function boundedGitProbe(
 	args: readonly string[],
 	cwd: string,
 	timeoutMs = PROVENANCE_PROBE_TIMEOUT_MS,
 ): Promise<AiddGitProbeResult> {
-	return await boundedCommand([gitExecutable(), ...args], cwd, timeoutMs);
+	// Resolved inside its own try: gitExecutable throws ExecutableNotFoundError when no PATH entry
+	// holds git, and a missing git is a failed probe, read as unknown provenance (Roger #55695).
+	let git: string;
+	try {
+		git = gitExecutable();
+	} catch {
+		return FAILED_PROBE;
+	}
+	return await boundedCommand([git, ...args], cwd, timeoutMs);
 }
 
 /**

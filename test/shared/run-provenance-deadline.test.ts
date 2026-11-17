@@ -123,4 +123,28 @@ describe('the provenance probe has a deadline', () => {
 		expect(Date.now() - started).toBeLessThan(3000);
 		expect(result).toEqual({ exitCode: 1, stdout: '' });
 	}, 30_000);
+
+	test('with no git on PATH the provenance is unknown, not a rejection', async () => {
+		// Roger #55695: gitExecutable throws when no PATH entry holds git, and the probe has to
+		// read that as a failed probe, as it did before the deadline work.
+		const empty = await testTempDir('aidd-provenance-no-git-');
+		const saved = { Path: process.env['Path'], PATH: process.env['PATH'] };
+		try {
+			process.env['PATH'] = empty;
+			process.env['Path'] = empty;
+			expect(await boundedGitProbe(['rev-parse', 'HEAD'], process.cwd())).toEqual({
+				exitCode: 1,
+				stdout: '',
+			});
+			const provenance = await resolveAiddRunProvenance(process.cwd());
+			expect(provenance.aiddRevision).toBeNull();
+			expect(provenance.aiddDirty).toBeNull();
+		} finally {
+			for (const [key, value] of Object.entries(saved)) {
+				if (value === undefined) delete process.env[key];
+				else process.env[key] = value;
+			}
+			await removeTempTree(empty).catch(() => {});
+		}
+	});
 });

@@ -1,4 +1,9 @@
 import { orchestratorExitCodes } from '../orchestrator/exit-codes.ts';
+import {
+	executionStatusPresentation,
+	type WebRunOutcome,
+	type WebRunOutcomeStatus,
+} from './execution-status.ts';
 import { decodeExitCode } from './outcome-exit-code.ts';
 import {
 	completedWithPreExistingChange,
@@ -7,6 +12,13 @@ import {
 	hasPreExistingCommitMarker,
 } from './outcome-preexisting.ts';
 
+export {
+	type ExecutionStatus,
+	executionStatusPresentation,
+	type WebRunOutcome,
+	type WebRunOutcomeStatus,
+	type WebRunOutcomeTone,
+} from './execution-status.ts';
 export { decodeExitCode, isProcessExitCode } from './outcome-exit-code.ts';
 
 // Web-run outcome classification shared by the frontend (Runs page, Telemetry table) and the
@@ -14,51 +26,12 @@ export { decodeExitCode, isProcessExitCode } from './outcome-exit-code.ts';
 // single rule set derives the display outcome everywhere — runs stays the source of truth and no
 // derived label is ever persisted.
 
-export type WebRunOutcomeStatus =
-	'completed' | 'failed' | 'killed' | 'queued' | 'running' | 'stopped' | 'waiting_approval';
-
-export type ExecutionStatus =
-	'completed_with_failures' | 'queued' | 'skipped' | 'stopping' | WebRunOutcomeStatus;
-
-export type WebRunOutcomeTone = 'amber' | 'emerald' | 'neutral' | 'red' | 'teal';
-
-export interface WebRunOutcome {
-	label: string;
-	title: string;
-	tone: WebRunOutcomeTone;
-}
-
 export interface WebRunOutcomeInput {
 	exitCode?: null | number;
 	status: WebRunOutcomeStatus;
 	stopReason?: null | string;
 	summary?: null | string;
 }
-
-export const executionStatusPresentation: Readonly<Record<ExecutionStatus, WebRunOutcome>> = {
-	completed: { label: 'Completed', title: 'Run completed successfully.', tone: 'emerald' },
-	completed_with_failures: {
-		label: 'Completed with failures',
-		title: 'Execution completed, but one or more steps failed.',
-		tone: 'amber',
-	},
-	failed: { label: 'Failed', title: 'Run ended in failure.', tone: 'red' },
-	killed: { label: 'Killed', title: 'Run was killed.', tone: 'neutral' },
-	queued: { label: 'Queued', title: 'Execution is waiting to start.', tone: 'teal' },
-	running: { label: 'Running', title: 'Run is in progress.', tone: 'teal' },
-	skipped: { label: 'Skipped', title: 'Execution was skipped.', tone: 'amber' },
-	stopped: { label: 'Stopped', title: 'Run was stopped on request.', tone: 'neutral' },
-	stopping: {
-		label: 'Stopping',
-		title: 'Stop was requested; the active run ends at its next iteration boundary.',
-		tone: 'teal',
-	},
-	waiting_approval: {
-		label: 'Awaiting approval',
-		title: 'Work is parked for a human decision.',
-		tone: 'amber',
-	},
-};
 
 export type TelemetryOutcomeBucket =
 	'completed' | 'failed' | 'flagged' | 'killed' | 'noWork' | 'running' | 'stopped' | 'warnings';

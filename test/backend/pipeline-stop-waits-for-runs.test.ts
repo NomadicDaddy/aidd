@@ -138,7 +138,10 @@ describe('Session Stop waits for its runs', () => {
 			expect(await pipelineService.stopSession(launched.id, { force: true })).toBe('stopped');
 			expect(runs.calls).toContain('kill:run_1');
 			const [step] = await steps(launched.id);
-			expect(step?.status).toBe('failed');
+			// The run was killed by this stop, so its step reads stopped, not failed, and carries
+			// no generic 'Run finished with status killed' (Alice #55715).
+			expect(step?.status).toBe('stopped');
+			expect(step?.errorMessage).toBeNull();
 			expect(step?.exitCode).toBe(-1);
 			expect((await session(launched.id))?.status).toBe('stopped');
 			expect(await pipelineService.countActiveSessions()).toBe(0);
@@ -164,7 +167,7 @@ describe('Session Stop waits for its runs', () => {
 			await waitFor(async () => (await session(launched.id))?.status === 'stopped', 'stop');
 			const rows = await steps(launched.id);
 			expect(rows.map((row) => [row.stepName, row.status, row.exitCode])).toEqual([
-				['First', 'failed', -1],
+				['First', 'stopped', -1],
 			]);
 			expect(runs.runs.size).toBe(1);
 		});

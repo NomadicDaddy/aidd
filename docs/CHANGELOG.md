@@ -2,6 +2,16 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.6] - 2026-11-17
+
+### Fixed
+
+- A pipeline step whose run was killed by stopping its session now reads Stopped, like the session above it, instead of Failed in red with "Run finished with status killed". A real error the run left is still shown, and a write-boundary violation still fails the step. A run killed for any other reason, such as during recovery after a restart, still fails its step. Steps recorded before this change that failed only because of a stop read Stopped as well, on the Runs page and on the session report.
+
+### Changed
+
+- A stopped session in which a step failed on its own now reads "Stopped with failures" (amber) instead of plain Stopped. That shows in the session's row on the Runs page, in the Live Console's pipeline summary, and on the session report. The session is still stored, filtered and counted as stopped. The Dashboard doesn't show session status, so it's unchanged.
+
 ## [3.9.5] - 2026-11-17
 
 ### Security

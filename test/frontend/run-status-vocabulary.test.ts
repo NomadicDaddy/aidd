@@ -38,6 +38,12 @@ describe('canonical run-status vocabulary', () => {
 			tone: 'neutral',
 		});
 		expect(sessionStatusTone('stopped')).toBe(executionStatusPresentation.stopped.tone);
+		// Display-only (Alice #55715): a stopped session in which a step failed on its own. Not
+		// "Completed with failures", which would claim a completion that did not happen.
+		expect(executionStatusPresentation.stopped_with_failures).toMatchObject({
+			label: 'Stopped with failures',
+			tone: 'amber',
+		});
 	});
 
 	test('owns every telemetry bucket label and semantic tone', () => {

@@ -1,6 +1,8 @@
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
+import { isStopNarrative } from 'aidd-shared/pipeline/stepStop';
+
 import type { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
 import type { PipelineActiveTopLevelStep, PipelineStepStatus, WebRunStatus } from '../../types.ts';
 import type { RunService } from '../runService.ts';
@@ -138,21 +140,64 @@ export function stoppedStepOutcome(
 	return ranStepOutcome(dispatch, runStatus, boundaryError);
 }
 
+/**
+ * A run that ended `killed` while its session stopped was killed by that stop (Stop with force,
+ * or a kill), so its step reads `stopped`. Recording it `failed` with the generic 'Run finished
+ * with status killed' put a red Failed step under a neutral Stopped session for one operator
+ * action. A real error message the run left is kept. A write-boundary violation still fails the
+ * step, as it fails a completed one. Outside a stop, a killed run stays a failed step
+ * (stepStatusForRun), since that kill was not the operator's.
+ * @param run The step's last dispatch result.
+ * @param runStatus The terminal status of the run the step waited on.
+ * @param boundaryError The write-boundary violation found after the stop, or null.
+ * @returns The fields the step row is completed with.
+ */
 function ranStepOutcome(
 	run: StepDispatchResult,
 	runStatus: WebRunStatus,
 	boundaryError: null | string,
 ): StoppedStepOutcome {
-	const status = stepStatusForRun(runStatus);
-	const errors = [run.errorMessage, boundaryError].filter(
-		(error): error is string => typeof error === 'string' && error !== '',
-	);
 	return {
-		errorMessage: errors.length > 0 ? errors.join('; ') : undefined,
+		errorMessage: stoppedRunError(run.errorMessage, runStatus, boundaryError),
 		exitCode: run.exitCode,
 		outputSummary: run.outputSummary,
-		status: boundaryError !== null && status === 'completed' ? 'failed' : status,
+		status: stoppedRunStepStatus(runStatus, boundaryError),
 	};
+}
+
+/**
+ * The step status: a stop's kill reads stopped, and a boundary violation fails a finished run.
+ * @param runStatus The terminal status of the run the step waited on.
+ * @param boundaryError The write-boundary violation found after the stop, or null.
+ * @returns The status the step row is completed with.
+ */
+function stoppedRunStepStatus(
+	runStatus: WebRunStatus,
+	boundaryError: null | string,
+): PipelineStepStatus {
+	const killedByStop = runStatus === 'killed';
+	const status = killedByStop ? 'stopped' : stepStatusForRun(runStatus);
+	if (boundaryError === null) return status;
+	return status === 'completed' || killedByStop ? 'failed' : status;
+}
+
+/**
+ * The run's own error, without the stop's generic narrative, joined with any boundary error.
+ * @param runError The error the run's dispatch reported, if any.
+ * @param runStatus The terminal status of the run the step waited on.
+ * @param boundaryError The write-boundary violation found after the stop, or null.
+ * @returns The step row's error message, or undefined when there is none.
+ */
+function stoppedRunError(
+	runError: string | undefined,
+	runStatus: WebRunStatus,
+	boundaryError: null | string,
+): string | undefined {
+	const stopNarrative = runStatus === 'killed' && isStopNarrative(runError ?? null);
+	const errors = [stopNarrative ? undefined : runError, boundaryError].filter(
+		(error): error is string => typeof error === 'string' && error !== '',
+	);
+	return errors.length > 0 ? errors.join('; ') : undefined;
 }
 
 export const managedStepTypes = new Set(['aidd-cli', 'skill']);

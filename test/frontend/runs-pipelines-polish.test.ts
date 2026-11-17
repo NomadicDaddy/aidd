@@ -289,7 +289,9 @@ describe('runs and pipelines polish', () => {
 		expect(detail).toContain('<div className="@container mt-3 space-y-3">');
 		expect(detail).toContain('grid-cols-[minmax(0,max-content)_minmax(0,max-content)]');
 		expect(detail).not.toContain('@min-[32rem]:grid-cols-3');
-		expect(summary).toContain('`Step ${sessionStatusLabel(session.status).toLowerCase()}');
+		expect(summary).toContain(
+			'`Step ${sessionStatusLabel(sessionDisplayStatus(session)).toLowerCase()}',
+		);
 		expect(summary).toContain('`All ${session.totalSteps} steps completed${parkedSuffix}`');
 		expect(summary).not.toContain('rows.length');
 		expect(summary).not.toContain('`${executed} of ${rows.length} steps');

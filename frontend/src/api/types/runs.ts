@@ -231,6 +231,11 @@ export interface PipelineSessionRecord {
 	errorMessage: null | string;
 	executionIdentities: PipelineExecutionIdentity[];
 	id: string;
+	/**
+	 * Steps that failed on their own: every failed step except one that failed only because this
+	 * session's stop ended it. A stopped session with any reads "Stopped with failures".
+	 */
+	ownStepFailures: number;
 	parametersJson: string;
 	/**
 	 * How many of this session's runs parked their feature instead of completing it. Non-zero on a

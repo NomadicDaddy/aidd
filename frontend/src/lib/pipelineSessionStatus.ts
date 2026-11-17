@@ -1,6 +1,12 @@
+import { stepFailedOnlyByStop } from 'aidd-shared/pipeline/stepStop';
 import { executionStatusPresentation } from 'aidd-shared/runs/outcome';
 
-import type { PipelineSessionStatus, PipelineStepStatus } from '../api/types.ts';
+import type {
+	PipelineSessionRecord,
+	PipelineSessionStatus,
+	PipelineStepResultRecord,
+	PipelineStepStatus,
+} from '../api/types.ts';
 import type { Tone } from './tones.ts';
 
 /**
@@ -10,27 +16,56 @@ import type { Tone } from './tones.ts';
  * StepOutput), and the report page's copy also returned the raw status string as its label — so the
  * same session read "completed" on the report and "Completed" in the Runs table.
  */
-export function sessionStatusTone(status: PipelineSessionStatus | PipelineStepStatus): Tone {
+export function sessionStatusTone(status: PipelineStepStatus | SessionDisplayStatus): Tone {
 	return executionStatusPresentation[status].tone;
 }
 
-export function sessionStatusLabel(status: PipelineSessionStatus): string {
+export function sessionStatusLabel(status: SessionDisplayStatus): string {
 	return executionStatusPresentation[status].label;
+}
+
+/** A session's status as its badge shows it: the stored status, or 'stopped_with_failures'. */
+export type SessionDisplayStatus = 'stopped_with_failures' | PipelineSessionStatus;
+
+/**
+ * A stopped session in which a step failed on its own reads "Stopped with failures" (amber). Plain
+ * "Stopped" over a red step said nothing had gone wrong; "Completed with failures" would claim a
+ * completion that never happened. Display only: the stored status, filters and counts stay
+ * `stopped`.
+ */
+export function sessionDisplayStatus(
+	session: Pick<PipelineSessionRecord, 'ownStepFailures' | 'status'>,
+): SessionDisplayStatus {
+	return session.status === 'stopped' && session.ownStepFailures > 0
+		? 'stopped_with_failures'
+		: session.status;
 }
 
 /**
  * What a step's status badge shows. A step still in flight in a stopping session reads 'stopping':
  * its run was asked to stop and ends at its iteration boundary, after which the step records what
- * the run actually did.
+ * the run actually did. A step stored `failed` only because its session's stop ended it (rows
+ * written before the backend recorded those as stopped) reads 'stopped'.
  */
 export type StepBadgeStatus = 'stopping' | PipelineStepStatus;
 
+type StepOutcomeFields = Pick<PipelineStepResultRecord, 'errorMessage' | 'status'>;
+
 export function stepBadgeStatus(
-	stepStatus: PipelineStepStatus,
+	step: StepOutcomeFields,
 	sessionStatus: PipelineSessionStatus,
 ): StepBadgeStatus {
-	const inFlight = stepStatus === 'queued' || stepStatus === 'running';
-	return inFlight && sessionStatus === 'stopping' ? 'stopping' : stepStatus;
+	const inFlight = step.status === 'queued' || step.status === 'running';
+	if (inFlight && sessionStatus === 'stopping') return 'stopping';
+	return stepFailedOnlyByStop(step, sessionStatus) ? 'stopped' : step.status;
+}
+
+/** The failure reason a step row shows: none when the stop alone ended it. */
+export function stepFailureReason(
+	step: StepOutcomeFields,
+	sessionStatus: PipelineSessionStatus,
+): null | string {
+	return stepFailedOnlyByStop(step, sessionStatus) ? null : step.errorMessage;
 }
 
 export function stepStatusLabel(status: StepBadgeStatus): string {

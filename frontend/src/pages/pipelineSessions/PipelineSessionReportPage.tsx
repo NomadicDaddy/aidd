@@ -207,6 +207,7 @@ function StepsCard({ now, report }: { now: number; report: PipelineSessionReport
 						<ExecutedStepRow
 							attemptLabel={row.attemptLabel}
 							badgeStatus={row.badgeStatus}
+							failureReason={row.failureReason}
 							key={`exec-${row.result.id}`}
 							now={now}
 							parentStepName={row.parentStepName}

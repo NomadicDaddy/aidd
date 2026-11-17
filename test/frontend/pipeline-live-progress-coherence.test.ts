@@ -25,6 +25,7 @@ function makeSession(overrides: Partial<PipelineSessionRecord> = {}): PipelineSe
 		executionIdentities: [],
 		id: 'pipe_live',
 		parametersJson: '{}',
+		ownStepFailures: 0,
 		parkedWorkRuns: 0,
 		projectName: 'aidd',
 		projectPath: 'd:/applications/aidd',
@@ -148,7 +149,11 @@ describe('pipeline live progress coherence', () => {
 		expect(sessionSummary).toContain('completedTopLevelSteps');
 		expect(sessionSummary).toContain('pipelineActiveStepLabel(report.session)');
 		expect(sessionSummary).toContain('pipelineStepsCompletedLabel(report.session)');
-		expect(sessionSummary).toContain('toneSolid[sessionStatusTone(report.session.status)]');
+		// The solid tone follows the badge's display status ("Stopped with failures" included),
+		// whatever line breaks the formatter puts inside the index expression.
+		expect(sessionSummary.replaceAll(/\s+/gu, '')).toContain(
+			'toneSolid[sessionStatusTone(sessionDisplayStatus(report.session))]',
+		);
 		expect(sessionSummary).not.toContain('className="h-full rounded-full bg-accent"');
 		expect(reportPage).toContain('pipelineSessionStepSummary(report.session)');
 		expect(stepSummary).toContain('session.activeTopLevelStep');

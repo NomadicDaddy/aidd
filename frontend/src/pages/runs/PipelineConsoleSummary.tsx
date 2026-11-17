@@ -10,6 +10,7 @@ import { useRunRecord } from '../../hooks/useRuns.ts';
 import { pipelineProgressLabel } from '../../lib/pipelineProgress.ts';
 import {
 	isSessionActive,
+	sessionDisplayStatus,
 	sessionStatusLabel,
 	sessionStatusTone,
 } from '../../lib/pipelineSessionStatus.ts';
@@ -56,8 +57,8 @@ export function PipelineConsoleSummary({ session }: { session: PipelineSessionRe
 					}
 					badge={
 						<>
-							<Badge tone={sessionStatusTone(displayedSession.status)}>
-								{sessionStatusLabel(displayedSession.status)}
+							<Badge tone={sessionStatusTone(sessionDisplayStatus(displayedSession))}>
+								{sessionStatusLabel(sessionDisplayStatus(displayedSession))}
 							</Badge>
 							<span className="text-xs text-muted-foreground">
 								{pipelineProgressLabel(displayedSession)}

@@ -69,6 +69,7 @@ function StepRunQualifiers({ run }: { run: RunRecord | undefined }) {
 export function ExecutedStepRow({
 	attemptLabel,
 	badgeStatus,
+	failureReason,
 	now,
 	parentStepName,
 	sessionErrorMessage,
@@ -79,6 +80,8 @@ export function ExecutedStepRow({
 }: {
 	attemptLabel: null | string;
 	badgeStatus: StepBadgeStatus;
+	/** The red reason under the step; null when there is none or the session's stop alone ended it. */
+	failureReason: null | string;
 	now: number;
 	parentStepName: null | string;
 	sessionErrorMessage: null | string;
@@ -90,7 +93,7 @@ export function ExecutedStepRow({
 	// Only when it is the *same* sentence. A step that failed differently from the session — the
 	// common case in `completed_with_failures`, where the session names the first failure and a
 	// later step names its own — still says so here.
-	const errorIsRestated = step.errorMessage !== null && step.errorMessage === sessionErrorMessage;
+	const errorIsRestated = failureReason !== null && failureReason === sessionErrorMessage;
 	const runQuery = useRunRecord(step.runId ?? undefined, step.runId !== null);
 	const run = runQuery.data ?? undefined;
 	return (
@@ -168,9 +171,9 @@ export function ExecutedStepRow({
 					level="section"
 					title={suppressName ? 'Run detail' : step.stepName}
 				/>
-				{step.errorMessage && !errorIsRestated && (
+				{failureReason && !errorIsRestated && (
 					<p className={`mt-3 text-sm ${toneText.red} ${proseMeasureClass}`}>
-						{step.errorMessage}
+						{failureReason}
 					</p>
 				)}
 				{/* What the step did, then the transcript behind a disclosure — the order the Live

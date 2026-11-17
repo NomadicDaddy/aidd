@@ -79,6 +79,12 @@ export interface PipelineSessionRecord {
 	errorMessage: null | string;
 	executionIdentities: PipelineExecutionIdentity[];
 	id: string;
+	/**
+	 * Steps that failed on their own, at any depth: every failed step except one that failed only
+	 * because this session's stop ended it (aidd-shared/pipeline/stepStop). A stopped session with
+	 * any reads "Stopped with failures"; the stored status stays `stopped`.
+	 */
+	ownStepFailures: number;
 	parametersJson: string;
 	/**
 	 * How many of this session's runs parked their feature instead of completing it. Non-zero on a

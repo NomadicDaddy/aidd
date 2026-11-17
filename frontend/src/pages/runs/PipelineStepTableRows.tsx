@@ -156,7 +156,9 @@ export function PipelineStepTableRows({
 							{row.attemptLabel ? (
 								<Badge tone="amber">{row.attemptLabel}</Badge>
 							) : null}
-							{step.errorMessage && <FailureReason message={step.errorMessage} />}
+							{/* No red reason for a step that only the session's stop ended: the badge
+							    already reads Stopped, as the session above it does. */}
+							{row.failureReason && <FailureReason message={row.failureReason} />}
 						</td>
 						<td
 							className={cn(

@@ -1,3 +1,4 @@
+import { genericRunNarrative } from 'aidd-shared/pipeline/stepStop';
 import { type BackendName, normalizeBackendName } from 'aidd-shared/plan/types';
 import { basename } from 'node:path';
 
@@ -79,7 +80,7 @@ export function runFailureNarrative(run: {
 	const ai = run.aiSummary?.trim();
 	if (ai)
 		return ai.length > FAILURE_NARRATIVE_MAX ? `${ai.slice(0, FAILURE_NARRATIVE_MAX)}…` : ai;
-	return `Run finished with status ${run.status}`;
+	return genericRunNarrative(run.status);
 }
 
 // Parse a persisted session parameters_json blob back into a flat string map, tolerating

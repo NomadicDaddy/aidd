@@ -14,6 +14,7 @@ const session: PipelineSessionRecord = {
 	executionIdentities: [],
 	id: 'session-1',
 	parametersJson: '{}',
+	ownStepFailures: 0,
 	parkedWorkRuns: 0,
 	projectName: 'aidd',
 	projectPath: 'D:/applications/aidd',

@@ -20,6 +20,7 @@ function session(overrides: Partial<PipelineSessionRecord> = {}): PipelineSessio
 		executionIdentities: [],
 		id: 'pipeline-session',
 		parametersJson: '{}',
+		ownStepFailures: 0,
 		parkedWorkRuns: 0,
 		projectName: 'aidd',
 		projectPath: 'D:/applications/aidd',

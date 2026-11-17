@@ -15,7 +15,11 @@ import {
 	pipelineActiveStepLabel,
 	pipelineStepsCompletedLabel,
 } from '../../lib/pipelineProgress.ts';
-import { sessionStatusLabel, sessionStatusTone } from '../../lib/pipelineSessionStatus.ts';
+import {
+	sessionDisplayStatus,
+	sessionStatusLabel,
+	sessionStatusTone,
+} from '../../lib/pipelineSessionStatus.ts';
 import { buildStepRows } from '../../lib/pipelineStepRows.ts';
 import { toneSolid, toneText } from '../../lib/tones.ts';
 import { proseMeasureClass } from '../../lib/typography.ts';
@@ -108,8 +112,8 @@ export function SessionSummaryCard({
 					size="compact"
 					value={
 						<div className="flex flex-wrap items-center gap-1.5">
-							<Badge tone={sessionStatusTone(report.session.status)}>
-								{sessionStatusLabel(report.session.status)}
+							<Badge tone={sessionStatusTone(sessionDisplayStatus(report.session))}>
+								{sessionStatusLabel(sessionDisplayStatus(report.session))}
 							</Badge>
 							<ParkedWorkBadge parkedWorkRuns={report.session.parkedWorkRuns} />
 						</div>
@@ -168,7 +172,9 @@ export function SessionSummaryCard({
 								<div
 									className={cn(
 										'h-full rounded-full',
-										toneSolid[sessionStatusTone(report.session.status)],
+										toneSolid[
+											sessionStatusTone(sessionDisplayStatus(report.session))
+										],
 									)}
 									style={{ width: `${progressPercent}%` }}
 								/>

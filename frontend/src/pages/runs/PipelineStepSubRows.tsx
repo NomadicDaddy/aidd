@@ -104,8 +104,8 @@ export function PipelineStepSubRows({
 								{formatActiveDuration(step.durationMs, step.startedAt, now)}
 							</span>
 						</div>
-						{step.errorMessage && (
-							<FailureReason className="pl-8" message={step.errorMessage} />
+						{row.failureReason && (
+							<FailureReason className="pl-8" message={row.failureReason} />
 						)}
 					</li>
 				);

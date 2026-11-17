@@ -1,7 +1,7 @@
 import type { PipelineSessionRecord } from '../../api/types.ts';
 
 import { pipelineSkippedSuffix } from '../../lib/pipelineProgress.ts';
-import { sessionStatusLabel } from '../../lib/pipelineSessionStatus.ts';
+import { sessionDisplayStatus, sessionStatusLabel } from '../../lib/pipelineSessionStatus.ts';
 
 export function pipelineSessionStepSummary(session: PipelineSessionRecord): string {
 	const completedSteps = session.completedTopLevelSteps;
@@ -24,12 +24,12 @@ export function pipelineSessionStepSummary(session: PipelineSessionRecord): stri
 	}
 	if (completedSteps < session.totalSteps) {
 		const stepNoun = session.totalSteps === 1 ? 'step' : 'steps';
-		return `${sessionStatusLabel(session.status)}: ${completedSteps} of ${session.totalSteps} ${stepNoun} completed${skipped}${parkedSuffix}`;
+		return `${sessionStatusLabel(sessionDisplayStatus(session))}: ${completedSteps} of ${session.totalSteps} ${stepNoun} completed${skipped}${parkedSuffix}`;
 	}
 	if (session.totalSteps === 1) {
-		return `Step ${sessionStatusLabel(session.status).toLowerCase()}${parkedSuffix}`;
+		return `Step ${sessionStatusLabel(sessionDisplayStatus(session)).toLowerCase()}${parkedSuffix}`;
 	}
 	return session.status === 'completed'
 		? `All ${session.totalSteps} steps completed${parkedSuffix}`
-		: `All ${session.totalSteps} steps completed · session ${sessionStatusLabel(session.status).toLowerCase()}${parkedSuffix}`;
+		: `All ${session.totalSteps} steps completed · session ${sessionStatusLabel(sessionDisplayStatus(session)).toLowerCase()}${parkedSuffix}`;
 }

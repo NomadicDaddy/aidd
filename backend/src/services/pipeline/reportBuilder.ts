@@ -1,3 +1,4 @@
+import { countOwnStepFailures } from 'aidd-shared/pipeline/stepStop';
 import { and, asc, count, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -13,8 +14,9 @@ import type { PipelineSessionRow } from './types.ts';
 import { pipelineSessions, pipelineStepResults, runs } from '../../db/schema.ts';
 import { clampLimit, type CursorPage, decodeCursor, encodeCursor } from '../pagination.ts';
 import { activeSessionStatuses } from './helpers.ts';
+import { loadOwnStepFailures } from './ownStepFailures.ts';
 import { indexParkedWorkRuns } from './parkedWork.ts';
-import { toSessionRecord, toStepResultRecord } from './recordMappers.ts';
+import { sessionCounts, toSessionRecord, toStepResultRecord } from './recordMappers.ts';
 
 interface PipelineRunIdentityRow extends PipelineExecutionIdentity {
 	id: string;
@@ -128,16 +130,14 @@ export class ReportBuilder {
 	async getSession(id: string): Promise<PipelineSessionRecord | undefined> {
 		const row = await this.findSessionRow(id);
 		if (!row) return undefined;
-		const [identities, progress] = await Promise.all([
+		const [identities, progress, ownFailures] = await Promise.all([
 			this.loadIdentityIndexes([id]),
 			this.loadTopLevelStepProgress([id]),
+			loadOwnStepFailures(this.db, [row]),
 		]);
 		return toSessionRecord(
 			row,
-			{
-				completed: progress.completedBySessionId.get(id) ?? 0,
-				skipped: progress.skippedBySessionId.get(id) ?? 0,
-			},
+			sessionCounts(progress, ownFailures, id),
 			identities.bySessionId.get(id),
 			progress.activeBySessionId.get(id) ?? null,
 			identities.parkedWorkBySessionId.get(id) ?? 0,
@@ -171,18 +171,16 @@ export class ReportBuilder {
 		const page = rows.slice(0, limit);
 		const last = page[page.length - 1];
 		const sessionIds = page.map((row) => row.id);
-		const [identities, progress] = await Promise.all([
+		const [identities, progress, ownFailures] = await Promise.all([
 			this.loadIdentityIndexes(sessionIds),
 			this.loadTopLevelStepProgress(sessionIds),
+			loadOwnStepFailures(this.db, page),
 		]);
 		return {
 			items: page.map((row) =>
 				toSessionRecord(
 					row,
-					{
-						completed: progress.completedBySessionId.get(row.id) ?? 0,
-						skipped: progress.skippedBySessionId.get(row.id) ?? 0,
-					},
+					sessionCounts(progress, ownFailures, row.id),
 					identities.bySessionId.get(row.id),
 					progress.activeBySessionId.get(row.id) ?? null,
 					identities.parkedWorkBySessionId.get(row.id) ?? 0,
@@ -206,14 +204,12 @@ export class ReportBuilder {
 			this.readRecipeSteps(row.recipeId),
 		]);
 		const progress = indexTopLevelStepProgress(stepRows);
+		const ownFailures = new Map([[id, countOwnStepFailures(stepRows, row.status)]]);
 		return {
 			recipeSteps,
 			session: toSessionRecord(
 				row,
-				{
-					completed: progress.completedBySessionId.get(id) ?? 0,
-					skipped: progress.skippedBySessionId.get(id) ?? 0,
-				},
+				sessionCounts(progress, ownFailures, id),
 				identities.bySessionId.get(id),
 				progress.activeBySessionId.get(id) ?? null,
 				identities.parkedWorkBySessionId.get(id) ?? 0,

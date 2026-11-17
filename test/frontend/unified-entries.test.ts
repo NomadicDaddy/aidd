@@ -72,6 +72,7 @@ function makeSession(overrides: Partial<PipelineSessionRecord> = {}): PipelineSe
 		executionIdentities: [],
 		id: 'sess_1',
 		parametersJson: '{}',
+		ownStepFailures: 0,
 		parkedWorkRuns: 0,
 		projectName: 'aidd',
 		projectPath: 'd:/applications/aidd',

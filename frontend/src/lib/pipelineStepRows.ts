@@ -4,7 +4,11 @@ import type {
 	RecipeStepDefinition,
 } from '../api/types.ts';
 
-import { stepBadgeStatus, type StepBadgeStatus } from './pipelineSessionStatus.ts';
+import {
+	stepBadgeStatus,
+	type StepBadgeStatus,
+	stepFailureReason,
+} from './pipelineSessionStatus.ts';
 import { buildAttemptLabels } from './pipelineStepAttempts.ts';
 
 /**
@@ -24,6 +28,8 @@ export type StepRow =
 			attemptLabel: null | string;
 			/** The step's status as its badge shows it ('stopping' while its session stops). */
 			badgeStatus: StepBadgeStatus;
+			/** The failure reason the row shows; null when there is none or the stop alone ended it. */
+			failureReason: null | string;
 			kind: 'executed';
 			parentStepName: null | string;
 			result: PipelineStepResultRecord;
@@ -39,7 +45,8 @@ export function buildStepRows(report: PipelineSessionReport): StepRow[] {
 	const attemptLabels = buildAttemptLabels(executed);
 	const executedRow = (result: PipelineStepResultRecord): StepRow => ({
 		attemptLabel: attemptLabels.get(result.id) ?? null,
-		badgeStatus: stepBadgeStatus(result.status, report.session.status),
+		badgeStatus: stepBadgeStatus(result, report.session.status),
+		failureReason: stepFailureReason(result, report.session.status),
 		kind: 'executed',
 		parentStepName:
 			result.parentStepResultId === null

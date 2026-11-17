@@ -19,9 +19,39 @@ function sessionLaunchIdentities(row: PipelineSessionRow): PipelineExecutionIden
 	return Object.values(identity).some((value) => value !== null) ? [identity] : [];
 }
 
+interface SessionCounts {
+	completed: number;
+	ownFailures: number;
+	skipped: number;
+}
+
+/**
+ * A session's counts, read by id from the progress indexes and the own-failure counts.
+ * @param progress The top-level step progress indexes.
+ * @param progress.completedBySessionId Completed top-level steps by session id.
+ * @param progress.skippedBySessionId Skipped top-level steps by session id.
+ * @param ownFailures Steps that failed on their own, by session id.
+ * @param id The session id.
+ * @returns The counts the session record carries.
+ */
+export function sessionCounts(
+	progress: {
+		completedBySessionId: Map<string, number>;
+		skippedBySessionId: Map<string, number>;
+	},
+	ownFailures: Map<string, number>,
+	id: string,
+): SessionCounts {
+	return {
+		completed: progress.completedBySessionId.get(id) ?? 0,
+		ownFailures: ownFailures.get(id) ?? 0,
+		skipped: progress.skippedBySessionId.get(id) ?? 0,
+	};
+}
+
 export function toSessionRecord(
 	row: PipelineSessionRow,
-	progress: { completed: number; skipped: number },
+	progress: SessionCounts,
 	executionIdentities: PipelineExecutionIdentity[] = [],
 	activeTopLevelStep: null | PipelineActiveTopLevelStep = null,
 	parkedWorkRuns = 0,
@@ -35,6 +65,7 @@ export function toSessionRecord(
 		executionIdentities:
 			executionIdentities.length > 0 ? executionIdentities : sessionLaunchIdentities(row),
 		id: row.id,
+		ownStepFailures: progress.ownFailures,
 		parametersJson: row.parametersJson,
 		parkedWorkRuns,
 		projectName: row.projectName,

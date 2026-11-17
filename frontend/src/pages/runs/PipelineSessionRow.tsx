@@ -15,6 +15,7 @@ import { formatActiveDuration, formatDate } from '../../lib/formatters.ts';
 import { pipelineProgressLabel } from '../../lib/pipelineProgress.ts';
 import {
 	isSessionActive,
+	sessionDisplayStatus,
 	sessionStatusLabel,
 	sessionStatusTone,
 	sessionStopUnavailableReason,
@@ -241,8 +242,8 @@ export function PipelineSessionRow(props: PipelineSessionRowProps) {
 			</td>
 			<td className="px-3 py-3">
 				<div className="flex flex-wrap items-center gap-1.5">
-					<Badge tone={sessionStatusTone(session.status)}>
-						{sessionStatusLabel(session.status)}
+					<Badge tone={sessionStatusTone(sessionDisplayStatus(session))}>
+						{sessionStatusLabel(sessionDisplayStatus(session))}
 					</Badge>
 					<ParkedWorkBadge parkedWorkRuns={session.parkedWorkRuns} />
 				</div>
@@ -276,8 +277,8 @@ export function PipelineSessionMobileCard(props: PipelineSessionRowProps) {
 			<SessionTitle {...props} />
 			<SessionMeta projectRouteId={props.projectRouteId} session={session} />
 			<div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-				<Badge tone={sessionStatusTone(session.status)}>
-					{sessionStatusLabel(session.status)}
+				<Badge tone={sessionStatusTone(sessionDisplayStatus(session))}>
+					{sessionStatusLabel(sessionDisplayStatus(session))}
 				</Badge>
 				<ParkedWorkBadge parkedWorkRuns={session.parkedWorkRuns} />
 				<span className="tabular-nums">

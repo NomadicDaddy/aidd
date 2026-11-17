@@ -38,13 +38,29 @@ export function globShape(pattern: string): { maxDepth: number; prefix: string[]
 	};
 }
 
+/** The dot folders a pattern names (dotFolderParts). */
+export interface DotFolders {
+	/** After the first `**`: non-final dot-led parts, which a dot folder at any depth may match. */
+	anyDepth: Glob[];
+	/** Before it: per depth, the dot-led part a dot folder there must match, or null. */
+	fixed: (Glob | null)[];
+}
+
 /**
- * For each depth, the dot-led pattern part a dot folder there must match, until the first `**`;
- * null where that depth's part names no dot.
+ * The dot folders a pattern names, as scan (dot: false) enters them on Bun 1.4.3 (Morticia
+ * #55579 L3, #55585 L4). Before the first `**` a dot-led part opens a dot folder at its own
+ * depth. After it, a non-final dot-led part opens a matching dot folder at any depth, so a
+ * `.github` part after `**` opens `.github`, while a final dot part names only files, so `**`
+ * followed by `.*` opens no dot folder.
  * @param parts - The normalised pattern's parts.
- * @returns One entry per depth up to the first `**`.
+ * @returns The fixed-depth and any-depth dot folder parts.
  */
-export function dotFolderParts(parts: string[]): (Glob | null)[] {
-	const fixed = parts.indexOf('**') === -1 ? parts : parts.slice(0, parts.indexOf('**'));
-	return fixed.map((part) => (part.startsWith('.') ? new Glob(part) : null));
+export function dotFolderParts(parts: string[]): DotFolders {
+	const globstar = parts.indexOf('**');
+	const before = globstar === -1 ? parts : parts.slice(0, globstar);
+	const after = globstar === -1 ? [] : parts.slice(globstar + 1, -1);
+	return {
+		anyDepth: after.filter((part) => part.startsWith('.')).map((part) => new Glob(part)),
+		fixed: before.map((part) => (part.startsWith('.') ? new Glob(part) : null)),
+	};
 }

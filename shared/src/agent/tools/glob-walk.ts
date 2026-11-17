@@ -23,7 +23,7 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 
 import { resolveRealRoot, resolveWorkspacePath } from './constants.ts';
-import { dotFolderParts, globShape, normalisedPattern } from './glob-pattern.ts';
+import { dotFolderParts, type DotFolders, globShape, normalisedPattern } from './glob-pattern.ts';
 
 /** The filesystem calls the walk makes, each bounded by the stop; tests count them. */
 export interface WalkIo {
@@ -59,8 +59,8 @@ interface Folder {
 }
 
 interface WalkState {
-	/** Per depth, the dot-led part a dot folder there must match (dotFolderParts). */
-	dotFolders: (Glob | null)[];
+	/** The dot folders the pattern names (dotFolderParts). */
+	dotFolders: DotFolders;
 	/** The pattern's parts that start with a dot: the only names a dot file may match. */
 	dotParts: Glob[];
 	glob: Glob;
@@ -173,11 +173,9 @@ async function visitEntry(
 }
 
 /**
- * scan's dot rule (dot: false), as measured against Bun 1.4.3 (Morticia #55570 L1, #55579 L3).
- * A dot file matches only through a pattern part that starts with a dot. A dot folder is entered
- * only where the pattern part at its own depth starts with a dot and matches it, before any `**`,
- * so `.hid*` opens `.hidden` while `**` and `**` followed by a dot part open no dot folder, and
- * naming `.env` doesn't open `.git`.
+ * scan's dot rule (dot: false), as measured against Bun 1.4.3: a dot file matches only through a
+ * pattern part that starts with a dot, and a dot folder only where the pattern names one
+ * (dotFolderParts), so naming `.env` doesn't open `.git`.
  */
 function dotAllowed(
 	state: WalkState,
@@ -186,7 +184,13 @@ function dotAllowed(
 ): boolean {
 	const name = rel[rel.length - 1] ?? '';
 	if (kind === 'file') return state.dotParts.some((part) => part.match(name));
-	return kind === 'dir' && (state.dotFolders[rel.length - 1]?.match(name) ?? false);
+	return kind === 'dir' && dotFolderNamed(state, rel.length - 1, name);
+}
+
+/** Whether the pattern names this dot folder: at its own depth, or at any depth after `**`. */
+function dotFolderNamed(state: WalkState, depth: number, name: string): boolean {
+	if (state.dotFolders.fixed[depth]?.match(name) === true) return true;
+	return state.dotFolders.anyDepth.some((part) => part.match(name));
 }
 
 /** The walk's state, and the stop that ends it. */

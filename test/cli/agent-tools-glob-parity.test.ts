@@ -23,6 +23,9 @@ const FILES = [
 	'.hidden/sub/.env',
 	'.hidden/inner.ts',
 	'.hidden/a.txt',
+	'a/.hidden2/d.txt',
+	'.github/workflows/ci.yml',
+	'pkg/.github/workflows/release.yml',
 	'.git/config',
 	'frontend/x.tsx',
 	'frontend/y.css',
@@ -45,6 +48,9 @@ const PATTERNS = [
 	'**/.*',
 	'.*',
 	'.git/*',
+	'**/.hid*/*',
+	'**/.github/**/*.yml',
+	'**/.github/workflows/*.yml',
 ];
 
 async function withTree(run: (workspace: string) => Promise<void>): Promise<void> {

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import type { Dirent } from 'node:fs';
+
 import { Glob } from 'bun';
 import { join } from 'node:path';
 import { globWorkspace } from 'aidd-shared/agent/tools/glob-search';
@@ -108,6 +110,29 @@ describe('the glob walk finds what Bun scan finds', () => {
 				},
 			);
 			expect(walk.unreadable).toBe(1);
+		});
+	});
+
+	test("a link whose target can't be read is counted, not passed over", async () => {
+		await withTree(async (workspace) => {
+			// stat runs only for a link entry, so the listing offers one (Roger, mail 85f5e261).
+			const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+			const link = {
+				isDirectory: () => false,
+				isFile: () => false,
+				isSymbolicLink: () => true,
+				name: 'link.ts',
+			} as unknown as Dirent;
+			const walk = await walkGlob(
+				{ cap: 500, dir: workspace, pattern: '*.ts', searchRel: '.', workspace },
+				new Promise(() => {}),
+				{
+					read: async () => await Promise.resolve([link]),
+					stat: async () => await Promise.reject(denied),
+				},
+			);
+			expect(walk.unreadable).toBe(1);
+			expect(walk.matches).toEqual([]);
 		});
 	});
 });

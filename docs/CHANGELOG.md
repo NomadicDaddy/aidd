@@ -10,7 +10,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- The agent's grep and glob searches now stop after five minutes and say so, where before a search over a large folder with few matches could run for as long as it took. Glob now also honours a cancelled run, as grep and bash already did, and a search cancelled before it starts returns nothing. A stopped glob stops reading folders at once, rather than leaving its walk running in the background.
+- The agent's grep and glob searches now stop after five minutes and say so, where before a search over a large folder with few matches could run for as long as it took. Glob now also honours a cancelled run, as grep and bash already did, and a search cancelled before it starts returns nothing. A stopped glob stops reading folders at once, rather than leaving its walk running in the background, and a glob that couldn't read a folder says so instead of reporting fewer files.
 
 ## [3.9.2] - 2026-11-16
 

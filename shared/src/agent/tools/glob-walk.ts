@@ -58,14 +58,17 @@ interface Folder {
 }
 
 interface WalkState {
+	/** The pattern's parts that start with a dot: the only names a dot file may match. */
+	dotParts: Glob[];
 	glob: Glob;
 	io: WalkIo;
+	/** The pattern's own leading `./`, which scan kept on every match it returned. */
+	lead: string;
 	maxDepth: number;
 	plan: GlobWalkPlan;
 	realRoot: string;
 	result: GlobWalk;
 	seen: Set<string>;
-	showDots: boolean;
 	stopped: Promise<unknown>;
 	/** Set once the stop settles; no call starts after it. */
 	stopping: boolean;
@@ -78,6 +81,19 @@ const nodeIo: WalkIo = {
 	realpath: (path) => realpath(path),
 	stat: (path) => stat(path),
 };
+
+/**
+ * The pattern as Glob.match reads a walked path: `/`-separated, with no empty or `.` parts, so
+ * `./src/*` matches `src/a.ts` as scan's did (Morticia #55570 M2).
+ * @param pattern - The glob pattern.
+ * @returns The same pattern, normalised.
+ */
+export function normalisedPattern(pattern: string): string {
+	return pattern
+		.split(/[\\/]/)
+		.filter((part) => part !== '' && part !== '.')
+		.join('/');
+}
 
 /**
  * Where the walk starts and how deep a match can be: the pattern's leading literal folders are
@@ -114,17 +130,20 @@ async function bounded<T>(state: WalkState, call: () => Promise<T>): Promise<'st
 	return 'stop';
 }
 
-/** A folder that doesn't exist holds nothing; any other listing failure is counted. */
-function listingFailed(state: WalkState, error: unknown): Dirent[] {
-	const code = (error as NodeJS.ErrnoException | null)?.code;
-	if (code !== 'ENOENT' && code !== 'ENOTDIR') state.result.unreadable += 1;
-	return [];
+/**
+ * A path that doesn't exist holds nothing. Any other failure, of a listing, a link's target or a
+ * real path, is counted, so an incomplete answer says so (Roger 5Q-2).
+ */
+function counted<T>(state: WalkState, empty: T): (error: unknown) => T {
+	return (error) => {
+		const code = (error as NodeJS.ErrnoException | null)?.code;
+		if (code !== 'ENOENT' && code !== 'ENOTDIR') state.result.unreadable += 1;
+		return empty;
+	};
 }
 
 async function readFolder(state: WalkState, path: string): Promise<'stop' | Dirent[]> {
-	return await bounded(state, () =>
-		state.io.read(path).catch((error: unknown) => listingFailed(state, error)),
-	);
+	return await bounded(state, () => state.io.read(path).catch(counted<Dirent[]>(state, [])));
 }
 
 /** A folder or file, following a link to see which; null for anything else, 'stop' on a stop. */
@@ -136,7 +155,7 @@ async function entryKind(
 	if (entry.isDirectory()) return 'dir';
 	if (entry.isFile()) return 'file';
 	if (!entry.isSymbolicLink()) return null;
-	const target = await bounded(state, () => state.io.stat(path).catch(() => null));
+	const target = await bounded(state, () => state.io.stat(path).catch(counted(state, null)));
 	if (target === 'stop' || target === null) return target;
 	return target.isDirectory() ? 'dir' : 'file';
 }
@@ -146,7 +165,7 @@ async function entryKind(
  * entered already. One that leads out is counted.
  */
 async function mayEnter(state: WalkState, path: string): Promise<boolean> {
-	const real = await bounded(state, () => state.io.realpath(path).catch(() => null));
+	const real = await bounded(state, () => state.io.realpath(path).catch(counted(state, null)));
 	if (real === 'stop' || real === null) return false;
 	const rel = relative(state.realRoot, real);
 	if (rel.startsWith('..') || isAbsolute(rel)) {
@@ -162,7 +181,7 @@ async function mayEnter(state: WalkState, path: string): Promise<boolean> {
 function keepMatch(state: WalkState, rel: string[]): void {
 	const inside = resolveWorkspacePath(join(state.plan.searchRel, ...rel), state.plan.workspace);
 	if ('error' in inside) state.result.withheld += 1;
-	else state.result.matches.push(join(...rel));
+	else state.result.matches.push(`${state.lead}${join(...rel)}`);
 }
 
 /** A folder is queued while a match could still lie below it, and only once it may be entered. */
@@ -176,12 +195,21 @@ async function visitEntry(
 	entry: Dirent,
 	pending: Folder[],
 ): Promise<void> {
-	if (!state.showDots && entry.name.startsWith('.')) return;
 	const rel = [...folder.rel, entry.name];
 	const path = join(folder.path, entry.name);
 	const kind = await entryKind(state, entry, path);
+	if (entry.name.startsWith('.') && !dotAllowed(state, entry.name, kind)) return;
 	if (kind === 'file' && state.glob.match(rel.join('/'))) keepMatch(state, rel);
 	if (kind === 'dir') await queueFolder(state, { depth: folder.depth + 1, path, rel }, pending);
+}
+
+/**
+ * scan's dot rule (dot: false), as measured against Bun 1.4.3 (Morticia #55570 L1): a dot folder
+ * is never entered, and a dot file matches only through a pattern part that starts with a dot, so
+ * naming `.env` doesn't open `.git` or any other dot folder.
+ */
+function dotAllowed(state: WalkState, name: string, kind: 'dir' | 'file' | 'stop' | null): boolean {
+	return kind === 'file' && state.dotParts.some((part) => part.match(name));
 }
 
 /** The walk's state, and the stop that ends it. */
@@ -191,15 +219,20 @@ function walkState(
 	stopped: Promise<unknown>,
 	io: WalkIo,
 ): WalkState {
+	const pattern = normalisedPattern(plan.pattern);
 	const state: WalkState = {
-		glob: new Glob(plan.pattern),
+		dotParts: pattern
+			.split('/')
+			.filter((part) => part.startsWith('.'))
+			.map((part) => new Glob(part)),
+		glob: new Glob(pattern),
 		io,
+		lead: /^\.[\\/]/.exec(plan.pattern)?.[0] ?? '',
 		maxDepth,
 		plan,
 		realRoot: resolveRealRoot(plan.workspace),
 		result: { matches: [], stopped: false, unreadable: 0, withheld: 0 },
 		seen: new Set(),
-		showDots: /(^|[\\/{,])\.[^.\\/]/.test(plan.pattern),
 		stopped,
 		stopping: false,
 	};

@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.7] - 2026-11-17
+
+### Changed
+
+- `bun run smoke:qc:fast`, and so the pre-commit hook, now runs the function-size ratchet second, after the line-limit check, so a change that adds a function over complexity 7 or over 40 lines beyond the committed baseline fails before it's committed. Until now the ratchet ran only in the full `smoke:qc`, and 3.9.4 merged over it after passing the fast gate, both reviews and the full test. It replays from the step cache while none of the files it measures has changed, so a warm run adds nothing.
+
 ## [3.9.6] - 2026-11-17
 
 ### Fixed

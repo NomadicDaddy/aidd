@@ -211,7 +211,7 @@ model → provider default), so the CLI and web panel can never disagree. Full r
 ```powershell
 bun run start -- --project-dir . --check-features
 bun run start -- --project-dir . --check-artifacts
-bun run smoke:qc:fast # cached max-lines, typecheck, format, and lint inner loop
+bun run smoke:qc:fast # cached max-lines, function-size, typecheck, format, and lint inner loop
 bun run smoke:qc      # typecheck, tests, frontend build, audit mapping, formatting
 bun run smoke:e2e
 bun run smoke:backends

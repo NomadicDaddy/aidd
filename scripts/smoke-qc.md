@@ -1,7 +1,7 @@
 # smoke:qc runbook
 
 The quality gate. `bun run smoke:qc` runs every step below in order and reports all failures;
-`bun run smoke:qc:fast` runs the four-step static subset that `scripts/smokestack/hooks/pre-commit`
+`bun run smoke:qc:fast` runs the five-step static subset that `scripts/smokestack/hooks/pre-commit`
 uses.
 
 **The step lists on this page are generated.** They come from `scripts/lib/smoke-qc/steps.ts`, which
@@ -136,11 +136,13 @@ Steps (in order):
 
 ## Fast gate (`bun run smoke:qc:fast`)
 
-The inner-loop gate: formatting, line limit, types, and lint. No test suite, no builds, no project
-checks. Run it repeatedly while fixing errors, then run the full gate once before committing.
+The inner-loop gate: line limit, the function-size ratchet, types, formatting and lint. No test
+suite, no builds, no project checks. Run it repeatedly while fixing errors, then run the full gate
+once before committing. The ratchet is here because it once ran only in the full gate, and a
+branch that passed this gate, both reviews and the full test still merged over it.
 
 Its order is measured rather than intuited (cost ÷ P(fail), with the numbers recorded in
-`scripts/lib/smoke-qc/fast-subset.ts`). It happens to keep the four steps in the same relative
+`scripts/lib/smoke-qc/fast-subset.ts`). It happens to keep the five steps in the same relative
 order as the full gate. `lint` is
 replaced here by `lint:fast`, which uses ESLint's `--cache`; the replacement records under its own
 cache key so a fast pass can never satisfy the full gate's uncached `lint`.
@@ -152,9 +154,11 @@ Steps (in order):
 
 1. `bun run check:max-lines`
     - Source modules warn at 290 lines and fail above the 300-line modularity ceiling.
-2. `bun run typecheck`
+2. `bun run check:function-size`
+    - No change adds functions over complexity 7 or over 40 lines beyond the committed baseline.
+3. `bun run typecheck`
     - The root and frontend TypeScript projects compile with no errors.
-3. `bun run format:check`
+4. `bun run format:check`
     - Prettier reports no formatting drift.
-4. `bun run lint:fast`
+5. `bun run lint:fast`
     - Every workspace passes ESLint, with the cache the inner loop wants.

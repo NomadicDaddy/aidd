@@ -59,6 +59,16 @@ describe('smoke:qc --fast subset', () => {
 		expect(FAST_QC_STEP_NAMES).toContain('format:check');
 	});
 
+	test('holds the function-size ratchet, cached on what it reads', () => {
+		// 3.9.4 merged over the ratchet after passing this gate, both reviews and the full test,
+		// because the ratchet ran only in the full gate. Here it runs as the full gate's own step,
+		// so a hit replays only when the files the ratchet measures are unchanged.
+		expect(FAST_QC_STEP_NAMES).toContain('check:function-size');
+		const step = FAST_QC_STEPS.find((candidate) => candidate.name === 'check:function-size');
+		expect(step?.command).toEqual(['bun', 'run', 'check:function-size']);
+		expect(isKnownSmokeCacheStep('check:function-size')).toBe(true);
+	});
+
 	test('classifies every smoke step as cacheable or intentionally uncacheable', () => {
 		for (const step of SMOKE_QC_STEPS) {
 			expect(isKnownSmokeCacheStep(step.name)).toBe(true);

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, symlink } from 'node:fs/promises';
+import { mkdir, readdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { globWorkspace } from 'aidd-shared/agent/tools/glob-search';
+import { type ReadDirectory, walkGlob } from 'aidd-shared/agent/tools/glob-walk';
 import { executeTool } from 'aidd-shared/agent/tools/index';
 import { searchStop } from 'aidd-shared/agent/tools/search-bounds';
 import { grepWorkspace } from 'aidd-shared/agent/tools/shell';
@@ -74,12 +75,12 @@ describe('glob stays in the workspace', () => {
 		});
 	});
 
-	test('a match through a junction that leads out is withheld, not named', async () => {
+	test('a junction that leads out is left unread, and nothing beyond it is named', async () => {
 		await withFixture(async ({ workspace }) => {
 			const result = await glob('link/*', workspace);
 			expect(result).not.toContain('sentinel');
 			expect(result).toContain('No files found matching pattern.');
-			expect(result).toContain('1 match(es) outside the workspace were withheld');
+			expect(result).toContain('1 link(s) leading outside the workspace were left out');
 		});
 	});
 
@@ -143,7 +144,7 @@ describe('searches stop when cancelled or late', () => {
 		try {
 			await Promise.all(
 				Array.from({ length: 2000 }, (_, i) =>
-					Bun.write(join(workspace, `d${String(i % 40)}`, `f${String(i)}.txt`), 'x'),
+					Bun.write(join(workspace, `d${String(i % 400)}`, `f${String(i)}.txt`), 'x'),
 				),
 			);
 			// No file matches, so the walk yields nothing until it ends: the deadline must stop it.
@@ -158,6 +159,32 @@ describe('searches stop when cancelled or late', () => {
 			await removeTempTree(workspace).catch(() => {});
 		}
 	}, 60_000);
+
+	test('no folder is read once the search has stopped', async () => {
+		await withFixture(async ({ workspace }) => {
+			// The work stops, not only the wait (Roger, mail 08036b4b): the stop settles during
+			// the second read, and no third read ever starts, before the walk returns or after.
+			let reads = 0;
+			let stopNow = (): void => {};
+			const stopped = new Promise<void>((resolve) => {
+				stopNow = resolve;
+			});
+			const read: ReadDirectory = async (dir) => {
+				reads += 1;
+				if (reads === 2) stopNow();
+				return await readdir(dir, { withFileTypes: true });
+			};
+			const walk = await walkGlob(
+				{ cap: 500, dir: workspace, pattern: '**/*.nomatch', searchRel: '.', workspace },
+				stopped,
+				read,
+			);
+			expect(walk.stopped).toBe(true);
+			expect(reads).toBe(2);
+			await Bun.sleep(200);
+			expect(reads).toBe(2);
+		});
+	});
 
 	test.if(ripgrepAvailable)('a grep that runs past its deadline reports a timeout', async () => {
 		await withFixture(async ({ workspace }) => {

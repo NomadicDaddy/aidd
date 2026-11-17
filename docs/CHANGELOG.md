@@ -6,11 +6,11 @@ All notable public aidd releases are documented here.
 
 ### Security
 
-- The agent's glob tool now stays inside the project. A pattern that could reach outside it (one starting with a drive letter or a slash, or with a `..` step, including one inside braces such as `{..,src}`) is refused before anything is searched. Every match is also checked against the project the way read and write paths are, so a link or junction inside the project that leads out no longer lists the files beyond it: such matches are left out, and the result says how many.
+- The agent's glob tool now stays inside the project. A pattern that could reach outside it (one starting with a drive letter or a slash, or with a `..` step, including one inside braces such as `{..,src}`) is refused before anything is searched. A link or junction inside the project that leads out is no longer followed, so nothing beyond it is listed, and the result says how many were left out. Every match is also checked against the project the way read and write paths are.
 
 ### Fixed
 
-- The agent's grep and glob searches now stop after five minutes and say so, where before a search over a large folder with few matches could run for as long as it took. Glob now also honours a cancelled run, as grep and bash already did, and a search cancelled before it starts returns nothing.
+- The agent's grep and glob searches now stop after five minutes and say so, where before a search over a large folder with few matches could run for as long as it took. Glob now also honours a cancelled run, as grep and bash already did, and a search cancelled before it starts returns nothing. A stopped glob stops reading folders at once, rather than leaving its walk running in the background.
 
 ## [3.9.2] - 2026-11-16
 

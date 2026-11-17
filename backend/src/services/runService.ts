@@ -1,6 +1,7 @@
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
+import type { AiddRunProvenance } from 'aidd-shared/run-provenance';
 
-import { type AiddRunProvenance, resolveAiddRunProvenance } from 'aidd-shared/run-provenance';
+import { resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
 
 import type { WebDatabase } from '../db/client.ts';
 import type { DbCommands } from '../db/commands.ts';

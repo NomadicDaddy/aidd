@@ -7,7 +7,7 @@ import { createFeatureLeaseService } from 'aidd-shared/metadata/feature-leases';
 import { runStopFilePath } from 'aidd-shared/metadata/paths';
 import { resolveMilestone, UnknownMilestoneError } from 'aidd-shared/metadata/roadmap';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
-import { readAiddVersion, resolveAiddRunProvenance } from 'aidd-shared/run-provenance';
+import { readAiddVersion, resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
 import { resolveRootDir } from 'aidd-shared/runtime';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';

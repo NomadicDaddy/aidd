@@ -1,0 +1,103 @@
+import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import {
+	boundedGitProbe,
+	resolveAiddRunProvenance,
+} from '../../shared/src/run-provenance-resolve.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempDir } from '../_helpers/temp.ts';
+
+// The provenance probe runs git status, which runs the repository's own core.fsmonitor program,
+// and the backend awaits it before admitting a run, so a monitor that never returns held the run
+// forever (audit-agent-tool-sandbox-1792504387-run-provenance-git-subprocesses-have-no-execution-
+// deadline). The fixture's monitor sleeps 3 s and then writes a marker: under a 500 ms deadline the
+// probe must answer quickly with the revision read and the dirty state unknown, and the monitor
+// must be stopped with it, so the marker never appears. Git reads no operator configuration here:
+// the global file is an empty one and the system file is off.
+
+const MONITOR_SLEEP_S = 3;
+
+interface Fixture {
+	marker: string;
+	repo: string;
+}
+
+async function git(args: string[], cwd: string): Promise<void> {
+	const proc = Bun.spawn(['git', ...args], {
+		cwd,
+		stderr: 'pipe',
+		stdout: 'pipe',
+		windowsHide: true,
+	});
+	if ((await proc.exited) !== 0) {
+		throw new Error(`git ${args.join(' ')}: ${await new Response(proc.stderr).text()}`);
+	}
+}
+
+async function withSlowMonitor(run: (fixture: Fixture) => Promise<void>): Promise<void> {
+	const root = await testTempDir('aidd-provenance-deadline-');
+	const saved = {
+		global: process.env['GIT_CONFIG_GLOBAL'],
+		system: process.env['GIT_CONFIG_NOSYSTEM'],
+	};
+	try {
+		const globalConfig = join(root, 'empty.gitconfig');
+		await writeFile(globalConfig, '', 'utf8');
+		process.env['GIT_CONFIG_GLOBAL'] = globalConfig;
+		process.env['GIT_CONFIG_NOSYSTEM'] = '1';
+		const repo = join(root, 'repo');
+		const marker = join(root, 'monitor-finished').replaceAll('\\', '/');
+		const monitor = join(root, 'slow-monitor.sh').replaceAll('\\', '/');
+		await writeFile(
+			monitor,
+			`#!/bin/sh\nsleep ${String(MONITOR_SLEEP_S)}\necho done > "${marker}"\n`,
+			'utf8',
+		);
+		await Bun.write(join(repo, 'a.txt'), 'a\n');
+		await git(['init', '-q'], repo);
+		await git(['add', 'a.txt'], repo);
+		await git(
+			['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'a'],
+			repo,
+		);
+		await git(['config', 'core.fsmonitor', monitor], repo);
+		await run({ marker, repo });
+	} finally {
+		for (const [key, value] of [
+			['GIT_CONFIG_GLOBAL', saved.global],
+			['GIT_CONFIG_NOSYSTEM', saved.system],
+		] as const) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+		await removeTempTree(root).catch(() => {});
+	}
+}
+
+describe('the provenance probe has a deadline', () => {
+	test('a monitor that runs past it is stopped, and the dirty state reads as unknown', async () => {
+		await withSlowMonitor(async ({ marker, repo }) => {
+			const started = Date.now();
+			const provenance = await resolveAiddRunProvenance(repo, (args, cwd) =>
+				boundedGitProbe(args, cwd, 500),
+			);
+			expect(Date.now() - started).toBeLessThan(MONITOR_SLEEP_S * 1000);
+			expect(provenance.aiddRevision).toMatch(/^[0-9a-f]{40}$/);
+			expect(provenance.aiddDirty).toBeNull();
+			// Past the monitor's own sleep: had it survived the stop, the marker would be there.
+			await Bun.sleep(MONITOR_SLEEP_S * 1000 + 1500 - (Date.now() - started));
+			expect(existsSync(marker)).toBe(false);
+		});
+	}, 30_000);
+
+	test('within the deadline the monitor runs to its end, so the fixture does exercise it', async () => {
+		await withSlowMonitor(async ({ marker, repo }) => {
+			const provenance = await resolveAiddRunProvenance(repo);
+			expect(provenance.aiddRevision).toMatch(/^[0-9a-f]{40}$/);
+			expect(existsSync(marker)).toBe(true);
+		});
+	}, 30_000);
+});

@@ -2,7 +2,7 @@ import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
 
 import { readGitHead } from 'aidd-shared/lib/gitHead';
 import { type CliActiveRunSource, type RunInitiator } from 'aidd-shared/metadata/active-runs';
-import { resolveAiddRunProvenance } from 'aidd-shared/run-provenance';
+import { resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 

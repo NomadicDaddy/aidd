@@ -1,10 +1,7 @@
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { compareCodepoints, type HashedMember, sha256Set, sha256Text } from './content-hash.ts';
-import { gitExecutable } from './lib/executables.ts';
-import { buildProjectCommandEnv } from './subprocess-env.ts';
 
 export interface AiddRunProvenance {
 	aiddDirty: boolean | null;
@@ -40,7 +37,7 @@ export interface AiddGitProbeResult {
 
 export type AiddGitProbe = (args: readonly string[], cwd: string) => Promise<AiddGitProbeResult>;
 
-const unknownAiddRunProvenance: AiddRunProvenance = {
+export const unknownAiddRunProvenance: AiddRunProvenance = {
 	aiddDirty: null,
 	aiddRevision: null,
 	aiddVersion: null,
@@ -155,32 +152,6 @@ export function parseAiddRunProvenance(
 	};
 }
 
-// node:child_process rather than Bun.spawn: this module also declares the driver types the
-// frontend imports, so it must typecheck without the Bun global.
-async function defaultGitProbe(args: readonly string[], cwd: string): Promise<AiddGitProbeResult> {
-	return await new Promise((resolve) => {
-		try {
-			execFile(
-				gitExecutable(),
-				[...args],
-				{ cwd, env: buildProjectCommandEnv(), windowsHide: true },
-				(error, stdout) => {
-					if (error) {
-						resolve({
-							exitCode: typeof error.code === 'number' ? error.code : 1,
-							stdout: '',
-						});
-						return;
-					}
-					resolve({ exitCode: 0, stdout: String(stdout) });
-				},
-			);
-		} catch {
-			resolve({ exitCode: 1, stdout: '' });
-		}
-	});
-}
-
 export async function readAiddVersion(rootDir: string): Promise<null | string> {
 	try {
 		const value = (await readFile(join(rootDir, 'VERSION'), 'utf8')).trim();
@@ -188,25 +159,4 @@ export async function readAiddVersion(rootDir: string): Promise<null | string> {
 	} catch {
 		return null;
 	}
-}
-
-export async function resolveAiddRunProvenance(
-	rootDir: string,
-	gitProbe: AiddGitProbe = defaultGitProbe,
-): Promise<AiddRunProvenance> {
-	const aiddVersion = await readAiddVersion(rootDir);
-	const revision = await gitProbe(['rev-parse', '--verify', 'HEAD'], rootDir);
-	if (revision.exitCode !== 0) {
-		return { ...unknownAiddRunProvenance, aiddVersion };
-	}
-	const aiddRevision = revision.stdout.trim();
-	if (aiddRevision.length === 0) {
-		return { ...unknownAiddRunProvenance, aiddVersion };
-	}
-	const status = await gitProbe(['status', '--porcelain', '--untracked-files=normal'], rootDir);
-	return {
-		aiddDirty: status.exitCode === 0 ? status.stdout.trim().length > 0 : null,
-		aiddRevision,
-		aiddVersion,
-	};
 }

@@ -8,8 +8,8 @@ import {
 	parseAiddRunDriver,
 	parseAiddRunProvenance,
 	readAiddVersion,
-	resolveAiddRunProvenance,
 } from '../../shared/src/run-provenance.ts';
+import { resolveAiddRunProvenance } from '../../shared/src/run-provenance-resolve.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 

@@ -1,6 +1,7 @@
 import { recordStepResult, recordStepSuccess, snapshotStepInputs } from '../../smoke-cache.ts';
 import { readTestCoverageFiles } from '../smoke-cache/coverage.ts';
 import { TEST_STEP_NAME } from '../smoke-cache/dependencies.ts';
+import { snapshotGuardInputs } from './guard-inputs.ts';
 
 /**
  * Run one QC step and publish its cache entry only for the inputs it actually checked.
@@ -14,7 +15,8 @@ import { TEST_STEP_NAME } from '../smoke-cache/dependencies.ts';
  * the step fails without caching when they differ. The key published is one taken before that
  * second snapshot, never a hash computed after the comparison (Morticia, d12ab536): an edit before
  * it shows in the comparison, and an edit after it leaves the key on what was checked. The test
- * step's key also carries its coverage, read once the run has written it.
+ * step's key also carries its coverage, read once the run has written it. A step that writes part
+ * of its own declared inputs is compared without them (guard-inputs.ts).
  */
 export type GuardedOutcome = 'changed' | 'fail' | 'pass';
 
@@ -24,7 +26,7 @@ export async function runGuardedStep(
 	run: () => Promise<number>,
 ): Promise<{ durationMs: number; exitCode: number; outcome: GuardedOutcome }> {
 	const startedAt = Date.now();
-	const before = await snapshotStepInputs(projectRoot, step);
+	const before = await snapshotGuardInputs(projectRoot, step);
 	const exitCode = await run();
 	const durationMs = Date.now() - startedAt;
 	if (exitCode !== 0) {
@@ -34,7 +36,7 @@ export async function runGuardedStep(
 	const coveredFiles =
 		step === TEST_STEP_NAME ? await readTestCoverageFiles(projectRoot) : undefined;
 	const published = await snapshotStepInputs(projectRoot, step, coveredFiles);
-	const after = await snapshotStepInputs(projectRoot, step);
+	const after = await snapshotGuardInputs(projectRoot, step);
 	if (before !== after) return { durationMs, exitCode, outcome: 'changed' };
 	if (published === null) {
 		// Not cacheable, or a declared dependency is missing: the record says which, as before.

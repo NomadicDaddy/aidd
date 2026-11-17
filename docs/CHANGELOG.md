@@ -8,6 +8,10 @@ All notable public aidd releases are documented here.
 
 - `bun run smoke:qc:fast`, and so the pre-commit hook, now runs the function-size ratchet second, after the line-limit check, so a change that adds a function over complexity 7 or over 40 lines beyond the committed baseline fails before it's committed. Until now the ratchet ran only in the full `smoke:qc`, and 3.9.4 merged over it after passing the fast gate, both reviews and the full test. It replays from the step cache while none of the files it measures has changed, so a warm run adds nothing.
 
+### Fixed
+
+- A full `bun run smoke:qc` no longer fails `build:analyze` with "its inputs changed while it ran" when nothing was edited. The step rebuilds `frontend/dist`, which it also checks, and every build writes a fresh timestamp into `dist/release-build.json` and `dist/index.html`, so the step always looked as though its inputs had moved under it. That check now leaves out the `dist` the step writes itself, and still fails the step if a source it builds from changes during the run. Its cached pass still covers `dist` as the build left it.
+
 ## [3.9.6] - 2026-11-17
 
 ### Fixed

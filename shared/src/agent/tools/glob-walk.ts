@@ -23,6 +23,7 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 
 import { resolveRealRoot, resolveWorkspacePath } from './constants.ts';
+import { dotFolderParts, globShape, normalisedPattern } from './glob-pattern.ts';
 
 /** The filesystem calls the walk makes, each bounded by the stop; tests count them. */
 export interface WalkIo {
@@ -58,6 +59,8 @@ interface Folder {
 }
 
 interface WalkState {
+	/** Per depth, the dot-led part a dot folder there must match (dotFolderParts). */
+	dotFolders: (Glob | null)[];
 	/** The pattern's parts that start with a dot: the only names a dot file may match. */
 	dotParts: Glob[];
 	glob: Glob;
@@ -74,45 +77,11 @@ interface WalkState {
 	stopping: boolean;
 }
 
-const GLOB_CHARS = /[*?[\]{}!]/;
-
 const nodeIo: WalkIo = {
 	read: (dir) => readdir(dir, { withFileTypes: true }),
 	realpath: (path) => realpath(path),
 	stat: (path) => stat(path),
 };
-
-/**
- * The pattern as Glob.match reads a walked path: `/`-separated, with no empty or `.` parts, so
- * `./src/*` matches `src/a.ts` as scan's did (Morticia #55570 M2).
- * @param pattern - The glob pattern.
- * @returns The same pattern, normalised.
- */
-export function normalisedPattern(pattern: string): string {
-	return pattern
-		.split(/[\\/]/)
-		.filter((part) => part !== '' && part !== '.')
-		.join('/');
-}
-
-/**
- * Where the walk starts and how deep a match can be: the pattern's leading literal folders are
- * read directly, and without `**` a match is exactly as deep as the pattern. A brace that spans a
- * `/` hides the structure, so then the walk starts at the folder and has no depth limit.
- * @param pattern - The glob pattern.
- * @returns The literal leading folders and the depth below them.
- */
-export function globShape(pattern: string): { maxDepth: number; prefix: string[] } {
-	if (/\{[^}]*[\\/][^}]*\}/.test(pattern)) return { maxDepth: Infinity, prefix: [] };
-	const segments = pattern.split(/[\\/]/).filter((segment) => segment !== '' && segment !== '.');
-	const first = segments.findIndex((segment) => GLOB_CHARS.test(segment));
-	const split = first === -1 ? segments.length - 1 : first;
-	const rest = segments.slice(split);
-	return {
-		maxDepth: rest.includes('**') ? Infinity : rest.length,
-		prefix: segments.slice(0, split),
-	};
-}
 
 /**
  * One filesystem call under the stop: not started once the stop has settled, and not waited for
@@ -198,18 +167,26 @@ async function visitEntry(
 	const rel = [...folder.rel, entry.name];
 	const path = join(folder.path, entry.name);
 	const kind = await entryKind(state, entry, path);
-	if (entry.name.startsWith('.') && !dotAllowed(state, entry.name, kind)) return;
+	if (entry.name.startsWith('.') && !dotAllowed(state, rel, kind)) return;
 	if (kind === 'file' && state.glob.match(rel.join('/'))) keepMatch(state, rel);
 	if (kind === 'dir') await queueFolder(state, { depth: folder.depth + 1, path, rel }, pending);
 }
 
 /**
- * scan's dot rule (dot: false), as measured against Bun 1.4.3 (Morticia #55570 L1): a dot folder
- * is never entered, and a dot file matches only through a pattern part that starts with a dot, so
- * naming `.env` doesn't open `.git` or any other dot folder.
+ * scan's dot rule (dot: false), as measured against Bun 1.4.3 (Morticia #55570 L1, #55579 L3).
+ * A dot file matches only through a pattern part that starts with a dot. A dot folder is entered
+ * only where the pattern part at its own depth starts with a dot and matches it, before any `**`,
+ * so `.hid*` opens `.hidden` while `**` and `**` followed by a dot part open no dot folder, and
+ * naming `.env` doesn't open `.git`.
  */
-function dotAllowed(state: WalkState, name: string, kind: 'dir' | 'file' | 'stop' | null): boolean {
-	return kind === 'file' && state.dotParts.some((part) => part.match(name));
+function dotAllowed(
+	state: WalkState,
+	rel: string[],
+	kind: 'dir' | 'file' | 'stop' | null,
+): boolean {
+	const name = rel[rel.length - 1] ?? '';
+	if (kind === 'file') return state.dotParts.some((part) => part.match(name));
+	return kind === 'dir' && (state.dotFolders[rel.length - 1]?.match(name) ?? false);
 }
 
 /** The walk's state, and the stop that ends it. */
@@ -221,6 +198,7 @@ function walkState(
 ): WalkState {
 	const pattern = normalisedPattern(plan.pattern);
 	const state: WalkState = {
+		dotFolders: dotFolderParts(pattern.split('/')),
 		dotParts: pattern
 			.split('/')
 			.filter((part) => part.startsWith('.'))

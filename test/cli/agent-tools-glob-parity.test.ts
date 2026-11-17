@@ -22,6 +22,7 @@ const FILES = [
 	'src/.hidden.ts',
 	'.hidden/sub/.env',
 	'.hidden/inner.ts',
+	'.hidden/a.txt',
 	'.git/config',
 	'frontend/x.tsx',
 	'frontend/y.css',
@@ -39,6 +40,11 @@ const PATTERNS = [
 	'.env',
 	'.hidden/**/*',
 	'**/*.zzz',
+	'.hid*/*',
+	'.hid*/**/*',
+	'**/.*',
+	'.*',
+	'.git/*',
 ];
 
 async function withTree(run: (workspace: string) => Promise<void>): Promise<void> {

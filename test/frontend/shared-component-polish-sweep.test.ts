@@ -81,12 +81,25 @@ describe('shared-component polish sweep', () => {
 		const segment = /<span class="([^"]*flex-row-reverse[^"]*)">([\s\S]*)$/u.exec(markup);
 		expect(segment).not.toBeNull();
 		const [, segmentClass = '', inner = ''] = segment ?? [];
-		for (const part of ['flex-wrap', 'max-h-6', 'overflow-hidden', 'content-start']) {
+		for (const part of [
+			'flex-wrap',
+			'max-h-6',
+			'overflow-hidden',
+			'content-start',
+			'gap-y-3',
+		]) {
 			expect(segmentClass).toContain(part);
 		}
 		expect(segmentClass).not.toMatch(/\bmin-w-(?!0)/u);
 		expect(inner).toContain('mr-auto');
 		expect(inner.indexOf('high')).toBeLessThan(inner.indexOf('<svg'));
+	});
+
+	test("the Badge Lab's clip verdict measures painted text, not screen-reader separators", async () => {
+		// A 1px sr-only span always reports overflow, which turned fitting specimens CLIPPED.
+		expect(await source('pages/settings/ExecutionIdentityConstrainedSpecimens.tsx')).toContain(
+			"root.querySelectorAll<HTMLElement>('*:not(.sr-only)')",
+		);
 	});
 
 	test('an unlabelled launch target chip still says what it sets', async () => {
@@ -129,6 +142,17 @@ describe('shared-component polish sweep', () => {
 		// The real callers always pass a label, and for questions.md and docs/ it equals the slug.
 		const bare = row('docs/', 'docs/');
 		expect(bare).toContain('font-medium text-foreground font-mono">docs/</span>');
+		// The Artifacts tab catalog's real pairs: a basename label for an .aidd path.
+		expect(row('.aidd/questions.md', 'questions.md')).toContain(
+			'font-medium text-foreground font-mono">questions.md</span>',
+		);
+		expect(row('.aidd/responses', 'responses/')).toContain(
+			'font-medium text-foreground font-mono">responses/</span>',
+		);
+		// Human writing keeps the body face, even when it normalises to the identifier.
+		expect(row('deploy-config', 'Deploy config')).toContain(
+			'font-medium text-foreground">Deploy config</span>',
+		);
 		const named = row('questions.md', 'Interview questions');
 		expect(named).toContain('text-foreground">Interview questions</span>');
 		expect(named).toContain('font-mono text-xs text-muted-foreground">questions.md');

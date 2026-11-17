@@ -71,10 +71,14 @@ export function ConstrainedSpecimens({
  * safe rather than noisy: only the `inline-block` truncating segments have a real content box to
  * compare. The 1px slack absorbs sub-pixel rounding in the integer geometry properties; real
  * ellipsized text overflows by far more than that.
+ *
+ * Screen-reader text is the exception: an `sr-only` span is a 1px clipped box around real text,
+ * so it always "overflows", and the badges' hidden separators turned fitting specimens CLIPPED.
+ * Only painted text is measured.
  */
 function overflowsItsBox(root: HTMLElement): boolean {
 	if (root.scrollWidth - root.clientWidth > 1) return true;
-	for (const element of root.querySelectorAll<HTMLElement>('*')) {
+	for (const element of root.querySelectorAll<HTMLElement>('*:not(.sr-only)')) {
 		if (element.scrollWidth - element.clientWidth > 1) return true;
 	}
 	return false;

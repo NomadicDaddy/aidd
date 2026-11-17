@@ -46,6 +46,18 @@ export function labelAddsNothing(identifier: string, label: string | undefined):
 	return normalize(identifier) === normalize(label);
 }
 
+/**
+ * Whether a row's name is a path rather than human writing, so it is set in mono: the label is
+ * the identifier itself, or its last segment (the catalog labels `.aidd/questions.md` as
+ * `questions.md` and `.aidd/responses` as `responses/`). A label such as 'Deploy config' for
+ * deploy-config is human writing and is not matched.
+ */
+export function labelIsPathName(identifier: string, label: string | undefined): boolean {
+	if (!label || label === identifier) return true;
+	const bare = (value: string) => value.replace(/\/+$/u, '');
+	return bare(label) === bare(identifier).split('/').at(-1);
+}
+
 export function formatBytes(bytes: number): string {
 	if (bytes <= 0) return '0 B';
 	const units = ['B', 'KB', 'MB', 'GB'];

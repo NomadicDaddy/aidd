@@ -7,7 +7,12 @@ import { RelativeAge } from '../../../components/shared/RelativeAge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { artifactRowButtonClass } from './artifactRowStyles.ts';
-import { type ArtifactViewerTarget, formatBytes, labelAddsNothing } from './artifactsUtils.ts';
+import {
+	type ArtifactViewerTarget,
+	formatBytes,
+	labelAddsNothing,
+	labelIsPathName,
+} from './artifactsUtils.ts';
 
 /**
  * The one row of the artifact inventory.
@@ -51,9 +56,8 @@ export function ArtifactInventoryRow({
 }) {
 	const viewable = onOpen !== undefined && viewerTarget !== null;
 	const nameOfRow = label ?? identifier;
-	// A label that is the identifier verbatim ('questions.md', 'docs/') is a path, not a human name,
-	// so it takes mono. 'Deploy config' for deploy-config is human writing and keeps the body face.
-	const nameIsIdentifier = nameOfRow === identifier;
+	// A path is set in mono; 'Deploy config' for deploy-config is human writing and keeps the body face.
+	const nameIsIdentifier = labelIsPathName(identifier, label);
 	const nameBlock = (
 		// The name and its identifier are two lines on a phone and one line from `sm` up. Sharing a
 		// line was a measured content loss at 390px: `project-structure.md` had 115px for 136px of

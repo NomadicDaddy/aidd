@@ -40,6 +40,19 @@ const toneClass = {
 	neutral: 'text-foreground hover:bg-muted focus:bg-muted',
 };
 
+/**
+ * A destructive item after routine ones starts its own group. Without the rule, Delete sat one
+ * row-height under Reload in a flat list, set apart only by its red text, so every menu ending in
+ * a destructive action now separates it the same way.
+ */
+function dangerGroupStarts(items: DropdownMenuItemProps[], index: number): boolean {
+	return (
+		items[index]?.['data-tone'] === 'danger' &&
+		index > 0 &&
+		items[index - 1]?.['data-tone'] !== 'danger'
+	);
+}
+
 export function DropdownMenu({ align = 'end', className, items, trigger }: DropdownMenuProps) {
 	const triggerId = useId();
 	const menuId = useId();
@@ -163,14 +176,7 @@ export function DropdownMenu({ align = 'end', className, items, trigger }: Dropd
 					{items.map((item, index) => {
 						const tone = item['data-tone'] ?? 'neutral';
 						const isDisabled = item.disabled === true;
-						// A destructive item after routine ones starts its own group. Without the
-						// rule, Delete sat one row-height under Reload in a flat list, set apart
-						// only by its red text, so every menu ending in a destructive action now
-						// separates it the same way.
-						const startsDangerGroup =
-							tone === 'danger' &&
-							index > 0 &&
-							items[index - 1]?.['data-tone'] !== 'danger';
+						const startsDangerGroup = dangerGroupStarts(items, index);
 						return (
 							<Fragment key={index}>
 								{startsDangerGroup ? (

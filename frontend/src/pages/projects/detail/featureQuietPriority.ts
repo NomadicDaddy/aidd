@@ -13,15 +13,24 @@ export function featureQuietPriority(
 	features: readonly Pick<ProjectFeature, 'priority'>[],
 ): number | undefined {
 	if (features.length < 2) return undefined;
-	const counts = new Map<number, number>();
-	for (const { priority } of features) {
-		if (typeof priority !== 'number') return undefined;
-		counts.set(priority, (counts.get(priority) ?? 0) + 1);
-	}
+	const counts = priorityCounts(features);
+	if (counts === undefined) return undefined;
 	for (const [priority, count] of counts) {
 		if (count * 2 <= features.length) continue;
 		if (priority <= 1 && count < features.length) return undefined;
 		return priority;
 	}
 	return undefined;
+}
+
+/** How many rows hold each priority; undefined when any row has none to count. */
+function priorityCounts(
+	features: readonly Pick<ProjectFeature, 'priority'>[],
+): Map<number, number> | undefined {
+	const counts = new Map<number, number>();
+	for (const { priority } of features) {
+		if (typeof priority !== 'number') return undefined;
+		counts.set(priority, (counts.get(priority) ?? 0) + 1);
+	}
+	return counts;
 }

@@ -41,29 +41,57 @@ export function FilePath({
 	const display = formatFilesystemPath(path);
 	const full = formatFilesystemPath(title ?? path);
 	const value = (
+		<PathText
+			className={className}
+			display={display}
+			full={full}
+			wrapAtSeparators={wrapAtSeparators}
+		/>
+	);
+	if (!copyable || !full) return value;
+	return (
+		<span className="flex min-w-0 items-center gap-2">
+			{value}
+			<CopyPathButton full={full} />
+		</span>
+	);
+}
+
+/** The path itself, in the mono face, with the full path on hover. */
+function PathText({
+	className,
+	display,
+	full,
+	wrapAtSeparators,
+}: {
+	className: string | undefined;
+	display: string;
+	full: string;
+	wrapAtSeparators: boolean;
+}) {
+	return (
 		<span
 			className={cn('font-mono', wrapAtSeparators && 'break-words', className)}
 			title={full}>
 			{wrapAtSeparators ? breakAfterSeparators(display) : display}
 		</span>
 	);
-	if (!copyable || !full) return value;
+}
+
+function CopyPathButton({ full }: { full: string }) {
 	return (
-		<span className="flex min-w-0 items-center gap-2">
-			{value}
-			<IconButton
-				ariaLabel="Copy project path"
-				className="shrink-0"
-				onClick={() => {
-					void navigator.clipboard
-						.writeText(full)
-						.then(() => toast.success('Project path copied'))
-						.catch(() => toast.error('Clipboard write failed'));
-				}}
-				variant="ghost">
-				<ClipboardCopy aria-hidden="true" className="h-4 w-4" />
-			</IconButton>
-		</span>
+		<IconButton
+			ariaLabel="Copy project path"
+			className="shrink-0"
+			onClick={() => {
+				void navigator.clipboard
+					.writeText(full)
+					.then(() => toast.success('Project path copied'))
+					.catch(() => toast.error('Clipboard write failed'));
+			}}
+			variant="ghost">
+			<ClipboardCopy aria-hidden="true" className="h-4 w-4" />
+		</IconButton>
 	);
 }
 

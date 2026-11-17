@@ -40,11 +40,14 @@ function hourlyStepDescription(expression: string): null | string {
 	const minute = Number(match[1]);
 	const interval = Number(match[2]);
 	if (minute > 59 || interval < 1 || interval > 24) return null;
-	const minuteDescription =
-		minute === 0
-			? 'on the hour'
-			: `at ${minute} minute${minute === 1 ? '' : 's'} past the hour`;
-	return `Every ${interval} hour${interval === 1 ? '' : 's'}, ${minuteDescription}.`;
+	return `Every ${interval} hour${interval === 1 ? '' : 's'}, ${minutePastHourPhrase(minute)}.`;
+}
+
+/** `on the hour`, or how many minutes past it. */
+function minutePastHourPhrase(minute: number): string {
+	return minute === 0
+		? 'on the hour'
+		: `at ${minute} minute${minute === 1 ? '' : 's'} past the hour`;
 }
 
 const DAILY_EXPRESSION = /^(\d{1,2}) (\d{1,2}) \* \* \*$/;

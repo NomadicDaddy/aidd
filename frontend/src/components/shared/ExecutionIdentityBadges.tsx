@@ -1,8 +1,5 @@
 import type { ReactNode, Ref } from 'react';
 
-import { default as Gauge } from 'lucide-react/dist/esm/icons/gauge';
-import { default as SquareTerminal } from 'lucide-react/dist/esm/icons/square-terminal';
-
 import {
 	backendHasDisplayLabel,
 	backendLabel,
@@ -20,6 +17,7 @@ import {
 import { touchTargetCompactBoxClass } from '../../lib/touchTarget.ts';
 import { Badge } from '../ui/badge.tsx';
 import { Tooltip } from '../ui/tooltip.tsx';
+import { ItemIcon } from './executionIdentityIcon.tsx';
 import { DEFAULT_KIND_CLASS, REASONING_TEXT_CLASS } from './executionIdentityWidths.ts';
 
 export type { ExecutionIdentity } from '../../lib/executionIdentity.ts';
@@ -80,30 +78,35 @@ function segmentClass(
 	);
 }
 
+/** One segment's label, truncated in its share of the badge. */
+function SegmentText({
+	compact,
+	iconAfterText,
+	item,
+}: {
+	compact: boolean;
+	iconAfterText: boolean;
+	item: DisplayExecutionIdentityItem;
+}) {
+	return (
+		<span
+			className={cn(
+				'inline-block min-w-0',
+				identityTruncateClass,
+				// Compact lets every fact share the column without carrying the default variant's
+				// model cap or label floors.
+				item.kind === 'model' && !compact && 'max-w-48',
+				iconAfterText && REASONING_TEXT_CLASS,
+			)}>
+			<bdi dir="ltr">{item.displayLabel}</bdi>
+		</span>
+	);
+}
+
 function itemFieldLabel(kind: ExecutionIdentityKind): string {
 	if (kind === 'backend') return 'CLI';
 	if (kind === 'model') return 'Model';
 	return 'Reasoning';
-}
-
-function ItemIcon({ kind }: { kind: ExecutionIdentityKind }) {
-	if (kind === 'backend')
-		return (
-			<SquareTerminal
-				aria-hidden="true"
-				className="size-3 shrink-0 max-sm:hidden"
-				strokeWidth={2.25}
-			/>
-		);
-	if (kind === 'reasoning')
-		return (
-			<Gauge
-				aria-hidden="true"
-				className="size-3 shrink-0 max-sm:hidden"
-				strokeWidth={2.25}
-			/>
-		);
-	return null;
 }
 
 export function ExecutionIdentityDetails({
@@ -207,17 +210,7 @@ export function ExecutionIdentityBadges({
 				    from content, a badge inside a button came out 'Nativeglm-5.3high'. */}
 				{index > 0 ? <span className="sr-only">, </span> : null}
 				{iconAfterText ? null : icon}
-				<span
-					className={cn(
-						'inline-block min-w-0',
-						identityTruncateClass,
-						// Compact lets every fact share the column without carrying the
-						// default variant's model cap or label floors.
-						item.kind === 'model' && !compact && 'max-w-48',
-						iconAfterText && REASONING_TEXT_CLASS,
-					)}>
-					<bdi dir="ltr">{item.displayLabel}</bdi>
-				</span>
+				<SegmentText compact={compact} iconAfterText={iconAfterText} item={item} />
 				{iconAfterText ? icon : null}
 			</span>
 		);

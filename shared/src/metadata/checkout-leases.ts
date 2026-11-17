@@ -20,13 +20,14 @@ import { gitExecutable } from '../lib/executables.ts';
 import { isProcessDefinitelyGone } from '../lib/processLiveness.ts';
 import { volumeLocalityRefusal } from '../lib/volumeLocality.ts';
 import { buildProjectCommandEnv } from '../subprocess-env.ts';
+import { acquireClaim } from './claim-acquire.ts';
 import {
 	type ClaimFile,
 	ClaimListingError,
 	type FeatureLeaseRecord,
 	listClaims,
 } from './feature-lease-claims.ts';
-import { acquireClaim, readOwnStartId } from './feature-leases.ts';
+import { readOwnStartId } from './feature-leases.ts';
 
 const LEASE_DIR_NAME = 'aidd-checkout-lease';
 /** The feature id every checkout claim carries; the record shape is the feature lease's. */

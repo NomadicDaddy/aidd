@@ -51,7 +51,20 @@ export async function readCycleAutoLaunchProgress(
 	db: WebDatabase,
 	cycleId: string,
 ): Promise<CycleAutoLaunchProgress> {
-	const rows = await db
+	const progress = emptyAutoLaunchProgress();
+	for (const row of await cycleLaunchRows(db, cycleId)) addLaunchRow(progress, row);
+	return progress;
+}
+
+/**
+ * The cycle's launched and launching suggestions, with who started each launch.
+ *
+ * @param db The web database.
+ * @param cycleId The cycle.
+ * @returns One row per suggestion.
+ */
+async function cycleLaunchRows(db: WebDatabase, cycleId: string): Promise<CycleLaunchRow[]> {
+	return await db
 		.select({
 			id: suggestions.id,
 			launchedPipelineSessionId: suggestions.launchedPipelineSessionId,
@@ -71,39 +84,64 @@ export async function readCycleAutoLaunchProgress(
 				inArray(suggestions.status, ['launched', 'launching']),
 			),
 		);
-	const progress = emptyAutoLaunchProgress();
-	for (const row of rows) {
-		if (row.status === 'launching') {
-			// An uncertain reservation holds its project whether or not its spawn happened: claiming
-			// errs toward not launching, never toward a second agent in one tree.
-			if (row.projectId !== null) progress.claimedProjects.add(row.projectId);
-			progress.reservations += 1;
-			continue;
-		}
-		// Only an automatic launch counts. A person who launched one of this cycle's suggestions by
-		// hand has consumed their own decision, not the Director's: it takes no quota place, holds no
-		// project, and stays out of the cycle's automatic record.
-		const automatic =
-			row.launchedPipelineSessionId !== null
-				? row.sessionInitiator === 'automatic'
-				: row.runInitiator === 'automatic';
-		if (!automatic) continue;
+}
+
+/** One suggestion row as cycleLaunchRows reads it. */
+interface CycleLaunchRow {
+	id: string;
+	launchedPipelineSessionId: null | string;
+	launchedRunId: null | string;
+	projectId: null | string;
+	runInitiator: null | string;
+	sessionInitiator: null | string;
+	status: string;
+	title: string;
+}
+
+/**
+ * Counts one row into the cycle's progress.
+ *
+ * @param progress The progress so far, updated in place.
+ * @param row One launched or launching suggestion.
+ */
+function addLaunchRow(progress: CycleAutoLaunchProgress, row: CycleLaunchRow): void {
+	if (row.status === 'launching') {
+		// An uncertain reservation holds its project whether or not its spawn happened: claiming
+		// errs toward not launching, never toward a second agent in one tree.
 		if (row.projectId !== null) progress.claimedProjects.add(row.projectId);
-		progress.launched.push(
-			row.launchedPipelineSessionId !== null
-				? {
-						kind: 'pipeline',
-						pipelineSessionId: row.launchedPipelineSessionId,
-						suggestionId: row.id,
-						title: row.title,
-					}
-				: {
-						kind: 'run',
-						runId: row.launchedRunId ?? '',
-						suggestionId: row.id,
-						title: row.title,
-					},
-		);
+		progress.reservations += 1;
+		return;
 	}
-	return progress;
+	// Only an automatic launch counts. A person who launched one of this cycle's suggestions by
+	// hand has consumed their own decision, not the Director's: it takes no quota place, holds no
+	// project, and stays out of the cycle's automatic record.
+	const automatic =
+		row.launchedPipelineSessionId !== null
+			? row.sessionInitiator === 'automatic'
+			: row.runInitiator === 'automatic';
+	if (!automatic) return;
+	if (row.projectId !== null) progress.claimedProjects.add(row.projectId);
+	progress.launched.push(launchedEntry(row));
+}
+
+/**
+ * An automatic launch as the cycle's outcome records it.
+ *
+ * @param row The launched suggestion.
+ * @returns Its pipeline session or its run, with the suggestion it came from.
+ */
+function launchedEntry(row: CycleLaunchRow): DirectorAutoLaunchLaunched {
+	return row.launchedPipelineSessionId !== null
+		? {
+				kind: 'pipeline',
+				pipelineSessionId: row.launchedPipelineSessionId,
+				suggestionId: row.id,
+				title: row.title,
+			}
+		: {
+				kind: 'run',
+				runId: row.launchedRunId ?? '',
+				suggestionId: row.id,
+				title: row.title,
+			};
 }

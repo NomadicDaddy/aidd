@@ -160,23 +160,34 @@ export async function rollbackWorktreeRun(
 		return;
 	}
 	if (plan.mode === 'audit') {
-		const result = await finalizeAuditWorktree(plan.projectDir, worktree);
-		if (result.auditIntegrity) {
-			console.warn(
-				auditIntegritySummary(
-					'Audit rollback',
-					result.overrideExitCode!,
-					result.auditIntegrity,
-				),
-			);
-		}
+		await rollbackAuditWorktree(plan.projectDir, worktree);
 		return;
 	}
+	await rollbackCodingWorktree(plan.projectDir, worktree, retakeCheckout);
+}
+
+type RunWorktree = NonNullable<RunPlan['worktree']>;
+
+/** An audit's evidence is already canonical: finalize the worktree and report its integrity. */
+async function rollbackAuditWorktree(projectDir: string, worktree: RunWorktree): Promise<void> {
+	const result = await finalizeAuditWorktree(projectDir, worktree);
+	if (!result.auditIntegrity) return;
+	console.warn(
+		auditIntegritySummary('Audit rollback', result.overrideExitCode!, result.auditIntegrity),
+	);
+}
+
+/** A coding run's iteration evidence is persisted before its worktree is removed. */
+async function rollbackCodingWorktree(
+	projectDir: string,
+	worktree: RunWorktree,
+	retakeCheckout: RetakeCheckout | undefined,
+): Promise<void> {
 	// Evidence lands in the project's checkout; without the lease the worktree is kept instead.
 	const lease = await retakeCheckoutFor(retakeCheckout, worktree.dir);
 	if (!lease.held) return;
 	try {
-		await persistRunEvidence(plan.projectDir, worktree.dir);
+		await persistRunEvidence(projectDir, worktree.dir);
 	} catch (err) {
 		await lease.release?.();
 		// The worktree holds the only copy of the run's logs: when persisting them fails,
@@ -187,6 +198,6 @@ export async function rollbackWorktreeRun(
 		);
 		return;
 	}
-	await removeRunWorktree(plan.projectDir, worktree).catch(() => {});
+	await removeRunWorktree(projectDir, worktree).catch(() => {});
 	await lease.release?.();
 }

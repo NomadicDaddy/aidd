@@ -15,32 +15,26 @@
 
 import type { Dirent } from 'node:fs';
 
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import { gitExecutable } from '../lib/executables.ts';
 import { isProcessDefinitelyGone } from '../lib/processLiveness.ts';
 import { readProcessEntry } from '../lib/processTable.ts';
 import { volumeLocalityRefusal } from '../lib/volumeLocality.ts';
 import { buildProjectCommandEnv } from '../subprocess-env.ts';
+import { acquireClaim, type FeatureLeaseAttempt } from './claim-acquire.ts';
 import {
 	type ClaimFile,
 	claimKey,
-	ClaimListingError,
 	deleteClaimIfHolderGone,
-	deleteTmpIfWriterGone,
 	type FeatureLeaseRecord,
 	isFsError,
 	listClaims,
-	writeClaim,
 } from './feature-lease-claims.ts';
 
+export type { FeatureLeaseAttempt } from './claim-acquire.ts';
 export type { FeatureLeaseRecord } from './feature-lease-claims.ts';
-
-export type FeatureLeaseAttempt =
-	| { acquired: false; holder: FeatureLeaseRecord | null; reason?: string }
-	| { acquired: true; warning?: string };
 
 export interface FeatureLeaseService {
 	/** Acquire, or re-enter, the lease on a feature. Reentrant for this runId and pid together.
@@ -55,8 +49,6 @@ export interface FeatureLeaseService {
 }
 
 const LEASE_DIR_NAME = 'aidd-feature-leases';
-/** The first attempt plus two retries: two contenders arriving together both back off. */
-const ACQUIRE_ROUNDS = 3;
 
 /** Resolve the shared lease directory for a project: `<git common dir>/aidd-feature-leases`.
  * Returns null when it cannot be resolved (not a git repository, or git missing from PATH:
@@ -95,114 +87,81 @@ export async function readOwnStartId(pid: number): Promise<string | undefined> {
 	return undefined;
 }
 
-const isOwn = (record: FeatureLeaseRecord | null, owner: FeatureLeaseRecord): boolean =>
-	record !== null && record.runId === owner.runId && record.pid === owner.pid;
-
-export function createFeatureLeaseService(input: {
+interface LeaseIdentity {
 	pid: number;
 	projectDir: string;
 	runId: string;
-}): FeatureLeaseService {
+}
+
+/** One service's state: what it acquired, what it warned, and its once-read lookups. */
+interface LeaseServiceState {
+	/**
+	 * Reentrancy is what this service acquired, never what happens to be on disk: an own claim
+	 * left behind by a failed attempt must not read as held (Morticia #40150).
+	 */
+	held: Set<string>;
+	input: LeaseIdentity;
+	leaseDir: () => Promise<null | string>;
+	/** Why the lease directory's volume can't be trusted, or undefined. */
+	refusal: (dir: string) => Promise<string | undefined>;
+	startId: () => Promise<string | undefined>;
+	warnings: Set<string>;
+}
+
+export function createFeatureLeaseService(input: LeaseIdentity): FeatureLeaseService {
 	let leaseDirPromise: Promise<null | string> | undefined;
 	let refusalPromise: Promise<string | undefined> | undefined;
 	let startIdPromise: Promise<string | undefined> | undefined;
-	// Reentrancy is what this service acquired, never what happens to be on disk: an own claim left
-	// behind by a failed attempt must not read as held (Morticia #40150).
-	const held = new Set<string>();
-	const warnings = new Set<string>();
-	const leaseDir = (): Promise<null | string> =>
-		(leaseDirPromise ??= resolveFeatureLeaseDir(input.projectDir));
+	const state: LeaseServiceState = {
+		held: new Set<string>(),
+		input,
+		leaseDir: () => (leaseDirPromise ??= resolveFeatureLeaseDir(input.projectDir)),
+		// The common directory itself exists; the lease directory under it may not yet.
+		refusal: (dir) => (refusalPromise ??= volumeLocalityRefusal(dirname(dir))),
+		startId: () => (startIdPromise ??= readOwnStartId(input.pid)),
+		warnings: new Set<string>(),
+	};
 	return {
-		async acquire(featureId: string): Promise<FeatureLeaseAttempt> {
-			const dir = await leaseDir();
-			if (dir === null) return { acquired: true };
-			const key = claimKey(featureId);
-			if (held.has(key)) return { acquired: true };
-			// The common directory itself exists; the lease directory under it may not yet.
-			const refusal = await (refusalPromise ??= volumeLocalityRefusal(dirname(dir)));
-			if (refusal !== undefined) return { acquired: false, holder: null, reason: refusal };
-			const startId = await (startIdPromise ??= readOwnStartId(input.pid));
-			const owner: FeatureLeaseRecord = {
-				acquiredAt: new Date().toISOString(),
-				featureId,
-				pid: input.pid,
-				runId: input.runId,
-				...(startId === undefined ? {} : { startId }),
-			};
-			const attempt = await acquireClaim(join(dir, key), owner);
-			if (attempt.acquired) held.add(key);
-			if (attempt.acquired && startId === undefined) {
-				const warning = `feature lease: this run's start identity (pid ${String(input.pid)}) couldn't be read, so its claim can't be told from a reused pid`;
-				warnings.add(warning);
-				return { acquired: true, warning };
-			}
-			return attempt;
-		},
+		acquire: (featureId) => acquireLease(state, featureId),
 		async releaseAll(): Promise<void> {
-			held.clear();
-			const dir = await leaseDir();
+			state.held.clear();
+			const dir = await state.leaseDir();
 			if (dir === null) return;
 			for (const { claim, featureDir } of (await allClaims(dir)).entries) {
 				if (claim.record?.runId !== input.runId || claim.record.pid !== input.pid) continue;
 				await rm(join(featureDir, claim.name), { force: true }).catch(() => {});
 			}
 		},
-		warnings: () => [...warnings],
+		warnings: () => [...state.warnings],
 	};
 }
 
-/**
- * Holds the claim directory for an owner when no foreign claim there may still be alive. The
- * checkout lease shares this protocol with feature leases.
- * @param featureDir - The claim directory: one feature's, or one checkout's.
- * @param owner - The record this attempt writes as its claim.
- * @returns Whether the owner holds it, and otherwise the holder that kept it.
- */
-export async function acquireClaim(
-	featureDir: string,
-	owner: FeatureLeaseRecord,
+/** The service's acquire (FeatureLeaseService.acquire). */
+async function acquireLease(
+	state: LeaseServiceState,
+	featureId: string,
 ): Promise<FeatureLeaseAttempt> {
-	let holder: FeatureLeaseRecord | null = null;
-	for (let round = 0; round < ACQUIRE_ROUNDS; round++) {
-		if (round > 0) await sleep(20 + Math.floor(Math.random() * 60));
-		let mine: string | undefined;
-		try {
-			await mkdir(featureDir, { recursive: true });
-			mine = await writeClaim(featureDir, owner);
-			const { claims, tmps } = await listClaims(featureDir);
-			let lost = false;
-			for (const claim of claims) {
-				if (claim.name === mine) continue;
-				// An own claim from an earlier failed attempt is the owner's to delete.
-				if (isOwn(claim.record, owner)) {
-					await rm(join(featureDir, claim.name), { force: true });
-					continue;
-				}
-				if (await deleteClaimIfHolderGone(featureDir, claim)) continue;
-				lost = true;
-				holder = claim.record;
-				break;
-			}
-			for (const tmp of tmps) await deleteTmpIfWriterGone(featureDir, tmp).catch(() => {});
-			if (!lost) return { acquired: true };
-			await rm(join(featureDir, mine), { force: true });
-		} catch (err) {
-			// Every exit that doesn't acquire takes this attempt's own claim back with it.
-			if (mine !== undefined) {
-				await rm(join(featureDir, mine), { force: true }).catch(() => {});
-			}
-			// An unreadable directory may hold a live claim: report it held, never empty.
-			if (err instanceof ClaimListingError) {
-				return {
-					acquired: false,
-					holder: null,
-					reason: `lease directory unreadable: ${err.message}`,
-				};
-			}
-			throw err;
-		}
-	}
-	return { acquired: false, holder };
+	const dir = await state.leaseDir();
+	if (dir === null) return { acquired: true };
+	const key = claimKey(featureId);
+	if (state.held.has(key)) return { acquired: true };
+	const refusal = await state.refusal(dir);
+	if (refusal !== undefined) return { acquired: false, holder: null, reason: refusal };
+	const startId = await state.startId();
+	const owner: FeatureLeaseRecord = {
+		acquiredAt: new Date().toISOString(),
+		featureId,
+		pid: state.input.pid,
+		runId: state.input.runId,
+		...(startId === undefined ? {} : { startId }),
+	};
+	const attempt = await acquireClaim(join(dir, key), owner);
+	if (!attempt.acquired) return attempt;
+	state.held.add(key);
+	if (startId !== undefined) return attempt;
+	const warning = `feature lease: this run's start identity (pid ${String(state.input.pid)}) couldn't be read, so its claim can't be told from a reused pid`;
+	state.warnings.add(warning);
+	return { acquired: true, warning };
 }
 
 /** Every claim under the lease directory, with the feature directory that holds it. */

@@ -130,14 +130,14 @@ function planAnswerFiles(
 		const indexedQuestion = indexed[index];
 		if (!entry || !indexedQuestion) continue;
 		const isSaved = q.id === saved.id;
-		if (!isSaved && staysInItsFile(entry, replaced) && entry.file) {
-			plan.answered.set(indexedQuestion.number, entry.file);
+		const kept = keptFile(entry, replaced, isSaved);
+		if (kept !== undefined) {
+			plan.answered.set(indexedQuestion.number, kept);
 			continue;
 		}
-		const name =
-			isSaved && replaced !== undefined
-				? (replaced.split('/').pop() ?? responseFileName(indexedQuestion.number))
-				: freeResponseFileName(indexedQuestion.number, taken);
+		const name = isSaved
+			? savedFileName(replaced, indexedQuestion.number, taken)
+			: freeResponseFileName(indexedQuestion.number, taken);
 		taken.add(name);
 		if (isSaved) plan.savedName = name;
 		plan.answered.set(indexedQuestion.number, `responses/${name}`);
@@ -147,6 +147,35 @@ function planAnswerFiles(
 		});
 	}
 	return plan;
+}
+
+/**
+ * The file an answer keeps. The saved answer never keeps one: it is always written.
+ * @param entry The bound answer.
+ * @param replaced The document the save overwrites, if any.
+ * @param isSaved Whether this is the answer being saved.
+ * @returns Its file, or undefined when it has to be written to one.
+ */
+function keptFile(
+	entry: ParsedResponseEntry,
+	replaced: string | undefined,
+	isSaved: boolean,
+): string | undefined {
+	if (isSaved) return undefined;
+	return staysInItsFile(entry, replaced) ? entry.file : undefined;
+}
+
+/**
+ * The name the saved answer is written under: the document its previous answer came from, or
+ * else the next free name for its question.
+ * @param replaced The document the save overwrites, if any.
+ * @param number The saved question's number.
+ * @param taken The names already in use.
+ * @returns The file name.
+ */
+function savedFileName(replaced: string | undefined, number: number, taken: Set<string>): string {
+	if (replaced === undefined) return freeResponseFileName(number, taken);
+	return replaced.split('/').pop() ?? responseFileName(number);
 }
 
 /**

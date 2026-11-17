@@ -241,14 +241,20 @@ export function usesDestructiveGit(command: string, root: string): boolean {
 	// hides the next command. Both readings are checked, and either can deny.
 	for (const reading of readings) {
 		if (bypassesPushGuard(reading)) return true;
-		for (const honourQuotes of [true, false]) {
-			const segments = simpleCommands(reading, honourQuotes);
-			for (let index = 0; index < segments.length; index += 1) {
-				const segment = segments[index] as string;
-				const unpackedLater = segments.slice(index + 1).some(unpacks);
-				if (segmentDiscards(segment, root, unpackedLater)) return true;
-				if (honourQuotes && quotedTextDiscards(segment, root)) return true;
-			}
+		if (readingDiscards(reading, root)) return true;
+	}
+	return false;
+}
+
+/** Whether any simple command of one reading, split either way on quotes, discards work. */
+function readingDiscards(reading: string, root: string): boolean {
+	for (const honourQuotes of [true, false]) {
+		const segments = simpleCommands(reading, honourQuotes);
+		for (let index = 0; index < segments.length; index += 1) {
+			const segment = segments[index] as string;
+			const unpackedLater = segments.slice(index + 1).some(unpacks);
+			if (segmentDiscards(segment, root, unpackedLater)) return true;
+			if (honourQuotes && quotedTextDiscards(segment, root)) return true;
 		}
 	}
 	return false;

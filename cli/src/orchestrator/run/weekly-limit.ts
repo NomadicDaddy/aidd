@@ -59,9 +59,14 @@ async function restAfterWeeklyLimit(
 		return `no rest: the run used ${limitedBackend} on ${plan.provider ?? 'an unknown provider'}, not native on zhipu`;
 	}
 	if (deps.dataDir === undefined) return 'no rest: no data directory';
+	return await writeNativeRest(deps.dataDir, now);
+}
+
+/** Writes native's rest under `dataDir` and says what happened, never throwing. */
+async function writeNativeRest(dataDir: string, now: number): Promise<string> {
 	try {
 		const rest = await restNativeAfterZaiWeeklyLimit(
-			deps.dataDir,
+			dataDir,
 			new Date(now + WEEKLY_LIMIT_REST_MS),
 			new Date(now),
 		);

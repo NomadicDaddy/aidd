@@ -140,12 +140,7 @@ export async function holdCheckout(input: {
 	if (!modeMayMutateCheckout(input.mode, input.directiveReadonly)) return undefined;
 	const deadline = Date.now() + (input.waitMs ?? DEFAULT_WAIT_MS);
 	for (;;) {
-		const lease = await acquireCheckoutLease({
-			executionDir: input.projectDir,
-			pid: process.pid,
-			...(input.platform === undefined ? {} : { platform: input.platform }),
-			runId: input.runId,
-		});
+		const lease = await acquireCheckoutLease(checkoutLeaseRequest(input));
 		if (lease.acquired) return lease.release;
 		// A refusal with a reason (an unprovable volume, an unreadable lease folder) won't change by
 		// waiting. A claim that couldn't be read names no holder and no reason: on Windows that is
@@ -156,13 +151,42 @@ export async function holdCheckout(input: {
 			);
 		}
 		if (Date.now() >= deadline) {
-			const holder = lease.holder
-				? `run ${lease.holder.runId} (pid ${String(lease.holder.pid)})`
-				: 'a run aidd could not identify';
 			throw new CheckoutHeldError(
-				`${holder} is writing to ${input.projectDir}. Wait for it to finish, then start this run again.`,
+				`${holderLabel(lease.holder)} is writing to ${input.projectDir}. Wait for it to finish, then start this run again.`,
 			);
 		}
 		await sleep(POLL_MS);
 	}
+}
+
+/**
+ * The lease request for this run's checkout.
+ * @param input - The run and its checkout.
+ * @param input.platform - The platform volume locality is judged for, when injected.
+ * @param input.projectDir - The project's own checkout.
+ * @param input.runId - The run's id.
+ * @returns What acquireCheckoutLease is given.
+ */
+function checkoutLeaseRequest(input: {
+	platform?: NodeJS.Platform;
+	projectDir: string;
+	runId: string;
+}): Parameters<typeof acquireCheckoutLease>[0] {
+	return {
+		executionDir: input.projectDir,
+		pid: process.pid,
+		...(input.platform === undefined ? {} : { platform: input.platform }),
+		runId: input.runId,
+	};
+}
+
+/**
+ * The holder a refusal names, for the operator.
+ * @param holder - The holding claim's record, or null when it couldn't be read.
+ * @returns A phrase naming the run.
+ */
+function holderLabel(holder: { pid: number; runId: string } | null): string {
+	return holder
+		? `run ${holder.runId} (pid ${String(holder.pid)})`
+		: 'a run aidd could not identify';
 }

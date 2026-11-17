@@ -77,21 +77,7 @@ export function directorAgentView(summary: FleetSummary): FleetSummary {
 			),
 		]),
 	);
-	for (const project of view.projects) {
-		const check = project.artifactCheck as null | Record<string, unknown> | undefined;
-		if (check && typeof check === 'object' && Array.isArray(check['artifacts'])) {
-			check['artifacts'] = (check['artifacts'] as Record<string, unknown>[])
-				.filter(
-					(artifact) => artifact['exists'] === false || artifact['freshness'] !== 'fresh',
-				)
-				.map((artifact) => ({
-					ageDays: artifact['ageDays'] ?? null,
-					freshness: artifact['exists'] === false ? 'missing' : artifact['freshness'],
-					label: artifact['label'],
-					severity: artifact['severity'],
-				}));
-		}
-	}
+	for (const project of view.projects) trimArtifactCheck(project);
 	for (const work of view.prioritizedWork) {
 		delete work.evidence['profile'];
 		delete work.evidence['artifact'];
@@ -101,6 +87,24 @@ export function directorAgentView(summary: FleetSummary): FleetSummary {
 		}
 	}
 	return view;
+}
+
+/**
+ * Cuts a project's `artifactCheck.artifacts`, in place, to the ones that need attention, in the
+ * short form the prompt documents.
+ * @param project One project of the agent view.
+ */
+function trimArtifactCheck(project: FleetSummary['projects'][number]): void {
+	const check = project.artifactCheck as null | Record<string, unknown> | undefined;
+	if (!check || typeof check !== 'object' || !Array.isArray(check['artifacts'])) return;
+	check['artifacts'] = (check['artifacts'] as Record<string, unknown>[])
+		.filter((artifact) => artifact['exists'] === false || artifact['freshness'] !== 'fresh')
+		.map((artifact) => ({
+			ageDays: artifact['ageDays'] ?? null,
+			freshness: artifact['exists'] === false ? 'missing' : artifact['freshness'],
+			label: artifact['label'],
+			severity: artifact['severity'],
+		}));
 }
 
 /**

@@ -40,23 +40,32 @@ export async function runGit(cwd: string, args: string[], timeoutMs: number): Pr
 		]);
 		return { exitCode, stderr, stdout };
 	})();
-	// A plain Bun.sleep would keep running after git wins the race, holding the event loop open for
-	// the rest of the timeout — up to a minute for commits. The handle is cleared either way.
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<'timeout'>((resolve) => {
-		timer = setTimeout(() => resolve('timeout'), timeoutMs);
-	});
-	let race: 'timeout' | Awaited<typeof settled>;
-	try {
-		race = await Promise.race([settled, timeout]);
-	} finally {
-		clearTimeout(timer);
-	}
+	const race = await withTimeout(settled, timeoutMs);
 	if (race === 'timeout') {
 		subprocess.kill();
 		return { ok: false, stderr: `git ${args[0]} timed out`, stdout: '', timedOut: true };
 	}
 	return { ok: race.exitCode === 0, stderr: race.stderr, stdout: race.stdout, timedOut: false };
+}
+
+/**
+ * `work`, or 'timeout' once `timeoutMs` passes first. A plain Bun.sleep would keep running after
+ * git wins the race, holding the event loop open for the rest of the timeout — up to a minute for
+ * commits. The handle is cleared either way.
+ * @param work - What is waited for.
+ * @param timeoutMs - How long it may take.
+ * @returns Its result, or 'timeout'.
+ */
+async function withTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<'timeout' | T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<'timeout'>((resolve) => {
+		timer = setTimeout(() => resolve('timeout'), timeoutMs);
+	});
+	try {
+		return await Promise.race([work, timeout]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**

@@ -77,29 +77,49 @@ export async function writeClaim(featureDir: string, record: FeatureLeaseRecord)
 export async function listClaims(
 	featureDir: string,
 ): Promise<{ claims: ClaimFile[]; tmps: string[] }> {
-	let names: string[];
-	try {
-		names = await readdir(featureDir);
-	} catch (err) {
-		if (isFsError(err, 'ENOENT')) return { claims: [], tmps: [] };
-		throw new ClaimListingError(err instanceof Error ? err.message : String(err));
-	}
+	const names = await claimDirectoryNames(featureDir);
 	const claims: ClaimFile[] = [];
 	const tmps: string[] = [];
 	for (const name of names) {
 		if (name.endsWith('.tmp')) tmps.push(name);
 		if (!name.endsWith('.json')) continue;
-		let raw: null | string;
-		try {
-			raw = await readFile(join(featureDir, name), 'utf8');
-		} catch (err) {
-			// Removed between the listing and the read: its owner released it.
-			if (isFsError(err, 'ENOENT')) continue;
-			raw = null;
-		}
-		claims.push({ name, record: raw === null ? null : parseClaim(raw) });
+		const claim = await readClaimFile(featureDir, name);
+		if (claim !== undefined) claims.push(claim);
 	}
 	return { claims, tmps };
+}
+
+/**
+ * The names in a claim directory, as listClaims reads them.
+ * @param featureDir - The claim directory.
+ * @returns Its names; none when it doesn't exist, since then nothing is held.
+ * @throws ClaimListingError for any other listing error.
+ */
+async function claimDirectoryNames(featureDir: string): Promise<string[]> {
+	try {
+		return await readdir(featureDir);
+	} catch (err) {
+		if (isFsError(err, 'ENOENT')) return [];
+		throw new ClaimListingError(err instanceof Error ? err.message : String(err));
+	}
+}
+
+/**
+ * One listed claim file. An unreadable one is kept with a null record, since it may still be held.
+ * @param featureDir - The claim directory.
+ * @param name - The claim file's name.
+ * @returns The claim, or undefined when it was removed between the listing and the read: its
+ *   owner released it.
+ */
+async function readClaimFile(featureDir: string, name: string): Promise<ClaimFile | undefined> {
+	let raw: null | string;
+	try {
+		raw = await readFile(join(featureDir, name), 'utf8');
+	} catch (err) {
+		if (isFsError(err, 'ENOENT')) return undefined;
+		raw = null;
+	}
+	return { name, record: raw === null ? null : parseClaim(raw) };
 }
 
 /**

@@ -168,11 +168,6 @@ function normalizeDirectorOutput(raw: unknown): DirectorOutput {
 			.filter((suggestion): suggestion is DirectorSuggestion => suggestion !== null),
 	).slice(0, 20);
 	const rawFleetSummary = isRecord(raw.fleetSummary) ? raw.fleetSummary : {};
-	const crossProjectPatterns = Array.isArray(rawFleetSummary.crossProjectPatterns)
-		? rawFleetSummary.crossProjectPatterns.filter(
-				(item): item is string => typeof item === 'string',
-			)
-		: [];
 	const fleetHealthScore =
 		typeof rawFleetSummary.fleetHealthScore === 'number'
 			? rawFleetSummary.fleetHealthScore
@@ -181,23 +176,35 @@ function normalizeDirectorOutput(raw: unknown): DirectorOutput {
 		fleetSummary: {
 			byRisk: countByRisk(suggestions),
 			byType: countByType(suggestions),
-			crossProjectPatterns,
+			crossProjectPatterns: crossProjectPatternsOf(rawFleetSummary),
 			totalSuggestions: suggestions.length,
 		},
 		suggestions,
 	};
 	if (fleetHealthScore !== undefined) output.fleetSummary.fleetHealthScore = fleetHealthScore;
-	// The page tokens are how the backend tells a full read from a partial one, so they must reach
-	// it unchanged; the backend, which holds the hashes, decides whether they are right.
-	const rawTokens = isRecord(raw.coverage) ? raw.coverage.pageTokens : undefined;
-	if (Array.isArray(rawTokens)) {
-		// Position matters: a non-string entry stays as an empty token, so an extra or garbled entry
-		// still reads as partial rather than being dropped before the count is checked.
-		output.coverage = {
-			pageTokens: rawTokens.map((token) => (typeof token === 'string' ? token : '')),
-		};
-	}
+	const pageTokens = pageTokensOf(raw);
+	if (pageTokens !== undefined) output.coverage = { pageTokens };
 	return output;
+}
+
+function crossProjectPatternsOf(rawFleetSummary: Record<string, unknown>): string[] {
+	return Array.isArray(rawFleetSummary.crossProjectPatterns)
+		? rawFleetSummary.crossProjectPatterns.filter(
+				(item): item is string => typeof item === 'string',
+			)
+		: [];
+}
+
+/**
+ * The page tokens are how the backend tells a full read from a partial one, so they must reach it
+ * unchanged; the backend, which holds the hashes, decides whether they are right. Position matters:
+ * a non-string entry stays as an empty token, so an extra or garbled entry still reads as partial
+ * rather than being dropped before the count is checked.
+ */
+function pageTokensOf(raw: Record<string, unknown>): string[] | undefined {
+	const rawTokens = isRecord(raw.coverage) ? raw.coverage.pageTokens : undefined;
+	if (!Array.isArray(rawTokens)) return undefined;
+	return rawTokens.map((token) => (typeof token === 'string' ? token : ''));
 }
 
 function normalizeSuggestion(raw: unknown): DirectorSuggestion | null {

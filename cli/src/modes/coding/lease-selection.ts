@@ -31,17 +31,14 @@ export async function selectLeasableFeature(input: {
 }): Promise<LeaseAwareSelection> {
 	const candidates = selectFeatureCandidates(input.features, input.options);
 	const leases = input.context.featureLeases;
-	if (!leases) {
-		const [first] = candidates;
-		return first ? { selected: first } : {};
-	}
+	if (!leases) return rankedWinner(candidates);
 	const skipped: LeaseSkip[] = [];
 	for (const candidate of candidates) {
-		const featureId = candidate.directory ?? candidate.id;
+		const featureId = leaseIdOf(candidate);
 		const attempt = await leases.acquire(featureId);
 		if (attempt.acquired) {
 			// The log line now; the same warning reaches the run summary through writeRunSummary.
-			if (attempt.warning !== undefined) console.warn(`\n${attempt.warning}.`);
+			logLeaseWarning(attempt.warning);
 			return { selected: candidate };
 		}
 		// A refusal with a reason (the lease volume can't be proven local, or the lease directory
@@ -55,6 +52,21 @@ export async function selectLeasableFeature(input: {
 	return {
 		leaseBlocked: leaseBlockedNoWork(input.explicitTarget, skipped, input.totalCandidates),
 	};
+}
+
+/** Without a lease service, the ranked winner untouched. */
+function rankedWinner(candidates: Feature[]): LeaseAwareSelection {
+	const [first] = candidates;
+	return first ? { selected: first } : {};
+}
+
+/** The name a feature is leased under: its directory, where it has one. */
+function leaseIdOf(candidate: Feature): string {
+	return candidate.directory ?? candidate.id;
+}
+
+function logLeaseWarning(warning: string | undefined): void {
+	if (warning !== undefined) console.warn(`\n${warning}.`);
 }
 
 function leaseRefused(reason: string, totalCandidates: number): SelectedWork {

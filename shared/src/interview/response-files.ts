@@ -180,15 +180,7 @@ export function bindResponseDocuments(
 	questions: readonly IndexedQuestion[],
 	documents: ReadonlyMap<string, string>,
 ): { answered: Map<number, string>; unmatched: string[] } {
-	// Every number per folded text: two bullets can fold alike, and each recorded copy then answers
-	// the next one still open, so neither is left Pending for good (Morticia #47492).
-	const byText = new Map<string, number[]>();
-	const questionPriority = new Map<number, string | undefined>();
-	for (const question of questions) {
-		const key = questionKey(question.text);
-		byText.set(key, [...(byText.get(key) ?? []), question.number]);
-		questionPriority.set(question.number, question.priority);
-	}
+	const index = indexQuestions(questions);
 	const recorded = [...documents.entries()]
 		.filter(([path]) => RESPONSE_FILE_NAME.test(path.split('/').pop() ?? ''))
 		.map(([path, content]) => ({ asked: recordedQuestions(content), path }))
@@ -202,13 +194,7 @@ export function bindResponseDocuments(
 	for (const { asked, path } of recorded) {
 		let matched = false;
 		for (const question of asked) {
-			// A recorded priority must match too, as the panel requires (Roger #47495); a plain-text
-			// recorded question carries none, so its text alone decides.
-			const priority = question.priority?.trim().toUpperCase();
-			const candidates = (byText.get(questionKey(question.prompt)) ?? []).filter(
-				(number) =>
-					!priority || questionPriority.get(number)?.trim().toUpperCase() === priority,
-			);
+			const candidates = matchingQuestionNumbers(index, question);
 			if (candidates.length > 0) matched = true;
 			const open = candidates.find((number) => !answered.has(number));
 			if (open !== undefined) answered.set(open, path);
@@ -216,6 +202,46 @@ export function bindResponseDocuments(
 		if (!matched) unmatched.push(path);
 	}
 	return { answered, unmatched: unmatched.sort((a, b) => fileNumber(a) - fileNumber(b)) };
+}
+
+/** Today's questions by folded text, and each one's priority. */
+interface QuestionIndex {
+	byText: Map<string, number[]>;
+	priority: Map<number, string | undefined>;
+}
+
+/**
+ * Every number per folded text: two bullets can fold alike, and each recorded copy then answers
+ * the next one still open, so neither is left Pending for good (Morticia #47492).
+ * @param questions Every question, in questions.md order.
+ * @returns The index bindResponseDocuments matches against.
+ */
+function indexQuestions(questions: readonly IndexedQuestion[]): QuestionIndex {
+	const index: QuestionIndex = { byText: new Map(), priority: new Map() };
+	for (const question of questions) {
+		const key = questionKey(question.text);
+		index.byText.set(key, [...(index.byText.get(key) ?? []), question.number]);
+		index.priority.set(question.number, question.priority);
+	}
+	return index;
+}
+
+/**
+ * The question numbers a recorded question can answer. A recorded priority must match too, as the
+ * panel requires (Roger #47495); a plain-text recorded question carries none, so its text alone
+ * decides.
+ * @param index Today's questions.
+ * @param question One question a document records.
+ * @returns The numbers, in questions.md order.
+ */
+function matchingQuestionNumbers(
+	index: QuestionIndex,
+	question: ReturnType<typeof recordedQuestions>[number],
+): number[] {
+	const priority = question.priority?.trim().toUpperCase();
+	return (index.byText.get(questionKey(question.prompt)) ?? []).filter(
+		(number) => !priority || index.priority.get(number)?.trim().toUpperCase() === priority,
+	);
 }
 
 /**

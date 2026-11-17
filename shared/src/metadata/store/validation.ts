@@ -42,36 +42,7 @@ export async function evaluateFeatureValidation(
 		...collectionResult.warnings,
 	];
 	try {
-		const roadmap = await readRoadmap();
-		const gate = evaluateRoadmapCodingGate(roadmap, features);
-		for (const featureDirectory of gate.unmappedFeatureDirectories) {
-			issues.push({
-				id: featureDirectory,
-				message:
-					'Feature must be assigned to a roadmap milestone while roadmap.json is present',
-			});
-		}
-		for (const mapping of gate.invalidMappings) {
-			issues.push({
-				id: mapping.featureDirectory,
-				message: `Feature roadmap milestone '${mapping.milestone}' is not defined in roadmap.json`,
-			});
-		}
-		for (const featureDirectory of gate.staleRoadmapFeatureDirectories) {
-			if (unreadable.has(featureDirectory)) continue;
-			warnings.push({
-				id: featureDirectory,
-				message: 'roadmap.json references a feature directory that no longer exists',
-			});
-		}
-		for (const name of Object.keys(roadmap.milestones)) {
-			if (MILESTONE_NAME.test(name)) continue;
-			warnings.push({
-				id: name,
-				message: `Milestone '${name}' is not named MVP, Deferred, vX.X or vX.X.X`,
-				path: '.aidd/roadmap.json',
-			});
-		}
+		addRoadmapFindings(await readRoadmap(), features, unreadable, { issues, warnings });
 	} catch (error) {
 		if (!isMissingRoadmap(error)) {
 			issues.push({
@@ -87,4 +58,53 @@ export async function evaluateFeatureValidation(
 		valid: issues.length === 0,
 		...(warnings.length > 0 ? { warnings } : {}),
 	};
+}
+
+/**
+ * The roadmap-assignment gate's issues and warnings, added to the result being built.
+ * @param roadmap The project's roadmap.
+ * @param features Every loaded feature.
+ * @param unreadable Directories whose feature.json would not load: present, so never stale.
+ * @param found The result's issues and warnings, added to in place.
+ * @param found.issues The result's issues.
+ * @param found.warnings The result's warnings.
+ */
+function addRoadmapFindings(
+	roadmap: Roadmap,
+	features: Feature[],
+	unreadable: ReadonlySet<string>,
+	found: {
+		issues: FeatureValidationResult['issues'];
+		warnings: NonNullable<FeatureValidationResult['warnings']>;
+	},
+): void {
+	const gate = evaluateRoadmapCodingGate(roadmap, features);
+	for (const featureDirectory of gate.unmappedFeatureDirectories) {
+		found.issues.push({
+			id: featureDirectory,
+			message:
+				'Feature must be assigned to a roadmap milestone while roadmap.json is present',
+		});
+	}
+	for (const mapping of gate.invalidMappings) {
+		found.issues.push({
+			id: mapping.featureDirectory,
+			message: `Feature roadmap milestone '${mapping.milestone}' is not defined in roadmap.json`,
+		});
+	}
+	for (const featureDirectory of gate.staleRoadmapFeatureDirectories) {
+		if (unreadable.has(featureDirectory)) continue;
+		found.warnings.push({
+			id: featureDirectory,
+			message: 'roadmap.json references a feature directory that no longer exists',
+		});
+	}
+	for (const name of Object.keys(roadmap.milestones)) {
+		if (MILESTONE_NAME.test(name)) continue;
+		found.warnings.push({
+			id: name,
+			message: `Milestone '${name}' is not named MVP, Deferred, vX.X or vX.X.X`,
+			path: '.aidd/roadmap.json',
+		});
+	}
 }

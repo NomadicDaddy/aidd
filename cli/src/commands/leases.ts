@@ -10,7 +10,12 @@ holder's process is gone. A claim marked "holder may be alive" stays until that 
 
 Exit codes: 0 done, 1 some lease directory could not be read, 2 usage error.`;
 
-export async function runLeasesCommand(argv: string[]): Promise<number> {
+/**
+ * Help, or a usage error, before anything is read.
+ * @param argv - The command's arguments.
+ * @returns The exit code when the command ends here, or undefined to go on.
+ */
+function usageExit(argv: string[]): number | undefined {
 	if (argv[0] === '--help' || argv[0] === '-h') {
 		console.log(USAGE);
 		return 0;
@@ -19,26 +24,46 @@ export async function runLeasesCommand(argv: string[]): Promise<number> {
 		console.error(`aidd leases takes at most one project directory.\n\n${USAGE}`);
 		return 2;
 	}
+	return undefined;
+}
+
+export async function runLeasesCommand(argv: string[]): Promise<number> {
+	const usage = usageExit(argv);
+	if (usage !== undefined) return usage;
 	const projectDir = resolve(argv[0] ?? process.cwd());
 	const { claims, unreadable } = await readFeatureLeaseClaims(projectDir);
 	if (claims.length === 0 && unreadable.length === 0) {
 		console.log(`No feature leases are held against ${projectDir}.`);
 		return 0;
 	}
-	for (const { name, possiblyAlive, record } of claims) {
-		if (record === null) {
-			console.log(`unreadable claim ${name}: counted as held by an unknown run`);
-			continue;
-		}
-		const state = possiblyAlive
-			? 'held: holder may be alive'
-			: 'holder gone: cleared at the next acquire or reap';
-		const startId = record.startId ?? 'none';
-		console.log(
-			`${record.featureId}  run ${record.runId}  pid ${String(record.pid)}  start ${startId}  ${state}`,
-		);
-	}
-	// An incomplete inspection must never read as "none held": name what couldn't be read.
+	for (const claim of claims) console.log(claimLine(claim));
+	return reportUnreadable(unreadable);
+}
+
+/**
+ * An incomplete inspection must never read as "none held": name what couldn't be read.
+ * @param unreadable - The lease directories that couldn't be listed.
+ * @returns The exit code: 1 when any couldn't be read.
+ */
+function reportUnreadable(unreadable: readonly string[]): number {
 	for (const dir of unreadable) console.error(`could not read ${dir}: its leases are unknown`);
 	return unreadable.length > 0 ? 1 : 0;
+}
+
+/**
+ * One claim as the listing prints it.
+ * @param claim - A claim and whether its holder may be alive.
+ * @returns Its line.
+ */
+function claimLine({
+	name,
+	possiblyAlive,
+	record,
+}: Awaited<ReturnType<typeof readFeatureLeaseClaims>>['claims'][number]): string {
+	if (record === null) return `unreadable claim ${name}: counted as held by an unknown run`;
+	const state = possiblyAlive
+		? 'held: holder may be alive'
+		: 'holder gone: cleared at the next acquire or reap';
+	const startId = record.startId ?? 'none';
+	return `${record.featureId}  run ${record.runId}  pid ${String(record.pid)}  start ${startId}  ${state}`;
 }

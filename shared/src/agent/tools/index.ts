@@ -1,11 +1,11 @@
 import { maxToolResultChars } from './constants.ts';
 import {
 	editWorkspaceFile,
-	globWorkspace,
 	listWorkspaceDirectory,
 	readWorkspaceFile,
 	writeWorkspaceFile,
 } from './filesystem.ts';
+import { globWorkspace } from './glob-search.ts';
 import { grepWorkspace, runBash } from './shell.ts';
 
 export { toolDefinitions } from './definitions.ts';
@@ -40,8 +40,8 @@ export async function executeTool(
 		: result;
 }
 
-// The signal reaches the tools that spawn a subprocess; the filesystem tools run in-process and
-// leave no child behind for a cancellation to reach.
+// The signal reaches the tools that spawn a subprocess and the two searches, which also stop at
+// their deadline (search-bounds.ts); the other filesystem tools run in-process and finish at once.
 async function runTool(
 	name: string,
 	args: Record<string, unknown>,
@@ -54,7 +54,7 @@ async function runTool(
 		case 'edit_file':
 			return editWorkspaceFile(args, cwd);
 		case 'glob':
-			return await globWorkspace(args, cwd);
+			return await globWorkspace(args, cwd, signal);
 		case 'grep':
 			return await grepWorkspace(args, cwd, signal);
 		case 'list_directory':

@@ -13,6 +13,7 @@ import {
 	resolveWorkspacePath,
 	truncate,
 } from './constants.ts';
+import { SEARCH_DEADLINE_MS, searchStop, type SearchStop } from './search-bounds.ts';
 import { checkBashWorkspacePolicy } from './shell-policy.ts';
 
 // Default raised from 120s: completion-gate commands (test suites, bun run smoke:qc,
@@ -190,10 +191,68 @@ function withoutCredentialStores(stdout: string, cwd: string): string {
 	return kept.join('\n');
 }
 
+/**
+ * rg's command line for one search: bounded per file and per match count, skipping the excluded
+ * folders, and narrowed to `include` when given.
+ * @param pattern - The search pattern.
+ * @param include - The caller's file glob, when there is one.
+ * @param searchPath - The resolved folder or file to search.
+ * @returns The command, its program still to be resolved from PATH.
+ */
+function rgCommand(pattern: string, include: unknown, searchPath: string): string[] {
+	const rgArgs = ['rg', '--null', '--no-heading', '--line-number', '--max-count', '50'];
+	rgArgs.push('--max-filesize', '256K');
+	for (const dir of excludedSearchDirs) {
+		rgArgs.push('--glob', `!${dir}`);
+	}
+	if (typeof include === 'string' && include.trim() !== '') {
+		rgArgs.push('--glob', include);
+	}
+	rgArgs.push('--', pattern, searchPath);
+	return rgArgs;
+}
+
+/**
+ * A search the caller cancelled or the deadline stopped: its process tree is ended, and a stop
+ * that couldn't be confirmed is reported with it.
+ * @param pid - rg's process id.
+ * @param stop - Why the search stopped.
+ * @param signal - The caller's cancellation, for its reason.
+ * @param deadlineMs - The deadline, for the timeout message.
+ * @returns The error result.
+ */
+async function stoppedGrep(
+	pid: number,
+	stop: SearchStop,
+	signal: AbortSignal | undefined,
+	deadlineMs: number,
+): Promise<string> {
+	const cleanup = incompleteStop(await stopProcessTree(pid));
+	const message =
+		stop === 'aborted'
+			? `ERROR: grep aborted: ${abortReason(signal)}`
+			: `ERROR: grep timed out after ${String(deadlineMs)}ms`;
+	return cleanup ? `${message}\n${cleanup}` : message;
+}
+
+/** rg's exit as the tool reports it: matches with credential stores taken out, or none. */
+function grepOutput(exitCode: number, stdout: string, stderr: string, cwd: string): string {
+	if (exitCode === 1) return 'No matches found.';
+	if (exitCode !== 0) return `ERROR: grep failed: ${stderr}`;
+	return (
+		truncate(
+			withoutCredentialStores(stdout, cwd).trim(),
+			maxCommandOutputChars,
+			'output truncated at 50000 chars',
+		) || 'No matches found.'
+	);
+}
+
 export async function grepWorkspace(
 	args: Record<string, unknown>,
 	cwd: string,
 	signal?: AbortSignal,
+	deadlineMs = SEARCH_DEADLINE_MS,
 ): Promise<string> {
 	if (typeof args.pattern !== 'string' || args.pattern.trim() === '') {
 		return 'ERROR: pattern must be a non-empty string';
@@ -202,56 +261,30 @@ export async function grepWorkspace(
 	if ('error' in resolved) return resolved.error;
 	const store = credentialStoreAt(resolved.path);
 	if (store !== undefined) return credentialStoreRefusal(resolved.path, store);
-	const rgArgs = [
-		'rg',
-		// Resolved from PATH below, inside the try, so a missing rg reads as one.
-		'--null',
-		'--no-heading',
-		'--line-number',
-		'--max-count',
-		'50',
-		'--max-filesize',
-		'256K',
-	];
-	for (const dir of excludedSearchDirs) {
-		rgArgs.push('--glob', `!${dir}`);
-	}
-	if (typeof args.include === 'string' && args.include.trim() !== '') {
-		rgArgs.push('--glob', args.include);
-	}
-	rgArgs.push('--', args.pattern, resolved.path);
-
 	if (signal?.aborted) return `ERROR: grep aborted before it started: ${abortReason(signal)}`;
-	const abort = onAbort(signal);
+	const stop = searchStop(signal, deadlineMs);
 	try {
-		const proc = Bun.spawn(resolveProgramCommand(rgArgs), {
-			cwd,
-			env: buildToolSubprocessEnv(),
-			stderr: 'pipe',
-			stdout: 'pipe',
-			windowsHide: true,
-		});
+		// rg is resolved from PATH here, inside the try, so a missing rg reads as one.
+		const proc = Bun.spawn(
+			resolveProgramCommand(rgCommand(args.pattern, args.include, resolved.path)),
+			{
+				cwd,
+				env: buildToolSubprocessEnv(),
+				stderr: 'pipe',
+				stdout: 'pipe',
+				windowsHide: true,
+			},
+		);
 		const stdoutPromise = new Response(proc.stdout).text();
 		const stderrPromise = new Response(proc.stderr).text();
-		const exitCode = await Promise.race([proc.exited, abort.aborted]);
-		if (exitCode === 'aborted') {
-			const cleanup = incompleteStop(await stopProcessTree(proc.pid));
-			const message = `ERROR: grep aborted: ${abortReason(signal)}`;
-			return cleanup ? `${message}\n${cleanup}` : message;
-		}
+		const exitCode = await Promise.race([proc.exited, stop.stopped]);
+		if (typeof exitCode === 'string')
+			return await stoppedGrep(proc.pid, exitCode, signal, deadlineMs);
 		const [stdout, stderr] = await Promise.all([stdoutPromise, stderrPromise]);
-		if (exitCode === 1) return 'No matches found.';
-		if (exitCode !== 0) return `ERROR: grep failed: ${stderr}`;
-		return (
-			truncate(
-				withoutCredentialStores(stdout, cwd).trim(),
-				maxCommandOutputChars,
-				'output truncated at 50000 chars',
-			) || 'No matches found.'
-		);
+		return grepOutput(exitCode, stdout, stderr, cwd);
 	} catch (error) {
 		return `ERROR: grep failed: ${error instanceof Error ? error.message : String(error)}`;
 	} finally {
-		abort.release();
+		stop.release();
 	}
 }

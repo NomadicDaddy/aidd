@@ -1,4 +1,3 @@
-import { Glob } from 'bun';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -67,26 +66,6 @@ export function editWorkspaceFile(args: Record<string, unknown>, cwd: string): s
 		'utf8',
 	);
 	return `File edited successfully: ${resolved.path}`;
-}
-
-export async function globWorkspace(args: Record<string, unknown>, cwd: string): Promise<string> {
-	if (typeof args.pattern !== 'string' || args.pattern.trim() === '') {
-		return 'ERROR: pattern must be a non-empty string';
-	}
-	const resolved = resolveWorkspacePath(args.path ?? '.', cwd);
-	if ('error' in resolved) return resolved.error;
-	try {
-		const glob = new Glob(args.pattern);
-		const matches: string[] = [];
-		for await (const file of glob.scan({ cwd: resolved.path, dot: false })) {
-			matches.push(file);
-			if (matches.length >= 500) break;
-		}
-		if (matches.length === 0) return 'No files found matching pattern.';
-		return `${matches.join('\n')}${matches.length >= 500 ? '\n... (results capped at 500 files)' : ''}`;
-	} catch (error) {
-		return `ERROR: Glob failed: ${error instanceof Error ? error.message : String(error)}`;
-	}
 }
 
 export function listWorkspaceDirectory(args: Record<string, unknown>, cwd: string): string {

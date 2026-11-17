@@ -51,6 +51,9 @@ export function ArtifactInventoryRow({
 }) {
 	const viewable = onOpen !== undefined && viewerTarget !== null;
 	const nameOfRow = label ?? identifier;
+	// A label that is the identifier verbatim ('questions.md', 'docs/') is a path, not a human name,
+	// so it takes mono. 'Deploy config' for deploy-config is human writing and keeps the body face.
+	const nameIsIdentifier = nameOfRow === identifier;
 	const nameBlock = (
 		// The name and its identifier are two lines on a phone and one line from `sm` up. Sharing a
 		// line was a measured content loss at 390px: `project-structure.md` had 115px for 136px of
@@ -58,13 +61,12 @@ export function ArtifactInventoryRow({
 		// name were cut at once and neither said which artifact this was.
 		<div className="flex min-w-0 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
 			<span className="flex max-w-full min-w-0 shrink-0 items-center gap-2">
-				{/* A row with no human label falls back to its repo path, and mono marks a machine
-				    identifier: 'questions.md' and 'docs/' set in the body face read as names, not
-				    paths, beside a labelled row whose identifier is mono. */}
+				{/* 'questions.md' and 'docs/' set in the body face read as names, not paths, beside
+				    a labelled row whose identifier is mono. */}
 				<span
 					className={cn(
 						'truncate text-sm font-medium text-foreground',
-						label === undefined && 'font-mono',
+						nameIsIdentifier && 'font-mono',
 					)}>
 					{nameOfRow}
 				</span>

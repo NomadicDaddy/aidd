@@ -62,11 +62,15 @@ function runStatus(run: ActivityRunInput): string {
  *
  * The raw value is an enum and two of them are snake_case, so the timeline printed `no_work`
  * against neighbours reading `completed` and `feature completed`. The badges around it are
- * lowercase words, so this is a word-split rather than a sentence-case: `no work`,
- * `stop_requested` to `stop requested`.
+ * lowercase words, so this is a word-split rather than a sentence-case: `no work`.
+ *
+ * A timeline entry has already ended, and `stop_requested` is the stop reason the run control stamps
+ * on a run it stopped (with status `stopped`), so it reads `stopped`, as `outcome.ts` presents it.
+ * A 'Stop requested' badge under 'Coding run was stopped' said the stop was still pending.
  */
 function runStatusLabel(status: string): string {
 	if (status === 'success') return executionStatusPresentation.completed.label.toLowerCase();
+	if (status === 'stop_requested') return executionStatusPresentation.stopped.label.toLowerCase();
 	if (Object.hasOwn(executionStatusPresentation, status)) {
 		return executionStatusPresentation[status as ExecutionStatus].label.toLowerCase();
 	}
@@ -75,9 +79,7 @@ function runStatusLabel(status: string): string {
 
 /**
  * The verb that ends a run title, `${mode} run ${verb}`. It sits mid-sentence, so it is always
- * lowercase: the old sentence-case fallback printed 'Directive run Blocked'. A stop that has been
- * asked for but not finished is present tense, so the title agrees with its 'Stop requested' badge
- * instead of claiming the run was already stopped.
+ * lowercase: the old sentence-case fallback printed 'Directive run Blocked'.
  */
 function statusVerb(status: string): string {
 	if (status === 'success') return 'succeeded';
@@ -85,8 +87,7 @@ function statusVerb(status: string): string {
 	if (status === 'running') return 'is running';
 	if (status === 'failed' || status === 'error') return 'failed';
 	if (status === 'killed') return 'was killed';
-	if (status === 'stopped') return 'was stopped';
-	if (status === 'stop_requested') return 'is stopping';
+	if (status === 'stopped' || status === 'stop_requested') return 'was stopped';
 	if (status === 'blocked') return 'was blocked';
 	return runStatusLabel(status);
 }

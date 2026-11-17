@@ -37,8 +37,12 @@ describe('a run title reads as one sentence', () => {
 		expect(title('directive', 'blocked')).toBe('Directive run was blocked');
 	});
 
-	test('a requested stop is still pending, so the title agrees with its badge', () => {
-		expect(title('coding', 'stop_requested')).toBe('Coding run is stopping');
+	test('a run stopped on request reads as stopped in its title and its badge', () => {
+		// stop_requested is the stop reason the run control stamps on a run it has stopped, so a
+		// timeline entry carrying it has ended: no 'Stop requested' badge under 'was stopped'.
+		const [entry] = recentActivityEntries([run('coding', 'stop_requested')], []);
+		expect(entry?.title).toBe('Coding run was stopped');
+		expect(entry?.statusLabel).toBe('stopped');
 		expect(title('coding', 'stopped')).toBe('Coding run was stopped');
 	});
 

@@ -18,10 +18,18 @@ export const STAGE_ICON_BY_STATUS: Record<MaturityStageStatus, typeof CircleChec
 	partial: CircleDot,
 };
 
+// A partial stage is progress, not a warning: teal, as MaturityRing paints it, so the ring, the
+// stage icon and its badge give one stage one colour.
 export const STAGE_ICON_TONE: Record<MaturityStageStatus, string> = {
 	complete: toneText.emerald,
 	empty: toneText.neutral,
-	partial: toneText.amber,
+	partial: toneText.teal,
+};
+
+export const STAGE_BADGE_TONE: Record<MaturityStageStatus, Tone> = {
+	complete: 'emerald',
+	empty: 'neutral',
+	partial: 'teal',
 };
 
 export function artifactTone(artifact: MaturityArtifact): Tone {

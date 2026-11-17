@@ -4,7 +4,11 @@ import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.ts
 import { Badge } from '../../../components/ui/badge.tsx';
 import { MaturityArtifactRow } from './MaturityArtifactRow.tsx';
 import { MaturityAuditRow } from './MaturityAuditRow.tsx';
-import { STAGE_ICON_BY_STATUS, STAGE_ICON_TONE } from './maturityOverviewUtils.ts';
+import {
+	STAGE_BADGE_TONE,
+	STAGE_ICON_BY_STATUS,
+	STAGE_ICON_TONE,
+} from './maturityOverviewUtils.ts';
 
 interface MaturityStageBlockProps {
 	auditProfileLabel: null | string;
@@ -75,16 +79,7 @@ export function MaturityStageBlock({
 						{stage.complete}/{stage.required}
 						<span className="sr-only">, </span>
 					</span>
-					<Badge
-						tone={
-							stage.status === 'complete'
-								? 'emerald'
-								: stage.status === 'partial'
-									? 'amber'
-									: 'neutral'
-						}>
-						{stage.status}
-					</Badge>
+					<Badge tone={STAGE_BADGE_TONE[stage.status]}>{stage.status}</Badge>
 				</div>
 			</button>
 			{expanded ? (

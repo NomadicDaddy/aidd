@@ -333,6 +333,8 @@ describe('a checkbox owns its box, its label and its description', () => {
 		expect(source('pages/settings/DirectAiSection.tsx')).toContain('tone="amber"');
 		expect(source('pages/settings/DirectorAutoLaunchFields.tsx')).toContain('tone="amber"');
 		expect(source('pages/settings/NetworkAccessSection.tsx')).toContain('tone="amber"');
+		// The Scheduled unattended-changes acknowledgment follows the same rule (Alice #55625).
+		expect(source('pages/scheduled/ScheduledSafetyFields.tsx')).toContain('tone="amber"');
 		// The box owns the on-only rule, so no call site restates it, and an unchecked toggle
 		// keeps the neutral border instead of looking identical to a checked one.
 		expect(source('components/ui/field.tsx')).toContain(

@@ -74,6 +74,19 @@ describe('shared-component polish sweep', () => {
 		);
 		// Two separators for three segments, so the name reads 'Native, glm-5.3, high'.
 		expect(markup.match(/<span class="sr-only">, <\/span>/gu)).toHaveLength(2);
+
+		// Item 3, the Gauge-drop branch: the reasoning segment is a reversed one-line wrapping row
+		// with its icon after the text in the DOM, so a narrow host wraps the icon out of sight
+		// before the text shrinks to a fragment. There is still no width floor on it.
+		const segment = /<span class="([^"]*flex-row-reverse[^"]*)">([\s\S]*)$/u.exec(markup);
+		expect(segment).not.toBeNull();
+		const [, segmentClass = '', inner = ''] = segment ?? [];
+		for (const part of ['flex-wrap', 'max-h-6', 'overflow-hidden', 'content-start']) {
+			expect(segmentClass).toContain(part);
+		}
+		expect(segmentClass).not.toMatch(/\bmin-w-(?!0)/u);
+		expect(inner).toContain('mr-auto');
+		expect(inner.indexOf('high')).toBeLessThan(inner.indexOf('<svg'));
 	});
 
 	test('an unlabelled launch target chip still says what it sets', async () => {
@@ -102,10 +115,23 @@ describe('shared-component polish sweep', () => {
 		expect(ring).not.toContain('toneStroke.amber');
 	});
 
-	test('a bare artifact path is set in mono, a labelled name is not', async () => {
-		expect(await source('pages/projects/detail/ArtifactInventoryRow.tsx')).toContain(
-			"label === undefined && 'font-mono'",
-		);
+	test('a row whose label only restates its path leads with the path, in mono', () => {
+		const row = (identifier: string, label: string) =>
+			render(
+				[
+					"import { ArtifactInventoryRow } from './src/pages/projects/detail/ArtifactInventoryRow.tsx';",
+					'console.log(renderToStaticMarkup(createElement(ArtifactInventoryRow, {',
+					`\tbadges: null, disabled: false, identifier: ${JSON.stringify(identifier)},`,
+					`\tlabel: ${JSON.stringify(label)}, skipped: false, viewerTarget: null,`,
+					'})));',
+				].join('\n'),
+			);
+		// The real callers always pass a label, and for questions.md and docs/ it equals the slug.
+		const bare = row('docs/', 'docs/');
+		expect(bare).toContain('font-medium text-foreground font-mono">docs/</span>');
+		const named = row('questions.md', 'Interview questions');
+		expect(named).toContain('text-foreground">Interview questions</span>');
+		expect(named).toContain('font-mono text-xs text-muted-foreground">questions.md');
 	});
 
 	test('an unreported cost steps back from reported dollars', async () => {

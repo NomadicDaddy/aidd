@@ -20,6 +20,7 @@ import {
 import { touchTargetCompactBoxClass } from '../../lib/touchTarget.ts';
 import { Badge } from '../ui/badge.tsx';
 import { Tooltip } from '../ui/tooltip.tsx';
+import { DEFAULT_KIND_CLASS, REASONING_TEXT_CLASS } from './executionIdentityWidths.ts';
 
 export type { ExecutionIdentity } from '../../lib/executionIdentity.ts';
 
@@ -54,13 +55,6 @@ interface SegmentLayout {
 	/** A compact badge with more than one field. */
 	constrainedCompact: boolean;
 }
-
-/** The default variant's per-field width rules, in the established shrink order. */
-const DEFAULT_KIND_CLASS: Partial<Record<ExecutionIdentityKind, string>> = {
-	backend: 'shrink-0',
-	model: 'min-w-[4.5rem]',
-	reasoning: 'max-w-32 shrink-[2]',
-};
 
 /**
  * A compact multi-field badge divides its real budget between the variable values; no long model
@@ -198,6 +192,9 @@ export function ExecutionIdentityBadges({
 	const constrainedCompact = compact && items.length > 1;
 	const cleanProvider = cleanIdentityValue(provider);
 	function segment(item: DisplayExecutionIdentityItem, index: number) {
+		// The reasoning icon follows its text in the DOM, for DEFAULT_KIND_CLASS's wrap rule.
+		const iconAfterText = !compact && item.kind === 'reasoning';
+		const icon = constrainedCompact ? null : <ItemIcon kind={item.kind} />;
 		return (
 			<span
 				className={segmentClass(item, index, {
@@ -209,7 +206,7 @@ export function ExecutionIdentityBadges({
 				{/* The segments are divided by a border, which is nothing to a screen reader: read
 				    from content, a badge inside a button came out 'Nativeglm-5.3high'. */}
 				{index > 0 ? <span className="sr-only">, </span> : null}
-				{constrainedCompact ? null : <ItemIcon kind={item.kind} />}
+				{iconAfterText ? null : icon}
 				<span
 					className={cn(
 						'inline-block min-w-0',
@@ -217,9 +214,11 @@ export function ExecutionIdentityBadges({
 						// Compact lets every fact share the column without carrying the
 						// default variant's model cap or label floors.
 						item.kind === 'model' && !compact && 'max-w-48',
+						iconAfterText && REASONING_TEXT_CLASS,
 					)}>
 					<bdi dir="ltr">{item.displayLabel}</bdi>
 				</span>
+				{iconAfterText ? icon : null}
 			</span>
 		);
 	}

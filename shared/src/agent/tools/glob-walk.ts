@@ -1,21 +1,22 @@
 /**
- * The glob tool's own walk: one folder read at a time, so a stop ends the work, not only the wait
- * for it.
+ * The glob tool's own walk: one filesystem call at a time, so a stop ends the work, not only the
+ * wait for it.
  *
  * Bun.Glob's scan runs natively, and a stopped caller can only stop waiting: the walk goes on in
  * the background, and even a worker running it took seconds to close once terminated (Roger,
- * mail 08036b4b, b6fa29b8 review). So the folders are read here, each read raced against the
- * stop, and no read starts once it has settled. Bun.Glob still decides what matches
- * (Glob.match), but match ignores the dot rule scan applied, so dot entries are skipped here unless
- * the pattern names one.
+ * mail 08036b4b, b6fa29b8 review). So the walk is done here, and every call it makes (a folder's
+ * listing, a link's target, a folder's real path) is raced against the stop and never started
+ * once the stop has settled; the entry loop checks it between entries (Roger, mail 593f4c50).
+ * Bun.Glob still decides what matches (Glob.match), but match ignores the dot rule scan
+ * applied, so dot entries are skipped here unless the pattern names one.
  *
  * Containment does not trust an entry's type: on Windows a junction's entry reads as a plain
  * folder. Every folder, the start folder included, is entered only when its real path is inside
  * the workspace's real root, each real folder once, so a link loop ends. One that leads out is
  * counted and never read. Each match also passes resolveWorkspacePath, which catches a file link
- * that leads out.
+ * that leads out. A folder that can't be listed is counted too, so an incomplete answer says so.
  */
-import type { Dirent } from 'node:fs';
+import type { Dirent, Stats } from 'node:fs';
 
 import { Glob } from 'bun';
 import { readdir, realpath, stat } from 'node:fs/promises';
@@ -23,7 +24,12 @@ import { isAbsolute, join, relative } from 'node:path';
 
 import { resolveRealRoot, resolveWorkspacePath } from './constants.ts';
 
-export type ReadDirectory = (dir: string) => Promise<Dirent[]>;
+/** The filesystem calls the walk makes, each bounded by the stop; tests count them. */
+export interface WalkIo {
+	read: (dir: string) => Promise<Dirent[]>;
+	realpath: (path: string) => Promise<string>;
+	stat: (path: string) => Promise<Stats>;
+}
 
 export interface GlobWalkPlan {
 	cap: number;
@@ -39,7 +45,9 @@ export interface GlobWalk {
 	matches: string[];
 	/** Whether a stop ended the walk before it finished. */
 	stopped: boolean;
-	/** Folders and files that lead outside the workspace, left out unread. */
+	/** Folders that could not be listed, so their matches are unknown, not absent. */
+	unreadable: number;
+	/** Links that lead outside the workspace, left out unread. */
 	withheld: number;
 }
 
@@ -51,19 +59,25 @@ interface Folder {
 
 interface WalkState {
 	glob: Glob;
+	io: WalkIo;
 	maxDepth: number;
 	plan: GlobWalkPlan;
 	realRoot: string;
 	result: GlobWalk;
 	seen: Set<string>;
 	showDots: boolean;
-	/** Set once the stop settles; no read starts after it. */
+	stopped: Promise<unknown>;
+	/** Set once the stop settles; no call starts after it. */
 	stopping: boolean;
 }
 
 const GLOB_CHARS = /[*?[\]{}!]/;
 
-const readDirectory: ReadDirectory = (dir) => readdir(dir, { withFileTypes: true });
+const nodeIo: WalkIo = {
+	read: (dir) => readdir(dir, { withFileTypes: true }),
+	realpath: (path) => realpath(path),
+	stat: (path) => stat(path),
+};
 
 /**
  * Where the walk starts and how deep a match can be: the pattern's leading literal folders are
@@ -85,30 +99,45 @@ export function globShape(pattern: string): { maxDepth: number; prefix: string[]
 }
 
 /**
- * The next folder's entries, or null once the walk has to stop. A folder that can't be read has
- * none. A read still in flight when the stop settles is not waited for.
+ * One filesystem call under the stop: not started once the stop has settled, and not waited for
+ * once it settles while the call is in flight.
+ * @param state - The walk.
+ * @param call - Starts the call.
+ * @returns Its result, or 'stop'.
  */
-async function readFolder(
-	state: WalkState,
-	path: string,
-	read: ReadDirectory,
-	stopped: Promise<unknown>,
-): Promise<Dirent[] | null> {
-	if (state.stopping) return null;
-	const entries = await Promise.race([
-		read(path).catch(() => [] as Dirent[]),
-		stopped.then(() => null),
-	]);
-	return state.stopping ? null : entries;
+async function bounded<T>(state: WalkState, call: () => Promise<T>): Promise<'stop' | T> {
+	const result = state.stopping
+		? 'stop'
+		: await Promise.race([call(), state.stopped.then(() => 'stop' as const)]);
+	if (result !== 'stop' && !state.stopping) return result;
+	state.result.stopped = true;
+	return 'stop';
 }
 
-/** A folder or file, following a link to see which; null for anything else. */
-async function entryKind(entry: Dirent, path: string): Promise<'dir' | 'file' | null> {
+/** A folder that doesn't exist holds nothing; any other listing failure is counted. */
+function listingFailed(state: WalkState, error: unknown): Dirent[] {
+	const code = (error as NodeJS.ErrnoException | null)?.code;
+	if (code !== 'ENOENT' && code !== 'ENOTDIR') state.result.unreadable += 1;
+	return [];
+}
+
+async function readFolder(state: WalkState, path: string): Promise<'stop' | Dirent[]> {
+	return await bounded(state, () =>
+		state.io.read(path).catch((error: unknown) => listingFailed(state, error)),
+	);
+}
+
+/** A folder or file, following a link to see which; null for anything else, 'stop' on a stop. */
+async function entryKind(
+	state: WalkState,
+	entry: Dirent,
+	path: string,
+): Promise<'dir' | 'file' | 'stop' | null> {
 	if (entry.isDirectory()) return 'dir';
 	if (entry.isFile()) return 'file';
 	if (!entry.isSymbolicLink()) return null;
-	const target = await stat(path).catch(() => null);
-	if (target === null) return null;
+	const target = await bounded(state, () => state.io.stat(path).catch(() => null));
+	if (target === 'stop' || target === null) return target;
 	return target.isDirectory() ? 'dir' : 'file';
 }
 
@@ -117,8 +146,8 @@ async function entryKind(entry: Dirent, path: string): Promise<'dir' | 'file' | 
  * entered already. One that leads out is counted.
  */
 async function mayEnter(state: WalkState, path: string): Promise<boolean> {
-	const real = await realpath(path).catch(() => null);
-	if (real === null) return false;
+	const real = await bounded(state, () => state.io.realpath(path).catch(() => null));
+	if (real === 'stop' || real === null) return false;
 	const rel = relative(state.realRoot, real);
 	if (rel.startsWith('..') || isAbsolute(rel)) {
 		state.result.withheld += 1;
@@ -136,6 +165,11 @@ function keepMatch(state: WalkState, rel: string[]): void {
 	else state.result.matches.push(join(...rel));
 }
 
+/** A folder is queued while a match could still lie below it, and only once it may be entered. */
+async function queueFolder(state: WalkState, next: Folder, pending: Folder[]): Promise<void> {
+	if (next.depth < state.maxDepth && (await mayEnter(state, next.path))) pending.push(next);
+}
+
 async function visitEntry(
 	state: WalkState,
 	folder: Folder,
@@ -145,26 +179,28 @@ async function visitEntry(
 	if (!state.showDots && entry.name.startsWith('.')) return;
 	const rel = [...folder.rel, entry.name];
 	const path = join(folder.path, entry.name);
-	const kind = await entryKind(entry, path);
+	const kind = await entryKind(state, entry, path);
 	if (kind === 'file' && state.glob.match(rel.join('/'))) keepMatch(state, rel);
 	if (kind === 'dir') await queueFolder(state, { depth: folder.depth + 1, path, rel }, pending);
 }
 
-/** A folder is queued while a match could still lie below it, and only once it may be entered. */
-async function queueFolder(state: WalkState, next: Folder, pending: Folder[]): Promise<void> {
-	if (next.depth < state.maxDepth && (await mayEnter(state, next.path))) pending.push(next);
-}
-
 /** The walk's state, and the stop that ends it. */
-function walkState(plan: GlobWalkPlan, maxDepth: number, stopped: Promise<unknown>): WalkState {
+function walkState(
+	plan: GlobWalkPlan,
+	maxDepth: number,
+	stopped: Promise<unknown>,
+	io: WalkIo,
+): WalkState {
 	const state: WalkState = {
 		glob: new Glob(plan.pattern),
+		io,
 		maxDepth,
 		plan,
 		realRoot: resolveRealRoot(plan.workspace),
-		result: { matches: [], stopped: false, withheld: 0 },
+		result: { matches: [], stopped: false, unreadable: 0, withheld: 0 },
 		seen: new Set(),
 		showDots: /(^|[\\/{,])\.[^.\\/]/.test(plan.pattern),
+		stopped,
 		stopping: false,
 	};
 	void stopped.then(() => {
@@ -173,31 +209,47 @@ function walkState(plan: GlobWalkPlan, maxDepth: number, stopped: Promise<unknow
 	return state;
 }
 
+/** Visits one folder's entries until the cap or the stop. */
+async function visitFolder(state: WalkState, folder: Folder, pending: Folder[]): Promise<void> {
+	const entries = await readFolder(state, folder.path);
+	if (entries === 'stop') return;
+	for (const entry of entries) {
+		if (state.result.matches.length >= state.plan.cap) return;
+		if (state.stopping) {
+			state.result.stopped = true;
+			return;
+		}
+		await visitEntry(state, folder, entry, pending);
+	}
+}
+
 /**
  * Walks the plan's folder for files that match its pattern, until the cap, the end of the tree or
- * the stop. Once `stopped` settles no further folder is read.
+ * the stop. Once `stopped` settles no further filesystem call starts.
  * @param plan - What to match, where, and how many.
  * @param stopped - Settles when the walk must stop.
- * @param read - Reads one folder; tests count calls through it.
- * @returns The matches, whether a stop ended the walk, and what was left out.
+ * @param io - The filesystem calls; tests count and stop them.
+ * @returns The matches, whether a stop ended the walk, and what was left out or unreadable.
  */
 export async function walkGlob(
 	plan: GlobWalkPlan,
 	stopped: Promise<unknown>,
-	read: ReadDirectory = readDirectory,
+	io: Partial<WalkIo> = {},
 ): Promise<GlobWalk> {
 	const { maxDepth, prefix } = globShape(plan.pattern);
-	const state = walkState(plan, maxDepth, stopped);
+	const state = walkState(plan, maxDepth, stopped, { ...nodeIo, ...io });
 	const pending: Folder[] = [];
 	await queueFolder(state, { depth: 0, path: join(plan.dir, ...prefix), rel: prefix }, pending);
-	while (pending.length > 0 && state.result.matches.length < plan.cap) {
-		const folder = pending.pop() as Folder;
-		const entries = await readFolder(state, folder.path, read, stopped);
-		if (entries === null) return { ...state.result, stopped: true };
-		for (const entry of entries) {
-			if (state.result.matches.length >= plan.cap) break;
-			await visitEntry(state, folder, entry, pending);
-		}
+	while (!state.stopping && unfinished(state, pending)) {
+		await visitFolder(state, pending.pop() as Folder, pending);
 	}
+	// A stop counts when it cut work short: a call it overtook (bounded), an entry loop it broke,
+	// or folders still waiting here. A walk that ran out of tree or reached the cap is complete.
+	if (state.stopping && unfinished(state, pending)) state.result.stopped = true;
 	return state.result;
+}
+
+/** Whether folders are still waiting and the cap has room for more matches. */
+function unfinished(state: WalkState, pending: Folder[]): boolean {
+	return pending.length > 0 && state.result.matches.length < state.plan.cap;
 }

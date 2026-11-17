@@ -54,10 +54,17 @@ function globPlan(args: Record<string, unknown>, cwd: string): { error: string }
 	};
 }
 
+/** What the answer left out: links that lead out, and folders that couldn't be listed. */
 function withheldNote(walk: GlobWalk): string {
-	return walk.withheld === 0
-		? ''
-		: `\n(${String(walk.withheld)} link(s) leading outside the workspace were left out)`;
+	const links =
+		walk.withheld === 0
+			? ''
+			: `\n(${String(walk.withheld)} link(s) leading outside the workspace were left out)`;
+	const unreadable =
+		walk.unreadable === 0
+			? ''
+			: `\n(${String(walk.unreadable)} folder(s) could not be read, so the list may be incomplete)`;
+	return `${links}${unreadable}`;
 }
 
 /** A walk the deadline stopped: what it found until then, named as a timeout. */

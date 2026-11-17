@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, readdir, symlink } from 'node:fs/promises';
+import { mkdir, readdir, realpath, stat, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { globWorkspace } from 'aidd-shared/agent/tools/glob-search';
-import { type ReadDirectory, walkGlob } from 'aidd-shared/agent/tools/glob-walk';
+import { type GlobWalkPlan, walkGlob, type WalkIo } from 'aidd-shared/agent/tools/glob-walk';
 import { executeTool } from 'aidd-shared/agent/tools/index';
 import { searchStop } from 'aidd-shared/agent/tools/search-bounds';
 import { grepWorkspace } from 'aidd-shared/agent/tools/shell';
@@ -37,6 +37,10 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
 		await removeTempTree(outside).catch(() => {});
 		await removeTempTree(workspace).catch(() => {});
 	}
+}
+
+function plan(workspace: string, pattern: string): GlobWalkPlan {
+	return { cap: 500, dir: workspace, pattern, searchRel: '.', workspace };
 }
 
 async function glob(pattern: string, workspace: string, path?: string): Promise<string> {
@@ -169,20 +173,72 @@ describe('searches stop when cancelled or late', () => {
 			const stopped = new Promise<void>((resolve) => {
 				stopNow = resolve;
 			});
-			const read: ReadDirectory = async (dir) => {
+			const read: WalkIo['read'] = async (dir) => {
 				reads += 1;
 				if (reads === 2) stopNow();
 				return await readdir(dir, { withFileTypes: true });
 			};
-			const walk = await walkGlob(
-				{ cap: 500, dir: workspace, pattern: '**/*.nomatch', searchRel: '.', workspace },
-				stopped,
-				read,
-			);
+			const walk = await walkGlob(plan(workspace, '**/*.nomatch'), stopped, { read });
 			expect(walk.stopped).toBe(true);
 			expect(reads).toBe(2);
 			await Bun.sleep(200);
 			expect(reads).toBe(2);
+		});
+	});
+
+	test('no filesystem call starts once a stop lands during metadata work', async () => {
+		await withFixture(async ({ workspace }) => {
+			// Roger, mail 593f4c50: the per-entry realpath and stat are bounded too. The stop
+			// settles during the second realpath, which then never returns: the walk must not wait
+			// for it, no read, realpath or stat may start after it, and the walk reports itself
+			// stopped rather than an ordinary answer.
+			const calls = { read: 0, realpath: 0, stat: 0 };
+			let stopNow = (): void => {};
+			const stopped = new Promise<void>((resolve) => {
+				stopNow = resolve;
+			});
+			const io: WalkIo = {
+				read: async (dir) => {
+					calls.read += 1;
+					return await readdir(dir, { withFileTypes: true });
+				},
+				realpath: async (path) => {
+					calls.realpath += 1;
+					if (calls.realpath !== 2) return await realpath(path);
+					stopNow();
+					return await new Promise<string>(() => {});
+				},
+				stat: async (path) => {
+					calls.stat += 1;
+					return await stat(path);
+				},
+			};
+			const walk = await Promise.race([
+				walkGlob(plan(workspace, '**/*.nomatch'), stopped, io),
+				Bun.sleep(2000).then(() => 'still waiting on the hung call' as const),
+			]);
+			expect(walk).not.toBe('still waiting on the hung call');
+			expect(walk !== 'still waiting on the hung call' && walk.stopped).toBe(true);
+			const atReturn = { ...calls };
+			expect(atReturn.realpath).toBe(2);
+			await Bun.sleep(200);
+			expect(calls).toEqual(atReturn);
+		});
+	});
+
+	test('a folder that cannot be listed is counted, not read as empty', async () => {
+		await withFixture(async ({ workspace }) => {
+			const denied = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+			const read: WalkIo['read'] = async (dir) => {
+				if (dir.endsWith('deep')) throw denied;
+				return await readdir(dir, { withFileTypes: true });
+			};
+			const walk = await walkGlob(plan(workspace, '**/*.ts'), new Promise(() => {}), {
+				read,
+			});
+			expect(walk.unreadable).toBe(1);
+			expect(walk.stopped).toBe(false);
+			expect(walk.matches.map((match) => match.replaceAll('\\', '/'))).toEqual(['src/a.ts']);
 		});
 	});
 

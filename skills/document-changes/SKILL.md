@@ -191,9 +191,11 @@ for discovery, not permission to migrate files or broaden the invocation.
       a milestone or renumber one to make it fit.
 
 13. **Write it** (Phase 7 applies it). For a new version heading: the version manifest and `VERSION`
-    (when present) take the new version, and the semver changelog's `## [Unreleased]` becomes
-    `## [X.Y.Z] - YYYY-MM-DD` (today's local date). For the branch's version heading: the manifest
-    and `VERSION` already hold it and stay as they are, and the heading keeps its version and date.
+    (when present) take the new version, and so does a README line stating the current version
+    (such as `This is version X.Y.Z`), where the root README carries one, and the semver changelog's
+    `## [Unreleased]` becomes `## [X.Y.Z] - YYYY-MM-DD` (today's local date). For the branch's
+    version heading: the manifest, `VERSION` and that README line already hold it and stay as they
+    are, and the heading keeps its version and date.
     In both cases a fresh `## [Unreleased]` stays above the version only if entries remain that it
     does not include. Each record this merge completes or revises takes the version as
     `shippedVersion` (step 16). Never tag: the tag, the push and any publication remain Phillip's
@@ -354,8 +356,9 @@ user rather than praising the change.
 19. Write:
     - Changelog file(s)
     - All `feature.json` create/update operations
-    - When the target is a new version heading: the version manifest and `VERSION` (when present),
-      and nothing else of the project's. A reused branch heading or `## [Unreleased]` writes neither
+    - When the target is a new version heading: the version manifest, `VERSION` and the README's
+      current-version line (each when present), and nothing else of the project's. A reused branch
+      heading or `## [Unreleased]` writes none of them
 
 20. Normalize and validate (best effort, non-fatal; report failures, do not auto-"fix" code):
     - If a formatter exists, run it on touched files (e.g. `bun run format`, `ruff format`, `cargo fmt`).
@@ -363,10 +366,12 @@ user rather than praising the change.
       record when the run ends and reports any contract issues with the run; read back what you
       wrote instead, and report a record you could not make valid.
     - Verify the target heading:
-        - **New version heading:** the manifest, `VERSION` and the changelog's topmost version
-          heading all read the same `X.Y.Z`, and no older heading changed.
+        - **New version heading:** the manifest, `VERSION`, the README's current-version line and
+          the changelog's topmost version heading all read the same `X.Y.Z`, and no older heading
+          changed.
         - **Branch's version heading:** the manifest and `VERSION` read as they did at Phase 1, they
-          equal that heading's version, and this run's entries sit under it.
+          and the README's current-version line equal that heading's version, and this run's
+          entries sit under it.
         - **`## [Unreleased]`:** the manifest and `VERSION` read as they did at Phase 1, and the semver
           changelog this run wrote to has `## [Unreleased]` at the top.
 

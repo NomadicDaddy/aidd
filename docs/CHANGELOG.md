@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.10] - 2026-11-18
+
+### Changed
+
+- When the `document-changes` skill stamps a new version, it now also updates a line in the project's root README that states the current version, such as "This is version X.Y.Z", where the README has one, and checks that it matches the manifest, `VERSION` and the changelog heading. smokestack's README had kept "This is version 0.10.2" through seven later versions because the step named only the manifest, `VERSION` and the changelog.
+
 ## [3.9.9] - 2026-11-17
 
 ### Fixed

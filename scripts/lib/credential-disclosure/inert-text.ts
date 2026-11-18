@@ -142,6 +142,18 @@ function bareWord(word: string): string {
 	return word.replace(/^[("'`]+|[)"'`;]+$/g, '').toLowerCase();
 }
 
+/**
+ * A path word as written, or '' when it is not a literal path: an expression (`(Join-Path . x)`,
+ * `$(…)`, a script block or splat) names no file this reader can follow (Roger 5Q-1 on 697a41ff).
+ */
+function literalPath(raw: string): string {
+	const unquoted = raw.replace(/^["']+|["';]+$/g, '');
+	// A plain variable ($p) is a name the later run can be matched against; anything else with
+	// these characters is an expression.
+	if (unquoted === '' || /[()${}@`]/.test(unquoted.replace(/^\$[A-Za-z_][\w:]*$/, ''))) return '';
+	return bareWord(raw);
+}
+
 /** The file a writer line (`| Set-Content <file> …` or `> <file>`) writes, or '' when unclear. */
 function writtenFile(after: string): string {
 	const words = after
@@ -150,9 +162,9 @@ function writtenFile(after: string): string {
 		.split(/\s+/);
 	for (let index = 0; index < words.length; index++) {
 		const word = bareWord(words[index] ?? '');
-		if (WRITER_PATH_OPTIONS.has(word)) return bareWord(words[index + 1] ?? '');
+		if (WRITER_PATH_OPTIONS.has(word)) return literalPath(words[index + 1] ?? '');
 		if (WRITER_VALUE_OPTIONS.has(word)) index++;
-		else if (word !== '' && !word.startsWith('-')) return word;
+		else if (word !== '' && !word.startsWith('-')) return literalPath(words[index] ?? '');
 	}
 	return '';
 }

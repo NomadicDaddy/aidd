@@ -159,6 +159,9 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 				expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
 			}
 		}
+		// Roger's exact shape (mail 07ebe5d4): a bare pwsh, and Invoke-Expression spelled out.
+		const exact = `pwsh -Command "@'\nGet-Content .env\n'@ | Set-Content x.ps1; Invoke-Expression (Get-Content x.ps1 -Raw)"`;
+		expect(commandCredentialLabel(exact, 'TOKEN=abc')).toBe('dotenv');
 	});
 
 	// The same shapes, when they do open the file, must still be reported.

@@ -140,6 +140,27 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(commandCredentialLabel(thenRead, 'TOKEN=abc')).toBe('dotenv');
 	});
 
+	// Roger 5Q-1 on 8c21995e: a here-string written to a file that the same script then runs is code,
+	// not data. Masking it hid the .env read the run performs, and even unmasked its quotes kept the
+	// read from being judged. Both opener positions: the body is never masked, and is judged as code.
+	test('a here-string written to a script that is then run is still judged', () => {
+		for (const run of [
+			'& x.ps1',
+			'. .\\x.ps1',
+			'.\\x.ps1',
+			'pwsh -File x.ps1',
+			'iex (Get-Content x.ps1 -Raw)',
+		]) {
+			for (const command of [
+				`${pwsh} "@'\nGet-Content .env\n'@ | Set-Content x.ps1; ${run}"`,
+				`${pwsh} "Write-Output start\n@'\nGet-Content .env\n'@ | Set-Content -LiteralPath x.ps1\n${run}"`,
+			]) {
+				expect(maskInertHereStrings(command)).toContain('Get-Content .env');
+				expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
+			}
+		}
+	});
+
 	// The same shapes, when they do open the file, must still be reported.
 	test('a read after the here-string is still judged', () => {
 		const command = `${pwsh} "@'\nnotes\n'@ | Out-File x; cat ~/.aidd/config.json"`;

@@ -120,6 +120,71 @@ function bashCharacters(text: string): BashCharacter[] {
 /** Cmdlets that write their pipeline input to a file without interpreting it. */
 const HERE_STRING_WRITER = /^\s*(?:\|\s*(?:Add-Content|Out-File|Set-Content)\b|>{1,2})/i;
 
+/** Writer parameters whose value is not the file written. */
+const WRITER_VALUE_OPTIONS = new Set(['-encoding', '-stream', '-width']);
+/** Writer parameters whose value is the file written. */
+const WRITER_PATH_OPTIONS = new Set(['-filepath', '-literalpath', '-path']);
+/** Commands that run a file they are given as a script. */
+const SCRIPT_RUNNERS = new Set([
+	'.',
+	'&',
+	'bash',
+	'cmd',
+	'iex',
+	'invoke-expression',
+	'powershell',
+	'pwsh',
+	'sh',
+	'start-process',
+]);
+
+function bareWord(word: string): string {
+	return word.replace(/^[("'`]+|[)"'`;]+$/g, '').toLowerCase();
+}
+
+/** The file a writer line (`| Set-Content <file> …` or `> <file>`) writes, or '' when unclear. */
+function writtenFile(after: string): string {
+	const words = after
+		.replace(/^\s*\|?\s*(?:Add-Content|Out-File|Set-Content|>{1,2})/i, '')
+		.trim()
+		.split(/\s+/);
+	for (let index = 0; index < words.length; index++) {
+		const word = bareWord(words[index] ?? '');
+		if (WRITER_PATH_OPTIONS.has(word)) return bareWord(words[index + 1] ?? '');
+		if (WRITER_VALUE_OPTIONS.has(word)) index++;
+		else if (word !== '' && !word.startsWith('-')) return word;
+	}
+	return '';
+}
+
+/**
+ * True when the script runs the file the here-string was written to, later in the same script:
+ * as a command (`.\x.ps1`), or through a runner (`& x.ps1`, `pwsh -File x.ps1`, `iex (gc x.ps1)`).
+ * Then the body is code that runs, not data, and a read in it must stay judged (Roger 5Q-1). A
+ * writer whose file cannot be named is treated as run. Interpreters given a file as a program
+ * (`bun test x.ts`) are not runners here; that shape is run_1792502439169's, and stays data.
+ */
+function writtenFileRuns(after: string, rest: string): boolean {
+	const file = writtenFile(after);
+	if (file === '') return true;
+	const name = file.split(/[/\\]/).at(-1) ?? file;
+	const names = (word: string): boolean => {
+		const bare = bareWord(word);
+		return bare === file || (bare.split(/[/\\]/).at(-1) ?? bare) === name;
+	};
+	for (const segment of rest.split(/[;\n|&]{1,2}(?=\s|$)|\n/)) {
+		const words = segment.trim().split(/\s+/).filter(Boolean);
+		if (words.length === 0) continue;
+		if (names(words[0]!)) return true;
+		if (SCRIPT_RUNNERS.has(bareWord(words[0]!)) && words.slice(1).some(names)) return true;
+	}
+	// `& x.ps1` splits before its `&`, so a runner word ending the previous segment is checked too.
+	return new RegExp(
+		`(?:^|[\\s;])[&.]\\s+["']?[^\\s;]*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+		'i',
+	).test(rest);
+}
+
 /** What precedes a PowerShell script argument in its simple command, as bash reads it. */
 const POWERSHELL_SCRIPT_OWNER =
 	/(?:^|[\s/\\])(?:powershell|pwsh)(?:\.exe)?\s(?:.*\s)?-(?:c|command)\s+$/is;
@@ -170,6 +235,13 @@ export function maskInertHereStrings(command: string): string {
 		const after = script.slice(end).split('\n')[0] ?? '';
 		if (!HERE_STRING_WRITER.test(after) || !inPowerShellScript(characters, start)) continue;
 		const region = characters.slice(start, end);
+		if (writtenFileRuns(after, script.slice(end))) {
+			// The body is code the script runs: drop only the `@'` and `'@` around it, so each body
+			// line is judged as the command it is, where its quotes would otherwise hide it.
+			for (const at of [0, 1, region.length - 2, region.length - 1])
+				if (region[at] !== undefined) masked[region[at]!.offset] = ' ';
+			continue;
+		}
 		const expands = region.some(
 			({ char, state }, index) =>
 				state === 'none' ||

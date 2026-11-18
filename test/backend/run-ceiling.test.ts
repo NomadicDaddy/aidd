@@ -14,6 +14,15 @@ function makeCommands() {
 	return wrapWebDatabase(sqlite).commands;
 }
 
+// Each run queued here is later than the last. Admission is FIFO by startedAt, then id
+// (runCeiling.ts), so two runs queued in the same millisecond were ordered by id: 'iso' before
+// 'r1', and the lease test failed about 1 run in 8 (remediation-20261118-run-ceiling-lease-order-flake).
+let lastQueuedAt = 0;
+function nextQueuedAt(): number {
+	lastQueuedAt = Math.max(Date.now(), lastQueuedAt + 1);
+	return lastQueuedAt;
+}
+
 function runValues(id: string, projectPath: string, overrides: Record<string, unknown> = {}) {
 	return {
 		backend: 'native',
@@ -22,7 +31,7 @@ function runValues(id: string, projectPath: string, overrides: Record<string, un
 		projectName: 'proj',
 		projectPath,
 		source: 'web',
-		startedAt: Date.now(),
+		startedAt: nextQueuedAt(),
 		...overrides,
 	};
 }

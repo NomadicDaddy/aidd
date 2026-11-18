@@ -19,7 +19,6 @@ export {
 } from './roadmap-milestones/types.ts';
 export {
 	type CompletedAheadOfVersion,
-	describeCompletedAheadOfVersion,
 	findCompletedAheadOfAppVersion,
 } from './roadmap-milestones/version-ahead.ts';
 export {

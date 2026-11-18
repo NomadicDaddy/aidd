@@ -147,17 +147,21 @@ function inPowerShellScript(characters: BashCharacter[], start: number): boolean
  * only then masked in the raw text. The mask keeps every quote and backslash, so each later reading
  * is in the same quote after the terminator as it was before, and judges what follows unchanged.
  *
- * Narrow on purpose: the `@'` or `@"` stands alone on its line inside the script argument of
- * `pwsh -Command`, the terminator opens its line and pipes or redirects into a file writer, and the
- * whole here-string is inside bash's quotes. A body bash would expand (`$(` or a backtick in its
- * double quotes) and a `@"` body with a `$(` subexpression run commands, so both stay judged.
+ * Narrow on purpose: the `@'` or `@"` stands alone on its line, or opens the script argument of
+ * `pwsh -Command` itself, as codex on Windows writes it (`-Command "@'`; run_1794574012181, whose
+ * audit text naming `.env` was reported as a read). The terminator opens its line and pipes or
+ * redirects into a file writer, and the whole here-string is inside bash's quotes. A body bash
+ * would expand (`$(` or a backtick in its double quotes) and a `@"` body with a `$(` subexpression
+ * run commands, so both stay judged.
  */
 export function maskInertHereStrings(command: string): string {
 	const characters = bashCharacters(command);
 	const script = characters.map(({ char }) => char).join('');
 	// By UTF-16 unit, as the offsets are; a spread would split by code point.
 	const masked = command.split('');
-	for (const opener of script.matchAll(/(?<=^|\n)[ \t]*@(['"])\r?\n/g)) {
+	for (const opener of script.matchAll(
+		/(?<=^|\n|[ \t]-(?:[Cc]ommand|c)[ \t]+)[ \t]*@(['"])\r?\n/g,
+	)) {
 		const quote = opener[1]!;
 		const start = opener.index + opener[0].indexOf('@');
 		const terminator = new RegExp(`\\n${quote}@`).exec(script.slice(start));

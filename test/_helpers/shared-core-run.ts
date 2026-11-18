@@ -1,9 +1,11 @@
+import { join, resolve } from 'node:path';
 import { chdir, cwd } from 'node:process';
 
-import {
-	parseSharedCoreArgs,
-	runSharedCoreSync,
-} from '../../scripts/smokestack/sync-shared-core.ts';
+import { parseSharedCoreArgs } from '../../scripts/smokestack/lib/shared-core/sync-args.ts';
+import { runSharedCoreSync } from '../../scripts/smokestack/sync-shared-core.ts';
+
+/** Where the delivered sync and its manifest live in this repository. */
+const MANIFEST_DIR = join(import.meta.dir, '..', '..', 'scripts', 'smokestack');
 
 /**
  * Runs the delivered sync's entry point in process, from `root`, as
@@ -30,7 +32,10 @@ export function runSharedCoreFrom(root: string, ...args: string[]): { code: numb
 	console.error = collect;
 	chdir(root);
 	try {
-		return { code: runSharedCoreSync(parseSharedCoreArgs(args)), out: lines.join('\n') };
+		// Since smokestack 0.10, the sync's default place is the directory it was loaded from, fixed
+		// when the module loads, so an in-process run from `root` names it.
+		const place = { manifestDir: MANIFEST_DIR, root: resolve(root) };
+		return { code: runSharedCoreSync(parseSharedCoreArgs(args), place), out: lines.join('\n') };
 	} finally {
 		chdir(before);
 		console.info = original.info;

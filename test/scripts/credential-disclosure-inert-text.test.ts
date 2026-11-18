@@ -128,6 +128,18 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 			expect(commandCredentialLabel(command, 'x')).toBeUndefined();
 	});
 
+	// run_1794574012181 (2026-11-13): codex on Windows opened the here-string on the -Command line
+	// itself, and the audit JSON it wrote said .gitignore ignores .env. The output was the profile
+	// banner, yet the gate reported a dotenv read, because only an opener alone on its line was found.
+	test('a here-string opening the -Command argument and written to a file is data', () => {
+		const body = String.raw`{ \"note\": \".gitignore ignores .env and .env.*; git ls-files shows none.\" }`;
+		const command = `${pwsh} "@'\n${body}\n'@ | Set-Content C:\\x\\finding.json -Encoding utf8"`;
+		expect(maskInertHereStrings(command)).not.toBe(command);
+		expect(commandCredentialLabel(command, "PS 7.6.10\nDon't Panic.")).toBeUndefined();
+		const thenRead = `${pwsh} "@'\n${body}\n'@ | Set-Content x.json; Get-Content .env"`;
+		expect(commandCredentialLabel(thenRead, 'TOKEN=abc')).toBe('dotenv');
+	});
+
 	// The same shapes, when they do open the file, must still be reported.
 	test('a read after the here-string is still judged', () => {
 		const command = `${pwsh} "@'\nnotes\n'@ | Out-File x; cat ~/.aidd/config.json"`;

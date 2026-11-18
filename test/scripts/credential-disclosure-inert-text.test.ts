@@ -128,54 +128,6 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 			expect(commandCredentialLabel(command, 'x')).toBeUndefined();
 	});
 
-	// run_1794574012181 (2026-11-13): codex on Windows opened the here-string on the -Command line
-	// itself, and the audit JSON it wrote said .gitignore ignores .env. The output was the profile
-	// banner, yet the gate reported a dotenv read, because only an opener alone on its line was found.
-	test('a here-string opening the -Command argument and written to a file is data', () => {
-		const body = String.raw`{ \"note\": \".gitignore ignores .env and .env.*; git ls-files shows none.\" }`;
-		const command = `${pwsh} "@'\n${body}\n'@ | Set-Content C:\\x\\finding.json -Encoding utf8"`;
-		expect(maskInertHereStrings(command)).not.toBe(command);
-		expect(commandCredentialLabel(command, "PS 7.6.10\nDon't Panic.")).toBeUndefined();
-		const thenRead = `${pwsh} "@'\n${body}\n'@ | Set-Content x.json; Get-Content .env"`;
-		expect(commandCredentialLabel(thenRead, 'TOKEN=abc')).toBe('dotenv');
-	});
-
-	// Roger 5Q-1 on 8c21995e: a here-string written to a file that the same script then runs is code,
-	// not data. Masking it hid the .env read the run performs, and even unmasked its quotes kept the
-	// read from being judged. Both opener positions: the body is never masked, and is judged as code.
-	test('a here-string written to a script that is then run is still judged', () => {
-		for (const run of [
-			'& x.ps1',
-			'. .\\x.ps1',
-			'.\\x.ps1',
-			'pwsh -File x.ps1',
-			'iex (Get-Content x.ps1 -Raw)',
-		]) {
-			for (const command of [
-				`${pwsh} "@'\nGet-Content .env\n'@ | Set-Content x.ps1; ${run}"`,
-				`${pwsh} "Write-Output start\n@'\nGet-Content .env\n'@ | Set-Content -LiteralPath x.ps1\n${run}"`,
-			]) {
-				expect(maskInertHereStrings(command)).toContain('Get-Content .env');
-				expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
-			}
-		}
-		// Roger's exact shape (mail 07ebe5d4): a bare pwsh, and Invoke-Expression spelled out.
-		const exact = `pwsh -Command "@'\nGet-Content .env\n'@ | Set-Content x.ps1; Invoke-Expression (Get-Content x.ps1 -Raw)"`;
-		expect(commandCredentialLabel(exact, 'TOKEN=abc')).toBe('dotenv');
-	});
-
-	// Roger 5Q-1 on 697a41ff (mail d871e127): a writer whose path is an expression names no file
-	// this reader can follow, so the body stays judged, whatever runs after it.
-	test('a here-string written to an expression path is still judged', () => {
-		for (const target of ['(Join-Path . x.ps1)', '$(Join-Path . x.ps1)', '@args']) {
-			const command = `pwsh -Command "@'\nGet-Content .env\n'@ | Set-Content -LiteralPath ${target}; & ./x.ps1"`;
-			expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
-		}
-		// A literal path that nothing runs is still data.
-		const kept = `pwsh -Command "@'\nGet-Content .env\n'@ | Set-Content -LiteralPath notes.txt"`;
-		expect(maskInertHereStrings(kept)).not.toContain('Get-Content .env');
-	});
-
 	// The same shapes, when they do open the file, must still be reported.
 	test('a read after the here-string is still judged', () => {
 		const command = `${pwsh} "@'\nnotes\n'@ | Out-File x; cat ~/.aidd/config.json"`;

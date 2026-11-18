@@ -43,7 +43,9 @@ const advisory = (id: string, name: string) => ({
 describe('news digest advisories', () => {
 	test('puts the window in the query and follows every page', async () => {
 		const first = advisoryQuery('2026-10-20T13:33:00Z', '2026-10-21T13:33:00Z');
-		expect(first).toContain('published=2026-10-20T13%3A33%3A00Z..2026-10-21T13%3A33%3A00Z');
+		// modified, not published: an advisory updated in the window is named too (Carl #57144).
+		expect(first).toContain('modified=2026-10-20T13%3A33%3A00Z..2026-10-21T13%3A33%3A00Z');
+		expect(first).not.toContain('published=');
 		const second = 'https://api.github.com/advisories?page=2';
 		const result = await fetchAdvisories(
 			'2026-10-20T13:33:00Z',

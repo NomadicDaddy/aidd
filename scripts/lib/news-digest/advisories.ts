@@ -20,10 +20,14 @@ export interface AdvisoryResult {
 	returned: number;
 }
 
-/** The exact first-page query for a window; the digest prints it as evidence. */
+/**
+ * The exact first-page query for a window; the digest prints it as evidence. It filters on
+ * `modified`, which matches advisories published or updated in the window, so an older advisory
+ * later widened to cover more versions is named too (picomatch GHSA-fc5q-39xc-vjpf, Carl #57144).
+ */
 export function advisoryQuery(start: string, end: string): string {
 	const window = encodeURIComponent(`${start}..${end}`);
-	return `https://api.github.com/advisories?ecosystem=npm&type=reviewed&per_page=100&published=${window}`;
+	return `https://api.github.com/advisories?ecosystem=npm&type=reviewed&per_page=100&modified=${window}`;
 }
 
 interface RawAdvisory {
@@ -44,7 +48,7 @@ function toLine(advisory: RawAdvisory): AdvisoryLine {
 	};
 }
 
-/** Every reviewed npm advisory published in the window, across all pages. */
+/** Every reviewed npm advisory published or updated in the window, across all pages. */
 export async function fetchAdvisories(
 	start: string,
 	end: string,

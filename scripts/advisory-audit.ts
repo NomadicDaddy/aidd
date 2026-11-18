@@ -9,9 +9,10 @@
  * or closed since the previous run. A run that finds nothing still writes its record and its history
  * line, so a missing line is the alarm.
  *
- * Window independent by design: the daily digest names packages from a publication window and the
- * lockfile sweep greps for those names, which cannot find an advisory the digest never named. This
- * audit evaluates the whole resolved tree against the full database.
+ * Window independent by design: the daily digest names packages from advisories published or
+ * updated in its window, and the lockfile sweep greps for those names, which cannot find an
+ * advisory the digest never named. This audit evaluates the whole resolved tree against the full
+ * database.
  *
  * Reads and reports only. Nothing is installed or upgraded; owners fix their own trees.
  *

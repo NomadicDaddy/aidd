@@ -194,8 +194,9 @@ for discovery, not permission to migrate files or broaden the invocation.
     (when present) take the new version, and so does a README line stating the current version
     (such as `This is version X.Y.Z`), where the root README carries one, and the semver changelog's
     `## [Unreleased]` becomes `## [X.Y.Z] - YYYY-MM-DD` (today's local date). For the branch's
-    version heading: the manifest, `VERSION` and that README line already hold it and stay as they
-    are, and the heading keeps its version and date.
+    version heading: the manifest and `VERSION` already hold it and stay as they are, and the
+    heading keeps its version and date. That README line is corrected to the heading's version
+    only where it differs, as when an earlier run stamped the branch before this rule.
     In both cases a fresh `## [Unreleased]` stays above the version only if entries remain that it
     does not include. Each record this merge completes or revises takes the version as
     `shippedVersion` (step 16). Never tag: the tag, the push and any publication remain Phillip's
@@ -358,7 +359,8 @@ user rather than praising the change.
     - All `feature.json` create/update operations
     - When the target is a new version heading: the version manifest, `VERSION` and the README's
       current-version line (each when present), and nothing else of the project's. A reused branch
-      heading or `## [Unreleased]` writes none of them
+      heading writes only that README line, and only where it differs from the heading's version.
+      `## [Unreleased]` writes none of them
 
 20. Normalize and validate (best effort, non-fatal; report failures, do not auto-"fix" code):
     - If a formatter exists, run it on touched files (e.g. `bun run format`, `ruff format`, `cargo fmt`).
@@ -383,8 +385,9 @@ user rather than praising the change.
 ### Phase 8 - Commit
 
 22. Group the uncommitted changes into coherent bundles. Typical groups for a documentation run:
-    - **docs**: the changelog file(s), with the version manifest and `VERSION` when the target is a
-      new version heading, so the number and its heading land in one commit.
+    - **docs**: the changelog file(s), with the version manifest, `VERSION` and the README's
+      current-version line when this run wrote them, so the number, its heading and that line land
+      in one commit.
     - **features**: `.aidd/features/**/feature.json` create/update batch (one bundle, or split
       per major feature area if the set is large and naturally separable).
     - **code**: any product code changes the user already had in the dirty tree. Group these by

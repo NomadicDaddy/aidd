@@ -153,7 +153,7 @@ Every gate names the rule it enforces, in a header line:
 ```ts
 /**
  * Enforces: ASSERT-050 (spernakit) / QUAL-006 (aidd) -- every gate follows the conventions in
- * docs/reference/gate-conventions.md.
+ * gate-conventions.md (docs/reference/ in smokestack, scripts/smokestack/docs/ where delivered).
  */
 ```
 

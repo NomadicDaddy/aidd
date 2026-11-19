@@ -225,6 +225,8 @@ test('Occurrence headers keep operational fields together without repeating same
 	expect(occurrence).toContain('@min-[58rem]:grid-cols-[7rem_17rem_9rem_12rem_7rem]');
 	expect(occurrence).toContain('@min-[58rem]:col-start-5');
 	expect(occurrence).toContain('@min-[58rem]:col-span-full');
+	expect(occurrence).toContain('toneText.red');
+	expect(occurrence).not.toContain('text-destructive');
 	expect(occurrence).toContain('sameLocalDay(execution.startedAt, execution.completedAt)');
 	expect(occurrence).toContain('formatTimeOfDay(execution.startedAt)');
 	expect(occurrence).toContain('<Badge className="justify-self-start" tone="neutral">');

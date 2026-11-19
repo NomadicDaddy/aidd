@@ -73,6 +73,9 @@ describe('notes tab', () => {
 		expect(tab).toContain('aria-invalid={overLimit || undefined}');
 		expect(tab).toContain('disabled={!dirty || saveNotes.isPending || overLimit}');
 		expect(tab).toContain('Notes are ${formatCount(draftLength)} characters; the limit is');
+		expect(tab).toContain("cn('basis-full text-right text-xs', toneText.red)");
+		expect(tab).toContain("overLimit ? toneText.red : 'text-muted-foreground'");
+		expect(tab).not.toContain('text-destructive');
 		expect(tab).not.toContain('error instanceof Error ? error.message');
 	});
 

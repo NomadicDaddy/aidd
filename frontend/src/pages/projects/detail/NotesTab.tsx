@@ -112,7 +112,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
 							</Button>
 							{overLimit ? (
 								<span
-									className="text-destructive basis-full text-right text-xs"
+									className={cn('basis-full text-right text-xs', toneText.red)}
 									role="status">
 									{lengthMessage}
 								</span>
@@ -174,7 +174,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
 						<p
 							className={cn(
 								'mt-2 text-xs tabular-nums',
-								overLimit ? 'text-destructive' : 'text-muted-foreground',
+								overLimit ? toneText.red : 'text-muted-foreground',
 								!nearLimit && 'sr-only',
 							)}
 							id={lengthHelpId}

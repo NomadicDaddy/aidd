@@ -8,6 +8,7 @@ import { useNow } from '../../hooks/useNow.ts';
 import { formatDate, formatDuration, formatTimeOfDay, humanizeEnum } from '../../lib/formatters.ts';
 import { sessionStatusTone } from '../../lib/pipelineSessionStatus.ts';
 import { occurrenceProjectsLabel } from '../../lib/scheduleLabels.ts';
+import { toneText } from '../../lib/tones.ts';
 import { ScheduledOccurrenceChildren } from './ScheduledOccurrenceChildren.tsx';
 
 const dayFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
@@ -93,7 +94,7 @@ export function ScheduledOccurrence({ execution }: { execution: ScheduledTaskExe
 					className={
 						execution.status === 'skipped'
 							? 'col-span-2 text-xs text-muted-foreground @min-[58rem]:col-span-full'
-							: 'text-destructive col-span-2 text-xs @min-[58rem]:col-span-full'
+							: `col-span-2 text-xs @min-[58rem]:col-span-full ${toneText.red}`
 					}
 					key={error}>
 					{error}

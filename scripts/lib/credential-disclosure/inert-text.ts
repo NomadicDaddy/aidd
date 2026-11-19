@@ -147,9 +147,9 @@ function inPowerShellScript(characters: BashCharacter[], start: number): boolean
  * around a `\"` in the body; so the here-string is found in bash's own reading of the command and
  * only then masked in the raw text.
  *
- * A here-string is data only when {@link hereStringMayRun} proves nothing runs it: its writer names
- * one literal path, nothing follows the writer in the script, and nothing before it could run the
- * file later. The opener may stand alone on its line or open the `-Command` argument (`-Command
+ * A here-string is data only when {@link hereStringMayRun} proves nothing runs it: only the launcher
+ * comes before it, its writer writes one bare data file, and nothing follows the writer in the
+ * script. The opener may stand alone on its line or open the `-Command` argument (`-Command
  * "@'`, as codex on Windows writes it). Every other here-string is judged: only the `@'` and `'@`
  * around it are blanked, so each body line is judged as the command it may be. The mask keeps
  * every quote and backslash, so the text around it reads as it did. A body bash would expand (`$(`

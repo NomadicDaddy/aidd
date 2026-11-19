@@ -1,5 +1,5 @@
 {
-	"commit": "865784d6543204db7341da28616e519a3af8a8fc",
+	"commit": "b79bca4c46748cbf449e155c2b632650063acab9",
 	"groups": {
 		"gate-conventions": {
 			"files": {
@@ -419,5 +419,5 @@
 		}
 	},
 	"owner": "smokestack",
-	"version": "0.10.10"
+	"version": "0.10.11"
 }

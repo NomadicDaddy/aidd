@@ -2,7 +2,7 @@
 
 All notable public aidd releases are documented here.
 
-## [3.9.11] - 2026-11-19
+## [3.9.11] - 2026-11-18
 
 ### Fixed
 

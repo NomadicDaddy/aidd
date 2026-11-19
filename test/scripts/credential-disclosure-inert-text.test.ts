@@ -139,12 +139,15 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 	});
 
 	// run_1794574012181 (2026-11-13): codex opened the here-string on the -Command line and wrote
-	// audit text that names .env. That text is data. A read after the terminator is not.
+	// audit text that names .env. Written to a bare data file, that text is data. With a directory
+	// in the path it is no longer proved, since a directory can be one another tool runs from.
 	test('a here-string opening the -Command argument and written to a file is data', () => {
 		const body = String.raw`{ \"note\": \".gitignore ignores .env and .env.*; git ls-files shows none.\" }`;
-		const command = `${pwsh} "@'\n${body}\n'@ | Set-Content C:\\x\\finding.json -Encoding utf8"`;
+		const command = `${pwsh} "@'\n${body}\n'@ | Set-Content finding.json -Encoding utf8"`;
 		expect(maskInertHereStrings(command)).not.toBe(command);
 		expect(commandCredentialLabel(command, "PS 7.6.10\nDon't Panic.")).toBeUndefined();
+		const inDirectory = `${pwsh} "@'\n${body}\n'@ | Set-Content C:\\x\\finding.json -Encoding utf8"`;
+		expect(maskInertHereStrings(inDirectory)).toContain('.gitignore');
 		const thenRead = `${pwsh} "@'\n${body}\n'@ | Set-Content x.json; Get-Content .env"`;
 		expect(maskInertHereStrings(thenRead)).toContain('.gitignore');
 		expect(maskInertHereStrings(thenRead)).toContain('Get-Content .env');
@@ -245,16 +248,17 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(commandCredentialLabel(kept, 'TOKEN=abc')).toBeUndefined();
 	});
 
-	// Only the observed writer forms are proved, each validated in full (Roger on 64bd714e).
-	test('only a fully validated literal writer statement is data', () => {
+	// Only the observed writer forms are proved, each validated in full, to a bare data file
+	// (Roger and Morticia on 64bd714e).
+	test('only a fully validated writer statement to a bare data file is data', () => {
 		for (const writer of [
 			'| Set-Content notes.txt',
 			'| Set-Content -LiteralPath notes.txt',
 			'| Set-Content -Path "notes.txt" -Encoding utf8',
-			"| Out-File 'C:\\x\\notes.txt'",
-			'| Add-Content -FilePath notes.txt',
-			'> notes.txt',
-			'>> notes.txt',
+			"| Out-File 'notes.md'",
+			'| Add-Content -FilePath notes.csv',
+			'> notes.log',
+			'>> list.json',
 		]) {
 			const command = `pwsh -Command "@'\nGet-Content .env\n'@ ${writer}"`;
 			expect(maskInertHereStrings(command)).not.toContain('Get-Content .env');
@@ -268,8 +272,32 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 			'| Set-Content notes.txt extra',
 			'| Set-Content -Value x notes.txt',
 			'| Set-Content -LiteralPath "notes .txt"',
+			// Something another tool runs on its own: a profile, a hook, an rc file, a manifest, a
+			// script, a startup item, or any file in a directory.
+			'| Set-Content $PROFILE',
+			'| Set-Content .git/hooks/pre-commit',
+			'| Set-Content .bashrc',
+			'| Set-Content package.json',
+			'| Set-Content bunfig.toml',
+			'| Set-Content x.ps1',
+			'| Set-Content x.psm1',
+			'| Set-Content x.ts',
+			"| Out-File 'C:\\x\\notes.txt'",
+			'| Set-Content docs/notes.md',
 		]) {
 			const command = `pwsh -Command "@'\nGet-Content .env\n'@ ${writer}"`;
+			expect(maskInertHereStrings(command)).toContain('Get-Content .env');
+			expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
+		}
+	});
+
+	// Anything before the here-string but the launcher could run the file once it is written.
+	test('a here-string after anything but the launcher is judged', () => {
+		for (const command of [
+			`(sleep 5; pwsh -File ./*.ps1) & pwsh -Command "@'\nGet-Content .env\n'@ | Set-Content x.txt"`,
+			`cd /tmp && pwsh -Command "@'\nGet-Content .env\n'@ | Set-Content x.txt"`,
+			`pwsh -Command "Write-Output start\n@'\nGet-Content .env\n'@ | Set-Content x.txt"`,
+		]) {
 			expect(maskInertHereStrings(command)).toContain('Get-Content .env');
 			expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
 		}
@@ -284,14 +312,14 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 	test('a here-string that runs a command, or is run, is left in place', () => {
 		for (const command of [
 			// PowerShell runs a `$(...)` subexpression in a @" body.
-			`${pwsh} '@"\n$(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x'`,
+			`${pwsh} '@"\n$(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
 			// Bash runs a `$(...)` in its double quotes before PowerShell sees the @' body.
-			`${pwsh} "@'\n$(cat ~/.aidd/config.json)\n'@ | Set-Content x"`,
+			`${pwsh} "@'\n$(cat ~/.aidd/config.json)\n'@ | Set-Content x.txt"`,
 			`${pwsh} "@'\nGet-Content ~/.aidd/config.json\n'@ | Invoke-Expression"`,
 			`${pwsh} "@'\nGet-Content ~/.aidd/config.json\n'@"`,
 		])
 			expect(maskInertHereStrings(command)).toBe(command);
-		const expanded = `${pwsh} "@'\n$(cat ~/.aidd/config.json)\n'@ | Set-Content x"`;
+		const expanded = `${pwsh} "@'\n$(cat ~/.aidd/config.json)\n'@ | Set-Content x.txt"`;
 		expect(commandCredentialLabel(expanded, 'x')).toBe('aidd user config');
 	});
 

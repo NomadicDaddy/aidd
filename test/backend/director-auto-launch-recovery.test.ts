@@ -14,7 +14,8 @@ import {
 
 // A restart moments after an auto-launch decision was claimed found nothing eligible (the claim was
 // still fresh), and nothing looked again until another restart came late enough
-// (audit-orchestrator-concurrency-1793600780). Recovery now wakes when the claim goes stale.
+// (director-suggestion-auto-launch clause 14 and criterion 16). Recovery now wakes when the claim
+// goes stale.
 
 const T0 = 1_800_000_000_000;
 

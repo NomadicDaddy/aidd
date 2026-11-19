@@ -1,6 +1,5 @@
 /**
- * Which aidd revision a run starts from, read with git (audit-agent-tool-sandbox-1792504387-run-
- * provenance-git-subprocesses-have-no-execution-deadline).
+ * Which aidd revision a run starts from, read with git (run-provenance clause 7).
  *
  * The probe runs git status, which runs whatever the repository configures (a core.fsmonitor
  * program, for one), and the backend awaits it before admitting a run, so it has a 10 s deadline:

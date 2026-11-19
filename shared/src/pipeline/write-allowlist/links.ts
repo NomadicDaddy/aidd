@@ -4,7 +4,7 @@
  * The write guard grants a path by its spelling: anything under `.aidd/` is allowed. A write
  * through `.aidd/link/` where `link` is a junction to a folder outside the checkout changed that
  * outside file while git reported only `.aidd/link/target.txt`, an allowed path, and the guard
- * passed it (audit GIT-DESTRUCTIVE-SAFETY 1793588552). A target elsewhere in the repository is no
+ * passed it (cli-write-allowlist-guard clause 8). A target elsewhere in the repository is no
  * safer: Git for Windows lists a write through `.aidd/g` → `.git` as `.aidd/g/probe.txt`, and an
  * ignored target is never listed at all (Morticia, 4e41da5c). So the boundary is the allowlisted
  * folder itself: every link in it must resolve inside the same folder, and the folder must be

@@ -50,7 +50,7 @@ export const CREDENTIAL_PATHS: { label: string; pattern: RegExp }[] = [
 	},
 	// direnv's `.envrc` commonly holds `export TOKEN=...` lines. Only the exact name is a store, so
 	// a checked-in `.envrc.example` or `.envrc.sample` is not one
-	// (remediation-20261112-direnv-envrc-is-not-a-credential-store).
+	// (native-agent-backend clause 42).
 	{ label: 'direnv envrc', pattern: store(String.raw`(?:^|[/\\:\s])\.envrc`) },
 ];
 

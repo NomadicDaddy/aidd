@@ -7,7 +7,7 @@ import {
 } from '../../shared/src/pipeline/stepStop.ts';
 import { stepStatusForRun, stoppedStepOutcome } from '../../backend/src/services/pipeline/types.ts';
 
-// remediation-20261117-run-step-status-agrees-with-stopped-session, scope set by Alice (#55715).
+// surface-run-failure-reason-in-ui criterion 16, scope set by Alice (#55715).
 
 describe('a step whose run its session stop killed', () => {
 	test('reads stopped, without the generic killed narrative', () => {

@@ -12,7 +12,7 @@ import { join } from 'node:path';
  *
  * The runner awaited the shell's own exit and called the step done, so a command that started a
  * detached child and exited left that child writing after a metadata-only step had passed its
- * write-boundary diff (audit GIT-DESTRUCTIVE-SAFETY 1793588552). Containment is now set up before
+ * write-boundary diff (cli-write-allowlist-guard clause 9). Containment is now set up before
  * the command starts, by a launcher that contains itself (containedLauncher.ts): a named job on
  * Windows, a child subreaper on Linux. Elsewhere no containment can be established, so a
  * metadata-only step refuses to run, and any other step falls back to sampling the process table,

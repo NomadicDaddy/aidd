@@ -3,11 +3,10 @@
  *
  * Bun.Glob's scan takes its pattern as written: `../outside/*`, an absolute pattern, or `link/*`
  * through a junction that leads out all returned names outside the workspace, even with a
- * contained `cwd` (audit-agent-tool-sandbox-1792504387-glob-patterns-can-enumerate-outside-the-
- * workspace). So a pattern that could reach outside is refused before any folder is read, and
- * the walk (glob-walk.ts) follows a link only after resolveWorkspacePath, the rule every other
- * path the tools take is held to, finds it inside. A link that leads out is counted and left
- * unread, never named.
+ * contained `cwd` (native-agent-backend clause 43 and criterion 48). So a pattern that could
+ * reach outside is refused before any folder is read, and the walk (glob-walk.ts) follows a link
+ * only after resolveWorkspacePath, the rule every other path the tools take is held to, finds it
+ * inside. A link that leads out is counted and left unread, never named.
  *
  * The walk runs under the search bound (search-bounds.ts), and once the bound settles it reads
  * no further folder, so a stop ends the work as well as the wait.

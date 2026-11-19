@@ -9,7 +9,7 @@ import { snapshotGuardInputs } from './guard-inputs.ts';
  * The runner recorded a pass by hashing the dependencies after the command had finished, so an
  * edit made while the step ran was cached as checked: a boundary check passed on one module, the
  * module was changed mid-run to import aidd-cli, and the next run printed CACHED and returned 0
- * while the same check run directly returned 1 (audit QC-PIPELINE 1793577526).
+ * while the same check run directly returned 1 (control-panel-cutover-qc final-block clause 2).
  *
  * The declared inputs are snapshotted before the command and re-enumerated after it passes, and
  * the step fails without caching when they differ. The key published is one taken before that

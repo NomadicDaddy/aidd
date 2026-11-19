@@ -59,7 +59,7 @@ describe('bash policy contains relative path escapes', () => {
 	});
 
 	// Bash drops an unquoted backslash, so `.\.` is the parent directory, while win32 path rules
-	// read the same text as `.` then `.` (audit-agent-tool-sandbox-1792504387, Phillip #16789).
+	// read the same text as `.` then `.` (native-agent-backend criterion 46, Phillip #16789).
 	for (const command of [
 		'cat .\\./outside.txt',
 		'cat .\\./.\\./etc/shadow',

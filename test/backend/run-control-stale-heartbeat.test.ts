@@ -93,8 +93,8 @@ test('kill on a live run with a stale heartbeat really kills it', async () => {
 });
 
 // With no heartbeat at all, the row's pid was the whole story, and it may since belong to an
-// unrelated process (audit-orchestrator-concurrency-1793600781). It is signalled only when the
-// row's recorded start identity matches.
+// unrelated process (managed-run-launcher and detached-web-runs, the row-pid sentence). It is
+// signalled only when the row's recorded start identity matches.
 const HOUR_AGO = (): number => Date.now() - 60 * 60_000;
 
 test('no heartbeat: a row pid with no recorded identity is never signalled', async () => {

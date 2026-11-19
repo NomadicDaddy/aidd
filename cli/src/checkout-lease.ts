@@ -116,7 +116,7 @@ const POLL_MS = 500;
  * metadata setup, scaffolding and git init all write to the project's own checkout, whatever the
  * run does afterwards. Every CLI run takes it: standalone ones, panel-launched children and
  * pipeline children alike, so two writers never share one checkout whichever features they picked
- * (audit-orchestrator-concurrency-1793600780). A coding run that then moves into its own worktree
+ * (worktree-feature-leases clause 21). A coding run that then moves into its own worktree
  * releases it once that worktree is ready; a read-only run writes nothing and takes none.
  * @param input - The run and the checkout it would write to.
  * @param input.directiveReadonly - Whether a directive run promised to leave the project alone.

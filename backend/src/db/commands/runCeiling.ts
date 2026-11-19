@@ -22,7 +22,7 @@ const ACTIVE_SESSION_STATUSES = ['queued', 'running', 'stopping'];
  * The active pipeline session in the project, if any. A session runs its shell steps and launches
  * its managed runs in the live checkout, so an unrelated writer admitted beside it interleaves
  * edits and fails the session's write-boundary attribution. Session admission already refuses a
- * project with an active run; this is the reciprocal check (audit LOGIC 1793583012).
+ * project with an active run; this is the reciprocal check (run-admission-queue clause 15).
  */
 function activeSessionId(tx: LocalTransaction, projectPath: string): string | undefined {
 	return tx

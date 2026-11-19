@@ -9,7 +9,7 @@ import { testTempDirSync } from '../_helpers/temp.ts';
 
 // release-build.json used to say 'production' whatever React build Vite emitted, so a development
 // bundle labelled itself production and the mode could not expose it
-// (audit-performance-1793576211).
+// (frontend-build-output-gates clause 13).
 
 /** Runs the plugin's two build hooks under one NODE_ENV and returns the recorded mode. */
 function recordedMode(nodeEnv: string | undefined): unknown {

@@ -12,9 +12,10 @@ import { tryLockFileExclusive } from './osFileLock.ts';
 //
 // Ownership is an operating-system lock on `<db>.writer`, held for the WriterLock's whole life and
 // dropped by the OS when the process ends, however it ends. Nothing is ever deleted to take it
-// over, so two contenders can't both reclaim a dead holder (audit-orchestrator-concurrency-
-// 1793600780): a stale lock simply isn't held. The `<db>.lock` sidecar is diagnostics only (who
-// holds it, since when), stamped with a per-acquisition token so a holder removes only its own.
+// over, so two contenders can't both reclaim a dead holder (web-db-integrity-checks, the
+// Writer-lock paragraph): a stale lock simply isn't held. The `<db>.lock` sidecar is diagnostics
+// only (who holds it, since when), stamped with a per-acquisition token so a holder removes only
+// its own.
 
 export interface WriterLock {
 	readonly path: string;

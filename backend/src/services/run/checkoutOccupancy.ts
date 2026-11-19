@@ -10,7 +10,7 @@ import { webLogger } from '../../logger.ts';
  * Queued runs' project paths whose live checkout a writer may hold under a checkout lease. Read
  * before each admission pass, outside the promotion transaction, because the lease is on disk. A
  * standalone CLI run has no row until it ends, so the lease is the only place admission can see
- * it (audit-orchestrator-concurrency-1793600780). The child takes the same lease when it starts,
+ * it (run-admission-queue clause 16). The child takes the same lease when it starts,
  * so a writer that arrives between this read and that start is refused there instead.
  * @param db - The web database.
  * @returns The project paths, exactly as their queued rows store them.

@@ -11,7 +11,7 @@ import { releaseSource, releaseVersion, sha256 } from '../scripts/lib/release-bu
  *
  * `mode` is the NODE_ENV Vite built with, read at build start, because that is what chose React's
  * development or production build. It used to be the constant 'production', so a development
- * bundle labelled itself production (audit-performance-1793576211).
+ * bundle labelled itself production (frontend-build-output-gates clause 13).
  */
 export function releaseBuildPlugin(root: string): Plugin {
 	let mode: null | string = null;

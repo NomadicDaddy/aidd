@@ -30,8 +30,8 @@ describe('shell workspace policy — pushes that rewrite the remote', () => {
 		denied('git push origin +refs/heads/main:refs/heads/main');
 	});
 
-	// Options end at `--`, but the refspecs after it are still read (audit GIT-DESTRUCTIVE-SAFETY
-	// 1793588552): these returned null when reading stopped there.
+	// Options end at `--`, but the refspecs after it are still read (destructive-git-judged-per-word
+	// clause 7 and criterion 10): these returned null when reading stopped there.
 	test('reads the refspecs after -- and --end-of-options', () => {
 		denied('git push -- origin +main');
 		denied('git push -- origin :main');
@@ -77,7 +77,8 @@ describe('shell workspace policy — pushes that rewrite the remote', () => {
 
 	// The pre-push guard is a hook, so whatever skips it is a forced push the policy must see. Each
 	// of the finding's strings moved a remote branch with a forced update in a disposable
-	// repository while the policy returned null (audit GIT-DESTRUCTIVE-SAFETY 1793521887).
+	// repository while the policy returned null (destructive-git-judged-per-word clause 6 and
+	// criterion 9).
 	test('blocks a push that skips the pre-push guard', () => {
 		denied("git -c alias.x='push --force --no-verify origin main' x");
 		denied('x="git push --force --no-verify origin main"; $x');

@@ -12,7 +12,7 @@ import {
 } from '../../frontend/src/lib/pipelineSessionStatus.ts';
 import { buildStepRows } from '../../frontend/src/lib/pipelineStepRows.ts';
 
-// remediation-20261117-run-step-status-agrees-with-stopped-session: the Runs page and the session
+// surface-run-failure-reason-in-ui criterion 16: the Runs page and the session
 // report present a stop the same way above and below, and a real failure under a stop stands out.
 
 const killed = { errorMessage: 'Run finished with status killed', status: 'failed' as const };

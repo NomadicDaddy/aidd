@@ -256,7 +256,7 @@ describe('audit selection ranking', () => {
 	});
 
 	test('--audit-all includes a report whose baseline a history rewrite removed', async () => {
-		// remediation-20261105-audit-freshness-unresolvable-baseline-is-not-fresh: repose's 25.
+		// audit-report-code-change-staleness criterion 11: repose's 25.
 		const catalogDir = join(rootDir, 'catalog');
 		const projectDir = join(rootDir, 'project');
 		await makeCatalog(catalogDir, [{ name: 'SECURITY', priority: 'Critical' }]);

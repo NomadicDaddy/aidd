@@ -27,8 +27,8 @@ export interface AutoLaunchRecoveryDeps {
  * its obligation is a column written in the cycle's own transaction. A pending decision is
  * dispatched at once. A processing one belongs to whoever claimed it until the claim goes stale, so
  * a restart moments after a claim found nothing eligible, and nothing ever looked again until the
- * next late restart (audit-orchestrator-concurrency-1793600780). So every pass also sets one timer
- * for when the oldest live claim goes stale, and passes again then.
+ * next late restart (director-suggestion-auto-launch clause 14 and criterion 16). So every pass
+ * also sets one timer for when the oldest live claim goes stale, and passes again then.
  *
  * Each dispatch re-enters runCycleAutoLaunch, which claims before acting, so a pass running beside
  * the ordinary post-persistence hook, or beside itself, dispatches each decision once. Cycles that

@@ -45,9 +45,10 @@ export async function leaveStopRequest(projectPath: string, runId: string): Prom
 //
 // Without a heartbeat the row's pid is all there is, and the OS may have given it to an unrelated
 // process since. It is signalled only when the row's recorded start identity matches the live
-// process (audit-orchestrator-concurrency-1793600781). A mismatch is a dead run. An identity that
-// can't be established (none recorded, or unreadable) is never signalled either; the caller leaves
-// a stop request instead, as for a run still starting, so the real run still ends itself.
+// process (managed-run-launcher and detached-web-runs, the row-pid sentence). A mismatch is a
+// dead run. An identity that can't be established (none recorded, or unreadable) is never
+// signalled either; the caller leaves a stop request instead, as for a run still starting, so
+// the real run still ends itself.
 export interface ResolvedRunProcess {
 	alive: boolean;
 	pid: null | number;

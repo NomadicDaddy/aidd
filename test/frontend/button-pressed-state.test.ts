@@ -42,7 +42,7 @@ console.log(renderToStaticMarkup(createElement(SegmentedControl, {
 	return classes;
 }
 
-/* remediation-20261105-button-design-sweep criterion 3: an on toggle (aria-pressed) must look on at
+/* blocked-button-keeps-variant-identity criterion 8: an on toggle (aria-pressed) must look on at
    rest, not only while the pointer that pressed it is still over it. The resting look is TabList's
    subtle selection. Secondary and ghost carry it; primary is already the teal plate; SegmentedControl
    keeps its own raised tile. */

@@ -16,7 +16,7 @@ function makeCommands() {
 
 // Each run queued here is later than the last. Admission is FIFO by startedAt, then id
 // (runCeiling.ts), so two runs queued in the same millisecond were ordered by id: 'iso' before
-// 'r1', and the lease test failed about 1 run in 8 (remediation-20261118-run-ceiling-lease-order-flake).
+// 'r1', and the lease test failed about 1 run in 8 (run-admission-queue criterion 17).
 let lastQueuedAt = 0;
 function nextQueuedAt(): number {
 	lastQueuedAt = Math.max(Date.now(), lastQueuedAt + 1);
@@ -208,7 +208,7 @@ describe('admission through the mutation clamp', () => {
 	});
 
 	// A standalone CLI run takes no managed capacity and has no row until it ends, so the checkout
-	// lease it holds is what admission reads (audit-orchestrator-concurrency-1793600780).
+	// lease it holds is what admission reads (run-admission-queue clause 16).
 	test('a writer waits while another writer holds the checkout lease', async () => {
 		const occupied = ['/proj/a'];
 		const commands = makeCommands();

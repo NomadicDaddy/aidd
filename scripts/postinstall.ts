@@ -113,7 +113,8 @@ export function decidePostinstall(
  * Vite picks React's development or production build from NODE_ENV, and an install can run with
  * NODE_ENV=development (isolated audit worktrees do), which used to make this build a development
  * bundle that every later performance and build-output audit then measured
- * (audit-performance-1793576211).
+ * (source-only-release-distribution clause 12 and criterion 13; frontend-build-output-gates
+ * clause 13).
  * @param source - The environment to start from.
  * @returns The build's environment.
  */

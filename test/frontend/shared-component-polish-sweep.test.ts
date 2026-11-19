@@ -1,9 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 
-// remediation-20261105-shared-component-polish-design-sweep: the items with no closer home. Each
-// test names the sweep finding it settles; rendered markup is asserted where a static render can
-// reach the state, and source where the component needs a live hook or an opened menu.
+// The shared-component polish requirements now live in the feature that owns each surface:
+// filesystem-paths-render-one-way, project-detail-audits-tab, execution-identity-badge-resilience,
+// docs-outline-target-spacing, clicking-priority-box-chip-allow-me,
+// need-history-tab-shows-timeline-feature, shared-ui-primitives-pass criteria 61 and 62,
+// project-milestone-manager, execution-identity-badges, project-maturity,
+// project-usage-cost-breakdown, projects-discovery-sync-filters, single-user-report-form,
+// scheduled-tasks criterion 12, settings-tabs-polish criterion 15, skill-catalog criterion 14,
+// and projects-runs-ui criterion 68. Each test names the surface it settles; rendered markup is
+// asserted where a static render can reach the state, and source where the component needs a
+// live hook or an opened menu.
 
 const FRONTEND_ROOT = resolve(import.meta.dir, '../../frontend');
 

@@ -43,7 +43,8 @@ function skillAuditNames(skill: SkillDefinition, named: string[]): string[] {
 /**
  * A skill whose whole job is to run aidd's audit mode (`aidd-run: audit` in its metadata) becomes
  * that audit run itself. Run as a skill session, it would start a second aidd run from inside the
- * first (remediation-20261113-skill-run-nests-a-second-aidd-run). The skill's arguments are
+ * first (skill-catalog clause 11 and criterion 15; external-cli-backends clause 23). The skill's
+ * arguments are
  * `<app> [<audit>[,<audit>...] | --audit-all]`; the run's project already names the app, and
  * `aidd-run-audits` supplies the audit for a single-audit skill such as hygiene.
  * @param args - The parsed arguments, rewritten in place into an audit run.

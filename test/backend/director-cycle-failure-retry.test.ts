@@ -12,7 +12,7 @@ import { failCycle } from '../../backend/src/services/director/cycleFailure.ts';
 
 // A single SQLITE_BUSY on the failure write left a cycle 'running' for good, and the idle gate
 // then refused every later cycle with that id as runningCycleId
-// (audit-orchestrator-concurrency-1793600781).
+// (detached-coordinator-cycles clause 12).
 
 function busy(): Error {
 	return Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' });

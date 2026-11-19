@@ -50,7 +50,7 @@ describe('disabled control weight', () => {
 	test('a blocked primary keeps its teal plate rather than taking the secondary skin', () => {
 		// blocked-button-keeps-variant-identity clause 5: "primary remains teal". The grey
 		// secondary skin it used to swap to made an untouched form's commit read weaker than its
-		// Cancel (remediation-20261105-button-design-sweep; Phillip #54005 on #53916).
+		// Cancel (blocked-button-keeps-variant-identity clause 7; Phillip #54005 on #53916).
 		const primaryClasses = blockedButtonClasses('primary');
 		const secondaryClasses = blockedButtonClasses('secondary');
 
@@ -108,7 +108,7 @@ describe('disabled control weight', () => {
 		);
 
 		// The aria-pressed pair keeps a disabled active segment bare under Button's pressed
-		// selection too (remediation-20261105-button-design-sweep criterion 3).
+		// selection too (blocked-button-keeps-variant-identity criterion 8).
 		expect(segmentedControl).toMatch(
 			/option\.disabled\s+&&\s+'border-transparent bg-transparent shadow-none hover:border-transparent hover:bg-transparent aria-pressed:border-transparent aria-pressed:bg-transparent /u,
 		);

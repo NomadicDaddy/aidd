@@ -22,8 +22,9 @@ describe('credential-disclosure: a credential path that is only text', () => {
 		expect(commandCredentialLabel(command, 'ok')).toBeUndefined();
 	});
 
-	// audit-secret-handling-retention-1790879440: a CRLF log kept `\r` on the terminator line, so it
-	// never matched and every command after the heredoc was swallowed as body.
+	// credential-disclosure-reads-executed-here-strings clause 6: a CRLF log kept `\r` on the
+	// terminator line, so it never matched and every command after the heredoc was swallowed as
+	// body.
 	test('a CRLF-joined heredoc still ends at its terminator, so the read after it is judged', () => {
 		const lines = [
 			'T=/tmp/work && cat > "$T/cmds.txt" <<\'EOF\'',

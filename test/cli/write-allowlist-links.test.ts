@@ -12,7 +12,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 // The write guard granted a path by its spelling. A junction at .aidd/link to a folder outside the
 // checkout let a write change that outside file while git reported only .aidd/link/target.txt, an
-// allowed path (audit GIT-DESTRUCTIVE-SAFETY 1793588552). Each case builds a disposable repository
+// allowed path (cli-write-allowlist-guard clause 8). Each case builds a disposable repository
 // beside a folder standing for "outside"; a directory link is a junction on Windows and a
 // directory symlink elsewhere.
 

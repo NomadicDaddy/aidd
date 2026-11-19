@@ -6,7 +6,7 @@
 // A contender writes its own claim, then lists the feature's directory, and holds the lease only if
 // no foreign claim there may still be alive. Otherwise it removes its claim and backs off. No step
 // ever acts on whatever happens to be at a shared path, so the reclaim race the audit found
-// (audit-orchestrator-concurrency-1793600780) has no window left. A foreign claim is deleted only
+// (worktree-feature-leases clauses 12-20) has no window left. A foreign claim is deleted only
 // when its holder is definitively gone (ESRCH, or a reused pid), by whoever looks: a contender, or
 // the web's dead-run reap. The web can be wrong about a run without deleting a live claim.
 //

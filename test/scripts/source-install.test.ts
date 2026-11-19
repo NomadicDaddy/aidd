@@ -215,7 +215,7 @@ describe('source install lifecycle', () => {
 
 	// Isolated audit worktrees install with NODE_ENV=development, and Vite chose React's development
 	// build from it, so every later performance audit measured the wrong bundle
-	// (audit-performance-1793576211).
+	// (source-only-release-distribution clause 12 and criterion 13).
 	test('the postinstall build is a production build even when the install runs in development', () => {
 		const env = postinstallBuildEnv({
 			AIDD_WEB_AUTH_TOKEN: 'not-for-the-build',

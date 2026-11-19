@@ -11,8 +11,7 @@ import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // The agent's two searches stay in the workspace and stop on time
-// (audit-agent-tool-sandbox-1792504387-glob-patterns-can-enumerate-outside-the-workspace and
-// ...-search-tools-lack-execution-deadlines-and-glob-ignores-cancellation). Bun.Glob took its
+// (native-agent-backend clause 43, criterion 48, and clause 44). Bun.Glob took its
 // pattern as written, so `../outside/*`, an absolute pattern and `link/*` through an escaping
 // junction all named the outside sentinel; and neither search had a deadline, nor glob a way to
 // be cancelled.

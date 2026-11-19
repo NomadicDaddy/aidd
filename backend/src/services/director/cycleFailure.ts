@@ -11,7 +11,7 @@ import { broadcastCycle } from './cyclePersistence.ts';
 /**
  * Records a running Director cycle as failed. The write is retried on a busy database: a single
  * SQLITE_BUSY used to leave the cycle 'running' for good, and with it the idle gate that admits the
- * next cycle (audit-orchestrator-concurrency-1793600781). When every attempt fails, an
+ * next cycle (detached-coordinator-cycles clause 12). When every attempt fails, an
  * AggregateError naming the cycle, carrying the original failure and the storage error, is logged
  * and thrown, never reported as a terminal transition.
  * @param db - The web database.

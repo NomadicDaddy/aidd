@@ -68,7 +68,7 @@ export async function currentGitHead(
  * True when `projectDir` is a working git repository whose HEAD resolves and `gitHead` is not a
  * commit in it, as after a history rewrite. Checked on the commit itself, never inferred from a
  * failed `git log`: a repository with no HEAD, or no git at all, is not a missing baseline
- * (remediation-20261105-audit-freshness-unresolvable-baseline-is-not-fresh).
+ * (audit-report-code-change-staleness criterion 11).
  */
 export async function baselineCommitMissing(
 	projectDir: string,

@@ -45,7 +45,7 @@ function buttonRow(html: string): string {
 	return html.slice(start, end);
 }
 
-/* remediation-20261105-settings-toolbar-design-sweep criteria 1 and 3: the pinned toolbar is opaque,
+/* settings-tabs-polish criteria 13 and 14: the pinned toolbar is opaque,
    and at rest it is one row, its "nothing to save" line beside Discard; the amber and red states
    keep their own row. */
 describe('settings toolbar while pinned', () => {

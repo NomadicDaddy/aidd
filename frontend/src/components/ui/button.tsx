@@ -48,7 +48,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 /* A toggle that is on (`aria-pressed="true"`) rests in TabList's subtle selection, with or without
    the pointer on it, so an open panel's toggle or an active console view reads as on at a glance.
    Without it the only on-state cue was the secondary hover left behind by the click, which vanished
-   when the pointer moved (remediation-20261105-button-design-sweep criterion 3). Secondary and
+   when the pointer moved (blocked-button-keeps-variant-identity criterion 8). Secondary and
    ghost only: a pressed primary is already the teal plate, and SegmentedControl keeps its own tile. */
 const pressedClass =
 	'aria-pressed:border-accent aria-pressed:bg-accent-muted aria-pressed:text-accent-muted-foreground aria-pressed:hover:border-accent aria-pressed:hover:bg-accent-muted dark:aria-pressed:hover:border-accent';
@@ -99,7 +99,7 @@ const sizes: Record<ButtonSize, string> = {
    Primary keeps its teal plate too, dimmed like the others (blocked-button-keeps-variant-identity
    clause 5, "primary remains teal"). It had swapped to the secondary's grey skin at 60%, so an
    untouched form's one commit action read weaker than the Cancel beside it on eight surfaces
-   (remediation-20261105-button-design-sweep; Phillip #54005 on #53916). */
+   (blocked-button-keeps-variant-identity clause 7; Phillip #54005 on #53916). */
 const blockedVariants: Record<ButtonVariant, string> = {
 	danger: cn('cursor-not-allowed opacity-50 shadow-none', blockedDangerButtonHoverClass),
 	ghost: 'cursor-not-allowed opacity-50 shadow-none hover:border-transparent hover:bg-transparent',

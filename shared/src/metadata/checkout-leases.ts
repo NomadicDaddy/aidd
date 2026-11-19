@@ -2,7 +2,7 @@
 // files, index and git baseline that two writers in one checkout share. A run that may write to the
 // checkout it executes in holds this lease for its whole life, so a standalone CLI run, a
 // panel-launched child and another CLI run never write to one checkout together, whatever features
-// they picked (audit-orchestrator-concurrency-1793600780). Standalone CLI runs still take no
+// they picked (worktree-feature-leases clause 21). Standalone CLI runs still take no
 // managed capacity: the lease is about the checkout, not the ceilings.
 //
 // The lease is keyed by the checkout's own git directory (`git rev-parse --absolute-git-dir`). Each

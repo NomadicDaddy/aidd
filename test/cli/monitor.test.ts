@@ -165,7 +165,7 @@ describe('monitorBackend', () => {
 
 // An abort that lands before the first event is read used to be lost: the relay was registered
 // after the signal had already fired, so the backend ran with a live signal and its success
-// was accepted (audit-orchestrator-concurrency-1793600781).
+// was accepted (backend-adapter-events clause 13).
 class CountingBackend implements CLIBackend {
 	readonly name = 'native' as const;
 	readonly idleDefaults = { nudgeMs: 1000, killMs: 2000 };

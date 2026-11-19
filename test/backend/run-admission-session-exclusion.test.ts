@@ -6,8 +6,8 @@ import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 
 // Queued runs were promoted by counting runs alone, so an unrelated coding run in the live tree
 // was admitted beside a running pipeline session in the same project, with both writing to one
-// checkout (audit LOGIC 1793583012). Session admission already refused a project with an active
-// run; run admission now refuses the reciprocal case.
+// checkout (run-admission-queue clause 15). Session admission already refused a project with an
+// active run; run admission now refuses the reciprocal case.
 
 const PROJECT = '/proj/a';
 

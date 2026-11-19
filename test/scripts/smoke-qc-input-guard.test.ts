@@ -13,8 +13,9 @@ import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // A pass was cached by hashing the step's inputs after the command finished, so an edit made
-// while it ran was recorded as checked (audit QC-PIPELINE 1793577526). Each case is a disposable
-// folder holding check:max-lines' declared inputs; the "command" edits them before it succeeds,
+// while it ran was recorded as checked (control-panel-cutover-qc final-block clause 2). Each
+// case is a disposable folder holding check:max-lines' declared inputs; the "command" edits
+// them before it succeeds,
 // the way a concurrent editor would.
 
 const STEP = 'check:max-lines';

@@ -25,7 +25,7 @@ const stores: [string, string][] = [
 	['D:/secrets/service.key', 'secrets directory'],
 	['/d/secrets/service.key', 'secrets directory'],
 	['/mnt/d/secrets/service.key', 'secrets directory'],
-	// direnv (remediation-20261112-direnv-envrc-is-not-a-credential-store).
+	// direnv (native-agent-backend clause 42).
 	['~/project/.envrc', 'direnv envrc'],
 ];
 

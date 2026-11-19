@@ -10,9 +10,9 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 // A shell step was done when the shell exited, so a detached child it started kept writing after
-// the metadata-only step had passed its write-boundary check (audit GIT-DESTRUCTIVE-SAFETY
-// 1793588552). Each case uses a disposable folder, and any fixture child still running at the end
-// is stopped before the folder is removed.
+// the metadata-only step had passed its write-boundary check (cli-write-allowlist-guard
+// clause 9). Each case uses a disposable folder, and any fixture child still running at the
+// end is stopped before the folder is removed.
 
 const SESSION = 'quiescence';
 const bunPath = process.execPath.replaceAll('\\', '/');

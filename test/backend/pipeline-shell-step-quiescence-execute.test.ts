@@ -26,9 +26,9 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 // The metadata-only step's write-boundary diff ran as soon as the shell exited, so a detached
-// child the step started wrote outside .aidd/ after the step had already completed (audit
-// GIT-DESTRUCTIVE-SAFETY 1793588552). These drive the real executeStep with the real shell handler
-// and runner in a disposable repository, as the finding's spec asks (Roger, #45731).
+// child the step started wrote outside .aidd/ after the step had already completed
+// (cli-write-allowlist-guard clause 9). These drive the real executeStep with the real shell
+// handler and runner in a disposable repository, as the finding's spec asks (Roger, #45731).
 
 const SESSION_ID = 'pipe_quiescence';
 const bunPath = process.execPath.replaceAll('\\', '/');

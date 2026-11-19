@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { testTempDir } from '../_helpers/temp.ts';
 
-// The audit's interleaving (record audit-orchestrator-concurrency-1793600780-...), made
+// The audit's interleaving (worktree-feature-leases clauses 12-20), made
 // deterministic. D holds a lease and is dead. B starts to clear D's lease. At the first rename or
 // remove B makes, A acquires just before it and C attempts just after it. The invariant: at most
 // one run holds the feature, and the one that does still has its lease on disk.

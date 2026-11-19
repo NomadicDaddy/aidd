@@ -2,8 +2,7 @@
  * The bound every workspace search runs under: a finite deadline, and the caller's cancellation
  * when it gives one. Match and file-size limits bound a search's output, not the work it does: a
  * large tree with few matches can still be walked for as long as it takes, so the deadline bounds
- * the time (audit-agent-tool-sandbox-1792504387-search-tools-lack-execution-deadlines-and-glob-
- * ignores-cancellation).
+ * the time (native-agent-backend clause 44).
  */
 
 /** How long a grep or glob may run before it is stopped and reported as timed out. */

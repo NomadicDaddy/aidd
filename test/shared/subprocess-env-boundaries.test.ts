@@ -11,7 +11,8 @@ import { testTempDir } from '../_helpers/temp.ts';
 // Bun and node:child_process hand a child the whole parent environment when `env` is left out, so
 // git, process-inspection and CLI probes received the panel's own AIDD_WEB_AUTH_TOKEN and
 // AIDD_TELEGRAM_BOT_TOKEN, and a project's commit hook could write them anywhere
-// (audit-secret-handling-retention-1792503635). Every such spawn now passes an explicit env.
+// (inbound-api-authentication clause 16 and criterion 17). Every such spawn now passes an
+// explicit env.
 
 const ROOT = resolve(import.meta.dir, '..', '..');
 const SPAWNERS = new Set(['exec', 'execFile', 'execFileSync', 'execSync', 'spawn', 'spawnSync']);

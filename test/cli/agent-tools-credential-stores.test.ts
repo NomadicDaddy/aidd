@@ -90,7 +90,7 @@ describe('native tools refuse credential stores', () => {
 
 	test('every tool refuses a direnv .envrc, and reads its checked-in example', async () => {
 		await withStores(async (cwd) => {
-			// remediation-20261112-direnv-envrc-is-not-a-credential-store.
+			// native-agent-backend clause 42.
 			await writeFile(join(cwd, '.envrc'), `export TOKEN=${MARKER}\n`, 'utf8');
 			await writeFile(join(cwd, '.envrc.example'), `export TOKEN=${EXAMPLE}\n`, 'utf8');
 			const read = await tool('read_file', { path: '.envrc' }, cwd);

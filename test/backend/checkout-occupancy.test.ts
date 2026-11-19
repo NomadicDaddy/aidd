@@ -9,7 +9,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 // Admission counted only managed rows, and a standalone CLI run has no row until it ends, so a
 // panel writer was admitted into a checkout a CLI run was writing to
-// (audit-orchestrator-concurrency-1793600780). Admission now reads the checkout lease first.
+// (run-admission-queue clause 16). Admission now reads the checkout lease first.
 
 describe('admission reads the checkout lease a CLI run holds', () => {
 	test('a queued writer waits while a standalone run holds its checkout', async () => {

@@ -18,7 +18,8 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 // The execute-audit skill, launched from the panel as a skill run, started a second aidd run from
 // inside the first: the outer one polled for two hours while the inner one audited, outside the
-// panel's queue and linked to nothing (remediation-20261113-skill-run-nests-a-second-aidd-run).
+// panel's queue and linked to nothing (skill-catalog clause 11 and criterion 15;
+// external-cli-backends clause 23).
 
 const ROOT = resolve(import.meta.dir, '../..');
 

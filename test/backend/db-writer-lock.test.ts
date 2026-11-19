@@ -11,7 +11,8 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 // The writer lock was a JSON file a process owned by having created it, and a dead holder's file
 // was deleted to take it over. Two contenders that both judged the holder dead could each delete
-// what the other had just created, and both "acquired" (audit-orchestrator-concurrency-1793600780).
+// what the other had just created, and both "acquired" (web-db-integrity-checks, the Writer-lock
+// paragraph).
 // Ownership is now an OS lock the system drops when the holder dies; the JSON file is a record.
 
 const DEAD_PID = 2_147_483_646;

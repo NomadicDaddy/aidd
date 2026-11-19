@@ -13,10 +13,10 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 // The provenance probe runs git status, which runs the repository's own core.fsmonitor program,
 // and the backend awaits it before admitting a run, so a monitor that never returns held the run
-// forever (audit-agent-tool-sandbox-1792504387-run-provenance-git-subprocesses-have-no-execution-
-// deadline). The fixture's monitor sleeps 3 s and then writes a marker: under a 500 ms deadline the
-// probe must answer quickly with the revision read and the dirty state unknown, and the monitor
-// must be stopped with it, so the marker never appears. Git reads no operator configuration here:
+// forever (run-provenance clause 7). The fixture's monitor sleeps 3 s and then writes a marker.
+// Under a 500 ms deadline the probe must answer quickly with the revision read and the dirty
+// state unknown, and the monitor must be stopped with it, so the marker never appears. Git reads
+// no operator configuration here:
 // the global file is an empty one and the system file is off.
 
 const MONITOR_SLEEP_S = 3;

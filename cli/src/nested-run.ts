@@ -9,8 +9,9 @@ export class NestedRunError extends Error {}
  * Refuses to start an agent run from inside an aidd agent's own session. A skill written for an
  * outside session (execute-audit and its kin) once did exactly that from a panel skill run: the
  * outer run polled for two hours while the inner one did the work, outside the panel's queue and
- * ceilings and linked to nothing (remediation-20261113-skill-run-nests-a-second-aidd-run). A
- * validate run starts no agent, so metadata checks such as `--check-features` still work.
+ * ceilings and linked to nothing (skill-catalog clause 11 and criterion 15;
+ * external-cli-backends clause 23). A validate run starts no agent, so metadata checks such as
+ * `--check-features` still work.
  * @param mode - The mode of the run being started.
  * @param env - The environment to read the agent marker from.
  * @throws {NestedRunError} When the marker is set and the run would start an agent.

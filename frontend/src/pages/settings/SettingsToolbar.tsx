@@ -99,7 +99,7 @@ export function SettingsToolbar({
 	// form). Below 68rem the tabs need that room (at 1280 the inline line clipped Control Panel), so
 	// a plain copy keeps its own row there; display:none keeps one copy in the accessibility tree.
 	// The amber and red states always keep their own row, where a longer reason has room
-	// (remediation-20261105-settings-toolbar-design-sweep criterion 3).
+	// (settings-tabs-polish criterion 14).
 	const resting = !saveBlockReason && !profileDirty && !dirty && !savePending;
 	const statusLine = (
 		<p

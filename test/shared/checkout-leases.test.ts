@@ -14,8 +14,8 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 // A standalone CLI run took no checkout ownership: only a per-feature lease, so two runs on
 // different features wrote to one checkout together, and panel admission could not see a CLI run
-// at all (audit-orchestrator-concurrency-1793600780). Every mutating run now holds a lease on the
-// checkout it writes in.
+// at all (worktree-feature-leases clause 21; run-admission-queue clause 16). Every mutating run
+// now holds a lease on the checkout it writes in.
 
 async function runGit(cwd: string, args: string[]): Promise<void> {
 	const proc = Bun.spawn(['git', '-C', cwd, ...args], {

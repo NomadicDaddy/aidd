@@ -99,9 +99,9 @@ describe('shell workspace policy - destructive git, every spelling', () => {
 
 	// The spellings the destructive-git audit required, each denied by the destructive-git check
 	// itself and pinned here exactly as written so a later change can't drop one unnoticed
-	// (audit-git-destructive-safety-1792505776-required-destructive-git-spellings-lack-pinned-
-	// regression-fixtures): a git reached by path, the space form of --git-dir, rebase --exec with a
-	// space, a filter-branch tree filter, and clean.requireForce turned off through GIT_CONFIG_*.
+	// (native-agent-backend clause 45): a git reached by path, the space form of --git-dir, rebase
+	// --exec with a space, a filter-branch tree filter, and clean.requireForce turned off through
+	// GIT_CONFIG_*.
 	test.each([
 		'./bin/git reset --hard',
 		'git --git-dir .git reset --hard',

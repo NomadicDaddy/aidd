@@ -14,7 +14,7 @@ import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 // A report whose baseline commit has gone from a working repository, as after repose's history
 // rewrite: its change since the report is real but cannot be counted, so it reads stale with
 // 'baseline_missing' whatever its age. Every other git failure keeps the age-only fallback
-// (remediation-20261105-audit-freshness-unresolvable-baseline-is-not-fresh).
+// (audit-report-code-change-staleness criterion 11).
 
 const rootDir = join(testTempRoot, 'aidd-audit-freshness-baseline-missing');
 const now = new Date('2026-05-24T12:00:00.000Z');

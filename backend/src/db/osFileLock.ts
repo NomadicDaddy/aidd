@@ -4,8 +4,8 @@ import { closeSync, openSync } from 'node:fs';
 // An exclusive lock on a file that the operating system holds for this process and drops when the
 // process ends, however it ends. The database writer lock is built on it: a lock that a process
 // owns only by having written a file can be reclaimed by two contenders at once, because whoever
-// deletes a dead holder's file may delete a live replacement instead (audit-orchestrator-
-// concurrency-1793600780). Here nothing is ever deleted to take the lock over; a dead holder's
+// deletes a dead holder's file may delete a live replacement instead (web-db-integrity-checks,
+// the Writer-lock paragraph). Here nothing is ever deleted to take the lock over; a dead holder's
 // lock is simply gone.
 //
 // Windows opens the file with no sharing at all, so a second open fails with a sharing violation

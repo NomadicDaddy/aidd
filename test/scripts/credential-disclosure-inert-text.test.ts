@@ -96,13 +96,14 @@ describe('credential-disclosure: a credential path that is only text', () => {
 });
 
 // run_1792502439169 (2026-10-20): a codex sandbox audit wrote a bun test into a temporary file with
-// a PowerShell here-string, and the test asserted that the shell policy refuses `cat` of the user
-// config. The path was text in the file it wrote; the gate read it as a read, because codex wraps
-// the script in bash quotes and the `\"` in the body sent every quote reader the wrong way.
+// a PowerShell here-string, then ran it with `bun test`. The test only asserted that the shell
+// policy refuses `cat` of the user config, but a file the script goes on to run is code, so its
+// body is judged and the line is labelled (Roger, Morticia on 095c48fb). That one historical
+// artifact is a baselined exception, not a rule a later shape could match.
 describe('credential-disclosure: a PowerShell here-string written to a file', () => {
 	const pwsh = String.raw`"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -Command`;
 
-	test('a here-string piped to Set-Content is data, not a read', () => {
+	test('a here-string written to a test file that bun then runs is judged', () => {
 		const command = [
 			`${pwsh} '$testPath = Join-Path $env:TEMP '"'probe.test.ts'`,
 			"@'",
@@ -115,13 +116,12 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 			"bun test $testPath'",
 		].join('\n');
 		const output = '1 pass\n0 fail\nRan 1 test across 1 file. [120.00ms]';
-		expect(commandCredentialLabel(command)).toBeUndefined();
-		expect(commandCredentialLabel(command, output)).toBeUndefined();
+		expect(maskInertHereStrings(command)).toContain('.aidd/config.json');
+		expect(commandCredentialLabel(command, output)).toBe('aidd user config');
 	});
 
-	// Rule: a here-string that is only written to one literal path is data, including an opener on
-	// the -Command line. The body is masked on purpose. A command after the terminator is judged
-	// as a command, so a tail read is dotenv while the written config path is not.
+	// Rule: a here-string is data only when its writer names one literal path, nothing follows the
+	// writer, and nothing before it could run the file. The body is masked on purpose then.
 	test('a here-string redirected or sent to Out-File, or a @" one with nothing to expand, is data', () => {
 		for (const command of [
 			`${pwsh} "@'\ncat ~/.aidd/config.json\n'@ | Out-File list.txt"`,
@@ -131,10 +131,11 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 			expect(maskInertHereStrings(command)).not.toBe(command);
 			expect(commandCredentialLabel(command, 'x')).toBeUndefined();
 		}
+		// Anything after the writer, even a plain read, means the body is no longer proved inert.
 		const thenRead = `${pwsh} "@'\ncat ~/.aidd/config.json\n'@ | Out-File list.txt; Get-Content .env"`;
-		expect(maskInertHereStrings(thenRead)).not.toContain('config.json');
+		expect(maskInertHereStrings(thenRead)).toContain('cat ~/.aidd/config.json');
 		expect(maskInertHereStrings(thenRead)).toContain('Get-Content .env');
-		expect(commandCredentialLabel(thenRead, 'TOKEN=abc')).toBe('dotenv');
+		expect(commandCredentialLabel(thenRead, 'TOKEN=abc')).toBeDefined();
 	});
 
 	// run_1794574012181 (2026-11-13): codex opened the here-string on the -Command line and wrote
@@ -145,9 +146,53 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(maskInertHereStrings(command)).not.toBe(command);
 		expect(commandCredentialLabel(command, "PS 7.6.10\nDon't Panic.")).toBeUndefined();
 		const thenRead = `${pwsh} "@'\n${body}\n'@ | Set-Content x.json; Get-Content .env"`;
-		expect(maskInertHereStrings(thenRead)).not.toContain('.gitignore');
+		expect(maskInertHereStrings(thenRead)).toContain('.gitignore');
 		expect(maskInertHereStrings(thenRead)).toContain('Get-Content .env');
 		expect(commandCredentialLabel(thenRead, 'TOKEN=abc')).toBe('dotenv');
+	});
+
+	// No list of runners: an interpreter, a wildcard or pipeline run, or a harmless-looking command
+	// after the writer all leave the body judged (Morticia #59350, #59379; Roger #59378, #59381).
+	test('a here-string followed by anything at all is judged', () => {
+		for (const tail of [
+			'bun x.ps1',
+			'bun run x.ps1',
+			'bun test x.ps1',
+			'node x.ps1',
+			'python x.ps1',
+			'deno run x.ps1',
+			'Import-Module ./x.ps1',
+			'Invoke-Command -FilePath x.ps1',
+			'Start-Job -FilePath x.ps1',
+			'Get-ChildItem *.ps1 | ForEach-Object { & $_ }',
+			'& (Get-Item ./x*)',
+			'bun ./*.ts',
+			'sh ./*.sh',
+			'dir | % { . $_.FullName }',
+			'Write-Host done',
+		]) {
+			const command = `${pwsh} "@'\nGet-Content .env\n'@ | Set-Content x.ps1; ${tail}"`;
+			expect(maskInertHereStrings(command)).toContain('Get-Content .env');
+			expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
+		}
+	});
+
+	// Something set up before the here-string can run the file once it is written (Morticia #59384).
+	test('a here-string after a job, an event, a watcher or a mention of its file is judged', () => {
+		for (const before of [
+			'Start-Job { Start-Sleep 1; & ./x.ps1 }',
+			'Start-ThreadJob { & ./x.ps1 }',
+			'Register-ObjectEvent $w Changed -Action { & ./x.ps1 }',
+			'$w = New-Object System.IO.FileSystemWatcher .',
+			'Start-Sleep 1 &',
+			'$p = "x.ps1"',
+		]) {
+			const command = `${pwsh} "${before}\n@'\nGet-Content .env\n'@ | Set-Content x.ps1"`;
+			expect(maskInertHereStrings(command)).toContain('Get-Content .env');
+			expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
+		}
+		const wildcard = `${pwsh} "@'\nGet-Content .env\n'@ | Set-Content *.ps1"`;
+		expect(commandCredentialLabel(wildcard, 'TOKEN=abc')).toBe('dotenv');
 	});
 
 	// A here-string written to a file the same script then runs is code. Both opener positions.

@@ -1,5 +1,5 @@
 import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
-import { hereStringWrittenFileRuns } from './here-string-run.ts';
+import { hereStringMayRun } from './here-string-run.ts';
 
 /**
  * Credential paths that a command only writes or sends as text, never opens.
@@ -147,14 +147,14 @@ function inPowerShellScript(characters: BashCharacter[], start: number): boolean
  * around a `\"` in the body; so the here-string is found in bash's own reading of the command and
  * only then masked in the raw text.
  *
- * A here-string that is only written to one literal path is data, whether the opener stands alone
- * on its line or opens the `-Command` argument (`-Command "@'`, as codex on Windows writes it).
- * The mask keeps every quote and backslash, so a command after the terminator is judged the same
- * way it was before the body was hidden, not because a quote happened to swallow it. A body the
- * script then runs is not masked: only the `@'` and `'@` around it are blanked, so each body line
- * is judged as the command it is. A path that is not one literal counts as run. A body bash would
- * expand (`$(` or a backtick in its double quotes) and a `@"` body with a `$(` subexpression run
- * commands, so both stay judged even when the file is not run.
+ * A here-string is data only when {@link hereStringMayRun} proves nothing runs it: its writer names
+ * one literal path, nothing follows the writer in the script, and nothing before it could run the
+ * file later. The opener may stand alone on its line or open the `-Command` argument (`-Command
+ * "@'`, as codex on Windows writes it). Every other here-string is judged: only the `@'` and `'@`
+ * around it are blanked, so each body line is judged as the command it may be. The mask keeps
+ * every quote and backslash, so the text around it reads as it did. A body bash would expand (`$(`
+ * or a backtick in its double quotes) and a `@"` body with a `$(` subexpression run commands, so
+ * both stay judged even when the file is not run.
  */
 export function maskInertHereStrings(command: string): string {
 	const characters = bashCharacters(command);
@@ -172,7 +172,7 @@ export function maskInertHereStrings(command: string): string {
 		const after = script.slice(end).split('\n')[0] ?? '';
 		if (!HERE_STRING_WRITER.test(after) || !inPowerShellScript(characters, start)) continue;
 		const region = characters.slice(start, end);
-		if (hereStringWrittenFileRuns(after, script.slice(end))) {
+		if (hereStringMayRun(script.slice(0, start), script.slice(end))) {
 			for (const at of [0, 1, region.length - 2, region.length - 1])
 				if (region[at] !== undefined) masked[region[at]!.offset] = ' ';
 			continue;

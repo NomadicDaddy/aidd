@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.13] - 2026-11-19
+
+### Fixed
+
+- `check:credential-disclosure` no longer lets a PowerShell here-string hide a credential read when the same script can run the file it writes. A here-string is now treated as written data only when its writer names one literal path, nothing follows the writer in the script, and nothing earlier in the script could run that file later (a background job, an event subscription, a file watcher, or the file named before). Every other here-string is judged line by line. That includes a file run by `bun`, `node`, `python`, `deno`, `Import-Module`, a `-FilePath` launcher, a wildcard or a pipeline, and it includes any command after the writer. There is no list of runners to keep up to date: anything not proved inert stays visible.
+
 ## [3.9.12] - 2026-11-19
 
 ### Fixed

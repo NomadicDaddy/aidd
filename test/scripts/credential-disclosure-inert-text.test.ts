@@ -245,6 +245,36 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(commandCredentialLabel(kept, 'TOKEN=abc')).toBeUndefined();
 	});
 
+	// Only the observed writer forms are proved, each validated in full (Roger on 64bd714e).
+	test('only a fully validated literal writer statement is data', () => {
+		for (const writer of [
+			'| Set-Content notes.txt',
+			'| Set-Content -LiteralPath notes.txt',
+			'| Set-Content -Path "notes.txt" -Encoding utf8',
+			"| Out-File 'C:\\x\\notes.txt'",
+			'| Add-Content -FilePath notes.txt',
+			'> notes.txt',
+			'>> notes.txt',
+		]) {
+			const command = `pwsh -Command "@'\nGet-Content .env\n'@ ${writer}"`;
+			expect(maskInertHereStrings(command)).not.toContain('Get-Content .env');
+			expect(commandCredentialLabel(command, 'TOKEN=abc')).toBeUndefined();
+		}
+		for (const writer of [
+			'| Set-Content $p',
+			'| Set-Content -LiteralPath $env:TEMP',
+			'| Set-Content notes.txt -Force',
+			'| Out-File notes.txt -Append',
+			'| Set-Content notes.txt extra',
+			'| Set-Content -Value x notes.txt',
+			'| Set-Content -LiteralPath "notes .txt"',
+		]) {
+			const command = `pwsh -Command "@'\nGet-Content .env\n'@ ${writer}"`;
+			expect(maskInertHereStrings(command)).toContain('Get-Content .env');
+			expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
+		}
+	});
+
 	// The same shapes, when they do open the file, must still be reported.
 	test('a read after the here-string is still judged', () => {
 		const command = `${pwsh} "@'\nnotes\n'@ | Out-File x; cat ~/.aidd/config.json"`;

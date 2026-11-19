@@ -9,10 +9,19 @@
  * and a missing name proves nothing. Widening this needs a real inert shape and its own review.
  */
 
-/** Writer parameters whose value is not the file written. */
-const WRITER_VALUE_OPTIONS = new Set(['-encoding', '-stream', '-width']);
-/** Writer parameters whose value is the file written. */
-const WRITER_PATH_OPTIONS = new Set(['-filepath', '-literalpath', '-path']);
+/**
+ * The writer statements this proves, each in full, and nothing else (Roger on 64bd714e): a pipe
+ * into Out-File, Set-Content or Add-Content, with -LiteralPath, -Path or -FilePath or none, one
+ * literal path and at most an -Encoding word, or a `>`/`>>` redirect to one literal path. The path
+ * is a plain file name or relative or absolute path, optionally quoted as one word. A variable,
+ * an expression, a splat, an array, a wildcard or any other argument is not one of these, so the
+ * body stays judged. The closing quote of the -Command argument may follow the statement.
+ */
+const LITERAL = String.raw`(?:'[\w.:\\/-]+'|"[\w.:\\/-]+"|[\w.:\\/-]+)`;
+const PROVEN_WRITER = new RegExp(
+	String.raw`^(?:\|\s*(?:Out-File|Set-Content|Add-Content)(?:\s+-(?:LiteralPath|Path|FilePath))?\s+(${LITERAL})(?:\s+-Encoding\s+[\w-]+)?|>{1,2}\s*(${LITERAL}))\s*["']?$`,
+	'i',
+);
 /**
  * Set up before the here-string, each of these can run the file after it is written although
  * nothing follows the writer: a background job, an event subscription, a file watcher, or a
@@ -21,47 +30,15 @@ const WRITER_PATH_OPTIONS = new Set(['-filepath', '-literalpath', '-path']);
 const DEFERRED_RUNNERS =
 	/\bStart-(?:Thread)?Job\b|\bRegister-\w*Event\b|FileSystemWatcher|&\s*(?:\r?\n|$)/i;
 
-function bareWord(word: string): string {
-	return word.replace(/^[("'`]+|[)"'`;]+$/g, '').toLowerCase();
-}
-
 /**
- * A path word as written, or '' when it is not one literal path.
- * @param raw The writer argument, as bash left it.
- * @returns The comparable path, or '' when the body must be judged.
- */
-function literalPath(raw: string): string {
-	const unquoted = raw.replace(/^["']+|["';]+$/g, '');
-	// A comma is a path array (`-LiteralPath` is `string[]`): `x.ps1,y.ps1` is not one file.
-	// A plain variable (`$p`) is one path; any other of these characters is an expression, a
-	// subexpression, a splat or a wildcard.
-	if (
-		unquoted === '' ||
-		unquoted.includes(',') ||
-		/[()${}@`*?[\]]/.test(unquoted.replace(/^\$[A-Za-z_][\w:]*$/, ''))
-	)
-		return '';
-	return bareWord(raw);
-}
-
-/**
- * The file a writer statement writes, or '' when it is not one literal path.
+ * The file a writer statement writes, or '' when the whole statement is not a proven form.
  * @param statement The writer statement after the here-string terminator.
- * @returns The comparable path, or '' when the body must be judged.
+ * @returns The written path in lower case, or '' when the body must be judged.
  */
 function writtenFile(statement: string): string {
-	const words = statement
-		.replace(/^\|?\s*(?:Add-Content|Out-File|Set-Content|>{1,2})/i, '')
-		.trim()
-		.split(/\s+/)
-		.filter(Boolean);
-	for (let index = 0; index < words.length; index++) {
-		const word = bareWord(words[index] ?? '');
-		if (WRITER_PATH_OPTIONS.has(word)) return literalPath(words[index + 1] ?? '');
-		if (WRITER_VALUE_OPTIONS.has(word)) index++;
-		else if (word !== '' && !word.startsWith('-')) return literalPath(words[index] ?? '');
-	}
-	return '';
+	const match = PROVEN_WRITER.exec(statement);
+	const path = match?.[1] ?? match?.[2];
+	return path === undefined ? '' : path.replace(/^["']|["']$/g, '').toLowerCase();
 }
 
 /**

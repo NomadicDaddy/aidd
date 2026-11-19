@@ -1,4 +1,5 @@
 import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
+import { hereStringWrittenFileRuns } from './here-string-run.ts';
 
 /**
  * Credential paths that a command only writes or sends as text, never opens.
@@ -144,20 +145,25 @@ function inPowerShellScript(characters: BashCharacter[], start: number): boolean
  * as {@link stripInertHeredocs} drops a bash heredoc's. Codex wraps each PowerShell script in bash
  * quotes, and the quote readers here, which do not read backslashes as bash does, misread them
  * around a `\"` in the body; so the here-string is found in bash's own reading of the command and
- * only then masked in the raw text. The mask keeps every quote and backslash, so each later reading
- * is in the same quote after the terminator as it was before, and judges what follows unchanged.
+ * only then masked in the raw text.
  *
- * Narrow on purpose: the `@'` or `@"` stands alone on its line inside the script argument of
- * `pwsh -Command`, the terminator opens its line and pipes or redirects into a file writer, and the
- * whole here-string is inside bash's quotes. A body bash would expand (`$(` or a backtick in its
- * double quotes) and a `@"` body with a `$(` subexpression run commands, so both stay judged.
+ * A here-string that is only written to one literal path is data, whether the opener stands alone
+ * on its line or opens the `-Command` argument (`-Command "@'`, as codex on Windows writes it).
+ * The mask keeps every quote and backslash, so a command after the terminator is judged the same
+ * way it was before the body was hidden, not because a quote happened to swallow it. A body the
+ * script then runs is not masked: only the `@'` and `'@` around it are blanked, so each body line
+ * is judged as the command it is. A path that is not one literal counts as run. A body bash would
+ * expand (`$(` or a backtick in its double quotes) and a `@"` body with a `$(` subexpression run
+ * commands, so both stay judged even when the file is not run.
  */
 export function maskInertHereStrings(command: string): string {
 	const characters = bashCharacters(command);
 	const script = characters.map(({ char }) => char).join('');
 	// By UTF-16 unit, as the offsets are; a spread would split by code point.
 	const masked = command.split('');
-	for (const opener of script.matchAll(/(?<=^|\n)[ \t]*@(['"])\r?\n/g)) {
+	for (const opener of script.matchAll(
+		/(?<=^|\n|[ \t]-(?:[Cc]ommand|c)[ \t]+)[ \t]*@(['"])\r?\n/g,
+	)) {
 		const quote = opener[1]!;
 		const start = opener.index + opener[0].indexOf('@');
 		const terminator = new RegExp(`\\n${quote}@`).exec(script.slice(start));
@@ -166,6 +172,11 @@ export function maskInertHereStrings(command: string): string {
 		const after = script.slice(end).split('\n')[0] ?? '';
 		if (!HERE_STRING_WRITER.test(after) || !inPowerShellScript(characters, start)) continue;
 		const region = characters.slice(start, end);
+		if (hereStringWrittenFileRuns(after, script.slice(end))) {
+			for (const at of [0, 1, region.length - 2, region.length - 1])
+				if (region[at] !== undefined) masked[region[at]!.offset] = ' ';
+			continue;
+		}
 		const expands = region.some(
 			({ char, state }, index) =>
 				state === 'none' ||

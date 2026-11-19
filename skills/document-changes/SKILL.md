@@ -375,12 +375,12 @@ user rather than praising the change.
       record when the run ends and reports any contract issues with the run; read back what you
       wrote instead, and report a record you could not make valid.
     - Verify the target heading:
-        - **New version heading:** the manifest, `VERSION`, the README's current-version line and
-          the changelog's topmost version heading all read the same `X.Y.Z`, and no older heading
-          changed.
+        - **New version heading:** the manifest, `VERSION`, the README's current-version line (when
+          present) and the changelog's topmost version heading all read the same `X.Y.Z`, and no
+          older heading changed.
         - **Branch's version heading:** the manifest and `VERSION` read as they did at Phase 1, they
-          and the README's current-version line equal that heading's version, and this run's
-          entries sit under it.
+          and the README's current-version line (when present) equal that heading's version, and
+          this run's entries sit under it.
         - **`## [Unreleased]`:** the manifest and `VERSION` read as they did at Phase 1, and the semver
           changelog this run wrote to has `## [Unreleased]` at the top.
 

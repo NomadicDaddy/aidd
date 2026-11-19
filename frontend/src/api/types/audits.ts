@@ -165,7 +165,8 @@ export interface AuditReportFreshness {
 	report: null | string;
 }
 
-export type AuditReportStaleReason = 'age' | 'code_commits' | 'source_files' | 'source_lines';
+export type AuditReportStaleReason =
+	'age' | 'baseline_missing' | 'code_commits' | 'source_files' | 'source_lines';
 
 export interface ProjectAuditsResponse {
 	auditsEnabled: boolean;

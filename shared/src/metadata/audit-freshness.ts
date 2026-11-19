@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { writeFileAtomic } from '../lib/atomicWrite.ts';
 import {
 	type AuditFreshnessContext,
+	baselineCommitMissing,
 	cachedGitNumstatOutput,
 	createAuditFreshnessContext,
 	isGitWorktree,
@@ -95,6 +96,16 @@ export async function evaluateAuditReportFreshness(
 	if (ageDays > AUDIT_STALE_THRESHOLD_DAYS) staleReasons.push('age');
 
 	const changes = await codeChangesSinceReport(projectDir, latest, metadata, context);
+	// A working repository that no longer holds the report's baseline has changed since the report
+	// by an amount nobody can count, so the report is stale whatever its age. Every other null
+	// keeps the age-only fallback (audit-report-code-change-staleness clause 4).
+	if (
+		changes === null &&
+		metadata?.gitHead &&
+		(await baselineCommitMissing(projectDir, metadata.gitHead, context))
+	) {
+		staleReasons.push('baseline_missing');
+	}
 	if (changes !== null) {
 		if (changes.codeCommits >= AUDIT_CODE_CHANGE_THRESHOLDS.codeCommits) {
 			staleReasons.push('code_commits');

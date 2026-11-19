@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'aidd-shared/args/index';
 import { defaultWebConfig, type ResolvedConfig } from 'aidd-shared/config';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
-import { auditNames } from '../../cli/src/modes/audit-selection.ts';
+import { auditNames, pendingAuditNames } from '../../cli/src/modes/audit-selection.ts';
 import type { ModeContext } from 'aidd-shared/modes/types';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -253,6 +253,30 @@ describe('audit selection ranking', () => {
 		const ordered = await auditNames(plan, makeContext(projectDir, catalogDir));
 
 		expect(ordered).toEqual(['SECURITY']);
+	});
+
+	test('--audit-all includes a report whose baseline a history rewrite removed', async () => {
+		// remediation-20261105-audit-freshness-unresolvable-baseline-is-not-fresh: repose's 25.
+		const catalogDir = join(rootDir, 'catalog');
+		const projectDir = join(rootDir, 'project');
+		await makeCatalog(catalogDir, [{ name: 'SECURITY', priority: 'Critical' }]);
+		await writeFullHardeningProfile(projectDir);
+		await initGitProject(projectDir);
+		await new FileAiddStore(projectDir).writeAuditReport('SECURITY', '# SECURITY done');
+		await runGit(projectDir, ['commit', '--amend', '-m', 'chore: init, rewritten']);
+		await runGit(projectDir, ['reflog', 'expire', '--expire=now', '--all']);
+		await runGit(projectDir, ['gc', '-q', '--prune=now']);
+
+		// pendingAuditNames is where --audit-all drops fresh audits; auditNames only ranks them.
+		const plan = makePlan(projectDir, ['--audit-all']);
+		const pending = await pendingAuditNames(
+			plan,
+			makeContext(projectDir, catalogDir),
+			['SECURITY'],
+			new Set(),
+		);
+
+		expect(pending).toEqual(['SECURITY']);
 	});
 });
 

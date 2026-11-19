@@ -64,6 +64,21 @@ export async function currentGitHead(
 	return await context.currentHead;
 }
 
+/**
+ * True when `projectDir` is a working git repository whose HEAD resolves and `gitHead` is not a
+ * commit in it, as after a history rewrite. Checked on the commit itself, never inferred from a
+ * failed `git log`: a repository with no HEAD, or no git at all, is not a missing baseline
+ * (remediation-20261105-audit-freshness-unresolvable-baseline-is-not-fresh).
+ */
+export async function baselineCommitMissing(
+	projectDir: string,
+	gitHead: string,
+	context: AuditFreshnessContext,
+): Promise<boolean> {
+	if ((await currentGitHead(projectDir, context)) === null) return false;
+	return (await gitOutput(projectDir, ['cat-file', '-e', `${gitHead}^{commit}`])) === null;
+}
+
 export async function isGitWorktree(
 	projectDir: string,
 	context: AuditFreshnessContext,

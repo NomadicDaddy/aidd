@@ -14,7 +14,8 @@ export const AUDIT_CODE_CHANGE_THRESHOLDS = {
 } as const;
 
 export type AuditFreshnessStatus = 'fresh' | 'missing' | 'stale';
-export type AuditStaleReason = 'age' | 'code_commits' | 'source_files' | 'source_lines';
+export type AuditStaleReason =
+	'age' | 'baseline_missing' | 'code_commits' | 'source_files' | 'source_lines';
 
 export interface AuditChangeCounts {
 	codeCommits: number;

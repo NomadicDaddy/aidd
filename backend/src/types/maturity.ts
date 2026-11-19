@@ -21,7 +21,7 @@ export interface MaturityAuditEntryDto {
 	lastRunId: null | string;
 	lastRunStatus: 'failure' | 'success' | null;
 	skipped: boolean;
-	staleReasons: ('age' | 'code_commits' | 'source_files' | 'source_lines')[];
+	staleReasons: ('age' | 'baseline_missing' | 'code_commits' | 'source_files' | 'source_lines')[];
 }
 
 export interface MaturityArtifactDto {

@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.12] - 2026-11-19
+
+### Fixed
+
+- An audit report whose recorded baseline commit no longer exists in the project's git history now reads stale, with the new reason `baseline_missing`, however recent it is. Freshness counts code changes from that commit to HEAD. When a history rewrite had removed the commit, the count failed and the report fell back to an age-only check, so a recent report read fresh: `--audit-all` skipped it and the panel showed it as current. All 25 of repose's affected reports read fresh after its history rewrite. The commit itself is now checked once HEAD resolves. A project that isn't a git repository, or a repository with no commits yet, still gets the age-only check.
+
 ## [3.9.11] - 2026-11-18
 
 ### Fixed

@@ -87,7 +87,8 @@ for discovery, not permission to migrate files or broaden the invocation.
 1. Confirm the target project root, then read the version manifest identified in Inputs and `VERSION`
    (if it exists). These define the current version. When the project has neither, take the
    current version from the changelog's newest version header, or the newest version tag if it has
-   none.
+   none. Also find the README's current-version line, if the root README has one (step 13 defines
+   it), and record its version.
 
 2. Detect the project changelog, in this order, and record which exist:
     - `docs/CHANGELOG.md` (semver / Keep a Changelog style: `## [x.y.z] - YYYY-MM-DD`)
@@ -197,6 +198,12 @@ for discovery, not permission to migrate files or broaden the invocation.
     version heading: the manifest and `VERSION` already hold it and stay as they are, and the
     heading keeps its version and date. That README line is corrected to the heading's version
     only where it differs, as when an earlier run stamped the branch before this rule.
+
+    **The README's current-version line** is a line of the root README that states this project's
+    own version: in the form `This is version X.Y.Z`, or the project's manifest name beside the
+    version Phase 1 read. A line giving any other version, such as a required Bun or Node version
+    or a dependency's, is never it. Find it in Phase 1. With none, write nothing to the README;
+    with more than one, stop and ask which, and write none of them until answered.
     In both cases a fresh `## [Unreleased]` stays above the version only if entries remain that it
     does not include. Each record this merge completes or revises takes the version as
     `shippedVersion` (step 16). Never tag: the tag, the push and any publication remain Phillip's

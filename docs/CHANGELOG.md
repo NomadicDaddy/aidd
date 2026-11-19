@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.11] - 2026-11-19
+
+### Fixed
+
+- The `document-changes` skill now says exactly which README line is the project's current-version line: one in the form "This is version X.Y.Z", or the project's own name beside its current version. A line giving another version, such as a required Bun version, is never stamped. With no such line the README is left alone, and with more than one the skill stops and asks which.
+
 ## [3.9.10] - 2026-11-18
 
 ### Changed

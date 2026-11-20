@@ -310,13 +310,40 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(commandCredentialLabel(command, '{}')).toBe('aidd user config');
 	});
 
+	// A pipe that is not a proved writer used to stay quoted, so the body was one span and the
+	// read inside it was unlabelled (Tee-Object, ForEach-Object, Invoke-Expression, any other).
+	test('a here-string piped to anything but a proved writer is judged', () => {
+		for (const tail of [
+			'| Tee-Object notes.txt',
+			'| Tee-Object -FilePath notes.txt',
+			'| ForEach-Object { $_ }',
+			'| Invoke-Expression',
+			'| iex',
+			'| Out-String',
+		]) {
+			for (const command of [
+				`pwsh -Command "@'\nGet-Content .env\n'@ ${tail}"`,
+				`${pwsh} "@'\nGet-Content .env\n'@ ${tail}"`,
+			]) {
+				expect(maskInertHereStrings(command)).toContain('Get-Content .env');
+				expect(commandCredentialLabel(command, 'TOKEN=abc')).toBe('dotenv');
+			}
+		}
+		const doubleQuoted = `${pwsh} '@"\nGet-Content .env\n"@ | Tee-Object notes.txt'`;
+		expect(maskInertHereStrings(doubleQuoted)).toContain('Get-Content .env');
+		expect(commandCredentialLabel(doubleQuoted, 'TOKEN=abc')).toBe('dotenv');
+		const crlf = ['pwsh -Command "@\'', 'Get-Content .env', '\'@ | Tee-Object notes.txt"'].join(
+			'\r\n',
+		);
+		expect(commandCredentialLabel(crlf, 'TOKEN=abc')).toBe('dotenv');
+	});
+
 	test('a here-string that runs a command, or is run, is left in place', () => {
 		for (const command of [
 			// PowerShell runs a `$(...)` subexpression in a @" body.
 			`${pwsh} '@"\n$(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
 			// Bash runs a `$(...)` in its double quotes before PowerShell sees the @' body.
 			`${pwsh} "@'\n$(cat ~/.aidd/config.json)\n'@ | Set-Content x.txt"`,
-			`${pwsh} "@'\nGet-Content ~/.aidd/config.json\n'@ | Invoke-Expression"`,
 			`${pwsh} "@'\nGet-Content ~/.aidd/config.json\n'@"`,
 		])
 			expect(maskInertHereStrings(command)).toBe(command);

@@ -118,8 +118,14 @@ function bashCharacters(text: string): BashCharacter[] {
 	return characters;
 }
 
-/** Cmdlets that write their pipeline input to a file without interpreting it. */
+/**
+ * Cmdlets that write their pipeline input to a file without interpreting it.
+ * Tee-Object is not one of them: a pipe to it, or to any other command, is judged.
+ */
 const HERE_STRING_WRITER = /^\s*(?:\|\s*(?:Add-Content|Out-File|Set-Content)\b|>{1,2})/i;
+
+/** A terminator that sends the here-string down the pipeline instead of proving a writer. */
+const PIPED_ONWARD = /^\s*\|/;
 
 /** What precedes a PowerShell script argument in its simple command, as bash reads it. */
 const POWERSHELL_SCRIPT_OWNER =
@@ -150,11 +156,13 @@ function inPowerShellScript(characters: BashCharacter[], start: number): boolean
  * A here-string is data only when {@link hereStringMayRun} proves nothing runs it: only the launcher
  * comes before it, its writer writes one bare data file, and nothing follows the writer in the
  * script. The opener may stand alone on its line or open the `-Command` argument (`-Command
- * "@'`, as codex on Windows writes it). Every other here-string is judged: only the `@'` and `'@`
- * around it are blanked, so each body line is judged as the command it may be. The mask keeps
- * every quote and backslash, so the text around it reads as it did. A body bash would expand (`$(`
- * or a backtick in its double quotes) and a `@"` body with a `$(` subexpression run commands, so
- * both stay judged even when the file is not run.
+ * "@'`, as codex on Windows writes it). A writer that is not proved, and a terminator that pipes
+ * into any other command (Tee-Object, ForEach-Object, Invoke-Expression, anything else), is judged
+ * line by line: only the `@'` and `'@` quotes are blanked. Left in place, that quote swallows the
+ * body, so the splitter never sees the read. A here-string with no pipe and no writer stays text.
+ * The mask keeps every quote and backslash, so the text around it reads as it did. A body bash
+ * would expand (`$(` or a backtick in its double quotes) and a `@"` body with a `$(` subexpression
+ * run commands, so both stay judged even when the file is not run.
  */
 export function maskInertHereStrings(command: string): string {
 	const characters = bashCharacters(command);
@@ -170,22 +178,26 @@ export function maskInertHereStrings(command: string): string {
 		if (terminator === null) continue;
 		const end = start + terminator.index + terminator[0].length;
 		const after = script.slice(end).split('\n')[0] ?? '';
-		if (!HERE_STRING_WRITER.test(after) || !inPowerShellScript(characters, start)) continue;
+		if (!inPowerShellScript(characters, start)) continue;
 		const region = characters.slice(start, end);
-		if (hereStringMayRun(script.slice(0, start), script.slice(end))) {
-			for (const at of [0, 1, region.length - 2, region.length - 1])
-				if (region[at] !== undefined) masked[region[at]!.offset] = ' ';
+		const writerShaped = HERE_STRING_WRITER.test(after);
+		if (writerShaped && !hereStringMayRun(script.slice(0, start), script.slice(end))) {
+			const expands = region.some(
+				({ char, state }, index) =>
+					state === 'none' ||
+					(state === 'double' &&
+						(char === '`' || (char === '$' && region[index + 1]?.char === '('))),
+			);
+			if (expands || (quote === '"' && script.slice(start, end).includes('$('))) continue;
+			for (let offset = region[0]!.offset; offset <= region.at(-1)!.offset; offset++)
+				if (!'\'"\\\n'.includes(masked[offset]!)) masked[offset] = '_';
 			continue;
 		}
-		const expands = region.some(
-			({ char, state }, index) =>
-				state === 'none' ||
-				(state === 'double' &&
-					(char === '`' || (char === '$' && region[index + 1]?.char === '('))),
-		);
-		if (expands || (quote === '"' && script.slice(start, end).includes('$('))) continue;
-		for (let offset = region[0]!.offset; offset <= region.at(-1)!.offset; offset++)
-			if (!'\'"\\\n'.includes(masked[offset]!)) masked[offset] = '_';
+		// The here-string's own quote is what hid the body. Blank it so each line is a command.
+		if (writerShaped || PIPED_ONWARD.test(after)) {
+			for (const at of [0, 1, region.length - 2, region.length - 1])
+				if (region[at] !== undefined) masked[region[at]!.offset] = ' ';
+		}
 	}
 	return masked.join('');
 }

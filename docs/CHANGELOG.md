@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.15] - 2026-11-20
+
+### Fixed
+
+- `check:credential-disclosure` no longer lets a PowerShell here-string hide a credential read when its terminator is piped into something other than a proved writer. A body piped to `Tee-Object`, `ForEach-Object`, `Invoke-Expression`, `iex` or `Out-String` is now judged line by line, so `Get-Content .env` piped to `Tee-Object notes.txt` is labelled as a dotenv read. Before, the here-string's quotes hid the body from the command splitter. Here-strings written by a proved writer to one bare data file stay treated as inert data.
+
 ## [3.9.14] - 2026-11-19
 
 ### Fixed

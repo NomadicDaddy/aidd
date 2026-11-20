@@ -37,8 +37,10 @@ security, keep in mind:
 
 - The web panel binds to `127.0.0.1` by default. Remote binding is opt-in and should be paired
   with `web.authToken`; see [docs/reference/deployment.md](docs/reference/deployment.md).
-- Provider API keys and channel tokens live in `~/.aidd/config.json` and are never exposed
-  through the web settings surface.
+- Provider API keys and channel tokens are read from the environment first, or from
+  `~/.aidd/config.json` if set there; see
+  [docs/reference/configuration.md](docs/reference/configuration.md#credentials-in-the-environment).
+  They are never exposed through the web settings surface.
 - Recipes can run shell steps and agents can modify files; treat the projects and recipes you
   run as trusted input.
 

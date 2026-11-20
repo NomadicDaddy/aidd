@@ -22,28 +22,40 @@ Alongside invocations, the panel keeps two other local records, both described i
 
 ## Where your data lives
 
-| Data                                  | Location                          |
-| ------------------------------------- | --------------------------------- |
-| User settings, provider keys, tokens  | `~/.aidd/config.json`             |
-| Web app database (runs, telemetry, …) | the local `data/` directory       |
-| Per-project metadata, runs, audits    | each project's `.aidd/` directory |
-| Logs                                  | the local `logs/` directory       |
+| Data                                  | Location                                                      |
+| ------------------------------------- | ------------------------------------------------------------- |
+| User settings                         | `~/.aidd/config.json`                                         |
+| Provider keys, tokens                 | your environment first, or `~/.aidd/config.json` if set there |
+| Web app database (runs, telemetry, …) | the local `data/` directory                                   |
+| Per-project metadata, runs, audits    | each project's `.aidd/` directory                             |
+| Logs                                  | the local `logs/` directory                                   |
 
-Provider API keys and channel tokens stay in `~/.aidd/config.json` and are never exposed
-through the web settings surface.
+Provider API keys and channel tokens are read from the environment first, or from
+`~/.aidd/config.json` if you set them there; see
+[docs/reference/configuration.md](docs/reference/configuration.md#credentials-in-the-environment).
+They are never exposed through the web settings surface.
 
 ## What does leave your machine
 
-aidd only makes the network calls **you** configure:
+aidd makes network calls only through the actions below. Each is one you configure or ask for:
 
 - **Your chosen AI backend/provider.** When you run a workflow, the relevant project content
   and prompts are sent to the backend you selected (e.g. an OpenAI-compatible API, or a local
   Ollama instance that stays on your machine). What is sent, retained, and logged is governed
-  by that provider's own privacy policy. Choose a local backend if you want nothing to leave
-  the machine at all.
+  by that provider's own privacy policy. A local backend keeps your prompts on the machine, but
+  isolated audit setup, project scripts and agent shell commands can still reach the network.
 - **The Telegram bridge**, only if you configure `channels.telegram`: it long-polls
   Telegram's API to exchange messages with the chat ids you allowlist.
-- **Optional update/download checks** you initiate.
+- **A source repository you ask aidd to clone**, when you create a project from a template or
+  GitHub repository (`git clone --depth 1` against the source you named).
+- **Dependency setup and shell commands.** Isolated audit setup runs the project's frozen Bun
+  install, which can contact package registries. Agent and recipe shell commands can make their
+  own requests.
+- **The opt-in CodeRabbit CLI review**, only when you run the `coderabbit` skill: the CLI uploads
+  the project's diff to CodeRabbit's service.
+
+[docs/reference/what-aidd-modifies.md](docs/reference/what-aidd-modifies.md#agent-backends-and-network)
+lists each of these in full.
 
 aidd does not bind to the network by default: the web panel listens on `127.0.0.1`. Remote
 binding is opt-in; see [docs/reference/deployment.md](docs/reference/deployment.md).

@@ -187,14 +187,14 @@ For each MISSING or DEGRADED item, create a feature.json in `/.aidd/features/`:
 
 **Directory naming**: Use a clean descriptive kebab-case slug - **no prefix, no date stamp** (e.g., `reports-search-filtering/`).
 
-**Feature.json template**. `description` keeps what changed and begins with a `Verified:` line citing the deciding `file:line`. A description with no evidence line is rejected.
+**Feature.json template**:
 
 ```json
 {
 	"category": "Frontend",
 	"createdAt": "{ISO_TIMESTAMP}",
 	"dependencies": ["{existing_feature_ids}"],
-	"description": "Verified: frontend/src/pages/Reports.tsx:40 no longer offers the search the reference page has.",
+	"description": "{detailed description referencing what the old version had and what's missing}",
 	"id": "{descriptive-slug}",
 	"passes": false,
 	"priority": 1,

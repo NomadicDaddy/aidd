@@ -924,9 +924,7 @@ Spernakit uses **Drizzle ORM** (NOT Prisma) because:
 
 ### Output Format
 
-For each finding requiring code changes, generate a feature.json in `.aidd/features/audit-database-{timestamp}-{slug}/`.
-
-The `description` keeps the issue and begins with a `Verified:` line citing the deciding `file:line`. A value in `auditFinding.evidence` does not replace that line.
+For each finding requiring code changes, generate a feature.json in `.aidd/features/audit-database-{timestamp}-{slug}/`:
 
 ```json
 {
@@ -940,7 +938,7 @@ The `description` keeps the issue and begins with a `Verified:` line citing the 
 	"auditSource": "DATABASE",
 	"category": "Backend",
 	"createdAt": "2026-06-28T00:00:00.000Z",
-	"description": "Verified: backend/src/db/migrations/0007_add_runs_table.sql:12 drops legacy_state with no rollback and archives nothing first.",
+	"description": "AUDIT FINDING [High]: The migration that drops the legacy `runs.legacy_state` column has no corresponding rollback path and archives no data before removal...",
 	"id": "audit-database-{timestamp}-{slug}",
 	"priority": 2,
 	"spec": "1. Add an archiving step that copies legacy_state into archived_run_data before removal\n2. Provide a rollback migration that restores the column from the archive...",

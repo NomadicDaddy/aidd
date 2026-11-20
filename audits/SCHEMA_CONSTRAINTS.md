@@ -777,7 +777,7 @@ Escalate finding to template if ALL of:
 
 For each finding, generate a feature.json in `.aidd/features/audit-database-{timestamp}-{slug}/`.
 
-The example below shows the shape. Its table and column are illustrative, taken from an auth-bearing Spernakit target, and its paths are placeholders. `auditFinding.evidence` and every path in `spec` MUST be a file and line you opened in the target; a finding whose affected file does not resolve is invalid. Write the migration step for the profile you detected under [Dialect Awareness](#dialect-awareness): regenerate with drizzle-kit in the full-stack profile, or add and register a numbered SQL file in the spernakit-web variant.
+The example below shows the shape. Its table and column are illustrative, taken from an auth-bearing Spernakit target, and its paths are placeholders. `auditFinding.evidence` and every path in `spec` MUST be a file and line you opened in the target; a finding whose affected file does not resolve is invalid. The `description` keeps the issue and begins with a `Verified:` line citing that same `file:line`. A value in `auditFinding.evidence` does not replace that line. Write the migration step for the profile you detected under [Dialect Awareness](#dialect-awareness): regenerate with drizzle-kit in the full-stack profile, or add and register a numbered SQL file in the spernakit-web variant.
 
 ```json
 {
@@ -792,7 +792,7 @@ The example below shows the shape. Its table and column are illustrative, taken 
 	"auditSource": "SCHEMA_CONSTRAINTS",
 	"category": "Audit",
 	"createdAt": "2026-03-01T00:00:00.000Z",
-	"description": "AUDIT FINDING [Critical]: The `apiKeyNonces` table is missing a unique constraint on the `nonce` column...",
+	"description": "Verified: backend/src/db/schema/apiKeyNonces.ts:12 stores nonce with no unique constraint.",
 	"id": "audit-database-{timestamp}-{slug}",
 	"priority": 1,
 	"spec": "1. Modify backend/src/db/schema/{schema-file}.ts to add .unique() to the nonce column\n2. Create the database migration for the detected profile...",

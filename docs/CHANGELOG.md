@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - `document-changes` and `spernakit-dance` are back under the skill catalog's 500-line limit, with nothing they say changed. `document-changes` moves its patch-milestone rules, its anti-pattern table and the README version-line definition into `references/`, and `spernakit-dance` moves its resume rules into `references/checkpoint.md`. Each move leaves a pointer where the text was. The two skills had grown to 546 and 509 lines in 3.9.18 and 3.9.19, which left the full test suite red.
 
+## [3.9.21] - 2026-11-21
+
+### Changed
+
+- An app aidd launched comes back after aidd restarts. Before, a team restart left every launched app down: aidd found its process gone, marked it crashed and started nothing, and deeper stayed down after two restarts. Now aidd starts such an app again on boot, through the launcher's normal start, one attempt each and 30 seconds apart. That covers an app whose process vanished, and a Spernakit app that has only some of its processes still running (the survivors are stopped first). An app you stopped stays stopped, and so does a Spernakit app stopped cleanly with its own stop script. An app still running is left alone, and one that fails to start is logged once and not retried. There is no new setting.
+
 ## [3.9.20] - 2026-11-21
 
 ### Fixed

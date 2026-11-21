@@ -292,21 +292,6 @@ Do this before Phase 5 so subsequent classification lookups in Phases 5-7 use th
 
 ### Phase 5: File Additions
 
-For each status-A file reported by `git diff --name-status v{source}..v{target}` in Spernakit:
-
-1. **Check `.templateoverrides`**. If the file path matches a `DELETED`, `SKIP`, or `KEEP` entry, **SKIP** the addition and log accordingly. (For `DELETED`: app deliberately removed this file. For `SKIP`/`KEEP`: app explicitly diverges.) An addition that lands behind any of these three actions is the same outcome: don't create the file.
-2. **Copy the file directly** from the checkout at the target tag:
-    ```bash
-    mkdir -p "$(dirname "<applications-root>/{app}/{path}")"
-    cp "<target-template-root>/{path}" "<applications-root>/{app}/{path}"
-    ```
-3. **Inspect for branding substitutions**: if the file is in the `branded` list of `scripts/template-manifest.json`, grep for Spernakit-specific identifiers (slug, app name, cookie names, ports) and replace by hand. Most new template files are `pure` (no branding) and copy cleanly.
-4. **Verify** no domain conflict: if the destination file already exists, the diff must show "template adds to existing file" or "renames it"; investigate before copying.
-
-**Workspace directories** (e.g., `shared/`): Copy as a unit: `package.json`, `tsconfig.json`, `src/` files. The workspace `package.json` `name` field must be branded (e.g., `spernakit-shared` → `<app-name>-shared`). Source files in `shared/src/` are pure template content; no branding substitution needed.
-
-Log each copied file in a running list for the summary report.
-
 **Regression suite (target 3.51.3 or later).** From 3.51.3 the gate fails for an app with no
 `tests/regression-suite.md`. Once an app has the file, it belongs to the app:
 
@@ -323,6 +308,22 @@ Log each copied file in a running list for the summary report.
 3. **Ignore lines:** confirm the app's `.gitignore` has `/.regression/` and
    `/data/regression-suite/`, which `scaffolding/.gitignore` carries from 3.51.3. They keep the
    suite's browser runtime and its per-case databases, generated config and keys out of git.
+
+Then, for each status-A file reported by `git diff --name-status v{source}..v{target}` in Spernakit
+except `tests/regression-suite.md`, which the rule above has already settled:
+
+1. **Check `.templateoverrides`**. If the file path matches a `DELETED`, `SKIP`, or `KEEP` entry, **SKIP** the addition and log accordingly. (For `DELETED`: app deliberately removed this file. For `SKIP`/`KEEP`: app explicitly diverges.) An addition that lands behind any of these three actions is the same outcome: don't create the file.
+2. **Verify** no domain conflict before copying: if the destination file already exists, the diff must show "template adds to existing file" or "renames it". Investigate, and copy nothing over it until that is settled.
+3. **Copy the file directly** from the checkout at the target tag:
+    ```bash
+    mkdir -p "$(dirname "<applications-root>/{app}/{path}")"
+    cp "<target-template-root>/{path}" "<applications-root>/{app}/{path}"
+    ```
+4. **Inspect for branding substitutions**: if the file is in the `branded` list of `scripts/template-manifest.json`, grep for Spernakit-specific identifiers (slug, app name, cookie names, ports) and replace by hand. Most new template files are `pure` (no branding) and copy cleanly.
+
+**Workspace directories** (e.g., `shared/`): Copy as a unit: `package.json`, `tsconfig.json`, `src/` files. The workspace `package.json` `name` field must be branded (e.g., `spernakit-shared` → `<app-name>-shared`). Source files in `shared/src/` are pure template content; no branding substitution needed.
+
+Log each copied file in a running list for the summary report.
 
 ### Phase 6: File Removals
 

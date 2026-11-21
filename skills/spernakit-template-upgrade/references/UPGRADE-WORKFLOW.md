@@ -299,12 +299,13 @@ Do this before Phase 5 so subsequent classification lookups in Phases 5-7 use th
    the release delta lists it. Its five cases test the template's flows (sign-in, dashboard text,
    workspace create, restart persistence, signed-out redirect). Run
    `bun run test:regression-suite` in Phase 10, and adapt any case whose flow the app has changed,
-   keeping the `TC-NNN` numbering, then add the `KEEP` in item 2. A case the app cannot pass is a
+   keeping the `TC-NNN` numbering, then apply item 2's `KEEP` rule. A case the app cannot pass is a
    finding to report, not a case to delete.
 2. **The app has one:** leave it exactly as it is. Never overwrite it or merge the template's cases
-   into it. An app that has edited its cases carries
-   `KEEP tests/regression-suite.md # app-owned regression cases` so drift checks and later upgrades
-   leave it alone.
+   into it. From 3.51.4 the template excludes the path from drift checks and upgrades, so a target
+   of 3.51.4 or later needs no override for it, and an existing `KEEP tests/regression-suite.md`
+   can be removed. A target of exactly 3.51.3 does not exclude it, so an app there that has edited
+   its cases carries `KEEP tests/regression-suite.md # app-owned regression cases`.
 3. **Ignore lines:** confirm the app's `.gitignore` has `/.regression/` and
    `/data/regression-suite/`, which `scaffolding/.gitignore` carries from 3.51.3. They keep the
    suite's browser runtime and its per-case databases, generated config and keys out of git.

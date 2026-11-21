@@ -23,7 +23,7 @@ the finishing merge consolidates under it (step 13); the version files take `A.B
   unfinished targets `## [Unreleased]`, even when it changes shipped behaviour, and each of its
   entries ends with the marker `(vX.Y.Z)` so the finishing merge can find it. The merge after
   which every member is completed is the finishing merge, and takes exactly `X.Y.Z` (step 13).
-  When `X.Y.Z` is not above the current version, it does not map cleanly (next bullet).
+  When `X.Y.Z` is not above the current version, it does not map cleanly: Phase 4 step 12's fallback applies, so the target is `## [Unreleased]` and the mismatch goes to the lead.
 - **While a patch milestone is open, every shipped merge waits for it** (R5, Phillip Yes
   #60672). A patch milestone `vA.B.Z` is open for a merge when the current version is
   `A.B.C` with `C` below `Z` and some member is still unfinished after this merge. The merge

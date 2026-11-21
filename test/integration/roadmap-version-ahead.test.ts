@@ -136,6 +136,60 @@ describe('findCompletedAheadOfAppVersion', () => {
 	});
 });
 
+describe('the R5 of #60558: X.Y.0 first, and patch milestones stamp once', () => {
+	test('a milestone whose first merge stamped X.Y.0 holds its records; an old X.Y.1 line still does', () => {
+		const roadmap = roadmapOf(['v3.9', 'v3.10', 'v3.11'], {
+			'first-merge': 'v3.10',
+			'old-line': 'v3.9',
+			'unstamped-in-v3.10': 'v3.10',
+		});
+		const features = [
+			record('old-line', { shippedVersion: '3.9.1' }),
+			record('first-merge', { shippedVersion: '3.10.0' }),
+			record('unstamped-in-v3.10'),
+		];
+		// v3.10 is finished, so it is not the active milestone: only the version bounds judge it.
+		expect(findCompletedAheadOfAppVersion(roadmap, features, '3.10.0')).toEqual([]);
+		// Control: one patch lower and the unstamped v3.10 record is ahead of the app.
+		expect(
+			findCompletedAheadOfAppVersion(roadmap, [record('unstamped-in-v3.10')], '3.9.4').map(
+				(entry) => entry.featureDirectory,
+			),
+		).toEqual(['unstamped-in-v3.10']);
+	});
+
+	test('a patch milestone holds unstamped work while active, and maps its own stamp to itself', () => {
+		const roadmap = roadmapOf(['v1.2', 'v1.2.1', 'v1.3'], {
+			'patch-done': 'v1.2.1',
+			'patch-open': 'v1.2.1',
+			'shipped-in-1.2.0': 'v1.2.1',
+			'too-early': 'v1.3',
+		});
+		const open = record('patch-open', { passes: false, status: 'backlog' });
+		// Before its last feature lands: earlier merges stay Unreleased, so its records are unstamped.
+		expect(
+			findCompletedAheadOfAppVersion(
+				roadmap,
+				[record('patch-done'), open, record('too-early')],
+				'1.2.0',
+			).map((entry) => entry.featureDirectory),
+		).toEqual(['too-early']);
+		// After the stamp: a record shipped in 1.2.1 sits right; one shipped in 1.2.0 belongs in v1.2.
+		const found = findCompletedAheadOfAppVersion(
+			roadmap,
+			[
+				record('patch-done', { shippedVersion: '1.2.1' }),
+				record('patch-open', { shippedVersion: '1.2.1' }),
+				record('shipped-in-1.2.0', { shippedVersion: '1.2.0' }),
+			],
+			'1.2.1',
+		);
+		expect(found.map((entry) => [entry.featureDirectory, entry.expectedMilestone])).toEqual([
+			['shipped-in-1.2.0', 'v1.2'],
+		]);
+	});
+});
+
 describe('check-features reports a misplaced completed record as a warning', () => {
 	test('a warning naming the record, its milestone, the app version and the fix', async () => {
 		const roadmap = roadmapOf(SUMMON_MILESTONES, { 'room-history-page': 'v1.2' });

@@ -59,8 +59,9 @@ export function findCompletedAheadOfAppVersion(
 /**
  * What every record is judged against: the app's version, and the milestone the coding gate is
  * working on. Under R5 a newly opened milestone runs ahead of the app's version until its first
- * behaviour-changing merge (X.Y.0 is an unwritten base), so an unstamped record completed in the
- * active milestone is where it belongs (Morticia L1 on b68e90b0).
+ * behaviour-changing merge stamps X.Y.0 (#60558), and a patch milestone vX.Y.Z until the merge that
+ * lands its last record stamps X.Y.Z, so an unstamped record completed in the active milestone is
+ * where it belongs (Morticia L1 on b68e90b0).
  */
 interface Judged {
 	active: null | string;

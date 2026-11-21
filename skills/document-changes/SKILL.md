@@ -17,13 +17,16 @@ human-readable language; never raw diff or commit dumps.
 This skill **documents** existing change and then commits the documentation + tracked changes in
 logical bundles. It does not modify product code, and it does not push or tag.
 
-**The version follows the project's current aidd milestone** (fleet rule R5, Phillip #54844,
-#54850; Steward #54915): `X.Y.0` is the unwritten base when milestone `vX.Y` starts, and each merge
-to main that changes shipped behaviour takes the next patch with its dated changelog heading, so the
-milestone's first such merge is `X.Y.1`. A merge that changes no shipped behaviour (docs,
-tests, records only) stays under `## [Unreleased]`. Pushing, tagging and publishing still need
-Phillip's Yes, so a dated heading here is a version on main, not a published release. Phase 4 says
-how to work out the number.
+**The version follows the project's current aidd milestone** (fleet rule R5, Phillip #60558 and
+Yes #60560): a new app starts at `0.1.0`, and MVP is the 0.x line. Milestone `vX.Y`'s first merge to
+main that changes shipped behaviour takes `X.Y.0`, and each later one, fixes included, takes the
+next patch, each with its dated changelog heading. One feature is one reviewed merge, so a feature
+too big for one is split into separate records before it is built. A rare patch milestone `vX.Y.Z`
+stamps once, when its last feature lands. Versions already stamped stand, so a milestone opened
+under the old rule (first merge `X.Y.1`) keeps its numbering. A merge that changes no shipped
+behaviour (docs, tests, records only) stays under `## [Unreleased]`. Pushing, tagging and publishing
+happen only inside a release Yes (R9), so a dated heading here is a version on main, not a published
+release. Phase 4 says how to work out the number.
 
 ## Usage
 
@@ -162,7 +165,8 @@ for discovery, not permission to migrate files or broaden the invocation.
       entry from Phase 3.
     - **`## [Unreleased]`** in every other case. That means docs, tests, records, formatting or
       refactors with no behaviour change, a branch that will not merge as it stands because more
-      work is to follow, or a version that does not map to its milestone (step 12).
+      work is to follow, a merge into a patch milestone that leaves some of its records unfinished,
+      or a version that does not map to its milestone (step 12).
 
 11. **Find the milestone this merge delivers** in `.aidd/roadmap.json`: the milestone that
     `features.<id>.milestone` names for the records this merge completes or revises. Do not use the
@@ -176,17 +180,33 @@ for discovery, not permission to migrate files or broaden the invocation.
     - No record touched, as with a fix outside any tracked feature: the milestone whose `vX.Y`
       matches `A.B`, since the merge continues it. Otherwise there is no clean mapping.
 
-    Its name gives `X.Y` when it reads as `vX.Y` (`v0.10`, `v3.9`).
+    Its name gives `X.Y` when it reads as `vX.Y` (`v0.10`, `v3.9`) or as `vX.Y.0`, which is the
+    same line written long (`v1.2.0`). A name `vX.Y.Z` with `Z` above 0 is a patch milestone
+    (`v1.2.1`; step 12). `MVP` is the 0.x line: it gives `X` = 0 and `Y` = the current minor, or 1
+    when the project has no version yet.
+
+    **One feature, one merge.** When the merge completes more than one record, or revises a record
+    that an earlier merge to main already completed in this milestone, the feature was not split.
+    Stamp as usual and report it for the lead, so later records get split before they are built.
 
 12. **Work out the version** from the current one, `A.B.C`:
-    - `A.B` below `X.Y`: this merge starts the milestone. Its base is `X.Y.0`, which is never
-      written as a heading of its own, and this first behaviour-changing merge takes `X.Y.1`
-      (bosic 0.1.0 to 0.6.1; repose 1.5.0 to 1.6.1; R5 as Steward ruled it, #54915).
-    - `A.B` equal to `X.Y`: the next patch, `A.B.(C+1)`.
+    - No version yet (no manifest version, `VERSION` or dated heading): this is a new app, and its
+      first behaviour-changing merge takes `0.1.0`.
+    - `A.B` below `X.Y`: this merge starts the milestone, and takes `X.Y.0` as its own dated
+      heading (R5, #60558).
+    - `A.B` equal to `X.Y`: the next patch, `A.B.(C+1)`. This holds for a milestone opened under
+      the old rule too: one that started at `X.Y.1` continues from its current number, and no
+      `X.Y.0` heading is written for it afterwards.
     - `A.B` above `X.Y`: the merge revises a record of an earlier milestone, such as a fix to a
       v1.5 feature while the app is at 1.6.x. The version continues where it is, with the next
       patch `A.B.(C+1)`; an earlier milestone never pulls the version back.
-    - A milestone name that does not read as `vX.Y`, no clean mapping from step 11, or no
+    - A patch milestone `vX.Y.Z`: it stamps once. A merge that leaves any of its records
+      unfinished targets `## [Unreleased]`, even when it changes shipped behaviour. The merge after
+      which every record mapped to it is completed takes exactly `X.Y.Z`: `## [Unreleased]`, with
+      the earlier merges' entries, becomes that heading, and every record of the milestone takes
+      `X.Y.Z` as `shippedVersion`. A record moved to a later milestone no longer counts. When
+      `X.Y.Z` is not above the current version, it does not map cleanly (next bullet).
+    - Any other milestone name (step 11), no clean mapping from step 11, or no
       roadmap: the version and milestone do not map cleanly. The target is
       `## [Unreleased]`; report the mismatch for the app's lead to settle with Steward. Never invent
       a milestone or renumber one to make it fit.
@@ -200,8 +220,8 @@ for discovery, not permission to migrate files or broaden the invocation.
     only where it differs, as when an earlier run stamped the branch before this rule.
     In both cases a fresh `## [Unreleased]` stays above the version only if entries remain that it
     does not include. Each record this merge completes or revises takes the version as
-    `shippedVersion` (step 16). Never tag: the tag, the push and any publication remain Phillip's
-    Yes.
+    `shippedVersion` (step 16). Never tag or push: the push, tag, GitHub Release and publication
+    happen only when the lead carries out a release Yes (R9, `cut-release`).
 
     **The README's current-version line** is a line of the root README that states this project's
     own version: in the form `This is version X.Y.Z`, or the project's manifest name beside the
@@ -443,7 +463,7 @@ user rather than praising the change.
 | ---------------------------------------------- | ----------------------------------------------------------------------- |
 | Pasting commit subjects / diffs into changelog | Rewrite as concise, user-facing natural language                        |
 | `feature-YYYYMMDD-slug` IDs for new base work  | Clean descriptive slug; directory name equals `id`                      |
-| Choosing a version by the size of the change   | The milestone sets it: base `X.Y.0`, first merge `X.Y.1`, then `+1`     |
+| Choosing a version by the size of the change   | The milestone sets it: first merge `X.Y.0`, then `+1` per merge         |
 | Stamping a merge that ships no behaviour       | Docs, tests and records stay under `## [Unreleased]`                    |
 | Bumping twice before one merge                 | One version per merge; later runs add to that heading                   |
 | Forcing a version that does not fit            | Stamp nothing and report the mismatch to the lead and Steward           |
@@ -452,7 +472,7 @@ user rather than praising the change.
 | Generic "updated" revision notes               | Specific: what behavior/area changed in this revision                   |
 | New `feature.json` with no roadmap entry       | Add it to `.aidd/roadmap.json` too (create the roadmap if absent)       |
 | `git commit <paths>` for a staged bundle       | Stage the bundle, then `git commit` with no paths                       |
-| Tagging or pushing from this skill             | Commit bundles only; tagging, pushing and publishing need Phillip's Yes |
+| Tagging or pushing from this skill             | Commit bundles only; push and tag happen only inside a release Yes (R9) |
 | Inventing a new changelog format               | Match the detected file's existing format exactly                       |
 | Documenting refactors/tests as user features   | Exclude from changelog; note in feature.json only if material           |
 

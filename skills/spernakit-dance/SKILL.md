@@ -468,28 +468,9 @@ them here.
 
 ## Resume Behavior
 
-`--resume-from <A|B|C|D>` reads `.dance-state.json` and skips all earlier phases. Within the phase it
-resumes, skip every app whose `perApp` field for that phase is already `ok`, and re-run the ones
-marked `failed` or `pending`. A dance interrupted partway through a fan-out leaves apps already
-committed; re-running those repeats work the checkpoint has already accounted for.
-`--skip-parts` still skips whole parts regardless of `perApp`.
-
-Part C is the exception, because it writes no `perApp` fields. Resume it from the backlog instead:
-re-run C1's enumeration and skip every feature already at a completed, passing status. The feature
-records decide what is left; `notes` only describes what the interrupted run believed it had done.
-
-**Phase 0 gates every resume.** It runs unconditionally, and steps 2 and 4 require the released
-template tag and clean trees in every scoped app, so an interrupted dance cannot resume until the
-app it died in is committed or reset. `spernakit.psd1` is gitignored and follows the apps, so a
-half-upgraded fleet also needs `bun run fleet-manifest:sync` before `check:fleet-manifest` will pass.
-Neither is a deviation from the dance; both are the price of resuming it.
-
-Always run preflight and validate that the checkpoint's scope and template version match before
-resuming. If
-flags changed either value, rename the checkpoint to `.dance-state.mismatch-<timestamp>.json`, report
-the preserved path, initialize a fresh checkpoint, and restart from Phase 0. Narrowing `--scope` to a
-subset counts as such a change: edit the checkpoint's `scope` to the intended list before launching,
-so the flag agrees with it, or the resume discards the checkpoint and starts the dance over.
+`--resume-from <A|B|C|D>` resumes from the checkpoint. Read
+[its resume rules](references/checkpoint.md#resume) before resuming: Phase 0 gates every resume,
+and a scope or template-version mismatch restarts the dance.
 
 ## Upgrade Constraints
 

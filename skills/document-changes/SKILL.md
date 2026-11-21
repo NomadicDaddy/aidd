@@ -90,7 +90,7 @@ for discovery, not permission to migrate files or broaden the invocation.
 1. Confirm the target project root, then read the version manifest identified in Inputs and `VERSION`
    (if it exists). These define the current version. When the project has neither, take the
    current version from the changelog's newest version header, or the newest version tag if it has
-   none. Also find the README's current-version line, if the root README has one (step 13 defines
+   none. Also find the README's current-version line, if the root README has one (references/README-VERSION-LINE.md defines
    it), and record its version.
 
 2. Detect the project changelog, in this order, and record which exist:
@@ -164,13 +164,8 @@ for discovery, not permission to migrate files or broaden the invocation.
     - **The branch's version heading.** This branch already carries a version that main does not
       (an earlier run stamped it, and the branch has not merged yet). Reuse it: this run's entries
       go under that heading, and nothing is bumped again. One version per merge.
-      **Not when a patch milestone `vA.B.Z` was open before this merge** (step 12). A branch stamped
-      before it opened never keeps its separate version. While members remain after this merge,
-      the stamp is withdrawn: its entries go back under `## [Unreleased]` with the `(vA.B.Z)`
-      marker, the manifest, `VERSION` and README line return to main's version, and its records'
-      `shippedVersion` returns to what main has, each with a `Revision Unreleased` note. When this
-      merge finishes the milestone, the branch's heading becomes exactly `## [A.B.Z]` instead, and
-      the finishing merge consolidates under it (step 13); the version files take `A.B.Z`.
+      **Not when a patch milestone `vA.B.Z` was open before this merge**: read
+      [the patch-milestone rules](references/PATCH-MILESTONES.md) (step 10) first.
     - **A new version heading**, from steps 11 and 12, unless a patch milestone is open (step 12
       checks that first). This needs the changes to reach main in one
       merge with at least one that changes shipped behaviour: any Added, Changed, Fixed or Security
@@ -220,37 +215,13 @@ for discovery, not permission to migrate files or broaden the invocation.
     - `A.B` above `X.Y`: the merge revises a record of an earlier milestone, such as a fix to a
       v1.5 feature while the app is at 1.6.x. The version continues where it is, with the next
       patch `A.B.(C+1)`; an earlier milestone never pulls the version back.
-    - A patch milestone `vX.Y.Z` groups several features into one release bump, so it stamps once
-      (R5, Phillip #60620 and #60625). Its **member set** is every record mapped to it whose status
-      is not `deferred`: a deferred record does not hold a milestone open (R24), and a record moved
-      to a later milestone is no longer mapped to it. A merge after which some member is still
-      unfinished targets `## [Unreleased]`, even when it changes shipped behaviour, and each of its
-      entries ends with the marker `(vX.Y.Z)` so the finishing merge can find it. The merge after
-      which every member is completed is the finishing merge, and takes exactly `X.Y.Z` (step 13).
-      When `X.Y.Z` is not above the current version, it does not map cleanly (next bullet).
-    - **While a patch milestone is open, every shipped merge waits for it** (R5, Phillip Yes
-      #60672). A patch milestone `vA.B.Z` is open for a merge when the current version is
-      `A.B.C` with `C` below `Z` and some member is still unfinished after this merge. The merge
-      that leaves no member unfinished is the finishing merge, not one made while it is open.
-      Every merge that changes shipped behaviour in that time, fixes and records of other milestones
-      included, targets `## [Unreleased]` with the `(vA.B.Z)` marker, and the records it completes
-      or revises join the stamp. It does not finish the milestone; only its members do. The
-      finishing merge stamps `A.B.Z` on them as on members.
+    - A patch milestone `vX.Y.Z` (`Z` above 0) stamps once, and while one is open every shipped
+      merge waits for it: read [the patch-milestone rules](references/PATCH-MILESTONES.md) for its
+      member set, its `(vX.Y.Z)` marker and its finishing merge, with a walkthrough.
     - Any other milestone name, or no clean mapping from step 11: the version and milestone do not
       map cleanly. The target is
       `## [Unreleased]`; report the mismatch for the app's lead to settle with Steward. Never invent
       a milestone or renumber one to make it fit.
-
-    **Walkthrough: a patch milestone.** The app is at 1.2.4. Milestone `v1.2.5` holds `fix-a`,
-    `fix-b` and `idea-c`, and `idea-c` is deferred, so the member set is `fix-a` and `fix-b`. The
-    merge that completes `fix-a` targets `[Unreleased]`: its Fixed entry ends `(v1.2.5)`, and
-    `fix-a` gets `Revision Unreleased` with no `shippedVersion`. A docs-only merge in between adds
-    an unmarked entry, which stays under `[Unreleased]`. Then an unrelated fix to `old-record`
-    (milestone v1.1) merges: v1.2.5 is open, so its entry is marked `(v1.2.5)` too, and it does not
-    take 1.2.5 on its own. The merge that completes `fix-b` is the finishing merge. A new
-    `## [1.2.5]` heading takes `fix-b`'s entries and every `(v1.2.5)` entry moved out of
-    `[Unreleased]`, with the markers removed. The docs entry stays under `[Unreleased]`. `fix-a`,
-    `fix-b` and `old-record` take `shippedVersion` 1.2.5, and `idea-c` is untouched.
 
 13. **Write it** (Phase 7 applies it). For a new version heading: the version manifest and `VERSION`
     (when present) take the new version, and so does a README line stating the current version
@@ -263,20 +234,14 @@ for discovery, not permission to migrate files or broaden the invocation.
     does not include. Each record this merge completes or revises takes the version as
     `shippedVersion` (step 16).
 
-    **A patch milestone's finishing merge** writes a new `## [X.Y.Z] - YYYY-MM-DD` heading. It holds
-    this merge's entries plus every `[Unreleased]` entry marked `(vX.Y.Z)`, moved out with the
-    marker removed. Unmarked `[Unreleased]` entries stay where they are. Every completed member of
-    the milestone, and every record a marked merge completed or revised, takes `X.Y.Z` as
-    `shippedVersion`, not only this merge's records (step 16).
+    **A patch milestone's finishing merge** consolidates every `(vX.Y.Z)` entry under its heading
+    ([the patch-milestone rules](references/PATCH-MILESTONES.md)).
 
     Never tag or push: the push, tag, GitHub Release and publication
     happen only when the lead carries out a release Yes (R9, `cut-release`).
 
-    **The README's current-version line** is a line of the root README that states this project's
-    own version: in the form `This is version X.Y.Z`, or the project's manifest name beside the
-    version Phase 1 read. A line giving any other version, such as a required Bun or Node version
-    or a dependency's, is never it. Find it in Phase 1. With none, write nothing to the README;
-    with more than one, stop and ask which, and write none of them until answered.
+    **The README's current-version line** is defined in
+    [the README version line](references/README-VERSION-LINE.md); find it in Phase 1.
 
 ### Phase 5 - Draft feature.json create/update
 
@@ -517,22 +482,8 @@ user rather than praising the change.
 
 ## Anti-Patterns to Avoid
 
-| Anti-Pattern                                   | Correct Approach                                                        |
-| ---------------------------------------------- | ----------------------------------------------------------------------- |
-| Pasting commit subjects / diffs into changelog | Rewrite as concise, user-facing natural language                        |
-| `feature-YYYYMMDD-slug` IDs for new base work  | Clean descriptive slug; directory name equals `id`                      |
-| Choosing a version by the size of the change   | The milestone sets it: first merge `X.Y.0`, then `+1` per merge         |
-| Stamping a merge that ships no behaviour       | Docs, tests and records stay under `## [Unreleased]`                    |
-| Bumping twice before one merge                 | One version per merge; later runs add to that heading                   |
-| Forcing a version that does not fit            | Stamp nothing and report the mismatch to the lead and Steward           |
-| Creating a manifest for a project without one  | Version by changelog header / git tag; never introduce a version file   |
-| `git stash` to "clean" the tree                | The dirty tree is the input; never stash, reset, or discard             |
-| Generic "updated" revision notes               | Specific: what behavior/area changed in this revision                   |
-| New `feature.json` with no roadmap entry       | Add it to `.aidd/roadmap.json` too (create the roadmap if absent)       |
-| `git commit <paths>` for a staged bundle       | Stage the bundle, then `git commit` with no paths                       |
-| Tagging or pushing from this skill             | Commit bundles only; push and tag happen only inside a release Yes (R9) |
-| Inventing a new changelog format               | Match the detected file's existing format exactly                       |
-| Documenting refactors/tests as user features   | Exclude from changelog; note in feature.json only if material           |
+Read [the anti-pattern table](references/ANTI-PATTERNS.md) before Phase 7: each common mistake beside
+its correct approach.
 
 ## Notes
 

@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.18] - 2026-11-20
+
+### Changed
+
+- `document-changes` follows the new fleet versioning rule. A milestone's first merge that changes shipped behaviour now takes `X.Y.0` instead of `X.Y.1`, and a new app starts at `0.1.0`. A milestone already numbered the old way keeps its numbering. A rare patch milestone such as `v1.2.1` holds its merges under Unreleased and stamps exactly that version when its last feature lands. The skill also reports a merge that shows a feature wasn't split into one merge per feature, and it says that push and tag happen only inside a release Yes.
+
 ## [3.9.17] - 2026-11-20
 
 ### Changed

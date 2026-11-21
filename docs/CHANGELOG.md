@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.16] - 2026-11-20
+
+### Fixed
+
+- The ASSERTIONS audit's finding template now asks for a description the report parser accepts: the invariant text followed by a `Verified:` line citing what was read or searched. Before, a report that followed the template had its findings rejected. The DATABASE, SCHEMA_CONSTRAINTS and UI_PARITY definitions had the same evidence-free example and now show the `Verified:` line too.
+
 ## [3.9.15] - 2026-11-20
 
 ### Fixed

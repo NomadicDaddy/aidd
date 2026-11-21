@@ -10,8 +10,8 @@ import {
 import { shippedMilestoneOverride } from '../../shared/src/metadata/roadmap-milestones/version-mapping.ts';
 import { evaluateFeatureValidation } from '../../shared/src/metadata/store/validation.ts';
 
-// The fleet milestone rule (Phillip #39003): MVP, Deferred, vX.X and vX.X.X. Patch-named milestones
-// are version bounds too, a version below every bound never pulls a placed feature into the first
+// The fleet milestone rule (Phillip #39003; Deferred retired, #60460): MVP, vX.X and vX.X.X.
+// Patch-named milestones are version bounds too, a version below every bound never pulls a placed feature into the first
 // milestone, and aidd never backfills shippedVersion (#39045, #39082, Roger #39117).
 
 function completed(id: string, extra: Partial<Feature> = {}): Feature {
@@ -83,7 +83,7 @@ describe('a shipped version below every version bound', () => {
 });
 
 describe('milestone names outside the rule', () => {
-	test('warn, and the four allowed forms do not', async () => {
+	test('warn, and the three allowed forms do not', async () => {
 		const roadmap = roadmapSchema.parse({
 			features: {},
 			milestones: {
@@ -98,7 +98,24 @@ describe('milestone names outside the rule', () => {
 		const named = (result.warnings ?? []).filter(
 			(warning) => warning.path === '.aidd/roadmap.json',
 		);
-		expect(named.map((warning) => warning.id)).toEqual(['Foundation']);
+		expect(named.map((warning) => warning.id)).toEqual(['Deferred', 'Foundation']);
+		expect(result.valid).toBe(true);
+	});
+
+	test('a Deferred milestone, in any case, is named retired and says to use the deferred status', async () => {
+		// Phillip #60460: the deferred status replaces the bucket, so its warning says what to do.
+		const roadmap = roadmapSchema.parse({
+			features: {},
+			milestones: {
+				deferred: { description: 'd', priority: 2 },
+				'v1.0': { description: 'v', priority: 1 },
+			},
+		});
+		const result = await evaluateFeatureValidation([], async () => roadmap);
+		const [warning] = result.warnings ?? [];
+		expect(warning?.id).toBe('deferred');
+		expect(warning?.message).toContain('is retired (Phillip #60460)');
+		expect(warning?.message).toContain('status deferred');
 		expect(result.valid).toBe(true);
 	});
 });

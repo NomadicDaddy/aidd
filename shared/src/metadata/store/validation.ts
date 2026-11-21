@@ -17,9 +17,12 @@ import {
 	type Roadmap,
 } from '../roadmap.ts';
 
-// The fleet's milestone names (Phillip #39003): a version (v1.0, v1.1.1) or one of two buckets.
-// Only the version forms take part in shipped-version placement (version-mapping.ts).
-const MILESTONE_NAME = /^(?:MVP|Deferred|v\d+\.\d+(?:\.\d+)?)$/u;
+// The fleet's milestone names (Phillip #39003): a version (v1.0, v1.1.1) or MVP. Only the version
+// forms take part in shipped-version placement (version-mapping.ts). A Deferred milestone, the
+// other bucket #39003 allowed, is retired (Phillip #60460): the deferred status sets scope aside,
+// and a record parked in such a milestone still read as open planned work.
+const MILESTONE_NAME = /^(?:MVP|v\d+\.\d+(?:\.\d+)?)$/u;
+const RETIRED_DEFERRED = /^deferred$/iu;
 
 /**
  * The path every roadmap warning carries, so a summary can count roadmap problems apart from
@@ -103,6 +106,20 @@ export async function evaluateFeatureValidation(
 }
 
 /**
+ * The warning for a milestone name outside the rule. A Deferred milestone gets its own, which says
+ * what replaces it (Phillip #60460).
+ * @param name The milestone's name.
+ * @returns The warning text.
+ */
+function milestoneNameWarning(name: string): string {
+	if (!RETIRED_DEFERRED.test(name)) return `Milestone '${name}' is not named MVP, vX.X or vX.X.X`;
+	return (
+		`Milestone '${name}' is retired (Phillip #60460): give each of its records the milestone it ` +
+		'belongs in, with status deferred for work set aside, then delete the milestone'
+	);
+}
+
+/**
  * A warning for each completed record placed later than it can have shipped (version-ahead.ts).
  * @param roadmap The project's roadmap.
  * @param features Every loaded feature.
@@ -163,10 +180,6 @@ function addRoadmapFindings(
 	}
 	for (const name of Object.keys(roadmap.milestones)) {
 		if (MILESTONE_NAME.test(name)) continue;
-		found.warnings.push({
-			id: name,
-			message: `Milestone '${name}' is not named MVP, Deferred, vX.X or vX.X.X`,
-			path: ROADMAP_PATH,
-		});
+		found.warnings.push({ id: name, message: milestoneNameWarning(name), path: ROADMAP_PATH });
 	}
 }

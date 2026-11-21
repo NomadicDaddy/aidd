@@ -14,8 +14,9 @@ export interface VersionBound {
 /**
  * Version-named milestones double as version range bounds: `v<major>.<minor>` (the shape
  * `computeNextMilestoneName` emits) and `v<major>.<minor>.<patch>`, the two forms the fleet's
- * milestone rule allows besides `MVP` and `Deferred` (Phillip #39003). `v1.1` is the bound 1.1.0,
- * so `v1.1.1` sits above it. Anything else — `MVP`, `Deferred` — is not a bound: it can still
+ * milestone rule allows besides `MVP` (Phillip #39003; its `Deferred` bucket is retired, #60460).
+ * `v1.1` is the bound 1.1.0, so `v1.1.1` sits above it. Anything else, such as `MVP` or a
+ * misnamed milestone, is not a bound: it can still
  * receive pre-first-version features as the first milestone, but never participates in range math.
  */
 export function parseMilestoneVersionBound(name: string): null | VersionBound {

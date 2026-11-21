@@ -90,8 +90,9 @@ function placementFinding(
 
 /**
  * A record this check judges at all, with its milestone's version bound: completed, mapped to a
- * defined, version-named milestone (never MVP or Deferred), in an app that declares a version. The
- * same exclusions hold for stamped and unstamped records alike (Roger 5Q-1 on b68e90b0).
+ * defined, version-named milestone (never MVP or another unversioned name), in an app that
+ * declares a version. The same exclusions hold for stamped and unstamped records alike (Roger 5Q-1
+ * on b68e90b0).
  */
 function judgedPlacement(
 	roadmap: Roadmap,

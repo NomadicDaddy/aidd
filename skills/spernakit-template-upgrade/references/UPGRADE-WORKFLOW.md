@@ -328,7 +328,8 @@ Log each copied file in a running list for the summary report.
 
 ### Phase 6: File Removals
 
-For each status-D file reported by `git diff --name-status v{source}..v{target}`:
+For each status-D file reported by `git diff --name-status v{source}..v{target}`, except
+`tests/regression-suite.md`, which belongs to the app (Phase 5) and is never removed here:
 
 1. **Check `.templateoverrides`**: respect `KEEP`, `SKIP`, and `DELETED` entries by leaving the file
    in place. For a removal, `DELETED` acknowledges that the template dropped a file the app
@@ -352,6 +353,8 @@ For each status-D file reported by `git diff --name-status v{source}..v{target}`
 
 For each modified file (status `M`) that is template-managed, first check `.templateoverrides`:
 
+- If the file is `tests/regression-suite.md`: never update it from the template. The Phase 5
+  regression-suite rule governs it at every stage, with or without a `KEEP`.
 - If the file matches a `SKIP` entry: **SKIP** the update entirely and log: `"Skipped update: {path} (app override: SKIP; {reason})"`
 - If the file matches a `KEEP` entry: **Keep** the app's version, do not apply the template delta, and log: `"Kept app version: {path} (app override: KEEP; {reason})"`
 - Otherwise, classify the file and apply the appropriate strategy from the sections below.

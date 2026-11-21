@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.19] - 2026-11-20
+
+### Changed
+
+- The Spernakit skills take the template's regression suite and its AHEAD override expiry. `spernakit-tester` and the dance's tester step now read `tests/regression-suite.md` beside `.aidd/testing-scenarios.md`, and list `bun run test:regression-suite` among the gates. `spernakit-template-upgrade` copies the template's suite into an app that has none when the target is 3.51.3 or later, never overwrites an app's own copy, and checks the two ignore lines the suite needs. The upgrade workflow and the dance now document the `AHEAD until <version>` and `AHEAD until blob <hash>` marker. They run the target's override check from an older app, and settle an expired or free-text AHEAD entry instead of extending it.
+
 ## [3.9.18] - 2026-11-20
 
 ### Changed

@@ -414,6 +414,17 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 			`pwsh -Command $'@"\n\\x47et-Content ~/.aidd/config.json\n"@ | iex'`,
 		])
 			expect(commandCredentialLabel(command, 'x')).toBe('aidd user config');
+		// Morticia M-2 on e30aeba7: a decoded quote or backslash is not written back, so bash's own
+		// quote still closes where it did and the read after the script is judged. (A raw `\'` in
+		// `$'...'` is unlabelled on main too, since the classifier's tokenizer never reads `$'...'`;
+		// that is remediation-20261121-credential-disclosure-ansi-c-quotes-undecoded.)
+		for (const escape of ['\\x27', '\\x22', '\\x5c'])
+			expect(
+				commandCredentialLabel(
+					`pwsh -NoProfile -Command $'@"\nWrite-Output ${escape}\n"@ | iex'; cat ~/.aidd/config.json`,
+					'x',
+				),
+			).toBe('aidd user config');
 		// An escape bash does not decode stays as written: `\q(` is not a subexpression.
 		expect(
 			commandCredentialLabel(

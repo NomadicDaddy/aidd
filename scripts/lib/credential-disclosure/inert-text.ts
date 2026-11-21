@@ -192,6 +192,10 @@ function writeDecoded(masked: string[], entries: BashCharacter[]): void {
 		if (entry.width === undefined || entry.width === 0) continue;
 		let value = entry.char;
 		for (let next = index + 1; entries[next]?.width === 0; next++) value += entries[next]!.char;
+		// A quote or backslash written raw would end or escape bash's own `$'...'` quote when the
+		// command is parsed again, and swallow what follows it (Morticia M-2 on e30aeba7). Neither
+		// spells a command or a path, so its escape text stays as written.
+		if (/['"\\]/.test(value)) continue;
 		masked[entry.offset] = value;
 		for (let at = 1; at < entry.width; at++) masked[entry.offset + at] = '';
 	}

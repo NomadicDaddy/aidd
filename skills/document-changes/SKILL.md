@@ -157,17 +157,20 @@ for discovery, not permission to migrate files or broaden the invocation.
 
 10. **Choose the target heading** for this run's entries. Phases 6 and 7 write to it and check
     it, so pick it once, here, and name it in the summary. **First apply step 12's open-patch
-    check: while a patch milestone is open, it governs every case below**, the branch's own heading
-    included, and only that milestone's finishing merge writes a version heading. The target is
+    check: when a patch milestone was open before this merge, it governs every case below**, the
+    branch's own heading included, and only that milestone's finishing merge writes a version
+    heading, which is exactly its reserved version. The target is
     exactly one of:
     - **The branch's version heading.** This branch already carries a version that main does not
       (an earlier run stamped it, and the branch has not merged yet). Reuse it: this run's entries
       go under that heading, and nothing is bumped again. One version per merge.
-      **Not while a patch milestone is open** (step 12): then the branch's own stamp is withdrawn.
-      Its heading's entries go back under `## [Unreleased]` with the `(vA.B.Z)` marker, the manifest,
-      `VERSION` and README line return to main's version, and its records' `shippedVersion` returns
-      to what main has, each with a `Revision Unreleased` note. A branch stamped before the
-      milestone opened never keeps a separate version.
+      **Not when a patch milestone `vA.B.Z` was open before this merge** (step 12). A branch stamped
+      before it opened never keeps its separate version. While members remain after this merge,
+      the stamp is withdrawn: its entries go back under `## [Unreleased]` with the `(vA.B.Z)`
+      marker, the manifest, `VERSION` and README line return to main's version, and its records'
+      `shippedVersion` returns to what main has, each with a `Revision Unreleased` note. When this
+      merge finishes the milestone, the branch's heading becomes exactly `## [A.B.Z]` instead, and
+      the finishing merge consolidates under it (step 13); the version files take `A.B.Z`.
     - **A new version heading**, from steps 11 and 12, unless a patch milestone is open (step 12
       checks that first). This needs the changes to reach main in one
       merge with at least one that changes shipped behaviour: any Added, Changed, Fixed or Security

@@ -338,17 +338,41 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(commandCredentialLabel(crlf, 'TOKEN=abc')).toBe('dotenv');
 	});
 
-	test('a here-string that runs a command, or is run, is left in place', () => {
+	test('a here-string that runs a command, or is run, is not masked', () => {
 		for (const command of [
 			// PowerShell runs a `$(...)` subexpression in a @" body.
 			`${pwsh} '@"\n$(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
 			// Bash runs a `$(...)` in its double quotes before PowerShell sees the @' body.
 			`${pwsh} "@'\n$(cat ~/.aidd/config.json)\n'@ | Set-Content x.txt"`,
-			`${pwsh} "@'\nGet-Content ~/.aidd/config.json\n'@"`,
 		])
-			expect(maskInertHereStrings(command)).toBe(command);
+			expect(maskInertHereStrings(command)).toContain('config.json)');
+		// A plain body with no pipe and no writer runs nothing and stays text.
+		const plain = `${pwsh} "@'\nGet-Content ~/.aidd/config.json\n'@"`;
+		expect(maskInertHereStrings(plain)).toBe(plain);
 		const expanded = `${pwsh} "@'\n$(cat ~/.aidd/config.json)\n'@ | Set-Content x.txt"`;
 		expect(commandCredentialLabel(expanded, 'x')).toBe('aidd user config');
+	});
+
+	// credential-disclosure-reads-executed-here-strings clause 2: bash's single quotes protect the
+	// `$`, but PowerShell runs a @" body's subexpression when it builds the string, so the read is
+	// judged whether the string is then written, piped on or left alone. Before this, a written or
+	// unused @" body kept its quotes, which hid the read from the splitter.
+	test('a @" subexpression inside bash single quotes is judged however the string is used', () => {
+		const body = '@"\n$(Get-Content ~/.aidd/config.json)\n"@';
+		for (const tail of [
+			'',
+			' | Set-Content x.txt',
+			' | Out-File x.txt',
+			' > x.txt',
+			' | Tee-Object x.txt',
+		])
+			for (const launcher of [pwsh, 'pwsh -Command'])
+				expect(commandCredentialLabel(`${launcher} '${body}${tail}'`, 'x')).toBe(
+					'aidd user config',
+				);
+		// The same body with no subexpression and a proved writer is still data (clause 3).
+		const data = `${pwsh} '@"\nGet-Content ~/.aidd/config.json\n"@ | Set-Content x.txt'`;
+		expect(commandCredentialLabel(data, 'ok')).toBeUndefined();
 	});
 
 	test('here-string lines outside a pwsh script argument are not a here-string', () => {

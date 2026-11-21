@@ -159,10 +159,11 @@ function inPowerShellScript(characters: BashCharacter[], start: number): boolean
  * "@'`, as codex on Windows writes it). A writer that is not proved, and a terminator that pipes
  * into any other command (Tee-Object, ForEach-Object, Invoke-Expression, anything else), is judged
  * line by line: only the `@'` and `'@` quotes are blanked. Left in place, that quote swallows the
- * body, so the splitter never sees the read. A here-string with no pipe and no writer stays text.
- * The mask keeps every quote and backslash, so the text around it reads as it did. A body bash
- * would expand (`$(` or a backtick in its double quotes) and a `@"` body with a `$(` subexpression
- * run commands, so both stay judged even when the file is not run.
+ * body, so the splitter never sees the read. A body bash would expand (`$(` or a backtick in its
+ * double quotes) and a `@"` body with a `$(` subexpression run commands when the string is built,
+ * so they are judged the same way even when the string is then only written, or not used at all.
+ * Any other here-string with no pipe and no writer stays text. The mask keeps every quote and
+ * backslash, so the text around it reads as it did.
  */
 export function maskInertHereStrings(command: string): string {
 	const characters = bashCharacters(command);
@@ -181,20 +182,27 @@ export function maskInertHereStrings(command: string): string {
 		if (!inPowerShellScript(characters, start)) continue;
 		const region = characters.slice(start, end);
 		const writerShaped = HERE_STRING_WRITER.test(after);
-		if (writerShaped && !hereStringMayRun(script.slice(0, start), script.slice(end))) {
-			const expands = region.some(
+		// A body bash expands, or a @" body's `$(` subexpression, runs when the string is built,
+		// whatever follows it, so it is judged even when it is then only written or left alone.
+		const runsCommands =
+			region.some(
 				({ char, state }, index) =>
 					state === 'none' ||
 					(state === 'double' &&
 						(char === '`' || (char === '$' && region[index + 1]?.char === '('))),
-			);
-			if (expands || (quote === '"' && script.slice(start, end).includes('$('))) continue;
+			) ||
+			(quote === '"' && script.slice(start, end).includes('$('));
+		if (
+			!runsCommands &&
+			writerShaped &&
+			!hereStringMayRun(script.slice(0, start), script.slice(end))
+		) {
 			for (let offset = region[0]!.offset; offset <= region.at(-1)!.offset; offset++)
 				if (!'\'"\\\n'.includes(masked[offset]!)) masked[offset] = '_';
 			continue;
 		}
 		// The here-string's own quote is what hid the body. Blank it so each line is a command.
-		if (writerShaped || PIPED_ONWARD.test(after)) {
+		if (runsCommands || writerShaped || PIPED_ONWARD.test(after)) {
 			for (const at of [0, 1, region.length - 2, region.length - 1])
 				if (region[at] !== undefined) masked[region[at]!.offset] = ' ';
 		}

@@ -44,6 +44,23 @@ non-Spernakit target is not a reason to decline the work.
 Read `docs/template/TESTING.md` in the target repository. Treat it as the current command
 reference when it differs from this skill or from `tester`.
 
+### Test catalogues
+
+Read both catalogues when they exist. They have different jobs, and neither replaces the other:
+
+- `tests/regression-suite.md` is the app's regression suite (Spernakit 3.51.3 and later), a short
+  list of flows that must never break. Each case is a `## TC-NNN: title` heading with its role and
+  one executable `tc` block of steps and expectations. `smoke:qc` runs every case against an
+  isolated copy of the app through `bun run test:regression-suite`, and from 3.51.3 the gate fails
+  when the file is missing. Treat its cases as the baseline every run must still pass. Prefix a
+  finding from a suite case with that case's ID.
+- `.aidd/testing-scenarios.md` is the natural-language catalogue `tester` uses for exploration and
+  scripted cases (`--scenarios`).
+
+Do not copy cases from one file into the other. The suite belongs to the app: don't add, weaken or
+delete a case unless the user asks for it. Report a case that no longer matches the app as a
+finding instead.
+
 ### Lifecycle
 
 | Action                       | Command                          |
@@ -58,6 +75,7 @@ The target URL comes from the active application config.
 | Goal                                | Command                                         |
 | ----------------------------------- | ----------------------------------------------- |
 | Check code quality without mutation | `bun run smoke:qc`                              |
+| Run the regression suite on its own | `bun run test:regression-suite`                 |
 | Crawl an already-running dev app    | `bun run crawltest`                             |
 | Crawl one route                     | `bun scripts/crawltest.ts --page /path`         |
 | Crawl a route family                | `bun scripts/crawltest.ts --start-from /prefix` |

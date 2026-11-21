@@ -74,7 +74,16 @@ These tracked documents ship in each derived application and live at
    part of this release.
 7. **Review override deltas** from the app before copying:
    `bun run check:override-deltas -- --target-version {target}`. Account for what every `KEEP` or
-   `SKIP` entry withholds and remove entries reported under `WITHHOLDING NOTHING`.
+   `SKIP` entry withholds and remove entries reported under `WITHHOLDING NOTHING`. The AHEAD
+   expiry check (Phase 4.5) arrived in 3.51.2, so for a source below that, run the target's copy
+   from the app directory instead:
+   `bun <target-template-root>/scripts/check-override-deltas.ts --target-version {target} --template <target-template-root>`.
+    - `[FAIL] Expired AHEAD override` means the template has caught up with that entry. Take the
+      target's file, or rewrite the reason to what the entry withholds now. Never move the expiry
+      later just to make the check pass.
+    - The warning `says AHEAD but names no expiry` marks a free-text AHEAD reason. Rewrite it into
+      the marker, or remove the entry. Treat a reason that says the app is ahead of a template
+      version without starting with `AHEAD` the same way.
 8. **Find retained template deletions** from the app:
    `bun run check:drift -- --target-version {target}`. Add its deletion candidates to the Phase 6
    set; the ordinary drift baseline and release packet cannot reveal files removed before
@@ -256,7 +265,16 @@ DELETED  frontend/src/components/shared/DataTable/index.tsx    # App uses custom
 DELETED  backend/src/routes/health.ts                          # App uses system/ routes instead
 SKIP     frontend/src/components/layout/Sidebar.tsx            # Heavily customized navigation
 KEEP     backend/src/plugins/rateLimit.ts                      # App-specific rate limit config
+KEEP     .githooks/pre-commit  # AHEAD until 3.52.0: fleet hook sync, remove when v3.52.0 ships it
+SKIP     scripts/check.ts      # AHEAD until blob 2ebe968b72: waiting for this template blob
 ```
+
+**AHEAD expiry (3.51.2 and later).** When the app takes a change before the template does, start the
+`SKIP` or `KEEP` reason with `AHEAD until <X.Y.Z>` (the template version that will carry it) or
+`AHEAD until blob <hash>` (the template blob the entry waits for, 7 to 40 hex characters). Put
+the human reason after it. `check:override-deltas` fails once the selected target reaches that
+version or that blob. Every new override taken for this reason uses the marker. The format is
+defined in `scripts/lib/template/overrides-ahead.ts`.
 
 If the file does not exist, proceed normally (no exclusions). Load all entries into memory for use in Phases 5-7.
 
@@ -288,6 +306,23 @@ For each status-A file reported by `git diff --name-status v{source}..v{target}`
 **Workspace directories** (e.g., `shared/`): Copy as a unit: `package.json`, `tsconfig.json`, `src/` files. The workspace `package.json` `name` field must be branded (e.g., `spernakit-shared` → `<app-name>-shared`). Source files in `shared/src/` are pure template content; no branding substitution needed.
 
 Log each copied file in a running list for the summary report.
+
+**Regression suite (target 3.51.3 or later).** From 3.51.3 the gate fails for an app with no
+`tests/regression-suite.md`. Once an app has the file, it belongs to the app:
+
+1. **The app has none:** copy `<target-template-root>/tests/regression-suite.md` in, whether or not
+   the release delta lists it. Its five cases test the template's flows (sign-in, dashboard text,
+   workspace create, restart persistence, signed-out redirect). Run
+   `bun run test:regression-suite` in Phase 10, and adapt any case whose flow the app has changed,
+   keeping the `TC-NNN` numbering, then add the `KEEP` in item 2. A case the app cannot pass is a
+   finding to report, not a case to delete.
+2. **The app has one:** leave it exactly as it is. Never overwrite it or merge the template's cases
+   into it. An app that has edited its cases carries
+   `KEEP tests/regression-suite.md # app-owned regression cases` so drift checks and later upgrades
+   leave it alone.
+3. **Ignore lines:** confirm the app's `.gitignore` has `/.regression/` and
+   `/data/regression-suite/`, which `scaffolding/.gitignore` carries from 3.51.3. They keep the
+   suite's browser runtime and its per-case databases, generated config and keys out of git.
 
 ### Phase 6: File Removals
 
@@ -546,6 +581,8 @@ If `.templateoverrides` exists, rerun
 3. **For `WITHHOLDING NOTHING` entries**: Remove the obsolete override so future drift is visible.
 4. **For `UNRESOLVED` entries**: Treat the non-zero result as a blocker; do not call the override
    clean when the tool could not compare it.
+5. **For `Expired AHEAD override` failures and `says AHEAD but names no expiry` warnings**: settle
+   them as Phase 0 step 7 says. Neither may remain after the upgrade.
 
 Include the report and each override decision in the summary.
 

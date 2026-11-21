@@ -181,7 +181,15 @@ frontend/src/components/shared`: pass every drift area explicitly. **This step i
    continuing. Do not accept a clean `smoke:qc` in place of this.
 5. **Override target-side read**: for each `.templateoverrides` entry, diff the app's file against
    `git show v{target}:{path}`, account for every hunk, and rewrite the reason text to describe what
-   the entry withholds at this version. Delete entries whose delta is now empty.
+   the entry withholds at this version. Delete entries whose delta is now empty. **AHEAD entries**
+   (Spernakit 3.51.2): an entry the app took because it was ahead of the template must start its
+   reason with `AHEAD until <X.Y.Z>` or `AHEAD until blob <hash>`. When `check:override-deltas`
+   prints `[FAIL] Expired AHEAD override`, the template has caught up: take the target's file, or
+   rewrite the reason to what the entry withholds now. Never move the expiry later just to pass.
+   Rewrite each reason that only says the app is ahead into the marker, or remove the entry, and
+   do the same for every line the overrides loader warns `says AHEAD but names no expiry`. Entries
+   written before 3.51.2 often do one or the other. The upgrade workflow's Phase 0 step 7 runs the
+   check.
 6. **Migration integrity**: after schema changes run `bun run db:generate`; review `backend/drizzle/` SQL and its journal instead of patching either by hand.
 7. `bun scripts/reset-database.ts --force`, then `bun run db:setup`, to reset dev data and apply migrations.
 8. **Rate-limiter flip**: set both `rateLimit.enabled` and `rateLimit.authEnabled` false for dev.
@@ -215,8 +223,10 @@ present the failures, and exit non-success before Part B. Never leave the run wa
 ### B1. Parallel tester fan-out
 
 Assign one independent worker per scoped app to invoke `Skill: spernakit-tester {app}` in exploratory
-mode when the active backend supports delegation. Otherwise test apps sequentially. Use the project's
-testing-scenarios catalog when present at `{APP_DIR}/.aidd/testing-scenarios.md`.
+mode when the active backend supports delegation. Otherwise test apps sequentially. The tester
+reads both of the app's catalogues when present: the regression suite at
+`{APP_DIR}/tests/regression-suite.md` and the testing-scenarios catalogue at
+`{APP_DIR}/.aidd/testing-scenarios.md`.
 
 Before starting a tester, establish a safe database-backed intake baseline for that app:
 

@@ -6,7 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
-- A milestone named Deferred is retired, since records now have a deferred status for scope set aside. `--check-features` warns on one, in any letter case, and say what to do instead: give each of its records the milestone it belongs in, with status deferred for set-aside work, then delete the milestone. Milestone names are now MVP, vX.X or vX.X.X. It is a warning only, and nothing the coding gate selects changes.
+- A milestone named Deferred is retired, since records now have a deferred status for scope set aside. `--check-features` warns on one, in any letter case, and says what to do instead: give each of its records the milestone it belongs in, with status deferred for set-aside work, then delete the milestone. Milestone names are now MVP, vX.X or vX.X.X. It is a warning only, and nothing the coding gate selects changes.
 
 ## [3.9.16] - 2026-11-20
 

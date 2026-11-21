@@ -156,7 +156,10 @@ for discovery, not permission to migrate files or broaden the invocation.
 ### Phase 4 - Stamp the version the milestone calls for
 
 10. **Choose the target heading** for this run's entries. Phases 6 and 7 write to it and check
-    it, so pick it once, here, and name it in the summary. It is exactly one of:
+    it, so pick it once, here, and name it in the summary. **First apply step 12's open-patch
+    check: while a patch milestone is open, it governs every case below**, the branch's own heading
+    included, and only that milestone's finishing merge writes a version heading. The target is
+    exactly one of:
     - **The branch's version heading.** This branch already carries a version that main does not
       (an earlier run stamped it, and the branch has not merged yet). Reuse it: this run's entries
       go under that heading, and nothing is bumped again. One version per merge.
@@ -223,11 +226,13 @@ for discovery, not permission to migrate files or broaden the invocation.
       which every member is completed is the finishing merge, and takes exactly `X.Y.Z` (step 13).
       When `X.Y.Z` is not above the current version, it does not map cleanly (next bullet).
     - **While a patch milestone is open, every shipped merge waits for it** (R5, Phillip Yes
-      #60672). A patch milestone `vA.B.Z` is open when the current version is `A.B.C` with `C`
-      below `Z` and some member is unfinished. Every merge that changes shipped behaviour in that
-      time, fixes and records of other milestones included, targets `## [Unreleased]` with the
-      `(vA.B.Z)` marker, and the records it completes or revises join the stamp. It does not finish
-      the milestone; only its members do. The finishing merge stamps `A.B.Z` on them as on members.
+      #60672). A patch milestone `vA.B.Z` is open for a merge when the current version is
+      `A.B.C` with `C` below `Z` and some member is still unfinished after this merge. The merge
+      that leaves no member unfinished is the finishing merge, not one made while it is open.
+      Every merge that changes shipped behaviour in that time, fixes and records of other milestones
+      included, targets `## [Unreleased]` with the `(vA.B.Z)` marker, and the records it completes
+      or revises join the stamp. It does not finish the milestone; only its members do. The
+      finishing merge stamps `A.B.Z` on them as on members.
     - Any other milestone name, or no clean mapping from step 11: the version and milestone do not
       map cleanly. The target is
       `## [Unreleased]`; report the mismatch for the app's lead to settle with Steward. Never invent

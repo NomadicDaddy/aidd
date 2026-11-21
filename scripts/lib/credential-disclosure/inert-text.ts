@@ -201,8 +201,11 @@ function runningSpans(region: BashCharacter[], quote: string): Set<number> {
 	for (let index = 0; index < region.length; index++) {
 		const { char, state } = region[index]!;
 		const bashExpands = state === 'double';
-		// PowerShell's backtick escapes the `$` after it, so `` `$( `` is literal text.
-		const escaped = !bashExpands && region[index - 1]?.char === '`';
+		// PowerShell's backtick escapes the `$` after it, so `` `$( `` is literal text. Two backticks
+		// are one literal backtick, so only an odd run escapes (Roger #61384, Morticia L-4).
+		let backticks = 0;
+		while (region[index - 1 - backticks]?.char === '`') backticks++;
+		const escaped = !bashExpands && backticks % 2 === 1;
 		if (state === 'none') keep.add(index);
 		else if (
 			char === '$' &&

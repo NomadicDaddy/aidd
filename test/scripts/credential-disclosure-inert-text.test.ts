@@ -398,6 +398,21 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(
 			commandCredentialLabel("pwsh -Command $'Get-Content ~/.aidd/config.json'", 'x'),
 		).toBe('aidd user config');
+		// Morticia L-3: every escape bash decodes in $'...' can spell the `$`, so each is read.
+		for (const dollar of ['\\x24', '\\u0024', '\\U00000024', '\\044'])
+			expect(
+				commandCredentialLabel(
+					`pwsh -Command $'@"\n${dollar}(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
+					'x',
+				),
+			).toBe('aidd user config');
+		// An escape bash does not decode stays as written: `\q(` is not a subexpression.
+		expect(
+			commandCredentialLabel(
+				`pwsh -Command $'@"\n\\q(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
+				'ok',
+			),
+		).toBeUndefined();
 	});
 
 	// Roger 5Q-1 on d89e402d: only what runs while the string is built is a command. Literal text
@@ -428,6 +443,18 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 				'ok',
 			),
 		).toBeUndefined();
+		// Roger #61384, Morticia L-4: only an odd run of backticks escapes the `$`.
+		for (const [run, label] of [
+			['``', 'aidd user config'],
+			['```', undefined],
+			['````', 'aidd user config'],
+		] as const)
+			expect(
+				commandCredentialLabel(
+					`${pwsh} '@"\n${run}$(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
+					'x',
+				),
+			).toBe(label);
 		// The read inside a subexpression on a line of literal text is still judged.
 		const inline = `${pwsh} '@"\nSee cat ~/.aidd/config.json, $(Get-Content ~/.aidd/config.json)\n"@ | Set-Content notes.md'`;
 		expect(commandCredentialLabel(inline, 'x')).toBe('aidd user config');

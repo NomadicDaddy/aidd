@@ -10,20 +10,57 @@ export interface BashCharacter {
 	readonly state: 'double' | 'escaped' | 'none' | 'single';
 }
 
-/** What an escape in bash's `$'...'` quotes stands for; any other escape is kept as written. */
+/** The one-letter escapes bash decodes in `$'...'` quotes. */
 const ANSI_C: Record<string, string> = {
+	'?': '?',
 	"'": "'",
 	'"': '"',
 	'\\': '\\',
+	a: '\x07',
+	b: '\b',
+	e: '\x1b',
+	E: '\x1b',
+	f: '\f',
 	n: '\n',
 	r: '\r',
 	t: '\t',
+	v: '\v',
+};
+
+/** The digits bash reads after each numeric `$'...'` escape, with their radix. */
+const ANSI_C_NUMERIC: Record<string, { digits: RegExp; radix: number; skip: number }> = {
+	u: { digits: /^[\dA-Fa-f]{1,4}/, radix: 16, skip: 1 },
+	U: { digits: /^[\dA-Fa-f]{1,8}/, radix: 16, skip: 1 },
+	x: { digits: /^[\dA-Fa-f]{1,2}/, radix: 16, skip: 1 },
 };
 
 /**
+ * The `$'...'` escape whose backslash is at `at`: what it decodes to and how many characters of
+ * `text` it spans, or undefined when bash keeps it as written. Every form bash decodes is read,
+ * octal `\nnn`, `\xHH`, `\uHHHH`, `\UHHHHHHHH` and `\cX` included, because each can spell a `$`
+ * (Morticia L-3 on 7b14540c).
+ */
+function ansiCEscape(text: string, at: number): { length: number; value: string } | undefined {
+	const next = text[at + 1];
+	if (next === undefined) return undefined;
+	const letter = ANSI_C[next];
+	if (letter !== undefined) return { length: 2, value: letter };
+	if (next === 'c' && text[at + 2] !== undefined)
+		return { length: 3, value: String.fromCharCode(text.charCodeAt(at + 2) & 0x1f) };
+	const numeric = /[0-7]/.test(next)
+		? { digits: /^[0-7]{1,3}/, radix: 8, skip: 0 }
+		: ANSI_C_NUMERIC[next];
+	if (numeric === undefined) return undefined;
+	const digits = numeric.digits.exec(text.slice(at + 1 + numeric.skip))?.[0];
+	const code = digits === undefined ? NaN : Number.parseInt(digits, numeric.radix);
+	if (!Number.isInteger(code) || code > 0x10ffff) return undefined;
+	return { length: 1 + numeric.skip + digits!.length, value: String.fromCodePoint(code) };
+}
+
+/**
  * The characters bash passes on from `text`, each with its offset and how it was quoted. `$'...'`
- * expands nothing, so it reads as single-quoted with its common escapes decoded, and `$"..."` reads
- * as double-quoted; otherwise a `$'@"` opener reads as `$@"` (Morticia L-1 on d89e402d).
+ * expands nothing, so it reads as single-quoted with its escapes decoded, and `$"..."` reads as
+ * double-quoted; otherwise a `$'@"` opener reads as `$@"` (Morticia L-1 on d89e402d).
  */
 export function bashCharacters(text: string): BashCharacter[] {
 	const characters: BashCharacter[] = [];
@@ -32,11 +69,13 @@ export function bashCharacters(text: string): BashCharacter[] {
 		const char = text[offset]!;
 		const next = text[offset + 1];
 		if (quote === '$') {
+			const decoded = char === '\\' ? ansiCEscape(text, offset) : undefined;
 			if (char === "'") quote = undefined;
-			else if (char === '\\' && next !== undefined && ANSI_C[next] !== undefined) {
-				// One entry per character read, so the script stays indexable by entry.
-				characters.push({ char: ANSI_C[next], offset, state: 'single' });
-				offset++;
+			else if (decoded !== undefined) {
+				// One entry per UTF-16 unit read, so the script stays indexable by entry.
+				for (const unit of decoded.value.split(''))
+					characters.push({ char: unit, offset, state: 'single' });
+				offset += decoded.length - 1;
 			} else characters.push({ char, offset, state: 'single' });
 		} else if (quote === "'") {
 			if (char === quote) quote = undefined;

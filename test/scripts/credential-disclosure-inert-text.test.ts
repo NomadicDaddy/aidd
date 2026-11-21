@@ -375,6 +375,31 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(commandCredentialLabel(data, 'ok')).toBeUndefined();
 	});
 
+	// Morticia L-1 on d89e402d: clause 2 says "whatever bash quoting", and bash's ANSI-C `$'...'`
+	// quotes hid the opener, so `$'@"` read as `$@"` and the body was never found. `$"..."` reads as
+	// double quotes. Newlines may be literal or written as `\n` escapes.
+	test('a @" subexpression in $\'...\' or $"..." quoting is judged', () => {
+		for (const separator of ['\n', '\\n'])
+			for (const tail of ['', ' | Set-Content x.txt', ' | Tee-Object x.txt']) {
+				const body = `@"${separator}$(Get-Content ~/.aidd/config.json)${separator}"@${tail}`;
+				expect(commandCredentialLabel(`pwsh -Command $'${body}'`, 'x')).toBe(
+					'aidd user config',
+				);
+			}
+		// bash expands a `$(...)` in `$"..."` as in double quotes, before PowerShell sees the body.
+		const locale = 'pwsh -Command $"@\'\n$(cat ~/.aidd/config.json)\n\'@ | Set-Content x.txt"';
+		expect(commandCredentialLabel(locale, 'x')).toBe('aidd user config');
+		// Data stays data in these quotes too.
+		for (const data of [
+			'pwsh -Command $\'@"\nGet-Content ~/.aidd/config.json\n"@ | Set-Content x.txt\'',
+			'pwsh -Command $\'@"\nGenerated $(Get-Date)\ncat ~/.aidd/config.json\n"@ | Set-Content x.txt\'',
+		])
+			expect(commandCredentialLabel(data, 'ok')).toBeUndefined();
+		expect(
+			commandCredentialLabel("pwsh -Command $'Get-Content ~/.aidd/config.json'", 'x'),
+		).toBe('aidd user config');
+	});
+
 	// Roger 5Q-1 on d89e402d: only what runs while the string is built is a command. Literal text
 	// beside a benign subexpression stays data, so a written note that names a credential path is
 	// not taken for a read because the same body also stamps the date.

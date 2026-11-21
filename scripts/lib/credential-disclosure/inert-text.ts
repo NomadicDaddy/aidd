@@ -1,4 +1,5 @@
 import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
+import { type BashCharacter, bashCharacters } from './bash-characters.ts';
 import { hereStringMayRun } from './here-string-run.ts';
 
 /**
@@ -86,36 +87,6 @@ export function stripInertHeredocs(command: string): string {
 		index = end;
 	}
 	return kept.join('\n');
-}
-
-interface BashCharacter {
-	readonly char: string;
-	readonly offset: number;
-	/** How bash read it: `escaped` follows a backslash, `none` is outside every quote. */
-	readonly state: 'double' | 'escaped' | 'none' | 'single';
-}
-
-/** The characters bash passes on from `text`, each with its offset and how it was quoted. */
-function bashCharacters(text: string): BashCharacter[] {
-	const characters: BashCharacter[] = [];
-	let quote: '"' | "'" | undefined;
-	for (let offset = 0; offset < text.length; offset++) {
-		const char = text[offset]!;
-		const next = text[offset + 1];
-		if (quote === "'") {
-			if (char === quote) quote = undefined;
-			else characters.push({ char, offset, state: 'single' });
-		} else if (char === '\\' && next === '\n') offset++;
-		else if (char === '\\' && (quote === undefined || '"$\\`'.includes(next ?? '-'))) {
-			if (next !== undefined)
-				characters.push({ char: next, offset: ++offset, state: 'escaped' });
-		} else if (quote === '"') {
-			if (char === quote) quote = undefined;
-			else characters.push({ char, offset, state: 'double' });
-		} else if (char === '"' || char === "'") quote = char;
-		else characters.push({ char, offset, state: 'none' });
-	}
-	return characters;
 }
 
 /**

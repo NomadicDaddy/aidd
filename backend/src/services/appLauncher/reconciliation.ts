@@ -171,8 +171,35 @@ export async function reconcileRow(
 	return row;
 }
 
-export async function reconcileOnBoot(deps: ReconciliationDeps): Promise<void> {
+/** An app boot reconciliation found down, and how it was down. */
+export interface BootRestart {
+	/** Some of its processes still live, so the launcher stops them before starting it again. */
+	partial: boolean;
+	projectPath: string;
+}
+
+// A Spernakit app with some recorded processes alive and some dead, as when a backend died.
+async function isPartlyAlive(row: AppLaunchRow): Promise<boolean> {
+	if (!isSpernakitStartRow(row)) return false;
+	const pids = await readSpernakitPids(row.projectPath);
+	const alive = pids.filter((pid) => isPidAlive(pid));
+	return alive.length > 0 && alive.length < pids.length;
+}
+
+/**
+ * Reconciles every row at boot and returns the apps to start again
+ * (launched-apps-come-back-after-an-aidd-restart, Phillip #61517). A row that said running and
+ * reconciles to crashed lost its processes with aidd: a generic launch whose tracked process
+ * vanished, or a Spernakit launch that left its pid files behind. A Spernakit row still running
+ * with only some of its processes alive comes back too. A row that reconciles to stopped (the
+ * operator stopped it, or a Spernakit clean stop removed its pid files) and a row that was
+ * already crashed before boot stay down.
+ * @param deps The web database.
+ * @returns The apps to start again, in row order.
+ */
+export async function reconcileOnBoot(deps: ReconciliationDeps): Promise<BootRestart[]> {
 	const rows = await deps.db.select().from(appLaunches);
+	const restarts: BootRestart[] = [];
 	for (const row of rows) {
 		const reconciled = await reconcileRow(deps, row);
 		if (reconciled.status !== row.status) {
@@ -185,8 +212,14 @@ export async function reconcileOnBoot(deps: ReconciliationDeps): Promise<void> {
 				},
 				'app launcher reconciled stale row',
 			);
+			if (row.status === 'running' && reconciled.status === 'crashed') {
+				restarts.push({ partial: false, projectPath: row.projectPath });
+			}
+		} else if (reconciled.status === 'running' && (await isPartlyAlive(reconciled))) {
+			restarts.push({ partial: true, projectPath: row.projectPath });
 		}
 	}
+	return restarts;
 }
 
 export async function resolveLaunchCommands(projectPath: string): Promise<{

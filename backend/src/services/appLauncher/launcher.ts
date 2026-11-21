@@ -9,6 +9,7 @@ import { appLaunches } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { encodeProjectId } from '../../paths.ts';
 import { HttpError } from '../errors.ts';
+import { restartAfterBoot } from './bootRestart.ts';
 import { DescendantSampler } from './descendantSampler.ts';
 import {
 	lastMeaningfulLines,
@@ -87,7 +88,7 @@ export class AppLauncherService {
 	}
 
 	async reconcileOnBoot(): Promise<void> {
-		await reconcileOnBoot(this.reconDeps);
+		void restartAfterBoot(this, await reconcileOnBoot(this.reconDeps));
 	}
 
 	async start(projectId: string): Promise<AppLaunchRecord> {

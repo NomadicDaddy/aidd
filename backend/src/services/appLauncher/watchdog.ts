@@ -8,7 +8,7 @@ const DEFAULT_INTERVAL_MS = 15_000;
 /** Restart attempts allowed per watch before the watchdog gives up on a project. */
 const MAX_RESTARTS = 3;
 /** Minimum gap between two restart attempts, so a crash-on-boot loop cannot spin. */
-const MIN_RESTART_GAP_MS = 30_000;
+export const MIN_RESTART_GAP_MS = 30_000;
 
 /** The slice of AppLauncherService the watchdog uses; narrowed so it can be faked in tests. */
 export interface AppWatchdogLauncher {

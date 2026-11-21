@@ -1,12 +1,9 @@
-import { Database } from 'bun:sqlite';
 import { mkdir, readFile, rm, utimes } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'bun:test';
 import { resolveExecutable } from 'aidd-shared/lib/executables';
 import { isProcessAlive, killProcessTree } from 'aidd-shared/lib/processTree';
-import { wrapWebDatabase } from '../../backend/src/db/client.ts';
-import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import { canonicalProjectPath, encodeProjectId } from '../../backend/src/paths.ts';
 import {
 	runProjectCommand,
@@ -17,6 +14,7 @@ import { ProjectService } from '../../backend/src/services/projectService.ts';
 import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
+import { createDb, insertLaunchRow } from './_helpers/app-launcher-db.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 interface CapturedMessage {
 	payload: unknown;
@@ -59,43 +57,6 @@ function webProjectConfig(root: string) {
 		templates: [],
 		traceDataMovement: true,
 	};
-}
-
-function createDb() {
-	const sqlite = new Database(':memory:');
-	migrateWebDatabase(sqlite);
-	return { db: wrapWebDatabase(sqlite).db, sqlite };
-}
-
-function insertLaunchRow(
-	sqlite: Database,
-	input: {
-		command?: string;
-		pid?: number;
-		projectDir: string;
-		startedAt: number;
-		status: 'crashed' | 'running' | 'stopped';
-		stoppedAt: null | number;
-		updatedAt?: number;
-	},
-): void {
-	sqlite
-		.query(
-			[
-				'INSERT INTO app_launches',
-				'(project_path, status, pid, started_at, stopped_at, command, updated_at)',
-				'VALUES (?, ?, ?, ?, ?, ?, ?)',
-			].join(' '),
-		)
-		.run(
-			input.projectDir,
-			input.status,
-			input.pid ?? null,
-			input.startedAt,
-			input.stoppedAt,
-			input.command ?? 'bun run start',
-			input.updatedAt ?? Date.now(),
-		);
 }
 
 async function writeSpernakitProject(projectDir: string): Promise<void> {
@@ -323,6 +284,35 @@ describe('app launcher service', () => {
 			const stopped = await waitForStatus(service, projectId, 'stopped');
 
 			expect(stopped.status).toBe('stopped');
+		} finally {
+			sqlite.close();
+		}
+	});
+
+	// launched-apps-come-back-after-an-aidd-restart: a generic app aidd lost on restart (its row
+	// still says running, its process is gone) is started again on boot, through start().
+	test('starts again on boot a generic app an aidd restart took down', async () => {
+		const root = canonicalProjectPath(await testTempDir('aidd-app-launcher-'));
+		const projectDir = join(root, 'demo-generic-app');
+		await writeGenericProject(projectDir);
+		const projectService = new ProjectService(webProjectConfig(root));
+		const { db, sqlite } = createDb();
+		const gone = Bun.spawn(['bun', '-e', '0'], { stderr: 'ignore', stdout: 'ignore' });
+		await gone.exited;
+		insertLaunchRow(sqlite, {
+			command: 'bun run dev',
+			pid: gone.pid,
+			projectDir,
+			startedAt: 1,
+			status: 'running',
+			stoppedAt: null,
+		});
+		const service = new AppLauncherService({ db, projectService });
+		try {
+			await service.reconcileOnBoot();
+			expect(Number(await waitForFile(join(projectDir, 'dev-marker.txt')))).toBeGreaterThan(
+				0,
+			);
 		} finally {
 			sqlite.close();
 		}

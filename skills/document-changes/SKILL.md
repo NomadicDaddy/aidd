@@ -174,6 +174,10 @@ for discovery, not permission to migrate files or broaden the invocation.
     milestone's last record it already names the next milestone, which Phillip may not have
     approved yet (R24). A milestone starts only when a merge delivers one of its records, and
     coding reaches those only after its approval.
+    - No `.aidd/roadmap.json`: create it first, with one milestone at priority 1 mapping every
+      feature. That milestone is `MVP` when the project has no version or one below 1.0.0, since
+      a new app starts at 0.1.0 on the 0.x line (R5). Otherwise it is `vA.B`, after the current
+      version. Then read it as below.
     - One milestone across those records: that is the one.
     - Records in more than one milestone: the one whose `vX.Y` matches the current version's
       `A.B`, if there is one. Otherwise there is no clean mapping (step 12).
@@ -200,16 +204,27 @@ for discovery, not permission to migrate files or broaden the invocation.
     - `A.B` above `X.Y`: the merge revises a record of an earlier milestone, such as a fix to a
       v1.5 feature while the app is at 1.6.x. The version continues where it is, with the next
       patch `A.B.(C+1)`; an earlier milestone never pulls the version back.
-    - A patch milestone `vX.Y.Z`: it stamps once. A merge that leaves any of its records
-      unfinished targets `## [Unreleased]`, even when it changes shipped behaviour. The merge after
-      which every record mapped to it is completed takes exactly `X.Y.Z`: `## [Unreleased]`, with
-      the earlier merges' entries, becomes that heading, and every record of the milestone takes
-      `X.Y.Z` as `shippedVersion`. A record moved to a later milestone no longer counts. When
-      `X.Y.Z` is not above the current version, it does not map cleanly (next bullet).
-    - Any other milestone name (step 11), no clean mapping from step 11, or no
-      roadmap: the version and milestone do not map cleanly. The target is
+    - A patch milestone `vX.Y.Z` groups several features into one release bump, so it stamps once
+      (R5, Phillip #60620 and #60625). Its **member set** is every record mapped to it whose status
+      is not `deferred`: a deferred record does not hold a milestone open (R24), and a record moved
+      to a later milestone is no longer mapped to it. A merge after which some member is still
+      unfinished targets `## [Unreleased]`, even when it changes shipped behaviour, and each of its
+      entries ends with the marker `(vX.Y.Z)` so the finishing merge can find it. The merge after
+      which every member is completed is the finishing merge, and takes exactly `X.Y.Z` (step 13).
+      When `X.Y.Z` is not above the current version, it does not map cleanly (next bullet).
+    - Any other milestone name, or no clean mapping from step 11: the version and milestone do not
+      map cleanly. The target is
       `## [Unreleased]`; report the mismatch for the app's lead to settle with Steward. Never invent
       a milestone or renumber one to make it fit.
+
+    **Walkthrough: a patch milestone.** The app is at 1.2.4. Milestone `v1.2.5` holds `fix-a`,
+    `fix-b` and `idea-c`, and `idea-c` is deferred, so the member set is `fix-a` and `fix-b`. The
+    merge that completes `fix-a` targets `[Unreleased]`: its Fixed entry ends `(v1.2.5)`, and
+    `fix-a` gets `Revision Unreleased` with no `shippedVersion`. A docs-only merge in between adds
+    an unmarked entry, which stays under `[Unreleased]`. The merge that completes `fix-b` is the
+    finishing merge. A new `## [1.2.5]` heading takes `fix-b`'s entries and every `(v1.2.5)` entry
+    moved out of `[Unreleased]`, with the markers removed. The docs entry stays under
+    `[Unreleased]`. `fix-a` and `fix-b` both take `shippedVersion` 1.2.5, and `idea-c` is untouched.
 
 13. **Write it** (Phase 7 applies it). For a new version heading: the version manifest and `VERSION`
     (when present) take the new version, and so does a README line stating the current version
@@ -220,7 +235,14 @@ for discovery, not permission to migrate files or broaden the invocation.
     only where it differs, as when an earlier run stamped the branch before this rule.
     In both cases a fresh `## [Unreleased]` stays above the version only if entries remain that it
     does not include. Each record this merge completes or revises takes the version as
-    `shippedVersion` (step 16). Never tag or push: the push, tag, GitHub Release and publication
+    `shippedVersion` (step 16).
+
+    **A patch milestone's finishing merge** writes a new `## [X.Y.Z] - YYYY-MM-DD` heading. It holds
+    this merge's entries plus every `[Unreleased]` entry marked `(vX.Y.Z)`, moved out with the
+    marker removed. Unmarked `[Unreleased]` entries stay where they are. Every completed member of
+    the milestone takes `X.Y.Z` as `shippedVersion`, not only this merge's records (step 16).
+
+    Never tag or push: the push, tag, GitHub Release and publication
     happen only when the lead carries out a release Yes (R9, `cut-release`).
 
     **The README's current-version line** is a line of the root README that states this project's
@@ -240,9 +262,8 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     `.aidd/features/<clean-slug>/feature.json`:
     - `id` is a clean descriptive kebab slug (e.g. `run-console-page`), NOT `feature-YYYYMMDD-…`.
       The directory name must equal `id`. Honor the accepted ID shapes in `feature-fields.md`.
-    - **Add the feature to `.aidd/roadmap.json` in the same edit** (create the roadmap — a single
-      `v1.0` milestone at priority 1 mapping every feature — if it is somehow absent; roadmap and
-      milestones apply to every project). The validator rejects a feature with no milestone, so a new
+    - **Add the feature to `.aidd/roadmap.json` in the same edit** (create the roadmap if it is
+      somehow absent, as step 11 says; roadmap and milestones apply to every project). The validator rejects a feature with no milestone, so a new
       record that only exists under `.aidd/features/` fails aidd's feature-contract check. Give it the milestone
       its nearest sibling uses (the feature it depends on, or the one it extends) rather than
       inventing one.
@@ -292,7 +313,11 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     Name the target heading's version from Phase 4 (new, or the branch's reused one), and set
     `shippedVersion` to it on each record this merge completes or revises. When the target is
     `## [Unreleased]`, write `Revision Unreleased` and leave `shippedVersion` as it is; the next
-    stamping merge names the version. Revision detail must be
+    stamping merge names the version. A patch milestone's finishing merge also sets
+    `shippedVersion` to `X.Y.Z` on each earlier member whose last revision is
+    `Revision Unreleased`, and appends this note to it:
+    `Revision X.Y.Z (<YYYY-MM-DD>): released in patch milestone vX.Y.Z.` The earlier note stays as
+    written. Revision detail must be
     specific (what behavior/area changed), not a generic "updated".
 
     **Trim notes that have grown too long.** Notes only ever grow, and this step is where they grow
@@ -331,9 +356,14 @@ user rather than praising the change.
     - **The branch's version heading:** add to it where it stands. Do not create or move an
       `## [Unreleased]` section for these entries.
     - **A new version heading:** gather the entries under `## [Unreleased]` at the top, then rename
-      that section `## [X.Y.Z] - YYYY-MM-DD`, so it carries every entry the merge ships.
+      that section `## [X.Y.Z] - YYYY-MM-DD`, so it carries every entry the merge ships. While a
+      patch milestone is unfinished, its `(vX.Y.Z)` entries are not this merge's: leave them, and
+      any other entry that does not belong to this version, under a fresh `## [Unreleased]`.
+    - **A patch milestone's finishing merge:** a new `## [X.Y.Z] - YYYY-MM-DD` below
+      `## [Unreleased]`, holding this merge's entries and the `(vX.Y.Z)` entries moved out of
+      `[Unreleased]`, markers removed (step 13). Remove `[Unreleased]` only if nothing is left in it.
     - **`## [Unreleased]`:** add to that section at the top, above the newest version, creating it
-      if it is missing.
+      if it is missing. A patch-milestone merge marks each entry `(vX.Y.Z)` (step 12).
 
     Write no other version heading.
 
@@ -397,7 +427,8 @@ user rather than praising the change.
     - Verify the target heading:
         - **New version heading:** the manifest, `VERSION`, the README's current-version line (when
           present) and the changelog's topmost version heading all read the same `X.Y.Z`, and no
-          older heading changed.
+          older heading changed. For a patch milestone's finishing merge, no `(vX.Y.Z)` marker is
+          left, and every completed member's `shippedVersion` is `X.Y.Z`.
         - **Branch's version heading:** the manifest and `VERSION` read as they did at Phase 1, they
           and the README's current-version line (when present) equal that heading's version, and
           this run's entries sit under it.

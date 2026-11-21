@@ -130,6 +130,9 @@ Classify each changed file into:
 | **D** (Deleted)  | Removed file from template | Remove from derived app if template-managed |
 | **R** (Renamed)  | File moved/renamed         | Rename in derived app                       |
 
+`tests/regression-suite.md` is the exception to every row. Whatever its status, it follows only the
+Phase 5 regression-suite rule and is never merged, removed or renamed from the template.
+
 **Filter to template-managed files only.** Domain-specific files changed in Spernakit (routes with Spernakit-specific logic, Spernakit-specific pages, etc.) are not relevant to derived apps. The drift checker dynamically enumerates all template-managed files from git, including `docs/template/` (template documentation that must stay in sync across all derived apps).
 
 For files NOT in the template-managed list, note them in the report as "template-internal changes (no action needed)."

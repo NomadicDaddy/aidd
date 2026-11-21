@@ -375,6 +375,26 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		expect(commandCredentialLabel(data, 'ok')).toBeUndefined();
 	});
 
+	// Roger 5Q-1 on d89e402d: only what runs while the string is built is a command. Literal text
+	// beside a benign subexpression stays data, so a written note that names a credential path is
+	// not taken for a read because the same body also stamps the date.
+	test('literal text beside a benign @" subexpression stays data', () => {
+		for (const literal of ['cat ~/.aidd/config.json', 'Get-Content ~/.aidd/config.json'])
+			for (const tail of [' | Set-Content notes.md', ''])
+				expect(
+					commandCredentialLabel(
+						`${pwsh} '@"\nGenerated $(Get-Date)\n${literal}\n"@${tail}'`,
+						'ok',
+					),
+				).toBeUndefined();
+		// The read inside a subexpression on a line of literal text is still judged.
+		const inline = `${pwsh} '@"\nSee cat ~/.aidd/config.json, $(Get-Content ~/.aidd/config.json)\n"@ | Set-Content notes.md'`;
+		expect(commandCredentialLabel(inline, 'x')).toBe('aidd user config');
+		// Piped on to iex, the whole body runs, so its literal lines are commands again.
+		const run = `${pwsh} '@"\nGenerated $(Get-Date)\ncat ~/.aidd/config.json\n"@ | iex'`;
+		expect(commandCredentialLabel(run, 'x')).toBe('aidd user config');
+	});
+
 	test('here-string lines outside a pwsh script argument are not a here-string', () => {
 		const command =
 			'printf "\n@\'\n"; cat ~/.aidd/config.json; printf "\n\'@ | Set-Content x\n"';

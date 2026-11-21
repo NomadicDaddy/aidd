@@ -159,11 +159,12 @@ function inPowerShellScript(characters: BashCharacter[], start: number): boolean
  * "@'`, as codex on Windows writes it). A writer that is not proved, and a terminator that pipes
  * into any other command (Tee-Object, ForEach-Object, Invoke-Expression, anything else), is judged
  * line by line: only the `@'` and `'@` quotes are blanked. Left in place, that quote swallows the
- * body, so the splitter never sees the read. A body bash would expand (`$(` or a backtick in its
- * double quotes) and a `@"` body with a `$(` subexpression run commands when the string is built,
- * so they are judged the same way even when the string is then only written, or not used at all.
- * Any other here-string with no pipe and no writer stays text. The mask keeps every quote and
- * backslash, so the text around it reads as it did.
+ * body, so the splitter never sees the read. A body that is only written, or not used at all, still
+ * runs whatever is evaluated while the string is built ({@link runningSpans}: bash's own
+ * substitutions, and a `@"` body's `$(...)` subexpressions). Those spans are kept and judged, and the
+ * rest of the body is masked as data, so literal text beside a `$(Get-Date)` is not taken for a
+ * command. Any other here-string with no pipe and no writer stays text. The mask keeps every quote
+ * and backslash, so the text around it reads as it did.
  */
 export function maskInertHereStrings(command: string): string {
 	const characters = bashCharacters(command);
@@ -182,32 +183,73 @@ export function maskInertHereStrings(command: string): string {
 		if (!inPowerShellScript(characters, start)) continue;
 		const region = characters.slice(start, end);
 		const writerShaped = HERE_STRING_WRITER.test(after);
-		// A body bash expands, or a @" body's `$(` subexpression, runs when the string is built,
-		// whatever follows it, so it is judged even when it is then only written or left alone.
-		const runsCommands =
-			region.some(
-				({ char, state }, index) =>
-					state === 'none' ||
-					(state === 'double' &&
-						(char === '`' || (char === '$' && region[index + 1]?.char === '('))),
-			) ||
-			(quote === '"' && script.slice(start, end).includes('$('));
-		if (
-			!runsCommands &&
-			writerShaped &&
-			!hereStringMayRun(script.slice(0, start), script.slice(end))
-		) {
-			for (let offset = region[0]!.offset; offset <= region.at(-1)!.offset; offset++)
-				if (!'\'"\\\n'.includes(masked[offset]!)) masked[offset] = '_';
-			continue;
-		}
-		// The here-string's own quote is what hid the body. Blank it so each line is a command.
-		if (runsCommands || writerShaped || PIPED_ONWARD.test(after)) {
+		// The here-string's own quote is what hid the body. Blanking it makes each line a command.
+		const blankQuotes = (): void => {
 			for (const at of [0, 1, region.length - 2, region.length - 1])
 				if (region[at] !== undefined) masked[region[at]!.offset] = ' ';
+		};
+		// Piped on to anything but a proved writer, or written where the script may run it, the
+		// whole body may run, so every line of it is judged.
+		if (
+			(PIPED_ONWARD.test(after) && !writerShaped) ||
+			(writerShaped && hereStringMayRun(script.slice(0, start), script.slice(end)))
+		) {
+			blankQuotes();
+			continue;
 		}
+		// Otherwise only what runs while the string is built is a command: the rest is data.
+		const running = runningSpans(region, quote);
+		if (running.size > 0) {
+			maskExcept(masked, region, running);
+			blankQuotes();
+		} else if (writerShaped) maskExcept(masked, region, running);
 	}
 	return masked.join('');
+}
+
+/** Blanks every body character of `region` except quotes, backslashes, newlines and `keep`. */
+function maskExcept(masked: string[], region: BashCharacter[], keep: Set<number>): void {
+	const kept = new Set([...keep].map((index) => region[index]!.offset));
+	for (let offset = region[0]!.offset; offset <= region.at(-1)!.offset; offset++)
+		if (!kept.has(offset) && !'\'"\\\n'.includes(masked[offset]!)) masked[offset] = '_';
+}
+
+/**
+ * The indexes of `region` that run while its here-string is built: text bash reads unquoted, a
+ * `$(...)` or backtick substitution in bash's double quotes, and, in a PowerShell `@"` body, a
+ * `$(...)` subexpression whatever bash quoting surrounds it. PowerShell's backtick is an escape, so
+ * it runs nothing.
+ */
+function runningSpans(region: BashCharacter[], quote: string): Set<number> {
+	const keep = new Set<number>();
+	const span = (from: number, to: number): number => {
+		const last = Math.min(to, region.length - 1);
+		for (let index = from; index <= last; index++) keep.add(index);
+		return last;
+	};
+	for (let index = 0; index < region.length; index++) {
+		const { char, state } = region[index]!;
+		const bashExpands = state === 'double';
+		if (state === 'none') keep.add(index);
+		else if (
+			char === '$' &&
+			region[index + 1]?.char === '(' &&
+			(bashExpands || quote === '"')
+		) {
+			let depth = 0;
+			let close = index + 1;
+			for (; close < region.length; close++) {
+				if (region[close]!.char === '(') depth++;
+				else if (region[close]!.char === ')' && --depth === 0) break;
+			}
+			index = span(index, close);
+		} else if (char === '`' && bashExpands) {
+			let close = index + 1;
+			while (close < region.length && region[close]!.char !== '`') close++;
+			index = span(index, close);
+		}
+	}
+	return keep;
 }
 
 /** True when some command opens a file named through the loop variable. */

@@ -160,13 +160,14 @@ for discovery, not permission to migrate files or broaden the invocation.
     - **The branch's version heading.** This branch already carries a version that main does not
       (an earlier run stamped it, and the branch has not merged yet). Reuse it: this run's entries
       go under that heading, and nothing is bumped again. One version per merge.
-    - **A new version heading**, from steps 11 and 12. This needs the changes to reach main in one
+    - **A new version heading**, from steps 11 and 12, unless a patch milestone is open (step 12
+      checks that first). This needs the changes to reach main in one
       merge with at least one that changes shipped behaviour: any Added, Changed, Fixed or Security
       entry from Phase 3.
     - **`## [Unreleased]`** in every other case. That means docs, tests, records, formatting or
       refactors with no behaviour change, a branch that will not merge as it stands because more
-      work is to follow, a merge into a patch milestone that leaves some of its records unfinished,
-      or a version that does not map to its milestone (step 12).
+      work is to follow, any shipped merge while a patch milestone is open, whatever milestone its
+      records are in (step 12; Phillip Yes #60672), or a version that does not map to its milestone.
 
 11. **Find the milestone this merge delivers** in `.aidd/roadmap.json`: the milestone that
     `features.<id>.milestone` names for the records this merge completes or revises. Do not use the
@@ -183,6 +184,8 @@ for discovery, not permission to migrate files or broaden the invocation.
       `A.B`, if there is one. Otherwise there is no clean mapping (step 12).
     - No record touched, as with a fix outside any tracked feature: the milestone whose `vX.Y`
       matches `A.B`, since the merge continues it. Otherwise there is no clean mapping.
+
+    Step 12 checks for an open patch milestone before it uses the milestone found here.
 
     Its name gives `X.Y` when it reads as `vX.Y` (`v0.10`, `v3.9`) or as `vX.Y.0`, which is the
     same line written long (`v1.2.0`). A name `vX.Y.Z` with `Z` above 0 is a patch milestone

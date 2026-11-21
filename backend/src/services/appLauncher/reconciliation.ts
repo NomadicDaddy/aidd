@@ -179,7 +179,7 @@ export interface BootRestart {
 }
 
 // A Spernakit app with some recorded processes alive and some dead, as when a backend died.
-async function isPartlyAlive(row: AppLaunchRow): Promise<boolean> {
+export async function isPartlyAlive(row: AppLaunchRow): Promise<boolean> {
 	if (!isSpernakitStartRow(row)) return false;
 	const pids = await readSpernakitPids(row.projectPath);
 	const alive = pids.filter((pid) => isPidAlive(pid));

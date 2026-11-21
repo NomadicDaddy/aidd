@@ -12,7 +12,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
-- An app aidd launched comes back after aidd restarts. Before, a team restart left every launched app down: aidd found its process gone, marked it crashed and started nothing, and deeper stayed down after two restarts. Now aidd starts such an app again on boot, through the launcher's normal start, one attempt each and 30 seconds apart. That covers an app whose process vanished, and a Spernakit app that has only some of its processes still running (the survivors are stopped first). An app you stopped stays stopped, and so does a Spernakit app stopped cleanly with its own stop script. An app still running is left alone, and one that fails to start is logged once and not retried. There is no new setting.
+- An app aidd launched comes back after aidd restarts. Before, a team restart left every launched app down: aidd found its process gone, marked it crashed and started nothing, and deeper stayed down after two restarts. Now aidd starts such an app again on boot, through the launcher's normal start, one attempt each and 30 seconds apart. That covers an app whose process vanished, and a Spernakit app that has only some of its processes still running (the survivors are stopped first). An app you stopped stays stopped, and so does a Spernakit app stopped cleanly with its own stop script. An app still running is left alone. One that fails to start is logged once, shown as crashed and not retried. If you stop or start an app while it waits its turn, your action wins. There is no new setting.
 
 ## [3.9.20] - 2026-11-21
 

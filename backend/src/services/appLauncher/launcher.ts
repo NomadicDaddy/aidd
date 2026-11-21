@@ -88,7 +88,7 @@ export class AppLauncherService {
 	}
 
 	async reconcileOnBoot(): Promise<void> {
-		void restartAfterBoot(this, await reconcileOnBoot(this.reconDeps));
+		void restartAfterBoot(this, this.reconDeps, await reconcileOnBoot(this.reconDeps));
 	}
 
 	async start(projectId: string): Promise<AppLaunchRecord> {

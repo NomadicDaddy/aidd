@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
-import { encodeProjectId } from '../../backend/src/paths.ts';
+import { decodeProjectId, encodeProjectId } from '../../backend/src/paths.ts';
 import {
 	type BootRestartLauncher,
 	restartAfterBoot,
@@ -166,38 +166,79 @@ describe('boot reconciliation finds what an aidd restart took down', () => {
 });
 
 describe('restartAfterBoot', () => {
-	function fakeLauncher(fail: Set<string>) {
+	type Db = ReturnType<typeof createDb>;
+	// A launcher whose stop writes the row stopped, as the real markStopped does, and whose start
+	// fails for the listed projects and otherwise writes the row running.
+	function fakeLauncher({ sqlite }: Db, fail: Set<string>) {
 		const calls: string[] = [];
+		const set = (projectId: string, status: string) =>
+			sqlite
+				.query('UPDATE app_launches SET status = ? WHERE project_path = ?')
+				.run(status, decodeProjectId(projectId));
 		const launcher: BootRestartLauncher = {
 			start: async (projectId) => {
 				calls.push(`start ${projectId}`);
 				if (fail.has(projectId)) throw new Error('crashes on boot');
+				set(projectId, 'running');
 				return { pid: 42, status: 'running' } as AppLaunchRecord;
 			},
 			stop: async (projectId) => {
 				calls.push(`stop ${projectId}`);
+				set(projectId, 'stopped');
 				return { pid: null, status: 'stopped' } as AppLaunchRecord;
 			},
 		};
 		return { calls, launcher };
 	}
+	const noWait = async () => undefined;
+
+	async function partlyAlive(prefix: string): Promise<string> {
+		const projectDir = await testTempDir(prefix);
+		await writePidFiles(projectDir, { backend: await deadPid(), frontend: process.pid });
+		return projectDir;
+	}
 
 	test('one attempt each, spaced by the watchdog gap, partial apps stopped first', async () => {
-		const [a, b, c] = ['D:/apps/a', 'D:/apps/b', 'D:/apps/c'];
-		const { calls, launcher } = fakeLauncher(new Set([encodeProjectId(a)]));
-		const waits: number[] = [];
-		await restartAfterBoot(
-			launcher,
-			[
-				{ partial: false, projectPath: a },
-				{ partial: true, projectPath: b },
-				{ partial: false, projectPath: c },
-			],
-			async (ms) => {
-				waits.push(ms);
+		const a = await testTempDir('restart-a-');
+		const b = await partlyAlive('restart-b-');
+		const c = await testTempDir('restart-c-');
+		const db = await seed([
+			{
+				command: GENERIC,
+				pid: 1,
+				projectDir: a,
+				startedAt: 1,
+				status: 'crashed',
+				stoppedAt: 2,
 			},
-		);
-		// a crashes on boot: it is tried once and reported, and b and c still start.
+			{
+				command: SPERNAKIT,
+				pid: 1,
+				projectDir: b,
+				startedAt: 1,
+				status: 'running',
+				stoppedAt: null,
+			},
+			{
+				command: GENERIC,
+				pid: 1,
+				projectDir: c,
+				startedAt: 1,
+				status: 'crashed',
+				stoppedAt: 2,
+			},
+		]);
+		const { calls, launcher } = fakeLauncher(db, new Set([encodeProjectId(a)]));
+		const waits: number[] = [];
+		const restarts = [
+			{ partial: false, projectPath: a },
+			{ partial: true, projectPath: b },
+			{ partial: false, projectPath: c },
+		];
+		await restartAfterBoot(launcher, { db: db.db }, restarts, async (ms) => {
+			waits.push(ms);
+		});
+		// a crashes on boot: it is tried once and left crashed, and b and c still start.
 		expect(calls).toEqual([
 			`start ${encodeProjectId(a)}`,
 			`stop ${encodeProjectId(b)}`,
@@ -205,11 +246,117 @@ describe('restartAfterBoot', () => {
 			`start ${encodeProjectId(c)}`,
 		]);
 		expect(waits).toEqual([MIN_RESTART_GAP_MS, MIN_RESTART_GAP_MS]);
+		expect(statusOf(db.sqlite, a)).toBe('crashed');
+		expect(statusOf(db.sqlite, b)).toBe('running');
+	});
+
+	// Roger #61757: the queue waits up to 30 s, so each item reads its row again on its turn.
+	test('an operator Stop or Start in the gap wins', async () => {
+		const stopped = await testTempDir('restart-stopped-');
+		const started = await testTempDir('restart-started-');
+		const db = await seed([
+			{
+				command: GENERIC,
+				pid: 1,
+				projectDir: stopped,
+				startedAt: 1,
+				status: 'stopped',
+				stoppedAt: 3,
+			},
+			{
+				command: GENERIC,
+				pid: process.pid,
+				projectDir: started,
+				startedAt: 3,
+				status: 'running',
+				stoppedAt: null,
+			},
+		]);
+		const { calls, launcher } = fakeLauncher(db, new Set());
+		await restartAfterBoot(
+			launcher,
+			{ db: db.db },
+			[
+				{ partial: false, projectPath: stopped },
+				{ partial: false, projectPath: started },
+			],
+			noWait,
+		);
+		expect(calls).toEqual([]);
+		expect(statusOf(db.sqlite, stopped)).toBe('stopped');
+	});
+
+	test('a partial item never stops an instance that is healthy by its turn', async () => {
+		const projectDir = await testTempDir('restart-healthy-');
+		await writePidFiles(projectDir, { backend: process.pid, frontend: process.pid });
+		const db = await seed([
+			{
+				command: SPERNAKIT,
+				pid: process.pid,
+				projectDir,
+				startedAt: 1,
+				status: 'running',
+				stoppedAt: null,
+			},
+		]);
+		const { calls, launcher } = fakeLauncher(db, new Set());
+		await restartAfterBoot(
+			launcher,
+			{ db: db.db },
+			[{ partial: true, projectPath: projectDir }],
+			noWait,
+		);
+		expect(calls).toEqual([]);
+	});
+
+	// Roger #61757: a partial app's stop writes stopped, so a failed start must not leave that
+	// looking like a deliberate stop.
+	test('a partial app whose start fails is left crashed, not stopped', async () => {
+		const projectDir = await partlyAlive('restart-partial-fails-');
+		const db = await seed([
+			{
+				command: SPERNAKIT,
+				pid: 1,
+				projectDir,
+				startedAt: 1,
+				status: 'running',
+				stoppedAt: null,
+			},
+		]);
+		const { calls, launcher } = fakeLauncher(db, new Set([encodeProjectId(projectDir)]));
+		await restartAfterBoot(
+			launcher,
+			{ db: db.db },
+			[{ partial: true, projectPath: projectDir }],
+			noWait,
+		);
+		expect(calls).toEqual([
+			`stop ${encodeProjectId(projectDir)}`,
+			`start ${encodeProjectId(projectDir)}`,
+		]);
+		expect(statusOf(db.sqlite, projectDir)).toBe('crashed');
+	});
+
+	// It runs detached from boot, so a throw would be an unhandled rejection: with its database
+	// gone (as when the service shuts down mid-queue) it still resolves and tries every item.
+	test('never rejects, and one failing item does not stop the next', async () => {
+		const db = createDb();
+		const { calls, launcher } = fakeLauncher(db, new Set());
+		db.sqlite.close();
+		const restarts = [
+			{ partial: false, projectPath: 'D:/apps/x' },
+			{ partial: true, projectPath: 'D:/apps/y' },
+		];
+		await expect(
+			restartAfterBoot(launcher, { db: db.db }, restarts, noWait),
+		).resolves.toBeUndefined();
+		expect(calls).toEqual([]);
 	});
 
 	test('nothing to restart does nothing', async () => {
-		const { calls, launcher } = fakeLauncher(new Set());
-		await restartAfterBoot(launcher, [], async () => undefined);
+		const db = createDb();
+		const { calls, launcher } = fakeLauncher(db, new Set());
+		await restartAfterBoot(launcher, { db: db.db }, [], noWait);
 		expect(calls).toEqual([]);
 	});
 });

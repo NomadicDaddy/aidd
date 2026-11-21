@@ -1,7 +1,7 @@
 ---
 title: 'Project Assertions / Invariants Audit'
-last_updated: '2026-10-25'
-version: '1.6'
+last_updated: '2026-11-20'
+version: '1.7'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -161,7 +161,7 @@ Classify each in-scope invariant into one of:
 Before creating a finding for `Unenforced` or `Partially upheld`:
 
 1. **Read the relevant files** you believe lack enforcement
-2. **Record the exact grep commands** run and their results as evidence in the finding description
+2. **Record the exact grep commands** run, their results, and the known-positive control on a `Verified:` line in the finding description. The line itself begins with `Verified:`. Evidence that appears only in the report does not satisfy the result contract
 3. **Run a known-positive control for every absence claim**: before a search that returned nothing counts as evidence, run the same search (same tool, same paths, same flags) for something known to be present in that tree, and record that command and its match beside the empty result. A search that scanned zero files, used the wrong path, or had a broken pattern also returns nothing; without the control an empty result proves only that the command ran
 4. **Check for indirect enforcement**: plugins, framework defaults, database constraints applied via migrations, scheduled jobs
 5. If enforcement is found via any mechanism, upgrade the classification to `Upheld` and do not create a finding
@@ -177,6 +177,7 @@ Failure to verify produces false positives that erode trust in the audit system.
 - [ ] Every invariant in `/.aidd/assertions.md` has been located and classified
 - [ ] Every `Unenforced` finding includes concrete evidence (grep commands + results) showing the absence
 - [ ] Every absence claim is paired with a known-positive control: the same search, run for something known to be present, with its match recorded
+- [ ] Every finding `description` keeps the invariant's text and includes a `Verified:` line citing the `file:line` read, or the scoped search with its result and its known-positive control. A description that is only the invariant text is rejected
 - [ ] No invariant tagged with a future milestone is reported as a gap
 - [ ] `assertions.md` exists - if missing, a single `audit-assertions-missing-assertions-file` finding is emitted
 
@@ -220,16 +221,32 @@ This audit is designed to be stack-agnostic, but the following notes adapt its g
 Feature IDs for this audit use the `audit-assertions-` prefix. For each gap, create `.aidd/features/audit-assertions-<slug>/feature.json` with:
 
 - `id`: `audit-assertions-<stable-slug>` (e.g., `audit-assertions-workspace-isolation-backend-gap`)
-- `description`: The invariant that is not upheld, verbatim from `assertions.md`
+- `description`: The invariant that is not upheld, quoted from `assertions.md`, and a `Verified:` line. That line is its own line and begins with `Verified:`. It cites the `file:line` read in the live file, or the scoped search with its result and its known-positive control (the same search, for something known to be present, and what it returned). A description that is only the invariant text is rejected.
 - `spec`: Concrete work required to close the gap (add guard / add constraint / add UI check). Include the invariant ID and the specific layer(s) missing enforcement.
 - `status`: `backlog`
 - `passes`: `false`
+
+Absence claim:
+
+```text
+Users can read only their own workspace's records.
+Verified: rg searched backend/src/**/*.ts for workspaceId and returned 0 matches; the same search for createApp returned 4 matches in backend/src/server.ts.
+```
+
+Line read:
+
+```text
+Users can read only their own workspace's records.
+Verified: backend/src/routes/items.ts:42 accepts the write with no workspace check.
+```
 
 > **Invariant ID convention**: When `assertions.md` does not define stable IDs, generate them with a project prefix (e.g. `MM-ASSERT-001` for margin-planner, `VR-ASSERT-001` for hidden-path) rather than a bare `ASSERT-001`. The generated ID range MUST match the invariant count - if the file has 17 invariants, IDs run `…-001` through `…-017`, not `…-034`. A range that exceeds the count signals dropped, merged, or miscounted invariants and is itself a reportable inconsistency.
 
 ## Report Template
 
 Create report: `.aidd/audit-reports/ASSERTIONS-YYYY-MM-DD.md`.
+
+Each finding's `description` is the invariant text plus a `Verified:` line. The line begins with `Verified:` and cites the `file:line` read, or the scoped search with its result and its known-positive control. A description that is only the invariant text is rejected. Evidence written only in this report does not satisfy the result contract.
 
 ```markdown
 # Project Assertions Audit Report - YYYY-MM-DD
@@ -325,6 +342,7 @@ Create report: `.aidd/audit-reports/ASSERTIONS-YYYY-MM-DD.md`.
 ### Success Criteria
 
 - [ ] 100% of in-scope invariants classified with supporting evidence
+- [ ] Every finding `description` keeps the invariant's text and a `Verified:` line the result contract accepts (`file:line`, or the scoped search with its result and its known-positive control)
 - [ ] Zero deferred invariants misreported as gaps
 - [ ] Zero false positives on `Unenforced` classifications (indirect enforcement verified, known-positive control recorded for every absence claim)
 - [ ] `assertions.md` stale claims identified and corrected values provided

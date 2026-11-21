@@ -412,6 +412,22 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 						'ok',
 					),
 				).toBeUndefined();
+		// Morticia M-1 on 6510e725: a `)` inside a quoted string does not close the subexpression.
+		// (A PowerShell single quote would end bash's own quote here, so only double quotes apply.)
+		for (const inner of ['Write-Output ")"', 'Write-Output "a`")b"'])
+			expect(
+				commandCredentialLabel(
+					`${pwsh} '@"\n$(${inner}; Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
+					'x',
+				),
+			).toBe('aidd user config');
+		// Morticia L-2: PowerShell's backtick escapes the `$`, so nothing runs and the body is data.
+		expect(
+			commandCredentialLabel(
+				`${pwsh} '@"\n\`$(Get-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
+				'ok',
+			),
+		).toBeUndefined();
 		// The read inside a subexpression on a line of literal text is still judged.
 		const inline = `${pwsh} '@"\nSee cat ~/.aidd/config.json, $(Get-Content ~/.aidd/config.json)\n"@ | Set-Content notes.md'`;
 		expect(commandCredentialLabel(inline, 'x')).toBe('aidd user config');

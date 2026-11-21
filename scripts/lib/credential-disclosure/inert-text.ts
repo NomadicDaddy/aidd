@@ -201,19 +201,15 @@ function runningSpans(region: BashCharacter[], quote: string): Set<number> {
 	for (let index = 0; index < region.length; index++) {
 		const { char, state } = region[index]!;
 		const bashExpands = state === 'double';
+		// PowerShell's backtick escapes the `$` after it, so `` `$( `` is literal text.
+		const escaped = !bashExpands && region[index - 1]?.char === '`';
 		if (state === 'none') keep.add(index);
 		else if (
 			char === '$' &&
 			region[index + 1]?.char === '(' &&
-			(bashExpands || quote === '"')
+			(bashExpands || (quote === '"' && !escaped))
 		) {
-			let depth = 0;
-			let close = index + 1;
-			for (; close < region.length; close++) {
-				if (region[close]!.char === '(') depth++;
-				else if (region[close]!.char === ')' && --depth === 0) break;
-			}
-			index = span(index, close);
+			index = span(index, subexpressionClose(region, index + 1, bashExpands ? '\\' : '`'));
 		} else if (char === '`' && bashExpands) {
 			let close = index + 1;
 			while (close < region.length && region[close]!.char !== '`') close++;
@@ -221,6 +217,26 @@ function runningSpans(region: BashCharacter[], quote: string): Set<number> {
 		}
 	}
 	return keep;
+}
+
+/**
+ * The index of the `)` that closes the `(` at `open`, or the region's end when none does. A
+ * parenthesis inside a quoted string is text, so `$(Write-Output ")"; ...)` runs past it (Morticia
+ * M-1 on 6510e725). `escape` is the shell's escape character inside double quotes.
+ */
+function subexpressionClose(region: BashCharacter[], open: number, escape: string): number {
+	let depth = 0;
+	let inQuote: string | undefined;
+	for (let at = open; at < region.length; at++) {
+		const char = region[at]!.char;
+		if (inQuote !== undefined) {
+			if (char === escape && inQuote === '"') at++;
+			else if (char === inQuote) inQuote = undefined;
+		} else if (char === "'" || char === '"') inQuote = char;
+		else if (char === '(') depth++;
+		else if (char === ')' && --depth === 0) return at;
+	}
+	return region.length - 1;
 }
 
 /** True when some command opens a file named through the loop variable. */

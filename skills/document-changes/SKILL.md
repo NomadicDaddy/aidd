@@ -160,6 +160,11 @@ for discovery, not permission to migrate files or broaden the invocation.
     - **The branch's version heading.** This branch already carries a version that main does not
       (an earlier run stamped it, and the branch has not merged yet). Reuse it: this run's entries
       go under that heading, and nothing is bumped again. One version per merge.
+      **Not while a patch milestone is open** (step 12): then the branch's own stamp is withdrawn.
+      Its heading's entries go back under `## [Unreleased]` with the `(vA.B.Z)` marker, the manifest,
+      `VERSION` and README line return to main's version, and its records' `shippedVersion` returns
+      to what main has, each with a `Revision Unreleased` note. A branch stamped before the
+      milestone opened never keeps a separate version.
     - **A new version heading**, from steps 11 and 12, unless a patch milestone is open (step 12
       checks that first). This needs the changes to reach main in one
       merge with at least one that changes shipped behaviour: any Added, Changed, Fixed or Security

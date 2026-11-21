@@ -189,11 +189,13 @@ for discovery, not permission to migrate files or broaden the invocation.
     (`v1.2.1`; step 12). `MVP` is the 0.x line: it gives `X` = 0 and `Y` = the current minor, or 1
     when the project has no version yet.
 
-    **One feature, one merge.** When the merge completes more than one record, or revises a record
-    that an earlier merge to main already completed in this milestone, the feature was not split.
-    Stamp as usual and report it for the lead, so later records get split before they are built.
+    **One feature, one merge.** When the merge completes more than one record, or adds new scope to
+    a record an earlier merge already completed, the feature was not split. Stamp as usual and
+    report it for the lead, so later records get split before they are built. A fix to a completed
+    record is not new scope: under R5 a fix takes its own patch, so it is never reported here.
 
-12. **Work out the version** from the current one, `A.B.C`:
+12. **Work out the version** from the current one, `A.B.C`. Check the open-patch-milestone bullet
+    first: when it applies, it decides the target, whatever the other bullets say.
     - No version yet (no manifest version, `VERSION` or dated heading): this is a new app, and its
       first behaviour-changing merge takes `0.1.0`.
     - `A.B` below `X.Y`: this merge starts the milestone, and takes `X.Y.0` as its own dated
@@ -212,6 +214,12 @@ for discovery, not permission to migrate files or broaden the invocation.
       entries ends with the marker `(vX.Y.Z)` so the finishing merge can find it. The merge after
       which every member is completed is the finishing merge, and takes exactly `X.Y.Z` (step 13).
       When `X.Y.Z` is not above the current version, it does not map cleanly (next bullet).
+    - **While a patch milestone is open, every shipped merge waits for it** (R5, Phillip Yes
+      #60672). A patch milestone `vA.B.Z` is open when the current version is `A.B.C` with `C`
+      below `Z` and some member is unfinished. Every merge that changes shipped behaviour in that
+      time, fixes and records of other milestones included, targets `## [Unreleased]` with the
+      `(vA.B.Z)` marker, and the records it completes or revises join the stamp. It does not finish
+      the milestone; only its members do. The finishing merge stamps `A.B.Z` on them as on members.
     - Any other milestone name, or no clean mapping from step 11: the version and milestone do not
       map cleanly. The target is
       `## [Unreleased]`; report the mismatch for the app's lead to settle with Steward. Never invent
@@ -221,10 +229,12 @@ for discovery, not permission to migrate files or broaden the invocation.
     `fix-b` and `idea-c`, and `idea-c` is deferred, so the member set is `fix-a` and `fix-b`. The
     merge that completes `fix-a` targets `[Unreleased]`: its Fixed entry ends `(v1.2.5)`, and
     `fix-a` gets `Revision Unreleased` with no `shippedVersion`. A docs-only merge in between adds
-    an unmarked entry, which stays under `[Unreleased]`. The merge that completes `fix-b` is the
-    finishing merge. A new `## [1.2.5]` heading takes `fix-b`'s entries and every `(v1.2.5)` entry
-    moved out of `[Unreleased]`, with the markers removed. The docs entry stays under
-    `[Unreleased]`. `fix-a` and `fix-b` both take `shippedVersion` 1.2.5, and `idea-c` is untouched.
+    an unmarked entry, which stays under `[Unreleased]`. Then an unrelated fix to `old-record`
+    (milestone v1.1) merges: v1.2.5 is open, so its entry is marked `(v1.2.5)` too, and it does not
+    take 1.2.5 on its own. The merge that completes `fix-b` is the finishing merge. A new
+    `## [1.2.5]` heading takes `fix-b`'s entries and every `(v1.2.5)` entry moved out of
+    `[Unreleased]`, with the markers removed. The docs entry stays under `[Unreleased]`. `fix-a`,
+    `fix-b` and `old-record` take `shippedVersion` 1.2.5, and `idea-c` is untouched.
 
 13. **Write it** (Phase 7 applies it). For a new version heading: the version manifest and `VERSION`
     (when present) take the new version, and so does a README line stating the current version
@@ -240,7 +250,8 @@ for discovery, not permission to migrate files or broaden the invocation.
     **A patch milestone's finishing merge** writes a new `## [X.Y.Z] - YYYY-MM-DD` heading. It holds
     this merge's entries plus every `[Unreleased]` entry marked `(vX.Y.Z)`, moved out with the
     marker removed. Unmarked `[Unreleased]` entries stay where they are. Every completed member of
-    the milestone takes `X.Y.Z` as `shippedVersion`, not only this merge's records (step 16).
+    the milestone, and every record a marked merge completed or revised, takes `X.Y.Z` as
+    `shippedVersion`, not only this merge's records (step 16).
 
     Never tag or push: the push, tag, GitHub Release and publication
     happen only when the lead carries out a release Yes (R9, `cut-release`).
@@ -314,8 +325,8 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     `shippedVersion` to it on each record this merge completes or revises. When the target is
     `## [Unreleased]`, write `Revision Unreleased` and leave `shippedVersion` as it is; the next
     stamping merge names the version. A patch milestone's finishing merge also sets
-    `shippedVersion` to `X.Y.Z` on each earlier member whose last revision is
-    `Revision Unreleased`, and appends this note to it:
+    `shippedVersion` to `X.Y.Z` on each earlier member, or record a marked merge revised, whose
+    last revision is `Revision Unreleased`, and appends this note to it:
     `Revision X.Y.Z (<YYYY-MM-DD>): released in patch milestone vX.Y.Z.` The earlier note stays as
     written. Revision detail must be
     specific (what behavior/area changed), not a generic "updated".
@@ -428,7 +439,7 @@ user rather than praising the change.
         - **New version heading:** the manifest, `VERSION`, the README's current-version line (when
           present) and the changelog's topmost version heading all read the same `X.Y.Z`, and no
           older heading changed. For a patch milestone's finishing merge, no `(vX.Y.Z)` marker is
-          left, and every completed member's `shippedVersion` is `X.Y.Z`.
+          left, and every completed member and marked merge's record has `shippedVersion` `X.Y.Z`.
         - **Branch's version heading:** the manifest and `VERSION` read as they did at Phase 1, they
           and the README's current-version line (when present) equal that heading's version, and
           this run's entries sit under it.

@@ -18,11 +18,11 @@ import {
 	spawnCommand,
 	stopTrackedPid,
 } from './launchProcess.ts';
+import { withProjectLock } from './projectLock.ts';
 import {
 	getStatus as getStatusInternal,
 	readRow,
 	reconcileOnBoot,
-	reconcileRow,
 	type ReconciliationDeps,
 	resolveLaunchCommands,
 	toRecord,
@@ -35,6 +35,7 @@ import {
 	isPidAlive,
 } from './shared.ts';
 import { primarySpernakitPid, readSpernakitPids } from './spernakitPidFiles.ts';
+import { allLaunchStatuses, persistRunningRow } from './statuses.ts';
 
 export type { AppLaunchRecord, AppLaunchStatus } from './shared.ts';
 
@@ -88,10 +89,29 @@ export class AppLauncherService {
 	}
 
 	async reconcileOnBoot(): Promise<void> {
-		void restartAfterBoot(this, this.reconDeps, await reconcileOnBoot(this.reconDeps));
+		const held = {
+			start: (projectId: string) => this.startHeld(projectId),
+			stop: (projectId: string) => this.stopHeld(projectId),
+		};
+		void restartAfterBoot(held, this.reconDeps, await reconcileOnBoot(this.reconDeps));
 	}
 
 	async start(projectId: string): Promise<AppLaunchRecord> {
+		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
+		return await withProjectLock(projectPath, () => this.startHeld(projectId));
+	}
+
+	async stop(projectId: string): Promise<AppLaunchRecord> {
+		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
+		return await withProjectLock(projectPath, () => this.stopHeld(projectId));
+	}
+
+	/**
+	 * start() for a caller already holding the project's lock, as a boot restart does.
+	 * @param projectId The project to start.
+	 * @returns Its launch record.
+	 */
+	private async startHeld(projectId: string): Promise<AppLaunchRecord> {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
 		const commands = await resolveLaunchCommands(projectPath);
 		const current = await getStatusInternal(this.reconDeps, projectId, projectPath);
@@ -104,7 +124,12 @@ export class AppLauncherService {
 		return await this.startGeneric(projectPath, commands.start);
 	}
 
-	async stop(projectId: string): Promise<AppLaunchRecord> {
+	/**
+	 * stop() for a caller already holding the project's lock, as a boot restart does.
+	 * @param projectId The project to stop.
+	 * @returns Its launch record.
+	 */
+	private async stopHeld(projectId: string): Promise<AppLaunchRecord> {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
 		const current = await readRow(this.reconDeps, projectPath);
 		if (!current) throw new HttpError('No launch record for project', 404);
@@ -140,26 +165,7 @@ export class AppLauncherService {
 	}
 
 	async getAllStatuses(): Promise<AppLaunchRecord[]> {
-		// Resolve a status for every discovered project in one round trip, so the
-		// projects list renders launch controls from this single response instead of
-		// fanning out to one /status/:id request per project. listProjectNames is the
-		// lightweight discovery pass (no per-project metadata compute), so this batch is
-		// not gated behind the heavier /projects listing scan.
-		const { projects } = await this.projectService.listProjectNames();
-		const discoveredPaths = new Set(projects.map((project) => project.path));
-		const discovered = await Promise.all(
-			projects.map((project) => getStatusInternal(this.reconDeps, project.id, project.path)),
-		);
-		// Preserve rows for projects launched in the past but no longer discovered, so a
-		// still-running app is never silently dropped just because its root moved out of
-		// the configured allowed roots.
-		const rows = await this.db.select().from(appLaunches);
-		const orphans = await Promise.all(
-			rows
-				.filter((row) => !discoveredPaths.has(row.projectPath))
-				.map(async (row) => toRecord(await reconcileRow(this.reconDeps, row))),
-		);
-		return [...discovered, ...orphans];
+		return await allLaunchStatuses({ db: this.db, projectService: this.projectService });
 	}
 
 	private async startGeneric(
@@ -245,38 +251,10 @@ export class AppLauncherService {
 		pid: null | number,
 		startedAt: number,
 	): Promise<AppLaunchRecord> {
-		await this.db
-			.insert(appLaunches)
-			.values({
-				command,
-				pid,
-				projectPath,
-				startedAt,
-				status: 'running',
-				stoppedAt: null,
-				updatedAt: startedAt,
-			})
-			.onConflictDoUpdate({
-				set: {
-					command,
-					pid,
-					startedAt,
-					status: 'running',
-					stoppedAt: null,
-					updatedAt: startedAt,
-				},
-				target: appLaunches.projectPath,
-			});
+		const record = await persistRunningRow(this.db, { command, pid, projectPath, startedAt });
 		webLogger.info({ pid, projectPath }, 'app launcher started child');
 		this.broadcastStatus(projectPath, 'running');
-		return toRecord({
-			command,
-			pid,
-			projectPath,
-			startedAt,
-			status: 'running',
-			stoppedAt: null,
-		});
+		return record;
 	}
 
 	private async markStopped(

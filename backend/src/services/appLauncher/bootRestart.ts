@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 
 import type { BootRestart, ReconciliationDeps } from './reconciliation.ts';
 import type { AppLaunchRecord } from './shared.ts';
@@ -6,10 +6,14 @@ import type { AppLaunchRecord } from './shared.ts';
 import { appLaunches } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { encodeProjectId } from '../../paths.ts';
+import { withProjectLock } from './projectLock.ts';
 import { isPartlyAlive, readRow } from './reconciliation.ts';
 import { MIN_RESTART_GAP_MS } from './watchdog.ts';
 
-/** The slice of AppLauncherService a boot restart uses; narrowed so it can be faked in tests. */
+/**
+ * The slice of AppLauncherService a boot restart uses, narrowed so it can be faked in tests. These
+ * are the held operations: they take no lock, because the caller already holds the project.
+ */
 export interface BootRestartLauncher {
 	start(projectId: string): Promise<AppLaunchRecord>;
 	stop(projectId: string): Promise<AppLaunchRecord>;
@@ -32,7 +36,9 @@ async function stillDown(deps: ReconciliationDeps, restart: BootRestart): Promis
 }
 
 /**
- * A failed boot restart leaves the row crashed, never stopped: it was not a deliberate stop.
+ * A failed boot restart leaves the row crashed, never stopped: it was not a deliberate stop. Called
+ * under the project lock, so no manual operation can have written the row since the attempt began;
+ * the running guard keeps even a running row the attempt did not write from being overwritten.
  * @param deps The web database.
  * @param projectPath The app whose row is settled.
  */
@@ -41,7 +47,7 @@ async function markCrashed(deps: ReconciliationDeps, projectPath: string): Promi
 	await deps.db
 		.update(appLaunches)
 		.set({ status: 'crashed', stoppedAt: now, updatedAt: now })
-		.where(eq(appLaunches.projectPath, projectPath));
+		.where(and(eq(appLaunches.projectPath, projectPath), ne(appLaunches.status, 'running')));
 }
 
 /**
@@ -77,6 +83,16 @@ export async function restartAfterBoot(
 }
 
 async function restartOne(
+	launcher: BootRestartLauncher,
+	deps: ReconciliationDeps,
+	restart: BootRestart,
+): Promise<void> {
+	// One hold covers the re-check, the stop and the start, so a manual Start or Stop of this app
+	// either finished before the re-check, which sees it, or waits until the attempt is settled.
+	await withProjectLock(restart.projectPath, () => attempt(launcher, deps, restart));
+}
+
+async function attempt(
 	launcher: BootRestartLauncher,
 	deps: ReconciliationDeps,
 	restart: BootRestart,

@@ -313,6 +313,10 @@ describe('app launcher service', () => {
 			expect(Number(await waitForFile(join(projectDir, 'dev-marker.txt')))).toBeGreaterThan(
 				0,
 			);
+			// Settle the boot task before teardown (Roger #61784): its start persists the row, and the
+			// stop waits on the same project lock, so nothing outlives the database.
+			const stopped = await service.stop(encodeProjectId(projectDir));
+			expect(stopped.status).toBe('stopped');
 		} finally {
 			sqlite.close();
 		}
@@ -697,6 +701,9 @@ describe('app launcher service', () => {
 
 			expect(readStatus(stoppedDir)).toBe('stopped');
 			expect(readStatus(crashedDir)).toBe('crashed');
+			// The crashed app is now queued for a boot restart; a stop waits on its project lock, so the
+			// restart settles before the database closes.
+			await service.stop(encodeProjectId(crashedDir));
 		} finally {
 			sqlite.close();
 		}

@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [3.9.20] - 2026-11-21
+
+### Fixed
+
+- `check:credential-disclosure` now flags a credential read inside a PowerShell `@"` here-string's `$(...)` subexpression however the string is used. PowerShell runs the subexpression when it builds the string, but the gate judged the body only when the string was piped on to a command other than a file writer. A body written to a file, or not used at all, kept its quotes, and those hid `$(Get-Content ~/.aidd/config.json)` inside bash single quotes. A plain body written to one literal file is still treated as data.
+
 ## [3.9.19] - 2026-11-20
 
 ### Changed

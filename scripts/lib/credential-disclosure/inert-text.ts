@@ -165,6 +165,7 @@ export function maskInertHereStrings(command: string): string {
 			(PIPED_ONWARD.test(after) && !writerShaped) ||
 			(writerShaped && hereStringMayRun(script.slice(0, start), script.slice(end)))
 		) {
+			writeDecoded(masked, region);
 			blankQuotes();
 			continue;
 		}
@@ -172,10 +173,28 @@ export function maskInertHereStrings(command: string): string {
 		const running = runningSpans(region, quote);
 		if (running.size > 0) {
 			maskExcept(masked, region, running);
+			writeDecoded(
+				masked,
+				region.filter((_, index) => running.has(index)),
+			);
 			blankQuotes();
 		} else if (writerShaped) maskExcept(masked, region, running);
 	}
 	return masked.join('');
+}
+
+/**
+ * Writes what each decoded `$'...'` escape among `entries` stands for over its escape text, so the
+ * classifier reads `$(Get-Content` where the command spelled `$(\x47et-Content` (Roger #61408).
+ */
+function writeDecoded(masked: string[], entries: BashCharacter[]): void {
+	for (const [index, entry] of entries.entries()) {
+		if (entry.width === undefined || entry.width === 0) continue;
+		let value = entry.char;
+		for (let next = index + 1; entries[next]?.width === 0; next++) value += entries[next]!.char;
+		masked[entry.offset] = value;
+		for (let at = 1; at < entry.width; at++) masked[entry.offset + at] = '';
+	}
 }
 
 /** Blanks every body character of `region` except quotes, backslashes, newlines and `keep`. */

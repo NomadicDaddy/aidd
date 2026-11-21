@@ -406,6 +406,14 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 					'x',
 				),
 			).toBe('aidd user config');
+		// Roger #61408: the decoded text, not the escape, reaches the classifier throughout a span,
+		// so an encoded command name inside a subexpression, or a whole run body, is still a read.
+		for (const command of [
+			`pwsh -Command $'@"\n$(\\x47et-Content ~/.aidd/config.json)\n"@ | Set-Content x.txt'`,
+			`pwsh -Command $'@"\n$(\\u0047et-Content ~/\\x2eaidd/config\\x2ejson)\n"@'`,
+			`pwsh -Command $'@"\n\\x47et-Content ~/.aidd/config.json\n"@ | iex'`,
+		])
+			expect(commandCredentialLabel(command, 'x')).toBe('aidd user config');
 		// An escape bash does not decode stays as written: `\q(` is not a subexpression.
 		expect(
 			commandCredentialLabel(

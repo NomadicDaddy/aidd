@@ -8,6 +8,11 @@ export interface BashCharacter {
 	readonly offset: number;
 	/** How bash read it: `escaped` follows a backslash, `none` is outside every quote. */
 	readonly state: 'double' | 'escaped' | 'none' | 'single';
+	/**
+	 * Set only on a decoded `$'...'` escape: how many characters of the text this entry stands for.
+	 * The escape's first unit carries its length, and any further unit of the same escape carries 0.
+	 */
+	readonly width?: number;
 }
 
 /** The one-letter escapes bash decodes in `$'...'` quotes. */
@@ -73,8 +78,10 @@ export function bashCharacters(text: string): BashCharacter[] {
 			if (char === "'") quote = undefined;
 			else if (decoded !== undefined) {
 				// One entry per UTF-16 unit read, so the script stays indexable by entry.
-				for (const unit of decoded.value.split(''))
-					characters.push({ char: unit, offset, state: 'single' });
+				decoded.value.split('').forEach((unit, index) => {
+					const width = index === 0 ? decoded.length : 0;
+					characters.push({ char: unit, offset, state: 'single', width });
+				});
 				offset += decoded.length - 1;
 			} else characters.push({ char, offset, state: 'single' });
 		} else if (quote === "'") {

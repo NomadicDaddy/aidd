@@ -39,7 +39,8 @@ describe('credential-disclosure: an ANSI-C quoted path is read as bash decodes i
 		String.raw`sh -c 'cat ~/$'"'"'.aidd/config\x2ejson'"'"''`,
 		// The same protected `$` hid the inner shell's command substitution.
 		"bash -c 'echo $(cat ~/.aidd/config.json)'",
-		// An octal escape is one byte: \456 wraps to \056, a dot (Roger #61948).
+		// An octal escape is one byte: \456 wraps to \056, a dot (Roger #61948, Morticia #61953).
+		String.raw`cat ~/.aidd/config$'\456'json`,
 		String.raw`cat ~/$'\456aidd/config.json'`,
 	])('the script a -c shell runs is decoded there: %s', (command) => {
 		expect(commandCredentialLabel(command, 'ok')).toBe(CONFIG);

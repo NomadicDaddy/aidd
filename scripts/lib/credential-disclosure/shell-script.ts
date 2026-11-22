@@ -19,8 +19,8 @@ const OTHER_SHELLS = new Set([
 	'pwsh.exe',
 ]);
 
-/** bash options that take the next word as their argument. */
-const OPTION_ARGUMENTS = new Set(['--init-file', '--rcfile', '-o', '-O', '+o', '+O']);
+/** bash's long options that take the next word as their argument; `-o` and `-O` are clusters. */
+const OPTION_ARGUMENTS = new Set(['--init-file', '--rcfile']);
 
 /** The words bash reads after the program name, a word that quotes left empty (`''`) included. */
 function wordsAfterProgram(segment: string): string[] {
@@ -44,8 +44,12 @@ function posixCommandString(words: string[]): string | undefined {
 		if (word === '--' || word === '-')
 			return readsCommand ? (words[index + 1] ?? '') : undefined;
 		if (OPTION_ARGUMENTS.has(word)) index++;
-		else if (/^[-+][A-Za-z]+$/.test(word)) readsCommand ||= /^-[A-Za-z]*c/.test(word);
-		else if (!word.startsWith('--')) return readsCommand ? word : undefined;
+		else if (/^[-+][A-Za-z]+$/.test(word)) {
+			readsCommand ||= /^-[A-Za-z]*c/.test(word);
+			// Each `o` or `O` in a cluster takes the next word as its argument, so in
+			// `-ceo pipefail` the command string is the word after `pipefail` (Morticia #61998).
+			index += (word.slice(1).match(/[oO]/g) ?? []).length;
+		} else if (!word.startsWith('--')) return readsCommand ? word : undefined;
 	}
 	return readsCommand ? '' : undefined;
 }

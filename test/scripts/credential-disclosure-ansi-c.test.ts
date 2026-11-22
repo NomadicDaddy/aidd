@@ -42,6 +42,12 @@ describe('credential-disclosure: an ANSI-C quoted path is read as bash decodes i
 		String.raw`bash -lc "cat ~/\$'.aidd/config\x2ejson'"`,
 		String.raw`/bin/zsh -c "cat ~/\$'.aidd/config\x2ejson'"`,
 		String.raw`bash -o pipefail -c "cat ~/\$'.aidd/config\x2ejson'"`,
+		// An `o` inside a cluster takes the next word, so the command string comes after it. Main
+		// caught the plain reads; taking `pipefail` as the script lost them (Morticia #61998).
+		'bash -ceo pipefail "cat ~/.aidd/config.json"',
+		'bash -co pipefail "cat ~/.aidd/config.json"',
+		String.raw`bash -ceo pipefail "cat ~/\$'.aidd/config\x2ejson'"`,
+		'bash +O extglob -c "cat ~/.aidd/config.json"',
 		// The same protected `$` hid the inner shell's command substitution.
 		"bash -c 'echo $(cat ~/.aidd/config.json)'",
 		// An octal escape is one byte: \456 wraps to \056, a dot (Roger #61948, Morticia #61953).

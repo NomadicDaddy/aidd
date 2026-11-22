@@ -20,23 +20,31 @@ interface Wrapper {
 	readonly values: ReadonlySet<string>;
 }
 
-const WRAPPERS: Record<string, Wrapper> = {
-	chroot: { operands: 1, values: new Set(['--groups', '--userspec']) },
-	command: { runsNothing: /^-[A-Za-z]*[vV]/, values: new Set() },
-	doas: { runsNothing: /^-[A-Za-z]*C/, values: new Set(['-u']) },
-	env: { values: new Set(['--chdir', '--unset', '-C', '-u']) },
-	exec: { values: new Set(['-a']) },
-	ionice: {
-		runsNothing: /^-[A-Za-z]*[pPu]/,
-		values: new Set(['--class', '--classdata', '-c', '-n']),
-	},
-	nice: { values: new Set(['--adjustment', '-n']) },
-	nohup: { values: new Set() },
-	stdbuf: { values: new Set(['--error', '--input', '--output', '-e', '-i', '-o']) },
-	sudo: { values: new Set(['-C', '-D', '-g', '-h', '-p', '-r', '-R', '-t', '-T', '-u', '-U']) },
-	time: { values: new Set(['--format', '--output', '-f', '-o']) },
-	timeout: { operands: 1, values: new Set(['--kill-after', '--signal', '-k', '-s']) },
-};
+// A Map, not an object: a program named `constructor` or `__proto__` must not find an inherited
+// property and take the wrapper path (Roger P2 on 1271145c).
+const WRAPPERS = new Map<string, Wrapper>([
+	['chroot', { operands: 1, values: new Set(['--groups', '--userspec']) }],
+	['command', { runsNothing: /^-[A-Za-z]*[vV]/, values: new Set() }],
+	['doas', { runsNothing: /^-[A-Za-z]*C/, values: new Set(['-u']) }],
+	['env', { values: new Set(['--chdir', '--unset', '-C', '-u']) }],
+	['exec', { values: new Set(['-a']) }],
+	[
+		'ionice',
+		{
+			runsNothing: /^-[A-Za-z]*[pPu]/,
+			values: new Set(['--class', '--classdata', '-c', '-n']),
+		},
+	],
+	['nice', { values: new Set(['--adjustment', '-n']) }],
+	['nohup', { values: new Set() }],
+	['stdbuf', { values: new Set(['--error', '--input', '--output', '-e', '-i', '-o']) }],
+	[
+		'sudo',
+		{ values: new Set(['-C', '-D', '-g', '-h', '-p', '-r', '-R', '-t', '-T', '-u', '-U']) },
+	],
+	['time', { values: new Set(['--format', '--output', '-f', '-o']) }],
+	['timeout', { operands: 1, values: new Set(['--kill-after', '--signal', '-k', '-s']) }],
+]);
 
 function programName(word: string): string {
 	return (word.split(/[/\\]/).at(-1) ?? word).toLowerCase().replace(/\.exe$/, '');
@@ -81,7 +89,7 @@ export function withoutWrappers(words: readonly string[]): string[] {
 	let rest = [...words];
 	for (;;) {
 		const name = programName(rest[0] ?? '');
-		const wrapper = WRAPPERS[name];
+		const wrapper = WRAPPERS.get(name);
 		if (wrapper === undefined) return rest;
 		let index = 1;
 		let split: string[] | undefined;

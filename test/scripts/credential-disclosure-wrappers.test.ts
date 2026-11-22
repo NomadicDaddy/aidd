@@ -77,6 +77,12 @@ describe('withoutWrappers', () => {
 		expect(withoutWrappers(['sudo', '--', 'cat', 'x'])).toEqual(['cat', 'x']);
 	});
 
+	// Roger P2 on 1271145c: an inherited property name is not a wrapper.
+	test('treats a program named for an Object property as an ordinary program', () => {
+		for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty'])
+			expect(withoutWrappers([name, '-x', 'y'])).toEqual([name, '-x', 'y']);
+	});
+
 	test('leaves a command with no wrapper alone, and runs nothing for command -v', () => {
 		expect(withoutWrappers(['cat', 'x'])).toEqual(['cat', 'x']);
 		expect(withoutWrappers(['command', '-v', 'cat'])).toEqual([]);

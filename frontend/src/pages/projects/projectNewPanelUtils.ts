@@ -51,7 +51,9 @@ export function isAllowedSpecPath(applicationRoots: string[], candidate: string)
 /**
  * Why a spec file path is refused, or null when it is empty or allowed. The same isAllowedSpecPath
  * decides this and whether Create is enabled, so the message and the disabled button cannot
- * disagree; the backend refuses the same paths (remediation-20261122-create-lane-says-why-the-spec-path-is-refused).
+ * disagree. This is a lexical containment check; the backend's assertAllowedPath also checks the
+ * resolved physical path, so it can still refuse a path this accepts
+ * (remediation-20261122-create-lane-says-why-the-spec-path-is-refused, Roger #62627).
  * @param applicationRoots The configured application roots.
  * @param candidate The path the user typed.
  * @returns The message for the Spec field, or null.
@@ -62,6 +64,63 @@ export function specPathError(applicationRoots: string[], candidate: string): nu
 	if (applicationRoots.length === 0)
 		return 'No application root is configured, so a spec file cannot be used. Paste the text instead.';
 	return `Use the full path to a file inside an application root: ${applicationRoots.join(', ')}.`;
+}
+
+/** What the create lane knows when it decides whether Create can run. */
+export interface CreateLaneState {
+	applicationRoots: string[];
+	descriptionMissing: boolean;
+	githubIncomplete: boolean;
+	lane: 'fresh' | 'github' | 'template';
+	name: string;
+	root: string;
+	specKind: SpecKind;
+	specPath: string;
+	specText: string;
+	templateMissing: boolean;
+}
+
+type Blocker = readonly [label: string, blocks: (state: CreateLaneState) => boolean];
+
+const pathTyped = (state: CreateLaneState): boolean =>
+	state.specKind === 'path' && state.specPath.trim().length > 0;
+
+// The checks Choose for me shares with Create: name, root and spec.
+const BASE_BLOCKERS: readonly Blocker[] = [
+	['a name', (state) => state.name.length === 0],
+	['a valid name', (state) => state.name.length > 0 && !NAME_PATTERN.test(state.name)],
+	['an application root (set one in Settings)', (state) => state.root === ''],
+	['the spec text', (state) => state.specKind === 'text' && state.specText.trim().length === 0],
+	['the spec file path', (state) => state.specKind === 'path' && !pathTyped(state)],
+	[
+		'a spec file inside an application root',
+		(state) => pathTyped(state) && !isAllowedSpecPath(state.applicationRoots, state.specPath),
+	],
+];
+
+const LANE_BLOCKERS: readonly Blocker[] = [
+	['a template', (state) => state.lane === 'template' && state.templateMissing],
+	['a GitHub repository', (state) => state.lane === 'github' && state.githubIncomplete],
+	['a description (the template requires one)', (state) => state.descriptionMissing],
+];
+
+const failing = (rules: readonly Blocker[], state: CreateLaneState): string[] =>
+	rules.filter(([, blocks]) => blocks(state)).map(([label]) => label);
+
+/** The blockers Choose for me shares with Create: name, root and spec. */
+export function baseCreateBlockers(state: CreateLaneState): string[] {
+	return failing(BASE_BLOCKERS, state);
+}
+
+/**
+ * Everything that keeps Create disabled, as the phrases "Create needs …" lists. The lane derives
+ * its disabled state from this same list, so a disabled Create always says why (Phillip #62586,
+ * Morticia's L-1 on aba02a39).
+ * @param state The lane's current inputs.
+ * @returns The missing items, empty when Create can run.
+ */
+export function createBlockers(state: CreateLaneState): string[] {
+	return [...failing(BASE_BLOCKERS, state), ...failing(LANE_BLOCKERS, state)];
 }
 
 // Client-side mirror of the backend's parseGithubTemplateSource (shared/src/git/degit.ts),

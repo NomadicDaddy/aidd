@@ -35,7 +35,7 @@ export function ProjectSpecField({
 				? 'Add a spec to guide metadata-only intake after the GitHub template is cloned.'
 				: 'Add a spec to guide the initial run after the registered template is scaffolded.';
 	return (
-		<FieldRow error={specKind === 'path' ? pathError : null} group hint={hint} label="Spec">
+		<FieldRow group hint={hint} label="Spec">
 			<SegmentedControl<SpecKind>
 				ariaLabel="Project spec source"
 				onChange={setSpecKind}
@@ -55,13 +55,17 @@ export function ProjectSpecField({
 					value={specText}
 				/>
 			) : null}
+			{/* Its own FieldRow, so the refusal reaches the textbox itself (aria-invalid and the
+			    message in its aria-describedby), not only the group around the mode switch (Roger #62627). */}
 			{specKind === 'path' ? (
-				<Input
-					{...machineTextProps}
-					onChange={(event) => setSpecPath(event.target.value)}
-					placeholder="/path/to/spec.md"
-					value={specPath}
-				/>
+				<FieldRow error={pathError} label="Spec file path" labelHidden>
+					<Input
+						{...machineTextProps}
+						onChange={(event) => setSpecPath(event.target.value)}
+						placeholder="/path/to/spec.md"
+						value={specPath}
+					/>
+				</FieldRow>
 			) : null}
 		</FieldRow>
 	);

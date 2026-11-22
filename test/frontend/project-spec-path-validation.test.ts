@@ -93,9 +93,17 @@ describe('why a spec path is refused', () => {
 		};
 
 		const path = render('path');
-		expect(path).toContain('inside an application root: d:\\applications.');
-		expect(path).toContain('aria-invalid="true"');
-		expect(path).toContain('role="alert"');
+		// The textbox itself carries the state, not only the group around the mode switch (Roger
+		// #62627): it is invalid, and its description resolves to the element holding the message.
+		const input = /<input\b[^>]*>/.exec(path)?.[0] ?? '';
+		expect(input).toContain('aria-invalid="true"');
+		const describedBy = /aria-describedby="([^"]+)"/.exec(input)?.[1]?.split(' ') ?? [];
+		const message = /<p\b[^>]*\bid="([^"]+)"[^>]*role="alert"[^>]*>([^<]*)<\/p>/.exec(path);
+		expect(message?.[2]).toBe(
+			'Use the full path to a file inside an application root: d:\\applications.',
+		);
+		expect(describedBy).toContain(message?.[1] ?? 'the message has no id');
+		expect(/<div\b[^>]*role="group"[^>]*>/.exec(path)?.[0]).not.toContain('aria-invalid');
 
 		// The message belongs to File path only; with pasted text it would point at nothing.
 		const text = render('text');

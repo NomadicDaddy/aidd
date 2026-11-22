@@ -14,7 +14,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- The New Project panel now says why it refuses a spec file path. A path outside every configured application root disabled Create with no message, so it looked broken. The Spec field now shows "Use the full path to a file inside an application root:" followed by the roots, or says that no root is configured, and marks the field invalid. aidd still only reads a spec file from inside an application root.
+- The New Project panel now says why Create is disabled. A spec file path outside every configured application root disabled it with no message, so it looked broken, and so did an empty name, no root, empty spec text, an empty spec path, no template or an incomplete GitHub section. A line under the button now says what Create needs, and the Spec path field shows "Use the full path to a file inside an application root:" followed by the roots, or says that no root is configured, and marks the field invalid. aidd still only reads a spec file from inside an application root.
 
 ## [3.9.24] - 2026-11-21
 

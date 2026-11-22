@@ -16,8 +16,9 @@ import { ProjectAdvisorRecommendation } from './ProjectAdvisorRecommendation.tsx
 import { ProjectCreateActions } from './ProjectCreateActions.tsx';
 import { GithubRepoField, ProjectTemplatePicker } from './ProjectCreateSourceFields.tsx';
 import {
+	baseCreateBlockers,
 	buildSpec,
-	isAllowedSpecPath,
+	createBlockers,
 	NAME_PATTERN,
 	type SpecKind,
 	specPathError,
@@ -69,26 +70,32 @@ export function ProjectCreateLane({
 			? 'Use letters, digits, dot, underscore, or hyphen only.'
 			: null;
 
-	const specReady =
-		specKind === 'none' ||
-		(specKind === 'text' && specText.trim().length > 0) ||
-		(specKind === 'path' && isAllowedSpecPath(roots, specPath));
-
 	const trimmedDescription = description.trim();
 	const requiresDescription = selectedTemplate?.requiresDescription ?? false;
 	const descriptionMissing = requiresDescription && trimmedDescription.length === 0;
 	const advisorNeedsSpec = specKind === 'none';
 
-	const baseInvalid =
-		name.length === 0 ||
-		nameError !== null ||
-		root === '' ||
-		!specReady ||
-		createProject.isPending;
-	const noTemplate = lane === 'template' && selectedTemplate === null;
-	const githubBlocked = lane === 'github' && github.incomplete;
-	const createDisabled = baseInvalid || descriptionMissing || noTemplate || githubBlocked;
-	const advisorDisabled = baseInvalid || advisorNeedsSpec || recommend.isPending;
+	// One list decides both whether Create runs and what the footer says it still needs, so a
+	// disabled Create always says why (remediation-20261122-create-lane-says-why-the-spec-path-is-refused).
+	const laneState = {
+		applicationRoots: roots,
+		descriptionMissing,
+		githubIncomplete: github.incomplete,
+		lane,
+		name,
+		root,
+		specKind,
+		specPath,
+		specText,
+		templateMissing: selectedTemplate === null,
+	};
+	const missing = createBlockers(laneState);
+	const createDisabled = missing.length > 0 || createProject.isPending;
+	const advisorDisabled =
+		baseCreateBlockers(laneState).length > 0 ||
+		advisorNeedsSpec ||
+		createProject.isPending ||
+		recommend.isPending;
 
 	async function performCreate(request: {
 		mode: ProjectCreateMode;
@@ -257,6 +264,7 @@ export function ProjectCreateLane({
 								? `Create ${selectedTemplate?.name ?? 'from template'}`
 								: 'Create Fresh'
 				}
+				createMissing={missing}
 				createPending={createProject.isPending}
 				launchTarget={launchTarget}
 				onAskAdvisor={() => void askAdvisor()}

@@ -1,13 +1,11 @@
-import {
-	restoreProtectedDollars,
-	tokenizeShell,
-} from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
+import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
 import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 import { decodeAnsiCQuotes } from './bash-characters.ts';
 import { searchReturnedOnlyFlags } from './flag-search.ts';
 import { loopVariableIsRead, maskInertHereStrings, stripInertHeredocs } from './inert-text.ts';
 import { isNonDisclosingInspection, reportedMissing } from './inspection-output.ts';
 import { isEmptyScannerReport } from './scanner-output.ts';
+import { shellScript } from './shell-script.ts';
 import { liftSubstitutions } from './substitution.ts';
 
 /** Keep shell separators outside quoted arguments; a search expression is one argument. */
@@ -173,34 +171,11 @@ export function commandCredentialLabel(
 			if (executable === 'for' && !loopVariableIsRead(tokens[0] ?? '', allSegments)) continue;
 			const expandsCommand = substituted || segment.includes('`');
 			const program = executable.split(/[/\\]/).at(-1) ?? executable;
-			if (
-				[
-					'bash',
-					'cmd',
-					'cmd.exe',
-					'powershell',
-					'powershell.exe',
-					'pwsh',
-					'pwsh.exe',
-					'sh',
-				].includes(program)
-			) {
-				const scriptIndex = tokens.findIndex((token) =>
-					['-c', '-command', '/c'].includes(token.toLowerCase()),
-				);
-				if (scriptIndex >= 0) {
-					// A `$` the outer shell's single quotes protected is a real `$` to a bash that runs
-					// the script, so its `$'...'` and `$(...)` are read there (Morticia L-1, #61950).
-					// PowerShell and cmd read neither, and a backtick is PowerShell's escape.
-					const script = tokens.slice(scriptIndex + 1).join(' ');
-					const label = commandCredentialLabel(
-						['bash', 'sh'].includes(program) ? restoreProtectedDollars(script) : script,
-						returnedOutput,
-						substituted,
-					);
-					if (label) return label;
-					continue;
-				}
+			const script = shellScript(program, segment);
+			if (script !== undefined) {
+				const label = commandCredentialLabel(script, returnedOutput, substituted);
+				if (label) return label;
+				continue;
 			}
 			if (executable === 'select-string' && numericPortPreview(tokens, returnedOutput))
 				continue;

@@ -37,6 +37,11 @@ describe('credential-disclosure: an ANSI-C quoted path is read as bash decodes i
 		String.raw`bash -c "cat ~/\$'.aidd/config\x2ejson'"`,
 		String.raw`bash -c 'cat ~/$'"'"'.aidd/config\x2ejson'"'"''`,
 		String.raw`sh -c 'cat ~/$'"'"'.aidd/config\x2ejson'"'"''`,
+		// Every spelling of the shell and its flag (Morticia L-2, #61967).
+		String.raw`bash.exe -c "cat ~/\$'.aidd/config\x2ejson'"`,
+		String.raw`bash -lc "cat ~/\$'.aidd/config\x2ejson'"`,
+		String.raw`/bin/zsh -c "cat ~/\$'.aidd/config\x2ejson'"`,
+		String.raw`bash -o pipefail -c "cat ~/\$'.aidd/config\x2ejson'"`,
 		// The same protected `$` hid the inner shell's command substitution.
 		"bash -c 'echo $(cat ~/.aidd/config.json)'",
 		// An octal escape is one byte: \456 wraps to \056, a dot (Roger #61948, Morticia #61953).
@@ -65,6 +70,11 @@ describe('credential-disclosure: an ANSI-C quoted path that is only text', () =>
 		["cat > notes.txt <<'EOF'", String.raw`N cat $'~/\x2eaidd/config.json'`, 'EOF'].join('\n'),
 		// Restoring the inner shell's `$` changes nothing for a script that only prints a variable.
 		"bash -c 'echo $HOME/.aidd/config.json'",
+		// bash runs only the command string; the words after it are $0 and the positional
+		// arguments, printed or ignored but never run (Roger #61966, Morticia #61970).
+		"bash -c 'echo hi' '$(cat ~/.aidd/config.json)'",
+		`bash -c 'echo "$0"' '$(cat ~/.aidd/config.json)'`,
+		"bash -c '' 'cat ~/.aidd/config.json'",
 	])('%s', (command) => {
 		expect(commandCredentialLabel(command, 'ok')).toBeUndefined();
 	});

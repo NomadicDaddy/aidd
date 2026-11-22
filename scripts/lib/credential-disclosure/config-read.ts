@@ -9,10 +9,11 @@ import ts from 'typescript';
  * - `readFileSync(PATH, 'utf8')`, also as `fs.readFileSync` or `require('fs').readFileSync`, with
  *   'utf8' or 'utf-8'
  *
- * where PATH is a `+` or template concatenation of string literals and the home directory, given as
+ * where PATH is exactly the current user's config: one home-directory accessor, first, given as
  * `process.env.HOME`, `process.env.USERPROFILE`, `homedir()`, `os.homedir()` or
- * `require('os').homedir()`, or `join(...)` of those, and its literal text ends in
- * `.aidd/config.json` or `.aidd\config.json`.
+ * `require('os').homedir()`, followed by string literals that read exactly `/.aidd/config.json`,
+ * joined by `+`, a template or `join(...)`. Only the portable `/` separator counts, since a
+ * backslash is part of a POSIX file name (Roger #62979, #63001).
  */
 const HOME_ACCESS = new Set([
 	'homedir()',

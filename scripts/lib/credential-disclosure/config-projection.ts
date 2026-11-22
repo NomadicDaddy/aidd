@@ -23,20 +23,20 @@ export type Projection =
 	| { kind: 'keys'; node: { kind: 'object' } & PrintableNode }
 	| { kind: 'leaf'; node: PrintableNode };
 
+const RUNTIMES = new Set(['bun', 'bun.exe', 'node', 'node.exe']);
+
 /** The script of `bun -e '<script>'` or `node -e '<script>'` run alone, or undefined. */
 function soleInlineScript(command: string): string | undefined {
 	// Shell grammar bash and the tokenizer could read differently is not recognized (Roger #62855).
 	if (shellSyntaxProblem(command.trim()) !== null) return undefined;
 	const tokens = tokenizeShell(command.trim());
-	// Spaces or tabs only between the words: a line break would end the invocation and start another.
-	if (tokens.length !== 3 || tokens.slice(1).some((token) => !/^[ \t]+$/.test(token.gap)))
-		return undefined;
-	const program = tokens[0]!.text
-		.toLowerCase()
-		.split(/[/\\]/)
-		.at(-1)!
-		.replace(/\.exe$/, '');
-	if (!['bun', 'node'].includes(program) || tokens[1]!.text !== '-e') return undefined;
+	// Nothing before the first word, and spaces or tabs only between the words: a line break would end
+	// the invocation and start another (Roger #62942).
+	if (tokens.length !== 3 || tokens[0]!.gap !== '') return undefined;
+	if (tokens.slice(1).some((token) => !/^[ \t]+$/.test(token.gap))) return undefined;
+	// The bare runtime as it is found on PATH: a path-qualified executable that merely ends in bun or
+	// node is not established to be that runtime (Roger #62942).
+	if (!RUNTIMES.has(tokens[0]!.text.toLowerCase()) || tokens[1]!.text !== '-e') return undefined;
 	// Wholly quoted and last: nothing after it can redirect or chain, and a double-quoted script with
 	// `$` or a backquote would expand before the program saw it.
 	const script = tokens[2]!;

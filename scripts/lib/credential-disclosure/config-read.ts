@@ -29,47 +29,52 @@ const READ_FILE = new Set([
 	'require("fs").readFileSync',
 ]);
 
-/** The literal text a path expression contributes, or undefined when any part is not allowed. */
-function pathText(node: ts.Expression): string | undefined {
-	if (ts.isParenthesizedExpression(node)) return pathText(node.expression);
-	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-	if (HOME_ACCESS.has(node.getText())) return '';
+/** A home-directory accessor, kept as a part of its own so its place in the path can be checked. */
+const HOME = Symbol('home');
+type PathPart = string | typeof HOME;
+
+/** The parts a path expression concatenates, in order, or undefined when any part is not allowed. */
+function pathParts(node: ts.Expression): PathPart[] | undefined {
+	if (ts.isParenthesizedExpression(node)) return pathParts(node.expression);
+	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
+	if (HOME_ACCESS.has(node.getText())) return [HOME];
 	if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-		const left = pathText(node.left);
-		const right = pathText(node.right);
-		return left === undefined || right === undefined ? undefined : left + right;
+		const left = pathParts(node.left);
+		const right = pathParts(node.right);
+		return left && right ? [...left, ...right] : undefined;
 	}
 	if (ts.isTemplateExpression(node)) {
-		let text = node.head.text;
+		const parts: PathPart[] = [node.head.text];
 		for (const span of node.templateSpans) {
-			const part = pathText(span.expression);
-			if (part === undefined) return undefined;
-			text += part + span.literal.text;
+			const inner = pathParts(span.expression);
+			if (!inner) return undefined;
+			parts.push(...inner, span.literal.text);
 		}
-		return text;
+		return parts;
 	}
 	if (ts.isCallExpression(node) && ['join', 'path.join'].includes(node.expression.getText())) {
-		const parts = node.arguments.map((argument) => pathText(argument));
-		return parts.some((part) => part === undefined) ? undefined : parts.join('/');
+		const parts: PathPart[] = [];
+		for (const [index, argument] of node.arguments.entries()) {
+			const inner = pathParts(argument);
+			if (!inner) return undefined;
+			parts.push(...(index > 0 ? ['/'] : []), ...inner);
+		}
+		return parts;
 	}
 	return undefined;
 }
 
-/** Whether a path expression reads the home directory through one of the accepted accessors. */
-function usesHome(node: ts.Node): boolean {
-	if (ts.isExpression(node) && HOME_ACCESS.has(node.getText())) return true;
-	return ts.forEachChild(node, (child) => (usesHome(child) ? true : undefined)) ?? false;
-}
-
 /**
- * Whether a path expression is the current user's config: built only from allowed parts, derived
- * from the home directory (the boundary agreed in #62798, Roger #62887), and ending in
- * .aidd/config.json. A literal-only path, even to a config, is not this inspection.
+ * Whether a path expression is the current user's config: exactly one home accessor, first, then
+ * literals that read exactly /.aidd/config.json (the boundary agreed in #62798; Roger #62887 and
+ * #62942, Morticia #62940). A literal-only path, a literal before the accessor, a repeated accessor
+ * or another folder under home is not this inspection.
  */
 function isConfigPath(node: ts.Expression): boolean {
-	const text = pathText(node)?.replaceAll('\\', '/');
-	// Exactly <home>/.aidd/config.json: the accessor contributes no text, so the literals must be that.
-	return text === '/.aidd/config.json' && usesHome(node);
+	const parts = pathParts(node)?.filter((part) => part !== '');
+	if (!parts || parts[0] !== HOME || parts.slice(1).includes(HOME)) return false;
+	const rest = (parts.slice(1) as string[]).join('').replaceAll('\\', '/');
+	return rest === '/.aidd/config.json';
 }
 
 /**

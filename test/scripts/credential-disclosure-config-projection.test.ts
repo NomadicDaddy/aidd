@@ -210,8 +210,24 @@ describe('the agreed boundary holds', () => {
 	test.each([
 		['a literal-only path', '"/srv/someone/.aidd/config.json"'],
 		['another folder under the home directory', 'process.env.HOME+"/backup/.aidd/config.json"'],
+		// Roger #62942, Morticia #62940: one accessor, and first.
+		['a repeated home accessor', 'process.env.HOME+process.env.HOME+"/.aidd/config.json"'],
+		['a literal before the home accessor', '"/mnt"+process.env.HOME+"/.aidd/config.json"'],
 	])('%s is not the current user config', (_name, path) => {
 		const cmd = `bun -e 'const c=JSON.parse(await Bun.file(${path}).text()); console.log(JSON.stringify(Object.keys(c.web)))'`;
 		expect(flagged(cmd, '["allowedOrigins","allowedRoots","allowRemote"]')).toBe(true);
+	});
+
+	test.each([
+		[
+			'a path-qualified executable',
+			`/opt/tools/bun -e '${READ} console.log(JSON.stringify(c.web.port))'`,
+		],
+		[
+			'a separator before the first word',
+			`; bun -e '${READ} console.log(JSON.stringify(c.web.port))'`,
+		],
+	])('%s is not the supported runtime run alone', (_name, cmd) => {
+		expect(flagged(cmd, '3210')).toBe(true);
 	});
 });

@@ -12,11 +12,20 @@ import { declaredRootOutputs, newRootEntries } from '../../scripts/lib/test-run/
 const repoRoot = join(import.meta.dir, '..', '..');
 
 /**
- * A join or resolve whose first argument is the repository root (however a test spells it) and
- * whose path holds a `.tmp` segment: a fixture root in the checkout.
+ * Every name test/ gives the repository root (Morticia L-1 on 9016fd03 found ROOT, AIDD_ROOT,
+ * REPO_ROOT and repositoryRoot besides the first four). A new spelling is still caught at run time:
+ * run-tests.ts fails any run that leaves a new entry in the root.
  */
-const REPOSITORY_TMP_PATH =
-	/\b(?:join|resolve)\(\s*(?:import\.meta\.dir|rootDir|repoRoot|projectRoot|process\.cwd\(\)|cwd\(\))\s*,[^)]*?['"`]\.tmp/;
+const ROOT_NAMES =
+	'import\\.meta\\.dir|rootDir|repoRoot|projectRoot|repositoryRoot|ROOT|AIDD_ROOT|REPO_ROOT|process\\.cwd\\(\\)|cwd\\(\\)';
+
+/**
+ * A fixture root in the checkout: a join or resolve from the repository root whose path holds a
+ * `.tmp` segment, or a template literal that puts `.tmp` straight after the root.
+ */
+const REPOSITORY_TMP_PATH = new RegExp(
+	`\\b(?:join|resolve)\\(\\s*(?:${ROOT_NAMES})\\s*,[^)]*?['"\`]\\.tmp|\`\\$\\{(?:${ROOT_NAMES})\\}[/\\\\]\\.tmp`,
+);
 
 describe('test fixture roots', () => {
 	test('no file under test/ builds a fixture root in the repository', async () => {
@@ -41,6 +50,11 @@ describe('test fixture roots', () => {
 			"const tmpRoot = join(rootDir, '.tmp-doctor-tests');",
 			'const tmpRoot = join(rootDir, `.tmp-orchestrator-tests-${scope}`);',
 			"const tmpRoot = resolve(process.cwd(), '.tmp-x');",
+			"const tmpRoot = join(ROOT, '.tmp-x');",
+			"const tmpRoot = join(AIDD_ROOT, '.tmp-x');",
+			"const tmpRoot = join(REPO_ROOT, '.tmp-x');",
+			"const tmpRoot = join(repositoryRoot, '.tmp-x');",
+			'const tmpRoot = `${repoRoot}/.tmp-x`;',
 		])
 			expect(REPOSITORY_TMP_PATH.test(line)).toBe(true);
 		// A `.tmp` name inside a temp root, or as data, is not a repository path.
@@ -48,6 +62,9 @@ describe('test fixture roots', () => {
 			"mkdirSync(join(root, '.tmp-smoke-qc-coverage'), { recursive: true });",
 			"const tmpRoot = join(testTempRoot, 'doctor-tests');",
 			"'.tmp-aidd-*',",
+			// A name that merely ends in ROOT, such as testTempRoot or FIXTURE_ROOT, is not the root.
+			"const tmpRoot = join(FIXTURE_ROOT, '.tmp-x');",
+			'const tmpRoot = `${testTempRoot}/.tmp-x`;',
 		])
 			expect(REPOSITORY_TMP_PATH.test(line)).toBe(false);
 	});

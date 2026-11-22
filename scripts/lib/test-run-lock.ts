@@ -33,7 +33,7 @@ function testRunLockPathForKey(key: string): string {
 
 // One lock file per repository root, kept in the OS temp dir so it never shows up in
 // git status. Concurrent `bun test` runs for the SAME root corrupt shared fixtures
-// (.tmp-orchestrator-tests/, ports, temp trees); runs rooted elsewhere are unrelated.
+// (the fixture trees under testTempRoot, ports); runs rooted elsewhere are unrelated.
 function testRunLockPath(rootDir: string): string {
 	return testRunLockPathForKey(repoRootKey(rootDir));
 }

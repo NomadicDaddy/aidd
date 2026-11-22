@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - `document-changes` and `spernakit-dance` are back under the skill catalog's 500-line limit, with nothing they say changed. `document-changes` moves its patch-milestone rules, its anti-pattern table and the README version-line definition into `references/`, and `spernakit-dance` moves its resume rules into `references/checkpoint.md`. Each move leaves a pointer where the text was. The two skills had grown to 546 and 509 lines in 3.9.18 and 3.9.19, which left the full test suite red.
 
+## [3.9.24] - 2026-11-21
+
+### Fixed
+
+- `check:credential-disclosure` now looks through a command wrapper to the command it runs. A shell behind `sudo`, `env`, `nohup`, `timeout`, `exec`, `command` or `nice` had its `-c` script ignored, so `sudo bash -c "cat ~/\$'.aidd/config\x2ejson'"` read the user config unflagged. Now the wrapped command is judged as if the wrapper weren't there, chains such as `sudo -u root env -i bash -lc ...` included. The wrapper's own options, env's assignments and timeout's duration are skipped. It also stops treating a wrapper's arguments as files: `sudo echo ~/.aidd/config.json` is text, as plain `echo` is, while `sudo cat ~/.aidd/config.json` is still a read. `command -v` describes a command rather than running one. Over the 932 retained run logs, the gate still reports nothing new.
+
 ## [3.9.23] - 2026-11-21
 
 ### Fixed

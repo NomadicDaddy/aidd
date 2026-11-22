@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - `document-changes` and `spernakit-dance` are back under the skill catalog's 500-line limit, with nothing they say changed. `document-changes` moves its patch-milestone rules, its anti-pattern table and the README version-line definition into `references/`, and `spernakit-dance` moves its resume rules into `references/checkpoint.md`. Each move leaves a pointer where the text was. The two skills had grown to 546 and 509 lines in 3.9.18 and 3.9.19, which left the full test suite red.
 
+## [3.9.23] - 2026-11-21
+
+### Fixed
+
+- The "audit (all)" recipe now runs every audit that applies, instead of stopping after three. Its "Run all audits" step set its own limit of three iterations, which overrode yours. aidd runs one audit per iteration, so on repose it stopped after two of 26 audits even though the configured limit was 45. The step now uses your configured limit, which is unlimited unless you set one. "audit and remediate" runs "audit (all)" as one of its steps, so it's fixed too. A test now fails if any recipe's audit step limits its iterations below the number of audits it runs.
+
 ## [3.9.22] - 2026-11-21
 
 ### Fixed

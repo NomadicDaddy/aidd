@@ -68,13 +68,13 @@ function pathParts(node: ts.Expression): PathPart[] | undefined {
  * Whether a path expression is the current user's config: exactly one home accessor, first, then
  * literals that read exactly /.aidd/config.json (the boundary agreed in #62798; Roger #62887 and
  * #62942, Morticia #62940). A literal-only path, a literal before the accessor, a repeated accessor
- * or another folder under home is not this inspection.
+ * or another folder under home is not this inspection. Only the portable `/` separator counts: the
+ * command's platform is not known, and on POSIX a backslash is part of a file name (Roger #62979).
  */
 function isConfigPath(node: ts.Expression): boolean {
 	const parts = pathParts(node)?.filter((part) => part !== '');
 	if (!parts || parts[0] !== HOME || parts.slice(1).includes(HOME)) return false;
-	const rest = (parts.slice(1) as string[]).join('').replaceAll('\\', '/');
-	return rest === '/.aidd/config.json';
+	return (parts.slice(1) as string[]).join('') === '/.aidd/config.json';
 }
 
 /**

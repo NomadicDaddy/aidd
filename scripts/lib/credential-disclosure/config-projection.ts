@@ -35,8 +35,9 @@ function soleInlineScript(command: string): string | undefined {
 	if (tokens.length !== 3 || tokens[0]!.gap !== '') return undefined;
 	if (tokens.slice(1).some((token) => !/^[ \t]+$/.test(token.gap))) return undefined;
 	// The bare runtime as it is found on PATH: a path-qualified executable that merely ends in bun or
-	// node is not established to be that runtime (Roger #62942).
-	if (!RUNTIMES.has(tokens[0]!.text.toLowerCase()) || tokens[1]!.text !== '-e') return undefined;
+	// node is not established to be that runtime (Roger #62942), and the names are matched exactly,
+	// since POSIX resolves them case-sensitively (Roger #62979).
+	if (!RUNTIMES.has(tokens[0]!.text) || tokens[1]!.text !== '-e') return undefined;
 	// Wholly quoted and last: nothing after it can redirect or chain, and a double-quoted script with
 	// `$` or a backquote would expand before the program saw it.
 	const script = tokens[2]!;

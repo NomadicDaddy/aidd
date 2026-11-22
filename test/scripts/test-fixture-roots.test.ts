@@ -62,16 +62,44 @@ describe('newRootEntries', () => {
 		expect(newRootEntries(before, ['backend'], new Set())).toEqual([]);
 	});
 
-	test('allows only the coverage directory the run was told to write', () => {
-		const declared = declaredRootOutputs([
-			'--coverage',
-			'--coverage-dir',
-			'.tmp-smoke-qc-coverage',
-		]);
-		expect([...declared]).toEqual(['.tmp-smoke-qc-coverage']);
-		expect([...declaredRootOutputs(['--coverage-dir=./cov/lcov'])]).toEqual(['cov']);
-		expect(newRootEntries(new Set(), ['.tmp-smoke-qc-coverage', '.tmp-x'], declared)).toEqual([
-			'.tmp-x',
-		]);
+	// Roger #62326: the coverage directory is resolved as Bun resolves it, against the project root.
+	describe('declaredRootOutputs', () => {
+		const project = join(repoRoot, 'fixture-project');
+		const outputs = (...args: string[]) => [...declaredRootOutputs(args, project)];
+
+		test('a relative directory exempts its first segment', () => {
+			expect(outputs('--coverage', '--coverage-dir', '.tmp-smoke-qc-coverage')).toEqual([
+				'.tmp-smoke-qc-coverage',
+			]);
+			expect(outputs('--coverage-dir=./cov/lcov')).toEqual(['cov']);
+		});
+
+		test('an absolute directory inside the checkout exempts its first segment', () => {
+			expect(outputs('--coverage-dir', join(project, 'reports', 'cov'))).toEqual(['reports']);
+		});
+
+		test('a directory outside the checkout exempts nothing', () => {
+			expect(outputs('--coverage-dir', join(repoRoot, 'elsewhere'))).toEqual([]);
+			expect(outputs('--coverage-dir=../sibling')).toEqual([]);
+		});
+
+		test("an lcov run with no directory exempts Bun's default coverage folder", () => {
+			expect(outputs('--coverage', '--coverage-reporter=lcov')).toEqual(['coverage']);
+			expect(outputs('--coverage', '--coverage-reporter', 'text,lcov')).toEqual(['coverage']);
+			// The text reporter only prints, so it writes nothing to exempt.
+			expect(outputs('--coverage')).toEqual([]);
+			expect(outputs('--coverage', '--coverage-reporter=text')).toEqual([]);
+		});
+
+		test('the last --coverage-dir wins, as in Bun', () => {
+			expect(outputs('--coverage-dir', 'first', '--coverage-dir', 'second')).toEqual([
+				'second',
+			]);
+		});
+
+		test('an exempt folder is the only new entry allowed', () => {
+			const declared = declaredRootOutputs(['--coverage-dir', 'cov'], project);
+			expect(newRootEntries(new Set(), ['cov', '.tmp-x'], declared)).toEqual(['.tmp-x']);
+		});
 	});
 });

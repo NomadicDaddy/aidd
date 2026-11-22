@@ -108,7 +108,7 @@ try {
 	const strays = newRootEntries(
 		rootBefore,
 		rootEntries(projectRoot),
-		declaredRootOutputs(Bun.argv.slice(2)),
+		declaredRootOutputs(Bun.argv.slice(2), projectRoot),
 	);
 	if (strays.length > 0) {
 		console.error(

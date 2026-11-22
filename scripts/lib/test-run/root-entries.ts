@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs';
+import { isAbsolute, relative, resolve } from 'node:path';
 
 /**
  * A test run must leave the repository root as it found it: fixtures belong under testTempRoot
@@ -8,20 +9,39 @@ import { readdirSync } from 'node:fs';
  * catches a stray entry whatever the test named it.
  */
 
-/** The root entries a run is told to write: the first path segment of its `--coverage-dir`. */
-export function declaredRootOutputs(args: readonly string[]): Set<string> {
-	const outputs = new Set<string>();
-	for (const [index, arg] of args.entries()) {
-		const value =
-			arg === '--coverage-dir'
-				? args[index + 1]
-				: arg.startsWith('--coverage-dir=')
-					? arg.slice('--coverage-dir='.length)
-					: undefined;
-		const first = value?.replace(/^\.[/\\]/, '').split(/[/\\]/)[0];
-		if (first) outputs.add(first);
+/** Where Bun writes a file-producing coverage report when no `--coverage-dir` is given. */
+const BUN_DEFAULT_COVERAGE_DIR = 'coverage';
+
+/** The value of a `--name value` or `--name=value` option at `index`, or undefined. */
+function optionValue(args: readonly string[], index: number, name: string): string | undefined {
+	const arg = args[index]!;
+	if (arg === name) return args[index + 1];
+	return arg.startsWith(`${name}=`) ? arg.slice(name.length + 1) : undefined;
+}
+
+/**
+ * The root entry a run is told to write, if any: its coverage directory, as Bun resolves it. That
+ * is the last `--coverage-dir` given, resolved against the project root, or Bun's default
+ * `coverage` when an lcov reporter writes files with no directory named. Only its first path
+ * segment inside the checkout is exempt; a directory outside the checkout exempts nothing
+ * (Roger #62326).
+ * @param args The arguments the run passes to bun test.
+ * @param projectRoot The repository root.
+ * @returns The exempt root entry, in a set that is empty when there is none.
+ */
+export function declaredRootOutputs(args: readonly string[], projectRoot: string): Set<string> {
+	let directory: string | undefined;
+	let writesFiles = false;
+	for (const index of args.keys()) {
+		directory = optionValue(args, index, '--coverage-dir') ?? directory;
+		const reporters = optionValue(args, index, '--coverage-reporter');
+		if (reporters?.split(',').includes('lcov')) writesFiles = true;
 	}
-	return outputs;
+	const target = directory ?? (writesFiles ? BUN_DEFAULT_COVERAGE_DIR : undefined);
+	if (target === undefined) return new Set();
+	const inside = relative(projectRoot, resolve(projectRoot, target));
+	if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return new Set();
+	return new Set([inside.split(/[/\\]/)[0]!]);
 }
 
 /**

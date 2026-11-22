@@ -82,40 +82,60 @@ describe('newRootEntries', () => {
 	// Roger #62326: the coverage directory is resolved as Bun resolves it, against the project root.
 	describe('declaredRootOutputs', () => {
 		const project = join(repoRoot, 'fixture-project');
-		const outputs = (...args: string[]) => [...declaredRootOutputs(args, project)];
+		// Only an lcov reporter writes a file, so every case that expects an exemption uses one.
+		const lcov = (...args: string[]) => [
+			...declaredRootOutputs(['--coverage', '--coverage-reporter=lcov', ...args], project),
+		];
 
 		test('a relative directory exempts its first segment', () => {
-			expect(outputs('--coverage', '--coverage-dir', '.tmp-smoke-qc-coverage')).toEqual([
+			expect(lcov('--coverage-dir', '.tmp-smoke-qc-coverage')).toEqual([
 				'.tmp-smoke-qc-coverage',
 			]);
-			expect(outputs('--coverage-dir=./cov/lcov')).toEqual(['cov']);
+			expect(lcov('--coverage-dir=./cov/lcov')).toEqual(['cov']);
 		});
 
 		test('an absolute directory inside the checkout exempts its first segment', () => {
-			expect(outputs('--coverage-dir', join(project, 'reports', 'cov'))).toEqual(['reports']);
+			expect(lcov('--coverage-dir', join(project, 'reports', 'cov'))).toEqual(['reports']);
+		});
+
+		// Roger #62332: a name that only starts with dots is inside; only a parent segment is out.
+		test('a folder named ..coverage is inside the checkout', () => {
+			expect(lcov('--coverage-dir', '..coverage')).toEqual(['..coverage']);
 		});
 
 		test('a directory outside the checkout exempts nothing', () => {
-			expect(outputs('--coverage-dir', join(repoRoot, 'elsewhere'))).toEqual([]);
-			expect(outputs('--coverage-dir=../sibling')).toEqual([]);
+			expect(lcov('--coverage-dir', join(repoRoot, 'elsewhere'))).toEqual([]);
+			expect(lcov('--coverage-dir=../sibling')).toEqual([]);
+			expect(lcov('--coverage-dir', '.')).toEqual([]);
 		});
 
 		test("an lcov run with no directory exempts Bun's default coverage folder", () => {
-			expect(outputs('--coverage', '--coverage-reporter=lcov')).toEqual(['coverage']);
-			expect(outputs('--coverage', '--coverage-reporter', 'text,lcov')).toEqual(['coverage']);
-			// The text reporter only prints, so it writes nothing to exempt.
-			expect(outputs('--coverage')).toEqual([]);
-			expect(outputs('--coverage', '--coverage-reporter=text')).toEqual([]);
+			expect(lcov()).toEqual(['coverage']);
+			expect([
+				...declaredRootOutputs(['--coverage', '--coverage-reporter', 'text,lcov'], project),
+			]).toEqual(['coverage']);
+		});
+
+		// Roger #62332: the text reporter only prints, so even a named directory is not written.
+		test('a run with no lcov reporter exempts nothing, a named directory included', () => {
+			for (const args of [
+				['--coverage'],
+				['--coverage', '--coverage-reporter=text'],
+				['--coverage', '--coverage-reporter=text', '--coverage-dir', 'cov'],
+				['--coverage-dir', 'cov'],
+			])
+				expect([...declaredRootOutputs(args, project)]).toEqual([]);
 		});
 
 		test('the last --coverage-dir wins, as in Bun', () => {
-			expect(outputs('--coverage-dir', 'first', '--coverage-dir', 'second')).toEqual([
-				'second',
-			]);
+			expect(lcov('--coverage-dir', 'first', '--coverage-dir', 'second')).toEqual(['second']);
 		});
 
 		test('an exempt folder is the only new entry allowed', () => {
-			const declared = declaredRootOutputs(['--coverage-dir', 'cov'], project);
+			const declared = declaredRootOutputs(
+				['--coverage-reporter=lcov', '--coverage-dir', 'cov'],
+				project,
+			);
 			expect(newRootEntries(new Set(), ['cov', '.tmp-x'], declared)).toEqual(['.tmp-x']);
 		});
 	});

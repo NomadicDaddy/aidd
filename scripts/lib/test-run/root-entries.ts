@@ -20,11 +20,11 @@ function optionValue(args: readonly string[], index: number, name: string): stri
 }
 
 /**
- * The root entry a run is told to write, if any: its coverage directory, as Bun resolves it. That
- * is the last `--coverage-dir` given, resolved against the project root, or Bun's default
- * `coverage` when an lcov reporter writes files with no directory named. Only its first path
- * segment inside the checkout is exempt; a directory outside the checkout exempts nothing
- * (Roger #62326).
+ * The root entry a run writes, if any: its coverage directory, as Bun resolves it. Only an lcov
+ * reporter writes a file, so a run without one exempts nothing, even with a directory named (the
+ * text reporter only prints). The directory is the last `--coverage-dir` given, resolved against
+ * the project root, or Bun's default `coverage`. Only its first path segment inside the checkout
+ * is exempt; a directory outside the checkout exempts nothing (Roger #62326, #62332).
  * @param args The arguments the run passes to bun test.
  * @param projectRoot The repository root.
  * @returns The exempt root entry, in a set that is empty when there is none.
@@ -37,11 +37,15 @@ export function declaredRootOutputs(args: readonly string[], projectRoot: string
 		const reporters = optionValue(args, index, '--coverage-reporter');
 		if (reporters?.split(',').includes('lcov')) writesFiles = true;
 	}
-	const target = directory ?? (writesFiles ? BUN_DEFAULT_COVERAGE_DIR : undefined);
-	if (target === undefined) return new Set();
-	const inside = relative(projectRoot, resolve(projectRoot, target));
-	if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return new Set();
-	return new Set([inside.split(/[/\\]/)[0]!]);
+	if (!writesFiles) return new Set();
+	const inside = relative(
+		projectRoot,
+		resolve(projectRoot, directory ?? BUN_DEFAULT_COVERAGE_DIR),
+	);
+	const [first] = inside.split(/[/\\]/);
+	// A parent segment, not a name that merely starts with dots: `..coverage` is inside.
+	if (!first || first === '..' || isAbsolute(inside)) return new Set();
+	return new Set([first]);
 }
 
 /**

@@ -103,23 +103,35 @@ describe('isolationProblem', () => {
 	const isolated = { [ISOLATED_HOME_ENV]: home, PATH: '/usr/bin' };
 
 	test('passes the isolated profile', () => {
-		expect(isolationProblem(isolated, home)).toBeUndefined();
+		expect(isolationProblem(isolated, home, false)).toBeUndefined();
 	});
 
 	test('refuses a real home under the wrapper', () => {
-		expect(isolationProblem(isolated, 'D:/operator-home')).toContain(
+		expect(isolationProblem(isolated, 'D:/operator-home', true)).toContain(
 			'not the isolated profile',
 		);
 	});
 
-	test('refuses a credential variable under the wrapper', () => {
-		expect(isolationProblem({ ...isolated, ZHIPU_API_KEY: 'x' }, home)).toContain(
+	test('refuses a withheld variable under the wrapper', () => {
+		expect(isolationProblem({ ...isolated, ZHIPU_API_KEY: 'x' }, home, false)).toContain(
 			'ZHIPU_API_KEY',
 		);
 	});
 
-	test('reports a direct bun test, which cannot isolate itself', () => {
-		expect(isolationProblem({ PATH: '/usr/bin' }, home)).toContain('direct `bun test`');
+	// Roger #62365, Morticia #62367: a direct `bun test` cannot isolate itself, so it fails closed
+	// whenever it could reach the operator's profile or keys, and passes on a clean machine.
+	test('fails a direct bun test that would inherit a key', () => {
+		expect(isolationProblem({ PATH: '/usr/bin', XAI_API_KEY: 'x' }, home, false)).toContain(
+			'XAI_API_KEY',
+		);
+	});
+
+	test('fails a direct bun test that would read an aidd profile', () => {
+		expect(isolationProblem({ PATH: '/usr/bin' }, home, true)).toContain('your aidd profile');
+	});
+
+	test('passes a direct bun test on a clean machine, as in CI', () => {
+		expect(isolationProblem({ PATH: '/usr/bin' }, home, false)).toBeUndefined();
 	});
 });
 
@@ -134,8 +146,24 @@ describe('under bun run test', () => {
 	// the wrapper owns the run but isolates nothing, so this fails there.
 	test.skipIf(!wrapperOwnsRun)('resolves the user config inside the isolated profile', () => {
 		expect(getUserConfigPath().startsWith(testTempRootFor(repoRoot))).toBe(true);
-		expect(isolationProblem(process.env, process.env.USERPROFILE ?? '')).toBeUndefined();
+		expect(isolationProblem(process.env, process.env.USERPROFILE ?? '', false)).toBeUndefined();
 	});
+
+	// The direct path, end to end: a `bun test` started without the wrapper's isolation marker and
+	// with a key in its environment is refused by the preload before any test runs.
+	test.skipIf(!wrapperOwnsRun)(
+		'the preload refuses a direct bun test that would see a key',
+		() => {
+			const env: NodeJS.ProcessEnv = { ...process.env, XAI_API_KEY: 'decoy-not-a-key' }; // allow-env-spread-policy
+			delete env[ISOLATED_HOME_ENV];
+			const direct = Bun.spawnSync(
+				[process.execPath, 'test', 'test/scripts/isolated-profile.test.ts'],
+				{ cwd: repoRoot, env, stderr: 'pipe', stdout: 'pipe', windowsHide: true },
+			);
+			expect(direct.exitCode).toBe(1);
+			expect(direct.stderr.toString()).toContain('would inherit XAI_API_KEY');
+		},
+	);
 
 	// Morticia's suggestion: a child a test spawns without its own env, as the benchmark harness
 	// spawns the real CLI, inherits the isolated profile and no key.

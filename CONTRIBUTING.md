@@ -31,7 +31,8 @@ local-first.
 - `bun install`
 - Run the gates before proposing a change: `bun run test`, `bun run typecheck`, `bun run lint`, and
   `bun run smoke:qc`. `bun run smoke:qc` already runs typecheck, lint and the test wrapper; use
-  `bun test <file>` only for focused diagnostics.
+  `bun run test <file>` for focused diagnostics. A direct `bun test` refuses to start when it could
+  reach your aidd profile or provider keys, because only the wrapper isolates them.
 
 See `README.md` and `docs/` for architecture and workflow detail. Maintainers cutting a release
 should follow [docs/architecture/releasing.md](docs/architecture/releasing.md) (checklist + rollback plan).

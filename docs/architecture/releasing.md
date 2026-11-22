@@ -64,8 +64,10 @@ bun run check:source-install
 references. Run the gate after the release-preparation changes are committed, before creating the
 tag; the Release workflow repeats it against the exact commit that CI validated.
 
-`bun run test` is the canonical full-suite wrapper; focused `bun test <file>` commands are useful
-diagnostics but do not replace it. `smoke:qc` also runs that wrapper using its normal cache.
+`bun run test` is the canonical full-suite wrapper; focused `bun run test <file>` commands are
+useful diagnostics but do not replace it. Run focused files through the wrapper too: it gives every
+test an isolated profile with no provider keys, and a direct `bun test` that could reach your aidd
+profile or keys refuses to start. `smoke:qc` also runs that wrapper using its normal cache.
 
 Capture screenshots from the final committed candidate after rebuilding its production frontend:
 

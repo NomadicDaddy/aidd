@@ -47,20 +47,33 @@ export function isCredentialVariable(name: string): boolean {
 }
 
 /**
- * What is wrong with a test process's isolation, or undefined when it is isolated: under the
- * wrapper, its home must be the profile the wrapper named and no credential variable may be set.
- * Outside the wrapper (a direct `bun test`), which cannot isolate itself, it reports that too.
+ * What is wrong with a test process's isolation, or undefined when nothing is. Under the wrapper,
+ * its home must be the profile the wrapper named and no withheld variable may be set. A direct
+ * `bun test` cannot isolate itself, so it fails closed whenever it could reach the operator's
+ * profile or keys: a withheld variable is set, or a real aidd user config exists (Roger and
+ * Morticia on the R18, 2026-11-22). A direct run on a clean machine, as in CI, passes.
  * @param env The process environment.
  * @param home The home folder the process resolves, as homedir() does.
+ * @param userConfigExists Whether an aidd user config exists in that home.
  * @returns The problem, or undefined.
  */
-export function isolationProblem(env: NodeJS.ProcessEnv, home: string): string | undefined {
-	const expected = env[ISOLATED_HOME_ENV];
-	if (expected === undefined)
-		return 'this is a direct `bun test`, which reads your own profile and keys; use `bun run test`';
-	if (home !== expected) return `homedir() is ${home}, not the isolated profile ${expected}`;
+export function isolationProblem(
+	env: NodeJS.ProcessEnv,
+	home: string,
+	userConfigExists: boolean,
+): string | undefined {
 	const credentials = Object.keys(env).filter(isCredentialVariable).sort();
-	if (credentials.length > 0) return `credential variables are set: ${credentials.join(', ')}`;
+	const expected = env[ISOLATED_HOME_ENV];
+	if (expected === undefined) {
+		const focused = 'run `bun run test <file>` instead, which isolates the profile and keys';
+		if (credentials.length > 0)
+			return `a direct \`bun test\` would inherit ${credentials.join(', ')}; ${focused}`;
+		if (userConfigExists)
+			return `a direct \`bun test\` would read your aidd profile; ${focused}`;
+		return undefined;
+	}
+	if (home !== expected) return `homedir() is ${home}, not the isolated profile ${expected}`;
+	if (credentials.length > 0) return `withheld variables are set: ${credentials.join(', ')}`;
 	return undefined;
 }
 

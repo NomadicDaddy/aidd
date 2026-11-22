@@ -187,9 +187,14 @@ export function isRefusedResult(value: unknown): boolean {
 	return present.length > 0 && present.every((key) => isRefusedResult(record[key]));
 }
 
-/** Measure returned payloads only, never command strings, IDs, or protocol envelopes. */
+/**
+ * Measure returned payloads only, never command strings, IDs, or protocol envelopes. Any non-blank
+ * text is content: a length floor let a read that returned one short secret, such as a single
+ * dotenv line, scan clean (credential-disclosure-judges-printed-output F-1). Refusals and
+ * missing-file reports are excused by their own rules, not by being short.
+ */
 export function hasReturnedContent(value: unknown): boolean {
-	if (typeof value === 'string') return value.trim().length > 40;
+	if (typeof value === 'string') return value.trim().length > 0;
 	if (Array.isArray(value)) return value.some(hasReturnedContent);
 	const record = object(value);
 	if (!record) return false;

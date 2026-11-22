@@ -1,6 +1,7 @@
 import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
 import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 import { decodeAnsiCQuotes } from './bash-characters.ts';
+import { isConfigProjection } from './config-projection.ts';
 import { searchReturnedOnlyFlags } from './flag-search.ts';
 import { loopVariableIsRead, maskInertHereStrings, stripInertHeredocs } from './inert-text.ts';
 import { isNonDisclosingInspection, reportedMissing } from './inspection-output.ts';
@@ -141,6 +142,8 @@ export function commandCredentialLabel(
 ): string | undefined {
 	if (isEmptyScannerReport(rawCommand, returnedOutput)) return undefined;
 	if (isNonDisclosingInspection(rawCommand, returnedOutput)) return undefined;
+	// Only the whole command as run: a lifted substitution is never a sole inspection.
+	if (!substituted && isConfigProjection(rawCommand, returnedOutput)) return undefined;
 	// A path inside a heredoc or a PowerShell here-string that is written to a file as data was never
 	// opened. What runs is then read as bash decodes its $'...' quotes, so an escape cannot hide the
 	// path a command names. `2>&1` names no file, and its `&` would otherwise split the command it

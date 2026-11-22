@@ -102,3 +102,60 @@ export function bashCharacters(text: string): BashCharacter[] {
 	}
 	return characters;
 }
+
+/**
+ * `command` with every `$'...'` span bash reads outside other quotes rewritten as the single-quoted
+ * text bash decodes it to, and every `$"..."` as plain double quotes, so the classifier sees the
+ * path a command really names (`cat ~/$'.aidd/\143onfig.json'` reads `~/.aidd/config.json`). A
+ * decoded quote is spliced in as `'"'"'`, never written raw, so it cannot end, open or escape a
+ * quote: the command's boundaries stay bash's own. An escape bash keeps as written stays as written,
+ * and a decoded NUL ends the string, as it does in bash.
+ * @param command A command line, after inert heredocs and here-strings are masked.
+ * @returns The same command with its ANSI-C and locale quotes read as bash reads them.
+ */
+export function decodeAnsiCQuotes(command: string): string {
+	let out = '';
+	let quote: '"' | "'" | undefined;
+	for (let offset = 0; offset < command.length; offset++) {
+		const char = command[offset]!;
+		const next = command[offset + 1];
+		if (quote === "'") {
+			if (char === quote) quote = undefined;
+			out += char;
+		} else if (char === '\\' && next !== undefined && (!quote || '"$\\`\n'.includes(next))) {
+			out += char + next;
+			offset++;
+		} else if (quote === '"') {
+			if (char === quote) quote = undefined;
+			out += char;
+		} else if (char === '$' && next === "'") {
+			const span = readAnsiC(command, offset + 2);
+			out += `'${span.value.split("'").join(`'"'"'`)}'`;
+			offset = span.end;
+		} else if (char === '$' && next === '"') {
+			quote = '"';
+			out += '"';
+			offset++;
+		} else {
+			if (char === '"' || char === "'") quote = char;
+			out += char;
+		}
+	}
+	return out;
+}
+
+/** The decoded body of the `$'...'` that starts at `start`, and the offset of its closing quote. */
+function readAnsiC(command: string, start: number): { end: number; value: string } {
+	let value = '';
+	let at = start;
+	for (; at < command.length && command[at] !== "'"; at++) {
+		const decoded = command[at] === '\\' ? ansiCEscape(command, at) : undefined;
+		if (decoded === undefined) value += command[at]!;
+		else {
+			value += decoded.value;
+			at += decoded.length - 1;
+		}
+	}
+	const nul = value.indexOf('\0');
+	return { end: at, value: nul < 0 ? value : value.slice(0, nul) };
+}

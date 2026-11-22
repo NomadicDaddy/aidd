@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - `document-changes` and `spernakit-dance` are back under the skill catalog's 500-line limit, with nothing they say changed. `document-changes` moves its patch-milestone rules, its anti-pattern table and the README version-line definition into `references/`, and `spernakit-dance` moves its resume rules into `references/checkpoint.md`. Each move leaves a pointer where the text was. The two skills had grown to 546 and 509 lines in 3.9.18 and 3.9.19, which left the full test suite red.
 
+## [3.9.22] - 2026-11-21
+
+### Fixed
+
+- `check:credential-disclosure` now reads bash's `$'...'` quoting in every command the way bash decodes it. A path spelled with an escape, such as `cat ~/$'.aidd/\143onfig.json'` or `bash -c $'cat ~/\x2eaidd/config.json'`, opens the user config, but the gate read the escape text as written and flagged nothing. It decoded `$'...'` only inside a PowerShell here-string. A decoded quote keeps bash's own quote boundaries, so `echo $'it\'s; cat ~/.aidd/config.json'` is now correctly just text, and a read after a script that holds an escaped quote is still judged. An escape bash keeps as written stays as written, and `$"..."` reads as ordinary double quotes. Over the 931 retained run logs the gate still reports nothing new.
+
 ## [3.9.21] - 2026-11-21
 
 ### Changed

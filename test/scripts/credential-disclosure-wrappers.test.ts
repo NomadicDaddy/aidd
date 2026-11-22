@@ -25,6 +25,27 @@ describe('credential-disclosure: a shell behind a wrapper is read as it runs', (
 		expect(commandCredentialLabel(command, 'ok')).toBe(CONFIG);
 	});
 
+	// Morticia L-1 on 1271145c: more wrappers that run their command.
+	test.each([
+		`doas -u root bash -c ${SCRIPT}`,
+		`time -p bash -c ${SCRIPT}`,
+		`stdbuf -o L bash -c ${SCRIPT}`,
+		`ionice -c 3 bash -c ${SCRIPT}`,
+		`chroot --userspec=me / bash -c ${SCRIPT}`,
+	])('%s', (command) => {
+		expect(commandCredentialLabel(command, 'ok')).toBe(CONFIG);
+	});
+
+	// Morticia M-1 on 1271145c: env runs its -S value as a command line, expanding ${VAR} itself.
+	test.each([
+		"env -S 'cat ${HOME}/.aidd/config.json'",
+		'env -S "cat ${HOME}/.aidd/config.json"',
+		"env --split-string='cat ${HOME}/.aidd/config.json'",
+		`env -S 'bash -c "cat ~/.aidd/config.json"'`,
+	])('env runs its split string: %s', (command) => {
+		expect(commandCredentialLabel(command, 'ok')).toBe(CONFIG);
+	});
+
 	test('a read behind a wrapper is still a read', () => {
 		expect(commandCredentialLabel('sudo cat ~/.aidd/config.json', 'ok')).toBe(CONFIG);
 	});
@@ -37,6 +58,8 @@ describe('credential-disclosure: a wrapper does not turn text into a read', () =
 		"sudo bash -c 'echo hi' '$(cat ~/.aidd/config.json)'",
 		'command -v cat ~/.aidd/config.json',
 		'env X=1',
+		"env -S 'echo ${HOME}/.aidd/config.json'",
+		'ionice -p 1234',
 	])('%s', (command) => {
 		expect(commandCredentialLabel(command, 'ok')).toBeUndefined();
 	});

@@ -30,7 +30,10 @@ const REPOSITORY_TMP_PATH = new RegExp(
 describe('test fixture roots', () => {
 	test('no file under test/ builds a fixture root in the repository', async () => {
 		// Tracked files only: a glob would also walk whatever fixtures a run has left under test/.
-		const listing = Bun.spawnSync(['git', 'ls-files', '--', 'test/*.ts'], { cwd: repoRoot });
+		const listing = Bun.spawnSync(['git', 'ls-files', '--', 'test/*.ts'], {
+			cwd: repoRoot,
+			windowsHide: true,
+		});
 		const files = listing.stdout
 			.toString()
 			.split('\n')

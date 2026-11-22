@@ -3,6 +3,7 @@ import ts from 'typescript';
 import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
 import { CREDENTIAL_PATHS } from '../../../shared/src/lib/credential-paths.ts';
 import { valueMatches } from './config-projection-output.ts';
+import { isConfigReadExpression } from './config-read.ts';
 import { type PrintableNode, printableNodeAt } from './config-schema-paths.ts';
 
 /**
@@ -21,7 +22,9 @@ export type Projection =
 /** The script of `bun -e '<script>'` or `node -e '<script>'` run alone, or undefined. */
 function soleInlineScript(command: string): string | undefined {
 	const tokens = tokenizeShell(command.trim());
-	if (tokens.length !== 3 || tokens.some((token) => token.gap.trim() !== '')) return undefined;
+	// Spaces or tabs only between the words: a line break would end the invocation and start another.
+	if (tokens.length !== 3 || tokens.slice(1).some((token) => !/^[ \t]+$/.test(token.gap)))
+		return undefined;
 	const program = tokens[0]!.text
 		.toLowerCase()
 		.split(/[/\\]/)
@@ -102,21 +105,44 @@ function projectionOf(
 	return leaf && leaf.kind !== 'object' ? { kind: 'leaf', node: leaf } : undefined;
 }
 
-/** `JSON.parse(<a read of the config file>)`: the call's text names only the user config. */
+/** `JSON.parse(<a reviewed read of the config file>)` (config-read.ts), nothing looser. */
 function isConfigParse(node: ts.Expression): boolean {
 	let current = node;
-	while (ts.isAwaitExpression(current) || ts.isParenthesizedExpression(current))
-		current = current.expression;
+	while (ts.isParenthesizedExpression(current)) current = current.expression;
 	return (
 		ts.isCallExpression(current) &&
 		current.expression.getText() === 'JSON.parse' &&
 		current.arguments.length === 1 &&
-		namesOnlyTheUserConfig(current.arguments[0]!.getText())
+		isConfigReadExpression(current.arguments[0]!)
 	);
 }
 
+/**
+ * The indentation a `JSON.stringify` call prints with: none, or `(E, null, N)` with a small number
+ * or a whitespace string. Any other second or third argument could change what is printed, so the
+ * call is not recognized (Roger #62855).
+ */
+function stringifySpace(
+	call: ts.CallExpression,
+): { space: number | string | undefined } | undefined {
+	if (call.arguments.length === 1) return { space: undefined };
+	if (call.arguments.length !== 3 || call.arguments[1]!.kind !== ts.SyntaxKind.NullKeyword)
+		return undefined;
+	const space = call.arguments[2]!;
+	if (ts.isNumericLiteral(space) && Number(space.text) <= 10)
+		return { space: Number(space.text) };
+	if (ts.isStringLiteral(space) && /^[ \t]{0,10}$/.test(space.text)) return { space: space.text };
+	return undefined;
+}
+
+/** What a recognized script prints: the projection and the indentation it is printed with. */
+export interface PrintedProjection {
+	projection: Projection;
+	space: number | string | undefined;
+}
+
 /** The single projection a script prints, or undefined when the script does anything else. */
-export function scriptProjection(script: string): Projection | undefined {
+export function scriptProjection(script: string): PrintedProjection | undefined {
 	const source = ts.createSourceFile(
 		'inline.ts',
 		script,
@@ -124,8 +150,11 @@ export function scriptProjection(script: string): Projection | undefined {
 		true,
 		ts.ScriptKind.TS,
 	);
+	// Grammar the parser had to recover from is uncertain, so it is not recognized.
+	const diagnostics = (source as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics;
+	if (diagnostics === undefined || diagnostics.length > 0) return undefined;
 	const bound = new Map<string, string[]>();
-	let printed: Projection | undefined;
+	let printed: PrintedProjection | undefined;
 	let prints = 0;
 	for (const statement of source.statements) {
 		if (ts.isVariableStatement(statement)) {
@@ -152,8 +181,10 @@ export function scriptProjection(script: string): Projection | undefined {
 			stringify.expression.getText() !== 'JSON.stringify'
 		)
 			return undefined;
-		if (stringify.arguments.length === 0 || stringify.arguments.length > 3) return undefined;
-		printed = projectionOf(stringify.arguments[0]!, bound);
+		const format = stringifySpace(stringify);
+		const projection = projectionOf(stringify.arguments[0]!, bound);
+		if (!format || !projection) return undefined;
+		printed = { projection, space: format.space };
 		prints++;
 	}
 	return prints === 1 && [...bound.values()].some((path) => path.length === 0)
@@ -172,13 +203,17 @@ export function isConfigProjection(command: string, output: unknown): boolean {
 	if (typeof output !== 'string') return false;
 	const script = soleInlineScript(command);
 	if (script === undefined || !namesOnlyTheUserConfig(script)) return false;
-	const projection = scriptProjection(script);
-	if (!projection) return false;
+	const printed = scriptProjection(script);
+	if (!printed) return false;
+	const text = output.trim();
 	let value: unknown;
 	try {
-		value = JSON.parse(output.trim());
+		value = JSON.parse(text);
 	} catch {
 		return false;
 	}
-	return valueMatches(projection, value);
+	// Lossless: the output must be exactly what JSON.stringify prints for the value it parses to,
+	// so a duplicate member JSON.parse discarded, or any extra text, cannot escape review (#62855).
+	if (JSON.stringify(value, null, printed.space) !== text) return false;
+	return valueMatches(printed.projection, value);
 }

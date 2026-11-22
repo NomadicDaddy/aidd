@@ -134,3 +134,66 @@ describe('clause 2: a short secret never passes as a key name', () => {
 		expect(isConfigProjection(keys, '["port","allowRemote"]')).toBe(true);
 	});
 });
+
+// Roger #62855: recognition is of reviewed grammar only, and validation is lossless.
+describe('uncertain grammar or lossy output stays flagged', () => {
+	const port = 'console.log(JSON.stringify(c.web.port))';
+	test.each([
+		[
+			'a JSON.parse that only mentions the path',
+			`bun -e 'const c=JSON.parse(require("child_process").execSync("cat ~/.aidd/config.json").toString()); ${port}'`,
+			'3210',
+		],
+		[
+			'a JSON.parse of a literal naming the path',
+			`bun -e 'const c=JSON.parse("{\\"note\\":\\"~/.aidd/config.json\\"}"); ${port}'`,
+			'3210',
+		],
+		[
+			'a stringify replacer',
+			inline('console.log(JSON.stringify(c.web.port, (k, v) => v, 2))'),
+			'3210',
+		],
+		['a line break between the words', `bun\n-e '${READ} ${port}'`, '3210'],
+		[
+			'a duplicate member JSON.parse would discard',
+			inline('const w=c.web; console.log(JSON.stringify({port: w.port}))'),
+			'{"port":"synthetic-secret-value","port":3210}',
+		],
+		[
+			'output not printed by the projected call',
+			inline('const w=c.web; console.log(JSON.stringify({port: w.port}))'),
+			'{"port": 3210}',
+		],
+		['a script the parser had to recover', inline(`${port} )`), '3210'],
+	])('%s', (_name, cmd, output) => {
+		expect(flagged(cmd, output)).toBe(true);
+	});
+
+	test('indented output from (E, null, 2) is recognized when it is exactly that output', () => {
+		const cmd = inline('console.log(JSON.stringify(Object.keys(c.web), null, 2))');
+		const output = JSON.stringify(
+			['allowedOrigins', 'allowedRoots', 'allowRemote', 'port'],
+			null,
+			2,
+		);
+		expect(flagged(cmd, output)).toBe(false);
+		expect(flagged(cmd, JSON.stringify(['allowedOrigins', 'allowedRoots', 'port']))).toBe(true);
+	});
+
+	test.each([
+		[
+			'readFileSync with utf8',
+			'const c=JSON.parse(require("fs").readFileSync(require("os").homedir()+"/.aidd/config.json","utf8"));',
+		],
+		[
+			'a template path',
+			'const c=JSON.parse(await Bun.file(`${process.env.USERPROFILE}/.aidd/config.json`).text());',
+		],
+	])('a reviewed read is recognized: %s', (_name, read) => {
+		const cmd = `bun -e '${read} console.log(JSON.stringify(Object.keys(c.web)))'`;
+		expect(isConfigProjection(cmd, '["allowedOrigins","allowedRoots","allowRemote"]')).toBe(
+			true,
+		);
+	});
+});

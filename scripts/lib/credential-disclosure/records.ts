@@ -165,10 +165,10 @@ export function parseDisclosureRecords(lines: string[]): DisclosureRecord[] {
  * The permission layer's refusal, which means the tool never ran — so there is no file content
  * for the result to be carrying and nothing was disclosed.
  *
- * `hasReturnedContent` asks only whether the payload is longer than a threshold, and a refusal
- * sentence clears it easily ("Permission to use Bash with command sed -n '1,60p' .env has been
- * denied." is 72 characters). Two denied reads of a `.env` therefore scored identically to two
- * successful ones and the gate asked for a rotation that nothing had exposed.
+ * `hasReturnedContent` asks only whether the payload holds any non-blank text, and a refusal
+ * sentence is text ("Permission to use Bash with command sed -n '1,60p' .env has been denied.").
+ * Two denied reads of a `.env` would therefore score identically to two successful ones, and the
+ * gate would ask for a rotation that nothing had exposed.
  *
  * Anchored at both ends, and `every` rather than `some` for composite payloads: a result is
  * excused only when the refusal is the whole of it. File content that merely quotes the sentence,

@@ -66,5 +66,8 @@ describe('the Codex audit shapes', () => {
 		expect(hits(call('r2', '~/.aws/credentials'), result('r2', 'k9Xq2Lz7'))).toBe(1);
 		expect(hits(command('cat /project/.env', ''))).toBe(0);
 		expect(hits(command('cat /project/.env', '   \n'))).toBe(0);
+		// A refusal is text, but the tool never ran, so it excuses the read by its own rule.
+		const refusal = "Permission to use Bash with command sed -n '1,60p' .env has been denied.";
+		expect(hits(call('r3', '/project/.env'), result('r3', refusal))).toBe(0);
 	});
 });

@@ -10,6 +10,12 @@ All notable public aidd releases are documented here.
 - The test suite no longer leaves fixture repositories in the aidd checkout. Two shared test helpers and 18 test files built their fixture roots in the repository root, so an interrupted run left folders such as `.tmp-orchestrator-tests-work-results` there until that suite ran again. Every fixture root now lives under the suite's own temp tree, which each run sweeps at its start. `bun run test` also fails a run that leaves any new entry in the repository root, apart from the coverage folder it was told to write, and a test checks that no file under `test/` builds a `.tmp` path in the checkout.
 - `document-changes` and `spernakit-dance` are back under the skill catalog's 500-line limit, with nothing they say changed. `document-changes` moves its patch-milestone rules, its anti-pattern table and the README version-line definition into `references/`, and `spernakit-dance` moves its resume rules into `references/checkpoint.md`. Each move leaves a pointer where the text was. The two skills had grown to 546 and 509 lines in 3.9.18 and 3.9.19, which left the full test suite red.
 
+## [3.9.27] - 2026-11-22
+
+### Fixed
+
+- Scheduled tasks with no project run again. They launched from the applications root, which a launch refuses as a bare root unless the root holds a `.aidd` folder of its own, so once the stray `D:\applications\.aidd` was removed the daily news digest and the log review failed at dispatch with "is a configured project root, not a project". A task with no project now works in aidd's own directory, `<web data dir>/scheduled-no-project`, separate from the Director's `data/director` and never at the root, so it no longer scaffolds a `.aidd` folder there. That directory comes only from the configured data directory, works however `web.allowedRoots` is set, and is recognised by its exact path before any root check; every launch that names a project is checked as before. A task's saved recipe parameters are checked against the same directory it launches in.
+
 ## [3.9.26] - 2026-11-22
 
 ### Fixed

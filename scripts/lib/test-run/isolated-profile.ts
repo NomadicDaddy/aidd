@@ -11,7 +11,15 @@ import { testTempRootFor } from '../test-temp-root.ts';
  * the user config at metadataPath(homedir(), 'config.json'), and homedir() follows USERPROFILE and
  * HOME, so every test phase gets both pointed at a profile under testTempRoot that holds no aidd
  * config, and runs without any credential variable.
+ *
+ * The contract for tests that spawn children: a child spawned with no `env`, or with one built
+ * from `...process.env`, inherits this profile. On Windows a child given an env without
+ * USERPROFILE resolves the operator's real profile, so a test that builds an env from scratch must
+ * carry USERPROFILE and HOME over (Morticia F-3; no test does that today).
  */
+
+/** Per-user config and cache roots other tools read; each is redirected into the profile. */
+const USER_DIRECTORIES = ['APPDATA', 'LOCALAPPDATA', 'XDG_CACHE_HOME', 'XDG_CONFIG_HOME'] as const;
 
 /** Set on every isolated test process, naming its profile, so the preload can check it. */
 export const ISOLATED_HOME_ENV = 'AIDD_TEST_ISOLATED_HOME';
@@ -34,16 +42,20 @@ const PROFILE_VARIABLES = new Set([
 ]);
 
 /**
- * True for a variable a test process must not inherit: any key, token or secret (every name ending
- * `_API_KEY`, `_TOKEN` or `_SECRET`, which covers ZHIPU_API_KEY, XAI_API_KEY, OPENAI_API_KEY,
- * NATIVE_API_KEY, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_API_KEY, CLINE_API_KEY,
- * OPENROUTER_API_KEY, AI_GATEWAY_API_KEY, V0_API_KEY, CODEX_AUTH_TOKEN and the aidd tokens), and
- * each name in {@link PROFILE_VARIABLES}.
+ * True for a variable a test process must not inherit: any key, token, secret, password or
+ * credential file (every name ending `_API_KEY`, `_ACCESS_KEY`, `_TOKEN`, `_SECRET`, `_PASSWORD`
+ * or `_CREDENTIALS`, which covers ZHIPU_API_KEY, XAI_API_KEY, OPENAI_API_KEY, NATIVE_API_KEY,
+ * ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_API_KEY, CLINE_API_KEY, OPENROUTER_API_KEY,
+ * AI_GATEWAY_API_KEY, V0_API_KEY, CODEX_AUTH_TOKEN, the aidd tokens, AWS_SECRET_ACCESS_KEY and
+ * GOOGLE_APPLICATION_CREDENTIALS; Morticia F-4), and each name in {@link PROFILE_VARIABLES}.
  * @param name The variable's name.
  * @returns True when the variable is withheld from test processes.
  */
 export function isCredentialVariable(name: string): boolean {
-	return /(?:_API_KEY|_TOKEN|_SECRET)$/i.test(name) || PROFILE_VARIABLES.has(name.toUpperCase());
+	return (
+		/(?:_API_KEY|_ACCESS_KEY|_TOKEN|_SECRET|_PASSWORD|_CREDENTIALS)$/i.test(name) ||
+		PROFILE_VARIABLES.has(name.toUpperCase())
+	);
 }
 
 /**
@@ -85,7 +97,7 @@ export function isolationProblem(
  */
 export function prepareIsolatedProfile(projectRoot: string): string {
 	const home = join(testTempRootFor(projectRoot), 'profile');
-	mkdirSync(home, { recursive: true });
+	for (const name of USER_DIRECTORIES) mkdirSync(join(home, name), { recursive: true });
 	writeFileSync(
 		join(home, '.gitconfig'),
 		'[user]\n\tname = aidd tests\n\temail = tests@aidd.invalid\n[init]\n\tdefaultBranch = main\n',
@@ -95,8 +107,10 @@ export function prepareIsolatedProfile(projectRoot: string): string {
 
 /**
  * The environment one test phase runs with: the given one without any credential variable, with
- * HOME and USERPROFILE at the isolated profile. Bun's install cache follows the home folder, so it
- * is pinned to the operator's own cache, keeping installs and bunx offline.
+ * HOME and USERPROFILE at the isolated profile, and the per-user config and cache roots (APPDATA,
+ * LOCALAPPDATA, XDG_CONFIG_HOME, XDG_CACHE_HOME) redirected into it, so no backend a test starts
+ * reads the operator's settings there either (Morticia F-2). Bun's install cache follows the home
+ * folder, so it is pinned to the operator's own cache, keeping installs and bunx offline.
  * @param source The environment to start from.
  * @param home The isolated profile.
  * @returns The phase environment.
@@ -107,6 +121,7 @@ export function isolatedTestEnv(source: NodeJS.ProcessEnv, home: string): NodeJS
 		if (!isCredentialVariable(name)) env[name] = value;
 	}
 	env.BUN_INSTALL_CACHE_DIR ??= join(homedir(), '.bun', 'install', 'cache');
+	for (const name of USER_DIRECTORIES) env[name] = join(home, name);
 	env.HOME = home;
 	env.USERPROFILE = home;
 	env[ISOLATED_HOME_ENV] = home;

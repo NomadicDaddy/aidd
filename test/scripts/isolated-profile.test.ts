@@ -50,6 +50,16 @@ describe('isolatedTestEnv', () => {
 		expect(env[ISOLATED_HOME_ENV]).toBe('D:/tmp/profile');
 	});
 
+	// Morticia F-2: per-user config and cache roots move into the profile too.
+	test('redirects APPDATA, LOCALAPPDATA and the XDG roots into the profile', () => {
+		const env = isolatedTestEnv(
+			{ ...operator, APPDATA: 'D:/operator-home/AppData/Roaming', XDG_CONFIG_HOME: 'D:/x' },
+			'D:/tmp/profile',
+		);
+		for (const name of ['APPDATA', 'LOCALAPPDATA', 'XDG_CACHE_HOME', 'XDG_CONFIG_HOME'])
+			expect(env[name]).toBe(join('D:/tmp/profile', name));
+	});
+
 	test("keeps Bun's install cache on the operator's own cache", () => {
 		expect(isolatedTestEnv(operator, 'D:/tmp/profile').BUN_INSTALL_CACHE_DIR).toContain('.bun');
 		expect(
@@ -85,6 +95,10 @@ describe('isCredentialVariable', () => {
 			'OPENCODE_CONFIG',
 			'KILOCODE_CONFIG',
 			'ZRUN_CONFIG',
+			// Morticia F-4: keys, passwords and credential files outside the AI providers.
+			'AWS_SECRET_ACCESS_KEY',
+			'DATABASE_PASSWORD',
+			'GOOGLE_APPLICATION_CREDENTIALS',
 		])
 			expect(isCredentialVariable(name)).toBe(true);
 		for (const name of [

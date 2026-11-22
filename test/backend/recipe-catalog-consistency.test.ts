@@ -83,6 +83,29 @@ describe('bundled recipe consistency', () => {
 		}
 	});
 
+	// Audit mode runs one audit per session, and each session is one iteration, so an audit step's
+	// own maxIterations overrides the operator's limit and stops the run with audits still pending.
+	// "audit (all)" carried a 3 from aidd 3.0.0 and stopped repose after two of 26 audits
+	// (remediation-20261121-audit-all-recipe-caps-three-audits, Phillip #62087).
+	test('no audit step caps its iterations below the audits it runs', async () => {
+		const recipes = await readRecipes();
+		for (const [id, recipe] of recipes) {
+			for (const [index, step] of recipe.steps.entries()) {
+				const config = step.configJson;
+				const where = `${id} step ${index + 1}`;
+				if (config.auditAll === true)
+					expect(config.maxIterations, `${where} runs every audit`).toBeUndefined();
+				else if (
+					typeof config.auditNames === 'string' &&
+					config.maxIterations !== undefined
+				)
+					expect(config.maxIterations, `${where} audits`).toBeGreaterThanOrEqual(
+						config.auditNames.split(',').length,
+					);
+			}
+		}
+	});
+
 	test('forwards the optional feature target through every coding workflow', async () => {
 		const recipes = await readRecipes();
 		for (const id of [

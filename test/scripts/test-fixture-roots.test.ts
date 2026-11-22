@@ -106,7 +106,21 @@ describe('newRootEntries', () => {
 		test('a directory outside the checkout exempts nothing', () => {
 			expect(lcov('--coverage-dir', join(repoRoot, 'elsewhere'))).toEqual([]);
 			expect(lcov('--coverage-dir=../sibling')).toEqual([]);
-			expect(lcov('--coverage-dir', '.')).toEqual([]);
+			expect(lcov('--coverage-dir', '../fixture-project-sibling/cov')).toEqual([]);
+		});
+
+		// Roger #62338: with the checkout itself as the directory, lcov writes lcov.info straight
+		// into the root, so exactly that file is exempt.
+		test('the checkout root as the directory exempts exactly lcov.info', () => {
+			expect(lcov('--coverage-dir', '.')).toEqual(['lcov.info']);
+			expect(lcov('--coverage-dir', project)).toEqual(['lcov.info']);
+			const declared = declaredRootOutputs(
+				['--coverage-reporter=lcov', '--coverage-dir', '.'],
+				project,
+			);
+			expect(
+				newRootEntries(new Set(), ['lcov.info', 'coverage', '.tmp-x'], declared),
+			).toEqual(['.tmp-x', 'coverage']);
 		});
 
 		test("an lcov run with no directory exempts Bun's default coverage folder", () => {

@@ -12,6 +12,9 @@ import { isAbsolute, relative, resolve } from 'node:path';
 /** Where Bun writes a file-producing coverage report when no `--coverage-dir` is given. */
 const BUN_DEFAULT_COVERAGE_DIR = 'coverage';
 
+/** The file the lcov reporter writes inside its coverage directory. */
+const LCOV_REPORT_FILE = 'lcov.info';
+
 /** The value of a `--name value` or `--name=value` option at `index`, or undefined. */
 function optionValue(args: readonly string[], index: number, name: string): string | undefined {
 	const arg = args[index]!;
@@ -42,6 +45,8 @@ export function declaredRootOutputs(args: readonly string[], projectRoot: string
 		projectRoot,
 		resolve(projectRoot, directory ?? BUN_DEFAULT_COVERAGE_DIR),
 	);
+	// The checkout root itself: lcov writes its report straight into it (Roger #62338).
+	if (inside === '') return new Set([LCOV_REPORT_FILE]);
 	const [first] = inside.split(/[/\\]/);
 	// A parent segment, not a name that merely starts with dots: `..coverage` is inside.
 	if (!first || first === '..' || isAbsolute(inside)) return new Set();

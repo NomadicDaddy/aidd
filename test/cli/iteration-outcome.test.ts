@@ -4,8 +4,9 @@ import { join } from 'node:path';
 
 import { classifyIterationOutcome } from '../../cli/src/orchestrator/run/iteration-outcome.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const rootDir = join(import.meta.dir, '..', '..', '.tmp-iteration-outcome-tests');
+const rootDir = join(testTempRoot, 'iteration-outcome-tests');
 
 const baseWork = {
 	description: 'directive run',

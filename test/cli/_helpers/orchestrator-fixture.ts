@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 import { resolveRunPlan } from '../../../cli/src/plan/resolve.ts';
 import { removeTempTree } from '../../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../../_helpers/temp.ts';
 
 export const rootDir = join(import.meta.dir, '..', '..', '..');
 export const slowOrchestratorTestTimeoutMs = 15_000;
@@ -265,7 +266,7 @@ export function createOrchestratorTestContext(scope: string): {
 	cleanup: () => Promise<void>;
 	makeStore: (name: string) => Promise<FileAiddStore>;
 } {
-	const tmpRoot = join(rootDir, `.tmp-orchestrator-tests-${scope}`);
+	const tmpRoot = join(testTempRoot, `orchestrator-tests-${scope}`);
 	const claimed = new Set<string>();
 	const initialCleanup = removeTempTree(tmpRoot);
 	return {

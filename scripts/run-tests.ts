@@ -13,6 +13,7 @@ import { ChildProcessReaper } from '../shared/src/lib/childProcessReaper.ts';
 import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
 import { acquireTestRunLock, markTestRunChild, readActiveTestRun } from './lib/test-run-lock.ts';
 import { buildBunTestRuns } from './lib/test-run/arguments.ts';
+import { declaredRootOutputs, newRootEntries, rootEntries } from './lib/test-run/root-entries.ts';
 import { runTestPhase, type TestPhaseResult } from './lib/test-run/stall-watchdog.ts';
 import { sweepOrphanTestTempTrees, testTempRootFor } from './lib/test-temp-root.ts';
 
@@ -55,6 +56,7 @@ try {
 	}
 
 	exitCode = 0;
+	const rootBefore = rootEntries(projectRoot);
 	const runs = buildBunTestRuns(Bun.argv.slice(2));
 	const failedPhases: number[] = [];
 	for (const [index, args] of runs.entries()) {
@@ -101,6 +103,20 @@ try {
 	}
 	if (runs.length > 1 && failedPhases.length > 0) {
 		console.error(`\nTest phase(s) ${failedPhases.join(', ')} of ${runs.length} failed.`);
+	}
+	// A fixture left in the repository root fails the run, whatever the test named it.
+	const strays = newRootEntries(
+		rootBefore,
+		rootEntries(projectRoot),
+		declaredRootOutputs(Bun.argv.slice(2)),
+	);
+	if (strays.length > 0) {
+		console.error(
+			`\nThe suite left ${strays.length} new entr${strays.length === 1 ? 'y' : 'ies'} in the ` +
+				`repository root: ${strays.join(', ')}. Build fixtures under testTempRoot ` +
+				'(test/_helpers/temp.ts) instead.',
+		);
+		if (exitCode === 0) exitCode = 1;
 	}
 } catch (err) {
 	console.error(err instanceof Error ? err.message : err);

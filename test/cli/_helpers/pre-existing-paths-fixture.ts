@@ -7,9 +7,10 @@ import { FileAiddStore } from 'aidd-shared/metadata/store';
 import type { RunPlan } from 'aidd-shared/plan/types';
 import { runOrchestrator } from '../../../cli/src/orchestrator/orchestrator.ts';
 import { resolveRunPlan } from '../../../cli/src/plan/resolve.ts';
+import { testTempRoot } from '../../_helpers/temp.ts';
 
-export const rootDir = join(import.meta.dir, '..', '..', '..');
-export const tmpRoot = join(rootDir, '.tmp-pre-existing-paths-tests');
+const rootDir = join(import.meta.dir, '..', '..', '..');
+export const tmpRoot = join(testTempRoot, 'pre-existing-paths-tests');
 export const dirtyPath = 'src/teammate.ts';
 export const committedContent = 'export const a = 1;\n';
 export const teammateContent = 'export const a = 2; // not committed yet\n';

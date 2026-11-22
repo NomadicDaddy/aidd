@@ -8,8 +8,9 @@ import { auditNames, pendingAuditNames } from '../../cli/src/modes/audit-selecti
 import type { ModeContext } from 'aidd-shared/modes/types';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const rootDir = join(import.meta.dir, '..', '..', '.tmp-audit-selection');
+const rootDir = join(testTempRoot, 'audit-selection');
 
 const config: ResolvedConfig = {
 	cli: 'native',

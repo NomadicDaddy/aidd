@@ -28,9 +28,10 @@ import {
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { initialRunTotals } from '../../cli/src/orchestrator/run/types.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
 const rootDir = join(import.meta.dir, '..', '..');
-const tmpRoot = join(rootDir, '.tmp-active-run-heartbeat-tests');
+const tmpRoot = join(testTempRoot, 'active-run-heartbeat-tests');
 const config: ResolvedConfig = {
 	cli: 'native',
 	defaultProvider: 'zhipu',

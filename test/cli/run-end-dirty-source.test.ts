@@ -10,6 +10,7 @@ import { parseArgs } from 'aidd-shared/args/index';
 import { runOrchestrator } from '../../cli/src/orchestrator/orchestrator.ts';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
 // Regression coverage for run-end-dirty-tree-check: a run that dirties tracked source AFTER its
 // last feature commit (the post-commit formatter/codegen case) must not end as a silent clean
@@ -17,7 +18,7 @@ import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 // pre-existing operator dirt and aidd-owned .aidd metadata churn must never trip it.
 
 const rootDir = join(import.meta.dir, '..', '..');
-const tmpRoot = join(rootDir, '.tmp-run-end-dirty-source-tests');
+const tmpRoot = join(testTempRoot, 'run-end-dirty-source-tests');
 const slowTestTimeoutMs = 15_000;
 const config: ResolvedConfig = {
 	cli: 'native',

@@ -6,9 +6,9 @@ import { parseArgs } from 'aidd-shared/args/index';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { type DoctorProber, runPreflightDoctor } from '../../cli/src/orchestrator/run/doctor.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const rootDir = join(import.meta.dir, '..', '..');
-const tmpRoot = join(rootDir, '.tmp-doctor-tests');
+const tmpRoot = join(testTempRoot, 'doctor-tests');
 
 const config: ResolvedConfig = {
 	cli: 'native',

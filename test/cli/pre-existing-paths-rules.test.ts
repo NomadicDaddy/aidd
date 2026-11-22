@@ -17,12 +17,12 @@ import {
 	withPreExistingPathWatch,
 } from '../../cli/src/orchestrator/run/pre-existing-paths.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 import {
 	committedContent,
 	dirtyPath,
 	makeProject,
 	resolvePlan,
-	rootDir,
 	runGit,
 	teammateContent,
 } from './_helpers/pre-existing-paths-fixture.ts';
@@ -30,7 +30,7 @@ import {
 // The rules Morticia's review of 961d3f7 asked for, from the watch's own surface: what a directive
 // may be delegated, a second change to a reported path, when a file is read, and non-ASCII names.
 
-const tmpRoot = join(rootDir, '.tmp-pre-existing-paths-rules-tests');
+const tmpRoot = join(testTempRoot, 'pre-existing-paths-rules-tests');
 const toolEvent = { args: {}, tool: 'bash', type: 'tool_call' } as const;
 
 function planFor(projectDir: string, mode: string, prompt: Record<string, unknown> = {}): RunPlan {

@@ -12,8 +12,9 @@ import { auditNames } from '../../cli/src/modes/audit-selection.ts';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { explicitProjectProfileError } from '../../shared/src/metadata/project-profile.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const rootDir = join(import.meta.dir, '..', '..', '.tmp-audit-selection-rejected-profile');
+const rootDir = join(testTempRoot, 'audit-selection-rejected-profile');
 
 const config: ResolvedConfig = {
 	cli: 'native',

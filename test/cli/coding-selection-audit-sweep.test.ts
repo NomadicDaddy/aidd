@@ -8,12 +8,13 @@ import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { featureQuery } from '../../cli/src/modes/coding/selection.ts';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
 // The project page offers "N approved audit findings ready to work" and launches
 // --audit-findings. The sweep must work only those findings: an ordinary backlog record, even one
 // of better priority, is not what the page offered (reported by auden, mail 1ecc545c).
 
-const rootDir = join(import.meta.dir, '..', '..', '.tmp-coding-selection-audit-sweep');
+const rootDir = join(testTempRoot, 'coding-selection-audit-sweep');
 
 const config: ResolvedConfig = {
 	cli: 'native',

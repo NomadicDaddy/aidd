@@ -24,9 +24,10 @@ import { writeRunSummary } from '../../cli/src/orchestrator/run/artifacts.ts';
 import { initialRunTotals } from '../../cli/src/orchestrator/run/types.ts';
 import { CliActiveRunHeartbeat } from '../../cli/src/orchestrator/active-run-heartbeat.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
 const rootDir = join(import.meta.dir, '..', '..');
-const tmpRoot = join(rootDir, '.tmp-run-ai-summary-tests');
+const tmpRoot = join(testTempRoot, 'run-ai-summary-tests');
 
 const baseConfig: ResolvedConfig = {
 	cli: 'native',

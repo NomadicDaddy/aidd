@@ -21,8 +21,9 @@ import { rejectedAuditReportsNote } from '../../cli/src/orchestrator/run/carryov
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { initializeGitProject } from './_helpers/orchestrator-fixture.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const rootDir = join(import.meta.dir, '..', '..', '.tmp-mode-tests');
+const rootDir = join(testTempRoot, 'mode-tests');
 const config: ResolvedConfig = {
 	cli: 'native',
 	reasoningEffort: 'low',

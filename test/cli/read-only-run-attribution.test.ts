@@ -17,12 +17,13 @@ import { accumulateIterationCommits } from '../../cli/src/orchestrator/run/run-a
 import { initialRunTotals, type RunAccumulator } from '../../cli/src/orchestrator/run/types.ts';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
 // A read-only run changes nothing, so whatever lands in the repository while it runs belongs to
 // someone else. A read-only feature-review on deeper was credited with three of a teammate's
 // commits and one of his completions, and its AI summary said it had done his work (#11791).
 
-const tmpRoot = join(import.meta.dir, '..', '..', '.tmp-read-only-run-attribution-tests');
+const tmpRoot = join(testTempRoot, 'read-only-run-attribution-tests');
 
 const config: ResolvedConfig = {
 	cli: 'native',

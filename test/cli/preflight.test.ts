@@ -25,7 +25,7 @@ import {
 	writeCliActiveRunRecord,
 } from '../../shared/src/metadata/active-runs.ts';
 
-import { testTempDir } from '../_helpers/temp.ts';
+import { testTempDir, testTempRoot } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 const config: ResolvedConfig = {
 	cli: 'native',
@@ -45,7 +45,7 @@ const config: ResolvedConfig = {
 	web: defaultWebConfig,
 };
 
-const tmpRoot = join(import.meta.dir, '..', '..', '.tmp-preflight-completed-tests');
+const tmpRoot = join(testTempRoot, 'preflight-completed-tests');
 
 afterEach(async () => {
 	await removeTempTree(tmpRoot);

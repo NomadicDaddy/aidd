@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const tmpRoot = join(import.meta.dir, '..', '..', '.tmp-tests', 'run-summary-secrets');
+const tmpRoot = join(testTempRoot, 'run-summary-secrets');
 
 afterEach(async () => {
 	await removeTempTree(tmpRoot);

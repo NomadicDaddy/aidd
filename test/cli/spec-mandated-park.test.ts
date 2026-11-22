@@ -7,14 +7,15 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { classifyWebRun } from 'aidd-shared/runs/outcome';
 import { parkReasonForSummary } from '../../cli/src/modes/coding/verification.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
-import { rootDir, runBackend, runGit } from './_helpers/pre-existing-paths-fixture.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
+import { runBackend, runGit } from './_helpers/pre-existing-paths-fixture.ts';
 
 // run_1792066967106_c0bc9f97 on beazley.org: a finding whose criterion 9 required it to stay backlog
 // was honoured by the agent and recorded as exit 73. State alone cannot tell that from an agent that
 // did nothing, so the park is declared. Exempting the exit alone would loop, because the record is
 // selected again, so these also pin that the run stops after one iteration.
 
-const tmpRoot = join(rootDir, '.tmp-spec-mandated-park-tests');
+const tmpRoot = join(testTempRoot, 'spec-mandated-park-tests');
 const slowTestTimeoutMs = 15_000;
 const parkedMarker =
 	'AIDD_RESULT: {"featureId":"feature-core","status":"parked","reason":"Waiting on the operator to rotate the token."}\n';

@@ -4,8 +4,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { gitDirtyFileCount } from '../../cli/src/orchestrator/run/git.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const tmpRoot = join(import.meta.dir, '..', '..', '.tmp-dirty-tree-count-tests');
+const tmpRoot = join(testTempRoot, 'dirty-tree-count-tests');
 
 async function runGit(projectDir: string, args: string[]): Promise<void> {
 	const proc = Bun.spawn(['git', '-C', projectDir, ...args], {

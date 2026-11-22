@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { selectNextFeature } from 'aidd-shared/metadata/features';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 
-const tmpRoot = join(import.meta.dir, '..', '..', '.tmp-tests');
+const tmpRoot = join(testTempRoot, 'metadata-store-tests');
 
 async function makeStore(name: string): Promise<FileAiddStore> {
 	const projectDir = join(tmpRoot, name);

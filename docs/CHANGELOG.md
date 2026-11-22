@@ -6,6 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- The test suite no longer leaves fixture repositories in the aidd checkout. Two shared test helpers and 18 test files built their fixture roots in the repository root, so an interrupted run left folders such as `.tmp-orchestrator-tests-work-results` there until that suite ran again. Every fixture root now lives under the suite's own temp tree, which each run sweeps at its start. `bun run test` also fails a run that leaves any new entry in the repository root, apart from the coverage folder it was told to write, and a test checks that no file under `test/` builds a `.tmp` path in the checkout.
 - `document-changes` and `spernakit-dance` are back under the skill catalog's 500-line limit, with nothing they say changed. `document-changes` moves its patch-milestone rules, its anti-pattern table and the README version-line definition into `references/`, and `spernakit-dance` moves its resume rules into `references/checkpoint.md`. Each move leaves a pointer where the text was. The two skills had grown to 546 and 509 lines in 3.9.18 and 3.9.19, which left the full test suite red.
 
 ## [3.9.24] - 2026-11-21

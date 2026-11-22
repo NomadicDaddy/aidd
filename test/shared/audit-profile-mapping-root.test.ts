@@ -3,10 +3,11 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 import { loadAuditProfileMapping } from '../../shared/src/metadata/audit-profile-mapping.ts';
 
 const repoRoot = join(import.meta.dir, '..', '..');
-const tmpRoot = join(repoRoot, '.tmp-tests', 'audit-profile-mapping-root');
+const tmpRoot = join(testTempRoot, 'audit-profile-mapping-root');
 
 afterEach(async () => {
 	await removeTempTree(tmpRoot);

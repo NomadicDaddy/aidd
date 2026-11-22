@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempRoot } from '../_helpers/temp.ts';
 import {
 	buildScoreInput,
 	collectProjectEvidence,
@@ -11,7 +12,7 @@ import {
 	scoreAudit,
 } from 'aidd-shared/metadata/audit-scoring';
 
-const rootDir = join(import.meta.dir, '..', '..', '.tmp-audit-scoring');
+const rootDir = join(testTempRoot, 'audit-scoring');
 
 afterEach(async () => {
 	await removeTempTree(rootDir);

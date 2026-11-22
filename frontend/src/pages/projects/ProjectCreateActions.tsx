@@ -105,8 +105,10 @@ export function ProjectCreateActions({
 					{createLabel}
 				</Button>
 			</div>
+			{/* Alone on its line at every width, so the end alignment is for the wide row only: on a
+			    phone the buttons wrap and the line reads from the left (mobile-end-alignment). */}
 			{showMissing ? (
-				<p className={`${fieldHintClass} text-right`} id={missingId}>
+				<p className={`${fieldHintClass} sm:text-right`} id={missingId}>
 					{`Create needs ${createMissing.join(', ')}.`}
 				</p>
 			) : null}

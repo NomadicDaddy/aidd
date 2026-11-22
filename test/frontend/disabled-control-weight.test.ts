@@ -121,8 +121,9 @@ describe('disabled control weight', () => {
 			readFile(resolve(FRONTEND_ROOT, 'src/pages/projects/ProjectIngestLane.tsx'), 'utf8'),
 		]);
 
+		// The Create button, whatever else it carries (it is described by the "Create needs" line).
 		expect(createActions).toMatch(
-			/<Button disabled=\{createDisabled\} onClick=\{onSubmit\} variant="primary">/u,
+			/<Button\b[^>]*?\bdisabled=\{createDisabled\}[^>]*?\bvariant="primary"/su,
 		);
 		expect(ingestLane).toMatch(
 			/disabled=\{selectedIds\.size === 0 \|\| importProjects\.isPending\}[\s\S]*?variant="primary"/u,

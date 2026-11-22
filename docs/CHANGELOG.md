@@ -16,6 +16,7 @@ All notable public aidd releases are documented here.
 
 - `check:credential-disclosure` no longer flags a config inspection that printed only structure. A single `bun -e` or `node -e` that parses `~/.aidd/config.json` and prints `JSON.stringify` of key names, a boolean setting or the web port is excused when the whole output fits what the script projected. A printed string value, a record id, a path, a second print or a chained command still counts as a read.
 - `check:credential-disclosure` now catches a read that returned one short secret. A result counted as returned content only when it was longer than 40 characters, so `cat .env` printing a single short `API_TOKEN=…` line scanned clean.
+- On a phone, the New Project panel's "Create needs" line now reads from the left under the wrapped buttons; it stays right-aligned on wider screens. 3.9.25 had aligned it right at every width, which two frontend checks then failed on main.
 
 ## [3.9.25] - 2026-11-22
 

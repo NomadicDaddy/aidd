@@ -93,15 +93,19 @@ describe('bundled recipe consistency', () => {
 			for (const [index, step] of recipe.steps.entries()) {
 				const config = step.configJson;
 				const where = `${id} step ${index + 1}`;
+				// auditNames is read as the pipeline reads it (helpers.ts configStringList): a
+				// comma-separated string or an array of names (Morticia N-1, #62163).
+				const named = config.auditNames;
+				const audits =
+					typeof named === 'string'
+						? named.split(',').filter((name) => name.trim() !== '').length
+						: Array.isArray(named)
+							? named.filter((name) => typeof name === 'string').length
+							: 0;
 				if (config.auditAll === true)
 					expect(config.maxIterations, `${where} runs every audit`).toBeUndefined();
-				else if (
-					typeof config.auditNames === 'string' &&
-					config.maxIterations !== undefined
-				)
-					expect(config.maxIterations, `${where} audits`).toBeGreaterThanOrEqual(
-						config.auditNames.split(',').length,
-					);
+				else if (audits > 0 && config.maxIterations !== undefined)
+					expect(config.maxIterations, `${where} audits`).toBeGreaterThanOrEqual(audits);
 			}
 		}
 	});

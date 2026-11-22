@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import {
 	isCredentialVariable,
 	ISOLATED_HOME_ENV,
+	isolatedProfilePath,
 	isolatedTestEnv,
 	isolationProblem,
 	prepareIsolatedProfile,
@@ -113,39 +114,79 @@ describe('isCredentialVariable', () => {
 });
 
 describe('isolationProblem', () => {
-	const home = 'D:/tmp/profile';
-	const isolated = { [ISOLATED_HOME_ENV]: home, PATH: '/usr/bin' };
+	const profile = 'D:/tmp/profile';
+	const owned = {
+		env: { [ISOLATED_HOME_ENV]: profile, PATH: '/usr/bin' } as NodeJS.ProcessEnv,
+		expectedProfile: profile,
+		home: profile,
+		ownedByWrapper: true,
+		userConfigExists: false,
+	};
+	const direct = {
+		...owned,
+		env: { PATH: '/usr/bin' },
+		home: 'D:/operator-home',
+		ownedByWrapper: false,
+	};
 
 	test('passes the isolated profile', () => {
-		expect(isolationProblem(isolated, home, false)).toBeUndefined();
+		expect(isolationProblem(owned)).toBeUndefined();
 	});
 
-	test('refuses a real home under the wrapper', () => {
-		expect(isolationProblem(isolated, 'D:/operator-home', true)).toContain(
+	// Roger #62372: ownership comes from the lock, so a wrapper-owned run must carry the marker,
+	// and the marker must name this checkout's profile, with no aidd config in it.
+	test('refuses a wrapper-owned run whose marker is missing', () => {
+		expect(isolationProblem({ ...owned, env: { PATH: '/usr/bin' } })).toContain(
+			'marker is missing',
+		);
+	});
+
+	test("refuses a marker naming anything but this checkout's profile", () => {
+		const env = { [ISOLATED_HOME_ENV]: 'D:/operator-home', PATH: '/usr/bin' };
+		expect(isolationProblem({ ...owned, env, home: 'D:/operator-home' })).toContain(
+			"not this checkout's profile",
+		);
+	});
+
+	test('refuses a home that is not the profile', () => {
+		expect(isolationProblem({ ...owned, home: 'D:/operator-home' })).toContain(
 			'not the isolated profile',
 		);
 	});
 
-	test('refuses a withheld variable under the wrapper', () => {
-		expect(isolationProblem({ ...isolated, ZHIPU_API_KEY: 'x' }, home, false)).toContain(
-			'ZHIPU_API_KEY',
+	test('refuses an aidd user config in the profile', () => {
+		expect(isolationProblem({ ...owned, userConfigExists: true })).toContain(
+			'aidd user config',
 		);
+	});
+
+	test('refuses a withheld variable under the wrapper', () => {
+		const env = { ...owned.env, ZHIPU_API_KEY: 'x' };
+		expect(isolationProblem({ ...owned, env })).toContain('ZHIPU_API_KEY');
 	});
 
 	// Roger #62365, Morticia #62367: a direct `bun test` cannot isolate itself, so it fails closed
 	// whenever it could reach the operator's profile or keys, and passes on a clean machine.
 	test('fails a direct bun test that would inherit a key', () => {
-		expect(isolationProblem({ PATH: '/usr/bin', XAI_API_KEY: 'x' }, home, false)).toContain(
-			'XAI_API_KEY',
-		);
+		expect(
+			isolationProblem({ ...direct, env: { PATH: '/usr/bin', XAI_API_KEY: 'x' } }),
+		).toContain('XAI_API_KEY');
 	});
 
 	test('fails a direct bun test that would read an aidd profile', () => {
-		expect(isolationProblem({ PATH: '/usr/bin' }, home, true)).toContain('your aidd profile');
+		expect(isolationProblem({ ...direct, userConfigExists: true })).toContain(
+			'your aidd profile',
+		);
 	});
 
 	test('passes a direct bun test on a clean machine, as in CI', () => {
-		expect(isolationProblem({ PATH: '/usr/bin' }, home, false)).toBeUndefined();
+		expect(isolationProblem(direct)).toBeUndefined();
+	});
+
+	// A marker in a direct run proves nothing: ownership is the lock's, so it is judged as direct.
+	test('judges a direct run carrying a marker as direct', () => {
+		const env = { [ISOLATED_HOME_ENV]: profile, XAI_API_KEY: 'x' };
+		expect(isolationProblem({ ...direct, env })).toContain('a direct `bun test`');
 	});
 });
 
@@ -160,7 +201,15 @@ describe('under bun run test', () => {
 	// the wrapper owns the run but isolates nothing, so this fails there.
 	test.skipIf(!wrapperOwnsRun)('resolves the user config inside the isolated profile', () => {
 		expect(getUserConfigPath().startsWith(testTempRootFor(repoRoot))).toBe(true);
-		expect(isolationProblem(process.env, process.env.USERPROFILE ?? '', false)).toBeUndefined();
+		expect(
+			isolationProblem({
+				env: process.env,
+				expectedProfile: isolatedProfilePath(repoRoot),
+				home: process.env.USERPROFILE ?? '',
+				ownedByWrapper: true,
+				userConfigExists: false,
+			}),
+		).toBeUndefined();
 	});
 
 	// The direct path, end to end: a `bun test` started without the wrapper's isolation marker and

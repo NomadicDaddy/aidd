@@ -14,7 +14,7 @@ import { disableAiCallLog } from 'aidd-shared/lib/aiCallLog';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 
-import { isolationProblem } from '../scripts/lib/test-run/isolated-profile.ts';
+import { isolatedProfilePath, isolationProblem } from '../scripts/lib/test-run/isolated-profile.ts';
 import { acquireTestRunLock, readActiveTestRun } from '../scripts/lib/test-run-lock.ts';
 import { sweepOrphanTestTempTrees } from '../scripts/lib/test-temp-root.ts';
 import { getUserConfigPath } from '../shared/src/config/read.ts';
@@ -29,15 +29,6 @@ import { testTempRoot } from './_helpers/temp.ts';
 // it — this runs in every worker, including those the parallel wrapper owns, because it sits
 // outside the lock block below.
 disableAiCallLog();
-
-// No test may read the operator's profile or keys (test-suite-never-reads-the-user-config). Under
-// `bun run test` the wrapper isolates them; a gap, or a direct `bun test` that could reach them,
-// fails the run before any test starts.
-const isolation = isolationProblem(process.env, homedir(), existsSync(getUserConfigPath()));
-if (isolation !== undefined) {
-	console.error(`The test profile is not isolated: ${isolation}.`);
-	process.exit(1);
-}
 
 async function wrapperOwnsThisRun(): Promise<boolean> {
 	for (let attempt = 0; attempt < 2; attempt++) {
@@ -57,7 +48,26 @@ async function wrapperOwnsThisRun(): Promise<boolean> {
 	return false;
 }
 
-if (!(await wrapperOwnsThisRun())) {
+const ownedByWrapper = await wrapperOwnsThisRun();
+
+// No test may read the operator's profile or keys (test-suite-never-reads-the-user-config). Under
+// `bun run test` (ownership from the lock, not the marker) the profile must be this checkout's
+// isolated one; a direct `bun test` that could reach the operator's profile or keys is refused.
+// Either fails the run before any test body starts.
+const home = homedir();
+const isolation = isolationProblem({
+	env: process.env,
+	expectedProfile: isolatedProfilePath(process.cwd()),
+	home,
+	ownedByWrapper,
+	userConfigExists: existsSync(getUserConfigPath()),
+});
+if (isolation !== undefined) {
+	console.error(`The test profile is not isolated: ${isolation}.`);
+	process.exit(1);
+}
+
+if (!ownedByWrapper) {
 	const lock = acquireTestRunLock(process.cwd());
 	if (lock === undefined) {
 		const active = readActiveTestRun(process.cwd());

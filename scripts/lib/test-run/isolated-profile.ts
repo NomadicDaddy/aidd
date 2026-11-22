@@ -12,8 +12,8 @@ import { testTempRootFor } from '../test-temp-root.ts';
  * HOME, so every test phase gets both pointed at a profile under testTempRoot that holds no aidd
  * config, and runs without any credential variable.
  *
- * The contract for tests that spawn children: a child spawned with no `env`, or with one built
- * from `...process.env`, inherits this profile. On Windows a child given an env without
+ * The contract for tests that spawn children: a child spawned with no `env`, or with one copied
+ * from the test's own process environment, inherits this profile. On Windows a child given an env without
  * USERPROFILE resolves the operator's real profile, so a test that builds an env from scratch must
  * carry USERPROFILE and HOME over (Morticia F-3; no test does that today).
  */
@@ -59,24 +59,41 @@ export function isCredentialVariable(name: string): boolean {
 }
 
 /**
- * What is wrong with a test process's isolation, or undefined when nothing is. Under the wrapper,
- * its home must be the profile the wrapper named and no withheld variable may be set. A direct
- * `bun test` cannot isolate itself, so it fails closed whenever it could reach the operator's
- * profile or keys: a withheld variable is set, or a real aidd user config exists (Roger and
- * Morticia on the R18, 2026-11-22). A direct run on a clean machine, as in CI, passes.
- * @param env The process environment.
- * @param home The home folder the process resolves, as homedir() does.
- * @param userConfigExists Whether an aidd user config exists in that home.
+ * The isolated profile one checkout's test runs use: always the same folder under its testTempRoot.
+ * @param projectRoot The repository root.
+ * @returns The profile directory.
+ */
+export function isolatedProfilePath(projectRoot: string): string {
+	return join(testTempRootFor(projectRoot), 'profile');
+}
+
+/** What the preload knows about the process it runs in. */
+export interface IsolationFacts {
+	readonly env: NodeJS.ProcessEnv;
+	/** This checkout's isolated profile, from {@link isolatedProfilePath}. */
+	readonly expectedProfile: string;
+	/** The home folder the process resolves, as homedir() does. */
+	readonly home: string;
+	/** Whether the test-run lock shows the wrapper owns this run (not the marker; Roger #62372). */
+	readonly ownedByWrapper: boolean;
+	/** Whether an aidd user config exists in that home. */
+	readonly userConfigExists: boolean;
+}
+
+/**
+ * What is wrong with a test process's isolation, or undefined when nothing is. Ownership comes from
+ * the test-run lock, never from the marker. Under the wrapper the marker must be present and name
+ * this checkout's profile, the home must be that profile, it must hold no aidd config, and no
+ * withheld variable may be set (Roger #62372, Morticia on 89e27b0e). A direct `bun test` cannot
+ * isolate itself, so it fails closed whenever it could reach the operator's aidd profile or keys,
+ * and runs on a clean machine, as in CI.
+ * @param facts What the preload observed.
  * @returns The problem, or undefined.
  */
-export function isolationProblem(
-	env: NodeJS.ProcessEnv,
-	home: string,
-	userConfigExists: boolean,
-): string | undefined {
+export function isolationProblem(facts: IsolationFacts): string | undefined {
+	const { env, expectedProfile, home, ownedByWrapper, userConfigExists } = facts;
 	const credentials = Object.keys(env).filter(isCredentialVariable).sort();
-	const expected = env[ISOLATED_HOME_ENV];
-	if (expected === undefined) {
+	if (!ownedByWrapper) {
 		const focused = 'run `bun run test <file>` instead, which isolates the profile and keys';
 		if (credentials.length > 0)
 			return `a direct \`bun test\` would inherit ${credentials.join(', ')}; ${focused}`;
@@ -84,7 +101,14 @@ export function isolationProblem(
 			return `a direct \`bun test\` would read your aidd profile; ${focused}`;
 		return undefined;
 	}
-	if (home !== expected) return `homedir() is ${home}, not the isolated profile ${expected}`;
+	const marker = env[ISOLATED_HOME_ENV];
+	if (marker === undefined)
+		return 'the wrapper owns this run, but its isolation marker is missing';
+	if (marker !== expectedProfile)
+		return `the isolation marker names ${marker}, not this checkout's profile ${expectedProfile}`;
+	if (home !== expectedProfile)
+		return `homedir() is ${home}, not the isolated profile ${expectedProfile}`;
+	if (userConfigExists) return 'an aidd user config exists in the isolated profile';
 	if (credentials.length > 0) return `withheld variables are set: ${credentials.join(', ')}`;
 	return undefined;
 }
@@ -96,7 +120,7 @@ export function isolationProblem(
  * @returns The profile directory.
  */
 export function prepareIsolatedProfile(projectRoot: string): string {
-	const home = join(testTempRootFor(projectRoot), 'profile');
+	const home = isolatedProfilePath(projectRoot);
 	for (const name of USER_DIRECTORIES) mkdirSync(join(home, name), { recursive: true });
 	writeFileSync(
 		join(home, '.gitconfig'),

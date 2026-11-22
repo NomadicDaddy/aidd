@@ -3,6 +3,7 @@ import {
 	restoreProtectedDollars,
 	tokenizeShell,
 } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
+import { withoutWrappers } from './wrappers.ts';
 
 /** Shells that run their `-c` command string as bash does, with or without Windows' `.exe`. */
 const POSIX_SHELLS = new Set(
@@ -22,14 +23,17 @@ const OTHER_SHELLS = new Set([
 /** bash's long options that take the next word as their argument; `-o` and `-O` are clusters. */
 const OPTION_ARGUMENTS = new Set(['--init-file', '--rcfile']);
 
-/** The words bash reads after the program name, a word that quotes left empty (`''`) included. */
-function wordsAfterProgram(segment: string): string[] {
+/**
+ * The words of the command `segment` runs, as bash reads them, a word that quotes left empty (`''`)
+ * included, with any wrapper in front of it (sudo, env and the like) removed.
+ */
+function commandWords(segment: string): string[] {
 	const words: string[] = [];
 	for (const token of tokenizeShell(segment)) {
 		for (const char of token.gap) if (char === EMPTY_WORD) words.push('');
 		words.push(token.text);
 	}
-	return words.slice(1);
+	return withoutWrappers(words);
 }
 
 /**
@@ -60,13 +64,13 @@ function posixCommandString(words: string[]): string | undefined {
  * the outer shell's single quotes protected given back: to the shell that runs the script it is a
  * real `$`, so its `$'...'` and `$(...)` are read there (Morticia L-1, #61950). PowerShell and cmd
  * read neither, and a backtick is PowerShell's escape, so their script is the words after
- * `-Command` or `/c` as they stand.
- * @param program The segment's program name, lower-cased and without its directory.
+ * `-Command` or `/c` as they stand. A wrapper in front of the shell is looked through.
  * @param segment One simple command.
  * @returns The script, which may be empty, or undefined.
  */
-export function shellScript(program: string, segment: string): string | undefined {
-	const words = wordsAfterProgram(segment);
+export function shellScript(segment: string): string | undefined {
+	const [programWord, ...words] = commandWords(segment);
+	const program = (programWord ?? '').split(/[/\\]/).at(-1)?.toLowerCase() ?? '';
 	if (POSIX_SHELLS.has(program)) {
 		const script = posixCommandString(words);
 		return script === undefined ? undefined : restoreProtectedDollars(script);

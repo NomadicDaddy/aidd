@@ -7,6 +7,7 @@ import { isNonDisclosingInspection, reportedMissing } from './inspection-output.
 import { isEmptyScannerReport } from './scanner-output.ts';
 import { shellScript } from './shell-script.ts';
 import { liftSubstitutions } from './substitution.ts';
+import { withoutWrappers } from './wrappers.ts';
 
 /** Keep shell separators outside quoted arguments; a search expression is one argument. */
 function pipelines(command: string): string[][] {
@@ -163,7 +164,8 @@ export function commandCredentialLabel(
 			!/[<>]/.test((pipeline[0] ?? '').replace(/2\s*>\s*\/dev\/null/g, '')) &&
 			filtersDotenvValues(output[0] ?? '', output.slice(1), true);
 		for (const [position, segment] of pipeline.entries()) {
-			const tokens = tokenizeShell(segment).map((token) => token.text);
+			// The command a wrapper runs is the one judged: `sudo echo` prints, `sudo cat` reads.
+			const tokens = withoutWrappers(tokenizeShell(segment).map((token) => token.text));
 			const executable = tokens.shift()?.toLowerCase();
 			if (!executable) continue;
 			// A `for` word list names files only if the body opens them. A list that is echoed
@@ -171,7 +173,7 @@ export function commandCredentialLabel(
 			if (executable === 'for' && !loopVariableIsRead(tokens[0] ?? '', allSegments)) continue;
 			const expandsCommand = substituted || segment.includes('`');
 			const program = executable.split(/[/\\]/).at(-1) ?? executable;
-			const script = shellScript(program, segment);
+			const script = shellScript(segment);
 			if (script !== undefined) {
 				const label = commandCredentialLabel(script, returnedOutput, substituted);
 				if (label) return label;

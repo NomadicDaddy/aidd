@@ -31,6 +31,20 @@ describe('credential-disclosure: an ANSI-C quoted path is read as bash decodes i
 		expect(commandCredentialLabel(command, 'ok')).toBe(CONFIG);
 	});
 
+	// The outer shell's single quotes protect the `$`, but the shell running the script reads it, so
+	// its `$'...'` is decoded there (Morticia L-1, #61950).
+	test.each([
+		String.raw`bash -c "cat ~/\$'.aidd/config\x2ejson'"`,
+		String.raw`bash -c 'cat ~/$'"'"'.aidd/config\x2ejson'"'"''`,
+		String.raw`sh -c 'cat ~/$'"'"'.aidd/config\x2ejson'"'"''`,
+		// The same protected `$` hid the inner shell's command substitution.
+		"bash -c 'echo $(cat ~/.aidd/config.json)'",
+		// An octal escape is one byte: \456 wraps to \056, a dot (Roger #61948).
+		String.raw`cat ~/$'\456aidd/config.json'`,
+	])('the script a -c shell runs is decoded there: %s', (command) => {
+		expect(commandCredentialLabel(command, 'ok')).toBe(CONFIG);
+	});
+
 	// bash keeps `\s` as written, so this names `config.j\son`; dropping the backslash would make it
 	// the config.
 	test('an escape bash keeps as written stays as written', () => {
@@ -48,6 +62,8 @@ describe('credential-disclosure: an ANSI-C quoted path that is only text', () =>
 		// A decoded quote cannot close the echo's string and let its text run as a command.
 		String.raw`echo $'it\'s; cat ~/.aidd/config.json'`,
 		["cat > notes.txt <<'EOF'", String.raw`N cat $'~/\x2eaidd/config.json'`, 'EOF'].join('\n'),
+		// Restoring the inner shell's `$` changes nothing for a script that only prints a variable.
+		"bash -c 'echo $HOME/.aidd/config.json'",
 	])('%s', (command) => {
 		expect(commandCredentialLabel(command, 'ok')).toBeUndefined();
 	});
@@ -61,6 +77,13 @@ describe('decodeAnsiCQuotes', () => {
 	test('reads $"..." as double quotes and decodes every escape form', () => {
 		expect(decodeAnsiCQuotes('echo $"x"')).toBe('echo "x"');
 		expect(decodeAnsiCQuotes(String.raw`echo $'\x41\101\u0041\cA\t'`)).toBe("echo 'AAA\x01\t'");
+	});
+
+	// bash writes an octal escape as one byte: \501 wraps to \101, and \400 to a NUL that ends the
+	// string (Roger #61948).
+	test('wraps an octal escape above \\377 to a byte, as bash does', () => {
+		expect(decodeAnsiCQuotes(String.raw`echo $'\501'`)).toBe("echo 'A'");
+		expect(decodeAnsiCQuotes(String.raw`echo $'a\400b'`)).toBe("echo 'a'");
 	});
 
 	test('leaves $ quoting alone inside other quotes and after a backslash', () => {

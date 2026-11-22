@@ -57,8 +57,11 @@ function ansiCEscape(text: string, at: number): { length: number; value: string 
 		: ANSI_C_NUMERIC[next];
 	if (numeric === undefined) return undefined;
 	const digits = numeric.digits.exec(text.slice(at + 1 + numeric.skip))?.[0];
-	const code = digits === undefined ? NaN : Number.parseInt(digits, numeric.radix);
-	if (!Number.isInteger(code) || code > 0x10ffff) return undefined;
+	const parsed = digits === undefined ? NaN : Number.parseInt(digits, numeric.radix);
+	if (!Number.isInteger(parsed) || parsed > 0x10ffff) return undefined;
+	// An octal escape is one byte, so bash wraps a value above \377: \501 is `A`, and \400 is a NUL
+	// that ends the string (Roger #61948).
+	const code = numeric.radix === 8 ? parsed & 0xff : parsed;
 	return { length: 1 + numeric.skip + digits!.length, value: String.fromCodePoint(code) };
 }
 

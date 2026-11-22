@@ -37,7 +37,13 @@ export async function hasAiddMetadata(path: string): Promise<boolean> {
 	return await directoryExists(metadataPath(path));
 }
 
-function samePath(left: string, right: string): boolean {
+/**
+ * Whether two resolved absolute paths name the same place; case-insensitive on Windows.
+ * @param left A resolved absolute path.
+ * @param right Another resolved absolute path.
+ * @returns True when both name the same place.
+ */
+export function samePath(left: string, right: string): boolean {
 	return process.platform === 'win32'
 		? left.toLowerCase() === right.toLowerCase()
 		: left === right;

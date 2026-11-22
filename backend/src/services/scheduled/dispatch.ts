@@ -74,7 +74,7 @@ export class ScheduledTaskDispatcher {
 	// Set after construction: the Director service does not exist yet when the scheduling services
 	// are built, and only the built-in system task ever needs it.
 	private launchDirectorCycle: DirectorCycleLauncher | null = null;
-	private readonly getFleetDir: () => string;
+	private readonly getNoProjectDir: () => string;
 	private readonly pipelineService: PipelineService;
 	private readonly skillLaunchService: SkillLaunchService;
 
@@ -83,11 +83,11 @@ export class ScheduledTaskDispatcher {
 		pipelineService: PipelineService,
 		skillLaunchService: SkillLaunchService,
 		directiveLaunchService: DirectiveLaunchService,
-		getFleetDir: () => string,
+		getNoProjectDir: () => string,
 	) {
 		this.auditService = auditService;
 		this.directiveLaunchService = directiveLaunchService;
-		this.getFleetDir = getFleetDir;
+		this.getNoProjectDir = getNoProjectDir;
 		this.pipelineService = pipelineService;
 		this.skillLaunchService = skillLaunchService;
 	}
@@ -133,19 +133,20 @@ export class ScheduledTaskDispatcher {
 		}
 	}
 
-	// A task with no project runs exactly once, from the applications root. Fleet-wide work such as
-	// the development diary reads every repository under that root and writes beside them, so
-	// fanning it out per project would produce one duplicate entry per repository.
+	// A task with no project runs exactly once, in aidd's own no-project directory under web.dataDir,
+	// never the applications root (scheduled/noProjectDir.ts). Fleet-wide work such as the
+	// development diary reads every repository by absolute path, so fanning it out per project would
+	// produce one duplicate entry per repository. Any project a task names is ignored for scope none.
 	private sitesFor(input: ScheduledDispatchInput): DispatchSite[] {
 		if (input.scope !== 'none') {
 			return input.projectPaths.map((path) => ({ launchDir: path, recordedPath: path }));
 		}
-		const fleetDir = this.getFleetDir();
+		const noProjectDir = this.getNoProjectDir();
 		webLogger.info(
-			{ executionId: input.executionId, fleetDir, target: input.target.type },
+			{ executionId: input.executionId, noProjectDir, target: input.target.type },
 			'Dispatching a scheduled occurrence with no project',
 		);
-		return [{ launchDir: fleetDir, recordedPath: null }];
+		return [{ launchDir: noProjectDir, recordedPath: null }];
 	}
 
 	private async dispatchSites(

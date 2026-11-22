@@ -84,10 +84,11 @@ export async function launchRun(
 	input: RunLaunchRequest,
 	options: LaunchRunOptions,
 ): Promise<typeof runs.$inferSelect> {
-	// Director cycles are fleet-wide and do not operate on a single project. They
-	// run in a neutral, controlled cwd (data/director, supplied by beginCycle) that
-	// is intentionally NOT under allowedRoots — so skip resolveProjectPath, which would
-	// reject it. Every other mode resolves and validates the project directory.
+	// Director cycles are fleet-wide and do not operate on a single project. They run in a
+	// controlled cwd under web.dataDir (data/director, supplied by beginCycle). That directory is
+	// not a project, and it lies outside every configured root whenever web.allowedRoots leaves out
+	// aidd's own tree, so skip resolveProjectPath. Every other mode resolves and validates the
+	// project directory; a scheduled task with no project is recognised there by its own path.
 	// Canonical so the row, the heartbeat watcher key, and the per-project ceiling all see the
 	// one spelling a CLI-adopted run of the same project is stored under.
 	const projectDir = canonicalProjectPath(

@@ -8,7 +8,8 @@ import type { SkillLaunchService } from '../../backend/src/services/skillLaunchS
 import { ProjectBusyError } from '../../backend/src/services/errors.ts';
 import { ScheduledTaskDispatcher } from '../../backend/src/services/scheduled/dispatch.ts';
 
-const FLEET_DIR = 'D:/applications';
+// What ScheduledTaskService passes: aidd's own no-project directory (scheduled/noProjectDir.ts).
+const NO_PROJECT_DIR = 'D:/applications/aidd/data/scheduled-no-project';
 
 function dispatcher(input: {
 	audit?: AuditService;
@@ -33,7 +34,7 @@ function dispatcher(input: {
 			({
 				launchDirective: async () => ({ id: 'directive-run' }),
 			} as unknown as DirectiveLaunchService),
-		() => FLEET_DIR,
+		() => NO_PROJECT_DIR,
 	);
 }
 
@@ -210,7 +211,7 @@ describe('scheduled target dispatch', () => {
 		expect(result.errors).toEqual(['D:/one: run ceiling reached']);
 	});
 
-	test('launches a no-project directive once from the applications root', async () => {
+	test('launches a no-project directive once from the no-project directory', async () => {
 		const dirs: string[] = [];
 		const directive = {
 			launchDirective: async (input: { projectDir: string }) => {
@@ -231,7 +232,7 @@ describe('scheduled target dispatch', () => {
 			},
 			trigger: 'scheduled',
 		});
-		expect(dirs).toEqual([FLEET_DIR]);
+		expect(dirs).toEqual([NO_PROJECT_DIR]);
 		expect(result.children).toEqual([
 			{ id: 'fleet-directive-run', projectPath: null, status: 'running', type: 'run' },
 		]);
@@ -258,7 +259,7 @@ describe('scheduled target dispatch', () => {
 		});
 	});
 
-	test('launches a no-project task once from the applications root', async () => {
+	test('launches a no-project task once from the no-project directory', async () => {
 		const dirs: string[] = [];
 		const skill = {
 			launchSkill: async (input: { projectDir: string }) => {
@@ -279,7 +280,7 @@ describe('scheduled target dispatch', () => {
 			},
 			trigger: 'scheduled',
 		});
-		expect(dirs).toEqual([FLEET_DIR]);
+		expect(dirs).toEqual([NO_PROJECT_DIR]);
 		expect(result.children).toEqual([
 			{ id: 'diary-session', projectPath: null, status: 'queued', type: 'session' },
 		]);

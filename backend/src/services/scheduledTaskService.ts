@@ -20,6 +20,7 @@ import type { SkillService } from './skillService.ts';
 
 import { HttpError } from './errors.ts';
 import { type DirectorCycleLauncher, ScheduledTaskDispatcher } from './scheduled/dispatch.ts';
+import { scheduledNoProjectPath } from './scheduled/noProjectDir.ts';
 import { nextOccurrence, previewSchedule } from './scheduled/recurrence.ts';
 import { MAX_EXECUTION_PAGE_SIZE, ScheduledTaskRepository } from './scheduled/repository.ts';
 import { ScheduledTaskRuntime } from './scheduled/runtime.ts';
@@ -42,28 +43,24 @@ export class ScheduledTaskService {
 		skillLaunchService: SkillLaunchService,
 		directiveLaunchService: DirectiveLaunchService,
 	) {
-		// A task with no project still needs a working directory. The applications root is the one
-		// directory that is always allowed and always contains the fleet, which is exactly the scope
-		// fleet-wide work reads and writes.
-		const getFleetDir = (): string => {
-			const root = projectService.getAllowedRoots()[0];
-			if (!root) throw new HttpError('No applications root is configured.', 500);
-			return root;
-		};
+		// A task with no project still needs a working directory. It gets aidd's own, under
+		// web.dataDir, not the applications root, where a run scaffolds .aidd/ and the bare-root
+		// guard refuses a root without one (scheduled/noProjectDir.ts).
+		const getNoProjectDir = (): string => scheduledNoProjectPath(projectService.getDataDir());
 		this.repository = new ScheduledTaskRepository(database.db, database.commands);
 		this.validator = new ScheduledTaskValidator(
 			projectService,
 			recipeService,
 			skillService,
 			auditService,
-			getFleetDir,
+			getNoProjectDir,
 		);
 		this.dispatcher = new ScheduledTaskDispatcher(
 			auditService,
 			pipelineService,
 			skillLaunchService,
 			directiveLaunchService,
-			getFleetDir,
+			getNoProjectDir,
 		);
 		this.runtime = new ScheduledTaskRuntime(
 			database,

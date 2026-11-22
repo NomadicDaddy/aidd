@@ -7,7 +7,8 @@ import type { SkillService } from '../../backend/src/services/skillService.ts';
 
 import { ScheduledTaskValidator } from '../../backend/src/services/scheduled/validator.ts';
 
-const FLEET_DIR = 'D:/applications';
+// What ScheduledTaskService passes: aidd's own no-project directory (scheduled/noProjectDir.ts).
+const NO_PROJECT_DIR = 'D:/applications/aidd/data/scheduled-no-project';
 
 function validator() {
 	const projectService = {
@@ -48,7 +49,7 @@ function validator() {
 		recipeService,
 		skillService,
 		auditService,
-		() => FLEET_DIR,
+		() => NO_PROJECT_DIR,
 	);
 }
 
@@ -254,7 +255,7 @@ describe('scheduled task validation', () => {
 				},
 			}),
 		).rejects.toThrow('Confirm unattended changes');
-		// A fleet-wide instruction — read every repository under the applications root — has no
+		// A fleet-wide instruction — read every repository by absolute path — has no
 		// per-project form, so the no-project scope is the one that runs it once.
 		await expect(
 			service.resolveWrite({

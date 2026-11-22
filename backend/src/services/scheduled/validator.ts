@@ -19,7 +19,7 @@ import { nextOccurrence } from './recurrence.ts';
 
 export class ScheduledTaskValidator {
 	private readonly auditService: AuditService;
-	private readonly getFleetDir: () => string;
+	private readonly getNoProjectDir: () => string;
 	private readonly projectService: ProjectService;
 	private readonly recipeService: RecipeService;
 	private readonly skillService: SkillService;
@@ -29,13 +29,13 @@ export class ScheduledTaskValidator {
 		recipeService: RecipeService,
 		skillService: SkillService,
 		auditService: AuditService,
-		getFleetDir: () => string,
+		getNoProjectDir: () => string,
 	) {
 		this.projectService = projectService;
 		this.recipeService = recipeService;
 		this.skillService = skillService;
 		this.auditService = auditService;
-		this.getFleetDir = getFleetDir;
+		this.getNoProjectDir = getNoProjectDir;
 	}
 
 	async resolveWrite(input: ScheduledTaskWrite): Promise<ScheduledTaskWrite> {
@@ -61,9 +61,9 @@ export class ScheduledTaskValidator {
 		return { ...input, projects, projectScope };
 	}
 
-	// A no-project task runs from the applications root, which is a working directory rather than a
-	// project, so combinations that only make sense against a project are refused at save time with
-	// a sentence instead of at dispatch time with a stack trace.
+	// A no-project task runs in aidd's own no-project directory, which is a working directory rather
+	// than a project, so combinations that only make sense against a project are refused at save time
+	// with a sentence instead of at dispatch time with a stack trace.
 	private async assertScopeSupportsTarget(
 		projectScope: ScheduledTaskProjectScope,
 		target: ScheduledTaskTarget,
@@ -83,7 +83,7 @@ export class ScheduledTaskValidator {
 		// Skills and free-form directives are both allowed here. Each becomes a single-iteration
 		// directive run in whatever directory it is handed, and an instruction that reads across
 		// the fleet — every repository's logs, every repository's recent commits — is exactly the
-		// work the applications root exists for. Fanning it out per project would run it N times.
+		// work a no-project task exists for. Fanning it out per project would run it N times.
 		if (target.type === 'audit') {
 			throw new HttpError(
 				'Audits run against a project. Choose all projects or select the ones to audit.',
@@ -92,7 +92,7 @@ export class ScheduledTaskValidator {
 		}
 		if (target.type === 'recipe') {
 			// A metadata-only session enforces its .aidd/-only write boundary through git, which the
-			// applications root does not provide.
+			// no-project directory does not provide.
 			const recipe = await this.recipeService.readRecipe(target.recipeId);
 			if (recipe.metadataOnly === true) {
 				throw new HttpError(
@@ -108,7 +108,8 @@ export class ScheduledTaskValidator {
 		projects: string[],
 	): Promise<string[]> {
 		if (projectScope === 'explicit') return projects;
-		if (projectScope === 'none') return [this.getFleetDir()];
+		// The same directory dispatch launches in, so a task that saves also launches.
+		if (projectScope === 'none') return [this.getNoProjectDir()];
 		return this.resolveDispatchProjects([]);
 	}
 

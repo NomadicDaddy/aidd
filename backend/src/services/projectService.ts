@@ -115,6 +115,14 @@ export class ProjectService {
 		if (context) this.catalogDir = context.auditCatalogDir;
 		this.listingCache = new ProjectListingCache();
 	}
+	/**
+	 * The web data directory, which holds aidd's own working directories (scheduled/noProjectDir.ts).
+	 * @returns The resolved web.dataDir.
+	 */
+	getDataDir(): string {
+		return this.config.dataDir;
+	}
+
 	getAllowedRoots(): readonly string[] {
 		return this.config.allowedRoots;
 	}

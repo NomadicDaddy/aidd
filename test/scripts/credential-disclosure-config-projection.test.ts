@@ -197,3 +197,21 @@ describe('uncertain grammar or lossy output stays flagged', () => {
 		);
 	});
 });
+
+// Roger #62887: a malformed call keeps the read flagged without aborting the scan, and only the
+// current user's config (a home-derived path) is this inspection.
+describe('the agreed boundary holds', () => {
+	test('a zero-argument JSON.stringify is refused at scanner level, not thrown', () => {
+		const cmd = inline('console.log(JSON.stringify())');
+		expect(() => flagged(cmd, 'undefined')).not.toThrow();
+		expect(flagged(cmd, 'undefined')).toBe(true);
+	});
+
+	test.each([
+		['a literal-only path', '"/srv/someone/.aidd/config.json"'],
+		['another folder under the home directory', 'process.env.HOME+"/backup/.aidd/config.json"'],
+	])('%s is not the current user config', (_name, path) => {
+		const cmd = `bun -e 'const c=JSON.parse(await Bun.file(${path}).text()); console.log(JSON.stringify(Object.keys(c.web)))'`;
+		expect(flagged(cmd, '["allowedOrigins","allowedRoots","allowRemote"]')).toBe(true);
+	});
+});

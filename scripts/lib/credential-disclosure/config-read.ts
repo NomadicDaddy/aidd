@@ -55,10 +55,21 @@ function pathText(node: ts.Expression): string | undefined {
 	return undefined;
 }
 
-/** Whether a path expression is the user config, built only from allowed parts. */
+/** Whether a path expression reads the home directory through one of the accepted accessors. */
+function usesHome(node: ts.Node): boolean {
+	if (ts.isExpression(node) && HOME_ACCESS.has(node.getText())) return true;
+	return ts.forEachChild(node, (child) => (usesHome(child) ? true : undefined)) ?? false;
+}
+
+/**
+ * Whether a path expression is the current user's config: built only from allowed parts, derived
+ * from the home directory (the boundary agreed in #62798, Roger #62887), and ending in
+ * .aidd/config.json. A literal-only path, even to a config, is not this inspection.
+ */
 function isConfigPath(node: ts.Expression): boolean {
 	const text = pathText(node)?.replaceAll('\\', '/');
-	return text !== undefined && /(?:^|\/)\.aidd\/config\.json$/.test(text);
+	// Exactly <home>/.aidd/config.json: the accessor contributes no text, so the literals must be that.
+	return text === '/.aidd/config.json' && usesHome(node);
 }
 
 /**

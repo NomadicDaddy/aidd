@@ -1,6 +1,10 @@
 import ts from 'typescript';
 
-import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
+import {
+	restoreProtectedDollars,
+	shellSyntaxProblem,
+	tokenizeShell,
+} from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
 import { CREDENTIAL_PATHS } from '../../../shared/src/lib/credential-paths.ts';
 import { valueMatches } from './config-projection-output.ts';
 import { isConfigReadExpression } from './config-read.ts';
@@ -21,6 +25,8 @@ export type Projection =
 
 /** The script of `bun -e '<script>'` or `node -e '<script>'` run alone, or undefined. */
 function soleInlineScript(command: string): string | undefined {
+	// Shell grammar bash and the tokenizer could read differently is not recognized (Roger #62855).
+	if (shellSyntaxProblem(command.trim()) !== null) return undefined;
 	const tokens = tokenizeShell(command.trim());
 	// Spaces or tabs only between the words: a line break would end the invocation and start another.
 	if (tokens.length !== 3 || tokens.slice(1).some((token) => !/^[ \t]+$/.test(token.gap)))
@@ -36,7 +42,8 @@ function soleInlineScript(command: string): string | undefined {
 	const script = tokens[2]!;
 	if (script.unquoted !== '\u0002' || !/['"]$/.test(command.trim())) return undefined;
 	if (command.trim().endsWith('"') && /[$`]/.test(script.text)) return undefined;
-	return script.text;
+	// A `$` inside single quotes is marked by the tokenizer; the program receives the literal `$`.
+	return restoreProtectedDollars(script.text);
 }
 
 /** Whether the script names the aidd user config and no other credential. */
@@ -181,9 +188,13 @@ export function scriptProjection(script: string): PrintedProjection | undefined 
 			stringify.expression.getText() !== 'JSON.stringify'
 		)
 			return undefined;
+		// The signature first: a zero-argument JSON.stringify() parses cleanly and has nothing to
+		// project, so it must be refused before its argument is read (Roger #62887).
 		const format = stringifySpace(stringify);
-		const projection = projectionOf(stringify.arguments[0]!, bound);
-		if (!format || !projection) return undefined;
+		const subject = stringify.arguments[0];
+		if (!format || !subject) return undefined;
+		const projection = projectionOf(subject, bound);
+		if (!projection) return undefined;
 		printed = { projection, space: format.space };
 		prints++;
 	}

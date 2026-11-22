@@ -14,14 +14,19 @@ import { testTempDirSync } from '../_helpers/temp.ts';
 const repoRoot = join(import.meta.dir, '..', '..');
 
 /**
- * Runs the real preload in a `bun test` the lock says the wrapper owns, and reports whether the
- * probe test's body ran. A throwaway root gets its own bunfig pointing at this checkout's preload,
- * and a lock naming this process as the test parent, so the child is wrapper-owned by the same
- * rule the preload applies (Roger #62372, #62380).
+ * Runs the real preload in a `bun test` on a throwaway root, and reports whether the probe test's
+ * body ran. The root gets its own bunfig pointing at this checkout's preload. When owned, it also
+ * gets a lock naming this process as the test parent, so the child is wrapper-owned by the same rule
+ * the preload applies (Roger #62372, #62380); otherwise it has no lock and the child is direct by
+ * construction, whatever run this test is part of (the gate on f1885f08, #62399).
  * @param env The environment the child starts with.
+ * @param owned Whether the lock makes the child wrapper-owned.
  * @returns The child's exit code and stderr, and whether its test body ran.
  */
-function runOwnedPreload(env: NodeJS.ProcessEnv): {
+function runPreload(
+	env: NodeJS.ProcessEnv,
+	owned: boolean,
+): {
 	bodyRan: boolean;
 	exitCode: number;
 	stderr: string;
@@ -34,10 +39,10 @@ function runOwnedPreload(env: NodeJS.ProcessEnv): {
 		join(root, 'probe.test.ts'),
 		`import { writeFileSync } from 'node:fs';\nimport { test } from 'bun:test';\ntest('body', () => writeFileSync('${sentinel}', 'ran'));\n`,
 	);
-	const lock = acquireTestRunLock(root);
-	if (lock === undefined) throw new Error('could not take the throwaway root lock');
+	const lock = owned ? acquireTestRunLock(root) : undefined;
+	if (owned && lock === undefined) throw new Error('could not take the throwaway root lock');
 	try {
-		markTestRunChild(root, process.pid);
+		if (owned) markTestRunChild(root, process.pid);
 		const child = Bun.spawnSync([process.execPath, 'test', './probe.test.ts'], {
 			cwd: root,
 			env,
@@ -51,7 +56,7 @@ function runOwnedPreload(env: NodeJS.ProcessEnv): {
 			stderr: child.stderr.toString(),
 		};
 	} finally {
-		lock.release();
+		lock?.release();
 	}
 }
 
@@ -72,7 +77,7 @@ describe('the isolated profile at its edges', () => {
 	test('the preload refuses a wrapper-owned run without the marker, before any test body', () => {
 		const env: NodeJS.ProcessEnv = { ...process.env }; // allow-env-spread-policy
 		delete env[ISOLATED_HOME_ENV];
-		const run = runOwnedPreload(env);
+		const run = runPreload(env, true);
 		expect(run.exitCode).toBe(1);
 		expect(run.stderr).toContain('marker is missing');
 		expect(run.bodyRan).toBe(false);
@@ -86,9 +91,20 @@ describe('the isolated profile at its edges', () => {
 			HOME: elsewhere,
 			USERPROFILE: elsewhere,
 		};
-		const run = runOwnedPreload(env);
+		const run = runPreload(env, true);
 		expect(run.exitCode).toBe(1);
 		expect(run.stderr).toContain("not this checkout's profile");
+		expect(run.bodyRan).toBe(false);
+	}, 30_000);
+
+	// The direct path, end to end: with no lock on its root, a `bun test` given a key is refused by
+	// the preload before its body runs (Roger #62365, Morticia #62367).
+	test('the preload refuses a direct bun test that would see a key, before any test body', () => {
+		const env: NodeJS.ProcessEnv = { ...process.env, XAI_API_KEY: 'decoy-not-a-key' }; // allow-env-spread-policy
+		delete env[ISOLATED_HOME_ENV];
+		const run = runPreload(env, false);
+		expect(run.exitCode).toBe(1);
+		expect(run.stderr).toContain('would inherit XAI_API_KEY');
 		expect(run.bodyRan).toBe(false);
 	}, 30_000);
 });

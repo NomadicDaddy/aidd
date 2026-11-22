@@ -70,7 +70,8 @@ describe('operational documentation contracts', () => {
 
 		const contributing = await read('CONTRIBUTING.md');
 		expect(contributing).toContain('`bun run test`');
-		expect(contributing).toContain('`bun test <file>` only for focused diagnostics');
+		expect(contributing).toContain('use `bun run test <file>` for focused diagnostics');
+		expect(contributing).toContain('A direct `bun test` refuses to start');
 		expect(await read('docs/reference/triumvirate.md')).toContain(
 			'--check-features bun run test bun run build:frontend',
 		);

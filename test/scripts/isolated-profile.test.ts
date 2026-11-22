@@ -212,22 +212,6 @@ describe('under bun run test', () => {
 		).toBeUndefined();
 	});
 
-	// The direct path, end to end: a `bun test` started without the wrapper's isolation marker and
-	// with a key in its environment is refused by the preload before any test runs.
-	test.skipIf(!wrapperOwnsRun)(
-		'the preload refuses a direct bun test that would see a key',
-		() => {
-			const env: NodeJS.ProcessEnv = { ...process.env, XAI_API_KEY: 'decoy-not-a-key' }; // allow-env-spread-policy
-			delete env[ISOLATED_HOME_ENV];
-			const direct = Bun.spawnSync(
-				[process.execPath, 'test', 'test/scripts/isolated-profile.test.ts'],
-				{ cwd: repoRoot, env, stderr: 'pipe', stdout: 'pipe', windowsHide: true },
-			);
-			expect(direct.exitCode).toBe(1);
-			expect(direct.stderr.toString()).toContain('would inherit XAI_API_KEY');
-		},
-	);
-
 	// Morticia's suggestion: a child a test spawns without its own env, as the benchmark harness
 	// spawns the real CLI, inherits the isolated profile and no key.
 	test.skipIf(!wrapperOwnsRun)('a child spawned without an env sees the isolated profile', () => {

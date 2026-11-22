@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { testTempDir } from '../_helpers/temp.ts';
+import { cliRunEnv } from './_helpers/cli-run-env.ts';
 
 const cliEntry = resolve(import.meta.dir, '../../cli/src/index.ts');
 
@@ -43,6 +44,7 @@ describe('validate mode leaves the checked project alone', () => {
 		test(`${flag} installs no hooks and stages nothing`, async () => {
 			const dir = await cleanProject();
 			Bun.spawnSync(['bun', cliEntry, '--project-dir', dir, flag], {
+				env: cliRunEnv('validate-no-writes'),
 				stderr: 'pipe',
 				stdout: 'pipe',
 				windowsHide: true,

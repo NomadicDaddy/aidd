@@ -1,0 +1,101 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+import { testTempRootFor } from '../test-temp-root.ts';
+
+/**
+ * The test suite must never read the operator's profile or keys (test-suite-never-reads-the-user-
+ * config). On 2026-11-21 a test that drives the real CLI picked up ~/.aidd/config.json and the
+ * ZHIPU_API_KEY in the environment, and sent a real run summary to the provider (#62350). aidd reads
+ * the user config at metadataPath(homedir(), 'config.json'), and homedir() follows USERPROFILE and
+ * HOME, so every test phase gets both pointed at a profile under testTempRoot that holds no aidd
+ * config, and runs without any credential variable.
+ */
+
+/** Set on every isolated test process, naming its profile, so the preload can check it. */
+export const ISOLATED_HOME_ENV = 'AIDD_TEST_ISOLATED_HOME';
+
+/**
+ * Variables a test must not inherit although their names carry no key: endpoint overrides that
+ * route a key-bearing call, and the CLI backends' config locations, which point outside the
+ * isolated profile at the operator's own settings and credentials (shared/src/subprocess-env.ts
+ * forwards them to spawned backends; Morticia R-1, 2026-11-22).
+ */
+const PROFILE_VARIABLES = new Set([
+	'ANTHROPIC_BASE_URL',
+	'CLINE_DATA_DIR',
+	'CODEX_HOME',
+	'KILOCODE_CONFIG',
+	'NATIVE_BASE_URL',
+	'OPENAI_BASE_URL',
+	'OPENCODE_CONFIG',
+	'ZRUN_CONFIG',
+]);
+
+/**
+ * True for a variable a test process must not inherit: any key, token or secret (every name ending
+ * `_API_KEY`, `_TOKEN` or `_SECRET`, which covers ZHIPU_API_KEY, XAI_API_KEY, OPENAI_API_KEY,
+ * NATIVE_API_KEY, ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_API_KEY, CLINE_API_KEY,
+ * OPENROUTER_API_KEY, AI_GATEWAY_API_KEY, V0_API_KEY, CODEX_AUTH_TOKEN and the aidd tokens), and
+ * each name in {@link PROFILE_VARIABLES}.
+ * @param name The variable's name.
+ * @returns True when the variable is withheld from test processes.
+ */
+export function isCredentialVariable(name: string): boolean {
+	return /(?:_API_KEY|_TOKEN|_SECRET)$/i.test(name) || PROFILE_VARIABLES.has(name.toUpperCase());
+}
+
+/**
+ * What is wrong with a test process's isolation, or undefined when it is isolated: under the
+ * wrapper, its home must be the profile the wrapper named and no credential variable may be set.
+ * Outside the wrapper (a direct `bun test`), which cannot isolate itself, it reports that too.
+ * @param env The process environment.
+ * @param home The home folder the process resolves, as homedir() does.
+ * @returns The problem, or undefined.
+ */
+export function isolationProblem(env: NodeJS.ProcessEnv, home: string): string | undefined {
+	const expected = env[ISOLATED_HOME_ENV];
+	if (expected === undefined)
+		return 'this is a direct `bun test`, which reads your own profile and keys; use `bun run test`';
+	if (home !== expected) return `homedir() is ${home}, not the isolated profile ${expected}`;
+	const credentials = Object.keys(env).filter(isCredentialVariable).sort();
+	if (credentials.length > 0) return `credential variables are set: ${credentials.join(', ')}`;
+	return undefined;
+}
+
+/**
+ * Creates the isolated profile for one test run: an empty home with only a .gitconfig, so fixture
+ * repositories can still commit. It lives under testTempRoot, which each run sweeps.
+ * @param projectRoot The repository root.
+ * @returns The profile directory.
+ */
+export function prepareIsolatedProfile(projectRoot: string): string {
+	const home = join(testTempRootFor(projectRoot), 'profile');
+	mkdirSync(home, { recursive: true });
+	writeFileSync(
+		join(home, '.gitconfig'),
+		'[user]\n\tname = aidd tests\n\temail = tests@aidd.invalid\n[init]\n\tdefaultBranch = main\n',
+	);
+	return home;
+}
+
+/**
+ * The environment one test phase runs with: the given one without any credential variable, with
+ * HOME and USERPROFILE at the isolated profile. Bun's install cache follows the home folder, so it
+ * is pinned to the operator's own cache, keeping installs and bunx offline.
+ * @param source The environment to start from.
+ * @param home The isolated profile.
+ * @returns The phase environment.
+ */
+export function isolatedTestEnv(source: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {};
+	for (const [name, value] of Object.entries(source)) {
+		if (!isCredentialVariable(name)) env[name] = value;
+	}
+	env.BUN_INSTALL_CACHE_DIR ??= join(homedir(), '.bun', 'install', 'cache');
+	env.HOME = home;
+	env.USERPROFILE = home;
+	env[ISOLATED_HOME_ENV] = home;
+	return env;
+}

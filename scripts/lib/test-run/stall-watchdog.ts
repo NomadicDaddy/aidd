@@ -80,6 +80,8 @@ export interface TestPhaseResult {
 }
 
 export interface RunTestPhaseOptions {
+	/** The environment the phase starts from; the wrapper passes the isolated test profile's. */
+	env?: NodeJS.ProcessEnv;
 	/** Receives the child pid before any output is read, for reaper attachment and lock marking. */
 	onSpawn?: (pid: number) => void;
 	sinks?: TestPhaseSinks;
@@ -120,7 +122,7 @@ export async function runTestPhase(
 		// key. FORCE_COLOR only re-enables the reporter's color, which piping the streams for
 		// timing would otherwise strip. The agent marker is dropped: when an aidd agent runs this suite,
 		// the CLI children its tests start are fixtures, not runs nested inside that agent's run.
-		env: { ...withoutAgentMarker(process.env), ...colorEnv() }, // allow-env-spread-policy
+		env: { ...withoutAgentMarker(options.env ?? process.env), ...colorEnv() }, // allow-env-spread-policy
 		stderr: 'pipe',
 		stdin: 'inherit',
 		stdout: 'pipe',

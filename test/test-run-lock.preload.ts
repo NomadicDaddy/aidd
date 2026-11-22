@@ -1,6 +1,6 @@
 // Loaded by bunfig.toml's [test].preload before every `bun test` for this repository.
-// Two suites running at once corrupt shared state (.tmp-orchestrator-tests/ fixtures,
-// ports, temp trees) and fail dozens of unrelated tests, so the second run refuses to
+// Two suites running at once corrupt shared state (the fixture trees under testTempRoot,
+// ports) and fail dozens of unrelated tests, so the second run refuses to
 // start instead. Crashed runs leave a stale lock that clears itself on the next attempt.
 //
 // scripts/run-tests.ts (the `bun run test` wrapper) owns the lock/sweep/cleanup for
@@ -11,7 +11,9 @@
 // sweep, and cleanup entirely.
 import { afterAll } from 'bun:test';
 import { disableAiCallLog } from 'aidd-shared/lib/aiCallLog';
+import { homedir } from 'node:os';
 
+import { ISOLATED_HOME_ENV, isolationProblem } from '../scripts/lib/test-run/isolated-profile.ts';
 import { acquireTestRunLock, readActiveTestRun } from '../scripts/lib/test-run-lock.ts';
 import { sweepOrphanTestTempTrees } from '../scripts/lib/test-temp-root.ts';
 import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
@@ -25,6 +27,16 @@ import { testTempRoot } from './_helpers/temp.ts';
 // it — this runs in every worker, including those the parallel wrapper owns, because it sits
 // outside the lock block below.
 disableAiCallLog();
+
+// No test may read the operator's profile or keys (test-suite-never-reads-the-user-config): under
+// `bun run test` the wrapper isolates them and a gap fails the run before any test starts; a
+// direct `bun test` cannot isolate itself, so it is told.
+const isolation = isolationProblem(process.env, homedir());
+if (isolation !== undefined && process.env[ISOLATED_HOME_ENV] !== undefined) {
+	console.error(`The test profile is not isolated: ${isolation}.`);
+	process.exit(1);
+}
+if (isolation !== undefined) console.warn(`Warning: ${isolation}.`);
 
 async function wrapperOwnsThisRun(): Promise<boolean> {
 	for (let attempt = 0; attempt < 2; attempt++) {

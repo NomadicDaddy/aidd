@@ -13,6 +13,7 @@ import { ChildProcessReaper } from '../shared/src/lib/childProcessReaper.ts';
 import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
 import { acquireTestRunLock, markTestRunChild, readActiveTestRun } from './lib/test-run-lock.ts';
 import { buildBunTestRuns } from './lib/test-run/arguments.ts';
+import { isolatedTestEnv, prepareIsolatedProfile } from './lib/test-run/isolated-profile.ts';
 import { declaredRootOutputs, newRootEntries, rootEntries } from './lib/test-run/root-entries.ts';
 import { runTestPhase, type TestPhaseResult } from './lib/test-run/stall-watchdog.ts';
 import { sweepOrphanTestTempTrees, testTempRootFor } from './lib/test-temp-root.ts';
@@ -42,7 +43,11 @@ try {
 	// leaves survivors behind.
 	async function attemptPhase(args: string[]): Promise<TestPhaseResult> {
 		const reaper = new ChildProcessReaper();
+		// Every attempt gets a fresh isolated profile and no credential variables, so no test can
+		// read the operator's ~/.aidd config or keys (a stall retry has just swept the temp tree).
+		const profile = prepareIsolatedProfile(projectRoot);
 		const result = await runTestPhase(args, {
+			env: isolatedTestEnv(process.env, profile),
 			onSpawn: (pid) => {
 				reaper.attach(pid);
 				markTestRunChild(projectRoot, pid);

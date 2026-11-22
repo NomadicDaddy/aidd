@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
 import { evaluateFeatureValidation } from '../../shared/src/metadata/store/validation.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { cliRunEnv } from './_helpers/cli-run-env.ts';
 
 // A record whose feature.json exists but will not load used to vanish from validation: setting a
 // blockingContext to null made --check-features report 260 valid of 260 for a 261-record backlog,
@@ -65,7 +66,12 @@ describe('a feature.json that will not load', () => {
 		const dir = await project();
 		const child = Bun.spawn(
 			[process.execPath, cliEntry, '--project-dir', dir, '--check-features'],
-			{ stderr: 'pipe', stdout: 'pipe', windowsHide: true },
+			{
+				env: cliRunEnv('validate-read-failures'),
+				stderr: 'pipe',
+				stdout: 'pipe',
+				windowsHide: true,
+			},
 		);
 		const [stdout, stderr, exit] = await Promise.all([
 			new Response(child.stdout).text(),

@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { evaluateFeatureValidation } from '../../shared/src/metadata/store/validation.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { cliRunEnv } from './_helpers/cli-run-env.ts';
 
 const cliEntry = resolve(import.meta.dir, '../../cli/src/index.ts');
 
@@ -45,6 +46,7 @@ describe('--check-features roadmap validation', () => {
 				const child = Bun.spawn(
 					[process.execPath, cliEntry, '--project-dir', dir, '--check-features'],
 					{
+						env: cliRunEnv('validate-roadmap'),
 						stderr: 'pipe',
 						stdout: 'pipe',
 						windowsHide: true,

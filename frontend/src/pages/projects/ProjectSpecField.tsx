@@ -10,6 +10,7 @@ import { machineTextProps } from '../../lib/machineText.ts';
 // The optional project spec source (none / pasted text / file path), shared by the create lane.
 export function ProjectSpecField({
 	lane,
+	pathError,
 	setSpecKind,
 	setSpecPath,
 	setSpecText,
@@ -18,6 +19,8 @@ export function ProjectSpecField({
 	specText,
 }: {
 	lane: Exclude<IntakeLane, 'ingest'>;
+	/** Why the typed spec file path is refused (specPathError); shown only for File path. */
+	pathError: null | string;
 	setSpecKind: (kind: SpecKind) => void;
 	setSpecPath: (value: string) => void;
 	setSpecText: (value: string) => void;
@@ -32,7 +35,7 @@ export function ProjectSpecField({
 				? 'Add a spec to guide metadata-only intake after the GitHub template is cloned.'
 				: 'Add a spec to guide the initial run after the registered template is scaffolded.';
 	return (
-		<FieldRow group hint={hint} label="Spec">
+		<FieldRow error={specKind === 'path' ? pathError : null} group hint={hint} label="Spec">
 			<SegmentedControl<SpecKind>
 				ariaLabel="Project spec source"
 				onChange={setSpecKind}

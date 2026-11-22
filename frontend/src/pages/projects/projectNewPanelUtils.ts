@@ -48,6 +48,22 @@ export function isAllowedSpecPath(applicationRoots: string[], candidate: string)
 	});
 }
 
+/**
+ * Why a spec file path is refused, or null when it is empty or allowed. The same isAllowedSpecPath
+ * decides this and whether Create is enabled, so the message and the disabled button cannot
+ * disagree; the backend refuses the same paths (remediation-20261122-create-lane-says-why-the-spec-path-is-refused).
+ * @param applicationRoots The configured application roots.
+ * @param candidate The path the user typed.
+ * @returns The message for the Spec field, or null.
+ */
+export function specPathError(applicationRoots: string[], candidate: string): null | string {
+	if (candidate.trim().length === 0 || isAllowedSpecPath(applicationRoots, candidate))
+		return null;
+	if (applicationRoots.length === 0)
+		return 'No application root is configured, so a spec file cannot be used. Paste the text instead.';
+	return `Use the full path to a file inside an application root: ${applicationRoots.join(', ')}.`;
+}
+
 // Client-side mirror of the backend's parseGithubTemplateSource (shared/src/git/degit.ts),
 // used only for name autofill and inline validation — the backend re-validates authoritatively.
 // Accepts https://github.com/owner/repo, github.com/owner/repo, or owner/repo, each with an

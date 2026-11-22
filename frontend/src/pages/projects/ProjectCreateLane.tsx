@@ -20,6 +20,7 @@ import {
 	isAllowedSpecPath,
 	NAME_PATTERN,
 	type SpecKind,
+	specPathError,
 } from './projectNewPanelUtils.ts';
 import { ProjectSpecField } from './ProjectSpecField.tsx';
 import { useGithubTemplateSource } from './useGithubTemplateSource.ts';
@@ -217,6 +218,7 @@ export function ProjectCreateLane({
 
 			<ProjectSpecField
 				lane={lane}
+				pathError={specPathError(roots, specPath)}
 				setSpecKind={setSpecKind}
 				setSpecPath={setSpecPath}
 				setSpecText={setSpecText}

@@ -10,6 +10,13 @@ All notable public aidd releases are documented here.
 - The test suite no longer leaves fixture repositories in the aidd checkout. Two shared test helpers and 18 test files built their fixture roots in the repository root, so an interrupted run left folders such as `.tmp-orchestrator-tests-work-results` there until that suite ran again. Every fixture root now lives under the suite's own temp tree, which each run sweeps at its start. `bun run test` also fails a run that leaves any new entry in the repository root, apart from the coverage folder it was told to write, and a test checks that no file under `test/` builds a `.tmp` path in the checkout.
 - `document-changes` and `spernakit-dance` are back under the skill catalog's 500-line limit, with nothing they say changed. `document-changes` moves its patch-milestone rules, its anti-pattern table and the README version-line definition into `references/`, and `spernakit-dance` moves its resume rules into `references/checkpoint.md`. Each move leaves a pointer where the text was. The two skills had grown to 546 and 509 lines in 3.9.18 and 3.9.19, which left the full test suite red.
 
+## [3.9.26] - 2026-11-22
+
+### Fixed
+
+- `check:credential-disclosure` no longer flags a config inspection that printed only structure. A single `bun -e` or `node -e` that parses `~/.aidd/config.json` and prints `JSON.stringify` of key names, a boolean setting or the web port is excused when the whole output fits what the script projected. A printed string value, a record id, a path, a second print or a chained command still counts as a read.
+- `check:credential-disclosure` now catches a read that returned one short secret. A result counted as returned content only when it was longer than 40 characters, so `cat .env` printing a single short `API_TOKEN=…` line scanned clean.
+
 ## [3.9.25] - 2026-11-22
 
 ### Fixed

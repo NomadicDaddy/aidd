@@ -115,14 +115,15 @@ export class ShellCommandRunner {
 	/**
 	 * Whether `cwd` is exactly the no-project directory of the scheduled execution this step's
 	 * session belongs to. A session the scheduler started with no project works there, outside
-	 * every root; any other directory outside the roots, a subdirectory of it included, is refused.
+	 * every root; any other directory outside the roots, a subdirectory of it included, is refused,
+	 * and so is that directory when it leads out of the data directory through a link.
 	 * @param cwd The step's working directory.
 	 * @param executionId The session's scheduled execution, when the server recorded one.
 	 * @returns True only for that one directory of such a session.
 	 */
 	private async isNoProjectDir(cwd: string, executionId: string | undefined): Promise<boolean> {
 		if (!executionId) return false;
-		const own = await this.noProjectDirFor(executionId);
+		const own = await this.noProjectDirFor(executionId).catch(() => null);
 		return own !== null && samePath(canonicalProjectPath(cwd), own);
 	}
 }

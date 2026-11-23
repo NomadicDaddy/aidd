@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import type { WebDatabase } from '../../db/client.ts';
 
 import { scheduledTaskExecutions } from '../../db/schema.ts';
-import { canonicalProjectPath } from '../../paths.ts';
+import { assertAllowedPath, canonicalProjectPath } from '../../paths.ts';
 
 /**
  * The working directory of a scheduled task with no project: `<web data dir>/scheduled-no-project`.
@@ -32,10 +32,14 @@ export function scheduledNoProjectPath(dataDir: string): string {
  * session rows that dispatch writes, never from a request body, and it must name an execution
  * whose recorded project scope is none, so an id that names a project-scoped occurrence, or none
  * at all, gets nothing. The shared project resolver is untouched, and so is every caller of it.
+ * The directory must also stay inside the data directory where the filesystem leads, checked by
+ * the shared real-path guard on every call: canonicalProjectPath fixes only the spelling, so a
+ * junction or link put at that path would otherwise send runs and shell steps anywhere.
  * @param db The web database.
  * @param dataDir The resolved web data directory.
  * @param executionId The scheduled execution the launch belongs to, when the server set one.
  * @returns The canonical no-project directory, or null when this is not such a launch.
+ * @throws {HttpError} When the directory leads outside the data directory through a link.
  */
 export async function scheduledNoProjectDirFor(
 	db: WebDatabase,
@@ -51,5 +55,5 @@ export async function scheduledNoProjectDirFor(
 	if (execution?.projectScope !== 'none') return null;
 	const dir = scheduledNoProjectPath(dataDir);
 	await mkdir(dir, { recursive: true });
-	return canonicalProjectPath(dir);
+	return canonicalProjectPath(assertAllowedPath([dataDir], dir));
 }

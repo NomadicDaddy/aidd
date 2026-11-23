@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { ScheduledTaskTarget } from 'aidd-shared/contracts/scheduled-tasks';
 
+import { canonicalProjectPath } from '../../backend/src/paths.ts';
 import {
 	exists,
 	noProjectHarness,
@@ -30,13 +31,17 @@ async function harness(): Promise<Harness> {
 	return h;
 }
 
-async function dispatchNone(h: Harness, target: ScheduledTaskTarget) {
-	const executionId = insertScheduledExecution(h.sqlite, 'none');
-	// A project is named on purpose: scope none ignores it.
+async function dispatchNone(
+	h: Harness,
+	target: ScheduledTaskTarget,
+	scope: 'explicit' | 'none' = 'none',
+) {
+	const executionId = insertScheduledExecution(h.sqlite, scope);
+	// A project is named on purpose: scope none ignores it, and scope explicit runs there.
 	const result = await h.dispatcher.dispatch({
 		executionId,
 		projectPaths: [h.project],
-		scope: 'none',
+		scope,
 		target,
 		trigger: 'manual',
 	});
@@ -104,8 +109,27 @@ describe('a scheduled occurrence with no project, outside every root', () => {
 		expect(await exists(join(h.fleet, '.aidd'))).toBe(false);
 	});
 
-	test('a failing shell step is auto-fixed by a run in the same directory', async () => {
+	test('a skill runs there through its synthetic recipe', async () => {
 		const h = await harness();
+		const sessionId = await dispatchNone(h, {
+			args: '',
+			executionIntent: 'review-only',
+			skillId: 'fleet-sweep',
+			type: 'skill',
+		});
+		const report = await settled(
+			() => h.pipelineService.getReport(sessionId),
+			(value) => !['queued', 'running'].includes(value.session.status),
+		);
+		expect(report.session.status).toBe('completed');
+		expect(report.session.projectPath).toBe(h.own);
+		const run = await h.runService.getRun(report.stepResults[0]?.runId ?? '');
+		expect(run?.projectPath).toBe(h.own);
+		expect(await exists(join(h.fleet, '.aidd'))).toBe(false);
+	});
+
+	// The fix of a failing shell step, in an occurrence of the given scope.
+	async function autoFixRun(h: Harness, scope: 'explicit' | 'none') {
 		await h.recipeService.writeRecipe({
 			id: 'needs_fix',
 			name: 'Needs fix',
@@ -120,11 +144,11 @@ describe('a scheduled occurrence with no project, outside every root', () => {
 				},
 			],
 		});
-		const sessionId = await dispatchNone(h, {
-			applyChanges: true,
-			recipeId: 'needs_fix',
-			type: 'recipe',
-		});
+		const sessionId = await dispatchNone(
+			h,
+			{ applyChanges: true, recipeId: 'needs_fix', type: 'recipe' },
+			scope,
+		);
 		const report = await settled(
 			() => h.pipelineService.getReport(sessionId),
 			(value) => !['queued', 'running'].includes(value.session.status),
@@ -132,9 +156,22 @@ describe('a scheduled occurrence with no project, outside every root', () => {
 		expect(report.session.status).toBe('completed');
 		// The recipe's only step is a shell step, so the one managed result is the fix.
 		const fix = report.stepResults.find((step) => step.stepType === 'aidd-cli');
-		const fixRun = await h.runService.getRun(fix?.runId ?? '');
+		return { fixRun: await h.runService.getRun(fix?.runId ?? ''), report };
+	}
+
+	test('a failing shell step is auto-fixed by a run in the same directory', async () => {
+		const h = await harness();
+		const { fixRun, report } = await autoFixRun(h, 'none');
 		expect(fixRun?.projectPath).toBe(h.own);
 		expect(fixRun?.scheduledTaskExecutionId).toBe(report.session.scheduledTaskExecutionId);
+	});
+
+	test('a fix in an occurrence with a project stays unlinked from it, as before', async () => {
+		const h = await harness();
+		const { fixRun, report } = await autoFixRun(h, 'explicit');
+		expect(report.session.scheduledTaskExecutionId).not.toBeNull();
+		expect(fixRun?.projectPath).toBe(canonicalProjectPath(h.project));
+		expect(fixRun?.scheduledTaskExecutionId).toBeNull();
 	});
 
 	test('a shell step that names another directory outside the roots is still refused', async () => {

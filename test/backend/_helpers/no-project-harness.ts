@@ -23,6 +23,17 @@ if (__dir) {
 ${heartbeatTerminator()}
 `;
 
+// A bundled skill, so a scheduled skill target launches through the synthetic skill recipe.
+const SKILL = `---
+name: fleet-sweep
+description: 'Sweep the fleet.'
+metadata:
+    aidd-category: runtime
+---
+
+# Fleet sweep
+`;
+
 export type NoProjectHarness = Awaited<ReturnType<typeof noProjectHarness>>;
 
 /**
@@ -39,6 +50,8 @@ export async function noProjectHarness() {
 	const dataDir = join(temp, 'aidd-data');
 	const rootDir = join(temp, 'aidd-root');
 	await mkdir(join(rootDir, 'recipes'), { recursive: true });
+	await mkdir(join(rootDir, 'skills', 'fleet-sweep'), { recursive: true });
+	await Bun.write(join(rootDir, 'skills', 'fleet-sweep', 'SKILL.md'), SKILL);
 	await writeFakeCliEntrypoint(rootDir, FAKE_CLI);
 	const server = await createTestServer(rootDir, temp, { allowedRoots: [fleet], dataDir });
 	const { config, database, pipelineService, projectService, runService, telemetryService } =
@@ -67,10 +80,13 @@ export async function noProjectHarness() {
 	};
 	const own = canonicalProjectPath(scheduledNoProjectPath(dataDir));
 	return {
+		dataDir,
+		db: database.db,
 		dispatcher,
 		dispose,
 		fleet,
 		own,
+		temp,
 		pipelineService,
 		project,
 		recipeService: server.recipeService,

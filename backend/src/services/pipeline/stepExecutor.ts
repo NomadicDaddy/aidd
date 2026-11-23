@@ -106,6 +106,7 @@ export class StepExecutor {
 		});
 		this.autoFix = new AutoFixRunner({
 			lifecycle: input.lifecycle,
+			...(input.noProjectDirFor ? { noProjectDirFor: input.noProjectDirFor } : {}),
 			runService: input.runService,
 			runWaiter,
 		});

@@ -12,15 +12,19 @@ import { stringifyError } from './helpers.ts';
 // whether the fix run completed so the orchestrator can decide to retry.
 export class AutoFixRunner {
 	private readonly lifecycle: SessionLifecycle;
+	private readonly noProjectDirFor: (executionId: string) => Promise<null | string>;
 	private readonly runService: RunService;
 	private readonly runWaiter: RunWaiter;
 
 	constructor(input: {
 		lifecycle: SessionLifecycle;
+		/** As for ShellCommandRunner: absent, no session's fix gets the no-project directory. */
+		noProjectDirFor?: (executionId: string) => Promise<null | string>;
 		runService: RunService;
 		runWaiter: RunWaiter;
 	}) {
 		this.lifecycle = input.lifecycle;
+		this.noProjectDirFor = input.noProjectDirFor ?? (async () => null);
 		this.runService = input.runService;
 		this.runWaiter = input.runWaiter;
 	}
@@ -50,6 +54,7 @@ export class AutoFixRunner {
 		const startedAt = Date.now();
 		await this.lifecycle.markStepRunning(fixResult.id, startedAt);
 		try {
+			const occurrence = await this.noProjectOccurrence(input.context);
 			const run = await this.runService.launchRun(
 				{
 					driver: {
@@ -77,15 +82,7 @@ export class AutoFixRunner {
 					// fix does not write outside .aidd/ in a session that promised it would.
 					...(input.context.metadataOnly === true ? { writeAllowlist: ['.aidd'] } : {}),
 				},
-				// Carries the session's occurrence like a managed step, so a fix inside a scheduled
-				// session with no project works in that session's directory and is counted with it.
-				{
-					initiator: input.context.initiator,
-					...(input.context.scheduledTaskExecutionId
-						? { scheduledTaskExecutionId: input.context.scheduledTaskExecutionId }
-						: {}),
-					source: input.context.source ?? 'web',
-				},
+				{ initiator: input.context.initiator, ...occurrence },
 			);
 			await this.lifecycle.setStepRunId(fixResult.id, run.id);
 			const completedRun = await this.runWaiter.waitForRun(run.id, input.context.sessionId);
@@ -110,5 +107,23 @@ export class AutoFixRunner {
 			});
 			return false;
 		}
+	}
+
+	/**
+	 * The launch options that tie a fix to its occurrence. Only a fix inside a scheduled session
+	 * with no project carries it: that is what sends the fix to the session's no-project directory,
+	 * and it is counted with the occurrence. A fix in any other session stays unlinked, as before,
+	 * so a project-scoped occurrence's outcome does not change with its fixes (Morticia M-2).
+	 * @param context The failing step's session context.
+	 * @returns The occurrence and source to launch with, or nothing.
+	 */
+	private async noProjectOccurrence(context: ExecutionContext): Promise<{
+		scheduledTaskExecutionId?: string;
+		source?: NonNullable<ExecutionContext['source']>;
+	}> {
+		const executionId = context.scheduledTaskExecutionId;
+		if (executionId === undefined || (await this.noProjectDirFor(executionId)) === null)
+			return {};
+		return { scheduledTaskExecutionId: executionId, source: context.source ?? 'scheduled' };
 	}
 }

@@ -52,6 +52,7 @@ data/exports/
 data/migration-history.json
 data/provider-rest/
 data/run-logs/
+data/scheduled-no-project/
 data/scratch/
 data/smoke-qc/
 data/Trace-*.json.gz

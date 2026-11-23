@@ -14,6 +14,12 @@ All notable public aidd releases are documented here.
 
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.28] - 2026-11-23
+
+### Fixed
+
+- A scheduled task with no project, and a Director cycle that falls back to a CLI run, now each work in a Git repository of their own, so their Git work can no longer reach aidd's checkout. 3.9.27 put the scheduler's directory under aidd's data directory, which in a source checkout is inside aidd's repository, so a run there used that repository: on its first morning the log review tried to commit to aidd's main branch (stopped only by a failing commit hook), and both scheduled runs were marked failed when aidd checked its own working tree. The directory is now made its own repository and checked on every launch, with `.aidd/` kept out of Git there as everywhere; a directory that resolves to another repository, or where Git cannot run, is refused rather than used.
+
 ## [3.9.27] - 2026-11-22
 
 ### Fixed

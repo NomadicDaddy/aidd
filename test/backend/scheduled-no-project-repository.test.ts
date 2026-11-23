@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 
@@ -164,6 +164,38 @@ describe('the no-project directory is its own Git repository', () => {
 		await expect(ensureOwnRepository(dir)).rejects.toThrow('tracks .aidd paths');
 		expect(git(dir, 'ls-files', '--', '.aidd')).toBe('.aidd/tracked.md');
 	});
+
+	test('a partial exclusion that ignores only some .aidd paths is refused', async () => {
+		const { dir } = await enclosing();
+		await ensureOwnRepository(dir);
+		// The directory un-ignored, one probe-shaped path ignored: a single-file check would pass.
+		await writeFile(join(dir, '.gitignore'), '!/.aidd/\n/.aidd/probe\n');
+		await expect(ensureOwnRepository(dir)).rejects.toThrow('does not ignore .aidd');
+	});
+
+	test('an exclude file that is a link to a file elsewhere is refused, the outside file untouched', async () => {
+		const { checkout, dir } = await enclosing();
+		await ensureOwnRepository(dir);
+		const exclude = join(dir, '.git', 'info', 'exclude');
+		const outside = join(checkout, '..', 'outside-exclude');
+		await writeFile(outside, 'outside\n');
+		await rm(exclude);
+		await link(outside, exclude);
+		await expect(ensureOwnRepository(dir)).rejects.toThrow('exclude file that is not its own');
+		expect(await readFile(outside, 'utf8')).toBe('outside\n');
+		await rm(exclude);
+		// A symbolic link too, where this machine lets the test make one.
+		const made = await symlink(outside, exclude, 'file').then(
+			() => true,
+			() => false,
+		);
+		if (made) {
+			await expect(ensureOwnRepository(dir)).rejects.toThrow(
+				'exclude file that is not its own',
+			);
+			expect(await readFile(outside, 'utf8')).toBe('outside\n');
+		}
+	});
 });
 
 // A fake CLI that commits a regular fixture file in the directory it was given.
@@ -239,6 +271,9 @@ describe('a scheduled run with no project, with the data directory inside a chec
 	test('a metadata-only run completes with no residue and no .aidd path committed', async () => {
 		const { h, run } = await runInsideCheckout(METADATA_CLI);
 		expect(run.status).toBe('completed');
+		// The stub really wrote its records, so the clean status below means they were ignored.
+		expect(existsSync(join(h.own, '.aidd', 'iterations', '001.json'))).toBe(true);
+		expect(existsSync(join(h.own, '.aidd', 'CHANGELOG.md'))).toBe(true);
 		expect(git(h.own, 'status', '--porcelain', '--untracked-files=all')).toBe('');
 		expect(git(h.own, 'ls-files', '--', '.aidd')).toBe('');
 	});

@@ -1,6 +1,6 @@
 import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -139,11 +139,33 @@ function physicallyAt(path: string, expected: string): boolean {
  */
 async function excludeAidd(dir: string): Promise<void> {
 	await placeExclusion(dir);
-	if (!(await git(dir, ['check-ignore', '-q', '.aidd/probe'])).ok) {
-		refuse(dir, 'does not ignore .aidd in Git');
-	}
+	// Tracked paths first: Git applies no ignore rule to a tracked file, so check-ignore would only
+	// report the directory as not ignored, and this says why.
 	const tracked = await git(dir, ['ls-files', '--', '.aidd']);
 	if (!tracked.ok || tracked.stdout.trim() !== '') refuse(dir, 'tracks .aidd paths in Git');
+	// The whole directory, not one file in it: a rule set can ignore a probe path while another
+	// metadata path stays visible. Git never looks inside an ignored directory.
+	if (!(await git(dir, ['check-ignore', '-q', '.aidd/'])).ok) {
+		refuse(dir, 'does not ignore .aidd in Git');
+	}
+	if (await aiddVisible(dir)) refuse(dir, 'shows .aidd paths to Git');
+}
+
+/**
+ * Whether Git still lists anything under an existing .aidd, as a belt to check-ignore's braces.
+ * @param dir The no-project directory.
+ * @returns True when .aidd exists and Git status names a path in it, or cannot say.
+ */
+async function aiddVisible(dir: string): Promise<boolean> {
+	if (!existsSync(join(dir, '.aidd'))) return false;
+	const status = await git(dir, [
+		'status',
+		'--porcelain',
+		'--untracked-files=all',
+		'--',
+		'.aidd',
+	]);
+	return !status.ok || status.stdout.trim() !== '';
 }
 
 /**
@@ -160,7 +182,31 @@ async function placeExclusion(dir: string): Promise<void> {
 	if (realInfo === null || !pathIsInside(realGit, realInfo)) {
 		refuse(dir, 'keeps its Git exclude file outside its own .git');
 	}
-	await appendRuleOnce(join(info, 'exclude'));
+	const file = join(info, 'exclude');
+	if (!ownRegularFile(file, realGit)) refuse(dir, 'has a Git exclude file that is not its own');
+	await appendRuleOnce(file);
+}
+
+/**
+ * Whether the exclude file may be read and written: absent, or a regular file (not a link) that
+ * physically lies inside the repository's own .git. Anything else is refused before it is opened,
+ * so a link placed there can never make this write a file outside the repository.
+ * @param file The repository's info/exclude.
+ * @param realGit The repository's own .git, physically.
+ * @returns True when the file is absent or is the repository's own regular file.
+ */
+function ownRegularFile(file: string, realGit: string): boolean {
+	let entry: ReturnType<typeof lstatSync>;
+	try {
+		entry = lstatSync(file);
+	} catch {
+		return true;
+	}
+	// A hard link is a regular file whose path stays inside .git while its content is shared with a
+	// file elsewhere, so a second link is refused too.
+	if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink > 1) return false;
+	const real = physical(file);
+	return real !== null && pathIsInside(realGit, real);
 }
 
 /**

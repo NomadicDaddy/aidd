@@ -1,10 +1,10 @@
 import { gitExecutable } from 'aidd-shared/lib/executables';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { canonicalProjectPath } from '../../paths.ts';
+import { assertAllowedPath, canonicalProjectPath, pathIsInside } from '../../paths.ts';
 import { samePath } from '../project/discovery.ts';
 
 // The scheduler's no-project directory sits under web.dataDir, which is often inside a Git checkout
@@ -64,43 +64,124 @@ async function git(cwd: string, args: string[]): Promise<GitResult> {
 }
 
 /**
- * Whether `dir` is its own repository: its working-tree top, its Git directory and its common Git
- * storage all resolve to `dir` and `dir/.git`. An empty prefix alone is not proof, since a linked
- * worktree or a .git file pointing elsewhere also has one.
+ * Where a path physically is, every link and junction resolved; null when it does not exist.
+ * canonicalProjectPath fixes only the spelling, so ownership is judged on this instead.
+ * @param path The path to resolve.
+ * @returns Its physical path, or null.
+ */
+function physical(path: string): null | string {
+	try {
+		return realpathSync.native(path);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Whether `dir` is its own repository where the filesystem leads: its working-tree top, its Git
+ * directory and its common Git storage all resolve physically to `dir` and its own `.git`, which
+ * itself lies inside `dir`. An empty prefix alone is not proof, since a linked worktree or a .git
+ * file pointing elsewhere also has one, and neither is a spelling, since a junction keeps it.
  * @param dir The canonical no-project directory.
  * @returns True only when Git sees `dir` as a repository of its own.
  */
 async function ownsRepository(dir: string): Promise<boolean> {
+	const reported = await reportedPaths(dir);
+	const realDir = physical(dir);
+	const realGit = physical(join(dir, '.git'));
+	if (reported === null || realDir === null || realGit === null) return false;
+	if (!pathIsInside(realDir, realGit)) return false;
+	return (
+		physicallyAt(reported.top, realDir) &&
+		physicallyAt(reported.gitDir, realGit) &&
+		physicallyAt(reported.commonDir, realGit)
+	);
+}
+
+/**
+ * Where Git says `dir`'s working-tree top, Git directory and common storage are.
+ * @param dir The directory Git runs in.
+ * @returns The three paths, the common one made absolute, or null when Git cannot say.
+ */
+async function reportedPaths(
+	dir: string,
+): Promise<{ commonDir: string; gitDir: string; top: string } | null> {
 	const probe = await git(dir, [
 		'rev-parse',
 		'--show-toplevel',
 		'--absolute-git-dir',
 		'--git-common-dir',
 	]);
-	if (!probe.ok) return false;
-	const [top, gitDir, commonDir] = probe.stdout.split(/\r?\n/u);
-	if (!top || !gitDir || !commonDir) return false;
-	const own = canonicalProjectPath(join(dir, '.git'));
-	return (
-		samePath(canonicalProjectPath(top), dir) &&
-		samePath(canonicalProjectPath(gitDir), own) &&
-		samePath(canonicalProjectPath(resolve(dir, commonDir)), own)
-	);
+	const [top, gitDir, commonDir] = probe.ok ? probe.stdout.split(/\r?\n/u) : [];
+	if (!top || !gitDir || !commonDir) return null;
+	return { commonDir: resolve(dir, commonDir), gitDir, top };
+}
+
+/**
+ * Whether `path` is physically `expected`, every link resolved.
+ * @param path The path Git reported.
+ * @param expected The physical path it must be.
+ * @returns True when they are the same place.
+ */
+function physicallyAt(path: string, expected: string): boolean {
+	const real = physical(path);
+	return real !== null && samePath(real, expected);
 }
 
 /**
  * Keeps .aidd out of the repository through its own info/exclude, not a working-tree .gitignore a
- * run could see as new, edit or commit. Enforced on every call, for a repository made here or one
- * that already existed.
+ * run could see as new, edit or commit, then checks that Git actually ignores it there. Enforced on
+ * every call, for a repository made here or one that already existed. The exclude file is written
+ * only where it physically lies inside the repository's own .git, and a repository that already
+ * tracks a .aidd path is refused, its index untouched (docs/reference/artifacts.md).
  * @param dir The canonical no-project directory, already its own repository.
+ * @throws {Error} When the exclusion cannot be placed, does not take effect, or .aidd is tracked.
  */
 async function excludeAidd(dir: string): Promise<void> {
-	const file = join(dir, '.git', 'info', 'exclude');
+	await placeExclusion(dir);
+	if (!(await git(dir, ['check-ignore', '-q', '.aidd/probe'])).ok) {
+		refuse(dir, 'does not ignore .aidd in Git');
+	}
+	const tracked = await git(dir, ['ls-files', '--', '.aidd']);
+	if (!tracked.ok || tracked.stdout.trim() !== '') refuse(dir, 'tracks .aidd paths in Git');
+}
+
+/**
+ * Writes the .aidd rule into the repository's own info/exclude, unless it is there already, and
+ * only where that file physically lies inside the repository's own .git.
+ * @param dir The canonical no-project directory, already its own repository.
+ * @throws {Error} When the .git or its info folder leads anywhere else.
+ */
+async function placeExclusion(dir: string): Promise<void> {
+	const realGit = physical(join(dir, '.git')) ?? refuse(dir, 'lost its .git');
+	const info = join(dir, '.git', 'info');
+	await mkdir(info, { recursive: true });
+	const realInfo = physical(info);
+	if (realInfo === null || !pathIsInside(realGit, realInfo)) {
+		refuse(dir, 'keeps its Git exclude file outside its own .git');
+	}
+	await appendRuleOnce(join(info, 'exclude'));
+}
+
+/**
+ * Adds the .aidd rule to an exclude file that does not hold it yet, on a line of its own.
+ * @param file The repository's info/exclude.
+ */
+async function appendRuleOnce(file: string): Promise<void> {
 	const current = existsSync(file) ? await readFile(file, 'utf8') : '';
 	if (current.split(/\r?\n/u).some((line) => line.trim() === AIDD_EXCLUDE)) return;
-	await mkdir(join(dir, '.git', 'info'), { recursive: true });
 	const separator = current === '' || current.endsWith('\n') ? '' : '\n';
 	await writeFile(file, `${current}${separator}${AIDD_EXCLUDE}\n`);
+}
+
+/**
+ * Refuses the directory for the reason given.
+ * @param dir The directory refused.
+ * @param why What is wrong with it.
+ * @throws {Error} Always.
+ */
+function refuse(dir: string, why: string): never {
+	throw new Error(`${dir} ${why}, so no run may start there.`);
 }
 
 /**
@@ -139,8 +220,9 @@ export async function ensureOwnRepository(dir: string): Promise<void> {
  */
 export async function ensureDirectorRepository(dataDir: string, projectDir: string): Promise<void> {
 	const director = canonicalProjectPath(join(dataDir, 'director'));
-	const dir = canonicalProjectPath(projectDir);
-	if (!samePath(dir, director)) return;
-	await mkdir(dir, { recursive: true });
-	await ensureOwnRepository(dir);
+	if (!samePath(canonicalProjectPath(projectDir), director)) return;
+	await mkdir(director, { recursive: true });
+	// The scheduler's directory's real-path containment, applied here too: a link at this path
+	// leading out of the data directory is refused before any Git work.
+	await ensureOwnRepository(canonicalProjectPath(assertAllowedPath([dataDir], director)));
 }

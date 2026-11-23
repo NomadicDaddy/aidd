@@ -48,10 +48,13 @@ export class ShellCommandRunner {
 		// Re-applies audit-security-1778849957-recipe-shell-step-cwd-bypasses-allowed-roots:
 		// recipe shell-step cwd must stay inside the configured allowed roots. Fail closed
 		// before spawning so operator-editable recipe config cannot escape the sandbox.
+		// The scheduler's own directory is judged first and physically, so a root that happens to
+		// contain the data directory by spelling cannot wave a redirected one through (Roger #64663).
+		const scheduled = await this.noProjectCwd(cwd, options.scheduledTaskExecutionId);
 		const allowedRoots = this.getAllowedRoots();
 		if (
-			!allowedRoots.some((root) => pathIsInside(root, cwd)) &&
-			!(await this.isNoProjectDir(cwd, options.scheduledTaskExecutionId))
+			scheduled === 'redirected' ||
+			(scheduled === 'other' && !allowedRoots.some((root) => pathIsInside(root, cwd)))
 		) {
 			return { errorMessage: 'Shell step cwd is outside allowed roots', ok: false };
 		}
@@ -113,17 +116,26 @@ export class ShellCommandRunner {
 	}
 
 	/**
-	 * Whether `cwd` is exactly the no-project directory of the scheduled execution this step's
-	 * session belongs to. A session the scheduler started with no project works there, outside
-	 * every root; any other directory outside the roots, a subdirectory of it included, is refused,
-	 * and so is that directory when it leads out of the data directory through a link.
+	 * How `cwd` stands against the no-project directory of the scheduled execution this step's
+	 * session belongs to. A session the scheduler started with no project works there, outside every
+	 * root, but only while it stays inside the data directory where the filesystem leads: when the
+	 * real-path guard refuses it, every step of that session is refused, whatever the roots allow.
 	 * @param cwd The step's working directory.
 	 * @param executionId The session's scheduled execution, when the server recorded one.
-	 * @returns True only for that one directory of such a session.
+	 * @returns 'own' for exactly that directory, 'redirected' when it leads out through a link, and
+	 *   'other' for any other directory or session, which the allowed roots then judge.
 	 */
-	private async isNoProjectDir(cwd: string, executionId: string | undefined): Promise<boolean> {
-		if (!executionId) return false;
-		const own = await this.noProjectDirFor(executionId).catch(() => null);
-		return own !== null && samePath(canonicalProjectPath(cwd), own);
+	private async noProjectCwd(
+		cwd: string,
+		executionId: string | undefined,
+	): Promise<'other' | 'own' | 'redirected'> {
+		if (!executionId) return 'other';
+		let own: null | string;
+		try {
+			own = await this.noProjectDirFor(executionId);
+		} catch {
+			return 'redirected';
+		}
+		return own !== null && samePath(canonicalProjectPath(cwd), own) ? 'own' : 'other';
 	}
 }

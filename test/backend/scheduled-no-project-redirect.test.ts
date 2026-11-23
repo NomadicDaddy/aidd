@@ -64,40 +64,47 @@ describe('a redirected no-project directory', () => {
 		expect(await readdir(elsewhere)).toEqual([]);
 	});
 
-	test('is refused as a shell step working directory, which it is not when it is real', async () => {
-		const { elsewhere, h } = await redirected();
-		const executionId = insertScheduledExecution(h.sqlite, 'none');
+	// The same step in a session with no project, run in the no-project directory.
+	function runShellStep(h: NoProjectHarness, roots: string[]) {
 		const shell = new ShellCommandRunner({
 			activeShellProcesses: new Map(),
-			getAllowedRoots: () => [h.fleet],
+			getAllowedRoots: () => roots,
 			noProjectDirFor: (id) => scheduledNoProjectDirFor(h.db, h.dataDir, id),
 		});
-		const run = (cwd: string) =>
-			shell.run('printf x > shell.txt', cwd, 'pipe_redirect', {
-				scheduledTaskExecutionId: executionId,
+		return shell.run('printf x > shell.txt', scheduledNoProjectPath(h.dataDir), 'pipe_shell', {
+			scheduledTaskExecutionId: insertScheduledExecution(h.sqlite, 'none'),
+		});
+	}
+
+	// Roots that leave the data directory out, and an ordinary root that contains it by spelling,
+	// where the roots check alone would have passed the redirected directory (Roger #64663).
+	const rootCases = [
+		{
+			name: 'roots that leave the data directory out',
+			roots: (h: NoProjectHarness) => [h.fleet],
+		},
+		{
+			name: 'a root that contains the data directory',
+			roots: (h: NoProjectHarness) => [h.temp],
+		},
+	];
+
+	for (const { name, roots } of rootCases) {
+		test(`is refused as a shell step working directory under ${name}`, async () => {
+			const { elsewhere, h } = await redirected();
+			expect(await runShellStep(h, roots(h))).toEqual({
+				errorMessage: 'Shell step cwd is outside allowed roots',
+				ok: false,
 			});
+			expect(await readdir(elsewhere)).toEqual([]);
+		});
 
-		const refused = await run(scheduledNoProjectPath(h.dataDir));
-		expect(refused).toEqual({
-			errorMessage: 'Shell step cwd is outside allowed roots',
-			ok: false,
+		test(`runs a shell step there when it is a real directory, under ${name}`, async () => {
+			const h = await noProjectHarness();
+			disposals.push(h.dispose);
+			// The session's launch creates the directory before any step runs.
+			await mkdir(h.own, { recursive: true });
+			expect((await runShellStep(h, roots(h))).ok).toBe(true);
 		});
-		expect(await readdir(elsewhere)).toEqual([]);
-
-		// The control: once the path is a real directory again, the same step runs there.
-		await h.dispose();
-		disposals.length = 0;
-		const real = await noProjectHarness();
-		disposals.push(real.dispose);
-		const realShell = new ShellCommandRunner({
-			activeShellProcesses: new Map(),
-			getAllowedRoots: () => [real.fleet],
-			noProjectDirFor: (id) => scheduledNoProjectDirFor(real.db, real.dataDir, id),
-		});
-		const realExecution = insertScheduledExecution(real.sqlite, 'none');
-		const ran = await realShell.run('printf x > shell.txt', real.own, 'pipe_real', {
-			scheduledTaskExecutionId: realExecution,
-		});
-		expect(ran.ok).toBe(true);
-	});
+	}
 });

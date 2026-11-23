@@ -53,11 +53,14 @@ export class ShellCommandRunner {
 		const scheduled = await this.noProjectCwd(cwd, options.scheduledTaskExecutionId);
 		const allowedRoots = this.getAllowedRoots();
 		if (
-			scheduled === 'redirected' ||
-			(scheduled === 'other' && !allowedRoots.some((root) => pathIsInside(root, cwd)))
+			scheduled.kind === 'redirected' ||
+			(scheduled.kind === 'other' && !allowedRoots.some((root) => pathIsInside(root, cwd)))
 		) {
 			return { errorMessage: 'Shell step cwd is outside allowed roots', ok: false };
 		}
+		// The scheduler's directory runs in exactly the path the guard checked and returned, never in
+		// the step's own spelling of it, so the value checked is the value used (Roger #64683).
+		const spawnCwd = scheduled.kind === 'own' ? scheduled.dir : cwd;
 		const bash = resolvedBash();
 		if ('error' in bash) return { errorMessage: bash.error, ok: false };
 		const containment = this.containment(options.metadataOnly === true);
@@ -68,7 +71,7 @@ export class ShellCommandRunner {
 		}
 
 		const childProcess = Bun.spawn(prepared.argv, {
-			cwd,
+			cwd: spawnCwd,
 			env: augmentEnvPathForGitBash(bash.path, buildToolSubprocessEnv()),
 			stderr: 'pipe',
 			stdout: 'pipe',
@@ -122,20 +125,23 @@ export class ShellCommandRunner {
 	 * real-path guard refuses it, every step of that session is refused, whatever the roots allow.
 	 * @param cwd The step's working directory.
 	 * @param executionId The session's scheduled execution, when the server recorded one.
-	 * @returns 'own' for exactly that directory, 'redirected' when it leads out through a link, and
-	 *   'other' for any other directory or session, which the allowed roots then judge.
+	 * @returns 'own' with the checked directory to run in for exactly that directory, 'redirected'
+	 *   when it leads out through a link, and 'other' for any other directory or session, which the
+	 *   allowed roots then judge.
 	 */
 	private async noProjectCwd(
 		cwd: string,
 		executionId: string | undefined,
-	): Promise<'other' | 'own' | 'redirected'> {
-		if (!executionId) return 'other';
+	): Promise<{ dir: string; kind: 'own' } | { kind: 'other' } | { kind: 'redirected' }> {
+		if (!executionId) return { kind: 'other' };
 		let own: null | string;
 		try {
 			own = await this.noProjectDirFor(executionId);
 		} catch {
-			return 'redirected';
+			return { kind: 'redirected' };
 		}
-		return own !== null && samePath(canonicalProjectPath(cwd), own) ? 'own' : 'other';
+		return own !== null && samePath(canonicalProjectPath(cwd), own)
+			? { dir: own, kind: 'own' }
+			: { kind: 'other' };
 	}
 }

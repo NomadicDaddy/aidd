@@ -1,4 +1,4 @@
-import { mkdir, readdir, symlink } from 'node:fs/promises';
+import { mkdir, readdir, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 
@@ -107,4 +107,32 @@ describe('a redirected no-project directory', () => {
 			expect((await runShellStep(h, roots(h))).ok).toBe(true);
 		});
 	}
+
+	// Windows accepts any letter case for a directory and reports a process's cwd as it was given,
+	// so a step whose cwd names the no-project directory in other letters shows which string the
+	// shell was spawned with: the guard's own, never the step's (Roger #64683).
+	test.if(process.platform === 'win32')(
+		'spawns the shell step in the directory the guard returned, not the step spelling',
+		async () => {
+			const h = await noProjectHarness();
+			disposals.push(h.dispose);
+			await mkdir(h.own, { recursive: true });
+			const shell = new ShellCommandRunner({
+				activeShellProcesses: new Map(),
+				getAllowedRoots: () => [h.fleet],
+				noProjectDirFor: (id) => scheduledNoProjectDirFor(h.db, h.dataDir, id),
+			});
+			const respelled = h.own.toUpperCase();
+			expect(respelled).not.toBe(h.own);
+			const result = await shell.run('pwd -W > spawned-cwd.txt', respelled, 'pipe_cwd', {
+				scheduledTaskExecutionId: insertScheduledExecution(h.sqlite, 'none'),
+			});
+			expect(result.ok).toBe(true);
+			const spawned = (await readFile(join(h.own, 'spawned-cwd.txt'), 'utf8')).trim();
+			const expected = h.own.replaceAll('\\', '/');
+			// pwd -W always capitalises the drive letter; everything after it is the spawned string.
+			expect(spawned.slice(0, 1).toLowerCase()).toBe(expected.slice(0, 1).toLowerCase());
+			expect(spawned.slice(1)).toBe(expected.slice(1));
+		},
+	);
 });

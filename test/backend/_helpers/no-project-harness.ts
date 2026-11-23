@@ -40,9 +40,11 @@ export type NoProjectHarness = Awaited<ReturnType<typeof noProjectHarness>>;
  * The assembled server's real scheduler, run launcher and pipeline executor, with one fleet root
  * holding one project and aidd's data directory outside it: the narrow-root configuration, where
  * web.allowedRoots leaves aidd's own tree out.
+ * @param cliBody What the fake CLI does before it reports itself finished; by default it writes
+ *   fixed.txt into the directory it was given.
  * @returns The services, the paths, and a dispose function.
  */
-export async function noProjectHarness() {
+export async function noProjectHarness(cliBody?: string) {
 	const temp = await testTempDir('aidd-no-project-launch-');
 	const fleet = join(temp, 'fleet');
 	const project = join(fleet, 'app');
@@ -52,7 +54,10 @@ export async function noProjectHarness() {
 	await mkdir(join(rootDir, 'recipes'), { recursive: true });
 	await mkdir(join(rootDir, 'skills', 'fleet-sweep'), { recursive: true });
 	await Bun.write(join(rootDir, 'skills', 'fleet-sweep', 'SKILL.md'), SKILL);
-	await writeFakeCliEntrypoint(rootDir, FAKE_CLI);
+	await writeFakeCliEntrypoint(
+		rootDir,
+		cliBody === undefined ? FAKE_CLI : `${cliBody}\n${heartbeatTerminator()}`,
+	);
 	const server = await createTestServer(rootDir, temp, { allowedRoots: [fleet], dataDir });
 	const { config, database, pipelineService, projectService, runService, telemetryService } =
 		server;

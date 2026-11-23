@@ -19,6 +19,7 @@ import { canonicalProjectPath } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { buildLaunchCommand } from '../runLauncher.ts';
 import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
+import { ensureDirectorRepository } from '../scheduled/noProjectRepository.ts';
 import { admitQueuedRuns } from './admission.ts';
 import { type HeartbeatWatcher } from './heartbeatWatcher.ts';
 import { resolveLaunchConfig } from './launchConfig.ts';
@@ -102,6 +103,11 @@ export async function launchRun(
 					ctx.config.web.dataDir,
 					options.scheduledTaskExecutionId,
 				);
+	// data/director sits in the same checkout as the scheduler's directory, so it gets the same own
+	// repository before its CLI runs there (scheduled/noProjectRepository.ts).
+	if (input.mode === 'director') {
+		await ensureDirectorRepository(ctx.config.web.dataDir, input.projectDir || ctx.rootDir);
+	}
 	const projectDir = canonicalProjectPath(
 		input.mode === 'director'
 			? input.projectDir || ctx.rootDir

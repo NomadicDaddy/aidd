@@ -6,6 +6,7 @@ import type { WebDatabase } from '../../db/client.ts';
 
 import { scheduledTaskExecutions } from '../../db/schema.ts';
 import { assertAllowedPath, canonicalProjectPath } from '../../paths.ts';
+import { ensureOwnRepository } from './noProjectRepository.ts';
 
 /**
  * The working directory of a scheduled task with no project: `<web data dir>/scheduled-no-project`.
@@ -34,12 +35,15 @@ export function scheduledNoProjectPath(dataDir: string): string {
  * at all, gets nothing. The shared project resolver is untouched, and so is every caller of it.
  * The directory must also stay inside the data directory where the filesystem leads, checked by
  * the shared real-path guard on every call: canonicalProjectPath fixes only the spelling, so a
- * junction or link put at that path would otherwise send runs and shell steps anywhere.
+ * junction or link put at that path would otherwise send runs and shell steps anywhere. It is also
+ * made and kept its own Git repository on every call (noProjectRepository.ts), so a run's Git work
+ * never reaches a checkout the data directory sits in.
  * @param db The web database.
  * @param dataDir The resolved web data directory.
  * @param executionId The scheduled execution the launch belongs to, when the server set one.
  * @returns The canonical no-project directory, or null when this is not such a launch.
  * @throws {HttpError} When the directory leads outside the data directory through a link.
+ * @throws {Error} When the directory is not, and cannot be made, its own Git repository.
  */
 export async function scheduledNoProjectDirFor(
 	db: WebDatabase,
@@ -55,5 +59,7 @@ export async function scheduledNoProjectDirFor(
 	if (execution?.projectScope !== 'none') return null;
 	const dir = scheduledNoProjectPath(dataDir);
 	await mkdir(dir, { recursive: true });
-	return canonicalProjectPath(assertAllowedPath([dataDir], dir));
+	const own = canonicalProjectPath(assertAllowedPath([dataDir], dir));
+	await ensureOwnRepository(own);
+	return own;
 }

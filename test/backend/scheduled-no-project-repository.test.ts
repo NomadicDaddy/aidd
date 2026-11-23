@@ -1,0 +1,182 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'bun:test';
+
+import { canonicalProjectPath } from '../../backend/src/paths.ts';
+import { scheduledNoProjectPath } from '../../backend/src/services/scheduled/noProjectDir.ts';
+import {
+	ensureDirectorRepository,
+	ensureOwnRepository,
+} from '../../backend/src/services/scheduled/noProjectRepository.ts';
+import { testTempDir } from '../_helpers/temp.ts';
+import { noProjectHarness, settled } from './_helpers/no-project-harness.ts';
+import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
+
+// remediation-20261123-no-project-runs-reach-aidds-own-repository: the scheduler's no-project
+// directory sits under web.dataDir, often inside a Git checkout (aidd's own data/). It must be its
+// own repository, checked on every call, so a scheduled run's Git work never reaches the checkout
+// around it; and .aidd stays out of Git there too.
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+	for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+/** Runs git with no inherited GIT_* variable and a test identity, returning trimmed stdout. */
+function git(cwd: string, ...args: string[]): string {
+	const env = Object.fromEntries(
+		Object.entries(process.env).filter(([key]) => !/^GIT_/iu.test(key)),
+	);
+	const result = Bun.spawnSync(['git', '-c', 'user.email=t@test', '-c', 'user.name=t', ...args], {
+		cwd,
+		env,
+	});
+	if (result.exitCode !== 0)
+		throw new Error(`git ${args.join(' ')}: ${result.stderr.toString()}`);
+	return result.stdout.toString().trim();
+}
+
+/** A checkout with one commit, standing in for aidd's own, and the no-project path inside it. */
+async function enclosing(): Promise<{ checkout: string; dir: string; head: string }> {
+	const temp = await testTempDir('aidd-no-project-repo-');
+	cleanups.push(() => removeTempTree(temp));
+	const checkout = join(temp, 'checkout');
+	await mkdir(checkout, { recursive: true });
+	git(checkout, 'init', '-q');
+	await writeFile(join(checkout, 'tracked.txt'), 'tracked\n');
+	git(checkout, 'add', 'tracked.txt');
+	git(checkout, 'commit', '-q', '-m', 'base');
+	const dir = scheduledNoProjectPath(join(checkout, 'data'));
+	await mkdir(dir, { recursive: true });
+	return { checkout, dir: canonicalProjectPath(dir), head: git(checkout, 'rev-parse', 'HEAD') };
+}
+
+describe('the no-project directory is its own Git repository', () => {
+	test('inside a checkout, it becomes its own repository and the checkout is untouched', async () => {
+		const { checkout, dir, head } = await enclosing();
+		// The bug being fixed: before, Git resolves the directory to the checkout around it.
+		expect(git(dir, 'rev-parse', '--show-toplevel')).toBe(
+			git(checkout, 'rev-parse', '--show-toplevel'),
+		);
+		await ensureOwnRepository(dir);
+		expect(canonicalProjectPath(git(dir, 'rev-parse', '--show-toplevel'))).toBe(dir);
+		expect(await readFile(join(dir, '.git', 'info', 'exclude'), 'utf8')).toContain('/.aidd/');
+		expect(git(checkout, 'rev-parse', 'HEAD')).toBe(head);
+		expect(git(checkout, 'diff', '--cached', '--name-only')).toBe('');
+	});
+
+	test('a repeat call keeps the same repository and adds the exclusion once', async () => {
+		const { dir } = await enclosing();
+		await ensureOwnRepository(dir);
+		await writeFile(join(dir, 'fixture.txt'), 'fixture\n');
+		git(dir, 'add', 'fixture.txt');
+		git(dir, 'commit', '-q', '-m', 'fixture');
+		const head = git(dir, 'rev-parse', 'HEAD');
+		await ensureOwnRepository(dir);
+		expect(git(dir, 'rev-parse', 'HEAD')).toBe(head);
+		const exclude = await readFile(join(dir, '.git', 'info', 'exclude'), 'utf8');
+		expect(exclude.split('\n').filter((line) => line.trim() === '/.aidd/')).toHaveLength(1);
+	});
+
+	test('its .aidd records stay out of Git: no status residue, and they cannot be added', async () => {
+		const { dir } = await enclosing();
+		await ensureOwnRepository(dir);
+		await mkdir(join(dir, '.aidd', 'iterations'), { recursive: true });
+		await writeFile(join(dir, '.aidd', 'iterations', '003.json'), '{}\n');
+		await writeFile(join(dir, '.aidd', 'CHANGELOG.md'), '# log\n');
+		expect(git(dir, 'status', '--porcelain', '--untracked-files=all')).toBe('');
+		expect(() => git(dir, 'add', '.aidd/CHANGELOG.md')).toThrow();
+	});
+
+	test('a .git that points elsewhere, a broken .git and a linked worktree are refused', async () => {
+		const { checkout, dir } = await enclosing();
+		await writeFile(join(dir, '.git'), `gitdir: ${join(checkout, '.git')}\n`);
+		await expect(ensureOwnRepository(dir)).rejects.toThrow('not make it its own repository');
+		const broken = canonicalProjectPath(join(checkout, 'data', 'broken'));
+		await mkdir(join(broken, '.git'), { recursive: true });
+		await expect(ensureOwnRepository(broken)).rejects.toThrow('not make it its own repository');
+		const linked = join(checkout, 'data', 'linked');
+		git(checkout, 'worktree', 'add', '-q', linked);
+		await expect(ensureOwnRepository(canonicalProjectPath(linked))).rejects.toThrow(
+			'not make it its own repository',
+		);
+	});
+
+	test('without git, the directory is refused rather than left in the checkout', async () => {
+		const { dir } = await enclosing();
+		const emptyPath = await testTempDir('aidd-no-git-path-');
+		cleanups.push(() => removeTempTree(emptyPath));
+		const saved = process.env.PATH;
+		process.env.PATH = emptyPath;
+		try {
+			await expect(ensureOwnRepository(dir)).rejects.toThrow(
+				'could not be made its own Git repository',
+			);
+		} finally {
+			process.env.PATH = saved;
+		}
+	});
+
+	test("the Director's data/director gets the same guard, and no other path is touched", async () => {
+		const { checkout, head } = await enclosing();
+		const dataDir = join(checkout, 'data');
+		const director = canonicalProjectPath(join(dataDir, 'director'));
+		await ensureDirectorRepository(dataDir, director);
+		expect(canonicalProjectPath(git(director, 'rev-parse', '--show-toplevel'))).toBe(director);
+		expect(git(checkout, 'rev-parse', 'HEAD')).toBe(head);
+		const other = join(checkout, 'elsewhere');
+		await mkdir(other, { recursive: true });
+		await ensureDirectorRepository(dataDir, other);
+		expect(canonicalProjectPath(git(other, 'rev-parse', '--show-toplevel'))).toBe(
+			canonicalProjectPath(checkout),
+		);
+	});
+});
+
+// A fake CLI that commits a regular fixture file in the directory it was given.
+const COMMITTING_CLI = `
+const __dir = process.argv[process.argv.indexOf('--project-dir') + 1];
+if (__dir) {
+	const { writeFile } = await import('node:fs/promises');
+	const { join } = await import('node:path');
+	await writeFile(join(__dir, 'fixture.txt'), 'fixture');
+	const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+	const run = (args) => Bun.spawnSync(['git', '-c', 'user.email=t@test', '-c', 'user.name=t', ...args], { cwd: __dir, env });
+	run(['add', 'fixture.txt']);
+	run(['commit', '-q', '-m', 'scheduled fixture']);
+}
+`;
+
+describe('a scheduled run with no project, with the data directory inside a checkout', () => {
+	test('commits only in its own repository; the checkout around it is unchanged', async () => {
+		const h = await noProjectHarness(COMMITTING_CLI);
+		cleanups.push(h.dispose);
+		git(h.temp, 'init', '-q');
+		await writeFile(join(h.temp, 'tracked.txt'), 'tracked\n');
+		git(h.temp, 'add', 'tracked.txt');
+		git(h.temp, 'commit', '-q', '-m', 'base');
+		const head = git(h.temp, 'rev-parse', 'HEAD');
+		const result = await h.dispatcher.dispatch({
+			executionId: insertScheduledExecution(h.sqlite, 'none'),
+			projectPaths: [],
+			scope: 'none',
+			target: {
+				executionIntent: 'apply-changes',
+				prompt: 'Commit a fixture.',
+				type: 'directive',
+			},
+			trigger: 'manual',
+		});
+		expect(result.errors).toEqual([]);
+		const run = await settled(
+			() => h.runService.getRun(result.children[0]?.id ?? ''),
+			(row) => row.status !== 'queued' && row.status !== 'running',
+		);
+		expect(run.projectPath).toBe(h.own);
+		expect(git(h.own, 'log', '-1', '--format=%s')).toBe('scheduled fixture');
+		expect(git(h.temp, 'rev-parse', 'HEAD')).toBe(head);
+		expect(git(h.temp, 'diff', '--cached', '--name-only')).toBe('');
+		expect(git(h.temp, 'log', '--format=%s')).toBe('base');
+	});
+});

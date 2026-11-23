@@ -15,7 +15,6 @@ import {
 } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { HttpError } from '../errors.ts';
-import { ownNoProjectDir } from '../scheduled/noProjectDir.ts';
 import {
 	assertNotBareAllowedRoot,
 	createIgnoredDirectoryMatcher,
@@ -107,8 +106,6 @@ async function rollbackMove(sourcePath: string, destinationPath: string): Promis
 }
 
 export async function resolveProjectPath(ctx: LifecycleContext, path: string): Promise<string> {
-	const own = await ownNoProjectDir(ctx.config.dataDir, path);
-	if (own !== null) return own;
 	const resolved = assertAllowedPath(ctx.config.allowedRoots, path);
 	if (!(await directoryExists(resolved))) {
 		throw new ProjectNotFoundError(`Project directory does not exist: ${path}`);

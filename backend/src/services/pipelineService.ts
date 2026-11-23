@@ -24,6 +24,7 @@ import { SessionLifecycle } from './pipeline/sessionLifecycle.ts';
 import { dumpSessionMetrics } from './pipeline/sessionMetricsDump.ts';
 import { StepExecutor } from './pipeline/stepExecutor.ts';
 import { RecipeNotFoundError, type RecipeService } from './recipeService.ts';
+import { scheduledNoProjectDirFor } from './scheduled/noProjectDir.ts';
 
 export class PipelineService {
 	private readonly activeExecutions = new Map<string, Promise<void>>();
@@ -70,6 +71,8 @@ export class PipelineService {
 			forceStopFlags: this.forceStopFlags,
 			getAllowedRoots: () => input.projectService.getAllowedRoots(),
 			lifecycle: this.lifecycle,
+			noProjectDirFor: (executionId) =>
+				scheduledNoProjectDirFor(input.db, input.projectService.getDataDir(), executionId),
 			recipeService: input.recipeService,
 			runService: input.runService,
 			skillService: input.skillService,

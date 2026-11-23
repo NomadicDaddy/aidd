@@ -1,8 +1,11 @@
+import { eq } from 'drizzle-orm';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+import type { WebDatabase } from '../../db/client.ts';
+
+import { scheduledTaskExecutions } from '../../db/schema.ts';
 import { canonicalProjectPath } from '../../paths.ts';
-import { samePath } from '../project/discovery.ts';
 
 /**
  * The working directory of a scheduled task with no project: `<web data dir>/scheduled-no-project`.
@@ -12,10 +15,7 @@ import { samePath } from '../project/discovery.ts';
  * `.aidd/` and the bare-root guard refuses a root without one, so it failed once that folder was
  * gone (remediation-20261122-no-project-scheduled-task-refused-at-the-root). It now has aidd's own
  * directory, like Director's data/director, separate from it so the two runs' records never mix.
- *
- * The path comes only from web.dataDir, never from a request or a task field. It is not a
- * configured project root, and resolveProjectPath recognises it by this exact path before any
- * root check, so it works however web.allowedRoots is set.
+ * The path comes only from web.dataDir, never from a request or a task field.
  * @param dataDir The resolved web data directory.
  * @returns The absolute no-project directory.
  */
@@ -24,15 +24,32 @@ export function scheduledNoProjectPath(dataDir: string): string {
 }
 
 /**
- * The no-project directory when `path` names exactly it, created on first use, since the CLI
- * refuses a directory that does not exist; null for every other path, which the caller checks.
+ * The directory a launch works in when the scheduler started it for an occurrence with no project,
+ * created on first use since the CLI refuses a directory that does not exist; null for every other
+ * launch, which resolves and checks its project directory as usual.
+ *
+ * The exception rests on server-side context only. `executionId` comes from launch options and
+ * session rows that dispatch writes, never from a request body, and it must name an execution
+ * whose recorded project scope is none, so an id that names a project-scoped occurrence, or none
+ * at all, gets nothing. The shared project resolver is untouched, and so is every caller of it.
+ * @param db The web database.
  * @param dataDir The resolved web data directory.
- * @param path A project directory as a launch named it.
- * @returns The canonical no-project directory, or null when `path` is any other directory.
+ * @param executionId The scheduled execution the launch belongs to, when the server set one.
+ * @returns The canonical no-project directory, or null when this is not such a launch.
  */
-export async function ownNoProjectDir(dataDir: string, path: string): Promise<null | string> {
+export async function scheduledNoProjectDirFor(
+	db: WebDatabase,
+	dataDir: string,
+	executionId: null | string | undefined,
+): Promise<null | string> {
+	if (!executionId) return null;
+	const [execution] = await db
+		.select({ projectScope: scheduledTaskExecutions.projectScope })
+		.from(scheduledTaskExecutions)
+		.where(eq(scheduledTaskExecutions.id, executionId))
+		.limit(1);
+	if (execution?.projectScope !== 'none') return null;
 	const dir = scheduledNoProjectPath(dataDir);
-	if (!samePath(resolve(path), dir)) return null;
 	await mkdir(dir, { recursive: true });
 	return canonicalProjectPath(dir);
 }

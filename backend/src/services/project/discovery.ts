@@ -117,9 +117,9 @@ export async function scanRoot(
 	const projects = new Set<string>();
 	let topLevelReadError: null | string = null;
 	async function visit(path: string, depth: number): Promise<void> {
-		// The root itself is examined after the walk, never here. A fleet-wide task runs from the
-		// applications root and the CLI stages a `.aidd/` scratch tree into whatever directory it runs
-		// in, so claiming the root as a project the moment that directory appears would collapse
+		// The root itself is examined after the walk, never here. A run started at a root (as
+		// fleet-wide scheduled tasks once were) has the CLI stage a `.aidd/` scratch tree into
+		// whatever directory it runs in, so claiming the root as a project the moment that directory appears would collapse
 		// every project underneath it into one entry and empty the projects list.
 		if (depth > 0 && (await hasAiddMetadata(path))) {
 			projects.add(path);

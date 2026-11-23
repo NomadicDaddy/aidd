@@ -50,7 +50,7 @@ function occurrenceInitiator(trigger: ScheduledExecutionTrigger): RunInitiator {
 }
 
 // Where a launch runs, and the path the occurrence records for it. They differ only for a
-// no-project task, which runs from the applications root but records no project at all.
+// no-project task, which works in aidd's no-project directory but records no project at all.
 interface DispatchSite {
 	launchDir: string;
 	recordedPath: null | string;

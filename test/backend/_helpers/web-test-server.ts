@@ -42,8 +42,19 @@ function makeConfig(web: ResolvedWebConfig): { web: ResolvedWebConfig } & Resolv
 	};
 }
 
-export async function createTestServer(rootDir: string, workspace: string) {
-	const web = {
+/**
+ * The assembled server on a temporary database.
+ * @param rootDir aidd's own root for the server.
+ * @param workspace The single allowed root, holding the data directory unless overridden.
+ * @param overrides Web settings to replace, such as roots that leave the data directory out.
+ * @returns The app and the services a test inspects.
+ */
+export async function createTestServer(
+	rootDir: string,
+	workspace: string,
+	overrides: Partial<Pick<ResolvedWebConfig, 'allowedRoots' | 'dataDir'>> = {},
+) {
+	const web: ResolvedWebConfig = {
 		allowRemote: false,
 		allowedOrigins: [],
 		allowedRoots: [workspace],
@@ -63,6 +74,7 @@ export async function createTestServer(rootDir: string, workspace: string) {
 		spernakitTemplateRepo: 'NomadicDaddy/spernakit',
 		templates: [],
 		traceDataMovement: true,
+		...overrides,
 	};
 	const config = makeConfig(web);
 	const database = await createWebDatabase(web);
@@ -135,5 +147,15 @@ export async function createTestServer(rootDir: string, workspace: string) {
 		}),
 		webSocketHub,
 	});
-	return { app, config, database, runService };
+	return {
+		app,
+		config,
+		database,
+		pipelineService,
+		projectService,
+		recipeService,
+		runService,
+		skillService,
+		telemetryService,
+	};
 }

@@ -87,7 +87,7 @@ export class ScheduledExecutionReconciler {
 				.where(eq(directorCycles.scheduledTaskExecutionId, executionId)),
 		]);
 		const errors = JSON.parse(execution.dispatchErrorsJson) as string[];
-		// A no-project occurrence launches from the applications root, which is a working directory
+		// A no-project occurrence works in aidd's no-project directory, which is a working directory
 		// rather than a project. Reporting it as the child's project would name a target the task
 		// does not have.
 		const pathOf = (path: string): null | string =>

@@ -23,7 +23,10 @@ export class ShellStepHandler {
 			command,
 			configString(config, 'cwd') ?? context.projectDir,
 			context.sessionId,
-			{ metadataOnly: context.metadataOnly },
+			{
+				metadataOnly: context.metadataOnly,
+				scheduledTaskExecutionId: context.scheduledTaskExecutionId,
+			},
 		);
 	}
 }

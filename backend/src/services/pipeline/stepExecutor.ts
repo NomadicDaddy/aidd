@@ -58,6 +58,7 @@ export class StepExecutor {
 		forceStopFlags: Set<string>;
 		getAllowedRoots: () => readonly string[];
 		lifecycle: SessionLifecycle;
+		noProjectDirFor?: (executionId: string) => Promise<null | string>;
 		recipeService: RecipeService;
 		runService: RunService;
 		skillService: SkillService;
@@ -77,6 +78,7 @@ export class StepExecutor {
 		const shell = new ShellCommandRunner({
 			activeShellProcesses: input.activeShellProcesses,
 			getAllowedRoots: input.getAllowedRoots,
+			...(input.noProjectDirFor ? { noProjectDirFor: input.noProjectDirFor } : {}),
 		});
 		this.recipeRefHandler = new RecipeRefHandler({
 			recipeService: input.recipeService,

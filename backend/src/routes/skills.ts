@@ -99,7 +99,18 @@ export function createSkillsRoutes(context: WebContext) {
 					context.skillLaunchService ??
 					new SkillLaunchService(context.pipelineService, context.skillService)
 				).launchSkill({
-					...body,
+					// Named field by field, never spread: launchSkill also takes server-only fields
+					// (the scheduled execution id) that a request body must not be able to set.
+					...(body.args !== undefined ? { args: body.args } : {}),
+					...(body.backend !== undefined ? { backend: body.backend } : {}),
+					...(body.executionIntent !== undefined
+						? { executionIntent: body.executionIntent }
+						: {}),
+					...(body.model !== undefined ? { model: body.model } : {}),
+					projectDir: body.projectDir,
+					...(body.reasoningEffort !== undefined
+						? { reasoningEffort: body.reasoningEffort }
+						: {}),
 					initiator: 'operator',
 					skillId: params.id,
 				}),

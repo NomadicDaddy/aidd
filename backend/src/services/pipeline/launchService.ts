@@ -26,12 +26,14 @@ import { canonicalProjectPath } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { ProjectBusyError } from '../errors.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
+import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
 import { createPipelineSessionId, parseSessionParameters, resolveParameters } from './helpers.ts';
 import { launchTargetFromSessionRow, normalizeLaunchTarget } from './launchTarget.ts';
 import { PipelineSessionExecutor } from './sessionExecutor.ts';
 
 export class LaunchService {
 	private readonly commands: DbCommands;
+	private readonly db: WebDatabase;
 	private readonly projectService: ProjectService;
 	private readonly recipeService: RecipeService;
 	private readonly report: ReportBuilder;
@@ -56,6 +58,7 @@ export class LaunchService {
 		telemetryService: TelemetryService;
 	}) {
 		this.commands = input.commands;
+		this.db = input.db;
 		this.projectService = input.projectService;
 		this.recipeService = input.recipeService;
 		this.report = input.report;
@@ -75,8 +78,16 @@ export class LaunchService {
 
 	async launchRecipe(input: LaunchPipelineInput): Promise<PipelineSessionRecord> {
 		const recipe = await this.recipeService.readRecipe(input.recipeId);
+		// The scheduler's session for an occurrence with no project works in aidd's no-project
+		// directory, decided from the server-set execution id alone; its steps inherit the session's
+		// id and directory. Every other session resolves and validates the project it names.
+		const noProjectDir = await scheduledNoProjectDirFor(
+			this.db,
+			this.projectService.getDataDir(),
+			input.scheduledTaskExecutionId,
+		);
 		const projectDir = canonicalProjectPath(
-			await this.projectService.resolveProjectPath(input.projectDir),
+			noProjectDir ?? (await this.projectService.resolveProjectPath(input.projectDir)),
 		);
 		const parameters = resolveParameters({
 			parameters: input.parameters,

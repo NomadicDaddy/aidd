@@ -77,7 +77,15 @@ export class AutoFixRunner {
 					// fix does not write outside .aidd/ in a session that promised it would.
 					...(input.context.metadataOnly === true ? { writeAllowlist: ['.aidd'] } : {}),
 				},
-				{ initiator: input.context.initiator },
+				// Carries the session's occurrence like a managed step, so a fix inside a scheduled
+				// session with no project works in that session's directory and is counted with it.
+				{
+					initiator: input.context.initiator,
+					...(input.context.scheduledTaskExecutionId
+						? { scheduledTaskExecutionId: input.context.scheduledTaskExecutionId }
+						: {}),
+					source: input.context.source ?? 'web',
+				},
 			);
 			await this.lifecycle.setStepRunId(fixResult.id, run.id);
 			const completedRun = await this.runWaiter.waitForRun(run.id, input.context.sessionId);

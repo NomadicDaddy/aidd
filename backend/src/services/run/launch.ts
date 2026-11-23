@@ -18,6 +18,7 @@ import { webLogger } from '../../logger.ts';
 import { canonicalProjectPath } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { buildLaunchCommand } from '../runLauncher.ts';
+import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
 import { admitQueuedRuns } from './admission.ts';
 import { type HeartbeatWatcher } from './heartbeatWatcher.ts';
 import { resolveLaunchConfig } from './launchConfig.ts';
@@ -87,14 +88,24 @@ export async function launchRun(
 	// Director cycles are fleet-wide and do not operate on a single project. They run in a
 	// controlled cwd under web.dataDir (data/director, supplied by beginCycle). That directory is
 	// not a project, and it lies outside every configured root whenever web.allowedRoots leaves out
-	// aidd's own tree, so skip resolveProjectPath. Every other mode resolves and validates the
-	// project directory; a scheduled task with no project is recognised there by its own path.
+	// aidd's own tree, so skip resolveProjectPath. A run the scheduler started for an occurrence
+	// with no project, or a step of such a session, works in aidd's no-project directory, decided
+	// from the server-set execution id alone (scheduled/noProjectDir.ts). Every other run resolves
+	// and validates the project directory it names.
 	// Canonical so the row, the heartbeat watcher key, and the per-project ceiling all see the
 	// one spelling a CLI-adopted run of the same project is stored under.
+	const noProjectDir =
+		input.mode === 'director'
+			? null
+			: await scheduledNoProjectDirFor(
+					ctx.db,
+					ctx.config.web.dataDir,
+					options.scheduledTaskExecutionId,
+				);
 	const projectDir = canonicalProjectPath(
 		input.mode === 'director'
 			? input.projectDir || ctx.rootDir
-			: await ctx.resolveProjectPath(input.projectDir),
+			: (noProjectDir ?? (await ctx.resolveProjectPath(input.projectDir))),
 	);
 	// Layer the target project's .aidd/aidd.config.json over the user config (as a direct CLI
 	// invocation would) so the values recorded and pinned on the child argv match what the

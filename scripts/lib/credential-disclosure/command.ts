@@ -2,6 +2,7 @@ import { tokenizeShell } from '../../../shared/src/agent/tools/shell-policy-toke
 import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 import { decodeAnsiCQuotes } from './bash-characters.ts';
 import { isConfigProjection } from './config-projection.ts';
+import { joinedReadCredentialLabel } from './config-read.ts';
 import { searchReturnedOnlyFlags } from './flag-search.ts';
 import { loopVariableIsRead, maskInertHereStrings, stripInertHeredocs } from './inert-text.ts';
 import { isNonDisclosingInspection, reportedMissing } from './inspection-output.ts';
@@ -255,6 +256,8 @@ export function commandCredentialLabel(
 					continue;
 				if (label) return label;
 			}
+			const joinedLabel = joinedReadCredentialLabel(segment);
+			if (joinedLabel) return joinedLabel;
 		}
 	}
 	return undefined;

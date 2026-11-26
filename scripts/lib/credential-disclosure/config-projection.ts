@@ -1,14 +1,10 @@
 import ts from 'typescript';
 
-import {
-	restoreProtectedDollars,
-	shellSyntaxProblem,
-	tokenizeShell,
-} from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
 import { CREDENTIAL_PATHS } from '../../../shared/src/lib/credential-paths.ts';
 import { valueMatches } from './config-projection-output.ts';
 import { isConfigReadExpression } from './config-read.ts';
 import { type PrintableNode, printableNodeAt } from './config-schema-paths.ts';
+import { parseInlineSource, soleInlineScript } from './inline-script.ts';
 
 /**
  * A config inspection that printed nothing secret (credential-disclosure-judges-printed-output,
@@ -22,38 +18,6 @@ export type Projection =
 	| { fields: ReadonlyMap<string, Projection>; kind: 'object' }
 	| { kind: 'keys'; node: { kind: 'object' } & PrintableNode }
 	| { kind: 'leaf'; node: PrintableNode };
-
-const RUNTIMES = new Set(['bun', 'bun.exe', 'node', 'node.exe']);
-
-/** The script of `bun -e '<script>'` or `node -e '<script>'` run alone, or undefined. */
-function soleInlineScript(command: string): string | undefined {
-	// Shell grammar bash and the tokenizer could read differently is not recognized (Roger #62855).
-	if (shellSyntaxProblem(command.trim()) !== null) return undefined;
-	const tokens = tokenizeShell(command.trim());
-	// Nothing before the first word, and spaces or tabs only between the words: a line break would end
-	// the invocation and start another (Roger #62942).
-	if (tokens.length !== 3 || tokens[0]!.gap !== '') return undefined;
-	if (tokens.slice(1).some((token) => !/^[ \t]+$/.test(token.gap))) return undefined;
-	// The bare runtime as it is found on PATH: a path-qualified executable that merely ends in bun or
-	// node is not established to be that runtime (Roger #62942), and the names are matched exactly,
-	// since POSIX resolves them case-sensitively (Roger #62979).
-	if (!RUNTIMES.has(tokens[0]!.text) || tokens[1]!.text !== '-e') return undefined;
-	// Wholly quoted and last: nothing after it can redirect or chain, and a double-quoted script with
-	// `$` or a backquote would expand before the program saw it.
-	const script = tokens[2]!;
-	if (script.unquoted !== '\u0002' || !/['"]$/.test(command.trim())) return undefined;
-	if (command.trim().endsWith('"') && /[$`]/.test(script.text)) return undefined;
-	// A `$` inside single quotes is marked by the tokenizer; the program receives the literal `$`.
-	return restoreProtectedDollars(script.text);
-}
-
-/** Whether the script names the aidd user config and no other credential. */
-function namesOnlyTheUserConfig(script: string): boolean {
-	const labels = new Set(
-		CREDENTIAL_PATHS.filter(({ pattern }) => pattern.test(script)).map((p) => p.label),
-	);
-	return labels.size === 1 && labels.has('aidd user config');
-}
 
 /** The object keys a member chain reads from a known variable, or undefined. */
 function chainPath(
@@ -151,16 +115,8 @@ export interface PrintedProjection {
 
 /** The single projection a script prints, or undefined when the script does anything else. */
 export function scriptProjection(script: string): PrintedProjection | undefined {
-	const source = ts.createSourceFile(
-		'inline.ts',
-		script,
-		ts.ScriptTarget.Latest,
-		true,
-		ts.ScriptKind.TS,
-	);
-	// Grammar the parser had to recover from is uncertain, so it is not recognized.
-	const diagnostics = (source as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics;
-	if (diagnostics === undefined || diagnostics.length > 0) return undefined;
+	const source = parseInlineSource(script);
+	if (!source) return undefined;
 	const bound = new Map<string, string[]>();
 	let printed: PrintedProjection | undefined;
 	let prints = 0;
@@ -214,7 +170,14 @@ export function scriptProjection(script: string): PrintedProjection | undefined 
 export function isConfigProjection(command: string, output: unknown): boolean {
 	if (typeof output !== 'string') return false;
 	const script = soleInlineScript(command);
-	if (script === undefined || !namesOnlyTheUserConfig(script)) return false;
+	if (script === undefined || !script.includes('JSON.parse')) return false;
+	// The parsed projection proves the config path even when its segments appear separately.
+	if (
+		CREDENTIAL_PATHS.some(
+			({ label, pattern }) => label !== 'aidd user config' && pattern.test(script),
+		)
+	)
+		return false;
 	const printed = scriptProjection(script);
 	if (!printed) return false;
 	const text = output.trim();

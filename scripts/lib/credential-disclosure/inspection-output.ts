@@ -233,7 +233,7 @@ export function isNonDisclosingInspection(command: string, output: unknown): boo
 	// An inspection alongside an actual read must not excuse that read, even if its output happens
 	// to resemble metadata. Include shell aliases, substitutions and common programmatic readers.
 	if (
-		/\b(?:cat|gc|type|Get-Content|Select-String|ReadAll\w*|OpenRead|readFile\w*|Invoke-\w+|iex)\b/i.test(
+		/\b(?:cat|gc|type|Get-Content|Select-String|ReadAll\w*|OpenRead|readFile\w*|Bun\.file|Invoke-\w+|iex)\b/i.test(
 			command,
 		)
 	)

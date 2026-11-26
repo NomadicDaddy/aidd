@@ -1,4 +1,8 @@
+import { posix, win32 } from 'node:path';
 import ts from 'typescript';
+
+import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
+import { parseInlineSource, soleInlineScript } from './inline-script.ts';
 
 /**
  * The reviewed reads of ~/.aidd/config.json a config projection may start from (Roger #62855): a
@@ -29,6 +33,14 @@ const READ_FILE = new Set([
 	"require('fs').readFileSync",
 	'require("fs").readFileSync',
 ]);
+const JOIN = new Set([
+	'join',
+	'path.join',
+	"require('node:path').join",
+	"require('path').join",
+	'require("node:path").join',
+	'require("path").join',
+]);
 
 /** A home-directory accessor, kept as a part of its own so its place in the path can be checked. */
 const HOME = Symbol('home');
@@ -53,7 +65,7 @@ function pathParts(node: ts.Expression): PathPart[] | undefined {
 		}
 		return parts;
 	}
-	if (ts.isCallExpression(node) && ['join', 'path.join'].includes(node.expression.getText())) {
+	if (ts.isCallExpression(node) && JOIN.has(node.expression.getText())) {
 		const parts: PathPart[] = [];
 		for (const [index, argument] of node.arguments.entries()) {
 			const inner = pathParts(argument);
@@ -63,6 +75,23 @@ function pathParts(node: ts.Expression): PathPart[] | undefined {
 		return parts;
 	}
 	return undefined;
+}
+
+/** The path operand of `Bun.file(PATH).text()`. The caller handles `await` when required. */
+function bunTextPath(call: ts.CallExpression): ts.Expression | undefined {
+	const callee = call.expression;
+	if (
+		call.arguments.length !== 0 ||
+		!ts.isPropertyAccessExpression(callee) ||
+		callee.name.text !== 'text'
+	)
+		return undefined;
+	const file = callee.expression;
+	return ts.isCallExpression(file) &&
+		file.expression.getText() === 'Bun.file' &&
+		file.arguments.length === 1
+		? file.arguments[0]
+		: undefined;
 }
 
 /**
@@ -87,18 +116,8 @@ export function isConfigReadExpression(node: ts.Expression): boolean {
 	let current = node;
 	while (ts.isParenthesizedExpression(current)) current = current.expression;
 	if (ts.isAwaitExpression(current)) {
-		// await Bun.file(PATH).text()
-		const call = current.expression;
-		if (!ts.isCallExpression(call) || call.arguments.length !== 0) return false;
-		const callee = call.expression;
-		if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'text') return false;
-		const file = callee.expression;
-		return (
-			ts.isCallExpression(file) &&
-			file.expression.getText() === 'Bun.file' &&
-			file.arguments.length === 1 &&
-			isConfigPath(file.arguments[0]!)
-		);
+		const path = ts.isCallExpression(current.expression) && bunTextPath(current.expression);
+		return path ? isConfigPath(path) : false;
 	}
 	if (!ts.isCallExpression(current) || !READ_FILE.has(current.expression.getText())) return false;
 	const [path, encoding, ...rest] = current.arguments;
@@ -110,4 +129,35 @@ export function isConfigReadExpression(node: ts.Expression): boolean {
 		ts.isStringLiteral(encoding) &&
 		['utf-8', 'utf8'].includes(encoding.text)
 	);
+}
+
+/** Classify a join directly in a read operand without evaluating code or resolving the real home. */
+function joinedReadLabel(call: ts.CallExpression): string | undefined {
+	let path = READ_FILE.has(call.expression.getText()) ? call.arguments[0] : bunTextPath(call);
+	while (path && ts.isParenthesizedExpression(path)) path = path.expression;
+	if (!path || !ts.isCallExpression(path) || !JOIN.has(path.expression.getText()))
+		return undefined;
+	const segments: string[] = [];
+	for (const argument of path.arguments) {
+		const parts = pathParts(argument);
+		if (!parts) return undefined;
+		// Keep a separator before stores like .netrc, without using the scanner's own home.
+		segments.push(parts.map((part) => (part === HOME ? '~' : part)).join(''));
+	}
+	// A retained command can originate on either platform. Match against the same store catalog.
+	return credentialLabel(posix.join(...segments)) ?? credentialLabel(win32.join(...segments));
+}
+
+/** Find a join-built credential read in an inline runtime command, without executing it. */
+export function joinedReadCredentialLabel(command: string): string | undefined {
+	if (!/\bjoin\s*\(/.test(command)) return undefined;
+	const script = soleInlineScript(command);
+	const source = script === undefined ? undefined : parseInlineSource(script);
+	function visit(node: ts.Node): string | undefined {
+		return (
+			(ts.isCallExpression(node) ? joinedReadLabel(node) : undefined) ??
+			ts.forEachChild(node, visit)
+		);
+	}
+	return source && visit(source);
 }

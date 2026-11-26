@@ -193,6 +193,10 @@ export async function executeStep(
 		}
 		if (stopFlags.has(context.sessionId)) return stopStep(lastDispatch);
 		if (lastDispatch.ok || attempt >= attempts) break;
+		// A run that stopped for a person would stop in the same place again, and a remediation
+		// cannot supply the decision it is waiting for. The attempt is terminalized below, and the
+		// step's onFailure stop-or-continue applies as for any failure.
+		if (lastDispatch.needsPerson === true) break;
 		if (step.onFailure === 'auto-fix') {
 			// This attempt stays in flight for the whole remediation, which can be a managed run
 			// lasting minutes. Terminalizing it first would leave the remediation as the only

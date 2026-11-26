@@ -168,6 +168,8 @@ For partial or blocked work, report what remains and emit this result instead:
 AIDD_RESULT: {"directiveCompleted":false,"reason":"<exact unresolved requirement>"}
 \`\`\`
 
+Add \`"needsPerson":true\` to that result only when what remains is an owner decision or work only a person can do, so running the directive again without a person would stop in the same place. Leave it out for anything a later run could finish on its own.
+
 Never emit directiveCompleted:true with unresolved required work. Missing contracts, invocation restrictions without an applicable scoped replacement, and unverified required checks are blockers. Files, timestamps, or commits alone cannot substitute for this completion result. ${closing}`;
 	}
 	return '';

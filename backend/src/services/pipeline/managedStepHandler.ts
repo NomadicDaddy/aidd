@@ -17,6 +17,7 @@ import type { ExecutionContext, StepDispatchResult } from './types.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { configString, requestFromAiddCliStep, runFailureNarrative } from './helpers.ts';
 import { noWorkSummary } from './noWork.ts';
+import { stoppedForPerson } from './personNeeded.ts';
 
 interface NestedRecord {
 	resourceId: string;
@@ -174,6 +175,7 @@ export class ManagedStepHandler {
 			errorMessage:
 				completed.status === 'completed' ? undefined : runFailureNarrative(completed),
 			exitCode: completed.exitCode ?? undefined,
+			...(stoppedForPerson(completed) ? { needsPerson: true } : {}),
 			...(noWork === undefined ? {} : { noWork: true }),
 			ok: completed.status === 'completed',
 			outputSummary: noWork ?? (await this.runWaiter.outputForRun(run.id)),

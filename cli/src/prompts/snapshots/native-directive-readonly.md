@@ -542,5 +542,7 @@ For partial or blocked work, report what remains and emit this result instead:
 AIDD_RESULT: {"directiveCompleted":false,"reason":"<exact unresolved requirement>"}
 ```
 
+Add `"needsPerson":true` to that result only when what remains is an owner decision or work only a person can do, so running the directive again without a person would stop in the same place. Leave it out for anything a later run could finish on its own.
+
 Never emit directiveCompleted:true with unresolved required work. Missing contracts, invocation restrictions without an applicable scoped replacement, and unverified required checks are blockers. Files, timestamps, or commits alone cannot substitute for this completion result. This is a read-only directive: the findings or answer in your response ARE the deliverable. Do not commit, write files, or otherwise alter the repository. Emit the success marker only after delivering the full requested review or answer.
 Anti-placeholder rule: the AIDD_RESULT value must be the COMPLETE, valid JSON object with the real contents for this run. Never substitute a placeholder, shorthand, or abbreviation where the JSON belongs — not `{ ... }`, `{ … }`, an ellipsis, or a prose summary. The marker is parsed as brace-balanced JSON, so a placeholder body fails to parse and discards the entire run's work. If the payload is large, emit it in full anyway; if you cannot emit valid JSON, omit the marker entirely rather than emit a malformed one.

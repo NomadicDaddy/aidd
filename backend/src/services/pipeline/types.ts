@@ -65,6 +65,11 @@ export interface StepDispatchResult {
 	agentMessage?: string | undefined;
 	errorMessage?: string | undefined;
 	exitCode?: number | undefined;
+	/**
+	 * The run failed because it stopped for a person (`stopReason: blocked_needs_user_input` on a
+	 * run that did not complete). The step runner does not retry it or launch its auto-fix.
+	 */
+	needsPerson?: boolean | undefined;
 	/** The run completed without selecting anything to work on (`stopReason: no_work`). */
 	noWork?: boolean | undefined;
 	ok: boolean;

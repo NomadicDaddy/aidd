@@ -51,10 +51,16 @@ async function withSavedReport(
 		: incomplete(text.label, outcome.note);
 }
 
-function incomplete(label: string, reason: string): ModeResult {
+/**
+ * An incomplete run, which always fails with exit 1. A run that said a person is needed stops as
+ * `blocked_needs_user_input` instead of `blocked`, so a pipeline does not dispatch it again: with
+ * nothing changed, another run would stop in the same place.
+ */
+function incomplete(label: string, reason: string, needsPerson = false): ModeResult {
+	const stopReason = needsPerson ? 'blocked_needs_user_input' : 'blocked';
 	return {
 		complete: false,
-		fatal: { exitCode: orchestratorExitCodes.generalError, stopReason: 'blocked' },
+		fatal: { exitCode: orchestratorExitCodes.generalError, stopReason },
 		summary: `${label} incomplete: ${reason}`,
 	};
 }
@@ -109,11 +115,16 @@ function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
-/** The result of a run that said its directive was not carried out, or undefined when it did not. */
+/**
+ * The result of a run that said its directive was not carried out, or undefined when it did not.
+ * Only the structured `needsPerson: true` flag marks it as needing a person; the free-text reason
+ * is never read to decide that.
+ */
 function blockedResult(label: string, result: AgentRunResult): ModeResult | undefined {
 	if (result.structuredResult?.directiveCompleted !== false) return undefined;
-	const reason = result.structuredResult.reason;
-	return incomplete(label, typeof reason === 'string' ? reason : 'required work remains');
+	const { needsPerson, reason } = result.structuredResult;
+	const text = typeof reason === 'string' ? reason : 'required work remains';
+	return incomplete(label, text, needsPerson === true);
 }
 
 function isComplete(result: AgentRunResult): boolean {

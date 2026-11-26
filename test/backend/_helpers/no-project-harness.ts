@@ -44,9 +44,11 @@ export type NoProjectHarness = Awaited<ReturnType<typeof noProjectHarness>>;
  * web.allowedRoots leaves aidd's own tree out.
  * @param cliBody What the fake CLI does before it reports itself finished; by default it writes
  *   fixed.txt into the directory it was given.
+ * @param afterFinished What it does after reporting itself finished, while its run already reads
+ *   as settled (used to hold the process alive across the start of dispose).
  * @returns The services, the paths, and a dispose function.
  */
-export async function noProjectHarness(cliBody?: string) {
+export async function noProjectHarness(cliBody?: string, afterFinished = '') {
 	const temp = await testTempDir('aidd-no-project-launch-');
 	const fleet = join(temp, 'fleet');
 	const project = join(fleet, 'app');
@@ -64,7 +66,7 @@ export async function noProjectHarness(cliBody?: string) {
 	const pidsFile = join(pidsDir, 'run-pids.txt');
 	await writeFakeCliEntrypoint(
 		rootDir,
-		`${pidRecorder(pidsFile)}${cliBody === undefined ? FAKE_CLI : `${cliBody}\n${heartbeatTerminator()}`}`,
+		`${pidRecorder(pidsFile)}${cliBody === undefined ? FAKE_CLI : `${cliBody}\n${heartbeatTerminator()}`}\n${afterFinished}`,
 	);
 	const server = await createTestServer(rootDir, temp, { allowedRoots: [fleet], dataDir });
 	const { config, database, pipelineService, projectService, runService, telemetryService } =

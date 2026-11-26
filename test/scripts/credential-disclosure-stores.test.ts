@@ -170,6 +170,11 @@ describe('credential labels for inline reads through a name bound to a join', ()
 		expect(label(`${wrapped} console.log(readFileSync(p, "utf8"))`)).toBe('aidd user config');
 		const wrappedBack = `let p = ${config}; (p) = join(tmpdir(), "x");`;
 		expect(label(`${wrappedBack} console.log(readFileSync(p, "utf8"))`)).toBeUndefined();
+		// TypeScript's other wrappers name the same binding too (Morticia #67737).
+		for (const target of ['p!', '(p as string)', '(p satisfies string)', '(<string>p)']) {
+			const typed = `let p: string | undefined = "x"; ${target} = ${config};`;
+			expect(label(`${typed} console.log(readFileSync(p, "utf8"))`)).toBe('aidd user config');
+		}
 	});
 
 	test('an untied name with a credential join among its values fails closed', () => {
@@ -189,9 +194,12 @@ describe('credential labels for inline reads through a name bound to a join', ()
 			).toBe(undefined);
 			const wrapped = `let p = process.argv[2]; (p) ${operator} ${config};`;
 			expect(label(`${wrapped} ${read}`)).toBe(unresolved);
+			const typed = `let p = process.argv[2]; (p as string) ${operator} ${config};`;
+			expect(label(`${typed} ${read}`)).toBe(unresolved);
 		}
-		// A parenthesized `++` makes the name untied too, so its earlier join is unresolved.
+		// A wrapped `++` makes the name untied too, so its earlier join is unresolved.
 		expect(label(`let p = ${config}; (p)++; ${read}`)).toBe(unresolved);
+		expect(label(`let p = ${config}; p!++; ${read}`)).toBe(unresolved);
 		// Never exempted as a projection, even when the output would pass inspection.
 		const parse = 'const c = JSON.parse(readFileSync(p, "utf8"));';
 		expect(label(`${branches(config, 'join(tmpdir(), "x")')} ${parse} ${port}`, '3210')).toBe(

@@ -70,10 +70,20 @@ function declare(declaration: ts.VariableDeclaration, facts: NameFacts): void {
 	});
 }
 
-/** An expression with any parentheses around it removed. */
-function withoutParentheses(node: ts.Expression): ts.Expression {
+/**
+ * An assignment target with every wrapper that still denotes the same binding removed: parentheses,
+ * `p!`, `p as T`, `p satisfies T` and `<T>p` (Morticia #67737).
+ */
+function withoutWrappers(node: ts.Expression): ts.Expression {
 	let current = node;
-	while (ts.isParenthesizedExpression(current)) current = current.expression;
+	while (
+		ts.isParenthesizedExpression(current) ||
+		ts.isNonNullExpression(current) ||
+		ts.isAsExpression(current) ||
+		ts.isSatisfiesExpression(current) ||
+		ts.isTypeAssertionExpression(current)
+	)
+		current = current.expression;
 	return current;
 }
 
@@ -114,9 +124,9 @@ export function pathBindings(source: ts.SourceFile): PathBindings {
 			opaqueName(node.name);
 		else if (ts.isBinaryExpression(node)) {
 			const kind = node.operatorToken.kind;
-			// `(p) = v` assigns p as `p = v` does, so the target is judged without its parentheses
-			// (Roger #67705, Morticia #67706).
-			const target = withoutParentheses(node.left);
+			// `(p) = v`, `p! = v` and `(p as T) = v` assign p as `p = v` does, so the target is
+			// judged without its wrappers (Roger #67705, Morticia #67706, #67737).
+			const target = withoutWrappers(node.left);
 			if (kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(target)) {
 				fact(target.text).assignments.push({
 					pos: node.getStart(),
@@ -141,7 +151,7 @@ export function pathBindings(source: ts.SourceFile): PathBindings {
 			(node.operator === ts.SyntaxKind.PlusPlusToken ||
 				node.operator === ts.SyntaxKind.MinusMinusToken)
 		)
-			opaqueName(withoutParentheses(node.operand));
+			opaqueName(withoutWrappers(node.operand));
 		ts.forEachChild(node, visit);
 	}
 	visit(source);

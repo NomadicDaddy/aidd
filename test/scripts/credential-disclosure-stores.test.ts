@@ -174,6 +174,15 @@ describe('credential labels for inline reads through a name bound to a join', ()
 		const later = `let p = join(tmpdir(), "x"); const f = () => { p = ${config}; }; f();`;
 		expect(label(`${later} ${read}`)).toBe(unresolved);
 		expect(label(`let p = process.argv[2] ?? ${config}; ${read}`)).toBe(unresolved);
+		// A logical assignment can give the name its whole right-hand side (Roger #67544, Morticia
+		// #67560's probe): an assignment expression, not the declaration initializer above.
+		for (const operator of ['||=', '??=', '&&=']) {
+			const logical = `let p = process.argv[2]; p ${operator} ${config};`;
+			expect(label(`${logical} ${read}`)).toBe(unresolved);
+			expect(
+				label(`let p = process.argv[2]; p ${operator} join(tmpdir(), "x"); ${read}`),
+			).toBe(undefined);
+		}
 		// Never exempted as a projection, even when the output would pass inspection.
 		const parse = 'const c = JSON.parse(readFileSync(p, "utf8"));';
 		expect(label(`${branches(config, 'join(tmpdir(), "x")')} ${parse} ${port}`, '3210')).toBe(

@@ -46,6 +46,13 @@ function isCompoundAssignment(kind: ts.SyntaxKind): boolean {
 	);
 }
 
+/** `&&=`, `||=` and `??=`, which can assign their right-hand side whole. */
+const LOGICAL_ASSIGNMENTS = new Set([
+	ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+	ts.SyntaxKind.BarBarEqualsToken,
+	ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
 /** Records one variable declaration: a value when it has one, or an opaque source. */
 function declare(declaration: ts.VariableDeclaration, facts: NameFacts): void {
 	const list = declaration.parent;
@@ -107,7 +114,18 @@ export function pathBindings(source: ts.SourceFile): PathBindings {
 					value: node.right,
 				});
 			} else if (kind === ts.SyntaxKind.EqualsToken) opaqueTargets(node.left, fact);
-			else if (isCompoundAssignment(kind)) opaqueName(node.left);
+			else if (isCompoundAssignment(kind)) {
+				opaqueName(node.left);
+				// A logical assignment may leave the name as it was or give it the whole right-hand
+				// side, so that side is a value the name can hold, and the name stays untied (Roger
+				// #67544, Morticia #67560).
+				if (LOGICAL_ASSIGNMENTS.has(kind) && ts.isIdentifier(node.left))
+					fact(node.left.text).assignments.push({
+						pos: node.getStart(),
+						topLevel: false,
+						value: node.right,
+					});
+			}
 		} else if (
 			(ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
 			(node.operator === ts.SyntaxKind.PlusPlusToken ||

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
-import { noProjectHarness, settled } from './_helpers/no-project-harness.ts';
+import { noProjectHarness, runProcessesExited, settled } from './_helpers/no-project-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
 
@@ -26,16 +26,23 @@ describe('the no-project harness', () => {
 	test('dispose waits for a run process that outlives its settled run, then removes the tree', async () => {
 		const gate = await testTempDir('aidd-no-project-gate-');
 		const release = join(gate, 'release');
-		// Hold until released, or for at most 30 s. Cleanup releases it first, then disposes, then
-		// removes the gate, so a test that fails early never leaves the process holding the tree.
+		// Hold until released, or for at most 30 s.
 		const hold = `{
 	const { existsSync: __exists } = await import('node:fs');
 	const __until = Date.now() + 30_000;
 	while (!__exists(${JSON.stringify(release)}) && Date.now() < __until) await Bun.sleep(50);
 }`;
-		cleanups.push(() => writeFile(release, 'go'));
 		const h = await noProjectHarness('', hold);
-		cleanups.push(h.dispose, () => removeTempTree(gate));
+		// One cleanup, in order, so a test that fails part-way never strands the fixture: release
+		// it and wait for its processes, even where dispose already failed without waiting (the
+		// no-wait control); await the same disposal the test may have started (the test already
+		// reported its failure); only then remove the gate the fixture polls (Roger #66214).
+		cleanups.push(async () => {
+			await writeFile(release, 'go');
+			await runProcessesExited(await h.runPids());
+			await h.dispose().catch(() => undefined);
+			await removeTempTree(gate);
+		});
 		const result = await h.dispatcher.dispatch({
 			executionId: insertScheduledExecution(h.sqlite, 'none'),
 			projectPaths: [],
@@ -50,14 +57,18 @@ describe('the no-project harness', () => {
 		);
 		const pids = await h.runPids();
 		expect(pids.some((pid) => isProcessAlive(pid))).toBe(true);
-		let disposed = false;
-		const disposing = h.dispose().then(() => {
-			disposed = true;
-		});
+		// Its outcome is observed at once, so a rejection (as in the no-wait control) is never left
+		// unhandled while the test sleeps.
+		let outcome: 'failed' | 'pending' | 'resolved' = 'pending';
+		const disposing = h.dispose();
+		disposing.then(
+			() => (outcome = 'resolved'),
+			() => (outcome = 'failed'),
+		);
 		await Bun.sleep(HOLD_MS);
 		// The run settled long ago, but its process is still alive, so dispose is still waiting
 		// and the tree is still there.
-		expect(disposed).toBe(false);
+		expect(outcome).toBe('pending');
 		expect(existsSync(h.temp)).toBe(true);
 		await writeFile(release, 'go');
 		await disposing;

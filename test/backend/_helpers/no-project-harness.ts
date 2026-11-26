@@ -87,11 +87,12 @@ export async function noProjectHarness(cliBody?: string, afterFinished = '') {
 		new DirectiveLaunchService(runService, telemetryService),
 		() => scheduledNoProjectPath(dataDir),
 	);
-	let disposed = false;
-	const dispose = async (): Promise<void> => {
-		// A test may dispose early to check what dispose waited for; the cleanup list calls it again.
-		if (disposed) return;
-		disposed = true;
+	// A test may dispose early to check what dispose waits for, and the cleanup list calls it again:
+	// every call after the first returns that same in-flight disposal, so cleanup awaits it rather
+	// than racing on while it is still pending (Roger #66214).
+	let disposal: Promise<void> | undefined;
+	const dispose = (): Promise<void> => (disposal ??= disposeOnce());
+	const disposeOnce = async (): Promise<void> => {
 		runService.markDisposed();
 		pipelineService.signalStopAll();
 		// A run reads as settled before its own process has exited, and on Windows that process
@@ -161,7 +162,7 @@ async function recordedPids(file: string): Promise<number[]> {
  * removeTempTree's own retries.
  * @param pids The recorded run process ids.
  */
-async function runProcessesExited(pids: number[]): Promise<void> {
+export async function runProcessesExited(pids: number[]): Promise<void> {
 	const until = Date.now() + 15_000;
 	while (pids.some((pid) => isProcessAlive(pid)) && Date.now() < until) await Bun.sleep(50);
 }

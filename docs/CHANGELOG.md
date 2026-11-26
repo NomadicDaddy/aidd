@@ -14,6 +14,12 @@ All notable public aidd releases are documented here.
 
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.29] - 2026-11-26
+
+### Fixed
+
+- A pipeline no longer retries a step whose run stopped because it needs a person. A directive run can now end with `"needsPerson":true` in its incomplete result, for an owner decision or work only a person can do. It is recorded as a failed run stopped `blocked_needs_user_input`, and its step fails at once, with no retry and no auto-fix, then stops or continues the session as its `onFailure` setting says. Before, the step was dispatched again with nothing changed: on 2026-11-23 a Director pick's retry spent six more minutes and stopped on the same decision. Every other failure is retried as before, including an incomplete run without the flag. A run that ends by asking you a question, which completes with exit 0, still leaves its step completed.
+
 ## [3.9.28] - 2026-11-26
 
 ### Fixed

@@ -70,6 +70,13 @@ function declare(declaration: ts.VariableDeclaration, facts: NameFacts): void {
 	});
 }
 
+/** An expression with any parentheses around it removed. */
+function withoutParentheses(node: ts.Expression): ts.Expression {
+	let current = node;
+	while (ts.isParenthesizedExpression(current)) current = current.expression;
+	return current;
+}
+
 /** Marks every identifier inside a destructuring assignment's target as opaque. */
 function opaqueTargets(node: ts.Node, fact: (name: string) => NameFacts): void {
 	if (ts.isIdentifier(node)) fact(node.text).opaque = true;
@@ -107,20 +114,23 @@ export function pathBindings(source: ts.SourceFile): PathBindings {
 			opaqueName(node.name);
 		else if (ts.isBinaryExpression(node)) {
 			const kind = node.operatorToken.kind;
-			if (kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
-				fact(node.left.text).assignments.push({
+			// `(p) = v` assigns p as `p = v` does, so the target is judged without its parentheses
+			// (Roger #67705, Morticia #67706).
+			const target = withoutParentheses(node.left);
+			if (kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(target)) {
+				fact(target.text).assignments.push({
 					pos: node.getStart(),
 					topLevel: ts.isExpressionStatement(node.parent) && isTopLevel(node.parent),
 					value: node.right,
 				});
-			} else if (kind === ts.SyntaxKind.EqualsToken) opaqueTargets(node.left, fact);
+			} else if (kind === ts.SyntaxKind.EqualsToken) opaqueTargets(target, fact);
 			else if (isCompoundAssignment(kind)) {
-				opaqueName(node.left);
+				opaqueName(target);
 				// A logical assignment may leave the name as it was or give it the whole right-hand
 				// side, so that side is a value the name can hold, and the name stays untied (Roger
 				// #67544, Morticia #67560).
-				if (LOGICAL_ASSIGNMENTS.has(kind) && ts.isIdentifier(node.left))
-					fact(node.left.text).assignments.push({
+				if (LOGICAL_ASSIGNMENTS.has(kind) && ts.isIdentifier(target))
+					fact(target.text).assignments.push({
 						pos: node.getStart(),
 						topLevel: false,
 						value: node.right,
@@ -131,7 +141,7 @@ export function pathBindings(source: ts.SourceFile): PathBindings {
 			(node.operator === ts.SyntaxKind.PlusPlusToken ||
 				node.operator === ts.SyntaxKind.MinusMinusToken)
 		)
-			opaqueName(node.operand);
+			opaqueName(withoutParentheses(node.operand));
 		ts.forEachChild(node, visit);
 	}
 	visit(source);

@@ -165,6 +165,11 @@ describe('credential labels for inline reads through a name bound to a join', ()
 		// Reassigned to a benign path before the read: the read sees that one.
 		const back = `let p = ${config}; p = join(tmpdir(), "x");`;
 		expect(label(`${back} console.log(readFileSync(p, "utf8"))`)).toBeUndefined();
+		// A parenthesized target is the same name (Roger #67705, Morticia #67706).
+		const wrapped = `let p = "x"; ((p)) = ${config};`;
+		expect(label(`${wrapped} console.log(readFileSync(p, "utf8"))`)).toBe('aidd user config');
+		const wrappedBack = `let p = ${config}; (p) = join(tmpdir(), "x");`;
+		expect(label(`${wrappedBack} console.log(readFileSync(p, "utf8"))`)).toBeUndefined();
 	});
 
 	test('an untied name with a credential join among its values fails closed', () => {
@@ -182,7 +187,11 @@ describe('credential labels for inline reads through a name bound to a join', ()
 			expect(
 				label(`let p = process.argv[2]; p ${operator} join(tmpdir(), "x"); ${read}`),
 			).toBe(undefined);
+			const wrapped = `let p = process.argv[2]; (p) ${operator} ${config};`;
+			expect(label(`${wrapped} ${read}`)).toBe(unresolved);
 		}
+		// A parenthesized `++` makes the name untied too, so its earlier join is unresolved.
+		expect(label(`let p = ${config}; (p)++; ${read}`)).toBe(unresolved);
 		// Never exempted as a projection, even when the output would pass inspection.
 		const parse = 'const c = JSON.parse(readFileSync(p, "utf8"));';
 		expect(label(`${branches(config, 'join(tmpdir(), "x")')} ${parse} ${port}`, '3210')).toBe(

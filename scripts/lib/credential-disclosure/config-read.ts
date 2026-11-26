@@ -3,6 +3,7 @@ import ts from 'typescript';
 
 import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 import { parseInlineSource, soleInlineScript } from './inline-script.ts';
+import { pathBindings, type PathBindings, resolvePath } from './path-bindings.ts';
 
 /**
  * The reviewed reads of ~/.aidd/config.json a config projection may start from (Roger #62855): a
@@ -95,13 +96,20 @@ function bunTextPath(call: ts.CallExpression): ts.Expression | undefined {
 }
 
 /**
+ * The label for a read whose path is bound to a name the scanner cannot tie to one value, when a
+ * value it can read for that name is a credential join. It is judged like any credential read and
+ * never exempted as a config projection, so an ambiguous binding fails closed.
+ */
+export const UNRESOLVED_CREDENTIAL_PATH = 'unresolved credential path';
+
+/**
  * Whether a path expression is the current user's config: exactly one home accessor, first, then
  * literals that read exactly /.aidd/config.json (the boundary agreed in #62798; Roger #62887 and
  * #62942, Morticia #62940). A literal-only path, a literal before the accessor, a repeated accessor
  * or another folder under home is not this inspection. Only the portable `/` separator counts: the
  * command's platform is not known, and on POSIX a backslash is part of a file name (Roger #62979).
  */
-function isConfigPath(node: ts.Expression): boolean {
+export function isConfigPath(node: ts.Expression): boolean {
 	const parts = pathParts(node)?.filter((part) => part !== '');
 	if (!parts || parts[0] !== HOME || parts.slice(1).includes(HOME)) return false;
 	return (parts.slice(1) as string[]).join('') === '/.aidd/config.json';
@@ -110,33 +118,36 @@ function isConfigPath(node: ts.Expression): boolean {
 /**
  * Whether an expression is one of the reviewed reads of the user config.
  * @param node The argument given to JSON.parse.
+ * @param configPaths Names the caller has tied to exactly the config path, which count as that path.
  * @returns True only for the accepted forms.
  */
-export function isConfigReadExpression(node: ts.Expression): boolean {
+export function isConfigReadExpression(
+	node: ts.Expression,
+	configPaths: ReadonlySet<string> = new Set(),
+): boolean {
+	const isConfig = (path: ts.Expression) =>
+		isConfigPath(path) || (ts.isIdentifier(path) && configPaths.has(path.text));
 	let current = node;
 	while (ts.isParenthesizedExpression(current)) current = current.expression;
 	if (ts.isAwaitExpression(current)) {
 		const path = ts.isCallExpression(current.expression) && bunTextPath(current.expression);
-		return path ? isConfigPath(path) : false;
+		return path ? isConfig(path) : false;
 	}
 	if (!ts.isCallExpression(current) || !READ_FILE.has(current.expression.getText())) return false;
 	const [path, encoding, ...rest] = current.arguments;
 	return (
 		rest.length === 0 &&
 		path !== undefined &&
-		isConfigPath(path) &&
+		isConfig(path) &&
 		encoding !== undefined &&
 		ts.isStringLiteral(encoding) &&
 		['utf-8', 'utf8'].includes(encoding.text)
 	);
 }
 
-/** Classify a join directly in a read operand without evaluating code or resolving the real home. */
-function joinedReadLabel(call: ts.CallExpression): string | undefined {
-	let path = READ_FILE.has(call.expression.getText()) ? call.arguments[0] : bunTextPath(call);
-	while (path && ts.isParenthesizedExpression(path)) path = path.expression;
-	if (!path || !ts.isCallExpression(path) || !JOIN.has(path.expression.getText()))
-		return undefined;
+/** The credential a join builds, without evaluating code or resolving the real home. */
+function joinLabel(path: ts.Expression): string | undefined {
+	if (!ts.isCallExpression(path) || !JOIN.has(path.expression.getText())) return undefined;
 	const segments: string[] = [];
 	for (const argument of path.arguments) {
 		const parts = pathParts(argument);
@@ -148,16 +159,35 @@ function joinedReadLabel(call: ts.CallExpression): string | undefined {
 	return credentialLabel(posix.join(...segments)) ?? credentialLabel(win32.join(...segments));
 }
 
+/**
+ * Classify a read whose operand is a join, or a name bound to one (path-bindings.ts). A tied name
+ * is labelled by its one value. An untied one is labelled UNRESOLVED_CREDENTIAL_PATH when any value
+ * the scanner can read for it is a credential join, and stays unlabelled otherwise.
+ */
+function joinedReadLabel(call: ts.CallExpression, bindings: PathBindings): string | undefined {
+	let path = READ_FILE.has(call.expression.getText()) ? call.arguments[0] : bunTextPath(call);
+	while (path && ts.isParenthesizedExpression(path)) path = path.expression;
+	if (!path) return undefined;
+	if (!ts.isIdentifier(path)) return joinLabel(path);
+	const { tied, values } = resolvePath(bindings, path);
+	if (tied) return joinLabel(tied);
+	return values.some((value) => joinLabel(value) !== undefined)
+		? UNRESOLVED_CREDENTIAL_PATH
+		: undefined;
+}
+
 /** Find a join-built credential read in an inline runtime command, without executing it. */
 export function joinedReadCredentialLabel(command: string): string | undefined {
 	if (!/\bjoin\s*\(/.test(command)) return undefined;
 	const script = soleInlineScript(command);
 	const source = script === undefined ? undefined : parseInlineSource(script);
+	if (!source) return undefined;
+	const bindings = pathBindings(source);
 	function visit(node: ts.Node): string | undefined {
 		return (
-			(ts.isCallExpression(node) ? joinedReadLabel(node) : undefined) ??
+			(ts.isCallExpression(node) ? joinedReadLabel(node, bindings) : undefined) ??
 			ts.forEachChild(node, visit)
 		);
 	}
-	return source && visit(source);
+	return visit(source);
 }

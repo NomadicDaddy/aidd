@@ -2,7 +2,7 @@ import ts from 'typescript';
 
 import { CREDENTIAL_PATHS } from '../../../shared/src/lib/credential-paths.ts';
 import { valueMatches } from './config-projection-output.ts';
-import { isConfigReadExpression } from './config-read.ts';
+import { isConfigPath, isConfigReadExpression } from './config-read.ts';
 import { type PrintableNode, printableNodeAt } from './config-schema-paths.ts';
 import { parseInlineSource, soleInlineScript } from './inline-script.ts';
 
@@ -78,14 +78,14 @@ function projectionOf(
 }
 
 /** `JSON.parse(<a reviewed read of the config file>)` (config-read.ts), nothing looser. */
-function isConfigParse(node: ts.Expression): boolean {
+function isConfigParse(node: ts.Expression, configPaths: ReadonlySet<string>): boolean {
 	let current = node;
 	while (ts.isParenthesizedExpression(current)) current = current.expression;
 	return (
 		ts.isCallExpression(current) &&
 		current.expression.getText() === 'JSON.parse' &&
 		current.arguments.length === 1 &&
-		isConfigReadExpression(current.arguments[0]!)
+		isConfigReadExpression(current.arguments[0]!, configPaths)
 	);
 }
 
@@ -118,6 +118,9 @@ export function scriptProjection(script: string): PrintedProjection | undefined 
 	const source = parseInlineSource(script);
 	if (!source) return undefined;
 	const bound = new Map<string, string[]>();
+	// Names bound to exactly the config path, which a later read may use in its place. Only
+	// declarations and console.log calls are accepted here, so such a name is never reassigned.
+	const configPaths = new Set<string>();
 	let printed: PrintedProjection | undefined;
 	let prints = 0;
 	for (const statement of source.statements) {
@@ -125,7 +128,14 @@ export function scriptProjection(script: string): PrintedProjection | undefined 
 			for (const declaration of statement.declarationList.declarations) {
 				if (!ts.isIdentifier(declaration.name) || !declaration.initializer)
 					return undefined;
-				const path = isConfigParse(declaration.initializer)
+				const name = declaration.name.text;
+				// A name declared twice could be read as either binding.
+				if (bound.has(name) || configPaths.has(name)) return undefined;
+				if (isConfigPath(declaration.initializer)) {
+					configPaths.add(name);
+					continue;
+				}
+				const path = isConfigParse(declaration.initializer, configPaths)
 					? []
 					: chainPath(declaration.initializer, bound);
 				if (!path) return undefined;

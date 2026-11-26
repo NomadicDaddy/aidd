@@ -134,3 +134,73 @@ describe('credential labels for inline read operands built by join', () => {
 		).toEqual([]);
 	});
 });
+
+// remediation-20261126-credential-disclosure-misses-variable-bound-join: a join bound to a name
+// first (Morticia's probe, #66906). A tied name takes its value's label; an untied one with a
+// credential join among its values is "unresolved credential path", and is never exempted.
+describe('credential labels for inline reads through a name bound to a join', () => {
+	const config = 'require("path").join(homedir(), ".aidd", "config.json")';
+	const label = (script: string, output = returned) => scanInline(script, output)[0]?.label;
+	const branches = (yes: string, no: string) =>
+		`let p; if (process.argv.length > 2) { p = ${yes}; } else { p = ${no}; }`;
+	const port = 'console.log(JSON.stringify(c.web.port));';
+
+	test('labels the probe pair alike, direct and bound to a name', () => {
+		expect(label(`console.log(readFileSync(${config}, "utf8"))`)).toBe('aidd user config');
+		expect(label(`const p = ${config}; console.log(readFileSync(p, "utf8"))`)).toBe(
+			'aidd user config',
+		);
+		expect(label(`let p = ${config}; console.log(await Bun.file(p).text())`)).toBe(
+			'aidd user config',
+		);
+	});
+
+	test('labels a name reassigned in straight-line code by the value the read sees', () => {
+		const reassigned = `let p = join(tmpdir(), "x"); p = ${config};`;
+		expect(label(`${reassigned} console.log(readFileSync(p, "utf8"))`)).toBe(
+			'aidd user config',
+		);
+		const bound = 'const q = path.join(process.env.HOME, ".aws", "credentials"); const p = q;';
+		expect(label(`${bound} console.log(fs.readFileSync(p))`)).toBe('aws credentials');
+		// Reassigned to a benign path before the read: the read sees that one.
+		const back = `let p = ${config}; p = join(tmpdir(), "x");`;
+		expect(label(`${back} console.log(readFileSync(p, "utf8"))`)).toBeUndefined();
+	});
+
+	test('an untied name with a credential join among its values fails closed', () => {
+		const read = 'console.log(readFileSync(p, "utf8"))';
+		const unresolved = 'unresolved credential path';
+		expect(label(`${branches(config, 'join(tmpdir(), "x")')} ${read}`)).toBe(unresolved);
+		const later = `let p = join(tmpdir(), "x"); const f = () => { p = ${config}; }; f();`;
+		expect(label(`${later} ${read}`)).toBe(unresolved);
+		expect(label(`let p = process.argv[2] ?? ${config}; ${read}`)).toBe(unresolved);
+		// Never exempted as a projection, even when the output would pass inspection.
+		const parse = 'const c = JSON.parse(readFileSync(p, "utf8"));';
+		expect(label(`${branches(config, 'join(tmpdir(), "x")')} ${parse} ${port}`, '3210')).toBe(
+			unresolved,
+		);
+	});
+
+	test('leaves a name with no readable credential join unlabelled', () => {
+		const read = 'console.log(readFileSync(p, "utf8"))';
+		const base = 'const base = join(tmpdir(), "x");';
+		expect(label(`${base} function show(p) { ${read} } show(base)`)).toBeUndefined();
+		expect(label(`import { p } from "./paths"; ${base} ${read}`)).toBeUndefined();
+		expect(label(`${base} const p = pick(base); ${read}`)).toBeUndefined();
+		const name = 'join(tmpdir(), name)';
+		expect(label(`const name = "a"; ${branches(name, name)} ${read}`)).toBeUndefined();
+	});
+
+	test('a tied config path counts for the projection exemption exactly as the direct join', () => {
+		const parse = `const p = ${config}; const c = JSON.parse(readFileSync(p, "utf8"));`;
+		expect(scanInline(`${parse} ${port}`, '3210')).toEqual([]);
+		expect(label(`${parse} ${port}`, JSON.stringify(returned))).toBe('aidd user config');
+		// Nothing else is newly exempted: another file, or a name declared twice.
+		const backup = 'join(homedir(), "backup", ".aidd", "config.json")';
+		expect(label(`${parse.replace(config, backup)} ${port}`, '3210')).toBe('aidd user config');
+		// The read is tied to the config here, and the projection still refuses the second name.
+		const twice = `const p = join(tmpdir(), "x"); const p = ${config};`;
+		const read = 'const c = JSON.parse(readFileSync(p, "utf8"));';
+		expect(label(`${twice} ${read} ${port}`, '3210')).toBe('aidd user config');
+	});
+});

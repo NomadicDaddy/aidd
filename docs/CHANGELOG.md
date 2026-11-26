@@ -14,7 +14,7 @@ All notable public aidd releases are documented here.
 
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
-## [3.9.28] - 2026-11-23
+## [3.9.28] - 2026-11-26
 
 ### Fixed
 

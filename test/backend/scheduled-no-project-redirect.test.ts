@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -62,6 +63,25 @@ describe('a redirected no-project directory', () => {
 			expect(result.errors.join('\n')).toContain('through a link');
 		}
 		expect(await readdir(elsewhere)).toEqual([]);
+	});
+
+	// Roger #65807 5Q-1: containment is checked before the directory is made. A junction whose
+	// target does not exist used to have that target created by the recursive mkdir, then refused.
+	test('a dangling junction is refused before anything is made at its target', async () => {
+		const h = await noProjectHarness();
+		disposals.push(h.dispose);
+		const missing = join(h.temp, 'not-made');
+		await symlink(missing, scheduledNoProjectPath(h.dataDir), 'junction');
+		const result = await h.dispatcher.dispatch({
+			executionId: insertScheduledExecution(h.sqlite, 'none'),
+			projectPaths: [],
+			scope: 'none',
+			target: { executionIntent: 'review-only', prompt: 'Summarize.', type: 'directive' },
+			trigger: 'manual',
+		});
+		expect(result.children).toEqual([]);
+		expect(result.errors.join('\n')).toContain('through a link');
+		expect(existsSync(missing)).toBe(false);
 	});
 
 	// The same step in a session with no project, run in the no-project directory.

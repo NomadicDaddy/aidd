@@ -57,7 +57,9 @@ export async function scheduledNoProjectDirFor(
 		.where(eq(scheduledTaskExecutions.id, executionId))
 		.limit(1);
 	if (execution?.projectScope !== 'none') return null;
-	const dir = scheduledNoProjectPath(dataDir);
+	// Contained before it is made, so a link at this path leading out of the data directory, dangling
+	// or not, is refused without its target being created; checked again once it exists.
+	const dir = assertAllowedPath([dataDir], scheduledNoProjectPath(dataDir));
 	await mkdir(dir, { recursive: true });
 	const own = canonicalProjectPath(assertAllowedPath([dataDir], dir));
 	await ensureOwnRepository(own);

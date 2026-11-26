@@ -14,6 +14,12 @@ All notable public aidd releases are documented here.
 
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.30] - 2026-11-26
+
+### Fixed
+
+- `check:credential-disclosure` now catches a credential read whose path is built with `join`. `readFileSync(join(homedir(), ".aidd", "config.json"), "utf8")` reads the aidd user config, but no `.aidd/config.json` appears in the command text, so the gate didn't flag it whatever it printed. A `join` written in the read call, with `path.join` or `require("path").join` on either path style, is now matched against the same credential paths, and a config inspection built that way can still be excused when it prints only structure. A path assigned to a variable before the read isn't followed yet. Over the 895 retained run artifacts, the gate reports nothing new.
+
 ## [3.9.29] - 2026-11-26
 
 ### Fixed

@@ -3,6 +3,8 @@ import { link, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
+
 import { canonicalProjectPath } from '../../backend/src/paths.ts';
 import { scheduledNoProjectPath } from '../../backend/src/services/scheduled/noProjectDir.ts';
 import {
@@ -277,5 +279,16 @@ describe('a scheduled run with no project, with the data directory inside a chec
 		expect(existsSync(join(h.own, '.aidd', 'CHANGELOG.md'))).toBe(true);
 		expect(git(h.own, 'status', '--porcelain', '--untracked-files=all')).toBe('');
 		expect(git(h.own, 'ls-files', '--', '.aidd')).toBe('');
+	});
+
+	// Roger #66187: on Windows a detached run's row keeps pid null, so the harness must learn the
+	// run's processes from the fake CLI itself, and dispose must outwait them before removing the tree.
+	test('the harness records the run processes and outwaits them on dispose', async () => {
+		const { h } = await runInsideCheckout(METADATA_CLI);
+		const pids = await h.runPids();
+		expect(pids.length).toBeGreaterThan(0);
+		await h.dispose();
+		expect(pids.filter((pid) => isProcessAlive(pid))).toEqual([]);
+		expect(existsSync(h.temp)).toBe(false);
 	});
 });

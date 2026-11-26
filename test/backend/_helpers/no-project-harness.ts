@@ -1,4 +1,4 @@
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { isProcessAlive } from '../../../shared/src/lib/processTree.ts';
@@ -56,9 +56,15 @@ export async function noProjectHarness(cliBody?: string) {
 	await mkdir(join(rootDir, 'recipes'), { recursive: true });
 	await mkdir(join(rootDir, 'skills', 'fleet-sweep'), { recursive: true });
 	await Bun.write(join(rootDir, 'skills', 'fleet-sweep', 'SKILL.md'), SKILL);
+	// The run processes' own pids, written by the fake CLI itself, in a folder of their own so they
+	// never show in a test's checkout. On Windows a detached run's row keeps pid null (the spawned
+	// pwsh bridge isn't the run), and a terminal-only heartbeat never records the CLI's pid, so the
+	// runs table alone misses the very process that holds the tree (Roger #66187).
+	const pidsDir = await testTempDir('aidd-no-project-pids-');
+	const pidsFile = join(pidsDir, 'run-pids.txt');
 	await writeFakeCliEntrypoint(
 		rootDir,
-		cliBody === undefined ? FAKE_CLI : `${cliBody}\n${heartbeatTerminator()}`,
+		`${pidRecorder(pidsFile)}${cliBody === undefined ? FAKE_CLI : `${cliBody}\n${heartbeatTerminator()}`}`,
 	);
 	const server = await createTestServer(rootDir, temp, { allowedRoots: [fleet], dataDir });
 	const { config, database, pipelineService, projectService, runService, telemetryService } =
@@ -79,19 +85,28 @@ export async function noProjectHarness(cliBody?: string) {
 		new DirectiveLaunchService(runService, telemetryService),
 		() => scheduledNoProjectPath(dataDir),
 	);
+	let disposed = false;
 	const dispose = async (): Promise<void> => {
+		// A test may dispose early to check what dispose waited for; the cleanup list calls it again.
+		if (disposed) return;
+		disposed = true;
 		runService.markDisposed();
 		pipelineService.signalStopAll();
 		// A run reads as settled before its own process has exited, and on Windows that process
 		// still holds the temp tree, so removing it straight away failed with EBUSY under full-suite
-		// load (R22 on b0a2f846, #66170). Wait for every recorded run process first.
-		const pids = sqlite
-			.query('SELECT pid FROM runs WHERE pid IS NOT NULL')
-			.all()
-			.map((row) => (row as { pid: number }).pid);
+		// load (R22 on b0a2f846, #66170). Wait for every run process first: those the fake CLI
+		// recorded (itself and, on Windows, its relauncher) and any the runs table holds.
+		const pids = [
+			...(await recordedPids(pidsFile)),
+			...sqlite
+				.query('SELECT pid FROM runs WHERE pid IS NOT NULL')
+				.all()
+				.map((row) => (row as { pid: number }).pid),
+		];
 		await database.close();
 		await runProcessesExited(pids);
 		await removeTempTree(temp);
+		await removeTempTree(pidsDir);
 	};
 	const own = canonicalProjectPath(scheduledNoProjectPath(dataDir));
 	return {
@@ -105,9 +120,37 @@ export async function noProjectHarness(cliBody?: string) {
 		pipelineService,
 		project,
 		recipeService: server.recipeService,
+		/** The run process ids the fake CLI has recorded so far. */
+		runPids: () => recordedPids(pidsFile),
 		runService,
 		sqlite,
 	};
+}
+
+/**
+ * Source that makes the fake CLI append its own pid and its parent's to `file`. On Windows the
+ * parent is the detached relauncher, which runs from the harness's temp tree and exits only after
+ * the CLI does.
+ * @param file Where the pids go.
+ * @returns A line of TypeScript to put before the CLI's own body.
+ */
+function pidRecorder(file: string): string {
+	return `await (await import('node:fs/promises')).appendFile(${JSON.stringify(file)}, process.pid + '\\n' + process.ppid + '\\n');\n`;
+}
+
+/**
+ * The pids the fake CLI recorded, or none when it never ran.
+ * @param file The pid file.
+ * @returns The recorded pids.
+ */
+async function recordedPids(file: string): Promise<number[]> {
+	const text = await readFile(file, 'utf8').catch(() => '');
+	// Where the server spawns the CLI directly rather than through the Windows relauncher, its
+	// parent is this test process, which never exits while the test runs, so it is left out.
+	return text
+		.split('\n')
+		.map(Number)
+		.filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
 }
 
 /**

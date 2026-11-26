@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdir, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
@@ -49,7 +49,7 @@ describe('the no-project repository checks before it changes anything', () => {
 	test('a dangling .git/info junction is refused and its target is never made', async () => {
 		const { dir, temp } = await ownRepository();
 		const missing = join(temp, 'info-not-made');
-		await rm(join(dir, '.git', 'info'), { force: true, recursive: true });
+		await removeTempTree(join(dir, '.git', 'info'));
 		await symlink(missing, join(dir, '.git', 'info'), 'junction');
 		await expect(ensureOwnRepository(dir)).rejects.toThrow('outside its own .git');
 		expect(existsSync(missing)).toBe(false);
@@ -79,7 +79,7 @@ describe('the no-project repository checks before it changes anything', () => {
 	test('a .git/info that cannot be inspected is refused before anything is made', async () => {
 		const { dir } = await ownRepository();
 		const info = join(dir, '.git', 'info');
-		await rm(info, { force: true, recursive: true });
+		await removeTempTree(info);
 		const lstat = fs.lstatSync;
 		const denied = spyOn(fs, 'lstatSync').mockImplementation(((path: fs.PathLike) => {
 			if (String(path) === info) {

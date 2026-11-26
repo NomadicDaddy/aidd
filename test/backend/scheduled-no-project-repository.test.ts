@@ -32,6 +32,7 @@ function git(cwd: string, ...args: string[]): string {
 	const result = Bun.spawnSync(['git', '-c', 'user.email=t@test', '-c', 'user.name=t', ...args], {
 		cwd,
 		env,
+		windowsHide: true,
 	});
 	if (result.exitCode !== 0)
 		throw new Error(`git ${args.join(' ')}: ${result.stderr.toString()}`);
@@ -206,7 +207,7 @@ if (__dir) {
 	const { join } = await import('node:path');
 	await writeFile(join(__dir, 'fixture.txt'), 'fixture');
 	const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-	const run = (args) => Bun.spawnSync(['git', '-c', 'user.email=t@test', '-c', 'user.name=t', ...args], { cwd: __dir, env });
+	const run = (args) => Bun.spawnSync(['git', '-c', 'user.email=t@test', '-c', 'user.name=t', ...args], { cwd: __dir, env, windowsHide: true });
 	run(['add', 'fixture.txt']);
 	run(['commit', '-q', '-m', 'scheduled fixture']);
 }

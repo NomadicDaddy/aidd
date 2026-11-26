@@ -65,8 +65,10 @@ describe('a redirected no-project directory', () => {
 		expect(await readdir(elsewhere)).toEqual([]);
 	});
 
-	// Roger #65807 5Q-1: containment is checked before the directory is made. A junction whose
-	// target does not exist used to have that target created by the recursive mkdir, then refused.
+	// Roger #65807 5Q-1: containment is checked before the directory is made, so a junction whose
+	// target does not exist is refused before mkdir runs. On Windows the old order passed this too,
+	// since a recursive mkdir over an existing dangling junction did not create its target (#65858);
+	// the test pins the refusal and the untouched target, whatever mkdir does.
 	test('a dangling junction is refused before anything is made at its target', async () => {
 		const h = await noProjectHarness();
 		disposals.push(h.dispose);

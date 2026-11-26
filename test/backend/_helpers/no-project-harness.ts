@@ -1,6 +1,8 @@
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { isProcessAlive } from '../../../shared/src/lib/processTree.ts';
+
 import { canonicalProjectPath } from '../../../backend/src/paths.ts';
 import { AuditService } from '../../../backend/src/services/auditService.ts';
 import { DirectiveLaunchService } from '../../../backend/src/services/directiveLaunchService.ts';
@@ -80,7 +82,15 @@ export async function noProjectHarness(cliBody?: string) {
 	const dispose = async (): Promise<void> => {
 		runService.markDisposed();
 		pipelineService.signalStopAll();
+		// A run reads as settled before its own process has exited, and on Windows that process
+		// still holds the temp tree, so removing it straight away failed with EBUSY under full-suite
+		// load (R22 on b0a2f846, #66170). Wait for every recorded run process first.
+		const pids = sqlite
+			.query('SELECT pid FROM runs WHERE pid IS NOT NULL')
+			.all()
+			.map((row) => (row as { pid: number }).pid);
 		await database.close();
+		await runProcessesExited(pids);
 		await removeTempTree(temp);
 	};
 	const own = canonicalProjectPath(scheduledNoProjectPath(dataDir));
@@ -98,6 +108,17 @@ export async function noProjectHarness(cliBody?: string) {
 		runService,
 		sqlite,
 	};
+}
+
+/**
+ * Waits until none of the given run processes is alive, for at most 15 seconds, so a temp tree is
+ * removed only once nothing it hosted still holds it. A process still alive after that is left to
+ * removeTempTree's own retries.
+ * @param pids The recorded run process ids.
+ */
+async function runProcessesExited(pids: number[]): Promise<void> {
+	const until = Date.now() + 15_000;
+	while (pids.some((pid) => isProcessAlive(pid)) && Date.now() < until) await Bun.sleep(50);
 }
 
 /**

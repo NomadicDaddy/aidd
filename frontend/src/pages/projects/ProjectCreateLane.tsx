@@ -76,7 +76,7 @@ export function ProjectCreateLane({
 	const advisorNeedsSpec = specKind === 'none';
 
 	// One list decides both whether Create runs and what the footer says it still needs, so a
-	// disabled Create always says why (remediation-20261122-create-lane-says-why-the-spec-path-is-refused).
+	// disabled Create always says why (project-intake-surface #14).
 	const laneState = {
 		applicationRoots: roots,
 		descriptionMissing,

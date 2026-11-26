@@ -415,9 +415,8 @@ describe('credential-disclosure: a PowerShell here-string written to a file', ()
 		])
 			expect(commandCredentialLabel(command, 'x')).toBe('aidd user config');
 		// Morticia M-2 on e30aeba7: a decoded quote or backslash is not written back, so bash's own
-		// quote still closes where it did and the read after the script is judged. (A raw `\'` in
-		// `$'...'` is unlabelled on main too, since the classifier's tokenizer never reads `$'...'`;
-		// that is remediation-20261121-credential-disclosure-ansi-c-quotes-undecoded.)
+		// quote still closes where it did and the read after the script is judged.
+		// The escaped-quote case is also covered by pre-commit-leak-guard #23 and #25.
 		for (const escape of ['\\x27', '\\x22', '\\x5c'])
 			expect(
 				commandCredentialLabel(

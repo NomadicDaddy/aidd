@@ -11,7 +11,7 @@ import {
 import { noProjectHarness, type NoProjectHarness } from './_helpers/no-project-harness.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
 
-// remediation-20261122-no-project-scheduled-task-refused-at-the-root (Roger #64624): the
+// scheduled-tasks, final block #21–22 (Roger #64624): the
 // no-project directory is accepted only where the filesystem actually leads inside the data
 // directory. A junction put at its path, leading elsewhere, is refused before any launch and before
 // any shell step, by the shared real-path guard; the spelling alone would have passed.

@@ -32,7 +32,7 @@ describe('project spec path validation', () => {
 	});
 });
 
-// remediation-20261122-create-lane-says-why-the-spec-path-is-refused: a refused path used to
+// project-intake-surface #10–13: a refused path used to
 // disable Create with nothing said (Phillip #62586).
 describe('why a spec path is refused', () => {
 	const roots = ['d:\\applications', 'E:\\work'];

@@ -12,7 +12,7 @@ import { physical, placeExclusion, refuse } from './noProjectExcludeFile.ts';
 // (aidd's own data/). Without a repository of its own, Git resolved it to that checkout, so a
 // scheduled run's status, attribution and commits reached aidd's working tree: on 2026-11-23 a log
 // review ran `git commit` against aidd main and only a failing hook stopped it
-// (remediation-20261123-no-project-runs-reach-aidds-own-repository). This makes and keeps the
+// (scheduled-tasks, final block #21–24). This makes and keeps the
 // directory its own repository, and refuses a launch there whenever it is not.
 
 const GIT_TIMEOUT_MS = 30_000;

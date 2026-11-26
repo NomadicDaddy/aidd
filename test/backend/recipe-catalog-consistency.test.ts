@@ -86,7 +86,7 @@ describe('bundled recipe consistency', () => {
 	// Audit mode runs one audit per session, and each session is one iteration, so an audit step's
 	// own maxIterations overrides the operator's limit and stops the run with audits still pending.
 	// "audit (all)" carried a 3 from aidd 3.0.0 and stopped repose after two of 26 audits
-	// (remediation-20261121-audit-all-recipe-caps-three-audits, Phillip #62087).
+	// (audit-mode-processing #19–21, Phillip #62087).
 	test('no audit step caps its iterations below the audits it runs', async () => {
 		const recipes = await readRecipes();
 		for (const [id, recipe] of recipes) {

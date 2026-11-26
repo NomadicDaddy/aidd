@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { decodeAnsiCQuotes } from '../../scripts/lib/credential-disclosure/bash-characters.ts';
 import { commandCredentialLabel } from '../../scripts/lib/credential-disclosure/command.ts';
 
-// remediation-20261121-credential-disclosure-ansi-c-quotes-undecoded (Morticia L-5, #61420): bash
+// pre-commit-leak-guard #22–25 (Morticia L-5, #61420): bash
 // decodes `$'...'` before a command runs, so `cat ~/$'.aidd/\143onfig.json'` reads the user config.
 // The classifier read the escape text as written and labelled none of these.
 

@@ -7,7 +7,7 @@ import {
 	type CreateLaneState,
 } from '../../frontend/src/pages/projects/projectNewPanelUtils.ts';
 
-// remediation-20261122-create-lane-says-why-the-spec-path-is-refused: Create was disabled with
+// project-intake-surface #14: Create was disabled with
 // nothing said (Phillip #62586), for the spec path and for every other reason (Morticia's L-1).
 
 const FRONTEND_ROOT = resolve(import.meta.dir, '../../frontend');

@@ -16,7 +16,7 @@ import { noProjectHarness, settled } from './_helpers/no-project-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
 
-// remediation-20261123-no-project-runs-reach-aidds-own-repository: the scheduler's no-project
+// scheduled-tasks, final block #21–25: the scheduler's no-project
 // directory sits under web.dataDir, often inside a Git checkout (aidd's own data/). It must be its
 // own repository, checked on every call, so a scheduled run's Git work never reaches the checkout
 // around it; and .aidd stays out of Git there too.

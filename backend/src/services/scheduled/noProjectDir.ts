@@ -14,7 +14,7 @@ import { ensureOwnRepository } from './noProjectRepository.ts';
  * Such a task (the daily news digest, the log review) reads and writes across the fleet by absolute
  * paths and belongs to no project. It used to run from the applications root, where a run scaffolds
  * `.aidd/` and the bare-root guard refuses a root without one, so it failed once that folder was
- * gone (remediation-20261122-no-project-scheduled-task-refused-at-the-root). It now has aidd's own
+ * gone (scheduled-tasks, final block #13 and #16). It now has aidd's own
  * directory, like Director's data/director, separate from it so the two runs' records never mix.
  * The path comes only from web.dataDir, never from a request or a task field.
  * @param dataDir The resolved web data directory.

@@ -8,7 +8,7 @@ import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { createTestServer } from './_helpers/web-test-server.ts';
 
-// remediation-20261122-no-project-scheduled-task-refused-at-the-root: only the scheduler sets the
+// scheduled-tasks, final block #20: only the scheduler sets the
 // execution id that sends a launch to the no-project directory. A request that replays a genuine
 // scope-none id, and names that directory, gets no exception from either launch route.
 

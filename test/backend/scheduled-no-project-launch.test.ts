@@ -12,7 +12,7 @@ import {
 } from './_helpers/no-project-harness.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
 
-// remediation-20261122-no-project-scheduled-task-refused-at-the-root: a scheduled occurrence with
+// scheduled-tasks, final block #14 and #20: a scheduled occurrence with
 // no project works in <web data dir>/scheduled-no-project, decided from the server-set execution
 // id, even where web.allowedRoots leaves aidd's data directory out. Every launch here goes through
 // the real dispatcher, run launcher and pipeline executor, with a fake CLI that writes fixed.txt

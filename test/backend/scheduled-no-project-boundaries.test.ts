@@ -13,7 +13,7 @@ import {
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
-// remediation-20261123-no-project-runs-reach-aidds-own-repository, Roger #65807 and Morticia
+// scheduled-tasks, final block #21–23, Roger #65807 and Morticia
 // #65817: a refusal comes before any change on disk. A link is checked before anything is made at
 // its path, and only a confirmed missing entry may be created; one that cannot be inspected is
 // refused, never read or written.

@@ -53,7 +53,7 @@ export function isAllowedSpecPath(applicationRoots: string[], candidate: string)
  * decides this and whether Create is enabled, so the message and the disabled button cannot
  * disagree. This is a lexical containment check; the backend's assertAllowedPath also checks the
  * resolved physical path, so it can still refuse a path this accepts
- * (remediation-20261122-create-lane-says-why-the-spec-path-is-refused, Roger #62627).
+ * (project-intake-surface #12, Roger #62627).
  * @param applicationRoots The configured application roots.
  * @param candidate The path the user typed.
  * @returns The message for the Spec field, or null.

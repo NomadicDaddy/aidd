@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { commandCredentialLabel } from '../../scripts/lib/credential-disclosure/command.ts';
 import { withoutWrappers } from '../../scripts/lib/credential-disclosure/wrappers.ts';
 
-// remediation-20261121-credential-disclosure-shell-wrappers-and-option-arguments (Morticia L-3 on
+// pre-commit-leak-guard #26–27 (Morticia L-3 on
 // ad9cf732): a wrapper in front of a shell stopped the -c recursion, so an ANSI-C path in the script
 // was missed, and the wrapper's own name decided how its arguments were judged.
 

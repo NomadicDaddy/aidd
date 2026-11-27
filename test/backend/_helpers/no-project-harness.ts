@@ -11,7 +11,7 @@ import { scheduledNoProjectPath } from '../../../backend/src/services/scheduled/
 import { SkillLaunchService } from '../../../backend/src/services/skillLaunchService.ts';
 import { testTempDir } from '../../_helpers/temp.ts';
 import { heartbeatTerminator, writeFakeCliEntrypoint } from './heartbeat-stub.ts';
-import { removeTempTree } from './remove-temp-tree.ts';
+import { removeTempTreeOrLeave } from './remove-or-leave.ts';
 import { createTestServer } from './web-test-server.ts';
 
 // A fake CLI that writes fixed.txt into the directory it was given, then reports itself finished.
@@ -106,10 +106,19 @@ export async function noProjectHarness(cliBody?: string, afterFinished = '') {
 				.all()
 				.map((row) => (row as { pid: number }).pid),
 		];
+		// A failed close throws here and fails the test: the database is the harness's own.
 		await database.close();
-		await runProcessesExited(pids);
-		await removeTempTree(temp);
-		await removeTempTree(pidsDir);
+		const alive = await runProcessesExited(pids);
+		// A run process the harness started that outlives the wait is a real failure, and the tree is
+		// left for it rather than removed under it (Roger #69695).
+		if (alive.length > 0)
+			throw new Error(
+				`no-project harness: run process(es) ${alive.join(', ')} still alive 15 s into dispose; ${temp} is left for them`,
+			);
+		// With both clean, a tree still busy after the retries holds nothing the test owns, so it is
+		// left and logged instead of failing the test (#69398, #69488; Steward #69697).
+		await removeTempTreeOrLeave(temp);
+		await removeTempTreeOrLeave(pidsDir);
 	};
 	const own = canonicalProjectPath(scheduledNoProjectPath(dataDir));
 	return {
@@ -157,14 +166,16 @@ async function recordedPids(file: string): Promise<number[]> {
 }
 
 /**
- * Waits until none of the given run processes is alive, for at most 15 seconds, so a temp tree is
- * removed only once nothing it hosted still holds it. A process still alive after that is left to
- * removeTempTree's own retries.
+ * Waits until none of the given run processes is alive, for at most `waitMs`, so a temp tree is
+ * removed only once nothing it hosted still holds it.
  * @param pids The recorded run process ids.
+ * @param waitMs How long to wait; 15 seconds by default.
+ * @returns The pids still alive when the wait ended, empty when every one exited.
  */
-export async function runProcessesExited(pids: number[]): Promise<void> {
-	const until = Date.now() + 15_000;
+export async function runProcessesExited(pids: number[], waitMs = 15_000): Promise<number[]> {
+	const until = Date.now() + waitMs;
 	while (pids.some((pid) => isProcessAlive(pid)) && Date.now() < until) await Bun.sleep(50);
+	return pids.filter((pid) => isProcessAlive(pid));
 }
 
 /**

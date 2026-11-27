@@ -9,10 +9,14 @@ import { DirectiveLaunchService } from '../../../backend/src/services/directiveL
 import { ScheduledTaskDispatcher } from '../../../backend/src/services/scheduled/dispatch.ts';
 import { scheduledNoProjectPath } from '../../../backend/src/services/scheduled/noProjectDir.ts';
 import { SkillLaunchService } from '../../../backend/src/services/skillLaunchService.ts';
+import { removeTempTreeOrLeave } from '../../../scripts/lib/test-temp-root.ts';
 import { testTempDir } from '../../_helpers/temp.ts';
 import { heartbeatTerminator, writeFakeCliEntrypoint } from './heartbeat-stub.ts';
-import { removeTempTreeOrLeave } from './remove-or-leave.ts';
 import { createTestServer } from './web-test-server.ts';
+
+/** Why a tree left at the end of dispose holds nothing the test owns, for the log line. */
+const LEFT_CONTEXT =
+	'[no-project harness] (the database is closed and every recorded run process has exited)';
 
 // A fake CLI that writes fixed.txt into the directory it was given, then reports itself finished.
 const FAKE_CLI = `
@@ -117,8 +121,8 @@ export async function noProjectHarness(cliBody?: string, afterFinished = '') {
 			);
 		// With both clean, a tree still busy after the retries holds nothing the test owns, so it is
 		// left and logged instead of failing the test (#69398, #69488; Steward #69697).
-		await removeTempTreeOrLeave(temp);
-		await removeTempTreeOrLeave(pidsDir);
+		await removeTempTreeOrLeave(temp, LEFT_CONTEXT);
+		await removeTempTreeOrLeave(pidsDir, LEFT_CONTEXT);
 	};
 	const own = canonicalProjectPath(scheduledNoProjectPath(dataDir));
 	return {

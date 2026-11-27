@@ -48,3 +48,28 @@ export async function sweepOrphanTestTempTrees(ownRootDir: string): Promise<void
 		await removeTempTree(path);
 	}
 }
+
+/**
+ * Removes a test temp tree at the end of its use, or leaves it and says so when it is still busy
+ * after removeTempTree's retries (EBUSY, ENOTEMPTY or EPERM). A left tree is reclaimed later: the
+ * next `bun run test` in the same checkout removes its own temp root before its tests start, and
+ * a root whose checkout never runs again goes to sweepOrphanTestTempTrees once idle and unlocked.
+ * Any other error is thrown as it was. Production cleanup uses removeTempTree itself.
+ * (remediation-20261127-no-project-launch-cleanup-ebusy-under-full-suite-load; Steward #69697,
+ * Roger #69695, #69740.)
+ * @param dir The tree.
+ * @param context Who is leaving it and why that is safe, for the log line.
+ * @returns True when the tree was removed, false when it was left.
+ */
+export async function removeTempTreeOrLeave(dir: string, context: string): Promise<boolean> {
+	try {
+		await removeTempTree(dir);
+		return true;
+	} catch (err) {
+		const code =
+			typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : '';
+		if (code !== 'EBUSY' && code !== 'ENOTEMPTY' && code !== 'EPERM') throw err;
+		console.warn(`${context}: left ${dir}, still ${code} after removeTempTree's retries.`);
+		return false;
+	}
+}

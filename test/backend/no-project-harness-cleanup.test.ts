@@ -2,16 +2,17 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { removeTempTreeOrLeave } from '../../scripts/lib/test-temp-root.ts';
 import { resolveExecutable } from '../../shared/src/lib/executables.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { runProcessesExited } from './_helpers/no-project-harness.ts';
-import { removeTempTreeOrLeave } from './_helpers/remove-or-leave.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 // remediation-20261127-no-project-launch-cleanup-ebusy-under-full-suite-load, the plain fix
-// (Steward #69697, Roger #69695): a run process the harness started that outlives dispose's wait
-// fails the test, and only once the database is closed and every such process is gone does a tree
-// still busy after removeTempTree's retries get left and logged instead of failing the test.
+// (Steward #69697, Roger #69695, #69740): a run process the harness started that outlives
+// dispose's wait fails the test, and only once the database is closed and every such process is
+// gone does a tree still busy after removeTempTree's retries get left and logged instead of failing
+// the test. `bun run test`'s own end-of-run removal uses the same removeTempTreeOrLeave.
 
 const onWindows = process.platform === 'win32';
 const children: ReturnType<typeof Bun.spawn>[] = [];
@@ -37,7 +38,7 @@ describe('the no-project harness cleanup', () => {
 	test('removes a tree nothing holds', async () => {
 		const dir = await testTempDir('aidd-no-project-leave-free-');
 		await Bun.write(join(dir, 'a', 'b.txt'), 'x');
-		expect(await removeTempTreeOrLeave(dir)).toBe(true);
+		expect(await removeTempTreeOrLeave(dir, 'test')).toBe(true);
 		expect(existsSync(dir)).toBe(false);
 	});
 
@@ -63,13 +64,11 @@ describe('the no-project harness cleanup', () => {
 			}
 			const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
 			try {
-				expect(await removeTempTreeOrLeave(dir)).toBe(false);
+				expect(await removeTempTreeOrLeave(dir, '[context]')).toBe(false);
 				expect(existsSync(dir)).toBe(true);
 				const logged = warn.mock.calls.map((call) => String(call[0]));
 				expect(
-					logged.some((line) =>
-						line.startsWith(`[no-project harness] left ${dir}: still `),
-					),
+					logged.some((line) => line.startsWith(`[context]: left ${dir}, still `)),
 				).toBe(true);
 			} finally {
 				warn.mockRestore();

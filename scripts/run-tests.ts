@@ -16,7 +16,11 @@ import { buildBunTestRuns } from './lib/test-run/arguments.ts';
 import { isolatedTestEnv, prepareIsolatedProfile } from './lib/test-run/isolated-profile.ts';
 import { declaredRootOutputs, newRootEntries, rootEntries } from './lib/test-run/root-entries.ts';
 import { runTestPhase, type TestPhaseResult } from './lib/test-run/stall-watchdog.ts';
-import { sweepOrphanTestTempTrees, testTempRootFor } from './lib/test-temp-root.ts';
+import {
+	removeTempTreeOrLeave,
+	sweepOrphanTestTempTrees,
+	testTempRootFor,
+} from './lib/test-temp-root.ts';
 
 const projectRoot = cwd();
 
@@ -127,10 +131,21 @@ try {
 	console.error(err instanceof Error ? err.message : err);
 	exitCode = 1;
 } finally {
-	// Best-effort: a child that outlives the suite can hold a handle on Windows; the next
-	// run's start-sweep catches whatever this leaves behind.
-	await removeTempTree(testTempRootFor(projectRoot));
-	lock.release();
+	// Best-effort: a child that outlives the suite can hold a handle on Windows. A tree still busy
+	// after removeTempTree's retries leaves the run's result as the phases set it and is left for
+	// the next run's start-of-run removal (or, once its checkout is gone, the orphan sweep); any
+	// other failure fails the run. Either way the lock is released (Roger #69740).
+	try {
+		await removeTempTreeOrLeave(
+			testTempRootFor(projectRoot),
+			'bun run test (the next run removes it before its tests start)',
+		);
+	} catch (err) {
+		console.error(err instanceof Error ? err.message : err);
+		exitCode = 1;
+	} finally {
+		lock.release();
+	}
 }
 
 // The phases' output is relayed through this process's streams rather than inherited straight

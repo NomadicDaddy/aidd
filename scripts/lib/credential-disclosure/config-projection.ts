@@ -5,6 +5,7 @@ import { valueMatches } from './config-projection-output.ts';
 import { isConfigPath, isConfigReadExpression } from './config-read.ts';
 import { type PrintableNode, printableNodeAt } from './config-schema-paths.ts';
 import { parseInlineSource, soleInlineScript } from './inline-script.ts';
+import { withoutWrappers } from './path-bindings.ts';
 
 /**
  * A config inspection that printed nothing secret (credential-disclosure-judges-printed-output,
@@ -77,10 +78,12 @@ function projectionOf(
 	return leaf && leaf.kind !== 'object' ? { kind: 'leaf', node: leaf } : undefined;
 }
 
-/** `JSON.parse(<a reviewed read of the config file>)` (config-read.ts), nothing looser. */
+/**
+ * `JSON.parse(<a reviewed read of the config file>)` (config-read.ts), nothing looser. Syntax that
+ * leaves the parsed value unchanged, such as `as Config`, may wrap it.
+ */
 function isConfigParse(node: ts.Expression, configPaths: ReadonlySet<string>): boolean {
-	let current = node;
-	while (ts.isParenthesizedExpression(current)) current = current.expression;
+	const current = withoutWrappers(node);
 	return (
 		ts.isCallExpression(current) &&
 		current.expression.getText() === 'JSON.parse' &&

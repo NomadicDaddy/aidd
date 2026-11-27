@@ -71,10 +71,12 @@ function declare(declaration: ts.VariableDeclaration, facts: NameFacts): void {
 }
 
 /**
- * An assignment target with every wrapper that still denotes the same binding removed: parentheses,
- * `p!`, `p as T`, `p satisfies T` and `<T>p` (Morticia #67737).
+ * An expression with every wrapper that leaves its value unchanged removed: parentheses, `p!`,
+ * `p as T`, `p satisfies T` and `<T>p`. An assignment target wrapped this way still denotes the same
+ * binding (Morticia #67737), and a read's path or a bound value wrapped this way is the same path
+ * (remediation-20261126-credential-disclosure-misses-wrapped-read-arguments, Morticia #67788).
  */
-function withoutWrappers(node: ts.Expression): ts.Expression {
+export function withoutWrappers(node: ts.Expression): ts.Expression {
 	let current = node;
 	while (
 		ts.isParenthesizedExpression(current) ||
@@ -160,8 +162,7 @@ export function pathBindings(source: ts.SourceFile): PathBindings {
 
 /** The values an expression can be: each side of a conditional or a `??`, `||` or `&&` chain. */
 function alternatives(node: ts.Expression): ts.Expression[] {
-	let current = node;
-	while (ts.isParenthesizedExpression(current)) current = current.expression;
+	const current = withoutWrappers(node);
 	if (ts.isConditionalExpression(current))
 		return [...alternatives(current.whenTrue), ...alternatives(current.whenFalse)];
 	if (

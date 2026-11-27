@@ -3,7 +3,7 @@ import ts from 'typescript';
 
 import { credentialLabel } from '../../../shared/src/lib/credential-paths.ts';
 import { parseInlineSource, soleInlineScript } from './inline-script.ts';
-import { pathBindings, type PathBindings, resolvePath } from './path-bindings.ts';
+import { pathBindings, type PathBindings, resolvePath, withoutWrappers } from './path-bindings.ts';
 
 /**
  * The reviewed reads of ~/.aidd/config.json a config projection may start from (Roger #62855): a
@@ -18,7 +18,8 @@ import { pathBindings, type PathBindings, resolvePath } from './path-bindings.ts
  * `process.env.HOME`, `process.env.USERPROFILE`, `homedir()`, `os.homedir()` or
  * `require('os').homedir()`, followed by string literals that read exactly `/.aidd/config.json`,
  * joined by `+`, a template or `join(...)`. Only the portable `/` separator counts, since a
- * backslash is part of a POSIX file name (Roger #62979, #63001).
+ * backslash is part of a POSIX file name (Roger #62979, #63001). Any of these may be wrapped in
+ * syntax that leaves its value unchanged (parentheses, `!`, `as T`, `satisfies T`, `<T>`).
  */
 const HOME_ACCESS = new Set([
 	'homedir()',
@@ -47,9 +48,12 @@ const JOIN = new Set([
 const HOME = Symbol('home');
 type PathPart = string | typeof HOME;
 
-/** The parts a path expression concatenates, in order, or undefined when any part is not allowed. */
-function pathParts(node: ts.Expression): PathPart[] | undefined {
-	if (ts.isParenthesizedExpression(node)) return pathParts(node.expression);
+/**
+ * The parts a path expression concatenates, in order, or undefined when any part is not allowed. A
+ * part wrapped in syntax that leaves its value unchanged (withoutWrappers) is the part it wraps.
+ */
+function pathParts(wrapped: ts.Expression): PathPart[] | undefined {
+	const node = withoutWrappers(wrapped);
 	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
 	if (HOME_ACCESS.has(node.getText())) return [HOME];
 	if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
@@ -87,7 +91,7 @@ function bunTextPath(call: ts.CallExpression): ts.Expression | undefined {
 		callee.name.text !== 'text'
 	)
 		return undefined;
-	const file = callee.expression;
+	const file = withoutWrappers(callee.expression);
 	return ts.isCallExpression(file) &&
 		file.expression.getText() === 'Bun.file' &&
 		file.arguments.length === 1
@@ -125,12 +129,14 @@ export function isConfigReadExpression(
 	node: ts.Expression,
 	configPaths: ReadonlySet<string> = new Set(),
 ): boolean {
-	const isConfig = (path: ts.Expression) =>
-		isConfigPath(path) || (ts.isIdentifier(path) && configPaths.has(path.text));
-	let current = node;
-	while (ts.isParenthesizedExpression(current)) current = current.expression;
+	const isConfig = (wrapped: ts.Expression) => {
+		const path = withoutWrappers(wrapped);
+		return isConfigPath(path) || (ts.isIdentifier(path) && configPaths.has(path.text));
+	};
+	const current = withoutWrappers(node);
 	if (ts.isAwaitExpression(current)) {
-		const path = ts.isCallExpression(current.expression) && bunTextPath(current.expression);
+		const text = withoutWrappers(current.expression);
+		const path = ts.isCallExpression(text) && bunTextPath(text);
 		return path ? isConfig(path) : false;
 	}
 	if (!ts.isCallExpression(current) || !READ_FILE.has(current.expression.getText())) return false;
@@ -146,7 +152,8 @@ export function isConfigReadExpression(
 }
 
 /** The credential a join builds, without evaluating code or resolving the real home. */
-function joinLabel(path: ts.Expression): string | undefined {
+function joinLabel(wrapped: ts.Expression): string | undefined {
+	const path = withoutWrappers(wrapped);
 	if (!ts.isCallExpression(path) || !JOIN.has(path.expression.getText())) return undefined;
 	const segments: string[] = [];
 	for (const argument of path.arguments) {
@@ -165,9 +172,11 @@ function joinLabel(path: ts.Expression): string | undefined {
  * the scanner can read for it is a credential join, and stays unlabelled otherwise.
  */
 function joinedReadLabel(call: ts.CallExpression, bindings: PathBindings): string | undefined {
-	let path = READ_FILE.has(call.expression.getText()) ? call.arguments[0] : bunTextPath(call);
-	while (path && ts.isParenthesizedExpression(path)) path = path.expression;
-	if (!path) return undefined;
+	const operand = READ_FILE.has(call.expression.getText())
+		? call.arguments[0]
+		: bunTextPath(call);
+	if (!operand) return undefined;
+	const path = withoutWrappers(operand);
 	if (!ts.isIdentifier(path)) return joinLabel(path);
 	const { tied, values } = resolvePath(bindings, path);
 	if (tied) return joinLabel(tied);

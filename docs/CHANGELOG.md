@@ -14,6 +14,12 @@ All notable public aidd releases are documented here.
 
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.32] - 2026-11-27
+
+### Fixed
+
+- `check:credential-disclosure` now sees through TypeScript syntax that leaves a value unchanged when it reads a credential path. `readFileSync(p!, "utf8")`, `readFileSync(p as string, "utf8")` and `readFileSync(join(homedir(), ".aidd", "config.json") as string, "utf8")` were unlabelled, so a script that read a credential this way passed the gate whatever it printed. A path wrapped in `!`, `as`, `satisfies` or `<T>`, in any nesting, is now read as the path it wraps: around the read's argument, around `Bun.file(...)` or the text it returns, inside a `join` argument, and in a value bound to a name. A config inspection is excused exactly as before, whether its path, its read or its `JSON.parse` is wrapped or not. Over the 921 retained run artifacts, the gate reports nothing new.
+
 ## [3.9.31] - 2026-11-26
 
 ### Fixed

@@ -5,6 +5,9 @@ phase progression and feature-driven development, to auditing and maturity advan
 ties the more focused references together, naming the real entry points and linking the
 canonical doc for each stage rather than restating it.
 
+For the steps you take at each stage, see
+[Manage an application with aidd](../../frontend/content/docs/manage-an-application.md).
+
 ```text
 create / intake ──► phase detection ──► orchestration loop ──► feature selection
                                                                       │

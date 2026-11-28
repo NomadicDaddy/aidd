@@ -53,6 +53,8 @@ Press {{kbd:?}} on any page for the full cheatsheet. The essentials:
 
 ## Where to go next
 
+- [Manage an application with aidd](/docs/manage-an-application): plan a milestone, ship a release, and verify what users received. <!-- check-docs-allow: panel documentation route -->
+
 - [Skills](/skills): reusable tasks you can launch on their own. [Recipes](/recipes) combine skills and other steps into workflows. <!-- check-docs-allow: app routes rendered by the panel, not files on disk; check-docs resolves link targets against the filesystem -->
 - [Audits](/audits): structured reviews that turn findings into tracked work. <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem -->
 - [Telemetry](/telemetry): usage trends across skills, recipes, and runs. <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem -->

@@ -14,7 +14,9 @@ describe('the docs rail groups in the accessibility tree, not just on screen', (
 
 		// Guides and Reference are documentation concepts. The shell remains the sole owner of its
 		// Overview, Activity, Catalog, and System groups and their destination labels.
-		expect(manifest).toContain("{ label: 'Guides', slugs: ['getting-started', 'pipelines'] }");
+		expect(manifest).toContain(
+			"{ label: 'Guides', slugs: ['getting-started', 'manage-an-application', 'pipelines'] }",
+		);
 		expect(manifest).toContain("{ label: 'Reference', slugs: ['faq', 'glossary'] }");
 		// Two landmarks in source: one per group inside the group map, and one uncaptioned
 		// current-document nav that renders only while an off-rail document is open (in-app-docs

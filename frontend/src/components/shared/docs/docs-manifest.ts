@@ -58,6 +58,7 @@ const PAGE_DOC_SECTIONS = NAV_DESTINATION_GROUPS.flatMap<DocSection>((group) =>
 
 export const DOC_SECTIONS: DocSection[] = [
 	{ group: 'Getting started', slug: 'getting-started', title: 'Getting started' },
+	{ group: 'Getting started', slug: 'manage-an-application', title: 'Manage an application' },
 	...PAGE_DOC_SECTIONS,
 	{ group: 'Overview', slug: 'profile-matrix', title: 'Profile Matrix' },
 	{ group: 'Reference', slug: 'faq', title: 'FAQ' },
@@ -72,7 +73,7 @@ export const DOC_SECTIONS: DocSection[] = [
  * second application map whose identical labels lead somewhere else.
  */
 export const DOCS_SIDEBAR_GROUPS = [
-	{ label: 'Guides', slugs: ['getting-started', 'pipelines'] },
+	{ label: 'Guides', slugs: ['getting-started', 'manage-an-application', 'pipelines'] },
 	{ label: 'Reference', slugs: ['faq', 'glossary'] },
 ] as const;
 

@@ -67,15 +67,20 @@ describe('docs content', () => {
 
 	test('keeps pagination within the documents exposed by the docs rail', () => {
 		const gettingStarted = DOC_SECTIONS.find((section) => section.slug === 'getting-started');
+		const manage = DOC_SECTIONS.find((section) => section.slug === 'manage-an-application');
 		const pipelines = DOC_SECTIONS.find((section) => section.slug === 'pipelines');
 		const faq = DOC_SECTIONS.find((section) => section.slug === 'faq');
 		expect(docsNeighbors('getting-started')).toEqual({
-			next: pipelines,
+			next: manage,
 			previous: undefined,
+		});
+		expect(docsNeighbors('manage-an-application')).toEqual({
+			next: pipelines,
+			previous: gettingStarted,
 		});
 		expect(docsNeighbors('pipelines')).toEqual({
 			next: faq,
-			previous: gettingStarted,
+			previous: manage,
 		});
 		expect(docsNeighbors('glossary')).toEqual({
 			next: undefined,

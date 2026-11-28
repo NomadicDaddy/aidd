@@ -4,6 +4,8 @@ These docs describe the aidd runtime and its bundled local web control panel. Ne
 to aidd? Start with the [Quickstart](./quickstart.md). For terminology, the canonical
 glossary is the repository-root [CONTEXT.md](../CONTEXT.md).
 
+Start with the [operator lifecycle guide](../frontend/content/docs/manage-an-application.md) to take an app from blueprint to release.
+
 Docs are organized by audience:
 
 - **Reference**: configuration, backends, deployment, schemas, and contracts for operators.

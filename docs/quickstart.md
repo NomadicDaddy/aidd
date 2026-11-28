@@ -159,6 +159,8 @@ bun run start -- --project-dir C:\path\to\my-app --audit SECURITY
 
 ## Next steps
 
+- [Manage an application with aidd](../frontend/content/docs/manage-an-application.md): plan a milestone, ship a release, and verify what users received.
+
 - [configuration.md](./reference/configuration.md): every config key, merge order, provider/model setup.
 - [backends.md](./reference/backends.md): choosing and configuring a backend adapter.
 - [recipes.md](./reference/recipes.md) and [Audits](../frontend/content/docs/audits.md): the common workflows.

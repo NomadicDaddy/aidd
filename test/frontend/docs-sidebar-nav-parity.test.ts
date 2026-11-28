@@ -116,7 +116,13 @@ describe('docs sidebar navigation contract', () => {
 
 		expect(groupLabels).toEqual(DOCS_SIDEBAR_GROUPS.map((group) => group.label));
 		expect(renderedSlugs).toEqual(sidebarSlugs);
-		expect(renderedSlugs).toEqual(['getting-started', 'pipelines', 'faq', 'glossary']);
+		expect(renderedSlugs).toEqual([
+			'getting-started',
+			'manage-an-application',
+			'pipelines',
+			'faq',
+			'glossary',
+		]);
 		expect(html).not.toMatch(/>Dashboard<|>Projects<|>Runs<|>Recipes<|>Skills<|>Audits</u);
 	});
 

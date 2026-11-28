@@ -23,6 +23,14 @@ Step config strings substitute `{name}` placeholders from the session's paramete
 - `{pipelineSessionId}` — the session's id.
 - `{sessionMetricsPath}` — the project-relative path of this session's metrics file (`.aidd/runtime/pipeline-sessions/<id>/metrics.json`), which the pipeline refreshes after every completed top-level step. A step that reports on the session reads that path directly. Do not glob for the file or pick the most recently modified one: two pipelines running in the same project each refresh their own, so that selection can summarize the wrong session. The metrics are transient — a boot sweep removes every session's file once it is no longer running.
 
+For the order in which to use these workflows, see
+[Manage an application with aidd](../../frontend/content/docs/manage-an-application.md).
+[ship-changes](#ship-changes) validates changes and opens a pull request. Use the project
+release procedure to approve and publish a release. [deploy](#deploy) validates the build and
+tests, runs the Deployment audit, and rechecks that the working tree is clean before running the
+project deploy command. It polls an optional health URL, then attempts a local deploy tag on a
+clean tree. Review the step results and verify the published artifact or served revision.
+
 ## Recipe Index
 
 | Recipe ID                                   | Name                                                                         | Steps | Parameters                            |

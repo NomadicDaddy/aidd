@@ -92,9 +92,12 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
     - when the repository already has its own `core.hooksPath`, real `.git/hooks`, hooks in the old
       `.githooks/` layout, or a `pre-push` aidd did not write.
 
-    In those repositories neither the push guard nor the commit leak guard described here is
-    present. A repository with no commits yet (a fresh project) has decided nothing, so it takes the
-    hooks, subject to the other checks.
+    In those cases aidd installs, configures and stages nothing, and leaves any hooks the
+    repository already has exactly as they are. So the guards described here are present only if
+    the repository brought its own: hooks in the old `.githooks/` layout, for example, may still
+    carry both, while a repository that ignores `.aidd/` and never had them has neither. A
+    repository with no commits yet (a fresh project) has decided nothing, so it takes the hooks,
+    subject to the other checks.
 
 - **Template baseline:** aidd creates a `chore: import ... template baseline` commit after
   creating a project from a template or GitHub repository with fresh history.
@@ -112,22 +115,28 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   feature directory is removed.
 - **Agent commits:** in a code-changing run, the AI backend may also commit work as part of its
   instructions. Review the selected recipe and skill before launching work that includes commits.
-- **Run metadata commit:** at the end of a run, aidd commits the `.aidd/` records it wrote itself
-  after the agent stopped, as `chore(aidd): record run metadata`. Only `.aidd/roadmap.json` and
-  `.aidd/features/*/feature.json` qualify, and only those this run changed; ledgers and iteration
-  logs never do. In a repository that ignores `.aidd/` (the standard) nothing there is dirty, so
-  this does nothing. If anything else is already staged, aidd stages and commits nothing and
-  reports the records as held, so your staged work never rides under its message. If git refuses
-  the commit, aidd unstages the records again.
-- **Coding worktree merge-back:** a successful coding run with `--worktree` merges its
-  `aidd/run-<id>` branch back into the project's current branch. It merges only into a clean live
+- **Run metadata commit:** at the end of a run, aidd commits `.aidd/` records as
+  `chore(aidd): record run metadata`. Only `.aidd/roadmap.json` and `.aidd/features/*/feature.json`
+  qualify, and only those Git shows as changed or new (not ignored) at run end and that are not
+  byte-identical to how the run found them; ledgers and iteration logs never do. That is a
+  comparison with the run-start content, not a record of who changed the file, so a record edited
+  by anyone during the run is included. Where no record is tracked (the standard ignores `.aidd/`)
+  there is nothing to commit, but a record a repository still tracks is committed even if
+  `.aidd/` is also ignored. If anything at all is already staged, even an eligible record, aidd
+  stages and commits nothing and reports the records as held, so staged work never rides under
+  its message. If git refuses the commit, aidd tries to unstage the records again and reports any
+  it could not.
+- **Coding worktree merge-back:** a coding run with `--worktree` that succeeds, or that stops as
+  flailing (exit 75) after committing earlier work, merges its `aidd/run-<id>` branch back into
+  the project's current branch. It merges only into a clean live
   tree (no tracked changes and no untracked files that aren't ignored). The live checkout only
   fast-forwards: a merge commit, and any conflict resolution aidd attempts, is made in a scratch
   worktree first. A dirty live tree, a live branch that moved in the meantime, an unresolved
   conflict, or run `.aidd/` changes that collide with changes made to the live records during the
   run each park the run (exit 77) and keep the branch and worktree for you to finish. If such a
   record change lands just after the code merge, the merged code stays and the run's metadata
-  changes are withheld for you to reconcile. A failed run's branch is discarded without merging.
+  changes are withheld for you to reconcile. Any other failed run is not merged: its worktree is
+  removed, unless its evidence could not be saved, in which case the worktree is kept.
 - **Worktrees:** coding runs configured with `--worktree`, and audit runs by default, execute in
   a separate git worktree (under your temp dir, or the panel's data dir) on an `aidd/run-<id>`
   branch. Audit worktrees start at the project's committed HEAD with a copy of its `.aidd/`;

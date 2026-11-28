@@ -39,7 +39,15 @@ describe('operational documentation contracts', () => {
 		expect(doc).toContain('`--write-allowlist` does not include `scripts/smokestack/hooks`');
 		expect(doc).toContain('A repository with no commits yet');
 		expect(doc).toContain('Where the `pre-push` hook above is installed');
+		// Skipping installation leaves existing hooks alone; it does not remove guards (Roger #71203).
+		expect(doc).toContain('leaves any hooks the repository already has exactly as they are');
+		expect(doc).toContain(
+			'hooks in the old `.githooks/` layout, for example, may still carry both',
+		);
 		expect(doc).not.toContain('copies `.githooks/` in');
+		expect(doc).not.toContain(
+			'neither the push guard nor the commit leak guard described here is present',
+		);
 	});
 
 	// audit-documentation-1793575154-trust-reference-says-provider-keys-reach-only-backend-clis-
@@ -65,10 +73,18 @@ describe('operational documentation contracts', () => {
 		expect(doc).toContain('**Run metadata commit:**');
 		expect(doc).toContain('`chore(aidd): record run metadata`');
 		expect(doc).toContain('reports the records as held');
+		// The selection and its limits as built (Roger #71203).
+		expect(doc).toContain('If anything at all is already staged, even an eligible record');
+		expect(doc).toContain('not a record of who changed the file');
+		expect(doc).toContain('a record a repository still tracks is committed even if');
+		expect(doc).toContain('tries to unstage the records again and reports any it could not');
+		expect(doc).not.toContain('records it wrote itself');
 		expect(doc).toContain('**Coding worktree merge-back:**');
+		expect(doc).toContain('or that stops as flailing (exit 75) after committing earlier work');
 		expect(doc).toContain('It merges only into a clean live tree');
 		expect(doc).toContain('park the run (exit 77)');
 		expect(doc).toContain('the merged code stays');
+		expect(doc).toContain('unless its evidence could not be saved');
 		expect(doc).toContain(
 			"the run metadata commit and a coding worktree's merge-back can produce",
 		);

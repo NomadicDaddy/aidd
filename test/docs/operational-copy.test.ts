@@ -28,6 +28,20 @@ describe('operational documentation contracts', () => {
 		expect(doc).not.toContain('does not auto-commit');
 	});
 
+	// audit-documentation-1793575154-trust-reference-promises-push-and-leak-guards-that-aidd-
+	// declines-to-install-in-r: the hooks are scoped to the repositories that actually get them.
+	test('write-scope documentation names where aidd installs no Git hooks', async () => {
+		const doc = await read('docs/reference/what-aidd-modifies.md');
+		expect(doc).toContain('scripts/smokestack/hooks/');
+		expect(doc).toContain('installs neither hook');
+		expect(doc).toContain('ignores `.aidd/`');
+		expect(doc).toContain('its history deleted that hook');
+		expect(doc).toContain('`--write-allowlist` does not include `scripts/smokestack/hooks`');
+		expect(doc).toContain('A repository with no commits yet');
+		expect(doc).toContain('Where the `pre-push` hook above is installed');
+		expect(doc).not.toContain('copies `.githooks/` in');
+	});
+
 	test('the glossary includes current modes, maturity, and creation lanes', async () => {
 		const doc = await read('CONTEXT.md');
 		const mode = doc.slice(doc.indexOf('**Mode**'), doc.indexOf('**Phase**'));

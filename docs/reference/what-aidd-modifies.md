@@ -80,12 +80,22 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   Creating a project from a template or GitHub repo is the other init path: aidd shallow-clones the
   source, deletes the template's `.git`, and inits a fresh repository in its place.
 - **Git hooks:** except in audit and validation runs, when aidd creates `.aidd/` in a git repository the project itself owns, it
-  copies `.githooks/` in (a `pre-push` hook that blocks a push carrying `.aidd/` metadata and
-  refuses a push that rewrites or deletes remote history when an aidd agent issues it, and a
-  `pre-commit` secret-leak guard), points the repository's local `core.hooksPath` at `.githooks`,
-  and stages those files so they survive a clone. It refuses and leaves everything alone if the
-  repository already has its own `core.hooksPath`, real `.git/hooks`, or a `pre-push` aidd did not
-  write.
+  copies smokestack's managed hooks into `scripts/smokestack/hooks/` (a `pre-push` hook that blocks
+  a push carrying `.aidd/` metadata and refuses a push that rewrites or deletes remote history when
+  an aidd agent issues it, and a `pre-commit` secret-leak guard), points the repository's local
+  `core.hooksPath` at that folder, and stages those files so they survive a clone. **Often it
+  installs neither hook**, and leaves the repository as it is:
+    - when the repository has commits and does not already track the managed `pre-push`, and either
+      ignores `.aidd/` (the standard `/.aidd/` rule in `scaffolding/.gitignore`, so this is the usual
+      case for an existing repository) or its history deleted that hook;
+    - when the run's `--write-allowlist` does not include `scripts/smokestack/hooks`;
+    - when the repository already has its own `core.hooksPath`, real `.git/hooks`, hooks in the old
+      `.githooks/` layout, or a `pre-push` aidd did not write.
+
+    In those repositories neither the push guard nor the commit leak guard described here is
+    present. A repository with no commits yet (a fresh project) has decided nothing, so it takes the
+    hooks, subject to the other checks.
+
 - **Template baseline:** aidd creates a `chore: import ... template baseline` commit after
   creating a project from a template or GitHub repository with fresh history.
 - **Completion recovery:** aidd can commit source changes in an existing project when a backend
@@ -136,8 +146,11 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   guarantee against every way executable code can discard work; see the shell boundary below.
   External backend CLIs apply their own permission controls.
 - Every process that acts for an agent, an external backend CLI or the native agent's bash tool,
-  carries `AIDD_AGENT=1`. The `pre-push` hook above reads it and refuses a non-fast-forward push or
-  a remote deletion from such a process, whichever CLI or shell issued the command. The operator's
+  carries `AIDD_AGENT=1`. Where the `pre-push` hook above is installed, it reads that variable and
+  refuses a non-fast-forward push or a remote deletion from such a process, whichever CLI or shell
+  issued the command. In a repository without that hook (see the cases above), no hook refuses
+  them; only the native agent's shell policy, which recognizes `git push --force` in a command's
+  text, stands in the way, and an external backend CLI has only its own controls. The operator's
   own pushes are not affected.
 - That hook is skipped by `git push --no-verify` and by a `core.hooksPath` that doesn't lead to it.
   The native agent's shell policy refuses `--no-verify`, and refuses a push in a command that sets

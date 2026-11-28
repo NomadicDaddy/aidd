@@ -27,8 +27,14 @@ export class LaunchedChildren {
 	 * @param projectPath The project the child was launched for.
 	 * @param child The spawned process.
 	 * @param onExit The exit handling, which owns the status write.
+	 * @throws Error when the project's previous child is still tracked: its exit write could land on
+	 * the new launch's row, so a start drains it first (Roger #70297).
 	 */
 	track(projectPath: string, child: Child, onExit: () => Promise<void>): void {
+		if (this.tracked.has(projectPath))
+			throw new Error(
+				`app launcher: ${projectPath} still has a previous launch's exit pending`,
+			);
 		const entry: Tracked = { child, exited: false, work: Promise.resolve() };
 		entry.work = child.exited
 			.then(async () => {
@@ -84,25 +90,26 @@ export class LaunchedChildren {
 }
 
 /**
- * Turns a stop's unfinished wait into its failure. Nothing has been written when it throws, and
- * a later stop drains the same child again.
+ * Turns a stop's or start's unfinished wait into its failure. Nothing has been written or started
+ * when it throws, and trying again drains the same child again.
  * @param outcome How the wait ended.
- * @param projectPath The project being stopped.
- * @param pid The pid the wait was for, or null.
+ * @param projectPath The project being stopped or started.
+ * @param action What the caller was doing, which is what to retry.
  * @param deadlineMs The wait it had.
  * @throws HttpError 504 when the exit handling did not finish in time.
  */
 export function assertExitSettled(
 	outcome: DrainOutcome,
 	projectPath: string,
-	pid: null | number,
+	action: 'start' | 'stop',
 	deadlineMs: number,
 ): void {
 	if (outcome !== 'timeout') return;
 	const seconds = String(deadlineMs / 1000);
-	webLogger.warn({ pid, projectPath, seconds }, 'app launcher stop: exit handling unfinished');
+	webLogger.warn({ action, projectPath, seconds }, 'app launcher: exit handling unfinished');
+	const retry = action === 'start' ? 'Start' : 'Stop';
 	throw new HttpError(
-		`The app's exit handling did not finish within ${seconds} s; its status is unchanged. Stop it again to retry.`,
+		`The app's exit handling did not finish within ${seconds} s; its status is unchanged. ${retry} it again to retry.`,
 		504,
 	);
 }

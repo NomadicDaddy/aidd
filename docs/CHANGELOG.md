@@ -20,7 +20,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- Stopping an app from the panel now waits for the app's own exit to be recorded before it reports the app stopped. The stop used to return as soon as it had signalled the app. The app's exit was recorded afterwards, so that later write could replace the stop's "stopped" with "crashed", judged from the exit code alone, or, in the test suite, reach a database the test had already closed, which failed the full test run 2 times in 7. The stop now waits up to 10 s. If the exit still isn't recorded by then, it writes nothing, says so ("Stop failed: The app's exit handling did not finish within 10 s…"), and leaves the app's status as it was; stopping it again waits again. Apps aidd didn't start in this session, such as one adopted at boot, stop as before.
+- Stopping an app from the panel now waits for the app's own exit to be recorded before it reports the app stopped. The stop used to return as soon as it had signalled the app. The app's exit was recorded afterwards, so that later write could replace the stop's "stopped" with "crashed", judged from the exit code alone, or, in the test suite, reach a database the test had already closed, which failed the full test run 2 times in 7. The stop now waits up to 10 s. If the exit still isn't recorded by then, it writes nothing, says so ("Stop failed: The app's exit handling did not finish within 10 s…"), and leaves the app's status as it was; stopping it again waits again. Starting an app again likewise waits for its previous run's exit to be recorded, so that late write can't land on the new run's status. Apps aidd didn't start in this session, such as one adopted at boot, stop as before.
 
 ## [3.9.33] - 2026-11-27
 

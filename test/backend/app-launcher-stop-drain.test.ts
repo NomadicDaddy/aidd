@@ -200,13 +200,79 @@ describe('the launched-children tracker', () => {
 		});
 		expect(children.isRunning('p')).toBe(true);
 		expect(await children.drain('p', 4242, 50)).toBe('timeout');
-		expect(() => assertExitSettled('timeout', 'p', 4242, 50)).toThrow(HttpError);
+		expect(() => assertExitSettled('timeout', 'p', 'stop', 50)).toThrow(/Stop it again/);
+		expect(() => assertExitSettled('timeout', 'p', 'start', 50)).toThrow(/Start it again/);
 		expect(await children.drain('p', 999, 50)).toBe('none');
+		// A replacement can't take the project while this exit is pending.
+		expect(() => children.track('p', child, async () => undefined)).toThrow(/still has/);
 		exit();
 		expect(await children.drain('p', null, 1000)).toBe('settled');
 		expect(handled).toBe(true);
 		expect(children.isRunning('p')).toBe(false);
 		expect(await children.drain('p', null, 50)).toBe('none');
-		expect(() => assertExitSettled('settled', 'p', 4242, 50)).not.toThrow();
+		expect(() => assertExitSettled('settled', 'p', 'stop', 50)).not.toThrow();
 	});
+});
+
+// Roger #70297: a start after a child exited on its own, with that exit's UPDATE still pending,
+// must not let the old write land on the replacement's row.
+describe('a replacement start while the previous exit write is held', () => {
+	async function exitedWithWriteHeld(exitDrainMs = 10_000) {
+		const project = await launchedProject();
+		const gated = gatedDb();
+		const projectService = new ProjectService(webProjectConfig(project.root));
+		const service = new AppLauncherService({ db: gated.db, exitDrainMs, projectService });
+		const first = await service.start(project.projectId);
+		await waitForMarker(project.projectDir);
+		gated.writes.length = 0;
+		gated.holdNextUpdate();
+		await killProcessTree(first.pid ?? 0);
+		await until(() => gated.writes.some((write) => write.startsWith('held')));
+		return { ...project, first, gated, held: gated.writes[0] ?? '', service };
+	}
+
+	test('waits for the held write, then starts with its own row', async () => {
+		const { first, gated, held, projectDir, projectId, service } = await exitedWithWriteHeld();
+		try {
+			let started = false;
+			const start = service.start(projectId).then((record) => {
+				started = true;
+				return record;
+			});
+			await sleep(1000);
+			expect(started).toBe(false);
+			gated.release();
+			const second = await start;
+			expect(second.status).toBe('running');
+			expect(second.pid).not.toBe(first.pid);
+			expect(gated.writes.slice(0, 2)).toEqual([held, held.replace('held', 'written')]);
+			expect(rowStatus(gated.sqlite, projectDir)).toBe('running');
+		} finally {
+			gated.release();
+			await drainLaunch(service, projectId);
+			gated.sqlite.close();
+		}
+	}, 30_000);
+
+	test('past the deadline fails with a 504 and starts nothing, and a later start works', async () => {
+		const { first, gated, held, projectDir, projectId, service } =
+			await exitedWithWriteHeld(300);
+		try {
+			const failed = await service.start(projectId).catch((err: unknown) => err);
+			expect(failed).toBeInstanceOf(HttpError);
+			expect((failed as HttpError).status).toBe(504);
+			expect((failed as HttpError).message).toContain('Start it again');
+			expect(gated.writes).toEqual([held]);
+			expect(rowStatus(gated.sqlite, projectDir)).toBe('running');
+			gated.release();
+			await until(() => rowStatus(gated.sqlite, projectDir) !== 'running');
+			const second = await service.start(projectId);
+			expect(second.pid).not.toBe(first.pid);
+			expect(rowStatus(gated.sqlite, projectDir)).toBe('running');
+		} finally {
+			gated.release();
+			await drainLaunch(service, projectId);
+			gated.sqlite.close();
+		}
+	}, 30_000);
 });

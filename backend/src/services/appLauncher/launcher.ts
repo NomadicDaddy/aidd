@@ -118,6 +118,9 @@ export class AppLauncherService {
 	 */
 	private async startHeld(projectId: string): Promise<AppLaunchRecord> {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
+		// A previous child's exit write lands before a replacement owns the row (Roger #70297).
+		const prior = await this.children.drain(projectPath, null, this.exitDrainMs);
+		assertExitSettled(prior, projectPath, 'start', this.exitDrainMs);
 		const commands = await resolveLaunchCommands(projectPath);
 		const current = await getStatusInternal(this.reconDeps, projectId, projectPath);
 		if (current.status === 'running') {
@@ -151,7 +154,7 @@ export class AppLauncherService {
 			// On a timeout the mark stays, so the late exit is still judged an intentional stop.
 			if (outcome !== 'timeout') this.stopping.delete(projectPath);
 		}
-		assertExitSettled(outcome, projectPath, current.pid, this.exitDrainMs);
+		assertExitSettled(outcome, projectPath, 'stop', this.exitDrainMs);
 		return await this.markStopped(current, projectPath);
 	}
 
@@ -166,7 +169,7 @@ export class AppLauncherService {
 		known: typeof appLaunches.$inferSelect,
 	): Promise<AppLaunchRecord> {
 		const outcome = await this.children.drain(projectPath, null, this.exitDrainMs);
-		assertExitSettled(outcome, projectPath, null, this.exitDrainMs);
+		assertExitSettled(outcome, projectPath, 'stop', this.exitDrainMs);
 		return toRecord((await readRow(this.reconDeps, projectPath)) ?? known);
 	}
 

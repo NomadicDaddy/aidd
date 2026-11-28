@@ -16,6 +16,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.36] - 2026-11-27
+
+### Fixed
+
+- Saving settings on Linux or macOS now makes an existing `~/.aidd` folder and `config.json` readable only by you before it writes your provider keys and tokens into them. aidd already created them that way, but a folder or file that existed before, from an older version or made by hand, kept whatever access it had, such as readable by everyone. If aidd can't narrow the access, the save stops and the file is left as it was. Windows is unchanged.
+
 ## [3.9.35] - 2026-11-27
 
 ### Fixed

@@ -16,9 +16,15 @@ import {
 import { git, makeWorkingTreeRepo } from './_helpers/working-tree-repo.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
+// Discard needs the panel token even from loopback (Phillip #72003), so these route tests run
+// with one configured and send it, as the panel does. The rule itself is tested in
+// working-tree-discard-operator-token.test.ts.
+const TOKEN = ['synthetic', 'working', 'tree', 'token'].join('-');
+
 function appFor(repoDir: string) {
 	return new Elysia().use(errorHandlerPlugin).use(
 		createProjectWorkingTreeRoutes({
+			config: { web: { authToken: TOKEN } },
 			projectService: { resolveDiscoveredProject: async () => repoDir },
 		} as unknown as WebContext),
 	);
@@ -28,7 +34,7 @@ function post(app: ReturnType<typeof appFor>, action: string, body: unknown): Pr
 	return app.handle(
 		new Request(`http://localhost/api/v1/projects/some-id/working-tree/${action}`, {
 			body: JSON.stringify(body),
-			headers: { 'content-type': 'application/json' },
+			headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
 			method: 'POST',
 		}),
 	);

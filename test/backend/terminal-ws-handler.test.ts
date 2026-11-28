@@ -31,7 +31,11 @@ function fakeSpawn(): PtySpawn {
 
 let stopServer: (() => void) | null = null;
 
-function listen(): { manager: TerminalSessionManager; port: number } {
+// authToken null is a panel with no token (undefined would take the default).
+function listen(authToken: null | string = TOKEN): {
+	manager: TerminalSessionManager;
+	port: number;
+} {
 	const manager = new TerminalSessionManager({
 		killTree: () => Promise.resolve(),
 		listShells: () => SHELLS,
@@ -42,8 +46,8 @@ function listen(): { manager: TerminalSessionManager; port: number } {
 		config: {
 			web: {
 				allowedOrigins: [ALLOWED_ORIGIN],
-				allowRemote: true,
-				authToken: TOKEN,
+				allowRemote: authToken !== null,
+				...(authToken === null ? {} : { authToken }),
 				hostname: '127.0.0.1',
 				port: 3210,
 			},
@@ -164,5 +168,53 @@ describe('terminal WebSocket handlers', () => {
 		expect(detach).toHaveBeenCalledWith(sessionId, expect.anything());
 		expect(kill).not.toHaveBeenCalled();
 		expect(manager.listSessions().map((session) => session.sessionId)).toEqual([sessionId]);
+	});
+});
+
+// audit-secret-handling-retention-1792503635-token-free-loopback-terminal-access-bypasses-the-
+// stripped-native-tool-environmen: the socket needs the operator token too, even from loopback.
+describe('terminal WebSocket needs the operator token', () => {
+	test('a loopback upgrade with no token is closed 1008 before any session is touched', async () => {
+		const { manager, port } = listen();
+		const { sessionId } = manager.create();
+		const attach = spyOn(manager, 'attach');
+
+		const { closed } = await connect(
+			`ws://127.0.0.1:${port}/api/v1/terminal/ws?session=${sessionId}`,
+			{ origin: ALLOWED_ORIGIN },
+		);
+
+		expect(closed).toEqual({ code: 1008, reason: 'not allowed' });
+		expect(attach).not.toHaveBeenCalled();
+	});
+
+	test('with no token configured, the upgrade closes 1008 operator-token-required', async () => {
+		const { manager, port } = listen(null);
+		const { sessionId } = manager.create();
+		const attach = spyOn(manager, 'attach');
+
+		const { closed } = await connect(
+			`ws://127.0.0.1:${port}/api/v1/terminal/ws?session=${sessionId}`,
+			{ origin: ALLOWED_ORIGIN },
+		);
+
+		expect(closed).toEqual({ code: 1008, reason: 'operator-token-required' });
+		expect(attach).not.toHaveBeenCalled();
+	});
+
+	test('the header token takes precedence over a wrong query token', async () => {
+		const { manager, port } = listen();
+		const { sessionId } = manager.create();
+
+		const { closed, frames } = await connect(
+			`ws://127.0.0.1:${port}/api/v1/terminal/ws?token=not-the-token&session=${sessionId}`,
+			{ authorization: `Bearer ${TOKEN}`, origin: ALLOWED_ORIGIN },
+			(frame, socket) => {
+				if (frame.type === 'hello') socket.close(1000, 'done');
+			},
+		);
+
+		expect(frames[0]).toMatchObject({ sessionId, type: 'hello' });
+		expect(closed.code).toBe(1000);
 	});
 });

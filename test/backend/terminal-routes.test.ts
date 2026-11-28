@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 
 import type { WebContext } from '../../backend/src/context.ts';
 import type { PtySpawn, PtySpawnOptions } from '../../backend/src/services/terminal/ptyProvider.ts';
@@ -22,7 +22,24 @@ function fakeSpawn(): PtySpawn {
 	});
 }
 
-function createApp(spawnPty: null | PtySpawn) {
+// A synthetic panel token. Every terminal operation needs it, loopback included (Phillip #72003).
+const TOKEN = ['synthetic', 'terminal', 'route', 'token'].join('-');
+
+function withToken(request: Request, token: string): Request {
+	const headers = new Headers(request.headers);
+	headers.set('authorization', `Bearer ${token}`);
+	return new Request(request, { headers });
+}
+
+/**
+ * The terminal routes on a fake PTY. `app.handle` sends the operator token, as the panel does, so
+ * the behaviour tests read as before; `routes` is the unwrapped app for the token-rule tests.
+ * @param spawnPty The fake PTY, or null for a host without one.
+ * @param authToken The configured web token; null for a panel with none (undefined would take
+ *   the default).
+ * @returns The app, the routes and the session manager.
+ */
+function createApp(spawnPty: null | PtySpawn, authToken: null | string = TOKEN) {
 	const manager = new TerminalSessionManager({
 		killTree: () => Promise.resolve(),
 		listShells: () => SHELLS,
@@ -32,11 +49,18 @@ function createApp(spawnPty: null | PtySpawn) {
 	});
 	const context = {
 		config: {
-			web: { allowedOrigins: [], authToken: undefined, hostname: '127.0.0.1', port: 3210 },
+			web: {
+				allowedOrigins: [],
+				...(authToken === null ? {} : { authToken }),
+				hostname: '127.0.0.1',
+				port: 3210,
+			},
 		},
 		terminalSessionManager: manager,
 	} as unknown as WebContext;
-	return { app: createTerminalRoutes(context), manager };
+	const routes = createTerminalRoutes(context);
+	const app = { handle: (request: Request) => routes.handle(withToken(request, TOKEN)) };
+	return { app, manager, routes };
 }
 
 const BASE = 'http://127.0.0.1:3210/api/v1';
@@ -138,5 +162,73 @@ describe('terminal routes', () => {
 			new Request(`${BASE}/terminal/sessions/${info.sessionId}`, { method: 'DELETE' }),
 		);
 		expect(missing.status).toBe(404);
+	});
+});
+
+// audit-secret-handling-retention-1792503635-token-free-loopback-terminal-access-bypasses-the-
+// stripped-native-tool-environmen: every terminal operation needs the configured token from every
+// caller, and a refusal answers before the session manager is consulted.
+describe('terminal routes need the operator token', () => {
+	const operations = [
+		{ method: 'GET', path: '/terminal/shells' },
+		{ method: 'GET', path: '/terminal/sessions' },
+		{ body: '{}', method: 'POST', path: '/terminal/sessions' },
+		{ method: 'DELETE', path: '/terminal/sessions/any-session' },
+	];
+
+	function spyAll(manager: TerminalSessionManager): () => number {
+		const spies = (['listShells', 'listSessions', 'create', 'kill'] as const).map((name) =>
+			spyOn(manager, name),
+		);
+		return () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+	}
+
+	function request(operation: (typeof operations)[number], headers: Record<string, string>) {
+		return new Request(`${BASE}${operation.path}`, {
+			...(operation.body ? { body: operation.body } : {}),
+			headers: { 'content-type': 'application/json', ...headers },
+			method: operation.method,
+		});
+	}
+
+	test('with no token configured, each operation is 403 operator-token-required and the manager is untouched', async () => {
+		const { manager, routes } = createApp(fakeSpawn(), null);
+		const calls = spyAll(manager);
+		for (const operation of operations) {
+			const response = await routes.handle(request(operation, {}));
+			expect(response.status).toBe(403);
+			expect(((await response.json()) as { code?: string }).code).toBe(
+				'operator-token-required',
+			);
+		}
+		expect(calls()).toBe(0);
+	});
+
+	test('a missing, wrong or query-only token is 401 and the manager is untouched', async () => {
+		const { manager, routes } = createApp(fakeSpawn());
+		const calls = spyAll(manager);
+		for (const operation of operations) {
+			expect((await routes.handle(request(operation, {}))).status).toBe(401);
+			const wrong = request(operation, { authorization: 'Bearer not-the-token' });
+			expect((await routes.handle(wrong)).status).toBe(401);
+			// The query token is for socket upgrades only.
+			const queryOnly = new Request(`${BASE}${operation.path}?token=${TOKEN}`, {
+				...(operation.body ? { body: operation.body } : {}),
+				headers: { 'content-type': 'application/json' },
+				method: operation.method,
+			});
+			expect((await routes.handle(queryOnly)).status).toBe(401);
+		}
+		expect(calls()).toBe(0);
+	});
+
+	test('after a refused create, the same create with the token succeeds', async () => {
+		const { manager, routes } = createApp(fakeSpawn());
+		const create = operations[2]!;
+		expect((await routes.handle(request(create, {}))).status).toBe(401);
+		expect(manager.listSessions()).toEqual([]);
+		const retried = await routes.handle(request(create, { authorization: `Bearer ${TOKEN}` }));
+		expect(retried.status).toBe(200);
+		expect(manager.listSessions()).toHaveLength(1);
 	});
 });

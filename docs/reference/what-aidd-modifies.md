@@ -185,6 +185,11 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   `git checkout .`, `git clean -fdx`, `git push --force`). This command-text check is not a
   guarantee against every way executable code can discard work; see the shell boundary below.
   External backend CLIs apply their own permission controls.
+- The panel's two operator-only actions, **discarding working-tree changes and the terminal**,
+  require the configured web token from every caller, loopback included, so an agent cannot reach
+  them with a plain request to the local panel: the rest of the panel trusts a loopback caller,
+  and an agent on the same machine is one. Without `web.authToken` both are switched off. See
+  [configuration](./configuration.md#credentials-in-the-environment).
 - Every process that acts for an agent, an external backend CLI or the native agent's bash tool,
   carries `AIDD_AGENT=1`. Where the `pre-push` hook above is installed, it reads that variable and
   refuses a non-fast-forward push or a remote deletion from such a process, whichever CLI or shell

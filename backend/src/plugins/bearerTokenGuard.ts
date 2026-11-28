@@ -128,6 +128,55 @@ export function isPeerAuthorized(
 	return tokensMatch(providedToken, web.authToken);
 }
 
+/** The code a refusal carries when the operation needs a web token and none is configured. */
+export const OPERATOR_TOKEN_REQUIRED = 'operator-token-required';
+
+export type OperatorTokenDecision = 'ok' | 'refused' | 'unconfigured';
+
+/**
+ * The rule for the two operations an agent must not reach: discarding working-tree changes and
+ * every terminal operation. They take the configured web token from every caller, loopback
+ * included, because an agent on the same machine is a loopback caller too and the loopback trust
+ * above would let a plain curl through (Phillip #72003 on #71998). Peer address plays no part.
+ * With no token configured there is nothing to check, so both are off.
+ * @param web The resolved web config, or undefined when the panel has none.
+ * @param providedToken The token the caller sent.
+ * @returns ok, refused (missing or wrong token), or unconfigured (no token to check against).
+ */
+export function operatorTokenDecision(
+	web: Pick<ResolvedWebConfig, 'authToken'> | undefined,
+	providedToken: null | string | undefined,
+): OperatorTokenDecision {
+	if (!web?.authToken) return 'unconfigured';
+	return tokensMatch(providedToken, web.authToken) ? 'ok' : 'refused';
+}
+
+/**
+ * A route `beforeHandle` applying {@link operatorTokenDecision} to an HTTP request, reading the
+ * token from the Authorization header only (the `?token=` query stays scoped to WebSocket
+ * upgrades). It answers before the handler runs, so nothing is resolved or changed on a refusal:
+ * 401 for a missing or wrong token, which the browser's access-token prompt handles, and 403 with
+ * {@link OPERATOR_TOKEN_REQUIRED} when no token is configured.
+ * @param web The resolved web config, or undefined when the panel has none.
+ * @returns The hook: undefined to continue, or the refusal body.
+ */
+export function requireOperatorToken(web: Pick<ResolvedWebConfig, 'authToken'> | undefined) {
+	return ({ request, set }: { request: Request; set: { status?: number | string } }) => {
+		const token = bearerToken(request.headers.get('authorization'));
+		const decision = operatorTokenDecision(web, token);
+		if (decision === 'ok') return undefined;
+		if (decision === 'unconfigured') {
+			set.status = 403;
+			return {
+				code: OPERATOR_TOKEN_REQUIRED,
+				error: 'This needs the panel web token, and none is configured. Set AIDD_WEB_AUTH_TOKEN and restart the panel (docs/reference/configuration.md#credentials-in-the-environment).',
+			};
+		}
+		set.status = 401;
+		return { error: 'Unauthorized' };
+	};
+}
+
 /**
  * @param isTrustedHost - Whether the request's `Host` hostname may use the token-free loopback
  * access (see `buildTrustedRequestHost`). A DNS-rebinding page arrives from a loopback peer with

@@ -452,7 +452,10 @@ To expose the control panel on a trusted LAN, enable remote access explicitly an
 interfaces or a concrete LAN address. Remote binding requires a non-empty `web.authToken`; the web
 backend refuses to start if `allowRemote` is true while `authToken` is missing or blank. Remote
 and forwarded API requests require the token; direct loopback requests with a trusted Host remain
-exempt. The check lives at startup
+exempt, with two exceptions. **Discarding working-tree changes and every terminal operation require
+the token from every caller, loopback included**, because an agent running on the same machine is a
+loopback caller too. On a panel with no `web.authToken` both are switched off, and the panel says how
+to turn them on. The check lives at startup
 rather than in config resolution because every aidd process reads the same configuration, including
 the coding CLI a run spawns, and that CLI is deliberately given an environment without
 `AIDD_WEB_AUTH_TOKEN`. Supply the token through

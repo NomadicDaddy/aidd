@@ -2,6 +2,7 @@ import { Elysia } from 'elysia';
 
 import type { WebContext } from '../context.ts';
 
+import { requireOperatorToken } from '../plugins/bearerTokenGuard.ts';
 import { readWorkingTree } from '../services/git/workingTree.ts';
 import {
 	discardWorkingTreePaths,
@@ -53,7 +54,13 @@ export function createProjectWorkingTreeRoutes(context: WebContext) {
 			'/:id/working-tree/discard',
 			async ({ body, params }) =>
 				await discardWorkingTreePaths(await projectDir(params.id), body.paths),
-			{ body: workingTreePathsBody, params: projectIdParams },
+			// Discard destroys uncommitted work, so it needs the web token even from loopback,
+			// checked before the project is resolved (see operatorTokenDecision).
+			{
+				beforeHandle: requireOperatorToken(context.config.web),
+				body: workingTreePathsBody,
+				params: projectIdParams,
+			},
 		)
 		.post(
 			'/:id/working-tree/reset',

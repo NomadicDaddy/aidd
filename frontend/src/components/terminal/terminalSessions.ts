@@ -32,7 +32,11 @@ import { unavailableReasonForStatus } from './terminalUnavailable.ts';
 
 /** An ApiError carries the server's answer; anything else means no answer arrived at all. */
 function reasonFor(error: unknown) {
-	return unavailableReasonForStatus(error instanceof ApiError ? error.status : null);
+	if (!(error instanceof ApiError)) return unavailableReasonForStatus(null);
+	const body = error.body;
+	const code =
+		body !== null && typeof body === 'object' && 'code' in body ? body.code : undefined;
+	return unavailableReasonForStatus(error.status, code);
 }
 
 let initPromise: null | Promise<void> = null;

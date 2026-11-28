@@ -70,10 +70,11 @@ describe('native tools', () => {
 			const result = await executeTool(
 				'bash',
 				JSON.stringify({
-					// Probed through `env` rather than `${VAR-unset}`: the policy denies parameter
-					// operations and unbound references, so the test cannot expand the names itself.
+					// Probed with targeted `printenv NAME` lookups, which exit 1 for an unset name: the
+					// policy denies parameter operations and unbound references, and refuses a whole
+					// `env` dump at any command position, `if env | grep` included (3.9.35).
 					command:
-						"if env | grep -q '^AIDD_SECRET_SENTINEL='; then echo secret=set; else echo secret=unset; fi; if env | grep -qi '^PATH='; then echo path=set; else echo path=unset; fi",
+						'if printenv AIDD_SECRET_SENTINEL; then echo secret=set; else echo secret=unset; fi; if printenv PATH; then echo path=set; else echo path=unset; fi',
 				}),
 				process.cwd(),
 			);

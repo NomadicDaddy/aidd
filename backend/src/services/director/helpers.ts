@@ -6,6 +6,7 @@ import type {
 	DirectorReasoningEffort,
 } from 'aidd-shared';
 
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { type BackendName, requireBackendName } from 'aidd-shared/plan/types';
 
 import type { directorChatMessages } from '../../db/schema.ts';
@@ -90,6 +91,19 @@ function parseChatActions(raw: null | string): ChatAgentAction[] {
 	} catch {
 		return [];
 	}
+}
+
+/**
+ * A chat action's summary and error are human-readable text that can echo a tool's arguments or
+ * failure, so they are scrubbed before the trail is kept. Its run, cycle and suggestion ids are
+ * deep links and stay as they are.
+ * @param action The action as the chat turn produced it.
+ * @returns A copy with its summary and error scrubbed.
+ */
+export function scrubChatAction(action: ChatAgentAction): ChatAgentAction {
+	const scrubbed: ChatAgentAction = { ...action, summary: scrubSecrets(action.summary) };
+	if (action.error !== undefined) scrubbed.error = scrubSecrets(action.error);
+	return scrubbed;
 }
 
 export function serializeChatActions(actions: ChatAgentAction[] | undefined): null | string {

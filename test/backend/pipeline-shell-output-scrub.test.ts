@@ -197,7 +197,15 @@ describe('Director cycle persistence', () => {
 						crossProjectPatterns: [],
 						totalSuggestions: 1,
 					},
-					suggestions: [suggestion(sentinel)],
+					// The second title is over its 200-character cap with the cut inside the secret.
+					suggestions: [
+						suggestion(sentinel),
+						{
+							...suggestion('long'),
+							projectId: 'other',
+							title: `${'d'.repeat(187)} ${sentinel}`,
+						},
+					],
 				}),
 			);
 			const plan = { director: { fleetSummaryPath: join(dir, 'fs.json'), outputPath } };
@@ -210,8 +218,10 @@ describe('Director cycle persistence', () => {
 				{} as ModeContext,
 				result,
 			);
-			expect(await readFile(outputPath, 'utf8')).not.toContain(sentinel);
-			expect(JSON.stringify(processed)).not.toContain(sentinel);
+			// A fragment too short for the `sk-` rule: only scrubbing before the cut keeps it out.
+			expect(await readFile(outputPath, 'utf8')).not.toContain(sentinel.slice(0, 12));
+			expect(JSON.stringify(processed)).not.toContain(sentinel.slice(0, 12));
+			expect(JSON.stringify(processed)).toContain(`${'d'.repeat(187)} [REDACTED]`);
 			expect(JSON.stringify(processed)).toContain('demo: rotate [REDACTED]');
 		} finally {
 			await removeTempTree(dir);

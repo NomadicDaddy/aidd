@@ -20,7 +20,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- Secrets are now removed from more of what aidd keeps or shows. A pipeline shell step's output and error, which aidd stores with the run and passes to the next step, a Director cycle's results, its saved context and output files, the reason a failed cycle records, Director chat messages and the session title made from the first message, and the output shown when an app fails to start could all keep a provider key or token as it was written. Each is now cleaned where it is produced, before it is stored, shown or sent to a model, and before any tail is cut from long output, so a secret split across lines is still caught. Everything else in that text stays as it was.
+- Secrets are now removed from more of what aidd keeps or shows. A pipeline shell step's output and error, which aidd stores with the run and passes to the next step, a Director cycle's results, its saved context and output files, the reason a failed cycle records, Director chat messages, replies and the actions a reply lists, the session title made from the first message, and the output shown when an app fails to start could all keep a provider key or token as it was written. Each is now cleaned where it is produced, before it is stored, shown or sent to a model, and before any long text is cut to length, so neither a secret split across lines nor the part of one left at a cut gets through. An action's links to its run, cycle or suggestion stay as they were, and so does everything else in that text.
 
 ## [3.9.37] - 2026-11-27
 

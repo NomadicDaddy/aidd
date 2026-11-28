@@ -2,6 +2,7 @@ import type { DirectorChatMessageRecord } from 'aidd-shared';
 import type { AgentEvent } from 'aidd-shared/backends/types';
 
 import { monitorBackend } from 'aidd-shared/backends/monitor';
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { exitCodeFromEvents } from 'aidd-shared/orchestrator/result';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -64,7 +65,7 @@ export async function runTextOnlyChatTurn(
 		if (directReply.trim().length === 0) {
 			throw new Error('Director chat produced no assistant response.');
 		}
-		return directReply.slice(0, maxChatMessageLength);
+		return scrubSecrets(directReply).slice(0, maxChatMessageLength);
 	}
 	const backend = deps.backendFactory(normalizeBackend(profile.backend));
 	const events: AgentEvent[] = [];
@@ -98,5 +99,5 @@ export async function runTextOnlyChatTurn(
 		.join('\n')
 		.trim();
 	if (!reply) throw new Error('Director chat produced no assistant response.');
-	return reply.slice(0, maxChatMessageLength);
+	return scrubSecrets(reply).slice(0, maxChatMessageLength);
 }

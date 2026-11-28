@@ -8,6 +8,7 @@ import {
 	type OpenAICompatibleClientConfig,
 } from 'aidd-shared/agent/client';
 import { assertDirectAiComplete } from 'aidd-shared/agent/directAi';
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 
 import type { DirectorRecipeSummary, FleetSummary, ProfileRow } from './types.ts';
 
@@ -118,7 +119,7 @@ export class DirectorChatAgent {
 				}
 				return {
 					actions,
-					text: (text || 'Done.').slice(0, maxChatMessageLength),
+					text: scrubSecrets(text || 'Done.').slice(0, maxChatMessageLength),
 				};
 			}
 

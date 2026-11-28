@@ -31,6 +31,7 @@ import {
 	mapChatMessage,
 	maxChatContextMessages,
 	maxChatMessageLength,
+	scrubChatAction,
 	serializeChatActions,
 	titleFromContent,
 } from './helpers.ts';
@@ -117,8 +118,9 @@ export class DirectorChatService {
 	}> {
 		const session = await this.requireChatSession(sessionId);
 		const profile = await this.profileService.ensureDefaultProfile();
-		// Scrubbed before it is stored, titled from or sent on (the session title is cut from it).
-		const content = scrubSecrets(cleanText(input.content, maxChatMessageLength));
+		// Scrubbed before the length cap, so a secret straddling it leaves no fragment, and before
+		// it is stored, titled from or sent on (the session title is cut from it).
+		const content = cleanText(scrubSecrets(input.content), maxChatMessageLength);
 		// Same reason: the route accepts any string, so a whitespace-only message is a bad
 		// request the caller can fix, not an unhandled server error.
 		if (!content) throw new HttpError('Director chat message cannot be empty.', 400);
@@ -193,7 +195,7 @@ export class DirectorChatService {
 		role: 'assistant' | 'system' | 'user';
 		sessionId: string;
 	}): Promise<DirectorChatMessageRecord> {
-		const actions = input.actions ?? [];
+		const actions = (input.actions ?? []).map(scrubChatAction);
 		const message: DirectorChatMessageRecord = {
 			actions,
 			content: scrubSecrets(input.content),

@@ -67,12 +67,11 @@ export function createDirectorMode(plan: RunPlan): ModeHandler {
 				};
 			}
 
-			// Scrubbed once, so the file the backend persists from and this run's result payload
-			// carry the same text with no credential in it (the empty fallback above holds only a
-			// fixed marker).
-			const normalized = scrubSecretFields(
-				normalizeDirectorOutput(resolution.value),
-			) as DirectorOutput;
+			// Scrubbed once, before normalizing cuts any text to length (so a secret straddling a
+			// cap leaves no fragment), and so the file the backend persists from and this run's
+			// result payload carry the same text with no credential in it (the empty fallback
+			// above holds only a fixed marker).
+			const normalized = normalizeDirectorOutput(scrubSecretFields(resolution.value));
 			await mkdir(dirname(outputPath), { recursive: true });
 			await writeFile(outputPath, `${JSON.stringify(normalized, null, 2)}\n`);
 

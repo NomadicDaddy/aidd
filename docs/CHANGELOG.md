@@ -16,6 +16,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.34] - 2026-11-27
+
+### Fixed
+
+- Stopping an app from the panel now waits for the app's own exit to be recorded before it reports the app stopped. The stop used to return as soon as it had signalled the app. The app's exit was recorded afterwards, so that later write could replace the stop's "stopped" with "crashed", judged from the exit code alone, or, in the test suite, reach a database the test had already closed, which failed the full test run 2 times in 7. The stop now waits up to 10 s. If the exit still isn't recorded by then, it writes nothing, says so ("Stop failed: The app's exit handling did not finish within 10 s…"), and leaves the app's status as it was; stopping it again waits again. Apps aidd didn't start in this session, such as one adopted at boot, stop as before.
+
 ## [3.9.33] - 2026-11-27
 
 ### Fixed

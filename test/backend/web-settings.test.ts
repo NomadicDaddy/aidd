@@ -1,6 +1,7 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import * as fsPromises from 'node:fs/promises';
+import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { providerCredentials } from 'aidd-shared/agent/client/providerKeys';
 import { TELEGRAM_BOT_TOKEN_ENV, WEB_AUTH_TOKEN_ENV } from 'aidd-shared/config';
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
@@ -2634,5 +2635,63 @@ describe('environment-supplied credentials never enter the config file', () => {
 		});
 
 		await removeTempTree(workspace);
+	});
+});
+
+// audit-secret-handling-retention-1792503635-saving-settings-does-not-tighten-permissions-on-an-
+// existing-config: mkdir's and writeFile's modes apply only on creation, so a save kept an existing
+// 0755 directory and 0644 config that wide. POSIX only: Windows ignores the mode, and these tests
+// report as skipped there rather than standing in for an ACL check (Roger #70571).
+describe.skipIf(process.platform === 'win32')('web settings config permissions (POSIX)', () => {
+	async function permissiveConfig() {
+		const workspace = await testTempDir('aidd-web-settings-perms-');
+		const dir = join(workspace, 'home', '.aidd');
+		const configPath = join(dir, 'config.json');
+		const allowedRoot = join(workspace, 'apps');
+		await mkdir(allowedRoot, { recursive: true });
+		await mkdir(dir, { recursive: true });
+		await chmod(dir, 0o755);
+		const original = `${JSON.stringify({ cli: 'native' })}\n`;
+		await writeFile(configPath, original, { mode: 0o644 });
+		await chmod(configPath, 0o644);
+		const service = new SettingsService(
+			makeConfig({ ...runtimeWeb, dataDir: join(workspace, 'data') }),
+			configPath,
+		);
+		const input = {
+			applicationRoots: [allowedRoot],
+			cli: 'native' as const,
+			ignoredFolders: ['node_modules'],
+			reasoningEffort: 'low' as const,
+		};
+		return { configPath, dir, input, original, service, workspace };
+	}
+
+	test('a save narrows an existing 0755 directory and 0644 config to 0700 and 0600', async () => {
+		const { configPath, dir, input, service, workspace } = await permissiveConfig();
+		try {
+			await service.updateConfig(input);
+			expect((await stat(dir)).mode & 0o777).toBe(0o700);
+			expect((await stat(configPath)).mode & 0o777).toBe(0o600);
+		} finally {
+			await removeTempTree(workspace);
+		}
+	});
+
+	test('a tightening failure other than ENOENT stops the save and leaves the config as it was', async () => {
+		const { configPath, input, original, service, workspace } = await permissiveConfig();
+		const denied = spyOn(fsPromises, 'chmod').mockImplementation(async (path) => {
+			if (String(path) !== configPath) return;
+			const err = new Error('synthetic EPERM') as { code: string } & Error;
+			err.code = 'EPERM';
+			throw err;
+		});
+		try {
+			await expect(service.updateConfig(input)).rejects.toThrow('synthetic EPERM');
+			expect(await readFile(configPath, 'utf8')).toBe(original);
+		} finally {
+			denied.mockRestore();
+			await removeTempTree(workspace);
+		}
 	});
 });

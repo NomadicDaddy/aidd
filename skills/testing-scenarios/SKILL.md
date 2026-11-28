@@ -42,10 +42,18 @@ testing-scenarios [app] [--mode <seed|augment|refresh>] [--count <n>]
   from scratch with the full template header, description paragraph, numbered scenarios, and
   Post-Test Procedure footer. If the catalog exists, use `augment` or explicitly select `refresh`;
   `seed` must not overwrite it.
-- **`augment`** _(default)_: The file exists. Read it, identify coverage gaps, generate new scenarios that do not duplicate existing ones, and append them to the numbered list preserving numbering continuity. Do not touch existing scenarios or the footer.
-- **`refresh`**: Rewrite the entire scenario list from scratch. Selecting this mode authorizes the
-  rewrite. Preserve the header, description, app-specific notes, and Post-Test Procedure footer
-  verbatim.
+- **`augment`** _(default)_: The file exists. Read it, identify coverage gaps, generate new
+  scenarios that do not duplicate existing ones, and append them to the numbered list preserving
+  numbering continuity. Do not reword, merge, renumber, or delete existing scenarios, and leave the
+  footer as it is. The one exception: when the current source contradicts part of an existing
+  scenario, correct only the contradicted clause in place, keep the rest of that scenario word for
+  word, and list the correction in the report.
+- **`refresh`**: Rewrite the scenario list. Selecting this mode authorizes the rewrite. Preserve the
+  header, description, app-specific notes, and Post-Test Procedure footer verbatim. Carry every
+  existing scenario's coverage into the new list: each named command, flag, route, value, path,
+  exit code, and acceptance constraint must appear in some new scenario unless the current source
+  contradicts it or no longer has it. List every existing scenario retired and every constraint
+  dropped, with its old number and the reason, in the report.
 
 ## Workflow
 
@@ -192,7 +200,9 @@ Append the new scenarios at the end of the `## Scenarios` list, continuing the n
 **Refresh mode** (destructive rewrite):
 
 Print the planned new scenario list, then overwrite the scenarios block while preserving the header,
-description, notes, and footer.
+description, notes, and footer. Before writing, check each old scenario against the new list: every
+named command, flag, route, value, path, exit code, and acceptance constraint is either carried or
+listed as retired with its reason.
 
 ### Step 8: Report
 
@@ -209,6 +219,9 @@ Coverage rationale:
 - Filled gap: {feature area}
 ...
 
+Corrected or retired (omit when none):
+- {old number}: {what changed or was dropped}, because {source evidence}
+
 Next: execute scenario {N} through the project's established test client or lifecycle. Use the
 aidd-local `spernakit-tester` skill only when the target is Spernakit or derived.
 ```
@@ -219,7 +232,8 @@ aidd-local `spernakit-tester` skill only when the target is Spernakit or derived
   Do not edit any other source or metadata file, and never edit another app's scenarios. On a
   mutation run, the orchestrator also requires its run-owned `.aidd/CHANGELOG.md` bookkeeping; that
   entry is expected, not a skill-scope violation. A review-only run must not write either file.
-- **Never delete existing scenarios** except when the invocation selects refresh mode.
+- **Never drop an existing scenario or acceptance constraint silently.** In every mode, each one
+  is kept, or reported with its old number and the reason it was corrected or retired.
 - **Never invoke another skill from within this skill.** Scenario generation is a pure authoring task.
 - **Do not create `.aidd/` directories.** If the target app has no `.aidd/`, abort with an error.
 - **Never treat project type as a reason to skip the catalog.** Missing catalogs are seeded for
@@ -261,4 +275,5 @@ Generates scenarios concentrated on the named focus areas, even if overall cover
 testing-scenarios spernakit --mode refresh
 ```
 
-Rewrite Spernakit's scenario list from scratch. Print the plan, then write it directly.
+Rewrite Spernakit's scenario list, carrying every existing scenario's commands, values, and
+acceptance constraints. Print the plan, then write it directly, and report each scenario retired.

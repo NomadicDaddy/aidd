@@ -82,8 +82,10 @@ Process committed artifacts in dependency order:
 4. Infer or verify `project-profile.json` from the project stack and assurance needs. Preserve
    explicit valid overrides and report choices that need an owner.
 5. Refresh `screen-map.md` from reachable routes. Refresh `testing-scenarios.md` through
-   `testing-scenarios {app} --mode refresh`; preserve its header, notes, and Post-Test Procedure as
-   that contract requires.
+   `testing-scenarios {app}` in its default `augment` mode, never `--mode refresh`: existing
+   scenarios stay, a clause the current source contradicts is corrected in place, and uncovered
+   capabilities are appended. Carry that contract's list of corrected or retired scenarios into the
+   `.aidd/CHANGELOG.md` entry.
 6. Refresh `questions.md` through the interview contract, which preserves questionnaires that
    already have answers. Verify existing response artifacts, but never fabricate, rewrite, or
    reorder interview answers.

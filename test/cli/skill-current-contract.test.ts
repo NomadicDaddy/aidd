@@ -144,7 +144,9 @@ const REQUIRED_HANDOFF_MARKERS = {
 	],
 	'skills/frontend-design-sweep/SKILL.md': ['ui-redesign-planner {app} --source'],
 	'skills/page-by-page/SKILL.md': ['ui-redesign-planner {app} --source'],
-	'skills/refresh-project-artifacts/SKILL.md': ['testing-scenarios {app} --mode refresh'],
+	'skills/refresh-project-artifacts/SKILL.md': [
+		'`testing-scenarios {app}` in its default `augment` mode, never `--mode refresh`',
+	],
 	'skills/review-or-create-doc/SKILL.md': ['Correct confirmed'],
 	'skills/spernakit-dance/SKILL.md': [
 		'spernakit-template-upgrade {app} --to {templateVersion}',

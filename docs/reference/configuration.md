@@ -48,6 +48,11 @@ variable of its own can take `NATIVE_API_KEY`, which overrides every provider's 
 runs. The warning never stops the run. It is skipped wherever the doctor is: Director runs,
 simulations, `preflightDoctor: false` and `AIDD_SKIP_DOCTOR=1`.
 
+The trade-off: a key in the environment that starts aidd also reaches the project's own commands
+aidd runs, such as the audit dependency install, the recovery gate and an app's start script (see
+[Project commands and your environment](./what-aidd-modifies.md#project-commands-and-your-environment)).
+aidd removes only its own two variables above from that environment.
+
 `AIDD_BASH` names the `bash.exe` the native-family backends (`native`, `ollama`, `lmstudio`,
 `openai`) run their shell tool through on Windows. Resolution is deterministic, implemented in
 `shared/src/agent/tools/bash-runtime.ts`: the `AIDD_BASH` override when set, then Git Bash derived

@@ -42,6 +42,22 @@ describe('operational documentation contracts', () => {
 		expect(doc).not.toContain('copies `.githooks/` in');
 	});
 
+	// audit-documentation-1793575154-trust-reference-says-provider-keys-reach-only-backend-clis-
+	// but-project-commands-: shell steps and project commands are described separately.
+	test('write-scope documentation says which commands inherit environment provider keys', async () => {
+		const doc = await read('docs/reference/what-aidd-modifies.md');
+		expect(doc).toContain('so a shell step never receives one');
+		expect(doc).toContain('## Project commands and your environment');
+		expect(doc).toContain('the dependency install before an audit');
+		expect(doc).toContain('the quality gate completion recovery reruns');
+		expect(doc).toContain("an app's start and stop scripts");
+		expect(doc).toContain("a template's init command");
+		expect(doc).toContain('aidd does not copy keys from its config file into that environment');
+		expect(doc).not.toContain('reach backend CLI subprocesses only');
+		const config = await read('docs/reference/configuration.md');
+		expect(config).toContain('./what-aidd-modifies.md#project-commands-and-your-environment');
+	});
+
 	test('the glossary includes current modes, maturity, and creation lanes', async () => {
 		const doc = await read('CONTEXT.md');
 		const mode = doc.slice(doc.indexOf('**Mode**'), doc.indexOf('**Phase**'));

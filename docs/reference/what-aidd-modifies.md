@@ -217,13 +217,29 @@ will do on your behalf, so it's worth understanding:
   A step whose directory falls outside those roots fails before anything runs. This validates the
   starting directory, not the command's subsequent filesystem access; commands retain the host
   account's permissions and do not pass through the native agent's shell policy.
-- The environment is filtered to a narrow allowlist of runtime and shell variables (`PATH`, `HOME`,
-  `TEMP`, `SHELL`, …). Provider API keys are **not** among them — those reach backend CLI
-  subprocesses only, never a shell step.
+- A recipe shell step's environment is filtered to a narrow allowlist of runtime and shell
+  variables (`PATH`, `HOME`, `TEMP`, `SHELL`, …). Provider API keys are **not** among them, so a
+  shell step never receives one.
 - Recipe definitions are **operator-trusted** files. You or a template supply them; a coding
   agent with write access to the aidd checkout can also edit `recipes/*.json`. Review those
   changes before launch. The shell-step executor runs the stored command without the native
   agent's shell policy.
+
+## Project commands and your environment
+
+Other commands aidd runs in a project are the project's own, not a recipe's, and they inherit the
+environment aidd itself was started with, less aidd's own `AIDD_WEB_AUTH_TOKEN` and
+`AIDD_TELEGRAM_BOT_TOKEN` (`buildProjectCommandEnv` in `shared/src/subprocess-env.ts`):
+
+- the dependency install before an audit, including the packages' lifecycle scripts;
+- the quality gate completion recovery reruns;
+- an app's start and stop scripts;
+- a template's init command;
+- the `git` commands aidd runs in the project, and therefore any Git hooks the project has.
+
+So a provider key you keep in the environment that starts aidd reaches those commands and
+anything they start. aidd does not copy keys from its config file into that environment: a key
+only in `~/.aidd/config.json` stays with aidd and its backend CLIs.
 
 ## Native agent shell boundary
 

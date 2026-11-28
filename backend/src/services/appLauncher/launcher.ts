@@ -118,16 +118,17 @@ export class AppLauncherService {
 	 */
 	private async startHeld(projectId: string): Promise<AppLaunchRecord> {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
-		// An exited child's write lands before a replacement; a live one gets the 409 (#70297, #70310).
-		if (!this.children.isRunning(projectPath)) {
-			const prior = await this.children.drain(projectPath, null, this.exitDrainMs);
-			assertExitSettled(prior, projectPath, 'start', this.exitDrainMs);
-		}
+		// An exited child's write lands before this start reconciles; a live one gets the 409 below.
+		const live = this.children.isRunning(projectPath);
+		if (!live) await this.children.settle(projectPath, 'start', this.exitDrainMs);
 		const commands = await resolveLaunchCommands(projectPath);
 		const current = await getStatusInternal(this.reconDeps, projectId, projectPath);
 		if (current.status === 'running') {
 			throw new HttpError(`App is already running for project (pid ${current.pid})`, 409);
 		}
+		// Again last before the spawn, with no await after it, for a child that exited during this
+		// start: its write lands before a replacement owns the row (#70297, #70310, #70327).
+		await this.children.settle(projectPath, 'start', this.exitDrainMs);
 		if (commands.kind === 'spernakit') {
 			return await this.startSpernakit(projectPath, commands.start);
 		}
@@ -170,8 +171,7 @@ export class AppLauncherService {
 		projectPath: string,
 		known: typeof appLaunches.$inferSelect,
 	): Promise<AppLaunchRecord> {
-		const outcome = await this.children.drain(projectPath, null, this.exitDrainMs);
-		assertExitSettled(outcome, projectPath, 'stop', this.exitDrainMs);
+		await this.children.settle(projectPath, 'stop', this.exitDrainMs);
 		return toRecord((await readRow(this.reconDeps, projectPath)) ?? known);
 	}
 

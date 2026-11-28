@@ -87,11 +87,27 @@ export class LaunchedChildren {
 			clearTimeout(timer);
 		}
 	}
+
+	/**
+	 * drain() for any child this process holds for the project, failing on a timeout.
+	 * @param projectPath The project being stopped or started.
+	 * @param action What the caller is doing.
+	 * @param deadlineMs The longest wait.
+	 * @throws HttpError 504 when the exit handling did not finish in time.
+	 */
+	async settle(projectPath: string, action: 'start' | 'stop', deadlineMs: number): Promise<void> {
+		assertExitSettled(
+			await this.drain(projectPath, null, deadlineMs),
+			projectPath,
+			action,
+			deadlineMs,
+		);
+	}
 }
 
 /**
- * Turns a stop's or start's unfinished wait into its failure. Nothing has been written or started
- * when it throws, and trying again drains the same child again.
+ * Turns a stop's or start's unfinished wait into its failure. A stop has written nothing when it
+ * throws, and a start has started nothing; trying again drains the same child again.
  * @param outcome How the wait ended.
  * @param projectPath The project being stopped or started.
  * @param action What the caller was doing, which is what to retry.
@@ -107,9 +123,12 @@ export function assertExitSettled(
 	if (outcome !== 'timeout') return;
 	const seconds = String(deadlineMs / 1000);
 	webLogger.warn({ action, projectPath, seconds }, 'app launcher: exit handling unfinished');
-	const retry = action === 'start' ? 'Start' : 'Stop';
+	const result =
+		action === 'start'
+			? 'nothing was started. Start it again to retry.'
+			: 'its status is unchanged. Stop it again to retry.';
 	throw new HttpError(
-		`The app's exit handling did not finish within ${seconds} s; its status is unchanged. ${retry} it again to retry.`,
+		`The app's exit handling did not finish within ${seconds} s; ${result}`,
 		504,
 	);
 }

@@ -31,17 +31,29 @@ import {
 // within its deadline, for the stopped child's exit handling and its status write, so its own write
 // is the last; past the deadline it writes nothing and fails with a 504 (Roger #70218, #70226).
 
-/** A web database that can hold the next app_launches UPDATE until the test releases it. */
+/**
+ * A web database that can hold the next app_launches UPDATE, and separately the next app_launches
+ * SELECT (`readsHeld` counts the held ones), until the test releases each.
+ */
 function gatedDb() {
 	const sqlite = new Database(':memory:');
 	migrateWebDatabase(sqlite);
 	// Each UPDATE is numbered as it is issued, so the order shows which one landed last.
 	const writes: string[] = [];
+	const state = { readsHeld: 0 };
 	let issued = 0;
 	let gate: Promise<void> | undefined;
+	let readGate: Promise<void> | undefined;
 	let release = (): void => undefined;
+	let releaseRead = (): void => undefined;
 	const callback = async (sql: string, params: unknown[], method: SqlMethod) => {
 		const update = sql.startsWith('update "app_launches"') ? ++issued : 0;
+		if (readGate && sql.startsWith('select') && sql.includes('from "app_launches"')) {
+			const held = readGate;
+			readGate = undefined;
+			state.readsHeld += 1;
+			await held;
+		}
 		if (update && gate) {
 			const held = gate;
 			gate = undefined;
@@ -55,13 +67,20 @@ function gatedDb() {
 	const db = drizzleProxy(callback as AsyncRemoteCallback, { schema }) as unknown as WebDatabase;
 	return {
 		db,
+		holdNextRead: () => {
+			readGate = new Promise<void>((resolve) => {
+				releaseRead = resolve;
+			});
+		},
 		holdNextUpdate: () => {
 			gate = new Promise<void>((resolve) => {
 				release = resolve;
 			});
 		},
 		release: () => release(),
+		releaseRead: () => releaseRead(),
 		sqlite,
+		state,
 		writes,
 	};
 }
@@ -272,6 +291,47 @@ describe('a replacement start while the previous exit write is held', () => {
 		} finally {
 			gated.release();
 			await drainLaunch(service, projectId);
+			gated.sqlite.close();
+		}
+	}, 30_000);
+
+	// #70327: the child is live when the start reads its row, and exits during the start.
+	test('a child that exits inside a start lands its held write before the replacement', async () => {
+		const { projectDir, projectId, root } = await launchedProject();
+		const gated = gatedDb();
+		const projectService = new ProjectService(webProjectConfig(root));
+		const service = new AppLauncherService({ db: gated.db, projectService });
+		try {
+			const first = await service.start(projectId);
+			await waitForMarker(projectDir);
+			gated.writes.length = 0;
+			gated.holdNextRead();
+			let settled = false;
+			const start = service.start(projectId).finally(() => {
+				settled = true;
+			});
+			await until(() => gated.state.readsHeld === 1);
+			gated.holdNextUpdate();
+			await killProcessTree(first.pid ?? 0);
+			await until(() => gated.writes.some((write) => write.startsWith('held')));
+			const held = gated.writes[0] ?? '';
+			gated.releaseRead();
+			await sleep(1000);
+			expect(settled).toBe(false);
+			gated.release();
+			const second = await start;
+			expect(second.pid).not.toBe(first.pid);
+			expect(gated.writes).toContain(held.replace('held', 'written'));
+			expect(rowStatus(gated.sqlite, projectDir)).toBe('running');
+		} finally {
+			gated.release();
+			gated.releaseRead();
+			await drainLaunch(service, projectId).catch(() => undefined);
+			// Whatever the marker last names, so a run on unfenced code leaves no process behind.
+			const marker = await Bun.file(join(projectDir, 'dev-marker.txt'))
+				.text()
+				.catch(() => '');
+			if (Number(marker) > 0) await killProcessTree(Number(marker));
 			gated.sqlite.close();
 		}
 	}, 30_000);

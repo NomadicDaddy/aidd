@@ -27,7 +27,67 @@ afterEach(() => {
 	useAuthTokenStore.getState().closePrompt();
 });
 
+type TestGlobal = { document?: unknown; window?: unknown } & typeof globalThis;
+
+/**
+ * Runs with the data-movement trace on and returns every record it wrote to the console sink.
+ * @param run The work to trace.
+ * @returns The trace records written while it ran.
+ */
+async function traced(run: () => Promise<unknown>): Promise<unknown[]> {
+	const testGlobal = globalThis as TestGlobal;
+	const originalWindow = testGlobal.window;
+	const originalDocument = testGlobal.document;
+	const originals = {
+		groupCollapsed: console.groupCollapsed,
+		groupEnd: console.groupEnd,
+		info: console.info,
+	};
+	const storage = new Map([['aidd.traceDataMovement', '1']]);
+	// Partial double: only the members the trace reads (as api-client.test.ts does).
+	testGlobal.window = {
+		localStorage: {
+			getItem: (key: string) => storage.get(key) ?? null,
+			removeItem: (key: string) => storage.delete(key),
+			setItem: (key: string, value: string) => storage.set(key, value),
+		},
+		location: new URL('http://localhost/'),
+	} as unknown as TestGlobal['window'];
+	delete testGlobal.document;
+	const records: unknown[] = [];
+	console.groupCollapsed = (() => {}) as typeof console.groupCollapsed;
+	console.groupEnd = (() => {}) as typeof console.groupEnd;
+	console.info = ((record: unknown) => records.push(record)) as typeof console.info;
+	try {
+		await run();
+	} finally {
+		Object.assign(console, originals);
+		if (originalWindow === undefined) delete testGlobal.window;
+		else testGlobal.window = originalWindow;
+		if (originalDocument === undefined) delete testGlobal.document;
+		else testGlobal.document = originalDocument;
+	}
+	return records;
+}
+
 describe('failed-init log transport', () => {
+	test('a traced read records status and size, never the log text (Morticia #71017)', async () => {
+		const text = 'postinstall output that must stay out of the trace\nsecond line';
+		const records = await traced(() =>
+			withFetch(
+				async () => new Response(text, { headers: { 'content-type': 'text/plain' } }),
+				async () => await getProjectInitFailureLog('traced'),
+			),
+		);
+		const response = records.find(
+			(record) => (record as { operation?: string }).operation === 'api.response',
+		) as { status?: string; summary?: Record<string, unknown> } | undefined;
+		expect(response?.status).toBe('200');
+		expect(response?.summary).toEqual({ bytes: text.length, ok: true, statusText: '' });
+		expect(JSON.stringify(records)).not.toContain('postinstall');
+		expect(JSON.stringify(records)).not.toContain('second line');
+	});
+
 	test('sends the stored token as a header to the bare path and returns the text exactly', async () => {
 		useAuthTokenStore.getState().setToken(token);
 		const text = 'line one\r\n  indented <b>two</b>\n\nlast line without newline';

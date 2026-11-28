@@ -156,6 +156,30 @@ describe('scenario catalogue parsing', () => {
 		]);
 	});
 
+	test('a longer fence is closed only by a marker at least as long (Roger #73265)', () => {
+		const nested = [
+			'## 1. Docs example',
+			'',
+			'````md',
+			'```sh',
+			'# a comment',
+			'```',
+			'````',
+			'',
+			'Expect exit `2`.',
+			'',
+			'## 2. Next',
+			'',
+			'1. Continue.',
+			'',
+		].join('\n');
+
+		expect([...parseScenarios(nested).keys()]).toEqual(['1', '2']);
+		expect(findScenarioLosses(nested, nested.replace('Expect exit `2`.\n', ''))).toEqual([
+			{ id: '1', kind: 'changed', lostValues: ['2'] },
+		]);
+	});
+
 	test('a documented item that wraps onto a second line still counts', () => {
 		const before = '## [2026-11-27]\n\nOlder entry.\n';
 		const entry = [

@@ -112,7 +112,25 @@ function summarizeTraceValue(value: unknown, depth = 0): unknown {
 	return { type: typeof value };
 }
 
+/**
+ * A trace event's source or target, shaped and scrubbed. Scrubbed after the shaping so no branch
+ * returns a secret, and before it as well: the URL branch keeps only the pathname, and a rule that
+ * needs the host, such as `api.telegram.org/bot<token>`, no longer matches once the host is gone
+ * (audit-secret-handling-retention-1792503635-trace-targets-bypass-secret-scrubbing-for-url-path-
+ * segments).
+ * @param path The source or target as the event recorded it.
+ * @returns The value the trace header carries.
+ */
 export function safeTraceTarget(path: string): string {
+	return scrubSecrets(traceTargetShape(scrubSecrets(path)));
+}
+
+/**
+ * Keeps a path's harmless shape: `.aidd/`-relative, a URL's pathname, or a file's basename.
+ * @param path The unshaped path.
+ * @returns Its shape.
+ */
+function traceTargetShape(path: string): string {
 	const normalized = path.replaceAll('\\', '/');
 	const aiddIndex = normalized.lastIndexOf('/.aidd/');
 	if (aiddIndex >= 0) {

@@ -157,3 +157,85 @@ describe('backend data movement trace', () => {
 		expect(safeTraceTarget('http://localhost/api/v1/projects')).toBe('/api/v1/projects');
 	});
 });
+
+// audit-secret-handling-retention-1792503635-trace-targets-bypass-secret-scrubbing-for-url-path-
+// segments: an event's source and target were shaped but never scrubbed, so a secret in a path
+// reached X-AIDD-Data-Trace whole. Each case goes through the real plugin and reads the header's
+// own event fields (Roger #70703). The sentinels are assembled at runtime and are synthetic.
+describe('trace sources and targets are scrubbed', () => {
+	const sentinel = ['sk', 'SYNTHETICSENTINELVALUE0123'].join('-');
+	const botToken = `${'1234567'}:${'S'.repeat(34)}`;
+
+	interface TraceEvent {
+		operation: string;
+		source?: string;
+		target?: string;
+	}
+
+	async function traced(
+		path: string,
+		record?: () => void,
+	): Promise<{ events: TraceEvent[]; header: string }> {
+		const app = new Elysia().use(dataMovementTracePlugin).get('/api/v1/probe/:value', () => {
+			record?.();
+			return { ok: true };
+		});
+		const response = await app.handle(
+			new Request(`http://localhost${path}`, { headers: { 'X-AIDD-Trace-Enabled': '1' } }),
+		);
+		expect(response.status).toBe(200);
+		const header = response.headers.get('X-AIDD-Data-Trace') ?? '';
+		return { events: (JSON.parse(header) as { events: TraceEvent[] }).events, header };
+	}
+
+	const byOperation = (events: TraceEvent[], operation: string) =>
+		events.find((event) => event.operation === operation);
+
+	test('the automatic request path keeps its route and loses the secret', async () => {
+		const { events, header } = await traced(`/api/v1/probe/${sentinel}`);
+		expect(header).not.toContain(sentinel);
+		expect(byOperation(events, 'api.request')?.target).toBe('/api/v1/probe/[REDACTED]');
+		expect(byOperation(events, 'api.response')?.target).toBe('/api/v1/probe/[REDACTED]');
+	});
+
+	test('recorded URLs, basenames, .aidd paths and sources keep their shape and lose the secret', async () => {
+		const { events, header } = await traced('/api/v1/probe/harmless', () => {
+			recordDataMovement({
+				category: 'request',
+				operation: 'probe.url',
+				target: `https://provider.example/v1/${sentinel}/models`,
+			});
+			recordDataMovement({
+				category: 'request',
+				operation: 'probe.telegram',
+				target: `https://api.telegram.org/bot${botToken}/sendMessage`,
+			});
+			recordDataMovement({
+				category: 'file',
+				operation: 'probe.basename',
+				target: `D:\\work\\exports\\${sentinel}.json`,
+			});
+			recordDataMovement({
+				category: 'metadata',
+				operation: 'probe.aidd',
+				target: `D:\\applications\\demo\\.aidd\\reports\\${sentinel}.md`,
+			});
+			recordDataMovement({
+				category: 'event',
+				operation: 'probe.source',
+				source: `https://provider.example/hooks/${sentinel}`,
+				target: 'D:\\applications\\demo\\package.json',
+			});
+		});
+		expect(header).not.toContain(sentinel);
+		expect(header).not.toContain(botToken);
+		expect(byOperation(events, 'api.request')?.target).toBe('/api/v1/probe/harmless');
+		expect(byOperation(events, 'probe.url')?.target).toBe('/v1/[REDACTED]/models');
+		// The host-dependent rule: scrubbed before the URL branch drops the host.
+		expect(byOperation(events, 'probe.telegram')?.target).toBe('/bot[REDACTED]/sendMessage');
+		expect(byOperation(events, 'probe.basename')?.target).toBe('[REDACTED].json');
+		expect(byOperation(events, 'probe.aidd')?.target).toBe('.aidd/reports/[REDACTED].md');
+		expect(byOperation(events, 'probe.source')?.source).toBe('/hooks/[REDACTED]');
+		expect(byOperation(events, 'probe.source')?.target).toBe('package.json');
+	});
+});

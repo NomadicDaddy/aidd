@@ -35,7 +35,7 @@
 	"engines": {
 		"bun": ">=1.4.3"
 	},
-	"homepage": "https://github.com/NomadicDaddy/aidd#readme",
+	"homepage": "https://beazley.org/projects/aidd/",
 	"keywords": [
 		"agents",
 		"ai",

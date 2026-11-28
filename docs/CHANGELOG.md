@@ -16,6 +16,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.37] - 2026-11-27
+
+### Fixed
+
+- The panel's data trace no longer carries a secret that appears in a path. With tracing on, each request's `X-AIDD-Data-Trace` header listed the paths and URLs it touched as they were, so a provider key or bot token inside a request path, a recorded URL or a file name came back whole. Only the trace's summary values were cleaned before. Every path and URL in the trace is now cleaned too, while keeping its readable shape, such as `/api/v1/probe/[REDACTED]` or `[REDACTED].json`. A Telegram bot token is caught even though the trace keeps only the path of a URL. Tracing is off unless a request turns it on.
+
 ## [3.9.36] - 2026-11-27
 
 ### Fixed

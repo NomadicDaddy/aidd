@@ -8,6 +8,7 @@ import { extractStructuredResult } from 'aidd-shared/orchestrator/result';
 import type { FeatureCompletionSnapshot, FeatureScopeAudit } from './types.ts';
 
 import { uniqueOrdered } from '../triumvirate/planning-recovery.ts';
+import { captureScenarioCatalog } from './scenario-catalog-guard.ts';
 
 export interface FeatureClaim {
 	/** The selected feature's id, recorded for attribution even when the claim did not stick. */
@@ -60,7 +61,12 @@ export async function captureFeatureCompletionSnapshot(
 		completed.set(directory, feature.status === 'completed' && feature.passes === true);
 		status.set(directory, feature.status);
 	}
-	return { completed, status, unreadable: await store.listFeatureReadFailures() };
+	return {
+		completed,
+		scenarioCatalog: await captureScenarioCatalog(store.projectDir),
+		status,
+		unreadable: await store.listFeatureReadFailures(),
+	};
 }
 
 export interface FeatureScopeOptions {

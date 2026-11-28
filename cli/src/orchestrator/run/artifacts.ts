@@ -4,11 +4,7 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { runRepoDir } from 'aidd-shared/plan/types';
 import { fileChangePathLimit } from 'aidd-shared/runs/file-changes';
-import {
-	destroyedLeasedFeatureMarker,
-	unattributedSourceMarker,
-	uncommittedSourceMarker,
-} from 'aidd-shared/runs/outcome';
+import { unattributedSourceMarker, uncommittedSourceMarker } from 'aidd-shared/runs/outcome';
 import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
@@ -25,6 +21,7 @@ import {
 import { commitOwnedMetadata } from './metadata-commit.ts';
 import { reconcileRunMetadata } from './metadata-reconcile.ts';
 import { preExistingChangeSummary } from './pre-existing-paths.ts';
+import { runEndGuardFindings } from './run-end-guard-findings.ts';
 import { type OrchestratorDeps, type RunAccumulator, runRuntimeFields } from './types.ts';
 
 // Iteration-level artifact writers live in ./iteration-artifacts.ts; this module owns the
@@ -105,20 +102,8 @@ export async function writeRunSummary(
 	}
 	const preExistingSummary = preExistingChangeSummary(acc, plan);
 	if (preExistingSummary !== undefined) runEndSummaryParts.push(preExistingSummary);
-	// Every terminal path funnels through here, which is the point: the offending run is usually a
-	// single-iteration directive whose carryover note is never drained, so the summary is the only
-	// channel that reaches the operator and the ledger.
-	if (acc.destroyedLeasedFeatures.length > 0) {
-		const destroyed = acc.destroyedLeasedFeatures
-			.map((lease) => `${lease.featureId} (held by ${lease.runId})`)
-			.join(', ');
-		runEndSummaryParts.push(
-			`${destroyedLeasedFeatureMarker} this run deleted ${acc.destroyedLeasedFeatures.length} feature record(s) claimed by another live run: ${destroyed}`,
-		);
-		console.error(
-			`[feature-lease] this run deleted ${acc.destroyedLeasedFeatures.length} feature record(s) another live run was working on: ${destroyed} — restore them from git history.`,
-		);
-	}
+	// Every terminal path funnels through here, which is the point (see runEndGuardFindings).
+	runEndSummaryParts.push(...runEndGuardFindings(acc));
 	const summaryWithRunEndChecks = runEndSummaryParts.join('; ');
 	if (residualDirtySourceFiles.length > 0) {
 		console.warn(

@@ -18,6 +18,10 @@ import type { BackendFactory } from '../triumvirate.ts';
 import type { extractTriumviratePlanningRecovery } from '../triumvirate/planning-recovery.ts';
 import type { RunAiSummarizer } from './ai-summary.ts';
 import type { DoctorProber } from './doctor.ts';
+import type {
+	ScenarioCatalogRestoration,
+	ScenarioCatalogSnapshot,
+} from './scenario-catalog-guard.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
 export interface OrchestratorDeps {
@@ -108,6 +112,8 @@ export interface CommitDiffStat {
 export interface FeatureCompletionSnapshot {
 	/** Feature directory (or id) → whether it read as completed+passing at capture time. */
 	completed: Map<string, boolean>;
+	/** `.aidd/testing-scenarios.md` and `.aidd/CHANGELOG.md` at capture time. */
+	scenarioCatalog?: ScenarioCatalogSnapshot;
 	/** Feature directory (or id) → its status at capture time. The deferred guard restores a record
 	 * an agent moved into or out of `deferred`, and needs the status it had to put it back. */
 	status: Map<string, string | undefined>;
@@ -197,6 +203,9 @@ export interface RunAccumulator {
 	runStartedAt: string;
 	runStartedAtMs: number;
 	runTotals: typeof initialRunTotals;
+	/** Catalogues the scenario guard put back, carried into the run summary like
+	 * destroyedLeasedFeatures. */
+	scenarioCatalogRestorations?: ScenarioCatalogRestoration[];
 	scopeOverrun: boolean;
 	/** How many iterations completed a feature outside their allowed set. The first is corrected
 	 * in-flight; a repeat means the boundary is not being respected and ends the run. */

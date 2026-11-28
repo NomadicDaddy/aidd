@@ -22,6 +22,7 @@ import { determineRunContinuation } from './continuation.ts';
 import { featureRecoveryTarget } from './feature-scope.ts';
 import { endRunIfIterationGuardTripped } from './post-iteration-guards.ts';
 import { handleRateLimit, rateLimitEndSummary } from './run-gates.ts';
+import { pushScenarioCatalogRestorations } from './scenario-catalog-guard.ts';
 
 export type PostIterationOutcome =
 	| {
@@ -99,6 +100,8 @@ export async function handlePostIteration(input: {
 		return notes.length > 0 ? { carryoverNote: notes.join('\n\n') } : {};
 	};
 
+	// Before any guard below can end the run: a dropped scenario must not outlive it unrestored.
+	await pushScenarioCatalogRestorations(acc, deps, featureSnapshotBefore.scenarioCatalog);
 	const guardExit = await endRunIfIterationGuardTripped({
 		acc,
 		deps,

@@ -25,6 +25,7 @@ feature records, run history, and reports:
 | `.aidd/runs.jsonl`                  | The run ledger: one line per run                                   |
 | `.aidd/iterations/*.log` / `*.json` | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`          | Audit reports                                                      |
+| `.aidd/reports/artifact-refresh/`   | Test-scenario catalogues aidd put back, kept for review            |
 | `.aidd/audits/`, `.aidd/_common/`   | Audit definitions and templates copied in from aidd                |
 | `.aidd/.stop`                       | The stop signal (see [Stopping a run](#stopping-a-run))            |
 
@@ -45,6 +46,15 @@ write outside the allowlist depends on whose checkout it is:
 A plain coding run declares no allowlist because it is allowed to change source. This checks the
 worktree after execution; it does not sandbox a shell process or prevent it from accessing files
 elsewhere on the host.
+
+Existing test scenarios are kept the same way. After each iteration, aidd compares
+`.aidd/testing-scenarios.md` with the copy it took before the backend ran. A numbered scenario
+counts as dropped when its number is gone, when a backticked value it named appears nowhere in the
+new catalogue, or when its text got shorter. If the run's `.aidd/CHANGELOG.md` entry doesn't list
+that scenario's old number with a reason under a "Corrected or retired scenarios:" line, aidd puts
+the earlier catalogue back. It first saves the changed one under `.aidd/reports/artifact-refresh/`,
+so nothing is lost, including an edit someone else made while the run was going. The run summary
+names each scenario that caused the restore.
 
 ## Your project's source code
 

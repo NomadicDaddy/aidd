@@ -85,7 +85,8 @@ Process committed artifacts in dependency order:
    `testing-scenarios {app}` in its default `augment` mode, never `--mode refresh`: existing
    scenarios stay, a clause the current source contradicts is corrected in place, and uncovered
    capabilities are appended. Carry that contract's list of corrected or retired scenarios into the
-   `.aidd/CHANGELOG.md` entry.
+   `.aidd/CHANGELOG.md` entry. aidd checks the catalogue after the run and restores it when an
+   existing scenario is gone, lost a backticked value, or got shorter without a matching item.
 6. Refresh `questions.md` through the interview contract, which preserves questionnaires that
    already have answers. Verify existing response artifacts, but never fabricate, rewrite, or
    reorder interview answers.

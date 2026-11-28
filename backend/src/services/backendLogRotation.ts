@@ -8,7 +8,19 @@ import { join } from 'node:path';
 
 import { webLogger } from '../logger.ts';
 
-const BACKEND_LOG_FILES = ['backend.log', 'backend.error.log'] as const;
+/**
+ * Every log under logs/ that an aidd process keeps open in append mode: the detached backend's
+ * stdout and stderr, and the restart supervisor's (startHelpers.ts). The supervisor's files are
+ * bounded only here: start-web may be that supervisor, or run while one still holds them, so its
+ * rename-at-startup rotation leaves them alone. Every restart that succeeds ends in a backend
+ * that runs this check, so whatever a supervisor writes is bounded once the next backend runs.
+ */
+export const LIVE_ROTATED_LOG_FILES = [
+	'backend.log',
+	'backend.error.log',
+	'backend-restart.log',
+	'backend-restart.error.log',
+] as const;
 const LOG_SIZE_CHECK_INTERVAL_MS = 30_000;
 
 function isMissing(error: unknown): boolean {
@@ -75,7 +87,22 @@ export async function rotateLiveBackendLog(
 }
 
 /**
- * Keep the detached backend streams bounded for the full process lifetime.
+ * One periodic check: each of LIVE_ROTATED_LOG_FILES is rotated independently.
+ * @param logsDir Directory containing the logs.
+ * @param maxBytes Size at which rotation begins.
+ * @returns Whether each file was rotated, in list order.
+ */
+export async function rotateLiveBackendLogs(
+	logsDir: string,
+	maxBytes: number = BACKEND_LOG_MAX_BYTES,
+): Promise<boolean[]> {
+	return await Promise.all(
+		LIVE_ROTATED_LOG_FILES.map((filename) => rotateLiveBackendLog(logsDir, filename, maxBytes)),
+	);
+}
+
+/**
+ * Keep the open append-only logs bounded for the backend's full lifetime.
  * @param logsDir Directory containing the backend logs.
  * @returns A disposer that stops periodic rotation.
  */
@@ -84,9 +111,7 @@ export function startBackendLogRotation(logsDir: string): () => void {
 	const timer = setInterval(() => {
 		if (running) return;
 		running = true;
-		void Promise.all(
-			BACKEND_LOG_FILES.map((filename) => rotateLiveBackendLog(logsDir, filename)),
-		)
+		void rotateLiveBackendLogs(logsDir)
 			.catch((error: unknown) => {
 				webLogger.warn({ error }, 'Live backend log rotation failed');
 			})

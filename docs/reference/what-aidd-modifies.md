@@ -181,6 +181,10 @@ When you run the web control panel it keeps its state under the aidd checkout (o
 - `logs/backend.log` and `logs/backend.error.log`: detached backend output. Each active file
   rotates at 10 MiB while the panel is running, with at most five archives retained for no more
   than 30 days.
+- `logs/backend-restart.log` and `logs/backend-restart.error.log`: output of the supervisor that a
+  panel restart starts. The running backend rotates them on the same 10 MiB threshold, keeping five
+  archives for at most 30 days; after a restart that fails, they stay as they are until the next
+  backend runs.
 - `logs/ai-calls.jsonl`: a local log of AI-call timing, provider/model, endpoint host, request size,
   success/error details, source/surface, optional project/run identity and token counts, and
   **never prompt text or model output**. It rotates at 10 MB with at most five archived files.

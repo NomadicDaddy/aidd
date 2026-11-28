@@ -170,25 +170,33 @@ the backend itself still binds loopback.
 
 All runtime state is written under the repository root:
 
-| Path                        | Contents                                                             |
-| --------------------------- | -------------------------------------------------------------------- |
-| `data/aidd-panel.db`        | Web control panel SQLite database (plus a writer-lock sidecar file). |
-| `data/skills/`              | Managed skill packages and `catalog.json` import provenance.         |
-| `data/` (per `web.dataDir`) | Run logs and other persistent web runtime data.                      |
-| `logs/backend.pid`          | PID of the running web backend; removed on clean shutdown.           |
-| `logs/backend.log`          | Detached backend stdout, with up to five `.1`-`.5` archives.         |
-| `logs/backend.error.log`    | Detached backend stderr, with up to five `.1`-`.5` archives.         |
+| Path                             | Contents                                                             |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `data/aidd-panel.db`             | Web control panel SQLite database (plus a writer-lock sidecar file). |
+| `data/skills/`                   | Managed skill packages and `catalog.json` import provenance.         |
+| `data/` (per `web.dataDir`)      | Run logs and other persistent web runtime data.                      |
+| `logs/backend.pid`               | PID of the running web backend; removed on clean shutdown.           |
+| `logs/backend.log`               | Detached backend stdout, with up to five `.1`-`.5` archives.         |
+| `logs/backend.error.log`         | Detached backend stderr, with up to five `.1`-`.5` archives.         |
+| `logs/backend-restart.log`       | Restart supervisor stdout, with up to five `.1`-`.5` archives.       |
+| `logs/backend-restart.error.log` | Restart supervisor stderr, with up to five `.1`-`.5` archives.       |
 
 `bun run start:web` checks both backend logs before opening the detached process's output files.
 A log at or above 10 MiB is renamed to `<name>.1`, older archives shift toward `<name>.5`, and the
 oldest is removed. Archives older than 30 days are also removed. If a file cannot be renamed,
 the launcher reports the failure and leaves the active log intact.
 
-While the backend runs, it checks the two logs every 30 seconds. A log at or above 10 MiB is
-copied to an archive and truncated in place so the open output handle remains usable. The same
-five-archive and 30-day retention limits apply. Logs can exceed 10 MiB between checks.
-Foreground output goes to the terminal; the backend's periodic task still checks any existing
-detached log files.
+While the backend runs, it checks the two backend logs and the two restart logs every 30 seconds.
+A log that has reached the 10 MiB rotation threshold is copied to an archive and truncated in
+place, so any open output handle remains usable. The same five-archive and 30-day retention
+limits apply, and the check is also what removes archives past them, so that pruning happens
+periodically while the backend runs. Logs can exceed 10 MiB between checks. Foreground output
+goes to the terminal; the backend's periodic task still checks any existing detached log files.
+
+The restart logs are written by the supervisor a panel restart starts, which may still hold them
+open after `stop:web` reports the listener gone. `start:web` therefore never renames them; only
+the backend's periodic check bounds them. A restart that fails leaves its restart logs as they
+are until the next backend runs.
 
 `web.dataDir` must resolve inside the runtime root `data/` directory and must never target
 `backend/data`; config resolution throws on either violation. Nothing under `data/` or `logs/` is

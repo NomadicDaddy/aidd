@@ -16,6 +16,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.38] - 2026-11-28
+
+### Fixed
+
+- Secrets are now removed from more of what aidd keeps or shows. A pipeline shell step's output and error, which aidd stores with the run and passes to the next step, a Director cycle's results, its saved context and output files, the reason a failed cycle records, Director chat messages and the session title made from the first message, and the output shown when an app fails to start could all keep a provider key or token as it was written. Each is now cleaned where it is produced, before it is stored, shown or sent to a model, and before any tail is cut from long output, so a secret split across lines is still caught. Everything else in that text stays as it was.
+
 ## [3.9.37] - 2026-11-27
 
 ### Fixed

@@ -112,8 +112,24 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   feature directory is removed.
 - **Agent commits:** in a code-changing run, the AI backend may also commit work as part of its
   instructions. Review the selected recipe and skill before launching work that includes commits.
+- **Run metadata commit:** at the end of a run, aidd commits the `.aidd/` records it wrote itself
+  after the agent stopped, as `chore(aidd): record run metadata`. Only `.aidd/roadmap.json` and
+  `.aidd/features/*/feature.json` qualify, and only those this run changed; ledgers and iteration
+  logs never do. In a repository that ignores `.aidd/` (the standard) nothing there is dirty, so
+  this does nothing. If anything else is already staged, aidd stages and commits nothing and
+  reports the records as held, so your staged work never rides under its message. If git refuses
+  the commit, aidd unstages the records again.
+- **Coding worktree merge-back:** a successful coding run with `--worktree` merges its
+  `aidd/run-<id>` branch back into the project's current branch. It merges only into a clean live
+  tree (no tracked changes and no untracked files that aren't ignored). The live checkout only
+  fast-forwards: a merge commit, and any conflict resolution aidd attempts, is made in a scratch
+  worktree first. A dirty live tree, a live branch that moved in the meantime, an unresolved
+  conflict, or run `.aidd/` changes that collide with changes made to the live records during the
+  run each park the run (exit 77) and keep the branch and worktree for you to finish. If such a
+  record change lands just after the code merge, the merged code stays and the run's metadata
+  changes are withheld for you to reconcile. A failed run's branch is discarded without merging.
 - **Worktrees:** coding runs configured with `--worktree`, and audit runs by default, execute in
-  a throwaway git worktree (under your temp dir, or the panel's data dir) on an `aidd/run-<id>`
+  a separate git worktree (under your temp dir, or the panel's data dir) on an `aidd/run-<id>`
   branch. Audit worktrees start at the project's committed HEAD with a copy of its `.aidd/`;
   uncommitted live source is not included. Accepted audit results are persisted by aidd into the
   live `.aidd/`. Agent-written metadata is not copied back, and audit source is never merged.
@@ -292,8 +308,8 @@ home"** anywhere in aidd.
   commands. Configured roots and write allowlists do not replace host permissions.
 - Bundled starter files do not overwrite existing files during scaffolding. Configured shared
   copies can, as described above.
-- It does not require manual approval for every commit. Agent instructions and completion
-  recovery can produce commits during a run.
+- It does not require manual approval for every commit. Agent instructions, completion recovery,
+  the run metadata commit and a coding worktree's merge-back can produce commits during a run.
 - It does not send telemetry or usage analytics to us or a third party. Its usage telemetry stays
   local. Outbound content goes only through actions described above: the model provider and
   optional Telegram bridge you configure, a source repository you ask aidd to clone, dependency

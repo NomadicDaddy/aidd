@@ -58,6 +58,27 @@ describe('operational documentation contracts', () => {
 		expect(config).toContain('./what-aidd-modifies.md#project-commands-and-your-environment');
 	});
 
+	// audit-documentation-1793575154-trust-reference-omits-aidd-s-own-git-writes-and-the-artifact-
+	// catalog-says-no-aid: aidd's own commits and the worktree merge-back are disclosed.
+	test("write-scope documentation discloses aidd's own commits and worktree merge-back", async () => {
+		const doc = await read('docs/reference/what-aidd-modifies.md');
+		expect(doc).toContain('**Run metadata commit:**');
+		expect(doc).toContain('`chore(aidd): record run metadata`');
+		expect(doc).toContain('reports the records as held');
+		expect(doc).toContain('**Coding worktree merge-back:**');
+		expect(doc).toContain('It merges only into a clean live tree');
+		expect(doc).toContain('park the run (exit 77)');
+		expect(doc).toContain('the merged code stays');
+		expect(doc).toContain(
+			"the run metadata commit and a coding worktree's merge-back can produce",
+		);
+		expect(doc).not.toContain('a throwaway git worktree');
+		const catalog = await read('docs/reference/artifacts.md');
+		expect(catalog).toContain('The policy: no `.aidd/` path is committed');
+		expect(catalog).toContain("aidd's run-end metadata commit does commit");
+		expect(catalog).not.toContain('is ever committed, in any repository');
+	});
+
 	test('the glossary includes current modes, maturity, and creation lanes', async () => {
 		const doc = await read('CONTEXT.md');
 		const mode = doc.slice(doc.indexOf('**Mode**'), doc.indexOf('**Phase**'));

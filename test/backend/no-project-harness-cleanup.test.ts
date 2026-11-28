@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { removeTempTreeOrLeave } from '../../scripts/lib/test-temp-root.ts';
@@ -23,14 +24,26 @@ afterEach(async () => {
 	}
 });
 
-/** A PowerShell child holding `file` open with read sharing only, so it can't be deleted. */
-function holdWithoutDeleteSharing(file: string) {
-	const script = `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'Read'); Start-Sleep -Seconds 60`;
+/**
+ * A PowerShell child holding `file` open with read sharing only, so it can't be deleted. It writes
+ * `ready` once it holds the file, and this waits for that, failing if the hold never starts. The
+ * test never deletes `file` to probe the hold: a child that opened it in that gap would fail and
+ * exit, and nothing would hold it (#70004).
+ */
+async function holdWithoutDeleteSharing(file: string, ready: string) {
+	// Stop makes a failed Open end the script, so the ready file means the hold really started.
+	const script = `$ErrorActionPreference = 'Stop'; $f = [IO.File]::Open('${file}', 'Open', 'Read', 'Read'); Set-Content -LiteralPath '${ready}' -Value held; Start-Sleep -Seconds 60`;
 	const child = Bun.spawn(
 		[resolveExecutable('pwsh'), '-NoProfile', '-NonInteractive', '-Command', script],
 		{ stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true },
 	);
 	children.push(child);
+	const until = Date.now() + 30_000;
+	while (!existsSync(ready) && child.exitCode === null && Date.now() < until) await Bun.sleep(50);
+	if (!existsSync(ready))
+		throw new Error(
+			`pwsh never held ${file} (exit ${String(child.exitCode)}, waited until the 30 s limit or its exit)`,
+		);
 	return child;
 }
 
@@ -48,20 +61,9 @@ describe('the no-project harness cleanup', () => {
 			const dir = await testTempDir('aidd-no-project-leave-held-');
 			const file = join(dir, 'held.txt');
 			await Bun.write(file, 'x');
-			const child = holdWithoutDeleteSharing(file);
-			// Until the child holds the file, a removal attempt would just succeed.
-			const until = Date.now() + 15_000;
-			while (Date.now() < until) {
-				const probe = await Bun.file(file)
-					.delete()
-					.then(
-						() => false,
-						() => true,
-					);
-				if (probe) break;
-				await Bun.write(file, 'x');
-				await Bun.sleep(100);
-			}
+			// The ready file sits beside the tree, so removing the tree doesn't depend on it.
+			const ready = `${dir}.held`;
+			const child = await holdWithoutDeleteSharing(file, ready);
 			const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
 			try {
 				expect(await removeTempTreeOrLeave(dir, '[context]')).toBe(false);
@@ -76,6 +78,7 @@ describe('the no-project harness cleanup', () => {
 				await child.exited;
 			}
 			await removeTempTree(dir);
+			await rm(ready, { force: true });
 		},
 		60_000,
 	);

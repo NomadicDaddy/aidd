@@ -51,15 +51,15 @@ Existing test scenarios are kept the same way. After each iteration, aidd compar
 `.aidd/testing-scenarios.md` with the copy it took before the backend ran. A scenario is a
 numbered item, or a table row named by its first cell. In a catalogue that numbers its scenarios
 as headings (`## 3. Title`), each scenario is its whole section up to the next heading at its
-level, steps and deeper headings included. Each is compared with its own earlier text. It counts
-as dropped when its number or name is gone, or when its text changed in any way other than
-rewrapping. If the run's `.aidd/CHANGELOG.md` entry doesn't list
-that scenario, with what changed and the source reason, under a "Corrected or retired scenarios:"
-line, aidd puts the earlier catalogue back. It first saves the changed one under
-`.aidd/reports/artifact-refresh/`, so nothing is lost, including an edit someone else made while
-the run was going. The run summary names each scenario that caused the restore. A catalogue in a
-format aidd can't read scenarios from, or one it fails to read, is never passed: the run summary
-says it was not checked.
+level, steps, deeper headings and fenced code included (a `#` line inside a fence is code, not a
+heading). Each is compared with its own earlier text. It counts as dropped when its number or name
+is gone, or when its text changed in any way other than rewrapping. If the run's
+`.aidd/CHANGELOG.md` entry doesn't list that scenario, with what changed and the source reason,
+under a "Corrected or retired scenarios:" line, aidd puts the earlier catalogue back. It first
+saves the changed one under `.aidd/reports/artifact-refresh/`, so nothing is lost, including an
+edit someone else made while the run was going. The run summary names each scenario that caused
+the restore. A catalogue in a format aidd can't read scenarios from, or one it fails to read, is
+never passed: the run summary says it was not checked.
 
 ## Your project's source code
 

@@ -82,11 +82,28 @@ function nextSection(line: string, open: Section | undefined): 'close' | Section
 }
 
 /** Each numbered heading's whole section, nested headings and their bodies included. */
+const FENCE = /^\s*(```|~~~)/;
+
+/**
+ * Each line with whether it sits in a fenced code block (the fence lines included), so a shell
+ * comment such as `# start the server` inside a fence is never read as a heading or a rule.
+ */
+function markFences(lines: readonly string[]): [string, boolean][] {
+	let fence: string | undefined;
+	return lines.map((line): [string, boolean] => {
+		const marker = FENCE.exec(line)?.[1];
+		const inside = fence !== undefined || marker !== undefined;
+		if (marker !== undefined && fence === undefined) fence = marker;
+		else if (marker !== undefined && marker === fence) fence = undefined;
+		return [line, inside];
+	});
+}
+
 function headingSections(text: string): [string, string][] {
 	const sections: Section[] = [];
 	let open: Section | undefined;
-	for (const line of text.split(/\r?\n/)) {
-		const next = nextSection(line, open);
+	for (const [line, fenced] of markFences(text.split(/\r?\n/))) {
+		const next = fenced ? undefined : nextSection(line, open);
 		if (next === 'close') {
 			open = undefined;
 		} else if (next !== undefined) {
@@ -114,8 +131,9 @@ export function parseScenarios(text: string): Map<string, string> {
 	return scenarios;
 }
 
+// Inline code spans only: a fence marker (```sh) would otherwise pair with an inline backtick.
 const backtickedValues = (text: string): string[] =>
-	[...text.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+	[...text.replace(/`{3,}\S*/g, ' ').matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
 
 /**
  * The existing scenarios a new catalogue drops or changes. Each is compared with its own earlier

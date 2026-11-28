@@ -125,6 +125,37 @@ describe('scenario catalogue parsing', () => {
 		).toEqual([]);
 	});
 
+	test('lines inside a fenced code block are never headings or rules', () => {
+		// Morticia #73200 / #73218: a shell comment in a fence closed the scenario, so the check
+		// after the fence went unguarded.
+		const fenced = [
+			'## 1. Login',
+			'',
+			'1. Open the page.',
+			'',
+			'```sh',
+			'# start the server',
+			'bun run start --flag',
+			'---',
+			'```',
+			'',
+			'Expect exit `2`.',
+			'',
+			'## 2. Logout',
+			'',
+			'1. Log out.',
+			'',
+		].join('\n');
+
+		expect([...parseScenarios(fenced).keys()]).toEqual(['1', '2']);
+		expect(findScenarioLosses(fenced, fenced.replace('Expect exit `2`.\n', ''))).toEqual([
+			{ id: '1', kind: 'changed', lostValues: ['2'] },
+		]);
+		expect(findScenarioLosses(fenced, fenced.replace('--flag', '--other'))).toEqual([
+			{ id: '1', kind: 'changed', lostValues: [] },
+		]);
+	});
+
 	test('a documented item that wraps onto a second line still counts', () => {
 		const before = '## [2026-11-27]\n\nOlder entry.\n';
 		const entry = [

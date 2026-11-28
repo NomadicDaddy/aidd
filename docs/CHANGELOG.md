@@ -16,6 +16,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.40] - 2026-11-28
+
+### Fixed
+
+- **View log** on a failed project init now works when the panel asks for an access token. It opened the log's address in a new tab, which sends no token, so a panel reached over the LAN or through a reverse proxy answered 401 while Retry and Dismiss beside it worked. The log now opens in a window on the Projects page, fetched with the stored token in a request header, never in the address. That window shows the log exactly as written, including text that looks like markup, says when the log is empty or no longer exists, and asks again each time it opens. The log itself also arrived wrapped in quotes with its line breaks escaped, because the server sent it as JSON; it is now sent as plain text.
+
 ## [3.9.39] - 2026-11-28
 
 ### Fixed

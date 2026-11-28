@@ -275,4 +275,24 @@ describe('a replacement start while the previous exit write is held', () => {
 			gated.sqlite.close();
 		}
 	}, 30_000);
+
+	// #70310, #70311: the drain is for an exited child only; a live one gets main's prompt 409.
+	test('a repeat start on a live generic app answers 409 at once', async () => {
+		const { projectDir, projectId, root } = await launchedProject();
+		const gated = gatedDb();
+		const projectService = new ProjectService(webProjectConfig(root));
+		const service = new AppLauncherService({ db: gated.db, projectService });
+		try {
+			await service.start(projectId);
+			await waitForMarker(projectDir);
+			const began = Date.now();
+			const repeat = await service.start(projectId).catch((err: unknown) => err);
+			expect(repeat).toBeInstanceOf(HttpError);
+			expect((repeat as HttpError).status).toBe(409);
+			expect(Date.now() - began).toBeLessThan(2000);
+		} finally {
+			await drainLaunch(service, projectId);
+			gated.sqlite.close();
+		}
+	}, 30_000);
 });

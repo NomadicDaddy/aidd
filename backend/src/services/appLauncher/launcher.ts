@@ -118,9 +118,11 @@ export class AppLauncherService {
 	 */
 	private async startHeld(projectId: string): Promise<AppLaunchRecord> {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
-		// A previous child's exit write lands before a replacement owns the row (Roger #70297).
-		const prior = await this.children.drain(projectPath, null, this.exitDrainMs);
-		assertExitSettled(prior, projectPath, 'start', this.exitDrainMs);
+		// An exited child's write lands before a replacement; a live one gets the 409 (#70297, #70310).
+		if (!this.children.isRunning(projectPath)) {
+			const prior = await this.children.drain(projectPath, null, this.exitDrainMs);
+			assertExitSettled(prior, projectPath, 'start', this.exitDrainMs);
+		}
 		const commands = await resolveLaunchCommands(projectPath);
 		const current = await getStatusInternal(this.reconDeps, projectId, projectPath);
 		if (current.status === 'running') {

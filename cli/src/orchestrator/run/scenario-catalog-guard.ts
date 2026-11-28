@@ -81,7 +81,7 @@ async function keepRejectedCatalog(
 }
 
 /**
- * Put the catalogue back when an iteration dropped or narrowed a scenario without documenting it,
+ * Put the catalogue back when an iteration dropped or changed a scenario without documenting it,
  * keeping the rejected version under `.aidd/reports/artifact-refresh/` so its additions can be
  * reconciled. A catalogue whose format the parser reads no scenarios from fails closed as
  * unchecked instead of passing. Returns undefined when there was nothing to report.
@@ -158,7 +158,7 @@ function findingNote(finding: ScenarioCatalogFinding): string {
 	}
 	return (
 		'**aidd restored `.aidd/testing-scenarios.md` after the last iteration** because existing ' +
-		`scenarios were dropped or narrowed without a documented reason: ` +
+		`scenarios were dropped or changed without a documented reason: ` +
 		`${finding.losses.map(describeLoss).join('; ')}. Your version is kept at ` +
 		`\`${finding.archive}\`.\n\n` +
 		'- Keep every existing scenario word for word, and append new ones after the last one.\n' +

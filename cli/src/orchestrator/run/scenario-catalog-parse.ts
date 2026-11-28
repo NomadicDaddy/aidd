@@ -1,11 +1,11 @@
 // Pure parsing for scenario-catalog-guard: read a testing-scenarios.md catalogue, find the existing
-// scenarios a new version drops or narrows, and find the ones the run's changelog entry documents.
+// scenarios a new version drops or changes, and find the ones the run's changelog entry documents.
 
 export interface ScenarioLoss {
 	/** The scenario's number, or a table row's first cell. */
 	id: string;
-	kind: 'narrowed' | 'omitted';
-	/** Backticked values the old scenario named that appear nowhere in the new catalogue. */
+	kind: 'changed' | 'omitted';
+	/** Backticked values the old scenario named that its new text no longer names. */
 	lostValues: string[];
 }
 
@@ -63,22 +63,21 @@ const backtickedValues = (text: string): string[] =>
 	[...text.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
 
 /**
- * The existing scenarios a new catalogue drops or narrows. A scenario is omitted when its id is
- * gone, and narrowed when a backticked value it named appears nowhere in the new catalogue or its
- * text under the same id got shorter. Scenarios the new catalogue adds are not losses.
+ * The existing scenarios a new catalogue drops or changes. Each is compared with its own earlier
+ * text, whitespace collapsed so a rewrap is not a change. A scenario is omitted when its id is
+ * gone, and changed when its text under the same id differs in any other way: a same-length
+ * rewrite, or a value moved to another scenario, is still a change. Added scenarios are not losses.
  */
 export function findScenarioLosses(before: string, after: null | string): ScenarioLoss[] {
 	const newScenarios = after === null ? new Map<string, string>() : parseScenarios(after);
 	const losses: ScenarioLoss[] = [];
 	for (const [id, oldText] of parseScenarios(before)) {
 		const newText = newScenarios.get(id);
+		if (newText === oldText) continue;
 		const lostValues = backtickedValues(oldText).filter(
-			(value) => after === null || !after.includes(`\`${value}\``),
+			(value) => newText === undefined || !newText.includes(`\`${value}\``),
 		);
-		if (newText === undefined) losses.push({ id, kind: 'omitted', lostValues });
-		else if (lostValues.length > 0 || newText.length < oldText.length) {
-			losses.push({ id, kind: 'narrowed', lostValues });
-		}
+		losses.push({ id, kind: newText === undefined ? 'omitted' : 'changed', lostValues });
 	}
 	return losses;
 }
@@ -151,11 +150,15 @@ export function addedLines(before: string, after: string): string[] {
 	return unmatchedLines(a, b, lcsTable(a, b));
 }
 
-/** A list item's scenario id: '' when it gives no reason, undefined when it isn't an item. */
+// `- {id}: {what changed}, because {source}`: both the change and the reason must say something.
+const DOCUMENTED_ITEM = /^\s*-\s*(?:scenario\s+)?(.+?):\s+(.*?[a-z0-9].*?),?\s+because\s+(.*)$/i;
+
+/** A list item's scenario id: '' when it lacks a change or a reason, undefined when not an item. */
 function listItemId(line: string): string | undefined {
-	const item = /^\s*-\s*(?:scenario\s+)?(.+?):\s(.*)$/i.exec(line);
-	if (item === null) return undefined;
-	return /\bbecause\b/i.test(item[2] ?? '') ? keyOf(item[1] ?? '') : '';
+	if (!/^\s*-\s/.test(line)) return undefined;
+	const item = DOCUMENTED_ITEM.exec(line);
+	if (item === null || !/[a-z0-9]/i.test(item[3] ?? '')) return '';
+	return keyOf(item[1] ?? '');
 }
 
 function listAfter(lines: readonly string[], from: number): string[] {

@@ -236,9 +236,10 @@ aidd-local `spernakit-tester` skill only when the target is Spernakit or derived
   is kept, or reported with its old number and the reason it was corrected or retired. On an aidd
   mutation run, put that report in the run's `.aidd/CHANGELOG.md` entry too, under a
   "Corrected or retired scenarios:" line, one `- {old number}: {what changed}, because {source}`
-  item each. In a table catalogue, the row's first cell stands in for the number. aidd restores
-  the catalogue when a scenario is gone, lost a backticked value, or got shorter without such an
-  item, and keeps the rejected version under `.aidd/reports/artifact-refresh/`.
+  item each, with both the change and the source filled in. In a table catalogue, the row's first
+  cell stands in for the number. aidd restores the catalogue when a scenario is gone or its text
+  changed beyond rewrapping without such an item, and keeps the rejected version under
+  `.aidd/reports/artifact-refresh/`.
 - **Never invoke another skill from within this skill.** Scenario generation is a pure authoring task.
 - **Do not create `.aidd/` directories.** If the target app has no `.aidd/`, abort with an error.
 - **Never treat project type as a reason to skip the catalog.** Missing catalogs are seeded for

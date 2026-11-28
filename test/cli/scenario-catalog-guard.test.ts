@@ -104,7 +104,7 @@ describe('scenario catalogue guard', () => {
 		expect(acc.pendingCarryoverNotes.join('\n')).toContain('Corrected or retired scenarios:');
 	});
 
-	test('a scenario that lost a named value is narrowed and restored', async () => {
+	test('a scenario that lost a named value is changed and restored', async () => {
 		const { dir, store } = await project();
 		const { acc, live } = await runGuard(dir, store, {
 			catalog: (text) =>
@@ -113,18 +113,29 @@ describe('scenario catalogue guard', () => {
 
 		expect(live).toBe(CATALOG);
 		expect(restorations(acc)).toEqual([
-			[{ id: '2', kind: 'narrowed', lostValues: ['demo export --format csv'] }],
+			[{ id: '2', kind: 'changed', lostValues: ['demo export --format csv'] }],
 		]);
 	});
 
-	test('a scenario that only got shorter is narrowed and restored', async () => {
+	test('a scenario that only got shorter is changed and restored', async () => {
 		const { dir, store } = await project();
 		const { acc, live } = await runGuard(dir, store, {
 			catalog: (text) => text.replace(' and keeps the filter after a reload', ''),
 		});
 
 		expect(live).toBe(CATALOG);
-		expect(restorations(acc)).toEqual([[{ id: '3', kind: 'narrowed', lostValues: [] }]]);
+		expect(restorations(acc)).toEqual([[{ id: '3', kind: 'changed', lostValues: [] }]]);
+	});
+
+	test('a same-number rewrite as long as the original is restored', async () => {
+		const { dir, store } = await project();
+		const generic = 'behaves correctly in every situation a user might hit';
+		const { acc, live } = await runGuard(dir, store, {
+			catalog: (text) => text.replace('keeps the filter after a reload', generic),
+		});
+
+		expect(live).toBe(CATALOG);
+		expect(restorations(acc)).toEqual([[{ id: '3', kind: 'changed', lostValues: [] }]]);
 	});
 
 	test('a retirement listed with its number and a reason stands', async () => {
@@ -168,14 +179,19 @@ describe('scenario catalogue guard', () => {
 		expect(acc.scenarioCatalogFindings).toBeUndefined();
 	});
 
-	test('an item with no reason does not count as documented', async () => {
-		const { dir, store } = await project();
-		const { live } = await runGuard(dir, store, {
-			catalog: dropTwo,
-			changelog: 'Corrected or retired scenarios:\n- 2: removed\n- 3: renumbered',
-		});
+	test('an item with no reason, or a bare because, does not count as documented', async () => {
+		for (const items of [
+			'- 2: removed\n- 3: renumbered',
+			'- 2: removed, because\n- 3: x because .',
+		]) {
+			const { dir, store } = await project();
+			const { live } = await runGuard(dir, store, {
+				catalog: dropTwo,
+				changelog: `Corrected or retired scenarios:\n${items}`,
+			});
 
-		expect(live).toBe(CATALOG);
+			expect(live).toBe(CATALOG);
+		}
 	});
 
 	test('a dropped table row is restored, and a documented one stands', async () => {

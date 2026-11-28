@@ -36,11 +36,25 @@ describe('scenario catalogue parsing', () => {
 		expect([...parseScenarios(text).keys()]).toEqual(['register a name', 's1']);
 	});
 
-	test('a renumbered value still counts as carried', () => {
-		const before = '1. Run `demo a`.\n2. Run `demo b`.\n';
-		const after = '1. Run `demo b` with more words.\n2. Run `demo a` with more words.\n';
+	test('each scenario is compared with its own earlier text, and only rewraps pass', () => {
+		const before = '1. Run `demo a` and check\n   the output.\n2. Run `demo b`.\n';
 
-		expect(findScenarioLosses(before, after)).toEqual([]);
+		// A rewrap, and an appended scenario, are not changes.
+		const rewrapped = '1. Run `demo a`\n   and check the output.\n2. Run `demo b`.\n3. New.\n';
+		expect(findScenarioLosses(before, rewrapped)).toEqual([]);
+
+		// Swapping two scenarios' values changes both, though every value is still in the file.
+		const swapped = '1. Run `demo b` and check the output.\n2. Run `demo a`.\n';
+		expect(findScenarioLosses(before, swapped)).toEqual([
+			{ id: '1', kind: 'changed', lostValues: ['demo a'] },
+			{ id: '2', kind: 'changed', lostValues: ['demo b'] },
+		]);
+
+		// A value kept only in the footer still counts as lost from its scenario.
+		const footer = '1. Run it and check the output.\n2. Run `demo b`.\n\n- Also `demo a`.\n';
+		expect(findScenarioLosses(before, footer)).toEqual([
+			{ id: '1', kind: 'changed', lostValues: ['demo a'] },
+		]);
 	});
 
 	test('the line diff finds a new entry whose heading repeats an old one', () => {

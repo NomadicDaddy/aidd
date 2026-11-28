@@ -1,5 +1,6 @@
 import type { TraceRecord } from './types.ts';
 
+import { formatBytes } from '../formatters.ts';
 import {
 	HTTP_METHODS,
 	LABEL_SUMMARY_KEYS,
@@ -52,19 +53,6 @@ function responseBytes(event: TraceRecord): null | number {
 
 function formatDuration(value: number): string {
 	return `${Math.round(value)}ms`;
-}
-
-function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${Math.round(bytes)} B`;
-	const units = ['KB', 'MB', 'GB'];
-	let value = bytes;
-	for (const unit of units) {
-		value = value / 1024;
-		if (value < 1024 || unit === units[units.length - 1]) {
-			return `${Number(value.toFixed(1))} ${unit}`;
-		}
-	}
-	return `${Math.round(bytes)} B`;
 }
 
 function countEntries(summary: Record<string, unknown> | undefined): [string, number][] {

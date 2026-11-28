@@ -73,11 +73,39 @@ function sanitizeObject(value: Record<string, unknown>): Record<string, unknown>
 	return result;
 }
 
+/**
+ * scrubSecrets, plus each `/`-separated segment that holds a secret only once percent-decoded:
+ * request paths stay encoded, and a rule written for `api_key=…` does not match `api_key%3D…`
+ * (Morticia #70706, Roger #70709). The decode is for detection: a segment is replaced, by its
+ * decoded and scrubbed form with any `/` re-encoded so the boundaries stay, only when that finds a
+ * secret, and benign encoded text is left exactly as it was.
+ * @param value Text bound for the trace header.
+ * @returns The text with every secret, raw or encoded, redacted.
+ */
+function scrubTraceText(value: string): string {
+	const scrubbed = scrubSecrets(value);
+	if (!scrubbed.includes('%')) return scrubbed;
+	return scrubbed
+		.split('/')
+		.map((segment) => {
+			if (!segment.includes('%')) return segment;
+			let decoded: string;
+			try {
+				decoded = decodeURIComponent(segment);
+			} catch {
+				return segment;
+			}
+			const clean = scrubSecrets(decoded);
+			return clean === decoded ? segment : clean.replaceAll('/', '%2F');
+		})
+		.join('/');
+}
+
 function summarizeTraceValue(value: unknown, depth = 0): unknown {
 	if (value === null || value === undefined) return value;
 	if (typeof value === 'boolean' || typeof value === 'number') return value;
 	if (typeof value === 'string') {
-		const scrubbed = scrubSecrets(value);
+		const scrubbed = scrubTraceText(value);
 		return {
 			length: value.length,
 			preview:
@@ -104,7 +132,7 @@ function summarizeTraceValue(value: unknown, depth = 0): unknown {
 		};
 		for (const idKey of ['id', 'projectId', 'runId', 'recipeId', 'sessionId', 'featureId']) {
 			const idValue = record[idKey];
-			if (typeof idValue === 'string') result[idKey] = scrubSecrets(idValue);
+			if (typeof idValue === 'string') result[idKey] = scrubTraceText(idValue);
 			else if (typeof idValue === 'number') result[idKey] = idValue;
 		}
 		return result;
@@ -122,7 +150,7 @@ function summarizeTraceValue(value: unknown, depth = 0): unknown {
  * @returns The value the trace header carries.
  */
 export function safeTraceTarget(path: string): string {
-	return scrubSecrets(traceTargetShape(scrubSecrets(path)));
+	return scrubTraceText(traceTargetShape(scrubTraceText(path)));
 }
 
 /**

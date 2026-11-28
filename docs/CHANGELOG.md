@@ -20,7 +20,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- The panel's data trace no longer carries a secret that appears in a path. With tracing on, each request's `X-AIDD-Data-Trace` header listed the paths and URLs it touched as they were, so a provider key or bot token inside a request path, a recorded URL or a file name came back whole. Only the trace's summary values were cleaned before. Every path and URL in the trace is now cleaned too, while keeping its readable shape, such as `/api/v1/probe/[REDACTED]` or `[REDACTED].json`. A Telegram bot token is caught even though the trace keeps only the path of a URL. Tracing is off unless a request turns it on.
+- The panel's data trace no longer carries a secret that appears in a path. With tracing on, each request's `X-AIDD-Data-Trace` header listed the paths and URLs it touched as they were, so a provider key or bot token inside a request path, a recorded URL or a file name came back whole. Only the trace's summary values were cleaned before. Every path and URL in the trace is now cleaned too, while keeping its readable shape, such as `/api/v1/probe/[REDACTED]` or `[REDACTED].json`. A Telegram bot token is caught even though the trace keeps only the path of a URL, and so is a secret written percent-encoded, as request paths arrive; harmless encoded text such as `hello%20world` is left as it was. Tracing is off unless a request turns it on.
 
 ## [3.9.36] - 2026-11-27
 

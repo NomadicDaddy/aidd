@@ -176,10 +176,13 @@ describe('trace sources and targets are scrubbed', () => {
 		path: string,
 		record?: () => void,
 	): Promise<{ events: TraceEvent[]; header: string }> {
-		const app = new Elysia().use(dataMovementTracePlugin).get('/api/v1/probe/:value', () => {
-			record?.();
-			return { ok: true };
-		});
+		const app = new Elysia()
+			.use(dataMovementTracePlugin)
+			.get('/api/v1/probe/:value', () => {
+				record?.();
+				return { ok: true };
+			})
+			.get('/api/v1/pair/:first/:second', () => ({ ok: true }));
 		const response = await app.handle(
 			new Request(`http://localhost${path}`, { headers: { 'X-AIDD-Trace-Enabled': '1' } }),
 		);
@@ -196,6 +199,21 @@ describe('trace sources and targets are scrubbed', () => {
 		expect(header).not.toContain(sentinel);
 		expect(byOperation(events, 'api.request')?.target).toBe('/api/v1/probe/[REDACTED]');
 		expect(byOperation(events, 'api.response')?.target).toBe('/api/v1/probe/[REDACTED]');
+	});
+
+	// Morticia #70706, Roger #70709: the path stays percent-encoded, so `api_key=<value>` arrives as
+	// `api_key%3D<value>`. The whole header is checked, summary.route included, and a benign
+	// encoded segment beside it keeps its exact text and boundaries.
+	test('a percent-encoded secret in the request path is redacted, and benign encoding is kept', async () => {
+		const value = ['SYNTHETIC', 'ENCODED', 'VALUE', '0123'].join('');
+		const secretSegment = encodeURIComponent(`api_key=${value}`);
+		expect(secretSegment).toContain('%3D');
+		const { events, header } = await traced(`/api/v1/pair/hello%20world/${secretSegment}`);
+		expect(header).not.toContain(value);
+		expect(header).not.toContain(secretSegment);
+		const target = '/api/v1/pair/hello%20world/api_key=[REDACTED]';
+		expect(byOperation(events, 'api.request')?.target).toBe(target);
+		expect(byOperation(events, 'api.response')?.target).toBe(target);
 	});
 
 	test('recorded URLs, basenames, .aidd paths and sources keep their shape and lose the secret', async () => {

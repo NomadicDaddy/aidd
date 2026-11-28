@@ -62,6 +62,17 @@ export function cleanText(value: null | string | undefined, maxLength: number): 
 	return (value ?? '').trim().slice(0, maxLength);
 }
 
+/**
+ * cleanText over the scrubbed value, for user text that is kept or prompted: the scrub comes
+ * before the cut, so a secret straddling `maxLength` leaves no fragment the scrub cannot match.
+ * @param value The text as the caller sent it.
+ * @param maxLength The cap applied after the scrub.
+ * @returns The scrubbed, trimmed and capped text.
+ */
+export function cleanScrubbedText(value: null | string | undefined, maxLength: number): string {
+	return cleanText(scrubSecrets(value ?? ''), maxLength);
+}
+
 export function cleanOptionalText(
 	value: null | string | undefined,
 	maxLength: number,

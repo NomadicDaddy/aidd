@@ -26,7 +26,7 @@ import {
 	statusToExitCode,
 } from './directCycleNormalizer.ts';
 import {
-	cleanText,
+	cleanScrubbedText,
 	directAiRunsCycle,
 	maxProfileTextLength,
 	normalizeBackend,
@@ -46,7 +46,7 @@ async function writeCycleContext(
 	chatService: DirectorChatService,
 	recentSuggestions: SuggestionHistoryEntry[] = [],
 ): Promise<CycleContext> {
-	const directive = cleanText(input.directive, maxProfileTextLength);
+	const directive = cleanScrubbedText(input.directive, maxProfileTextLength);
 	// Suggestion history alone justifies a context document, even for scheduled cycles without a
 	// session or directive. The CLI fallback reads the same context.json, so both AI paths can avoid
 	// recreating identical suggestions.

@@ -14,7 +14,7 @@ import type {
 
 import { wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
-import { directorChatMessages } from '../../backend/src/db/schema.ts';
+import { directorChatMessages, directorChatSessions } from '../../backend/src/db/schema.ts';
 import { DirectorChatAgent } from '../../backend/src/services/director/chatAgent.ts';
 import { DirectorChatService } from '../../backend/src/services/director/chatService.ts';
 import { maxChatMessageLength } from '../../backend/src/services/director/helpers.ts';
@@ -94,7 +94,7 @@ async function chatHarness(options: { replies?: unknown[]; textReply?: string })
 		sqlite.close();
 		await removeTempTree(dir);
 	};
-	return { close, rows, service };
+	return { close, db, rows, service };
 }
 
 describe('Director chat scrubbing before the length cap', () => {
@@ -145,6 +145,22 @@ describe('Director chat scrubbing before the length cap', () => {
 			expect(actions[1]?.status).toBe('error');
 			expect(actions[1]?.error).toContain('[REDACTED]');
 			expect(actions[1]?.summary).toContain('[REDACTED]');
+		} finally {
+			await chat.close();
+		}
+	});
+	test('an explicit session title straddling its 120-character cap leaves no fragment', async () => {
+		// A direct API caller may name the session (Morticia #70895).
+		const chat = await chatHarness({});
+		try {
+			const title = `${'e'.repeat(120 - fragment.length - 1)} ${sentinel}`;
+			const session = await chat.service.createChatSession(title);
+			const stored = await chat.db
+				.select()
+				.from(directorChatSessions)
+				.where(eq(directorChatSessions.id, session.id ?? ''));
+			expect(stored[0]?.title).not.toContain(fragment);
+			expect(stored[0]?.title.startsWith('eeee')).toBe(true);
 		} finally {
 			await chat.close();
 		}

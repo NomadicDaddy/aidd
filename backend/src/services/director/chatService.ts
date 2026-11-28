@@ -25,7 +25,7 @@ import { HttpError } from '../errors.ts';
 import { type DirectorChatAgent, NoToolCallingProviderError } from './chatAgent.ts';
 import { runTextOnlyChatTurn } from './chatTextTurn.ts';
 import {
-	cleanText,
+	cleanScrubbedText,
 	createChatMessageId,
 	createChatSessionId,
 	mapChatMessage,
@@ -86,7 +86,7 @@ export class DirectorChatService {
 			createdAt: now,
 			id: createChatSessionId(),
 			profileId: profile.id,
-			title: cleanText(title, 120) || 'Director Chat',
+			title: cleanScrubbedText(title, 120) || 'Director Chat',
 			updatedAt: now,
 		};
 		await this.db.insert(directorChatSessions).values(session);
@@ -120,7 +120,7 @@ export class DirectorChatService {
 		const profile = await this.profileService.ensureDefaultProfile();
 		// Scrubbed before the length cap, so a secret straddling it leaves no fragment, and before
 		// it is stored, titled from or sent on (the session title is cut from it).
-		const content = cleanText(scrubSecrets(input.content), maxChatMessageLength);
+		const content = cleanScrubbedText(input.content, maxChatMessageLength);
 		// Same reason: the route accepts any string, so a whitespace-only message is a bad
 		// request the caller can fix, not an unhandled server error.
 		if (!content) throw new HttpError('Director chat message cannot be empty.', 400);

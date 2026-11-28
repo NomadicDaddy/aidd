@@ -17,6 +17,7 @@ import { directorCycles, suggestions } from '../../backend/src/db/schema.ts';
 import { lastMeaningfulLines } from '../../backend/src/services/appLauncher/launchProcess.ts';
 import { executeCycle } from '../../backend/src/services/director/cycleExecutor.ts';
 import { failCycle } from '../../backend/src/services/director/cycleFailure.ts';
+import { maxProfileTextLength } from '../../backend/src/services/director/helpers.ts';
 import { ShellCommandRunner } from '../../backend/src/services/pipeline/shellCommandRunner.ts';
 import { createDirectorMode } from '../../cli/src/modes/director.ts';
 import { testTempDir } from '../_helpers/temp.ts';
@@ -169,13 +170,19 @@ describe('Director cycle persistence', () => {
 				fleetAggregations: { fleetHealthScore: 90 },
 				projects: [],
 			} as never;
-			const input = { directive: `focus ${sentinel}`, sessionId: 'session_s' };
+			// The directive is over its 8,000-character cap with the cut inside the secret (Morticia
+			// #70895), so only a scrub before the cut keeps the 12-character fragment out.
+			const directive = `${'f'.repeat(maxProfileTextLength - 13)} ${sentinel}`;
+			const input = { directive, sessionId: 'session_s' };
 			await executeCycle(deps, 'cycle_s', dir, fleetSummary, input, dir, 'operator');
 			expect(prompts).toHaveLength(1);
 			expect(prompts[0]).toContain('use [REDACTED]');
-			expect(prompts[0]).not.toContain(sentinel);
+			expect(prompts[0]).not.toContain(sentinel.slice(0, 12));
+			expect(prompts[0]).toContain('ffff [REDACTED]');
 			for (const name of ['cycle_s-context.json', 'cycle_s-output.json']) {
-				expect(await readFile(join(dir, name), 'utf8')).not.toContain(sentinel);
+				expect(await readFile(join(dir, name), 'utf8')).not.toContain(
+					sentinel.slice(0, 12),
+				);
 			}
 			expect(JSON.stringify(persisted)).not.toContain(sentinel);
 			expect(JSON.stringify(persisted)).toContain('demo: rotate [REDACTED]');

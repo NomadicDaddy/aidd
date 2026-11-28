@@ -5,12 +5,23 @@
  * It does reach the home directory variables, which the policy otherwise refuses to let a command
  * name. The check used to be one regex on `printenv`, and a redirect, a flag, a second variable
  * name, or any of the other commands that print the environment went through.
+ *
+ * It is a lexical scan: it finds the shell's own dump commands at every position bash would run a
+ * word as a command (commandPositions: through `command`, `builtin`, `time`, `eval`, `{`, `do` and
+ * the other wrappers), with names decoded as bash decodes them (wordsOf: `print\env` and `e''nv`
+ * run `printenv` and `env`). It does not stop a launched program from reading its own
+ * environment, such as `node -e 'console.log(process.env)'`; buildToolSubprocessEnv's stripped
+ * environment is the credential boundary. `command -v env`, which only prints env's path, is
+ * refused too: the check reads it as a bare `env` and does not special-case the lookup.
  */
 
 import { simpleCommands } from './shell-policy-git.ts';
-import { tokenizeShell } from './shell-policy-tokens.ts';
+import { commandPositions, isAssignment, wordsOf } from './shell-policy-shells.ts';
 
-/** Redirections are not arguments: `printenv > out.txt` is still a bare `printenv`. */
+/**
+ * Redirections are not arguments: `printenv > out.txt` is still a bare `printenv`. Stripped before
+ * wordsOf, which leaves a dangling `2>` (from `printenv 2>&1`, split at its `&`) as a word.
+ */
 const REDIRECTION = /\d*(?:>>?|<)&?\s*[^\s;|&()]*/g;
 
 /** `declare`, `typeset` and `export` print every variable when given only these flags. */
@@ -20,18 +31,11 @@ function commandName(word: string): string {
 	return (word.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 }
 
-function isAssignment(word: string): boolean {
-	return /^[A-Za-z_]\w*=/.test(word);
-}
-
-function segmentDumps(segment: string, homeNames: ReadonlySet<string>): boolean {
-	const words = tokenizeShell(segment.replace(REDIRECTION, ' ')).map((token) => token.text);
-	let index = 0;
-	while (isAssignment(words[index] ?? '')) index += 1;
-	const name = commandName(words[index] ?? '');
-	const args = words.slice(index + 1);
+/** True when the command at `words[0]`, given the words after it, prints the environment. */
+function dumpsAt(words: string[], homeNames: ReadonlySet<string>): boolean {
+	const args = words.slice(1);
 	const operands = args.filter((arg) => !arg.startsWith('-'));
-	switch (name) {
+	switch (commandName(words[0] ?? '')) {
 		case 'declare':
 		case 'export':
 		case 'typeset':
@@ -51,6 +55,12 @@ function segmentDumps(segment: string, homeNames: ReadonlySet<string>): boolean 
 		default:
 			return false;
 	}
+}
+
+/** Every word bash would run as a command in the segment, judged with the words after it. */
+function segmentDumps(segment: string, homeNames: ReadonlySet<string>): boolean {
+	const words = wordsOf(segment.replace(REDIRECTION, ' '));
+	return commandPositions(words).some((index) => dumpsAt(words.slice(index), homeNames));
 }
 
 export function dumpsEnvironment(command: string, homeVariableNames: string[]): boolean {

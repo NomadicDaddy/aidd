@@ -20,6 +20,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.41] - 2026-11-28
+
+### Fixed
+
+- An artifact refresh no longer drops a project's existing test scenarios. `refresh-project-artifacts` rewrote `.aidd/testing-scenarios.md` from scratch, and the rewrite lost named flags, values, exit codes and acceptance checks the old list held. It now adds scenarios for uncovered capabilities and keeps the rest. Where the current source contradicts part of a scenario, only that part is corrected, and the run's changelog entry lists each correction. `testing-scenarios --mode refresh`, run directly, still rewrites the list, but must carry each old scenario's commands, values and acceptance checks into the new one, or report each it retires with the reason.
+
 ## [3.9.40] - 2026-11-28
 
 ### Fixed

@@ -81,4 +81,55 @@ describe('scenario catalogue parsing', () => {
 		const inserted = before.replace('## B', `${entry}\n## B`);
 		expect([...documentedScenarioChanges(before, inserted)]).toEqual(['s4']);
 	});
+
+	// farwake and g5 number their scenarios as headings, each with steps that restart at 1.
+	const SECTIONED = [
+		'# Testing Scenarios',
+		'',
+		'## 0. Readiness',
+		'',
+		'1. `bun run start` reports ready.',
+		'2. `GET /api/health` is 200.',
+		'',
+		'## 1. Registration',
+		'',
+		'1. Register a captain.',
+		'2. Land on `/play` with 4,000 credits.',
+		'',
+		'## Status note',
+		'',
+		'1. Not a scenario.',
+		'',
+	].join('\n');
+
+	test('a catalogue with numbered headings is keyed by heading, steps included', () => {
+		expect([...parseScenarios(SECTIONED).keys()]).toEqual(['0', '1']);
+
+		// A changed step marks its own section, though another section has a step 2 as well.
+		const changed = SECTIONED.replace('with 4,000 credits', 'with some credits');
+		expect(findScenarioLosses(SECTIONED, changed)).toEqual([
+			{ id: '1', kind: 'changed', lostValues: [] },
+		]);
+		// Text under an unnumbered heading belongs to no scenario.
+		expect(
+			findScenarioLosses(SECTIONED, SECTIONED.replace('Not a scenario', 'Still not')),
+		).toEqual([]);
+	});
+
+	test('a documented item that wraps onto a second line still counts', () => {
+		const before = '## [2026-11-27]\n\nOlder entry.\n';
+		const entry = [
+			'## [2026-11-28] - Project artifact refresh',
+			'',
+			'Corrected or retired scenarios:',
+			'',
+			'- 13: Increased the sweep from ten to eleven panels, because',
+			'  `apps/web/src/pages/PlayPanelDeck.tsx` registers the Planets panel.',
+			'- 17: Replaced the cargo expectation, because `salvage.ts`',
+			'  calculates the share.',
+			'',
+		].join('\n');
+
+		expect([...documentedScenarioChanges(before, `${entry}\n${before}`)]).toEqual(['13', '17']);
+	});
 });

@@ -47,13 +47,33 @@ function tableRows(text: string): [string, string][] {
 	});
 }
 
+// `## N. Title`: a catalogue that numbers its scenarios as headings (farwake, g5), each with its own
+// steps that restart at 1.
+const NUMBERED_HEADING = /^#{2,6}[ \t]+(\d+)\.[ \t]+(.*)$/;
+const sectionEnds = (line: string): boolean => /^#/.test(line) || /^---\s*$/.test(line);
+
+/** Each numbered heading's section, from the heading to the next heading or `---` rule. */
+function headingSections(text: string): [string, string][] {
+	const sections: [string, string[]][] = [];
+	for (const line of text.split(/\r?\n/)) {
+		const heading = NUMBERED_HEADING.exec(line);
+		if (heading !== null) sections.push([heading[1] ?? '', [heading[2] ?? '']]);
+		else if (sectionEnds(line)) sections.push(['', []]);
+		else sections.at(-1)?.[1].push(line);
+	}
+	return sections.filter(([id]) => id !== '').map(([id, parts]) => [id, parts.join(' ')]);
+}
+
 /**
- * Scenarios by id, each as its whitespace-collapsed text without the id. A numbered item is keyed
- * by its number, and a table row by its first cell.
+ * Scenarios by id, each as its whitespace-collapsed text without the id. A catalogue with numbered
+ * headings is keyed by heading, each scenario being its whole section, steps and tables included.
+ * Otherwise a numbered item is keyed by its number, and a table row by its first cell.
  */
 export function parseScenarios(text: string): Map<string, string> {
+	const sections = headingSections(text);
+	const entries = sections.length > 0 ? sections : [...numberedItems(text), ...tableRows(text)];
 	const scenarios = new Map<string, string>();
-	for (const [id, body] of [...numberedItems(text), ...tableRows(text)]) {
+	for (const [id, body] of entries) {
 		if (!scenarios.has(keyOf(id))) scenarios.set(keyOf(id), collapse(body));
 	}
 	return scenarios;
@@ -161,6 +181,20 @@ function listItemId(line: string): string | undefined {
 	return keyOf(item[1] ?? '');
 }
 
+/**
+ * Join each wrapped list item's indented continuation lines onto it, so an item that wraps after
+ * "because" (as Prettier-formatted Markdown does) reads as one line. A new `-` item is not folded.
+ */
+function foldContinuations(lines: readonly string[]): string[] {
+	const folded: string[] = [];
+	for (const line of lines) {
+		const continues = /^\s+\S/.test(line) && !/^\s*[-*]\s/.test(line) && folded.length > 0;
+		if (continues) folded[folded.length - 1] = `${folded.at(-1)} ${line.trim()}`;
+		else folded.push(line);
+	}
+	return folded;
+}
+
 function listAfter(lines: readonly string[], from: number): string[] {
 	const ids: string[] = [];
 	for (const line of lines.slice(from)) {
@@ -180,7 +214,9 @@ export function documentedScenarioChanges(
 	after: null | string,
 ): Set<string> {
 	if (after === null) return new Set();
-	const added = addedLines(before ?? '', after).filter((line) => line.trim() !== '');
+	const added = foldContinuations(
+		addedLines(before ?? '', after).filter((line) => line.trim() !== ''),
+	);
 	const documented = new Set<string>();
 	added.forEach((line, index) => {
 		if (!/corrected or retired/i.test(line)) return;

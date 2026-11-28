@@ -326,13 +326,17 @@ describe('a replacement start while the previous exit write is held', () => {
 		} finally {
 			gated.release();
 			gated.releaseRead();
-			await drainLaunch(service, projectId).catch(() => undefined);
-			// Whatever the marker last names, so a run on unfenced code leaves no process behind.
+			// Whatever the marker last names, so a run on unfenced code leaves no orphan behind.
 			const marker = await Bun.file(join(projectDir, 'dev-marker.txt'))
 				.text()
 				.catch(() => '');
 			if (Number(marker) > 0) await killProcessTree(Number(marker));
-			gated.sqlite.close();
+			// Killing settles no exit write, so the drain must succeed before the close (#70355).
+			try {
+				await drainLaunch(service, projectId);
+			} finally {
+				gated.sqlite.close();
+			}
 		}
 	}, 30_000);
 

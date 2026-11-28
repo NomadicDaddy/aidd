@@ -63,10 +63,20 @@ The public release changelog is [CHANGELOG.md](./CHANGELOG.md) (Keep a Changelog
 
 ## Validation
 
-Before committing docs or metadata changes in aidd:
+For documentation changes, check the affected links and rely on the repository's commit hooks for
+the format and leak checks.
+
+```powershell
+bun run check:docs
+```
+
+For local project metadata, use the check that matches the artifact you changed. aidd runs feature
+validation at the end of its managed sessions.
 
 ```powershell
 bun run start -- --project-dir . --check-features
 bun run start -- --project-dir . --check-artifacts
-bun run smoke:qc
 ```
+
+Use `bun run smoke:qc:fast` for ordinary code changes. Use the full `bun run smoke:qc` for approved
+public releases and before merging gate-pipeline changes.

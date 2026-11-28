@@ -78,9 +78,9 @@ A Feature capturing follow-up fix work, distinguished by a `remediation-` id pre
 
 **Milestone**:
 A named roadmap bucket defined in `.aidd/roadmap.json` that groups Features; every Feature
-directory must map to one. Milestone names are internal planning labels (aidd's own roadmap uses
-`MVP`, `v1.0`, `v2.0`, and `v3.0`), not product releases: only `v3.0` corresponds to a public
-version. A roadmap axis, unrelated to Phase or Maturity stage.
+directory must map to one. aidd's roadmap includes labels such as `MVP`, `v3.9`, and `v4.0`.
+A version-shaped Milestone can group work across several patch releases. Phase and Maturity stage
+describe different aspects of a Project.
 _Avoid_: Release, sprint, phase.
 
 **Dependency**:
@@ -198,6 +198,7 @@ as Recipe Steps; each has usage telemetry. Bundled skills merge with managed imp
 An audit definition in `audits/` describing a class of review (e.g. `SECURITY`, `DEAD_CODE`,
 `TECHDEBT`). Running one in `audit` Mode produces Audit findings and an Audit report
 (`.aidd/audit-reports/<AUDIT>-YYYY-MM-DD.md`).
+When a Run requests several Audits, each agent session receives one Audit.
 
 **Interview**:
 A Mode/flow that asks project-onboarding questions; answers persist to `.aidd/responses.md` /

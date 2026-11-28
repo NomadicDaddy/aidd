@@ -64,9 +64,16 @@ export async function runGit(projectDir: string, args: string[]): Promise<string
 		stdout: 'pipe',
 		windowsHide: true,
 	});
-	const stdout = await new Response(proc.stdout).text();
-	if ((await proc.exited) !== 0) {
-		throw new Error(`git ${args.join(' ')} failed: ${await new Response(proc.stderr).text()}`);
+	const [exitCode, stdout, stderr] = await Promise.all([
+		proc.exited,
+		new Response(proc.stdout).text(),
+		new Response(proc.stderr).text(),
+	]);
+	if (exitCode !== 0) {
+		// Both streams: git reports some failures, such as "nothing to commit", on stdout alone.
+		throw new Error(
+			`git ${args.join(' ')} exited ${exitCode}\nstdout: ${stdout.trim()}\nstderr: ${stderr.trim()}`,
+		);
 	}
 	return stdout;
 }
@@ -89,12 +96,9 @@ export async function makeProject(name: string, root = tmpRoot): Promise<FileAid
 	);
 	await writeFile(join(projectDir, dirtyPath), committedContent);
 	await writeFile(join(projectDir, 'src', 'own.ts'), committedContent);
-	const init = Bun.spawn(['git', 'init', projectDir], {
-		stderr: 'pipe',
-		stdout: 'pipe',
-		windowsHide: true,
-	});
-	await init.exited;
+	// Through runGit, so a failed init stops here with its output instead of surfacing later as a
+	// commit with nothing to say (R22 at 239912a5, #71075).
+	await runGit(projectDir, ['init']);
 	await runGit(projectDir, ['config', 'user.email', 'aidd-test@example.invalid']);
 	await runGit(projectDir, ['config', 'user.name', 'aidd Test']);
 	await runGit(projectDir, ['add', '.']);

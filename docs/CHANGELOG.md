@@ -21,6 +21,13 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.42] - 2026-11-28
+
+### Fixed
+
+- The test-scenario guard reads catalogues that number their scenarios as headings (`## 3. Title`), such as farwake's and g5's. It read each section's numbered steps as the scenarios, and since the steps restart at 1 in every section, most of those catalogues' scenarios went unchecked. Each scenario is now its whole section, steps included.
+- A "Corrected or retired scenarios:" item that wraps onto a second line now counts. When "because" ended the first line and the source was on the next, the item was ignored, so a correctly documented change could have been undone.
+
 ## [3.9.41] - 2026-11-28
 
 ### Fixed

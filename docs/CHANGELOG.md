@@ -25,7 +25,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- The test-scenario guard reads catalogues that number their scenarios as headings (`## 3. Title`), such as farwake's and g5's. It read each section's numbered steps as the scenarios, and since the steps restart at 1 in every section, most of those catalogues' scenarios went unchecked. Each scenario is now its whole section, steps and any deeper headings such as `### Acceptance` included, up to the next heading at its level. A `#` comment inside a fenced code block no longer ends a scenario.
+- The test-scenario guard reads catalogues that number their scenarios as headings (`## 3. Title`), such as farwake's and g5's. It read each section's numbered steps as the scenarios, and since the steps restart at 1 in every section, most of those catalogues' scenarios went unchecked. Each scenario is now its whole section, steps and any deeper headings such as `### Acceptance` included, up to the next heading at its level. A `#` comment inside a fenced code block no longer ends a scenario, and a fence closes only on a marker of the same kind at least as long, so a three-backtick example inside a four-backtick fence stays inside it.
 - A "Corrected or retired scenarios:" item that wraps onto a second line now counts. When "because" ended the first line and the source was on the next, the item was ignored, so a correctly documented change could have been undone.
 
 ## [3.9.41] - 2026-11-28

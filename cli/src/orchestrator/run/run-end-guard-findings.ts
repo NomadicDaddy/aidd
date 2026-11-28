@@ -2,7 +2,7 @@ import { destroyedLeasedFeatureMarker } from 'aidd-shared/runs/outcome';
 
 import type { RunAccumulator } from './types.ts';
 
-import { scenarioCatalogSummaryPart } from './scenario-catalog-guard.ts';
+import { scenarioCatalogSummaryParts } from './scenario-catalog-guard.ts';
 
 /**
  * The run-summary parts for damage a post-iteration guard found. The offending run is usually a
@@ -22,7 +22,6 @@ export function runEndGuardFindings(acc: RunAccumulator): string[] {
 			`[feature-lease] this run deleted ${acc.destroyedLeasedFeatures.length} feature record(s) another live run was working on: ${destroyed} — restore them from git history.`,
 		);
 	}
-	const scenarios = scenarioCatalogSummaryPart(acc);
-	if (scenarios !== undefined) parts.push(scenarios);
+	parts.push(...scenarioCatalogSummaryParts(acc));
 	return parts;
 }

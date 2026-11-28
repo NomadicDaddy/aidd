@@ -18,10 +18,7 @@ import type { BackendFactory } from '../triumvirate.ts';
 import type { extractTriumviratePlanningRecovery } from '../triumvirate/planning-recovery.ts';
 import type { RunAiSummarizer } from './ai-summary.ts';
 import type { DoctorProber } from './doctor.ts';
-import type {
-	ScenarioCatalogRestoration,
-	ScenarioCatalogSnapshot,
-} from './scenario-catalog-guard.ts';
+import type { ScenarioCatalogFinding, ScenarioCatalogSnapshot } from './scenario-catalog-guard.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
 export interface OrchestratorDeps {
@@ -203,9 +200,9 @@ export interface RunAccumulator {
 	runStartedAt: string;
 	runStartedAtMs: number;
 	runTotals: typeof initialRunTotals;
-	/** Catalogues the scenario guard put back, carried into the run summary like
-	 * destroyedLeasedFeatures. */
-	scenarioCatalogRestorations?: ScenarioCatalogRestoration[];
+	/** Catalogues the scenario guard put back or could not check, carried into the run summary
+	 * like destroyedLeasedFeatures. */
+	scenarioCatalogFindings?: ScenarioCatalogFinding[];
 	scopeOverrun: boolean;
 	/** How many iterations completed a feature outside their allowed set. The first is corrected
 	 * in-flight; a repeat means the boundary is not being respected and ends the run. */

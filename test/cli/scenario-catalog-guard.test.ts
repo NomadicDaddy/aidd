@@ -8,16 +8,17 @@ import type { OrchestratorDeps, RunAccumulator } from '../../cli/src/orchestrato
 import { captureFeatureCompletionSnapshot } from '../../cli/src/orchestrator/run/feature-scope.ts';
 import { runEndGuardFindings } from '../../cli/src/orchestrator/run/run-end-guard-findings.ts';
 import {
-	findScenarioLosses,
 	pushScenarioCatalogRestorations,
 	scenarioCatalogRestoredMarker,
+	scenarioCatalogUncheckedMarker,
 } from '../../cli/src/orchestrator/run/scenario-catalog-guard.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // An agent edits .aidd/testing-scenarios.md directly, so keeping existing scenarios is enforced
 // after each iteration. These cases make the edits artifact runs made on 2026-11-28 (Steward
 // #72805): drop a scenario, drop a named value, shorten one. A change listed with its old number
-// and a reason under "Corrected or retired scenarios:" in the run's changelog entry stands.
+// and a reason under "Corrected or retired scenarios:" in the run's changelog entry stands. The
+// parsing itself is covered in scenario-catalog-parse.test.ts.
 
 const CATALOG = [
 	'# Testing Scenarios: Demo',
@@ -39,10 +40,10 @@ const CATALOG = [
 
 const CHANGELOG = '## [2026-11-27] - Earlier work\n\nDid things.\n';
 
-async function project(): Promise<{ dir: string; store: FileAiddStore }> {
+async function project(catalog = CATALOG): Promise<{ dir: string; store: FileAiddStore }> {
 	const dir = await testTempDir('aidd-scenario-guard-');
 	await mkdir(join(dir, '.aidd'), { recursive: true });
-	await writeFile(join(dir, '.aidd', 'testing-scenarios.md'), CATALOG);
+	await writeFile(join(dir, '.aidd', 'testing-scenarios.md'), catalog);
 	await writeFile(join(dir, '.aidd', 'CHANGELOG.md'), CHANGELOG);
 	return { dir, store: new FileAiddStore(dir) };
 }
@@ -58,13 +59,13 @@ function freshAcc(): RunAccumulator {
 async function runGuard(
 	dir: string,
 	store: FileAiddStore,
-	edit: {
-		catalog: (text: string) => string;
-		changelog?: string;
-	},
+	edit: { catalog: (text: string) => string; changelog?: string; original?: string },
 ) {
 	const before = await captureFeatureCompletionSnapshot(store);
-	await writeFile(join(dir, '.aidd', 'testing-scenarios.md'), edit.catalog(CATALOG));
+	await writeFile(
+		join(dir, '.aidd', 'testing-scenarios.md'),
+		edit.catalog(edit.original ?? CATALOG),
+	);
 	if (edit.changelog !== undefined) {
 		await writeFile(join(dir, '.aidd', 'CHANGELOG.md'), `${edit.changelog}\n${CHANGELOG}`);
 	}
@@ -84,6 +85,11 @@ async function archived(dir: string): Promise<string[]> {
 	return Promise.all(names.map((name) => readFile(join(folder, name), 'utf8')));
 }
 
+const restorations = (acc: RunAccumulator) =>
+	(acc.scenarioCatalogFindings ?? []).flatMap((item) =>
+		item.kind === 'restored' ? [item.losses] : [],
+	);
+
 const dropTwo = (text: string): string => text.replace(/^2\. .*\n/m, '').replace(/^3\./m, '2.');
 
 describe('scenario catalogue guard', () => {
@@ -93,8 +99,8 @@ describe('scenario catalogue guard', () => {
 
 		expect(live).toBe(CATALOG);
 		expect(await archived(dir)).toEqual([dropTwo(CATALOG)]);
-		const losses = acc.scenarioCatalogRestorations?.[0]?.losses ?? [];
-		expect(losses.map((loss) => `${loss.number} ${loss.kind}`)).toContain('3 omitted');
+		const losses = restorations(acc)[0] ?? [];
+		expect(losses.map((loss) => `${loss.id} ${loss.kind}`)).toContain('3 omitted');
 		expect(acc.pendingCarryoverNotes.join('\n')).toContain('Corrected or retired scenarios:');
 	});
 
@@ -106,8 +112,8 @@ describe('scenario catalogue guard', () => {
 		});
 
 		expect(live).toBe(CATALOG);
-		expect(acc.scenarioCatalogRestorations?.[0]?.losses).toEqual([
-			{ kind: 'narrowed', lostValues: ['demo export --format csv'], number: 2 },
+		expect(restorations(acc)).toEqual([
+			[{ id: '2', kind: 'narrowed', lostValues: ['demo export --format csv'] }],
 		]);
 	});
 
@@ -118,9 +124,7 @@ describe('scenario catalogue guard', () => {
 		});
 
 		expect(live).toBe(CATALOG);
-		expect(acc.scenarioCatalogRestorations?.[0]?.losses).toEqual([
-			{ kind: 'narrowed', lostValues: [], number: 3 },
-		]);
+		expect(restorations(acc)).toEqual([[{ id: '3', kind: 'narrowed', lostValues: [] }]]);
 	});
 
 	test('a retirement listed with its number and a reason stands', async () => {
@@ -136,19 +140,32 @@ describe('scenario catalogue guard', () => {
 		const { acc, live } = await runGuard(dir, store, { catalog: dropTwo, changelog });
 
 		expect(live).toBe(dropTwo(CATALOG));
-		expect(acc.scenarioCatalogRestorations).toBeUndefined();
+		expect(acc.scenarioCatalogFindings).toBeUndefined();
 		expect(await archived(dir)).toEqual([]);
 	});
 
-	test('a source-backed correction listed in the changelog stands', async () => {
+	test('a later run documenting under the same heading is recognised too', async () => {
 		const { dir, store } = await project();
-		const corrected = (text: string): string =>
-			text.replace(' and keeps the filter after a reload', '');
-		const changelog =
-			'Corrected or retired scenarios:\n- 3: dropped the filter clause, because the filter was removed';
-		const { live } = await runGuard(dir, store, { catalog: corrected, changelog });
+		const earlier =
+			'## [2026-11-26] - First refresh\n\nCorrected or retired scenarios:\n\n' +
+			'- 1: reworded, because the flag was renamed\n';
+		await writeFile(join(dir, '.aidd', 'CHANGELOG.md'), `${earlier}\n${CHANGELOG}`);
+		const before = await captureFeatureCompletionSnapshot(store);
+		const corrected = CATALOG.replace(' and keeps the filter after a reload', '');
+		await writeFile(join(dir, '.aidd', 'testing-scenarios.md'), corrected);
+		const later =
+			'## [2026-11-28] - Second refresh\n\nCorrected or retired scenarios:\n\n' +
+			'- 3: dropped the filter clause, because src/filter.ts was removed\n';
+		await writeFile(join(dir, '.aidd', 'CHANGELOG.md'), `${later}\n${earlier}\n${CHANGELOG}`);
+		const acc = freshAcc();
+		await pushScenarioCatalogRestorations(
+			acc,
+			{ store } as unknown as OrchestratorDeps,
+			before.scenarioCatalog,
+		);
 
-		expect(live).toBe(corrected(CATALOG));
+		expect(await readFile(join(dir, '.aidd', 'testing-scenarios.md'), 'utf8')).toBe(corrected);
+		expect(acc.scenarioCatalogFindings).toBeUndefined();
 	});
 
 	test('an item with no reason does not count as documented', async () => {
@@ -161,64 +178,93 @@ describe('scenario catalogue guard', () => {
 		expect(live).toBe(CATALOG);
 	});
 
-	test('a list written in an earlier entry does not document this run', async () => {
-		const dir = await testTempDir('aidd-scenario-guard-');
-		await mkdir(join(dir, '.aidd'), { recursive: true });
-		await writeFile(join(dir, '.aidd', 'testing-scenarios.md'), CATALOG);
-		await writeFile(
-			join(dir, '.aidd', 'CHANGELOG.md'),
-			'Corrected or retired scenarios:\n- 2: removed, because it was gone\n',
-		);
-		const store = new FileAiddStore(dir);
-		const before = await captureFeatureCompletionSnapshot(store);
-		await writeFile(join(dir, '.aidd', 'testing-scenarios.md'), dropTwo(CATALOG));
+	test('a dropped table row is restored, and a documented one stands', async () => {
+		const table = [
+			'| Id  | Scenario                          | Expected            |',
+			'| --- | --------------------------------- | ------------------- |',
+			'| S1  | Launch with the default config    | 75 rows appear      |',
+			'| S2  | Type `aidd` in Find a repository  | Only matches remain |',
+			'',
+		].join('\n');
+		const dropS2 = (text: string): string => text.replace(/^\| S2 .*\n/m, '');
+		const first = await project(table);
+		const restored = await runGuard(first.dir, first.store, {
+			catalog: dropS2,
+			original: table,
+		});
+		expect(restored.live).toBe(table);
+		expect(restorations(restored.acc)[0]?.[0]?.id).toBe('s2');
+
+		const second = await project(table);
+		const kept = await runGuard(second.dir, second.store, {
+			catalog: dropS2,
+			changelog: 'Corrected or retired scenarios:\n- S2: retired, because Find was removed',
+			original: table,
+		});
+		expect(kept.live).toBe(dropS2(table));
+	});
+
+	test('a catalogue the guard cannot read is reported unchecked, never passed', async () => {
+		const prose = '# Scenarios\n\nOpen the app and try everything.\n';
+		const { dir, store } = await project(prose);
+		const { acc, live } = await runGuard(dir, store, {
+			catalog: () => '# Scenarios\n',
+			original: prose,
+		});
+
+		expect(live).toBe('# Scenarios\n');
+		expect(acc.scenarioCatalogFindings?.[0]?.kind).toBe('unchecked');
+		expect(runEndGuardFindings(acc)[0]).toStartWith(scenarioCatalogUncheckedMarker);
+	});
+
+	test('a read failure reaches the run summary and the next prompt', async () => {
 		const acc = freshAcc();
 		await pushScenarioCatalogRestorations(
 			acc,
-			{ store } as unknown as OrchestratorDeps,
-			before.scenarioCatalog,
+			{ store: { projectDir: '' } } as unknown as OrchestratorDeps,
+			{
+				catalog: null,
+				changelog: null,
+				error: 'EACCES: permission denied',
+			},
 		);
 
-		expect(await readFile(join(dir, '.aidd', 'testing-scenarios.md'), 'utf8')).toBe(CATALOG);
+		expect(runEndGuardFindings(acc)[0]).toContain('EACCES: permission denied');
+		expect(acc.pendingCarryoverNotes[0]).toContain('could not check');
 	});
 
-	test('appended scenarios and an untouched catalogue are left alone', async () => {
-		const { dir, store } = await project();
-		const appended = (text: string): string =>
+	test('appended scenarios, a deleted catalogue and a missing one', async () => {
+		const appended = await project();
+		const add = (text: string): string =>
 			text.replace('\n\n---', '\n4. Verify the new import refuses a file over 10 MB.\n\n---');
-		const { acc, live } = await runGuard(dir, store, { catalog: appended });
+		const kept = await runGuard(appended.dir, appended.store, { catalog: add });
+		expect(kept.live).toBe(add(CATALOG));
+		expect(kept.acc.scenarioCatalogFindings).toBeUndefined();
 
-		expect(live).toBe(appended(CATALOG));
-		expect(acc.scenarioCatalogRestorations).toBeUndefined();
-		expect(findScenarioLosses(CATALOG, CATALOG)).toEqual([]);
-	});
-
-	test('a deleted catalogue is put back', async () => {
-		const { dir, store } = await project();
-		const before = await captureFeatureCompletionSnapshot(store);
-		await Bun.file(join(dir, '.aidd', 'testing-scenarios.md')).delete();
+		const deleted = await project();
+		const before = await captureFeatureCompletionSnapshot(deleted.store);
+		await Bun.file(join(deleted.dir, '.aidd', 'testing-scenarios.md')).delete();
+		const acc = freshAcc();
 		await pushScenarioCatalogRestorations(
-			freshAcc(),
-			{ store } as unknown as OrchestratorDeps,
+			acc,
+			{ store: deleted.store } as unknown as OrchestratorDeps,
 			before.scenarioCatalog,
 		);
+		expect(await readFile(join(deleted.dir, '.aidd', 'testing-scenarios.md'), 'utf8')).toBe(
+			CATALOG,
+		);
 
-		expect(await readFile(join(dir, '.aidd', 'testing-scenarios.md'), 'utf8')).toBe(CATALOG);
-	});
-
-	test('a project with no catalogue is not given one', async () => {
 		const dir = await testTempDir('aidd-scenario-guard-');
 		await mkdir(join(dir, '.aidd'), { recursive: true });
-		const store = new FileAiddStore(dir);
-		const before = await captureFeatureCompletionSnapshot(store);
+		const none = await captureFeatureCompletionSnapshot(new FileAiddStore(dir));
 		await writeFile(join(dir, '.aidd', 'testing-scenarios.md'), CATALOG);
+		const untouched = freshAcc();
 		await pushScenarioCatalogRestorations(
-			freshAcc(),
-			{ store } as unknown as OrchestratorDeps,
-			before.scenarioCatalog,
+			untouched,
+			{ store: new FileAiddStore(dir) } as unknown as OrchestratorDeps,
+			none.scenarioCatalog,
 		);
-
-		expect(await readFile(join(dir, '.aidd', 'testing-scenarios.md'), 'utf8')).toBe(CATALOG);
+		expect(untouched.scenarioCatalogFindings).toBeUndefined();
 	});
 
 	test('the run summary names the restore', async () => {

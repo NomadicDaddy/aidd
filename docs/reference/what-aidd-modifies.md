@@ -48,13 +48,15 @@ worktree after execution; it does not sandbox a shell process or prevent it from
 elsewhere on the host.
 
 Existing test scenarios are kept the same way. After each iteration, aidd compares
-`.aidd/testing-scenarios.md` with the copy it took before the backend ran. A numbered scenario
-counts as dropped when its number is gone, when a backticked value it named appears nowhere in the
-new catalogue, or when its text got shorter. If the run's `.aidd/CHANGELOG.md` entry doesn't list
-that scenario's old number with a reason under a "Corrected or retired scenarios:" line, aidd puts
-the earlier catalogue back. It first saves the changed one under `.aidd/reports/artifact-refresh/`,
-so nothing is lost, including an edit someone else made while the run was going. The run summary
-names each scenario that caused the restore.
+`.aidd/testing-scenarios.md` with the copy it took before the backend ran. A scenario is a
+numbered item, or a table row named by its first cell. It counts as dropped when its number or
+name is gone, when a backticked value it named appears nowhere in the new catalogue, or when its
+text got shorter. If the run's `.aidd/CHANGELOG.md` entry doesn't list that scenario with a reason
+under a "Corrected or retired scenarios:" line, aidd puts the earlier catalogue back. It first saves
+the changed one under `.aidd/reports/artifact-refresh/`, so nothing is lost, including an edit
+someone else made while the run was going. The run summary names each scenario that caused the
+restore. A catalogue in a format aidd can't read scenarios from, or one it fails to read, is never
+passed: the run summary says it was not checked.
 
 ## Your project's source code
 

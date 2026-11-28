@@ -30,6 +30,9 @@ export type {
  * hand-made 0755 directory or 0644 config would otherwise keep its access. POSIX only; Windows
  * ignores the mode. A missing file is left to writeFile's 0600 creation mode, and any other
  * failure propagates, so the save stops before a credential reaches a file it could not narrow.
+ * The directory is always aidd's own: start.ts passes getUserConfigPath(), `~/.aidd/config.json`,
+ * with no override. A symlinked config is followed, as writeFile already follows it: the link's
+ * target holds the secrets, so it is the target that is narrowed (Morticia #70578).
  * @param dir The config directory.
  * @param file The config file.
  */

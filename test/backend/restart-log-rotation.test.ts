@@ -38,7 +38,25 @@ describe('restart supervisor log rotation', () => {
 				expect(await readFile(join(dir, `${name}.1`), 'utf8')).toBe('12345678');
 				expect(await readFile(join(dir, name), 'utf8')).toBe('next');
 			}
+			// Without the prune, the shift would only have renamed .3 to .4 (Roger #70966).
 			expect(existsSync(expired)).toBe(false);
+			expect(existsSync(join(dir, 'backend-restart.log.4'))).toBe(false);
+		} finally {
+			await removeTempTree(dir);
+		}
+	});
+
+	test('the live check prunes an expired restart-log archive even when nothing rotates', async () => {
+		const dir = await testTempDir('aidd-restart-log-prune-');
+		try {
+			await writeFile(join(dir, 'backend-restart.error.log'), 'small');
+			const expired = join(dir, 'backend-restart.error.log.1');
+			await writeFile(expired, 'old');
+			const old = (Date.now() - BACKEND_LOG_ARCHIVE_MAX_AGE_MS - 60_000) / 1000;
+			utimesSync(expired, old, old);
+			expect(await rotateLiveBackendLogs(dir, 64)).toEqual([false, false, false, false]);
+			expect(existsSync(expired)).toBe(false);
+			expect(await readFile(join(dir, 'backend-restart.error.log'), 'utf8')).toBe('small');
 		} finally {
 			await removeTempTree(dir);
 		}

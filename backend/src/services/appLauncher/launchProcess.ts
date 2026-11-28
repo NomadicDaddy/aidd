@@ -13,6 +13,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { webLogger } from '../../logger.ts';
 import { HttpError } from '../errors.ts';
 import { type CommandArgs, commandLabel, isPidAlive } from './shared.ts';
+import { readSpernakitPids } from './spernakitPidFiles.ts';
 
 const SIGNAL_GRACE_MS = 5000;
 /** Bound on captured stdout/stderr kept in memory per launch command (tail only). */
@@ -197,4 +198,27 @@ export async function stopTrackedPid(pid: number): Promise<void> {
 			'app launcher killed processes the stopped app left holding resources',
 		);
 	}
+}
+
+/**
+ * Signals a running launch to stop: a Spernakit app through its stop script and then any pid its
+ * files still name, a generic app through its tracked pid.
+ * @param projectPath The launched project.
+ * @param pid The generic launch's pid.
+ * @param spernakitStop The Spernakit stop command, for a Spernakit launch only.
+ * @throws HttpError 500 when a generic launch has no pid.
+ */
+export async function signalAppStop(
+	projectPath: string,
+	pid: null | number,
+	spernakitStop: CommandArgs | undefined,
+): Promise<void> {
+	if (spernakitStop) {
+		await runStopCommand(projectPath, spernakitStop);
+		const livePids = (await readSpernakitPids(projectPath)).filter(isPidAlive);
+		for (const livePid of livePids) await stopTrackedPid(livePid);
+		return;
+	}
+	if (pid === null) throw new HttpError('Launch row has no pid', 500);
+	if (isPidAlive(pid)) await stopTrackedPid(pid);
 }

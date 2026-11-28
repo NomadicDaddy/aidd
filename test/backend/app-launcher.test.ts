@@ -1,5 +1,5 @@
 import { mkdir, readFile, rm, utimes } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'bun:test';
 import { resolveExecutable } from 'aidd-shared/lib/executables';
@@ -15,6 +15,7 @@ import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { createDb, insertLaunchRow } from './_helpers/app-launcher-db.ts';
+import { drainLaunch, webProjectConfig } from './_helpers/app-launcher-project.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 interface CapturedMessage {
 	payload: unknown;
@@ -33,30 +34,6 @@ function appLaunchStatuses(messages: CapturedMessage[]): string[] {
 		.filter((message) => message.type === 'app_launch')
 		.map((message) => (message.payload as { status?: unknown }).status)
 		.filter((status): status is string => typeof status === 'string');
-}
-
-function webProjectConfig(root: string) {
-	return {
-		allowRemote: false,
-		allowedOrigins: [],
-		allowedRoots: [root],
-		dataDir: resolve(root, 'data'),
-		hostname: '127.0.0.1',
-		ignoredFolders: ['.git', 'node_modules'],
-		maxConcurrentRuns: 2,
-		maxConcurrentRunsPerProject: 2,
-		autoChainLimit: 3,
-		autoChainRuns: false,
-		useWorktrees: false,
-		port: 3210,
-		spernakitFleetManifest: null,
-		spernakitInitScript: null,
-		spernakitTemplateRef: null,
-		showSpernakitProject: false,
-		spernakitTemplateRepo: 'NomadicDaddy/spernakit',
-		templates: [],
-		traceDataMovement: true,
-	};
 }
 
 async function writeSpernakitProject(projectDir: string): Promise<void> {
@@ -285,6 +262,7 @@ describe('app launcher service', () => {
 
 			expect(stopped.status).toBe('stopped');
 		} finally {
+			await drainLaunch(service, encodeProjectId(projectDir));
 			sqlite.close();
 		}
 	});
@@ -318,6 +296,8 @@ describe('app launcher service', () => {
 			const stopped = await service.stop(encodeProjectId(projectDir));
 			expect(stopped.status).toBe('stopped');
 		} finally {
+			// On the failing path too, before the database closes (the 63f96992 red run, #70203).
+			await drainLaunch(service, encodeProjectId(projectDir));
 			sqlite.close();
 		}
 	});
@@ -374,6 +354,7 @@ describe('app launcher service', () => {
 			expect(alive).toBe(false);
 		} finally {
 			await killProcessTree(childPid);
+			await drainLaunch(service, encodeProjectId(projectDir));
 			sqlite.close();
 		}
 	}, 20_000);
@@ -396,6 +377,7 @@ describe('app launcher service', () => {
 
 			expect(appLaunchStatuses(messages)).toContain('stopped');
 		} finally {
+			await drainLaunch(service, encodeProjectId(projectDir));
 			sqlite.close();
 		}
 	});

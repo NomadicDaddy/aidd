@@ -1,0 +1,108 @@
+/**
+ * The generic app children this launcher process spawned, each with the promise of its exit
+ * handling (remediation-20261122-app-launcher-test-closes-database-under-exit-handler, clause 5).
+ * A child stays here until that handling has settled, even after its process has exited, so a
+ * stop can wait for the handler's status write before it writes its own (Roger #70230).
+ */
+import { webLogger } from '../../logger.ts';
+import { HttpError } from '../errors.ts';
+
+type Child = ReturnType<typeof Bun.spawn>;
+
+interface Tracked {
+	child: Child;
+	exited: boolean;
+	work: Promise<void>;
+}
+
+/** How a bounded wait for a child's exit handling ended. */
+export type DrainOutcome = 'none' | 'settled' | 'timeout';
+
+export class LaunchedChildren {
+	private readonly tracked = new Map<string, Tracked>();
+
+	/**
+	 * Records a child and runs `onExit` once its process exits. The child is forgotten when that
+	 * handling settles. A failure is logged here, so the handling never rejects unobserved.
+	 * @param projectPath The project the child was launched for.
+	 * @param child The spawned process.
+	 * @param onExit The exit handling, which owns the status write.
+	 */
+	track(projectPath: string, child: Child, onExit: () => Promise<void>): void {
+		const entry: Tracked = { child, exited: false, work: Promise.resolve() };
+		entry.work = child.exited
+			.then(async () => {
+				entry.exited = true;
+				await onExit();
+			})
+			.catch((err: unknown) => {
+				webLogger.error(
+					{ err, pid: child.pid, projectPath },
+					'app launcher exit handling failed',
+				);
+			})
+			.finally(() => {
+				if (this.tracked.get(projectPath) === entry) this.tracked.delete(projectPath);
+			});
+		this.tracked.set(projectPath, entry);
+	}
+
+	/**
+	 * Whether the project has a child of this process whose process has not exited yet.
+	 * @param projectPath The project to check.
+	 * @returns True while that child runs.
+	 */
+	isRunning(projectPath: string): boolean {
+		const entry = this.tracked.get(projectPath);
+		return entry !== undefined && !entry.exited;
+	}
+
+	/**
+	 * Waits, up to `deadlineMs`, for the exit handling of this process's child for the project.
+	 * @param projectPath The project whose child to wait for.
+	 * @param pid Only the child launched with this pid; null for any child this process holds.
+	 * @param deadlineMs The longest wait.
+	 * @returns 'none' when there is no such child, else whether its handling settled in time.
+	 */
+	async drain(
+		projectPath: string,
+		pid: null | number,
+		deadlineMs: number,
+	): Promise<DrainOutcome> {
+		const entry = this.tracked.get(projectPath);
+		if (!entry || (pid !== null && entry.child.pid !== pid)) return 'none';
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const deadline = new Promise<'timeout'>((resolve) => {
+			timer = setTimeout(() => resolve('timeout'), deadlineMs);
+		});
+		try {
+			return await Promise.race([entry.work.then(() => 'settled' as const), deadline]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+}
+
+/**
+ * Turns a stop's unfinished wait into its failure. Nothing has been written when it throws, and
+ * a later stop drains the same child again.
+ * @param outcome How the wait ended.
+ * @param projectPath The project being stopped.
+ * @param pid The pid the wait was for, or null.
+ * @param deadlineMs The wait it had.
+ * @throws HttpError 504 when the exit handling did not finish in time.
+ */
+export function assertExitSettled(
+	outcome: DrainOutcome,
+	projectPath: string,
+	pid: null | number,
+	deadlineMs: number,
+): void {
+	if (outcome !== 'timeout') return;
+	const seconds = String(deadlineMs / 1000);
+	webLogger.warn({ pid, projectPath, seconds }, 'app launcher stop: exit handling unfinished');
+	throw new HttpError(
+		`The app's exit handling did not finish within ${seconds} s; its status is unchanged. Stop it again to retry.`,
+		504,
+	);
+}

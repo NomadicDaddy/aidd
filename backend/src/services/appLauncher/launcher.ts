@@ -11,12 +11,12 @@ import { encodeProjectId } from '../../paths.ts';
 import { HttpError } from '../errors.ts';
 import { restartAfterBoot } from './bootRestart.ts';
 import { DescendantSampler } from './descendantSampler.ts';
+import { assertExitSettled, type DrainOutcome, LaunchedChildren } from './exitTracking.ts';
 import {
 	lastMeaningfulLines,
 	runProjectCommand,
-	runStopCommand,
+	signalAppStop,
 	spawnCommand,
-	stopTrackedPid,
 } from './launchProcess.ts';
 import { withProjectLock } from './projectLock.ts';
 import {
@@ -32,9 +32,8 @@ import {
 	type AppLaunchStatus,
 	type CommandArgs,
 	commandLabel,
-	isPidAlive,
 } from './shared.ts';
-import { primarySpernakitPid, readSpernakitPids } from './spernakitPidFiles.ts';
+import { primarySpernakitPid } from './spernakitPidFiles.ts';
 import { allLaunchStatuses, persistRunningRow } from './statuses.ts';
 
 export type { AppLaunchRecord, AppLaunchStatus } from './shared.ts';
@@ -43,9 +42,13 @@ const SPERNAKIT_START_COMMAND = ['bun', 'run', 'start'] as const;
 const SPERNAKIT_STOP_COMMAND = ['bun', 'run', 'stop'] as const;
 /** Number of trailing non-empty output lines surfaced in a failure message. */
 const FAILURE_TAIL_LINES = 12;
+/** How long a stop waits for a stopped child's exit handling before it reports a 504. */
+const EXIT_DRAIN_MS = 10_000;
 
 interface LauncherDeps {
 	db: WebDatabase;
+	/** The stop's wait for exit handling, EXIT_DRAIN_MS unless a test sets it short. */
+	exitDrainMs?: number;
 	hub?: WebSocketHub;
 	projectService: ProjectService;
 }
@@ -54,7 +57,8 @@ export class AppLauncherService {
 	private readonly db: WebDatabase;
 	private readonly hub: undefined | WebSocketHub;
 	private readonly projectService: ProjectService;
-	private readonly children = new Map<string, ReturnType<typeof Bun.spawn>>();
+	private readonly exitDrainMs: number;
+	private readonly children = new LaunchedChildren();
 	/**
 	 * Project paths the launcher is deliberately stopping. The generic exit handler
 	 * consults this so a launcher-initiated stop is never transiently labelled 'crashed'
@@ -62,10 +66,11 @@ export class AppLauncherService {
 	 */
 	private readonly stopping = new Set<string>();
 	/** What each running app spawned, so an exit can sweep what it left behind. */
-	private readonly descendants = new DescendantSampler((path) => this.children.has(path));
+	private readonly descendants = new DescendantSampler((path) => this.children.isRunning(path));
 
 	constructor(deps: LauncherDeps) {
 		this.db = deps.db;
+		this.exitDrainMs = deps.exitDrainMs ?? EXIT_DRAIN_MS;
 		this.hub = deps.hub;
 		this.projectService = deps.projectService;
 	}
@@ -133,30 +138,36 @@ export class AppLauncherService {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
 		const current = await readRow(this.reconDeps, projectPath);
 		if (!current) throw new HttpError('No launch record for project', 404);
-		if (current.status !== 'running') {
-			return toRecord(current);
-		}
+		if (current.status !== 'running') return await this.settledRecord(projectPath, current);
 		const startedAsSpernakit = current.command === commandLabel(SPERNAKIT_START_COMMAND);
 		this.stopping.add(projectPath);
+		let outcome: DrainOutcome = 'none';
 		try {
-			if (startedAsSpernakit) {
-				await runStopCommand(projectPath, SPERNAKIT_STOP_COMMAND);
-				const livePids = (await readSpernakitPids(projectPath)).filter(isPidAlive);
-				for (const livePid of livePids) {
-					await stopTrackedPid(livePid);
-				}
-			} else {
-				const pid = current.pid;
-				if (pid === null) throw new HttpError('Launch row has no pid', 500);
-				if (isPidAlive(pid)) {
-					await stopTrackedPid(pid);
-				}
-			}
+			const spernakitStop = startedAsSpernakit ? SPERNAKIT_STOP_COMMAND : undefined;
+			await signalAppStop(projectPath, current.pid, spernakitStop);
+			// The stopped child's exit handler writes its status; markStopped must come after it.
+			outcome = await this.children.drain(projectPath, current.pid, this.exitDrainMs);
 		} finally {
-			this.stopping.delete(projectPath);
+			// On a timeout the mark stays, so the late exit is still judged an intentional stop.
+			if (outcome !== 'timeout') this.stopping.delete(projectPath);
 		}
-		this.children.delete(projectPath);
+		assertExitSettled(outcome, projectPath, current.pid, this.exitDrainMs);
 		return await this.markStopped(current, projectPath);
+	}
+
+	/**
+	 * A row already down: a child of this process that exited may still be writing its status.
+	 * @param projectPath The project being stopped.
+	 * @param known The row as the stop first read it.
+	 * @returns The row once that write has settled.
+	 */
+	private async settledRecord(
+		projectPath: string,
+		known: typeof appLaunches.$inferSelect,
+	): Promise<AppLaunchRecord> {
+		const outcome = await this.children.drain(projectPath, null, this.exitDrainMs);
+		assertExitSettled(outcome, projectPath, null, this.exitDrainMs);
+		return toRecord((await readRow(this.reconDeps, projectPath)) ?? known);
 	}
 
 	async getStatus(projectId: string): Promise<AppLaunchRecord> {
@@ -182,25 +193,30 @@ export class AppLauncherService {
 		child.unref();
 		const pid = child.pid;
 		const startedAt = Date.now();
-		this.children.set(projectPath, child);
-		this.descendants.start(projectPath, pid);
-		void child.exited.then(async () => {
+		this.children.track(projectPath, child, async () => {
 			const code = child.exitCode;
 			const signal = child.signalCode;
 			// A launch command starts its servers detached, and when it dies on its own nothing has
 			// signalled them: an orphaned Vite kept port 5173 after a crash and failed every
 			// restart after it. stopTrackedPid sweeps a stop; this is the exit nobody asked for.
 			const orphans = this.descendants.stop(projectPath);
-			this.children.delete(projectPath);
 			const intentionalStop = this.stopping.delete(projectPath);
 			const stoppedAt = Date.now();
 			const status: AppLaunchStatus =
 				intentionalStop || code === 0 || signal !== null ? 'stopped' : 'crashed';
-			this.db
-				.update(appLaunches)
-				.set({ status, stoppedAt, updatedAt: stoppedAt })
-				.where(eq(appLaunches.projectPath, projectPath))
-				.run();
+			// Awaited, so a stop waiting on this handling writes after it (Roger #70218).
+			try {
+				await this.db
+					.update(appLaunches)
+					.set({ status, stoppedAt, updatedAt: stoppedAt })
+					.where(eq(appLaunches.projectPath, projectPath))
+					.run();
+			} catch (err) {
+				webLogger.error(
+					{ err, pid, projectPath, status },
+					'app launcher exit status write failed',
+				);
+			}
 			webLogger.info({ code, pid, projectPath, signal, status }, 'app launcher child exited');
 			this.broadcastStatus(projectPath, status);
 			// After the status is published, so a stop still reports promptly. An intentional stop
@@ -213,6 +229,7 @@ export class AppLauncherService {
 				);
 			}
 		});
+		this.descendants.start(projectPath, pid);
 		return await this.persistRunning(projectPath, commandLabel(command), pid, startedAt);
 	}
 
@@ -266,7 +283,6 @@ export class AppLauncherService {
 			.update(appLaunches)
 			.set({ status: 'stopped', stoppedAt, updatedAt: stoppedAt })
 			.where(eq(appLaunches.projectPath, projectPath));
-		this.children.delete(projectPath);
 		webLogger.info({ pid: current.pid, projectPath }, 'app launcher stopped child');
 		this.broadcastStatus(projectPath, 'stopped');
 		return toRecord({

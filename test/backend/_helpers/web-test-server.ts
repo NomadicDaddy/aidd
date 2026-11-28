@@ -128,7 +128,6 @@ export async function createTestServer(
 		config,
 		diaryService,
 		directorService,
-		database,
 		directAiService: disabledDirectAiRunner,
 		initFailureService: new ProjectInitFailureService(database.db),
 		skillService,

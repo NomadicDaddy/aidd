@@ -217,7 +217,6 @@ export async function startWebServer(
 		appLauncherService,
 		auditService,
 		config,
-		database,
 		diaryService,
 		directAiService,
 		directorService,

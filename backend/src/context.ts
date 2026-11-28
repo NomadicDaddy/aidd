@@ -1,6 +1,5 @@
 import type { ResolvedConfig } from 'aidd-shared/config';
 
-import type { WebDatabaseHandle } from './db/client.ts';
 import type { AppLauncherService } from './services/appLauncher/launcher.ts';
 import type { AuditService } from './services/auditService.ts';
 import type { DiaryService } from './services/diaryService.ts';
@@ -25,7 +24,6 @@ export interface WebContext {
 	appLauncherService: AppLauncherService;
 	auditService?: AuditService;
 	config: ResolvedConfig;
-	database: WebDatabaseHandle;
 	diaryService: DiaryService;
 	directAiService: DirectAiRunner;
 	directorService: DirectorService;

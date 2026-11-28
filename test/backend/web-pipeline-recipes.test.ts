@@ -164,15 +164,6 @@ function makeServerHarness(rootDir: string, workspace: string) {
 	};
 	const config = makeConfig(web);
 	const { db, commands } = wrapWebDatabase(sqlite);
-	const database = {
-		commands,
-		db,
-		path: ':memory:',
-		sqlite,
-		close: async (): Promise<void> => {
-			sqlite.close();
-		},
-	};
 	const hub = new WebSocketHub();
 	const projectService = new ProjectService(web);
 	const recipeService = new RecipeService(rootDir);
@@ -217,7 +208,6 @@ function makeServerHarness(rootDir: string, workspace: string) {
 		config,
 		diaryService,
 		directorService,
-		database,
 		directAiService: disabledDirectAiRunner,
 		initFailureService: new ProjectInitFailureService(db),
 		skillService,

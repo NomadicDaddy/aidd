@@ -1,10 +1,10 @@
 import { default as AlertTriangle } from 'lucide-react/dist/esm/icons/alert-triangle';
 import { default as Loader2 } from 'lucide-react/dist/esm/icons/loader-2';
+import { useState } from 'react';
 import { toast } from 'sonner';
 
 import type { ProjectInitFailure } from '../../api/types.ts';
 
-import { projectInitFailureLogUrl } from '../../api/projects.ts';
 import { Button } from '../../components/ui/button.tsx';
 import { Card } from '../../components/ui/card.tsx';
 import {
@@ -13,13 +13,16 @@ import {
 } from '../../hooks/useProjects.ts';
 import { cn } from '../../lib/cn.ts';
 import { toneBorder, toneSurface, toneText } from '../../lib/tones.ts';
-import { touchTargetTextClass } from '../../lib/touchTarget.ts';
+import { InitFailureLogDialog } from './InitFailureLogDialog.tsx';
 
 // Surfaces failed project-template scaffolds so a broken init stays visible with retry
 // and dismiss actions instead of vanishing after the toast.
 export function ProjectInitFailures({ failures }: { failures: ProjectInitFailure[] }) {
 	const retry = useRetryProjectInitFailure();
 	const dismiss = useDismissProjectInitFailure();
+	// The failure whose log is open. The log is fetched in the app with the stored access token,
+	// since a plain link would reach the guarded route without one.
+	const [viewing, setViewing] = useState<null | ProjectInitFailure>(null);
 	if (failures.length === 0) return null;
 
 	function handleRetry(failure: ProjectInitFailure): void {
@@ -64,13 +67,9 @@ export function ProjectInitFailures({ failures }: { failures: ProjectInitFailure
 							</div>
 							<div className="flex flex-wrap items-center gap-2">
 								{failure.hasLog ? (
-									<a
-										className={`text-xs underline ${toneText.teal} ${touchTargetTextClass}`}
-										href={projectInitFailureLogUrl(failure.id)}
-										rel="noreferrer"
-										target="_blank">
+									<Button onClick={() => setViewing(failure)} variant="ghost">
 										View log
-									</a>
+									</Button>
 								) : null}
 								<Button
 									disabled={retry.isPending}
@@ -104,6 +103,9 @@ export function ProjectInitFailures({ failures }: { failures: ProjectInitFailure
 					</li>
 				))}
 			</ul>
+			{viewing ? (
+				<InitFailureLogDialog failure={viewing} onClose={() => setViewing(null)} />
+			) : null}
 		</Card>
 	);
 }

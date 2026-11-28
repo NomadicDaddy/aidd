@@ -40,13 +40,16 @@ export function createProjectInitFailureRoutes(context: WebContext) {
 		)
 		.get(
 			'/init-failures/:fid/log',
-			async ({ params, set }) => {
+			async ({ params }) => {
 				const logPath = await context.initFailureService.getLogPath(params.fid);
 				if (!logPath) throw new HttpError('No log available for this init failure', 404);
 				const file = Bun.file(logPath);
 				if (!(await file.exists())) throw new HttpError('Log file no longer exists', 404);
-				set.headers['content-type'] = 'text/plain; charset=utf-8';
-				return await file.text();
+				// A Response, not a string: the global security-headers mapper JSON-encodes any
+				// other value as application/json, which would hand the viewer a quoted string.
+				return new Response(await file.text(), {
+					headers: { 'content-type': 'text/plain; charset=utf-8' },
+				});
 			},
 			{ params: projectInitFailureParams },
 		);

@@ -1,10 +1,17 @@
+import { defaultWebConfig } from 'aidd-shared/config';
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
+import { Elysia } from 'elysia';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import type { WebContext } from '../../backend/src/context.ts';
 
 import { wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
+import { buildTrustedRequestHost } from '../../backend/src/originPolicy.ts';
+import { createBearerTokenGuardPlugin } from '../../backend/src/plugins/bearerTokenGuard.ts';
+import { securityHeadersPlugin } from '../../backend/src/plugins/securityHeaders.ts';
 import { createProjectInitFailureRoutes } from '../../backend/src/routes/projectInitFailures.ts';
 import { ProjectInitFailureService } from '../../backend/src/services/project/initFailureService.ts';
 import {
@@ -14,6 +21,8 @@ import {
 	listOpenInitFailures,
 	recordInitFailure,
 } from '../../backend/src/services/project/initFailures.ts';
+import { testTempDir } from '../_helpers/temp.ts';
+import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 function freshDb() {
 	const sqlite = new Database(':memory:');
@@ -155,6 +164,68 @@ describe('project init failures', () => {
 			expect(open[0]?.quarantinePath).toBeNull();
 		} finally {
 			sqlite.close();
+		}
+	});
+});
+
+// audit-feature-integration-1793594921-failed-init-log-links-bypass-the-authenticated-api-
+// transport: the real guard in front of the real log route. A forwarded request without the
+// header is refused before the log is looked up; one with the header gets the text.
+describe('the guarded init-failure log route', () => {
+	const token = ['synthetic', 'guard', 'token'].join('-');
+	const url = 'http://127.0.0.1:3210/api/v1/projects/init-failures/f1/log';
+	const forwarded = { 'x-forwarded-for': '192.0.2.10' };
+
+	async function guardedLogApp() {
+		const dir = await testTempDir('aidd-init-log-guard-');
+		const logPath = join(dir, 'init.log');
+		await writeFile(logPath, 'step 1 ok\nstep 2 <failed>\n');
+		let lookups = 0;
+		const context = {
+			initFailureService: {
+				getLogPath: async () => {
+					lookups += 1;
+					return logPath;
+				},
+			},
+		} as unknown as WebContext;
+		const web = { ...defaultWebConfig, allowRemote: true, authToken: token };
+		// In server.ts's order: the global security-headers mapper, which JSON-encodes any value
+		// that is not a Response, then the guard, then the routes.
+		const app = new Elysia()
+			.use(securityHeadersPlugin)
+			.use(createBearerTokenGuardPlugin(web, buildTrustedRequestHost(web, [])))
+			.use(createProjectInitFailureRoutes(context));
+		return { app, dir, lookups: () => lookups };
+	}
+
+	test('a forwarded request without the header is denied before the log is read', async () => {
+		const { app, dir, lookups } = await guardedLogApp();
+		try {
+			const response = await app.handle(new Request(url, { headers: forwarded }));
+			expect(response.status).toBe(401);
+			const queryOnly = await app.handle(
+				new Request(`${url}?token=${token}`, { headers: forwarded }),
+			);
+			expect(queryOnly.status).toBe(401);
+			expect(lookups()).toBe(0);
+		} finally {
+			await removeTempTree(dir);
+		}
+	});
+
+	test('a forwarded request with a valid header receives the log text', async () => {
+		const { app, dir, lookups } = await guardedLogApp();
+		try {
+			const response = await app.handle(
+				new Request(url, { headers: { ...forwarded, authorization: `Bearer ${token}` } }),
+			);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toContain('text/plain');
+			expect(await response.text()).toBe('step 1 ok\nstep 2 <failed>\n');
+			expect(lookups()).toBe(1);
+		} finally {
+			await removeTempTree(dir);
 		}
 	});
 });

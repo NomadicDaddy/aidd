@@ -27,7 +27,7 @@ import type {
 } from './types.ts';
 import type { LaunchTargetValue } from './types/launchDefaults.ts';
 
-import { apiGet, apiSend } from './client.ts';
+import { apiGet, apiGetText, apiSend } from './client.ts';
 import { projectApiPath } from './projectPath.ts';
 
 export {
@@ -222,8 +222,10 @@ export async function retryProjectInitFailure(id: string): Promise<void> {
 	await apiSend(`/api/v1/projects/init-failures/${encodeURIComponent(id)}/retry`, 'POST');
 }
 
-export function projectInitFailureLogUrl(id: string): string {
-	return `/api/v1/projects/init-failures/${encodeURIComponent(id)}/log`;
+/** The failure's init log as plain text, fetched with the stored access token. */
+export async function getProjectInitFailureLog(id: string, signal?: AbortSignal): Promise<string> {
+	const path = `/api/v1/projects/init-failures/${encodeURIComponent(id)}/log`;
+	return await apiGetText(path, { signal });
 }
 
 export async function importProjects(

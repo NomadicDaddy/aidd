@@ -79,10 +79,23 @@ function traceBackendHeader(response: Response, trace: ApiTraceContext): void {
 	traceDataMovement(event);
 }
 
-async function readJson<T>(response: Response, trace: ApiTraceContext): Promise<T> {
-	const text = await response.text();
-	const parsed = parseResponseJson(text);
+/**
+ * Records the response and returns its duration. `body` is a summary of the parsed body, or
+ * undefined to keep the trace to metadata (status and size), as a plain-text read does.
+ */
+function traceResponse(
+	response: Response,
+	trace: ApiTraceContext,
+	bytes: number,
+	body: unknown,
+): number {
 	const durationMs = Math.round(performance.now() - trace.startedAt);
+	const summary: Record<string, unknown> = {
+		bytes,
+		ok: response.ok,
+		statusText: response.statusText,
+	};
+	if (body !== undefined) summary.body = body;
 	traceDataMovement({
 		category: 'response',
 		durationMs,
@@ -90,35 +103,63 @@ async function readJson<T>(response: Response, trace: ApiTraceContext): Promise<
 		operation: 'api.response',
 		source: trace.method,
 		status: String(response.status),
-		summary: {
-			body: summarizeBody(parsed),
-			bytes: text.length,
-			ok: response.ok,
-			statusText: response.statusText,
-		},
+		summary,
 		target: trace.path,
 		traceId: trace.traceId,
 	});
 	traceBackendHeader(response, trace);
+	return durationMs;
+}
+
+/**
+ * The one failure path for every API read: the backend's `{ error }` message, the access-token
+ * prompt on a 401, and an ApiError carrying the status and the parsed body.
+ */
+function failResponse(
+	response: Response,
+	trace: ApiTraceContext,
+	parsed: unknown,
+	durationMs: number,
+): never {
+	const message =
+		typeof parsed === 'object' && parsed !== null && 'error' in parsed
+			? String(parsed.error)
+			: response.statusText || `Request failed with status ${response.status}`;
+	if (response.status === 401) reportUnauthorized();
+	traceDataMovement({
+		category: 'response',
+		durationMs,
+		layer: 'api',
+		operation: 'api.error',
+		source: trace.method,
+		status: String(response.status),
+		summary: { message },
+		target: trace.path,
+		traceId: trace.traceId,
+	});
+	throw new ApiError(message, response.status, parsed ?? null);
+}
+
+async function readText(response: Response, trace: ApiTraceContext): Promise<string> {
+	const text = await response.text();
 	if (!response.ok) {
-		const message =
-			typeof parsed === 'object' && parsed !== null && 'error' in parsed
-				? String(parsed.error)
-				: response.statusText || `Request failed with status ${response.status}`;
-		if (response.status === 401) reportUnauthorized();
-		traceDataMovement({
-			category: 'response',
-			durationMs,
-			layer: 'api',
-			operation: 'api.error',
-			source: trace.method,
-			status: String(response.status),
-			summary: { message },
-			target: trace.path,
-			traceId: trace.traceId,
-		});
-		throw new ApiError(message, response.status, parsed ?? null);
+		const parsed = parseResponseJson(text);
+		failResponse(
+			response,
+			trace,
+			parsed,
+			traceResponse(response, trace, text.length, summarizeBody(parsed)),
+		);
 	}
+	traceResponse(response, trace, text.length, undefined);
+	return text;
+}
+
+async function readJson<T>(response: Response, trace: ApiTraceContext): Promise<T> {
+	const text = await response.text();
+	const parsed = parseResponseJson(text);
+	const durationMs = traceResponse(response, trace, text.length, summarizeBody(parsed));
+	if (!response.ok) failResponse(response, trace, parsed, durationMs);
 	if (parsed === undefined) {
 		traceDataMovement({
 			category: 'response',
@@ -136,10 +177,11 @@ async function readJson<T>(response: Response, trace: ApiTraceContext): Promise<
 	return parsed as T;
 }
 
-export async function apiGet<T>(
+/** One authenticated GET: the stored access token and trace headers, never a token in the URL. */
+async function sendGet(
 	path: string,
-	options: { signal?: AbortSignal | undefined } = {},
-): Promise<T> {
+	signal: AbortSignal | undefined,
+): Promise<{ response: Response; trace: ApiTraceContext }> {
 	const traceId = createTraceId('api');
 	const startedAt = performance.now();
 	traceDataMovement({
@@ -157,13 +199,31 @@ export async function apiGet<T>(
 			...traceHeaders(traceId),
 		},
 	};
-	if (options.signal !== undefined) init.signal = options.signal;
-	return await readJson<T>(await fetch(path, init), {
-		method: 'GET',
-		path,
-		startedAt,
-		traceId,
-	});
+	if (signal !== undefined) init.signal = signal;
+	return {
+		response: await fetch(path, init),
+		trace: { method: 'GET', path, startedAt, traceId },
+	};
+}
+
+export async function apiGet<T>(
+	path: string,
+	options: { signal?: AbortSignal | undefined } = {},
+): Promise<T> {
+	const { response, trace } = await sendGet(path, options.signal);
+	return await readJson<T>(response, trace);
+}
+
+/**
+ * An authenticated GET of a plain-text resource, such as a log: the body is returned as written,
+ * and a failure takes the same path as apiGet's.
+ */
+export async function apiGetText(
+	path: string,
+	options: { signal?: AbortSignal | undefined } = {},
+): Promise<string> {
+	const { response, trace } = await sendGet(path, options.signal);
+	return await readText(response, trace);
 }
 
 export async function apiSend<T>(

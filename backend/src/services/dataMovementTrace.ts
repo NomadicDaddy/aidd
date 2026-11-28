@@ -1,4 +1,4 @@
-import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
+import { scrubSecrets, SECRET_REDACTED } from 'aidd-shared/lib/secretScrubber';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { basename, sep } from 'node:path';
 
@@ -76,9 +76,11 @@ function sanitizeObject(value: Record<string, unknown>): Record<string, unknown>
 /**
  * scrubSecrets, plus each `/`-separated segment that holds a secret only once percent-decoded:
  * request paths stay encoded, and a rule written for `api_key=…` does not match `api_key%3D…`
- * (Morticia #70706, Roger #70709). The decode is for detection: a segment is replaced, by its
- * decoded and scrubbed form with any `/` re-encoded so the boundaries stay, only when that finds a
- * secret, and benign encoded text is left exactly as it was.
+ * (Morticia #70706, Roger #70709). The decode is for detection: a segment is replaced only when its
+ * decoded form holds a secret, and then everything but the redaction marker is encoded again, so a
+ * decoded `/`, `?`, `#` or non-ASCII character can neither become URL syntax for the shaping nor
+ * an invalid header byte (Roger #70742). Benign encoded text is left exactly as it was. A secret
+ * encoded twice (`%253D`) is decoded once and not found (Morticia #70741).
  * @param value Text bound for the trace header.
  * @returns The text with every secret, raw or encoded, redacted.
  */
@@ -96,7 +98,8 @@ function scrubTraceText(value: string): string {
 				return segment;
 			}
 			const clean = scrubSecrets(decoded);
-			return clean === decoded ? segment : clean.replaceAll('/', '%2F');
+			if (clean === decoded) return segment;
+			return clean.split(SECRET_REDACTED).map(encodeURIComponent).join(SECRET_REDACTED);
 		})
 		.join('/');
 }

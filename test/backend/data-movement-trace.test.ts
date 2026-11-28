@@ -211,7 +211,8 @@ describe('trace sources and targets are scrubbed', () => {
 		const { events, header } = await traced(`/api/v1/pair/hello%20world/${secretSegment}`);
 		expect(header).not.toContain(value);
 		expect(header).not.toContain(secretSegment);
-		const target = '/api/v1/pair/hello%20world/api_key=[REDACTED]';
+		// The rewritten segment stays encoded around the marker (Roger #70742).
+		const target = '/api/v1/pair/hello%20world/api_key%3D[REDACTED]';
 		expect(byOperation(events, 'api.request')?.target).toBe(target);
 		expect(byOperation(events, 'api.response')?.target).toBe(target);
 	});
@@ -227,7 +228,21 @@ describe('trace sources and targets are scrubbed', () => {
 		for (const part of [value, secretSegment, encodeURIComponent(value), 'SYNTH']) {
 			expect(header).not.toContain(part);
 		}
-		const target = '/api/v1/pair/hello%20world/token=[REDACTED]';
+		const target = '/api/v1/pair/hello%20world/token%3D[REDACTED]';
+		expect(byOperation(events, 'api.request')?.target).toBe(target);
+		expect(byOperation(events, 'api.response')?.target).toBe(target);
+	});
+
+	// Roger #70742: in a rewritten segment the surviving text is encoded again, so a decoded `?` or
+	// `#` cannot become URL syntax and a non-ASCII character cannot break the header.
+	test('a mixed segment keeps its benign text encoded around the redaction', async () => {
+		const value = ['SYNTHETIC', 'MIXED', 'VALUE', '0123'].join('');
+		const benign = 'résumé?a=1#frag ';
+		const secretSegment = encodeURIComponent(`${benign}api_key=${value}`);
+		const { events, header } = await traced(`/api/v1/pair/hello%20world/${secretSegment}`);
+		expect(header).not.toContain(value);
+		expect(/^[\x20-\x7e]*$/.test(header)).toBe(true);
+		const target = `/api/v1/pair/hello%20world/${encodeURIComponent(`${benign}api_key=`)}[REDACTED]`;
 		expect(byOperation(events, 'api.request')?.target).toBe(target);
 		expect(byOperation(events, 'api.response')?.target).toBe(target);
 	});

@@ -28,8 +28,12 @@ For the order in which to use these workflows, see
 [ship-changes](#ship-changes) validates changes and opens a pull request. Use the project
 release procedure to approve and publish a release. [deploy](#deploy) validates the build and
 tests, runs the Deployment audit, and rechecks that the working tree is clean before running the
-project deploy command. It polls an optional health URL, then attempts a local deploy tag on a
-clean tree. Review the step results and verify the published artifact or served revision.
+project deploy command. It does not compare HEAD with an approved commit: before deployment, the
+project release procedure or deploy command must verify that HEAD still matches the approved
+commit, and if validation changes HEAD, stop and obtain approval for the new revision before
+deploying. It polls an optional health URL, then attempts a local deploy tag on a clean tree; the
+optional local deploy tag records the clean HEAD at the tagging step. Review the step results and
+verify the published artifact or served revision.
 
 ## Recipe Index
 

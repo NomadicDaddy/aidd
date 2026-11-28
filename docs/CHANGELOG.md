@@ -25,7 +25,7 @@ All notable public aidd releases are documented here.
 
 ### Added
 
-- A new guide, **Manage an application with aidd**, under Guides in the panel's docs, takes one app from a blueprint through a milestone, a release candidate, checking what users received, and the next fix. Getting started, the docs README, the quickstart, the project lifecycle reference and the recipe reference link to it. The recipe reference also says when to use `ship-changes` and `deploy`, and what `deploy` does: it runs the Deployment audit, polls an optional health URL, and attempts a local deploy tag, and it can carry on past an audit or tag failure, so check each step's result.
+- A new guide, **Manage an application with aidd**, under Guides in the panel's docs, takes one app from a blueprint through a milestone, a release candidate, checking what users received, and the next fix. Getting started, the docs README, the quickstart, the project lifecycle reference and the recipe reference link to it. The recipe reference also says when to use `ship-changes` and `deploy`, and what `deploy` does: it runs the Deployment audit, polls an optional health URL, and attempts a local deploy tag, and it can carry on past an audit or tag failure, so check each step's result. Both pages say that `deploy` doesn't check HEAD is the commit you approved, so the project's release procedure or deploy command has to, and that a changed HEAD needs fresh approval.
 
 ## [3.9.42] - 2026-11-28
 

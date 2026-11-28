@@ -36,8 +36,9 @@ import {
 } from './lib/advisory-audit/enumerate.ts';
 import { readHolds } from './lib/advisory-audit/holds.ts';
 import { historyLine, renderReport } from './lib/advisory-audit/report.ts';
+import { ADVISORY_AUDIT_OUT } from './lib/advisory-paths.ts';
 
-const DEFAULT_OUT = 'D:\\applications\\.advisory-audit';
+const DEFAULT_OUT = ADVISORY_AUDIT_OUT;
 /** The advisory duty's roots beyond the panel's allowed roots (D:\infra and D:\scripts are not aidd-managed). */
 const EXTRA_ROOTS = ['D:\\infra', 'D:\\scripts'];
 /** How many retained records the baseline reads back through for a tree's last audited state. */

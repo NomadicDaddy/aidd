@@ -5,7 +5,7 @@ import type { Hit, RootScan } from './scan.ts';
 import { describeHit } from './scan.ts';
 
 /**
- * The one line a sweep appends to D:\infra\advisory-sweeps.md, in the format the digest directive
+ * The one line a sweep appends to D:\infra\advisories\daily-sweeps.md, in the format the digest directive
  * fixes (step 11e), and the rule that keeps a rerun from appending it twice.
  */
 

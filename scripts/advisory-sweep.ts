@@ -20,6 +20,7 @@ import { parseArgs } from 'node:util';
 
 import type { Hit } from './lib/advisory-sweep/scan.ts';
 
+import { ADVISORY_SWEEPS_FILE } from './lib/advisory-paths.ts';
 import {
 	appendRowOnce,
 	describeScope,
@@ -43,7 +44,7 @@ const DEFAULT_ROOTS = [
 	'D:\\infra',
 	'D:\\scripts',
 ];
-const DEFAULT_SWEEPS_FILE = 'D:\\infra\\advisory-sweeps.md';
+const DEFAULT_SWEEPS_FILE = ADVISORY_SWEEPS_FILE;
 // The control must be findable the way a real finding is: a declaration or a resolved lockfile
 // entry of its own. The earlier control, @ianvs/prettier-plugin-sort-imports, occurs only inside
 // another package's peer list, so only a substring match ever found it (the sweeps file's header

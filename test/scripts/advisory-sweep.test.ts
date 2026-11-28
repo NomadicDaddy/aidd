@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { ADVISORY_AUDIT_OUT, ADVISORY_SWEEPS_FILE } from '../../scripts/lib/advisory-paths.ts';
 import { appendRowOnce, formatRow } from '../../scripts/lib/advisory-sweep/row.ts';
 import { matchFile, scanRoot } from '../../scripts/lib/advisory-sweep/scan.ts';
 import { runSweep } from '../../scripts/advisory-sweep.ts';
@@ -261,4 +262,21 @@ describe('advisory sweep row', () => {
 		expect(text.split('\n').filter((line) => line.startsWith('2026-10-08 |'))).toEqual([row]);
 		expect(await Bun.file(`${file}.lock`).exists()).toBe(false);
 	});
+});
+
+// Phillip #11020: both advisory outputs live in D:\infra\advisories, where D:\infra's owner commits
+// them, and neither script falls back to its old path (D:\infra\advisory-sweeps.md or
+// D:\applications\.advisory-audit).
+test('both advisory scripts default into D:\\infra\\advisories', async () => {
+	expect(ADVISORY_AUDIT_OUT).toBe('D:\\infra\\advisories');
+	expect(ADVISORY_SWEEPS_FILE).toBe('D:\\infra\\advisories\\daily-sweeps.md');
+	const scripts = join(import.meta.dir, '../../scripts');
+	const audit = await readFile(join(scripts, 'advisory-audit.ts'), 'utf8');
+	const sweep = await readFile(join(scripts, 'advisory-sweep.ts'), 'utf8');
+	expect(audit).toContain('const DEFAULT_OUT = ADVISORY_AUDIT_OUT;');
+	expect(sweep).toContain('const DEFAULT_SWEEPS_FILE = ADVISORY_SWEEPS_FILE;');
+	for (const text of [audit, sweep]) {
+		expect(text).not.toContain('.advisory-audit');
+		expect(text).not.toContain('advisory-sweeps.md');
+	}
 });

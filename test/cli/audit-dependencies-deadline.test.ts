@@ -77,6 +77,10 @@ test(
 			store,
 			...worktreeOrchestratorDeps(plan, context!, store, async () => false),
 		});
+		// The abort window below is the other figure this test depends on (Morticia #69898).
+		console.info(
+			`[audit-deadline] abort landed ${String(backend.abortedAt - setup.deadlineAtMs)} ms from the deadline (window -100 to +1200 ms)`,
+		);
 		expect(code).toBe(orchestratorExitCodes.aborted);
 		expect(backend.calls).toBe(1);
 		expect(backend.abortedAt).toBeGreaterThanOrEqual(setup.deadlineAtMs - 100);

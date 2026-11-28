@@ -4,7 +4,7 @@ import { CREDENTIAL_PATHS } from '../../../shared/src/lib/credential-paths.ts';
 import { valueMatches } from './config-projection-output.ts';
 import { isConfigPath, isConfigReadExpression } from './config-read.ts';
 import { type PrintableNode, printableNodeAt } from './config-schema-paths.ts';
-import { parseInlineSource, soleInlineScript } from './inline-script.ts';
+import { type InlineScript, parseInlineSource, soleInlineScript } from './inline-script.ts';
 import { withoutWrappers } from './path-bindings.ts';
 
 /**
@@ -117,7 +117,7 @@ export interface PrintedProjection {
 }
 
 /** The single projection a script prints, or undefined when the script does anything else. */
-export function scriptProjection(script: string): PrintedProjection | undefined {
+export function scriptProjection(script: InlineScript): PrintedProjection | undefined {
 	const source = parseInlineSource(script);
 	if (!source) return undefined;
 	const bound = new Map<string, string[]>();
@@ -183,11 +183,11 @@ export function scriptProjection(script: string): PrintedProjection | undefined 
 export function isConfigProjection(command: string, output: unknown): boolean {
 	if (typeof output !== 'string') return false;
 	const script = soleInlineScript(command);
-	if (script === undefined || !script.includes('JSON.parse')) return false;
+	if (script === undefined || !script.text.includes('JSON.parse')) return false;
 	// The parsed projection proves the config path even when its segments appear separately.
 	if (
 		CREDENTIAL_PATHS.some(
-			({ label, pattern }) => label !== 'aidd user config' && pattern.test(script),
+			({ label, pattern }) => label !== 'aidd user config' && pattern.test(script.text),
 		)
 	)
 		return false;

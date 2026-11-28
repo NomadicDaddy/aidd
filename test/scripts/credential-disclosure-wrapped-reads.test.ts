@@ -8,10 +8,10 @@ import { scanLines } from '../../scripts/lib/credential-disclosure/scan.ts';
 // main already read through, and wrapped benign paths are the controls.
 const returned = 'fixture contents that stand in for a credential and are not one';
 
-function label(script: string, output = returned): string | undefined {
+function label(script: string, output = returned, runtime = 'bun'): string | undefined {
 	const line = JSON.stringify({
 		aggregated_output: output,
-		command: `bun -e '${script}'`,
+		command: `${runtime} -e '${script}'`,
 		status: 'completed',
 		type: 'command_execution',
 	});
@@ -125,5 +125,69 @@ describe('the config projection exemption with wrapped config paths and reads', 
 		// A wrapped read with another encoding is still not one of the reviewed reads.
 		const latin = `const c = JSON.parse(readFileSync(${wrap(config)}, "latin1"));`;
 		expect(label(`${latin} ${port}`, '3210')).toBe('aidd user config');
+	});
+});
+
+// remediation-20261127-credential-disclosure-misreads-await-parenthesis: `bun -e` runs its script
+// as a module, where `await (X)` awaits X. Parsed as a classic script it was a call to a function
+// named `await`, and the Bun.file read inside was missed. `node -e` runs a classic script, so its
+// parse is unchanged (Roger #70087).
+describe('a parenthesized await in a bun -e script', () => {
+	const awaited = (path: string) => [
+		`await (Bun.file(${path})).text()`,
+		`await (Bun.file(${path}) as BunFile).text()`,
+		`await (Bun.file(${path}).text())`,
+	];
+	const port = 'console.log(JSON.stringify(c.web.port));';
+
+	test('each form takes the unparenthesized label, for a join, a bound name and a literal', () => {
+		for (const read of [...awaited(config), `await Bun.file(${config}).text()`]) {
+			expect(label(`console.log(${read})`)).toBe('aidd user config');
+		}
+		for (const read of [...awaited('p'), 'await Bun.file(p).text()']) {
+			expect(label(`const p = ${config}; console.log(${read})`)).toBe('aidd user config');
+		}
+		for (const read of [
+			...awaited('"~/.aws/credentials"'),
+			'await Bun.file("~/.aws/credentials").text()',
+		]) {
+			expect(label(`console.log(${read})`)).toBe('aws credentials');
+		}
+		for (const read of awaited(benign)) expect(label(`console.log(${read})`)).toBeUndefined();
+	});
+
+	test('the config projection exemption treats it as the unparenthesized read, and no wider', () => {
+		for (const read of [
+			`await (Bun.file(${config}).text())`,
+			`await Bun.file(${config}).text()`,
+		]) {
+			const parse = `const c = JSON.parse(${read}); ${port}`;
+			expect(label(parse, '3210')).toBeUndefined();
+			expect(label(parse, JSON.stringify(returned))).toBe('aidd user config');
+		}
+		const backup = 'join(homedir(), "backup", ".aidd", "config.json")';
+		const other = `const c = JSON.parse(await (Bun.file(${backup}).text())); ${port}`;
+		expect(label(other, '3210')).toBe('aidd user config');
+	});
+});
+
+describe('a node -e script keeps its classic parse', () => {
+	// In a classic script `await` may be a name, and `await (x)` calls it. Node runs this.
+	const named = 'var await = (x) => x;';
+
+	test('a harmless script that calls a function named await stays unlabelled', () => {
+		expect(label(`${named} console.log(await (1))`, '1', 'node')).toBeUndefined();
+	});
+
+	test('a credential read inside such a script keeps its label and stays unexempted', () => {
+		const read = `readFileSync(${config}, "utf8")`;
+		expect(label(`${named} console.log(await (${read}))`, returned, 'node')).toBe(
+			'aidd user config',
+		);
+		const parse = `${named} const c = JSON.parse(await (${read})); console.log(JSON.stringify(c.web.port));`;
+		expect(label(parse, '3210', 'node')).toBe('aidd user config');
+		// The plain classic projection is exempted for node as it was.
+		const plain = `const c = JSON.parse(${read}); console.log(JSON.stringify(c.web.port));`;
+		expect(label(plain, '3210', 'node')).toBeUndefined();
 	});
 });

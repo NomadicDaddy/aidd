@@ -8,9 +8,19 @@ import {
 } from '../../../shared/src/agent/tools/shell-policy-tokens.ts';
 
 const RUNTIMES = new Set(['bun', 'bun.exe', 'node', 'node.exe']);
+const MODULE_RUNTIMES = new Set(['bun', 'bun.exe']);
+
+/**
+ * An inline script and the grammar its runtime runs it with: `bun -e` runs a module, where
+ * `await (X)` awaits X, and `node -e` a classic script, where it may call a function named await.
+ */
+export interface InlineScript {
+	module: boolean;
+	text: string;
+}
 
 /** The script of a direct `bun -e` or `node -e` invocation with one quoted operand. */
-export function soleInlineScript(command: string): string | undefined {
+export function soleInlineScript(command: string): InlineScript | undefined {
 	const trimmed = command.trim();
 	if (shellSyntaxProblem(trimmed) !== null) return undefined;
 	const tokens = tokenizeShell(trimmed);
@@ -23,18 +33,22 @@ export function soleInlineScript(command: string): string | undefined {
 	const script = tokens[2]!;
 	if (script.unquoted !== QUOTED_SPAN || !/['"]$/.test(trimmed)) return undefined;
 	if (trimmed.endsWith('"') && /[$`]/.test(script.text)) return undefined;
-	return restoreProtectedDollars(script.text);
+	return {
+		module: MODULE_RUNTIMES.has(tokens[0]!.text),
+		text: restoreProtectedDollars(script.text),
+	};
 }
 
-/** A script whose grammar the parser understood without recovery. */
-export function parseInlineSource(script: string): ts.SourceFile | undefined {
-	const source = ts.createSourceFile(
-		'inline.ts',
-		script,
-		ts.ScriptTarget.Latest,
-		true,
-		ts.ScriptKind.TS,
-	);
+/** Marks a source file as a module, so the parser reads its top-level await as Bun runs it. */
+function markModule(file: ts.SourceFile): void {
+	(file as unknown as { externalModuleIndicator: unknown }).externalModuleIndicator = true;
+}
+
+/** A script whose grammar the parser understood without recovery, in its runtime's grammar. */
+export function parseInlineSource(script: InlineScript): ts.SourceFile | undefined {
+	const options: ts.CreateSourceFileOptions = { languageVersion: ts.ScriptTarget.Latest };
+	if (script.module) options.setExternalModuleIndicator = markModule;
+	const source = ts.createSourceFile('inline.ts', script.text, options, true, ts.ScriptKind.TS);
 	const diagnostics = (source as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics;
 	return diagnostics?.length === 0 ? source : undefined;
 }

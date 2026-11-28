@@ -16,6 +16,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.39] - 2026-11-28
+
+### Fixed
+
+- The two logs a panel restart writes, `logs/backend-restart.log` and `logs/backend-restart.error.log`, now have the same limits as the backend's own logs. They had no size, count or age limit, because neither of aidd's log rotations knew about them. The running backend now checks them every 30 seconds with its other logs: one at the 10 MiB threshold is copied to an archive and emptied in place, at most five archives are kept, and archives older than 30 days are removed. `start:web` leaves them alone, because the restart that wrote them may still have them open. After a restart that fails, they stay as they are until the next backend runs.
+
 ## [3.9.38] - 2026-11-28
 
 ### Fixed

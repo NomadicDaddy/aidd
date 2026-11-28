@@ -16,6 +16,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.33] - 2026-11-27
+
+### Fixed
+
+- `check:credential-disclosure` now reads a `bun -e` script the way Bun runs it, as a module. In a plain script, `await (Bun.file(p)).text()` is a call to a function named `await`, so the gate missed the read inside it: `await (Bun.file(join(homedir(), ".aidd", "config.json"))).text()` and the same read through `as BunFile`, or through a name bound to that path, were unlabelled. They now take the same label as `await Bun.file(p).text()`. A config inspection written `JSON.parse(await (Bun.file(CONFIG).text()))` is excused exactly like the form without parentheses, and nothing else is. A `node -e` script is still read as the plain script Node runs, so its results don't change. A `bun -e` script that uses `await` as a variable name, which Bun refuses to run, is now treated as a script the gate doesn't understand. Over the 906 retained run artifacts, the gate reports nothing new.
+
 ## [3.9.32] - 2026-11-27
 
 ### Fixed

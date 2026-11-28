@@ -91,8 +91,10 @@ describe('operational documentation contracts', () => {
 		expect(doc).not.toContain('a throwaway git worktree');
 		const catalog = await read('docs/reference/artifacts.md');
 		expect(catalog).toContain('The policy: no `.aidd/` path is committed');
-		expect(catalog).toContain("aidd's run-end metadata commit does commit");
+		expect(catalog).toContain("aidd's run-end metadata commit can commit eligible");
+		expect(catalog).toContain('that changed during a run, whoever changed them');
 		expect(catalog).not.toContain('is ever committed, in any repository');
+		expect(catalog).not.toContain('records a run changed');
 	});
 
 	test('the glossary includes current modes, maturity, and creation lanes', async () => {

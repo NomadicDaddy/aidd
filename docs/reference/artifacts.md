@@ -24,9 +24,10 @@ Project metadata lives on disk only. aidd reads and writes it there and never ne
 not for a run, a fresh clone or CI. A repository that tracks any of it ends up with history to
 scrub, and the blueprint sits beside generated reports, run state and secrets that must never be
 published. A repository following the standard below commits nothing under `.aidd/`. One that
-still tracks some records is not yet following it, and there aidd's run-end metadata commit does
-commit the `.aidd/roadmap.json` and `feature.json` records a run changed (see
-[Run metadata commit](./what-aidd-modifies.md#git)); the fix is to stop tracking them.
+still tracks some records, or does not ignore `.aidd/`, is not yet following it, and there aidd's
+run-end metadata commit can commit eligible `.aidd/roadmap.json` and `feature.json` records that
+changed during a run, whoever changed them (see [Run metadata commit](./what-aidd-modifies.md#git)).
+The fix is to ignore `.aidd/` and stop tracking those records.
 `scaffolding/.gitignore` therefore ignores `/.aidd/` wholesale with one rule, and
 `bun run check:artifact-parity` enforces exactly that: one wholesale rule, no per-path `.aidd/`
 rules beside it, and a known class on every row. It cannot prove the table lists every path aidd

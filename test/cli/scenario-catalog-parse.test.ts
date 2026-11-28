@@ -96,6 +96,10 @@ describe('scenario catalogue parsing', () => {
 		'1. Register a captain.',
 		'2. Land on `/play` with 4,000 credits.',
 		'',
+		'### Acceptance',
+		'',
+		'The captain appears in Rankings.',
+		'',
 		'## Status note',
 		'',
 		'1. Not a scenario.',
@@ -110,7 +114,12 @@ describe('scenario catalogue parsing', () => {
 		expect(findScenarioLosses(SECTIONED, changed)).toEqual([
 			{ id: '1', kind: 'changed', lostValues: [] },
 		]);
-		// Text under an unnumbered heading belongs to no scenario.
+		// A nested heading and its body belong to the scenario above it (Roger #73197).
+		const acceptance = SECTIONED.replace('appears in Rankings', 'appears somewhere');
+		expect(findScenarioLosses(SECTIONED, acceptance)).toEqual([
+			{ id: '1', kind: 'changed', lostValues: [] },
+		]);
+		// Text under an unnumbered heading at the same level belongs to no scenario.
 		expect(
 			findScenarioLosses(SECTIONED, SECTIONED.replace('Not a scenario', 'Still not')),
 		).toEqual([]);

@@ -50,9 +50,10 @@ elsewhere on the host.
 Existing test scenarios are kept the same way. After each iteration, aidd compares
 `.aidd/testing-scenarios.md` with the copy it took before the backend ran. A scenario is a
 numbered item, or a table row named by its first cell. In a catalogue that numbers its scenarios
-as headings (`## 3. Title`), each scenario is its whole section, steps included. Each is compared
-with its own earlier text. It counts as dropped when its number or name is gone, or when its text
-changed in any way other than rewrapping. If the run's `.aidd/CHANGELOG.md` entry doesn't list
+as headings (`## 3. Title`), each scenario is its whole section up to the next heading at its
+level, steps and deeper headings included. Each is compared with its own earlier text. It counts
+as dropped when its number or name is gone, or when its text changed in any way other than
+rewrapping. If the run's `.aidd/CHANGELOG.md` entry doesn't list
 that scenario, with what changed and the source reason, under a "Corrected or retired scenarios:"
 line, aidd puts the earlier catalogue back. It first saves the changed one under
 `.aidd/reports/artifact-refresh/`, so nothing is lost, including an edit someone else made while

@@ -49,19 +49,54 @@ function tableRows(text: string): [string, string][] {
 
 // `## N. Title`: a catalogue that numbers its scenarios as headings (farwake, g5), each with its own
 // steps that restart at 1.
-const NUMBERED_HEADING = /^#{2,6}[ \t]+(\d+)\.[ \t]+(.*)$/;
-const sectionEnds = (line: string): boolean => /^#/.test(line) || /^---\s*$/.test(line);
+const HEADING = /^(#{1,6})[ \t]+(.*)$/;
+const NUMBERED_TITLE = /^(\d+)\.[ \t]+(.*)$/;
 
-/** Each numbered heading's section, from the heading to the next heading or `---` rule. */
+interface Section {
+	id: string;
+	level: number;
+	parts: string[];
+}
+
+/** A heading line's level (its count of `#`), or 0 for a line that is not a heading. */
+function headingLevel(line: string): number {
+	return HEADING.exec(line)?.[1]?.length ?? 0;
+}
+
+/** The scenario a heading opens, when its title is numbered (`## 3. Title`). */
+function numberedSection(line: string, level: number): Section | undefined {
+	const title = NUMBERED_TITLE.exec(HEADING.exec(line)?.[2] ?? '');
+	return title === null ? undefined : { id: title[1] ?? '', level, parts: [title[2] ?? ''] };
+}
+
+/**
+ * What a line does to the open scenario: a numbered heading at its level or above opens the next,
+ * any other heading at its level or above (or a `---` rule) closes it, and everything else,
+ * deeper headings included, belongs to it.
+ */
+function nextSection(line: string, open: Section | undefined): 'close' | Section | undefined {
+	const level = headingLevel(line);
+	if (level === 0) return /^---\s*$/.test(line) ? 'close' : undefined;
+	if (open !== undefined && level > open.level) return undefined;
+	return numberedSection(line, level) ?? 'close';
+}
+
+/** Each numbered heading's whole section, nested headings and their bodies included. */
 function headingSections(text: string): [string, string][] {
-	const sections: [string, string[]][] = [];
+	const sections: Section[] = [];
+	let open: Section | undefined;
 	for (const line of text.split(/\r?\n/)) {
-		const heading = NUMBERED_HEADING.exec(line);
-		if (heading !== null) sections.push([heading[1] ?? '', [heading[2] ?? '']]);
-		else if (sectionEnds(line)) sections.push(['', []]);
-		else sections.at(-1)?.[1].push(line);
+		const next = nextSection(line, open);
+		if (next === 'close') {
+			open = undefined;
+		} else if (next !== undefined) {
+			open = next;
+			sections.push(next);
+		} else {
+			open?.parts.push(line);
+		}
 	}
-	return sections.filter(([id]) => id !== '').map(([id, parts]) => [id, parts.join(' ')]);
+	return sections.map((section) => [section.id, section.parts.join(' ')]);
 }
 
 /**

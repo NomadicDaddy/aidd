@@ -1016,6 +1016,62 @@ describe('DirectorService chat and profile', () => {
 		}
 	});
 
+	// audit-secret-handling-retention-1793522799-pipeline-shell-step-and-director-text-reaches-
+	// storage-…: a chat message, the reply and the session title derived from the message are
+	// stored, so each is scrubbed first (Roger #70799: read back from the real rows).
+	test('stores chat messages and the derived session title with no secret', async () => {
+		const sentinel = ['sk', 'SYNTHETICCHATVALUE0123456'].join('-');
+		const {
+			commands,
+			config,
+			db,
+			hub,
+			projectService,
+			rootDir,
+			runService,
+			sqlite,
+			workspace,
+		} = await makeWorkspace();
+		try {
+			const direct = directAiRunner(`reply quoting ${sentinel}`);
+			const chatService = new DirectorService(
+				config,
+				db,
+				commands,
+				hub,
+				projectService,
+				runService,
+				() => {
+					throw new Error('backend should not launch');
+				},
+				direct.runner,
+			);
+			const session = await chatService.createChatSession();
+			await chatService.sendChatMessage(session.id, { content: `rotate ${sentinel} now` });
+			const rows = await db
+				.select()
+				.from(directorChatMessages)
+				.where(eq(directorChatMessages.sessionId, session.id));
+			expect(rows.map((row) => row.content)).toEqual([
+				'rotate [REDACTED] now',
+				'reply quoting [REDACTED]',
+			]);
+			const title = (
+				await db
+					.select()
+					.from(directorChatSessions)
+					.where(eq(directorChatSessions.id, session.id))
+			)[0]?.title;
+			expect(title).toContain('rotate [REDACTED]');
+			expect(title).not.toContain(sentinel.slice(0, 12));
+			expect(direct.calls[0]).not.toContain(sentinel);
+		} finally {
+			sqlite.close();
+			await removeTempTree(workspace);
+			await removeTempTree(rootDir);
+		}
+	});
+
 	test('deletes chat sessions and cascades their messages', async () => {
 		const {
 			commands,

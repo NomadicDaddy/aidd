@@ -17,6 +17,7 @@ import {
 	type DirectorTaskType,
 	directorTaskTypes,
 } from 'aidd-shared';
+import { scrubSecretFields } from 'aidd-shared/lib/secretScrubber';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -66,7 +67,12 @@ export function createDirectorMode(plan: RunPlan): ModeHandler {
 				};
 			}
 
-			const normalized = normalizeDirectorOutput(resolution.value);
+			// Scrubbed once, so the file the backend persists from and this run's result payload
+			// carry the same text with no credential in it (the empty fallback above holds only a
+			// fixed marker).
+			const normalized = scrubSecretFields(
+				normalizeDirectorOutput(resolution.value),
+			) as DirectorOutput;
 			await mkdir(dirname(outputPath), { recursive: true });
 			await writeFile(outputPath, `${JSON.stringify(normalized, null, 2)}\n`);
 

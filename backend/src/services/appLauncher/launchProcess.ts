@@ -4,6 +4,7 @@ import {
 	killCapturedDescendants,
 	killProcessTree,
 } from 'aidd-shared/lib/processTree';
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { closeSync, mkdtempSync, openSync, readSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,13 +56,15 @@ export function spawnCommand(command: CommandArgs, cwd: string): ReturnType<type
 }
 
 /**
- * Last `max` non-empty lines of command output, for a human-readable failure summary.
+ * Last `max` non-empty lines of command output, for a human-readable failure summary that reaches
+ * the operator. The whole output is scrubbed first, so choosing the tail cannot cut a secret in
+ * half and leave a part no rule matches.
  * @param output
  * @param max
  * @returns The trailing meaningful lines joined by newline.
  */
 export function lastMeaningfulLines(output: string, max: number): string {
-	const lines = output
+	const lines = scrubSecrets(output)
 		.split(/\r?\n/)
 		.map((line) => line.trimEnd())
 		.filter((line) => line.trim().length > 0);

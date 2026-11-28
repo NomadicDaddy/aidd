@@ -1,3 +1,4 @@
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { and, eq } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -26,7 +27,8 @@ export async function failCycle(
 	error: unknown,
 ): Promise<void> {
 	const completedAt = Date.now();
-	const failureReason = error instanceof Error ? error.message : String(error);
+	// Stored and logged, so scrubbed once before either: a thrown message can quote a credential.
+	const failureReason = scrubSecrets(error instanceof Error ? error.message : String(error));
 	let updated: { id: string }[];
 	try {
 		updated = await withSqliteRetry(

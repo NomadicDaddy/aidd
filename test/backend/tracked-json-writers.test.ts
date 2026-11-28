@@ -182,7 +182,7 @@ describe('tracked JSON writers', () => {
 });
 
 const nonRepositoryPrettyJsonWriters = [
-	'backend/src/services/director/cycleExecutor.ts',
+	'backend/src/services/director/cycleArtifacts.ts',
 	'backend/src/services/director/cycleService.ts',
 	'backend/src/services/pipeline/sessionMetricsDump.ts',
 	'backend/src/services/settingsService.ts',

@@ -1,7 +1,7 @@
 import type { DirectorOutput } from 'aidd-shared';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import type { WebRunStatus } from '../../types.ts';
@@ -17,6 +17,7 @@ import { webLogger } from '../../logger.ts';
 import { IN_FLIGHT_RUN_STATUSES } from '../run/types.ts';
 import { evaluateCoverage, writeAgentInput } from './agentInput.ts';
 import { type DirectorChatService } from './chatService.ts';
+import { writeCycleArtifact } from './cycleArtifacts.ts';
 import { cycleArtifactPaths } from './cyclePersistence.ts';
 import { combineFailureReasons, isUnrecoverableDirectAiError } from './directAiFallback.ts';
 import {
@@ -67,8 +68,8 @@ async function writeCycleContext(
 		sessionId: input.sessionId ?? null,
 	};
 	const { contextPath } = cycleArtifactPaths(cycleDir, cycleId);
-	await writeFile(contextPath, `${JSON.stringify(context, null, 2)}\n`);
-	return { context, contextPath, profile, sessionId: input.sessionId };
+	const written = await writeCycleArtifact(contextPath, context);
+	return { context: written, contextPath, profile, sessionId: input.sessionId };
 }
 
 export async function runDirectCycle(
@@ -100,11 +101,9 @@ export async function runDirectCycle(
 		// A fault the CLI path cannot cure (a Direct AI configuration error, or the provider
 		// refusing the credentials) fails the cycle here with the Direct AI message; a full CLI
 		// run would only turn every scheduled cycle into a slower, costlier run with the same
-		// answer. A transient direct-AI failure (request timeout, provider 5xx, or a
-		// malformed/non-JSON completion) must not fail the whole cycle: fall back to the
-		// slower-but-robust CLI backend path instead of propagating to runCycle's catch (which
-		// failCycles it). Errors after this point (writeFile, persistCycleResult) are genuine
-		// local failures and are intentionally left to propagate.
+		// answer. A transient direct-AI failure (request timeout, provider 5xx, or a malformed or
+		// non-JSON completion) falls back to the slower-but-robust CLI path instead of failing the
+		// cycle. Later errors (the artifact write, persistCycleResult) are local and propagate.
 		if (isUnrecoverableDirectAiError(err)) {
 			webLogger.warn(
 				{ cycleId, err },
@@ -121,7 +120,7 @@ export async function runDirectCycle(
 			output: null,
 		};
 	}
-	await writeFile(outputPath, `${JSON.stringify(output, null, 2)}\n`);
+	output = await writeCycleArtifact(outputPath, output);
 	deps.setCycleStage(cycleId, 'persisting_results');
 	await deps.persistCycleResult(cycleId, fleetSummary, output, 0, 'ok', null, 'inline');
 	deps.deleteActiveStage(cycleId);

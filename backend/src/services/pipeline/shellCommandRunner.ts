@@ -1,4 +1,5 @@
 import { augmentEnvPathForGitBash, resolvedBash } from 'aidd-shared/agent/tools/bash-runtime';
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { buildToolSubprocessEnv } from 'aidd-shared/subprocess-env';
 
 import type { StepContainment } from './shellQuiescence.ts';
@@ -96,7 +97,11 @@ export class ShellCommandRunner {
 			active.delete(childProcess);
 			if (active.size === 0) this.activeShellProcesses.delete(sessionId);
 		});
-		const summary = formatOutputSummary(stdout, stderr);
+		// Scrubbed whole, before the summary's tail cut can split a secret: both values are stored in
+		// pipeline_step_results and the summary is the next step's prompt input.
+		const out = scrubSecrets(stdout);
+		const err = scrubSecrets(stderr);
+		const summary = formatOutputSummary(out, err);
 		if ('error' in settled) {
 			return {
 				errorMessage: `Shell step could not be confirmed finished: ${settled.error}`,
@@ -110,8 +115,7 @@ export class ShellCommandRunner {
 				? `\n[aidd stopped ${String(settled.stopped.length)} process(es) the step left running: ${settled.stopped.join(', ')}]`
 				: '';
 		return {
-			errorMessage:
-				exitCode === 0 ? undefined : stderr.trim() || `Command exited ${exitCode}`,
+			errorMessage: exitCode === 0 ? undefined : err.trim() || `Command exited ${exitCode}`,
 			exitCode,
 			ok: exitCode === 0,
 			outputSummary: `${summary}${stoppedNote}`,

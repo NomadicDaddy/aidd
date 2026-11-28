@@ -5,6 +5,7 @@ import type {
 	DirectorChatSessionRecord,
 } from 'aidd-shared';
 
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { desc, eq } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -116,7 +117,8 @@ export class DirectorChatService {
 	}> {
 		const session = await this.requireChatSession(sessionId);
 		const profile = await this.profileService.ensureDefaultProfile();
-		const content = cleanText(input.content, maxChatMessageLength);
+		// Scrubbed before it is stored, titled from or sent on (the session title is cut from it).
+		const content = scrubSecrets(cleanText(input.content, maxChatMessageLength));
 		// Same reason: the route accepts any string, so a whitespace-only message is a bad
 		// request the caller can fix, not an unhandled server error.
 		if (!content) throw new HttpError('Director chat message cannot be empty.', 400);
@@ -194,7 +196,7 @@ export class DirectorChatService {
 		const actions = input.actions ?? [];
 		const message: DirectorChatMessageRecord = {
 			actions,
-			content: input.content,
+			content: scrubSecrets(input.content),
 			createdAt: input.createdAt,
 			cycleId: input.cycleId ?? null,
 			id: createChatMessageId(),

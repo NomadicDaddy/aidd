@@ -1,3 +1,4 @@
+import { scrubSecretFields } from 'aidd-shared/lib/secretScrubber';
 import { and, eq, gte, inArray } from 'drizzle-orm';
 
 import type {
@@ -11,8 +12,12 @@ import { directorCycles, suggestions } from '../schema.ts';
 
 export function persistCycleResult(
 	tx: LocalTransaction,
-	args: PersistCycleResultArgs,
+	input: PersistCycleResultArgs,
 ): PersistCycleResultOutcome {
+	// Every value this stores, the failure reason and each suggestion's text, is scrubbed once
+	// here, the one write both the direct and the CLI cycle reach (audit-secret-handling-
+	// retention-1793522799-pipeline-shell-step-and-director-text-reaches-storage-…).
+	const args = scrubSecretFields(input) as PersistCycleResultArgs;
 	const { createdAt, cycleId, cycleUpdate, dedupWindowMs, suggestions: batch } = args;
 	// Suggestions the operator explicitly dismissed within the window suppress identical
 	// re-suggestions. Only dismissedBy='user' counts: the per-cycle retire sweep below also sets

@@ -60,10 +60,11 @@ describe('shell workspace policy - environment dumps', () => {
 });
 
 // audit-secret-handling-retention-1792503635-environment-dump-detection-misses-wrappers-groups-
-// and-escaped-command-names: only the first word was judged, so a dump behind a wrapper, inside a
-// group or loop, or with a name bash decodes went through. The check now judges every command
-// position (Roger #70418, Morticia #70416). It is lexical; a launched program can still read its
-// own environment, and buildToolSubprocessEnv is the credential boundary.
+// and-escaped-command-names: only the first word was judged, so a dump behind a wrapper or inside
+// a group or loop went through. The check now judges every command position (Roger #70418,
+// Morticia #70416). The decoded-name cases (`print\env`, `e''nv`, a path or `.exe`) were already
+// refused before this change and stay as controls. It is lexical; a launched program can still
+// read its own environment, and buildToolSubprocessEnv is the credential boundary.
 describe('shell workspace policy - environment dumps at every command position', () => {
 	const cwd = '/workspace/project';
 	const home = ['HOME', 'USERPROFILE'];

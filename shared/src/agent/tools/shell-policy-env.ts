@@ -7,9 +7,11 @@
  * name, or any of the other commands that print the environment went through.
  *
  * It is a lexical scan: it finds the shell's own dump commands at every position bash would run a
- * word as a command (commandPositions: through `command`, `builtin`, `time`, `eval`, `{`, `do` and
- * the other wrappers), with names decoded as bash decodes them (wordsOf: `print\env` and `e''nv`
- * run `printenv` and `env`). It does not stop a launched program from reading its own
+ * word as a command (commandPositions: through `command`, `builtin`, `time`, `{`, `do` and the
+ * other wrappers it lists), with names decoded as bash decodes them (wordsOf: `print\env` and
+ * `e''nv` run `printenv` and `env`). `eval`, `bash -c` and the like never reach it: the policy's
+ * construct check (runsTextAsCommands) refuses them first. It does not stop a launched program
+ * from reading its own
  * environment, such as `node -e 'console.log(process.env)'`; buildToolSubprocessEnv's stripped
  * environment is the credential boundary. `command -v env`, which only prints env's path, is
  * refused too: the check reads it as a bare `env` and does not special-case the lookup.

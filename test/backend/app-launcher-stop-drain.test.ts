@@ -331,12 +331,10 @@ describe('a replacement start while the previous exit write is held', () => {
 				.text()
 				.catch(() => '');
 			if (Number(marker) > 0) await killProcessTree(Number(marker));
-			// Killing settles no exit write, so the drain must succeed before the close (#70355).
-			try {
-				await drainLaunch(service, projectId);
-			} finally {
-				gated.sqlite.close();
-			}
+			// Killing settles no exit write, so the drain must succeed before the close; a failed
+			// drain throws first and leaves the database open under its pending write (#70355, #70360).
+			await drainLaunch(service, projectId);
+			gated.sqlite.close();
 		}
 	}, 30_000);
 

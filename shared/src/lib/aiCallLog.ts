@@ -145,7 +145,7 @@ export function logAiCallSync(entry: AiCallLogEntry): void {
 			// File doesn't exist yet — no rotation needed.
 		}
 		if (fileSize >= DEFAULT_MAX_FILE_SIZE_BYTES) {
-			rotateSync(logDir, logPath);
+			rotateSync(logPath);
 		}
 
 		const line = `${JSON.stringify(entry)}\n`;
@@ -159,7 +159,7 @@ export function logAiCallSync(entry: AiCallLogEntry): void {
 // Rotation
 // ---------------------------------------------------------------------------
 
-function rotateSync(logDir: string, currentPath: string): void {
+function rotateSync(currentPath: string): void {
 	const oldest = `${currentPath}.${DEFAULT_MAX_ROTATED_FILES}`;
 	try {
 		unlinkSync(oldest);

@@ -38,7 +38,7 @@ export type {
 } from './run/types.ts';
 
 export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps): Promise<number> {
-	const move = createStateMove(plan, baseDeps);
+	const move = createStateMove(baseDeps);
 
 	const startup = await initializeOrchestratorRun(plan, baseDeps, move);
 	if (startup.kind === 'return') return startup.exitCode;

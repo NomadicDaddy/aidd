@@ -216,6 +216,22 @@ describe('trace sources and targets are scrubbed', () => {
 		expect(byOperation(events, 'api.response')?.target).toBe(target);
 	});
 
+	// Morticia #70727: a base64-style value with `/` and `+`, which the URL layer only carries
+	// encoded (`%2F`, `%2B`), so it reaches the scrubber in that form and stays one segment.
+	test('a secret with / and + in it is redacted whole from the encoded request path', async () => {
+		const value = ['SYNTH', 'ETIC', 'BASE', '64', 'VALUE'].join('/').replace('BASE/', 'BASE+');
+		const secretSegment = encodeURIComponent(`token=${value}`);
+		expect(secretSegment).toContain('%2F');
+		expect(secretSegment).toContain('%2B');
+		const { events, header } = await traced(`/api/v1/pair/hello%20world/${secretSegment}`);
+		for (const part of [value, secretSegment, encodeURIComponent(value), 'SYNTH']) {
+			expect(header).not.toContain(part);
+		}
+		const target = '/api/v1/pair/hello%20world/token=[REDACTED]';
+		expect(byOperation(events, 'api.request')?.target).toBe(target);
+		expect(byOperation(events, 'api.response')?.target).toBe(target);
+	});
+
 	test('recorded URLs, basenames, .aidd paths and sources keep their shape and lose the secret', async () => {
 		const { events, header } = await traced('/api/v1/probe/harmless', () => {
 			recordDataMovement({

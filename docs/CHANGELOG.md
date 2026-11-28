@@ -20,7 +20,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- `check:credential-disclosure` now reads a `bun -e` script the way Bun runs it, as a module. In a plain script, `await (Bun.file(p)).text()` is a call to a function named `await`, so the gate missed the read inside it: `await (Bun.file(join(homedir(), ".aidd", "config.json"))).text()` and the same read through `as BunFile`, or through a name bound to that path, were unlabelled. They now take the same label as `await Bun.file(p).text()`. A config inspection written `JSON.parse(await (Bun.file(CONFIG).text()))` is excused exactly like the form without parentheses, and nothing else is. A `node -e` script is still read as the plain script Node runs, so its results don't change. A `bun -e` script that uses `await` as a variable name, which Bun refuses to run, is now treated as a script the gate doesn't understand. Over the 906 retained run artifacts, the gate reports nothing new.
+- `check:credential-disclosure` now reads a `bun -e` script the way Bun runs it, as a module. In a plain script, `await (Bun.file(p)).text()` is a call to a function named `await`, so the gate missed the read inside it: `await (Bun.file(join(homedir(), ".aidd", "config.json"))).text()` and the same read through `as BunFile`, or through a name bound to that path, were unlabelled. They now take the same label as `await Bun.file(p).text()`. A config inspection written `JSON.parse(await (Bun.file(CONFIG).text()))` is excused exactly like the form without parentheses, and nothing else is. A `node -e` script is still read as the plain script Node runs, so its results don't change. Over the 906 retained run artifacts, the gate reports nothing new.
 
 ## [3.9.32] - 2026-11-27
 

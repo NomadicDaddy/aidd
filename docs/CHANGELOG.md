@@ -21,6 +21,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.9.43] - 2026-11-28
+
+### Added
+
+- A new guide, **Manage an application with aidd**, under Guides in the panel's docs, takes one app from a blueprint through a milestone, a release candidate, checking what users received, and the next fix. Getting started, the docs README, the quickstart, the project lifecycle reference and the recipe reference link to it. The recipe reference also says when to use `ship-changes` and `deploy`, and what `deploy` does: it runs the Deployment audit, polls an optional health URL, and attempts a local deploy tag, and it can carry on past an audit or tag failure, so check each step's result.
+
 ## [3.9.42] - 2026-11-28
 
 ### Fixed

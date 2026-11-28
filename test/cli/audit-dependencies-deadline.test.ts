@@ -42,18 +42,32 @@ class DeadlineBackend implements CLIBackend {
 	}
 }
 
+// The run budget for the slow-setup test (remediation-20261126-audit-deadline-test-flakes-under-
+// full-suite-load). Setup alone took about 9.6 s under full-suite load in eba0d902's gate, so the
+// old 6 s budget timed out before the lifecycle sleep mattered. 20 s is about twice that, and the
+// 1.8 s sleep stays the deliberate slow part. Each run prints the setup time it saw (clause 1).
+const SLOW_SETUP_BUDGET_SECONDS = 20;
+
 test(
 	'slow setup leaves execution only the original run budget remainder',
 	async () => {
 		const { plan, root } = await fixture({
 			lifecycle: 'await Bun.sleep(1800);',
-			timeoutSeconds: 6,
+			timeoutSeconds: SLOW_SETUP_BUDGET_SECONDS,
 		});
+		// The backend below waits in silence for the deadline's abort, so the plan's 15 s idle limit
+		// must sit past the budget, or with a quick setup it ends the prompt first and the audit
+		// retries. The deadline is what this test checks.
+		plan.outputPolicy.idleNudgeTimeoutSeconds = SLOW_SETUP_BUDGET_SECONDS * 3;
+		plan.outputPolicy.idleTimeoutSeconds = SLOW_SETUP_BUDGET_SECONDS * 3;
 		const context = await prepareDependencyFixture(plan);
+		console.info(
+			`[audit-deadline] setup took ${String(Date.now() - plan.runStartedAtMs!)} ms of a ${String(SLOW_SETUP_BUDGET_SECONDS * 1000)} ms budget`,
+		);
 		const setup = await Bun.file(setupRecordPath(root)).json();
 		expect(setup.status).toBe('complete');
 		expect(setup.runStartedAtMs).toBe(plan.runStartedAtMs);
-		expect(setup.deadlineAtMs).toBe(plan.runStartedAtMs! + 6000);
+		expect(setup.deadlineAtMs).toBe(plan.runStartedAtMs! + SLOW_SETUP_BUDGET_SECONDS * 1000);
 		expect(Date.now() - plan.runStartedAtMs!).toBeGreaterThanOrEqual(1800);
 		const backend = new DeadlineBackend();
 		const store = new FileAiddStore(root);

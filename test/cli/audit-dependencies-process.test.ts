@@ -28,34 +28,52 @@ const lingeringLifecycle = [
 	'await Bun.sleep(60000);',
 ].join('\n');
 
+/** Where the lingering lifecycle writes its own and its child's pids. */
+function pidMarker(root: string): string {
+	return join(root, 'data', 'worktrees', 'dependencies', 'node_modules', 'setup-pids.json');
+}
+
+/** When the pid marker first appears, or undefined if it hasn't by `untilMs`. */
+async function markerSeenAt(root: string, untilMs: number): Promise<number | undefined> {
+	const marker = pidMarker(root);
+	while (!existsSync(marker) && Date.now() < untilMs) await Bun.sleep(25);
+	return existsSync(marker) ? Date.now() : undefined;
+}
+
 async function stopAfterLifecycleStarts(root: string, stopFile: string): Promise<void> {
-	const marker = join(
-		root,
-		'data',
-		'worktrees',
-		'dependencies',
-		'node_modules',
-		'setup-pids.json',
-	);
-	const deadline = Date.now() + 10_000;
-	while (!existsSync(marker) && Date.now() < deadline) await Bun.sleep(25);
-	if (!existsSync(marker)) throw new Error('Synthetic lifecycle never started.');
+	if ((await markerSeenAt(root, Date.now() + 10_000)) === undefined)
+		throw new Error('Synthetic lifecycle never started.');
 	await writeFile(stopFile, 'stop');
 }
+
+// Setup budgets (remediation-20261126-audit-deadline-test-flakes-under-full-suite-load, clause 6).
+// The timeout case had 2 s, and under full-suite load that deadline fired before the lifecycle
+// wrote its pid marker (#69584). 10 s leaves room for that while the 60 s lifecycle still makes the
+// deadline really fire. Each run prints how far into its budget the marker appeared, the setup
+// phase this test depends on, since the whole setup is meant to time out (Roger #69894).
+const BUDGET_SECONDS = { stopped: 20, timeout: 10 } as const;
 
 test.each(['stopped', 'timeout'] as const)(
 	'setup %s stops owned lifecycle descendants before cleanup',
 	async (status) => {
 		const { plan, root } = await fixture({
 			lifecycle: lingeringLifecycle,
-			timeoutSeconds: status === 'timeout' ? 2 : 20,
+			timeoutSeconds: BUDGET_SECONDS[status],
 		});
+		const budgetMs = BUDGET_SECONDS[status] * 1000;
+		// runStartedAtMs is set as setup begins, so the poll's own limit is taken from now.
+		const seen = markerSeenAt(root, Date.now() + budgetMs + 5_000);
 		const stop =
 			status === 'stopped'
 				? stopAfterLifecycleStarts(root, plan.stopPolicy.stopFile)
 				: undefined;
 		await expect(prepareDependencyFixture(plan)).rejects.toThrow(`setup ${status}`);
 		await stop;
+		const seenAt = await seen;
+		const into = seenAt === undefined ? 'never' : `${String(seenAt - plan.runStartedAtMs!)} ms`;
+		console.info(
+			`[audit-setup-process] ${status}: the pid marker appeared ${into} into a ${String(budgetMs)} ms budget`,
+		);
 		const checkout = plan.worktree!.dir;
 		const pids = (await Bun.file(
 			join(checkout, 'node_modules', 'setup-pids.json'),

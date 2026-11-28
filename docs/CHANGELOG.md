@@ -21,6 +21,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.10.0] - 2026-11-28
+
+### Fixed
+
+- An agent on the same machine can no longer discard your uncommitted changes or open an operator terminal through the panel. The panel trusts any caller on the machine itself, and with no web token configured it trusts everyone, so a plain request to the local panel could reach both: discarding replaced uncommitted edits, and the terminal opened a shell holding the credentials the agent's own shell has removed. Discarding changes and every terminal action now need the panel's web token from every caller, the machine itself included, and a missing or wrong token is refused before anything is touched. Without a token configured, both are switched off, and the Repository tab and the terminal pane say how to set one. The rest of the panel works as before.
+
 ## [3.9.43] - 2026-11-28
 
 ### Added

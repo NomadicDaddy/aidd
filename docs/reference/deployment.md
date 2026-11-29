@@ -81,7 +81,9 @@ Set it with `AIDD_WEB_AUTH_TOKEN` in preference to the config file.
 
 To exercise the token guard, run `bun run aidd-client -- --host <address> --path /api/v1/projects`
 against the bound non-loopback address. A `127.0.0.1` request is loopback-exempt and passes without
-the token.
+the token, with two exceptions. Discarding working-tree changes and every terminal operation need
+the token from every caller, loopback included, and are switched off when no token is configured.
+See [configuration.md](./configuration.md#web-settings).
 
 See [configuration.md](./configuration.md) for the complete schema and the remaining `web.*` keys.
 
@@ -207,10 +209,14 @@ tracked in git, so runtime state survives `git pull` untouched. `logs/` is ignor
 
 **Update:**
 
-1. Stop the running backend (`bun run stop:web`).
-2. `git pull` (or `git checkout vX.Y.Z` for a specific release).
-3. `bun install` — the lockfile may have moved.
-4. `bun run start:web`.
+1. Let every run finish, or stop it, whether the panel or the CLI started it. Panel runs are
+   detached and keep going after `stop:web`. This matters most when you update from v3.7.0 or
+   earlier: 3.9.1 changed how feature leases are stored, and a newer aidd does not read the leases
+   an older run holds, so it could start a second run on the same feature.
+2. Stop the running backend (`bun run stop:web`).
+3. `git pull` (or `git checkout vX.Y.Z` for a specific release).
+4. `bun install` — the lockfile may have moved.
+5. `bun run start:web`.
 
 `data/` and `logs/` are untracked, so they carry forward across updates automatically. Take a copy
 of `data/` before a major version jump if the history matters to you.
@@ -261,10 +267,18 @@ project's `.aidd/` untouched.
 
 ## Verification
 
-Before committing docs or metadata changes in aidd:
+Before committing docs changes in aidd, check their links; the commit hooks run the format and
+leak checks:
+
+```powershell
+bun run check:docs
+```
+
+For metadata changes, run the check that matches what you changed:
 
 ```powershell
 bun run start -- --project-dir . --check-features
 bun run start -- --project-dir . --check-artifacts
-bun run smoke:qc
 ```
+
+Code changes take `bun run smoke:qc:fast`. See [the docs index](../README.md#validation).

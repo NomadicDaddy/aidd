@@ -21,7 +21,11 @@ durable service, including data locations, remote binding, updates, and uninstal
 - **Platform support**: Windows 11 + PowerShell 7 is the primary development platform and the
   only one with browser-smoke coverage. Linux runs the full quality gate (`smoke:qc` and the
   test suite) in CI on pushes to `main`, on `v*.*.*` tags and on pull requests to `main`.
-  macOS has no automated coverage; it is expected to work but is verified only by hand.
+  macOS has no automated coverage; it is expected to work but is verified only by hand. On macOS
+  every run that edits the project (audit, coding, interview, todo, triumvirate, validate or an
+  editing directive) stops and says why: aidd can't prove there that the git folder is on a local
+  disk, which the leases that keep two runs apart depend on. Read-only runs still work. See the
+  [README](../README.md#prerequisites).
 - No `.env` files: all configuration is JSON (`~/.aidd/config.json` and per-project
   `.aidd/`). Credentials are the exception and belong in environment variables rather than in
   the config file — see
@@ -98,6 +102,11 @@ sessions are backed by persistent PTYs, so they survive page navigation; the pan
 a shell picker, a new-tab button, restart, and maximize, and the pane's top edge is a drag
 handle for resizing. Press `?` anywhere for the full keyboard-shortcut overlay, or `Ctrl+K` for
 the command palette.
+
+The terminal, and **Discard** on a project's Repository tab, need the web token from every caller,
+loopback included. Set `AIDD_WEB_AUTH_TOKEN` (or `web.authToken`) and restart the panel. Without a
+token both are off, and the panel says how to turn them on. See
+[configuration](./reference/configuration.md#web-settings).
 
 ## Add a project
 

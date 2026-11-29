@@ -23,7 +23,8 @@ Product overview and audience guides: **[beazley.org/projects/aidd](https://beaz
 - **One local control panel**: Dashboard, Projects, Director, Runs, Scheduled, Diary,
   Recipes, Skills, Audits, Telemetry, Settings, Docs, and About (pipeline sessions are
   reviewed from the Runs page), plus an embedded terminal pane
-  (``Ctrl+` ``) with persistent PTY sessions.
+  (``Ctrl+` ``) with persistent PTY sessions. The terminal needs the panel's web token
+  (`AIDD_WEB_AUTH_TOKEN`) and is off without one.
 - **Fleet Director**: looks across every project and proposes prioritized work; a
   tool-calling chat agent can drive it.
 - **Creation lanes**: start a project four ways: create fresh, scaffold from a registered

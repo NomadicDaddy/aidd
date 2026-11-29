@@ -152,8 +152,8 @@ describe('shell workspace policy - destructive git, what bash and git do to the 
 	});
 
 	// The last of `--cached` and `--no-cached` wins, so `--cached` alone does not make an rm safe
-	// (audit-git-destructive-safety-1792505776, Phillip #16789). Each deleted files and an edit in
-	// a throwaway repository.
+	// (native-agent-backend clause 28, Phillip #16789). Each deleted files and an edit in a
+	// throwaway repository.
 	test.each([
 		'git rm --cached --no-cached -rf .',
 		'git rm --no-cached --cached --no-cached -rf .',

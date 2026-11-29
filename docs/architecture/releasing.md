@@ -43,7 +43,8 @@ Copy this into the release PR or tracking issue and tick as you go:
       while the latest main run is failing (see Default branch rules)
 - [ ] Annotated tag `vX.Y.Z` created and pushed
 - [ ] CI green on the tag; Release workflow succeeded
-- [ ] Release is marked Latest; release notes match the changelog
+- [ ] Release is marked Latest; release notes hold every changelog section since the previous
+      release, not only the newest
 - [ ] `Source code (zip)` downloads and `bun install` succeeds from the extracted tree
 ```
 
@@ -143,8 +144,14 @@ capture proves the tagged candidate). If the screenshot
 guard fires, resolve the reported failure, rebuild and recapture as above, and retry. Do not bypass
 it or move an already published tag.
 
-Pushing the tag triggers CI on the tag. On success, `.github/workflows/release.yml` runs
-`release:notes` (which re-asserts version parity, then writes `dist/release/release-notes.md`). It
+Pushing the tag triggers CI on the tag. On success, `.github/workflows/release.yml` reads the
+release marked Latest with `gh release view` (with no tag it returns the newest release that isn't
+a draft or prerelease, and fails if there is none) and runs `release:notes --since <that tag>`. The
+script re-asserts version parity, then writes `dist/release/release-notes.md` with every changelog
+section from the new version down to, not including, the previous release's heading. A release
+that spans several stamped versions gets all of them, not only its last patch. The script refuses
+a `--since` version the changelog doesn't name or the version being released, and a failed lookup
+stops the job. Without `--since`, `release:notes` renders only the newest section. The workflow
 then runs `check:source-install`: the gate exports the exact tagged source with `git archive`,
 rejects an export that already contains built frontend files, performs a clean frozen install, and
 requires the install-time `postinstall` build to produce a complete `frontend/dist` asset graph.

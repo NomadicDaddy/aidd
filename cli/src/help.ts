@@ -13,6 +13,8 @@ Subcommands:
       stage aidd's contract files into DIR/.aidd as a run would, then exit; no agent runs
   rest [set BACKEND --until WHEN [--reason TEXT] | clear BACKEND]
       list, set or end provider rests (a resting backend starts no new runs)
+  leases [project-dir]
+      list the feature leases held against a project (default: the current directory); read-only
 
 Key options:
   --cli native|ollama|lmstudio|openai|claude-code|opencode|kilocode|codex|cline|grok
@@ -82,8 +84,11 @@ Key options:
                               and one entry is appended to .aidd/runs.jsonl like any run
   --check-artifacts          report artifact presence and age; writes .aidd/.artifacts-check.json
                               and appends one .aidd/runs.jsonl entry
-  --write-allowlist PATH[,PATH]  revert backend writes outside these relative paths,
-                             retry once with the violation in the prompt, then fail (exit 76)
+  --write-allowlist PATH[,PATH]  backend writes outside these relative paths fail the run (exit 76).
+                             In a run's own worktree they are reverted and retried once first.
+                             In the live tree nothing is reverted and there is no retry; only
+                             paths its tool calls named, or its destructive git commands
+                             discarded, count, and other changes are kept and reported
   --worktree                 run execution in an isolated git worktree (branch aidd/run-<id>);
                              coding merges on success; audits isolate by default and never merge
   --stop

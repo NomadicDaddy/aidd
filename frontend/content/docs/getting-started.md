@@ -32,6 +32,8 @@ Open [Director](/director) to run an analysis **cycle** across your whole fleet.
 
 Press {{kbd:Ctrl+`}} anywhere to toggle the docked terminal at the bottom of the panel. Sessions are backed by persistent PTYs, so a shell keeps running while you navigate between pages. The pane header lets you open tabs, choose the shell for new tabs, restart the active session, and maximize the pane. Drag the pane's top edge to resize it.
 
+The terminal needs the panel's web token from every caller, this machine included, because an agent on the same machine could otherwise open a shell through it. Set `AIDD_WEB_AUTH_TOKEN` (or `web.authToken`) and restart the panel. Without a token the terminal is off and the pane says how to turn it on. **Discard** on a project's Repository tab needs the token too.
+
 ## Keyboard shortcuts
 
 Press {{kbd:?}} on any page for the full cheatsheet. The essentials:

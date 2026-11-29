@@ -216,7 +216,9 @@ rest is decided once, when a launch picks its backend.
   their own: when a run hits a rate limit that reports its reset time, that backend rests until
   the reset plus `rateLimitBufferSeconds`. A limit with no reset time rests nothing, and the run
   keeps its old `rateLimitBackoffSeconds` retry. The run that hit the limit still waits or ends as
-  before.
+  before. `native` rests on its own in one case: a `native` run on `zhipu` that has retried zai's
+  exhausted weekly limit (HTTP 429, code 1310) for an hour ends, and `native` then rests for an
+  hour. That rest withholds every `native` launch, whatever provider it would use.
 - **Where a launch goes.** A launch whose backend came from a default or from standing
   configuration (a schedule, a recipe step, the Director, an audit, project creation) moves to
   the first backend in `providerRestSubstitutes` that is not resting, by default `codex`, then

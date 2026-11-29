@@ -28,6 +28,7 @@ feature records, run history, and reports:
 | `.aidd/reports/artifact-refresh/`   | Test-scenario catalogues aidd put back, kept for review            |
 | `.aidd/audits/`, `.aidd/_common/`   | Audit definitions and templates copied in from aidd                |
 | `.aidd/.stop`                       | The stop signal (see [Stopping a run](#stopping-a-run))            |
+| `.aidd/checkout-lease/`             | The checkout lease, only when the project is not a Git repository  |
 
 Metadata-only work is held to that boundary **mechanically**. The web pipeline's read-only steps,
 and any CLI run launched with `--write-allowlist .aidd`, declare an `.aidd`-only allowlist: aidd
@@ -38,10 +39,15 @@ write outside the allowlist depends on whose checkout it is:
   the out-of-bounds writes, retries the iteration once with the violation named in the prompt, then
   fails the run (exit 76) if it happens again. A triumvirate run skips the retry and fails on the
   first violation.
-- **A run or pipeline step in your live project tree.** aidd reverts nothing. It names the paths
-  and fails the run (exit 76) or the step. The comparison cannot tell the run's writes from edits
-  you or another agent made while it ran, and reverting them used to delete work that was never
-  the run's. The files are left exactly as they are for you to sort out.
+- **A CLI run in your live project tree.** aidd reverts nothing and does not retry. The run is
+  charged only with the paths its own tool calls named, and with paths lost to a destructive git
+  command it ran. aidd names those and fails the run (exit 76). Any other change outside the
+  allowlist was made by you or another agent while the run went on: it is kept as it is, listed in
+  the run summary as not made by the run, and does not fail it.
+- **A pipeline step in your live project tree.** aidd reverts nothing. It names every changed path
+  outside `.aidd/` and fails the step. The step's check cannot tell its writes from edits you or
+  another agent made while it ran, and reverting them used to delete work that was never the
+  step's. The files are left exactly as they are for you to sort out.
 
 A plain coding run declares no allowlist because it is allowed to change source. This checks the
 worktree after execution; it does not sandbox a shell process or prevent it from accessing files
@@ -138,6 +144,13 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   is ignored in every profile and never committed. `.aidd/findings-ledger.jsonl` is local too: it
   keeps emitted, suppressed, recurred, dismissed, and remediated finding events even after a
   feature directory is removed.
+- **Lease files:** runs take leases so that two runs never work on one feature, or write to one
+  checkout, at the same time. A feature lease is a claim file under `aidd-feature-leases/` in the
+  repository's common Git directory, which every linked worktree shares. A run that may write to
+  its checkout also holds a claim under `aidd-checkout-lease/` in that checkout's own Git
+  directory, or under `.aidd/checkout-lease/` when the project is not a Git repository. A run
+  removes its claims when it ends, and a claim whose process is gone is removed by the next run
+  that looks. `aidd leases` lists the feature leases held against a project.
 - **Agent commits:** in a code-changing run, the AI backend may also commit work as part of its
   instructions. Review the selected recipe and skill before launching work that includes commits.
 - **Run metadata commit:** at the end of a run, aidd commits `.aidd/` records as
@@ -245,6 +258,9 @@ When you run the web control panel it keeps its state under the aidd checkout (o
 - `data/aidd-panel.db`: a local SQLite database holding run and invocation history, pipeline
   sessions, director state, diary index, system and browser metrics, and UI settings. Single-writer
   locked. System and browser samples are retained for up to 30 days.
+- `data/scheduled-no-project/`: where a scheduled task with no project runs. aidd keeps it a Git
+  repository of its own, so such a run's Git work never reaches a checkout the data directory sits
+  in.
 - `logs/backend.pid`: the running backend's PID
 - `logs/backend.log` and `logs/backend.error.log`: detached backend output. Each active file
   rotates at 10 MiB while the panel is running, with at most five archives retained for no more
@@ -288,7 +304,8 @@ environment aidd itself was started with, less aidd's own `AIDD_WEB_AUTH_TOKEN` 
 
 - the dependency install before an audit, including the packages' lifecycle scripts;
 - the quality gate completion recovery reruns;
-- an app's start and stop scripts;
+- an app's start and stop scripts. When the panel boots, it also starts again an app it launched
+  whose process is gone, one attempt each and 30 seconds apart. An app you stopped stays stopped;
 - a template's init command;
 - the `git` commands aidd runs in the project, and therefore any Git hooks the project has.
 
@@ -302,6 +319,14 @@ The native agent's Bash tool inspects command text before execution. Its policy 
 home-directory references (`$HOME`/`$USERPROFILE`), environment dumps, destructive git commands
 (including a forced push or a remote deletion), and paths it detects escaping the workspace. These are lexical checks, not an operating-system
 filesystem sandbox.
+
+The native agent's file tools also refuse a recognized credential file, such as `.env`, `.envrc`,
+`.npmrc` or `~/.aidd/config.json`. Reading, editing and searching one returns a refusal, not its
+contents, even when it is reached through a link, a wildcard or another Windows spelling of its
+name, and a Bash command that names one as an argument is refused. Templates such as
+`.env.example` stay readable, and `write_file` can still create or replace a credential file. A
+Bash command that finds files for itself, such as `grep -r`, `find -exec` or a script, can still
+read one.
 
 **Accepted limitation on Windows:** an interpreter invoked through the tool can construct paths
 at runtime and access files outside the workspace, including through the inherited home directory.

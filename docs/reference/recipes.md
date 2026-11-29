@@ -16,6 +16,8 @@ Launching a recipe creates a pipeline session. A session that completes some top
 
 Every attempt at a step is persisted as its own row in that session's report. A step with `retryCount` records attempt 1, attempt 2, and so on, each keeping its own status, exit code, and error message, so a step that failed and then succeeded still shows the failure that provoked the retry. A step with `onFailure: auto-fix` records the remediation run between the two attempts it sits between, labelled `Auto-fix after attempt N`; a step that ran once carries no attempt label at all. Sessions recorded before aidd persisted attempt identity — and the duplicate rows left behind by earlier duplicate executions — have none of these fields. Those are grouped by parent, depth, sequence number, step definition, and name, numbered only when a step definition anchors the group, and otherwise labelled `Retry (legacy)` rather than given a fabricated ordinal.
 
+A step whose run stopped for a person (its directive reported `needsPerson: true`) fails at once. It is not retried and its auto-fix does not run, because another attempt would stop in the same place and a remediation can't supply the decision it is waiting for. The step's `onFailure` stop-or-continue still applies.
+
 A web restart during a retry cycle resumes the step rather than moving past it. The attempt in flight keeps its row until the row that supersedes it exists, and an auto-fix run never becomes the only live row for its step, so the resumed session always finds the step it was still owed. Any remediation or hook row left open by the restart is terminalized when the step resumes rather than sitting `running` beside it.
 
 Step config strings substitute `{name}` placeholders from the session's parameters. Alongside the recipe's own parameters and the built-in `{application}`, `{projectDir}`, and `{projectName}`, two reserved names resolve from the executing session and cannot be overridden by a recipe parameter of the same name:
@@ -108,7 +110,7 @@ Run all audits, review findings, and review features.
 - **Parameters:** application
 - **Steps:** 3
 
-1. `aidd-cli` - Run all audits (auditAll: true; maxIterations: 3)
+1. `aidd-cli` - Run all audits (auditAll: true)
 2. `skill` - Review audit findings (args: {application}; skillId: audit-finding-review)
 3. `skill` - Review features (args: {application}; skillId: feature-review)
 

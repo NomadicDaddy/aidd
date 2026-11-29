@@ -75,7 +75,7 @@ describe('execution identity vocabulary', () => {
 			read('pages', 'settings', 'BackendDefaultsDisclosureRow.tsx'),
 			read('pages', 'settings', 'BackendDefaultFields.tsx'),
 			read('pages', 'settings', 'DirectorProfileSection.tsx'),
-			read('components', 'shared', 'local-aidd-history', 'LocalRunsTable.tsx'),
+			read('pages', 'projects', 'detail', 'localHistory', 'LocalRunsTable.tsx'),
 		]);
 
 		expect(defaults).toContain('label="Default CLI"');

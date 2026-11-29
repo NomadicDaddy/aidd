@@ -107,7 +107,7 @@ describe('standalone and documentation local remediation', () => {
 
 	test('preserves the local-run action and duration column floors', async () => {
 		const header = await read(
-			'frontend/src/components/shared/local-aidd-history/LocalRunsTableHeader.tsx',
+			'frontend/src/pages/projects/detail/localHistory/LocalRunsTableHeader.tsx',
 		);
 
 		expect(header).toContain('<col className="w-11" />');

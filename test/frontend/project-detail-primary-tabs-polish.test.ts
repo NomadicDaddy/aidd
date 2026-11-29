@@ -3,10 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const DETAIL_ROOT = resolve(import.meta.dir, '../../frontend/src/pages/projects/detail');
-const SHARED_ROOT = resolve(import.meta.dir, '../../frontend/src/components/shared');
 
 const detail = (file: string) => readFile(resolve(DETAIL_ROOT, file), 'utf8');
-const shared = (file: string) => readFile(resolve(SHARED_ROOT, file), 'utf8');
 // The activity derivation these tabs render moved to aidd-shared when the Dashboard began reading
 // the same timeline; only the formatting stayed on this page.
 const ACTIVITY_MODULE = resolve(import.meta.dir, '../../shared/src/runs/activity.ts');
@@ -87,7 +85,7 @@ describe('project detail primary tab polish', () => {
 
 	test('counts run categories and avoids restating execution metadata', async () => {
 		const activeRuns = await detail('ActiveRunsPanel.tsx');
-		const localRuns = await shared('local-aidd-history/LocalRunsTable.tsx');
+		const localRuns = await detail('localHistory/LocalRunsTable.tsx');
 		const usageColumns = await detail('UsageTableColumns.tsx');
 
 		expect(localRuns).toContain('categoryCounts');

@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 
 import { type AiddTriumvirateRoles } from 'aidd-shared/execution-mode';
 
-import { Badge } from '../../ui/badge.tsx';
-import { Tooltip } from '../../ui/tooltip.tsx';
-import { ExecutionIdentityBadges } from '../ExecutionIdentityBadges.tsx';
+import { ExecutionIdentityBadges } from '../../../../components/shared/ExecutionIdentityBadges.tsx';
+import { Badge } from '../../../../components/ui/badge.tsx';
+import { Tooltip } from '../../../../components/ui/tooltip.tsx';
 
 function roleIdentity(role: { backend: string; model?: string }): ReactNode {
 	return (

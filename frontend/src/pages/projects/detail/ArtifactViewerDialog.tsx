@@ -1,7 +1,6 @@
 import { default as X } from 'lucide-react/dist/esm/icons/x';
 import { useState } from 'react';
 
-import { JsonTree } from '../../../components/shared/JsonTree.tsx';
 import { MarkdownContent } from '../../../components/shared/MarkdownContent.tsx';
 import { RelativeAge } from '../../../components/shared/RelativeAge.tsx';
 import { IconButton } from '../../../components/ui/button.tsx';
@@ -11,6 +10,7 @@ import { useProjectFile } from '../../../hooks/useProjectFile.ts';
 import { cn } from '../../../lib/cn.ts';
 import { toneBorder, toneSurface, toneText } from '../../../lib/tones.ts';
 import { type ArtifactViewerTarget, formatBytes, labelAddsNothing } from './artifactsUtils.ts';
+import { JsonTree } from './JsonTree.tsx';
 
 function parsedJsonOrNull(content: string): unknown {
 	try {

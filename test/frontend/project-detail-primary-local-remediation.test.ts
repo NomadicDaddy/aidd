@@ -106,9 +106,7 @@ describe('project detail primary local remediation', () => {
 
 	test('aligns run-table vocabulary and keeps full model identity in budgeted cells', async () => {
 		const active = await detail('ActiveRunsPanel.tsx');
-		const localTarget = await frontend(
-			'components/shared/local-aidd-history/LocalRunCards.tsx',
-		);
+		const localTarget = await frontend('pages/projects/detail/localHistory/LocalRunCards.tsx');
 		const runs = await detail('RunsTab.tsx');
 
 		for (const label of ['Started', 'Execution target', 'Result', 'Duration']) {

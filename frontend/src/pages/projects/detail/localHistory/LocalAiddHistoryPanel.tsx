@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 
-import type { ProjectLocalIteration, ProjectLocalRun } from '../../api/types.ts';
+import type { ProjectLocalIteration, ProjectLocalRun } from '../../../../api/types.ts';
 
-import { useNow } from '../../hooks/useNow.ts';
-import { tableColumnClass } from '../../lib/tableStyles.ts';
-import { Badge } from '../ui/badge.tsx';
-import { Card, CardHeader } from '../ui/card.tsx';
-import { LocalIterationsTable } from './local-aidd-history/LocalIterationsTable.tsx';
-import { LocalRunsTable } from './local-aidd-history/LocalRunsTable.tsx';
-import { groupIterationsByRun } from './local-aidd-history/runMetadata.ts';
+import { Badge } from '../../../../components/ui/badge.tsx';
+import { Card, CardHeader } from '../../../../components/ui/card.tsx';
+import { useNow } from '../../../../hooks/useNow.ts';
+import { tableColumnClass } from '../../../../lib/tableStyles.ts';
+import { LocalIterationsTable } from './LocalIterationsTable.tsx';
+import { LocalRunsTable } from './LocalRunsTable.tsx';
+import { groupIterationsByRun } from './runMetadata.ts';
 
 /**
  * A group of rows inside the panel — Runs, In progress, Unassigned iterations.

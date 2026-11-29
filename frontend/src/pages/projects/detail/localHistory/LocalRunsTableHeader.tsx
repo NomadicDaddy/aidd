@@ -1,5 +1,5 @@
-import { tableHeadClass } from '../../../lib/tableStyles.ts';
-import { SortableColumnHeader } from '../SortableColumnHeader.tsx';
+import { SortableColumnHeader } from '../../../../components/shared/SortableColumnHeader.tsx';
+import { tableHeadClass } from '../../../../lib/tableStyles.ts';
 
 export type LocalRunSortKey = 'duration' | 'result' | 'started';
 

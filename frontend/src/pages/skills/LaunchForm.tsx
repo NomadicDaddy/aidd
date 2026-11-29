@@ -5,14 +5,14 @@ import { default as Play } from 'lucide-react/dist/esm/icons/play';
 import type { ProjectNameSummary } from '../../api/types.ts';
 import type { LaunchTargetValue } from '../../api/types/launchDefaults.ts';
 
+import { LaunchTargetControl } from '../../components/shared/LaunchTargetControl.tsx';
+import { Button } from '../../components/ui/button.tsx';
+import { Card } from '../../components/ui/card.tsx';
+import { FieldRow } from '../../components/ui/field.tsx';
+import { Input } from '../../components/ui/input.tsx';
 import { cn } from '../../lib/cn.ts';
 import { selectClass } from '../../lib/formStyles.ts';
 import { toneText } from '../../lib/tones.ts';
-import { Button } from '../ui/button.tsx';
-import { Card } from '../ui/card.tsx';
-import { FieldRow } from '../ui/field.tsx';
-import { Input } from '../ui/input.tsx';
-import { LaunchTargetControl } from './LaunchTargetControl.tsx';
 
 interface LaunchFormProps {
 	args: string;

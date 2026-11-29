@@ -7,7 +7,7 @@ function renderHistoryPanel(totalRunCount: number, visibleRunCount: number): str
 	const script = String.raw`
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { LocalAiddHistoryPanel } from './src/components/shared/LocalAiddHistoryPanel.tsx';
+import { LocalAiddHistoryPanel } from './src/pages/projects/detail/localHistory/LocalAiddHistoryPanel.tsx';
 import { PageRail } from './src/components/shared/PageRail.tsx';
 
 const runs = Array.from({ length: ${visibleRunCount} }, (_, index) => ({

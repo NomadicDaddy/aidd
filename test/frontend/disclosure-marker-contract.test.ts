@@ -110,7 +110,7 @@ describe('disclosures share one marker contract', () => {
 
 	test('the JSON tree toggle says whether it is open and which group it opens', async () => {
 		const source = await Bun.file(
-			join(FRONTEND_SOURCE, 'components', 'shared', 'JsonTree.tsx'),
+			join(FRONTEND_SOURCE, 'pages', 'projects', 'detail', 'JsonTree.tsx'),
 		).text();
 
 		// The chevron was the only open/shut signal, and it is decorative to a screen reader.

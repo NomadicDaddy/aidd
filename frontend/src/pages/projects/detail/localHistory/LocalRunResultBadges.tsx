@@ -1,9 +1,9 @@
-import type { ProjectLocalIteration, ProjectLocalRun } from '../../../api/types.ts';
+import type { ProjectLocalIteration, ProjectLocalRun } from '../../../../api/types.ts';
 
-import { Badge } from '../../ui/badge.tsx';
-import { Tooltip } from '../../ui/tooltip.tsx';
-import { FinalCheckFailureBadge } from './FinalCheckBadges.tsx';
-import { classifyRunWithWarnings } from './outcome.ts';
+import { FinalCheckFailureBadge } from '../../../../components/shared/local-aidd-history/FinalCheckBadges.tsx';
+import { classifyRunWithWarnings } from '../../../../components/shared/local-aidd-history/outcome.ts';
+import { Badge } from '../../../../components/ui/badge.tsx';
+import { Tooltip } from '../../../../components/ui/tooltip.tsx';
 
 export function LocalRunResultBadges({
 	run,

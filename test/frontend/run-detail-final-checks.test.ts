@@ -224,7 +224,7 @@ describe('RunDetailPanel final checks and source', () => {
 describe('the final-check presenter has one home', () => {
 	test('both surfaces render checks through FinalCheckBadges', async () => {
 		const badges = await readFile(
-			join(FRONTEND, 'src/components/shared/local-aidd-history/LocalRunResultBadges.tsx'),
+			join(FRONTEND, 'src/pages/projects/detail/localHistory/LocalRunResultBadges.tsx'),
 			'utf8',
 		);
 		const checks = await readFile(join(FRONTEND, 'src/pages/runs/RunFinalChecks.tsx'), 'utf8');

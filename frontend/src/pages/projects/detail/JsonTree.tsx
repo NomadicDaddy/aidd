@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
 
-import { cn } from '../../lib/cn.ts';
-import { toneText } from '../../lib/tones.ts';
-import { DisclosureMarker } from './DisclosureMarker.tsx';
+import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.tsx';
+import { cn } from '../../../lib/cn.ts';
+import { toneText } from '../../../lib/tones.ts';
 
 // Hand-rolled collapsible JSON tree. Objects and arrays collapse; the top two levels start
 // expanded so a typical artifact (roadmap.json, feature.json) is scannable on open.

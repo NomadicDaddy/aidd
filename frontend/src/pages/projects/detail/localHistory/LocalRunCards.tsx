@@ -1,12 +1,12 @@
 import { aiddExecutionModes } from 'aidd-shared/execution-mode';
 
-import type { ProjectLocalIteration, ProjectLocalRun } from '../../../api/types.ts';
+import type { ProjectLocalIteration, ProjectLocalRun } from '../../../../api/types.ts';
 
-import { formatAiddRunProvenance } from '../../../lib/aiddRunProvenance.ts';
-import { formatDate, formatDuration } from '../../../lib/formatters.ts';
-import { Button } from '../../ui/button.tsx';
-import { DisclosureMarker } from '../DisclosureMarker.tsx';
-import { ExecutionIdentityBadges } from '../ExecutionIdentityBadges.tsx';
+import { DisclosureMarker } from '../../../../components/shared/DisclosureMarker.tsx';
+import { ExecutionIdentityBadges } from '../../../../components/shared/ExecutionIdentityBadges.tsx';
+import { Button } from '../../../../components/ui/button.tsx';
+import { formatAiddRunProvenance } from '../../../../lib/aiddRunProvenance.ts';
+import { formatDate, formatDuration } from '../../../../lib/formatters.ts';
 import { LocalIterationsTable } from './LocalIterationsTable.tsx';
 import { LocalRunResultBadges } from './LocalRunResultBadges.tsx';
 import { runRowKey, runRuntimeDetail } from './runMetadata.ts';

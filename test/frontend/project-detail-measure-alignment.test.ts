@@ -92,12 +92,19 @@ describe('Project Detail measure alignment', () => {
 		const reports = await read('pages', 'projects', 'detail', 'ReportsDesktopTable.tsx');
 		const reportsTab = await read('pages', 'projects', 'detail', 'ReportsTab.tsx');
 		const localRuns = await read(
-			'components',
-			'shared',
-			'local-aidd-history',
+			'pages',
+			'projects',
+			'detail',
+			'localHistory',
 			'LocalRunsTable.tsx',
 		);
-		const localHistory = await read('components', 'shared', 'LocalAiddHistoryPanel.tsx');
+		const localHistory = await read(
+			'pages',
+			'projects',
+			'detail',
+			'localHistory',
+			'LocalAiddHistoryPanel.tsx',
+		);
 		const workingTree = await read(
 			'pages',
 			'projects',

@@ -8,7 +8,7 @@ const FRONTEND_ROOT = resolve(import.meta.dir, '../../frontend');
 const SRC_ROOT = join(FRONTEND_ROOT, 'src');
 
 const FILTER_TOOLBAR_CONSUMERS = [
-	'components/shared/local-aidd-history/LocalRunsTable.tsx',
+	'pages/projects/detail/localHistory/LocalRunsTable.tsx',
 	'pages/audits/tabs/ApplicabilityTab.tsx',
 	'pages/audits/tabs/CatalogToolbar.tsx',
 	'pages/audits/tabs/OverridesTab.tsx',

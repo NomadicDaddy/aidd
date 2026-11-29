@@ -9,7 +9,6 @@ import type { LaunchTargetValue } from '../../api/types/launchDefaults.ts';
 import type { SkillSummary } from '../../api/types/skills.ts';
 
 import { EmptyState } from '../../components/shared/EmptyState.tsx';
-import { LaunchForm } from '../../components/shared/LaunchForm.tsx';
 import { PageHeader } from '../../components/shared/PageHeader.tsx';
 import { PageRail } from '../../components/shared/PageRail.tsx';
 import { AlertDialog } from '../../components/ui/alert-dialog.tsx';
@@ -22,6 +21,7 @@ import { useViewportFill } from '../../hooks/useViewportFill.ts';
 import { cn } from '../../lib/cn.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { filterRegister } from '../../lib/filterFields.ts';
+import { LaunchForm } from './LaunchForm.tsx';
 import { SkillCatalog } from './SkillCatalog.tsx';
 import { SkillDefinitionCard } from './SkillDefinitionCard.tsx';
 import { SkillDetailsCard } from './SkillDetailsCard.tsx';

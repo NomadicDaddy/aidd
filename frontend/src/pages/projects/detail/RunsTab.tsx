@@ -6,12 +6,12 @@ import type {
 	ProjectUsageSummary,
 } from '../../../api/types.ts';
 
-import { LocalAiddHistoryPanel } from '../../../components/shared/LocalAiddHistoryPanel.tsx';
 import { TabIntro } from '../../../components/shared/TabIntro.tsx';
 import { Card } from '../../../components/ui/card.tsx';
 import { useRuns } from '../../../hooks/useRuns.ts';
 import { compareRunsByLiveness, inFlightRuns } from '../../../lib/runLiveness.ts';
 import { ActiveRunsPanel } from './ActiveRunsPanel.tsx';
+import { LocalAiddHistoryPanel } from './localHistory/LocalAiddHistoryPanel.tsx';
 import { ProjectUsagePanel } from './ProjectUsagePanel.tsx';
 
 export function RunsTab({

@@ -40,7 +40,7 @@ describe('launch-target control size scale', () => {
 		const surfaces = await Promise.all(
 			[
 				'components/shared/DirectiveTargetField.tsx',
-				'components/shared/LaunchForm.tsx',
+				'pages/skills/LaunchForm.tsx',
 				'pages/audits/tabs/CatalogToolbar.tsx',
 				'pages/projects/ProjectCreateActions.tsx',
 				'pages/projects/detail/ReintakeCard.tsx',

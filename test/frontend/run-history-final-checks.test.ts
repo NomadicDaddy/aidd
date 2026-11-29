@@ -75,7 +75,7 @@ function renderRunBadges(run: ProjectLocalRun): string {
 	const script = [
 		"import { createElement } from 'react';",
 		"import { renderToStaticMarkup } from 'react-dom/server';",
-		"import { LocalRunResultBadges } from './src/components/shared/local-aidd-history/LocalRunResultBadges.tsx';",
+		"import { LocalRunResultBadges } from './src/pages/projects/detail/localHistory/LocalRunResultBadges.tsx';",
 		`const run = ${JSON.stringify(run)};`,
 		'console.log(renderToStaticMarkup(createElement(LocalRunResultBadges, { run, runIterations: [] })));',
 	].join('\n');

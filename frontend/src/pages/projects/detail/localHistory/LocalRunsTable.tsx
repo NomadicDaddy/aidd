@@ -1,24 +1,28 @@
 import { Fragment, useState } from 'react';
 
-import type { ProjectLocalIteration, ProjectLocalRun } from '../../../api/types.ts';
+import type { ProjectLocalIteration, ProjectLocalRun } from '../../../../api/types.ts';
 
-import { backendLabel } from '../../../lib/backends.ts';
-import { countActiveFilters, filterRegister } from '../../../lib/filterFields.ts';
-import { formatDate, formatDuration } from '../../../lib/formatters.ts';
-import { interactiveTableRowClass } from '../../../lib/tableStyles.ts';
-import { Button, IconButton } from '../../ui/button.tsx';
-import { FieldRow } from '../../ui/field.tsx';
-import { SegmentedControl } from '../../ui/segmented-control.tsx';
-import { DisclosureMarker } from '../DisclosureMarker.tsx';
-import { EmptyState } from '../EmptyState.tsx';
-import { FilterSelect } from '../FilterFields.tsx';
-import { FilterToolbar } from '../FilterToolbar.tsx';
-import { OverflowScroller } from '../OverflowScroller.tsx';
+import { DisclosureMarker } from '../../../../components/shared/DisclosureMarker.tsx';
+import { EmptyState } from '../../../../components/shared/EmptyState.tsx';
+import { FilterSelect } from '../../../../components/shared/FilterFields.tsx';
+import { FilterToolbar } from '../../../../components/shared/FilterToolbar.tsx';
+import {
+	categorizeRun,
+	OUTCOME_CATEGORIES,
+	type OutcomeCategory,
+} from '../../../../components/shared/local-aidd-history/outcome.ts';
+import { OverflowScroller } from '../../../../components/shared/OverflowScroller.tsx';
+import { Button, IconButton } from '../../../../components/ui/button.tsx';
+import { FieldRow } from '../../../../components/ui/field.tsx';
+import { SegmentedControl } from '../../../../components/ui/segmented-control.tsx';
+import { backendLabel } from '../../../../lib/backends.ts';
+import { countActiveFilters, filterRegister } from '../../../../lib/filterFields.ts';
+import { formatDate, formatDuration } from '../../../../lib/formatters.ts';
+import { interactiveTableRowClass } from '../../../../lib/tableStyles.ts';
 import { LocalIterationsTable } from './LocalIterationsTable.tsx';
 import { LocalRunCards, RunExecutionTarget } from './LocalRunCards.tsx';
 import { LocalRunResultBadges } from './LocalRunResultBadges.tsx';
 import { type LocalRunSortKey, LocalRunsTableHeader } from './LocalRunsTableHeader.tsx';
-import { categorizeRun, OUTCOME_CATEGORIES, type OutcomeCategory } from './outcome.ts';
 import { runRowKey } from './runMetadata.ts';
 
 export function LocalRunsTable({

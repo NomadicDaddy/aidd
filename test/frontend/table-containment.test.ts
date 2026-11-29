@@ -32,13 +32,13 @@ const pairedTables: { gate?: string; stack: string; table: string; tier: string 
 		tier: 'xl',
 	},
 	{
-		stack: 'components/shared/local-aidd-history/LocalIterationsTable.tsx',
-		table: 'components/shared/local-aidd-history/LocalIterationsTable.tsx',
+		stack: 'pages/projects/detail/localHistory/LocalIterationsTable.tsx',
+		table: 'pages/projects/detail/localHistory/LocalIterationsTable.tsx',
 		tier: 'xl',
 	},
 	{
-		stack: 'components/shared/local-aidd-history/LocalRunCards.tsx',
-		table: 'components/shared/local-aidd-history/LocalRunsTable.tsx',
+		stack: 'pages/projects/detail/localHistory/LocalRunCards.tsx',
+		table: 'pages/projects/detail/localHistory/LocalRunsTable.tsx',
 		tier: 'xl',
 	},
 	{
@@ -272,7 +272,7 @@ describe('wide tables are contained and replaced', () => {
 					'formatDuration(run.durationMs)',
 					'run.summary',
 				],
-				file: 'components/shared/local-aidd-history/LocalRunCards.tsx',
+				file: 'pages/projects/detail/localHistory/LocalRunCards.tsx',
 				start: 'export function LocalRunCards',
 			},
 			{
@@ -319,9 +319,10 @@ describe('wide tables are contained and replaced', () => {
 		// change in both renderings at once. The alternative — a second copy of the same markup —
 		// is how the two recipe launch panels drifted apart.
 		const iterations = await read(
-			'components',
-			'shared',
-			'local-aidd-history',
+			'pages',
+			'projects',
+			'detail',
+			'localHistory',
 			'LocalIterationsTable.tsx',
 		);
 		const iterationCards = iterations.slice(
@@ -346,7 +347,13 @@ describe('wide tables are contained and replaced', () => {
 		// A loading, error or empty state expressed only as a colSpan row renders as nothing at all
 		// in a card stack. Both of the six that own a placeholder branch above their scroller, so
 		// the message is the same one at every width.
-		const runs = await read('components', 'shared', 'local-aidd-history', 'LocalRunsTable.tsx');
+		const runs = await read(
+			'pages',
+			'projects',
+			'detail',
+			'localHistory',
+			'LocalRunsTable.tsx',
+		);
 		expect(runs).toContain('No runs match the current filters.');
 		expect(runs.indexOf('No runs match the current filters.')).toBeLessThan(
 			runs.indexOf('<OverflowScroller'),

@@ -153,7 +153,7 @@ describe('one vocabulary for an invalid field', () => {
 	});
 
 	test('the Skills project select is required, not invalid, on first paint', async () => {
-		const form = await read('components', 'shared', 'LaunchForm.tsx');
+		const form = await read('pages', 'skills', 'LaunchForm.tsx');
 
 		// It was `aria-invalid` before the operator had done anything at all — a false assertion
 		// to a screen reader about a value the control had not been given a chance to hold.

@@ -135,10 +135,10 @@ describe('project detail density contracts', () => {
 	});
 
 	test('aligns run controls, usage columns, result details, and history headings', async () => {
-		const table = await shared('local-aidd-history/LocalRunsTable.tsx');
-		const tableHeader = await shared('local-aidd-history/LocalRunsTableHeader.tsx');
-		const results = await shared('local-aidd-history/LocalRunResultBadges.tsx');
-		const history = await shared('LocalAiddHistoryPanel.tsx');
+		const table = await detail('localHistory/LocalRunsTable.tsx');
+		const tableHeader = await detail('localHistory/LocalRunsTableHeader.tsx');
+		const results = await detail('localHistory/LocalRunResultBadges.tsx');
+		const history = await detail('localHistory/LocalAiddHistoryPanel.tsx');
 		const usage = await detail('ProjectUsagePanel.tsx');
 
 		expect(table).not.toContain('scrollerClassName={viewportFillScrollerClass}');

@@ -1,4 +1,4 @@
-import type { ProjectLocalIteration, ProjectLocalRun } from '../../../api/types.ts';
+import type { ProjectLocalIteration, ProjectLocalRun } from '../../../../api/types.ts';
 
 export function runRowKey(run: ProjectLocalRun, index: number): string {
 	return run.runId ?? `${run.startedAt ?? 'run'}-${index}`;

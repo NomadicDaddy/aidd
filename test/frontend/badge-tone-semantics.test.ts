@@ -12,9 +12,7 @@ async function source(file: string): Promise<string> {
 
 describe('badge tone semantics', () => {
 	test('keeps advisory run badges distinct from successful outcomes', async () => {
-		const badges = await source(
-			'components/shared/local-aidd-history/LocalRunResultBadges.tsx',
-		);
+		const badges = await source('pages/projects/detail/localHistory/LocalRunResultBadges.tsx');
 
 		expect(badges).toContain('<Badge tone="amber">Ledger out of sync</Badge>');
 		expect(badges).toContain('<Badge tone="amber">Concurrent source changes</Badge>');

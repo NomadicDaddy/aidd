@@ -96,7 +96,7 @@ describe('the skills catalog uses the shared catalog composition', () => {
 
 	test('keeps Run directive visible without reordering the detail column', async () => {
 		const page = await read('frontend/src/pages/skills/SkillsPage.tsx');
-		const form = await read('frontend/src/components/shared/LaunchForm.tsx');
+		const form = await read('frontend/src/pages/skills/LaunchForm.tsx');
 
 		// After the details card, Run directive sat below the 1440x900 fold. A visual-only reorder
 		// would send focus through the details card's Delete before the controls shown above it

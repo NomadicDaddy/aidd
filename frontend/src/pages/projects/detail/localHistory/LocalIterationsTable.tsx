@@ -1,14 +1,14 @@
 import { aiddExecutionModes } from 'aidd-shared/execution-mode';
 
-import type { ProjectLocalIteration } from '../../../api/types.ts';
+import type { ProjectLocalIteration } from '../../../../api/types.ts';
 
-import { formatDate, formatDuration } from '../../../lib/formatters.ts';
-import { tableHeadClass } from '../../../lib/tableStyles.ts';
-import { Badge } from '../../ui/badge.tsx';
-import { Tooltip } from '../../ui/tooltip.tsx';
-import { ExecutionIdentityBadges } from '../ExecutionIdentityBadges.tsx';
-import { OverflowScroller } from '../OverflowScroller.tsx';
-import { classifyIteration } from './outcome.ts';
+import { ExecutionIdentityBadges } from '../../../../components/shared/ExecutionIdentityBadges.tsx';
+import { classifyIteration } from '../../../../components/shared/local-aidd-history/outcome.ts';
+import { OverflowScroller } from '../../../../components/shared/OverflowScroller.tsx';
+import { Badge } from '../../../../components/ui/badge.tsx';
+import { Tooltip } from '../../../../components/ui/tooltip.tsx';
+import { formatDate, formatDuration } from '../../../../lib/formatters.ts';
+import { tableHeadClass } from '../../../../lib/tableStyles.ts';
 import { TriModeBadge } from './TriModeBadge.tsx';
 
 function iterationDurationLabel(iteration: ProjectLocalIteration, now: number): string {

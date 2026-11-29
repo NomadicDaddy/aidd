@@ -24,7 +24,7 @@ export const RUN_HISTORY_COPY_TEST_INPUTS = [
 	'frontend/src/pages/projects/ProjectDetailPage.tsx',
 	'frontend/src/pages/projects/ProjectsPage.tsx',
 	'frontend/src/pages/projects/detail/RunsTab.tsx',
-	'frontend/src/components/shared/LocalAiddHistoryPanel.tsx',
+	'frontend/src/pages/projects/detail/localHistory/LocalAiddHistoryPanel.tsx',
 	'frontend/src/api/types.ts',
 	'backend/src/services/projectMetadata.ts',
 	'backend/src/services/runService.ts',

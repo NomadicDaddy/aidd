@@ -36,6 +36,16 @@ All notable public aidd releases are documented here.
 
 - A project's own `.aidd/aidd.config.json` no longer chooses the provider or provider endpoints for a run launched from the panel. Panel launches read that file without the filter a CLI launch applies, so a repository's `providers` and `defaultProvider` replaced the operator's for panel runs only. Panel launches now drop the same operator-only keys a CLI launch does, as `docs/reference/configuration.md` describes.
 
+### Known issues
+
+These are accepted for this release, which covers everything since 3.7.0:
+
+- Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary, and the sandbox build that would close it stays shelved.
+- None of the 40 audits that apply to aidd was rerun for this release, so their reports describe older code.
+- `@hono/node-server` (GHSA-rmxm-3fg6-px4f) and `qs` (GHSA-6pq8-jhm2-2vcw) still report moderate advisories through `@modelcontextprotocol/sdk`. aidd's MCP server uses only the SDK's stdio transport, so neither is reached by its imports. `minimatch` (GHSA-g3hv-75wg-m249) is in the lint toolchain only and not in what runs. `bun run audit:dependencies` still ignores exactly these three IDs.
+- The panel's design hasn't been reviewed since 2 November, although its screens changed until 28 November. A full review of the released panel follows this release.
+- The agent CLI backends are covered by test fixtures only: none of them ran live on this build.
+
 ## [3.10.5] - 2026-11-29
 
 ### Changed

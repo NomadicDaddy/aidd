@@ -29,15 +29,32 @@ Copy this into the release PR or tracking issue and tick as you go:
       ran — the `lmstudio`, `native`, `ollama`, and `openai` smoke rows are simulation rows
 - [ ] Release-preparation changes committed; intended tree clean
 - [ ] Local gates green: `bun run smoke:qc`, `bun run test`, and `bun run check:source-install`
+- [ ] `bun run audit:dependencies` passes: it is network-backed, CI runs it before `smoke:qc`, and
+      it is deliberately outside the local `smoke:qc` plan, so nothing local runs it for you
 - [ ] Version parity: `bun run check:version-parity`
 - [ ] Production frontend rebuilt and screenshots captured from the final clean candidate;
       `screenshots/vX.Y.Z/release-run.json` selects a passing immutable run for that commit
-- [ ] main pushed; CI green on main
+- [ ] main pushed; CI green on main. A red run on main is fixed forward first: never push a tag
+      while the latest main run is failing (see Default branch rules)
 - [ ] Annotated tag `vX.Y.Z` created and pushed
 - [ ] CI green on the tag; Release workflow succeeded
 - [ ] Release is marked Latest; release notes match the changelog
 - [ ] `Source code (zip)` downloads and `bun install` succeeds from the extracted tree
 ```
+
+## Default branch rules
+
+aidd has a single maintainer, and `main` accepts the maintainer's direct pushes by design
+(Phillip's decision, 2026-11-29). This is a recorded exception, not an oversight:
+
+- The one active ruleset on the default branch, **Default branch safety**, enforces only branch
+  deletion and non-fast-forward protection, with no bypass actors. There is no classic branch
+  protection, no required pull request, and no status check required before a commit lands on
+  `main`.
+- The release gate is instead the successful CI run on the version tag: the Release workflow runs
+  only when that run concluded `success` (`.github/workflows/release.yml:26`).
+- So a red CI run on `main` is fixed forward before tagging, and a tag is never pushed while the
+  latest `main` run is failing.
 
 ### 1. Prepare
 

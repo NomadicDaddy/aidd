@@ -50,9 +50,11 @@ describe('ensureHistoryGuard', () => {
 	});
 
 	test('is idempotent — both seams may call it for the same project', async () => {
+		// The second call finds the managed folder in core.hooksPath and leaves it to smokestack
+		// (Phillip #74778), so it writes nothing and the first call's install stands.
 		const dir = await makeRepo('twice');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
-		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
+		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('smokestack-managed');
 		expect(indexMode(dir)).toBe('100755');
 	});
 
@@ -231,6 +233,9 @@ describe('ensureHistoryGuard', () => {
 		// 2026-10-17/18: the push spec rewrote every guard body from aidd's scaffold and staged it, so
 		// each aidd run on beazley.org and summon left three hook edits in their index (#14410, #14567).
 		// A body already on disk is the fleet sync's to update; only a missing one is healed here.
+		// That healing runs only while core.hooksPath is unset, as in a clone whose `prepare` has not
+		// run yet; once it names the managed folder the guard writes nothing (Phillip #74778, see
+		// history-guard-managed-path.test.ts).
 		const dir = await makeRepo('kept-push');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
 
@@ -242,6 +247,7 @@ describe('ensureHistoryGuard', () => {
 		await writeFile(join(hooksDir, 'force-push-guard.sh'), body);
 		git(dir, ['add', `${HOOKS_DIR}/pre-push`, `${HOOKS_DIR}/force-push-guard.sh`]);
 		await rm(join(hooksDir, 'screenshot-guard.sh'));
+		git(dir, ['config', '--unset', 'core.hooksPath']);
 
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
 		expect(readFileSync(join(hooksDir, 'pre-push'), 'utf8')).toBe(wrapper);

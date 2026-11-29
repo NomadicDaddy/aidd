@@ -91,6 +91,7 @@ export type GuardOutcome =
 	| 'not-a-repo'
 	| 'removed-by-project'
 	| 'skipped'
+	| 'smokestack-managed'
 	| 'write-allowlist';
 
 /** True when the repository tracks a push or commit hook in the old .githooks/ folder. */
@@ -202,7 +203,13 @@ export async function ensureHistoryGuard(
 	// the sweep removes (Morticia M-1 on 6c353a55, Roger #37465).
 	if (current === LEGACY_HOOKS_DIR || (await tracksLegacyHook(projectDir)))
 		return 'legacy-layout';
-	if (current !== '' && current !== HOOKS_DIR) return 'foreign-hooks-path';
+	// A hooks path already set to smokestack's managed folder is smokestack's to keep (Phillip
+	// #74778, A on #74770). aidd writes nothing there: no core.hooksPath write and no hook or guard
+	// added or replaced, even when one is missing. Those files are smokestack's delivered copies,
+	// pinned by checksum, so a missing one is a broken delivery for smokestack's own check to
+	// report, never something aidd patches from outside it.
+	if (current === HOOKS_DIR) return 'smokestack-managed';
+	if (current !== '') return 'foreign-hooks-path';
 
 	// With core.hooksPath unset, git runs .git/hooks. Redirecting to the managed folder would
 	// disable any real hook living there. Git ships *.sample files that are inert by design — those

@@ -109,6 +109,9 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
       ignores `.aidd/` (the standard `/.aidd/` rule in `scaffolding/.gitignore`, so this is the usual
       case for an existing repository) or its history deleted that hook;
     - when the run's `--write-allowlist` does not include `scripts/smokestack/hooks`;
+    - when the repository's `core.hooksPath` is already set to `scripts/smokestack/hooks`. Those
+      hooks are smokestack's delivered copies, so aidd adds, replaces and reconfigures nothing there,
+      even when a hook is missing; smokestack's own delivery check reports a missing one;
     - when the repository already has its own `core.hooksPath`, real `.git/hooks`, hooks in the old
       `.githooks/` layout, or a `pre-push` aidd did not write.
 

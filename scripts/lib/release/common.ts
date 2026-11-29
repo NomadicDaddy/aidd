@@ -33,7 +33,16 @@ export function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-export async function readVersionInfo(rootDir: string): Promise<VersionInfo> {
+/**
+ * Reads the release version metadata. With `sinceVersion` (the last published release, without
+ * its `v`), `changelogEntry` holds every section from the newest version down to, not including,
+ * that release's own heading, so a release's notes cover everything shipped since the one before
+ * it rather than only its last patch.
+ */
+export async function readVersionInfo(
+	rootDir: string,
+	sinceVersion?: string,
+): Promise<VersionInfo> {
 	const versionFile = (await readFile(join(rootDir, 'VERSION'), 'utf8')).trim();
 	const packageText = await readFile(join(rootDir, 'package.json'), 'utf8');
 	const packageJson = JSON.parse(packageText) as PackageJsonShape;
@@ -54,7 +63,10 @@ export async function readVersionInfo(rootDir: string): Promise<VersionInfo> {
 		throw new Error('docs/CHANGELOG.md must start with a version heading');
 	}
 	return {
-		changelogEntry: extractChangelogEntry(changelogText, changelogVersion),
+		changelogEntry:
+			sinceVersion === undefined
+				? extractChangelogEntry(changelogText, changelogVersion)
+				: extractChangelogRange(changelogText, changelogVersion, sinceVersion),
 		changelogVersion,
 		packageVersion: packageJson.version,
 		versionFile,
@@ -86,4 +98,22 @@ function extractChangelogEntry(changelogText: string, version: string): string {
 	if (start < 0) throw new Error(`Could not find changelog entry for ${version}`);
 	const next = changelogText.indexOf('\n## [', start + heading.length);
 	return changelogText.slice(start, next < 0 ? undefined : next).trim();
+}
+
+// Every section from the newest version's heading down to the previous release's heading. The
+// previous release must have a heading below the newest one: a since-version the changelog doesn't
+// name, or the newest version itself, is refused rather than rendering an empty or partial range.
+function extractChangelogRange(changelogText: string, version: string, since: string): string {
+	const start = changelogText.indexOf(`## [${version}]`);
+	if (start < 0) throw new Error(`Could not find changelog entry for ${version}`);
+	if (since === version) {
+		throw new Error(
+			`--since ${since} is the version being released; name the release before it`,
+		);
+	}
+	const end = changelogText.indexOf(`\n## [${since}]`, start);
+	if (end < 0) {
+		throw new Error(`docs/CHANGELOG.md has no [${since}] heading below [${version}]`);
+	}
+	return changelogText.slice(start, end).trim();
 }

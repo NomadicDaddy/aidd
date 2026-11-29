@@ -8,6 +8,10 @@
  * `--check` validates parity only. Without it the script also writes the release notes the
  * Release workflow attaches to the GitHub release. aidd ships as source, so this is the whole of
  * release packaging: GitHub generates the source archives from the tag itself.
+ *
+ * `--since <version>` names the last published release (the Release workflow passes the tag
+ * `releases/latest` resolves to, with or without its `v`). The notes then hold every changelog
+ * section above that release's heading, not only the newest one.
  */
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,9 +28,13 @@ import {
 const OUTPUT_DIR = 'dist/release';
 const OUTPUT_FILE = 'release-notes.md';
 
-export async function runReleaseNotes(rootDir = cwd(), checkOnly = false): Promise<number> {
+export async function runReleaseNotes(
+	rootDir = cwd(),
+	checkOnly = false,
+	sinceVersion?: string,
+): Promise<number> {
 	try {
-		const info = await readVersionInfo(rootDir);
+		const info = await readVersionInfo(rootDir, sinceVersion);
 		const issues = assertVersionParity(info);
 		if (issues.length > 0) {
 			console.error('[FAIL] release version parity:');
@@ -43,7 +51,9 @@ export async function runReleaseNotes(rootDir = cwd(), checkOnly = false): Promi
 		await mkdir(outputDir, { recursive: true });
 		const target = join(outputDir, OUTPUT_FILE);
 		await Bun.write(target, formatReleaseNotes(info));
-		console.log(`[OK] Wrote ${OUTPUT_DIR}/${OUTPUT_FILE} for v${info.packageVersion}`);
+		const scope =
+			sinceVersion === undefined ? '' : `, covering everything since v${sinceVersion}`;
+		console.log(`[OK] Wrote ${OUTPUT_DIR}/${OUTPUT_FILE} for v${info.packageVersion}${scope}`);
 		return 0;
 	} catch (err) {
 		console.error(`[FAIL] ${errorMessage(err)}`);
@@ -52,6 +62,9 @@ export async function runReleaseNotes(rootDir = cwd(), checkOnly = false): Promi
 }
 
 if (import.meta.main) {
-	const { values } = parseArgs({ options: { check: { type: 'boolean' } }, strict: true });
-	exit(await runReleaseNotes(cwd(), values.check === true));
+	const { values } = parseArgs({
+		options: { check: { type: 'boolean' }, since: { type: 'string' } },
+		strict: true,
+	});
+	exit(await runReleaseNotes(cwd(), values.check === true, values.since?.replace(/^v/u, '')));
 }

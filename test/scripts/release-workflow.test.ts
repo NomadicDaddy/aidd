@@ -11,6 +11,9 @@ describe('release workflow', () => {
 		);
 
 		expect(workflow).toContain('bun run release:notes');
+		// The notes cover every section since the last published release, not only the newest.
+		expect(workflow).toContain('gh release view --json tagName --jq .tagName');
+		expect(workflow).toMatch(/bun run release:notes -- --since "\$\{previous\}"/u);
 		expect(workflow).toContain('--notes-file dist/release/release-notes.md');
 		expect(workflow).toContain('--verify-tag');
 		expect(workflow).not.toContain('--generate-notes');

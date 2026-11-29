@@ -188,7 +188,12 @@ tool-use guidance matches the active backend.
 ## Verifying a backend
 
 Run the backend smoke, which exercises every backend it finds on `PATH` (missing CLIs are skipped
-unless you pass `--require-external`):
+unless you pass `--require-external`). Three things to know first:
+
+- An external row spawns the real CLI and spends tokens: one billable iteration per CLI found.
+- The four native-family rows (`native`, `ollama`, `lmstudio`, `openai`) run with `--simulation`,
+  so they prove aidd's plumbing and completion contract, not the provider behind them.
+- A failed row only warns. It changes the exit code only under `--require-external`.
 
 ```powershell
 bun run smoke:backends

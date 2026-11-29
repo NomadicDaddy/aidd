@@ -216,8 +216,11 @@ bun run start -- --project-dir . --check-artifacts
 bun run smoke:qc:fast # cached max-lines, function-size, typecheck, format, and lint inner loop
 bun run smoke:qc      # typecheck, tests, frontend build, audit mapping, formatting
 bun run smoke:e2e
-bun run smoke:backends
 ```
+
+`bun run smoke:backends` is not a quality gate to run casually: it runs one real, billable
+iteration on every external agent CLI it finds on `PATH`. See
+[Verifying a backend](docs/reference/backends.md#verifying-a-backend) for what it proves.
 
 ## Build proofs
 

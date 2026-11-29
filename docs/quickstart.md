@@ -105,7 +105,7 @@ the command palette.
 
 The terminal, and **Discard** on a project's Repository tab, need the web token from every caller,
 loopback included. Set `AIDD_WEB_AUTH_TOKEN` (or `web.authToken`) and restart the panel. Without a
-token both are off, and the panel says how to turn them on. See
+token the terminal is off and Discard is refused, and each says how to set the token. See
 [configuration](./reference/configuration.md#web-settings).
 
 ## Add a project

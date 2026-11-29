@@ -155,8 +155,11 @@ take the shape `audit-<type>-<digits>-<slug>` — one of the alternatives allowe
 `FEATURE_ID_PATTERN` (`shared/src/metadata/features/types.ts`), which validates every feature
 ID, not just findings. `isAuditFinding` (`shared/src/metadata/features/query.ts`) treats a
 feature as a finding when it carries an `auditSource` field **or** its ID matches that prefix
-regex, and normal coding excludes them so they don't interrupt planned work; dedicated
-remediation recipes set `includeAudit` to make them selectable. Reports are written under
+regex, and normal coding excludes them so they don't interrupt planned work. `featureQuery`
+(`cli/src/modes/coding/selection.ts`) sets `includeAudit` only when the run asks for findings: it
+targets one by ID (`--feature` or an `id` filter whose value starts with `audit-`), or it passes
+`--audit-findings [SOURCE]`, which also limits selection to findings and, given a source,
+to the findings whose `auditSource` matches it. Reports are written under
 `.aidd/audit-reports/`. See
 [Audits](../../frontend/content/docs/audits.md) and [audit-applicability.md](../reference/audit-applicability.md).
 

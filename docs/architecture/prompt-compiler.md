@@ -10,17 +10,17 @@ fragments are assembled.
 
 `compilePrompt(plan, options)` takes a resolved `PromptPlan` and `PromptCompilerOptions`:
 
-| Option                    | Effect                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `rootDir`                 | Repo root used to resolve fragment paths.                                                                     |
-| `projectDir`              | Project whose context digest may be loaded.                                                                   |
-| `includeProjectContext`   | When not `false` (and `projectDir` is set), coding and audit runs load a prior-context digest.                |
-| `includeRuntimeContext`   | When set, appends the plan variables as an `AIDD_V2_RUNTIME_CONTEXT` comment.                                 |
-| `appUrl` / `appUrlStatus` | Launcher-managed app address (and its probe result) for `<app-url>` substitution and the launch context.      |
-| `carryoverNote`           | One-shot corrective note from the previous iteration, rendered into the launch context.                       |
-| `aiddMetadataUntracked`   | Tells the launch context that `.aidd/` is gitignored in this project.                                         |
-| `leasedFeatures`          | Feature records claimed by other live runs, supplied by the orchestrator and rendered as a do-not-touch list. |
-| `writeAllowlist`          | Writable project-relative paths for this run, rendered before dependency and result-contract sections.        |
+| Option                    | Effect                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `rootDir`                 | Repo root used to resolve fragment paths.                                                                                                        |
+| `projectDir`              | Project whose context digest may be loaded.                                                                                                      |
+| `includeProjectContext`   | When not `false` (and `projectDir` is set), every mode except `director` loads a prior-context digest; prompt snapshots compile with it `false`. |
+| `includeRuntimeContext`   | When set, appends the plan variables as an `AIDD_V2_RUNTIME_CONTEXT` comment.                                                                    |
+| `appUrl` / `appUrlStatus` | Launcher-managed app address (and its probe result) for `<app-url>` substitution and the launch context.                                         |
+| `carryoverNote`           | One-shot corrective note from the previous iteration, rendered into the launch context.                                                          |
+| `aiddMetadataUntracked`   | Tells the launch context that `.aidd/` is gitignored in this project.                                                                            |
+| `leasedFeatures`          | Feature records claimed by other live runs, supplied by the orchestrator and rendered as a do-not-touch list.                                    |
+| `writeAllowlist`          | Writable project-relative paths for this run, rendered before dependency and result-contract sections.                                           |
 
 The plan carries `fragments[]`, each tagged by `kind` (`phase`, `backend`, `inline`, `audit`,
 `common`, `mode`); the compiler resolves each fragment's `path` at the appropriate assembly
@@ -38,8 +38,9 @@ Sections are joined with a `\n\n---\n\n` separator. Empty fragments are skipped.
       loaded)
     - a custom directive (`--prompt` / `--skill`) → `compileDirective`
       (read-only when `customDirectiveReadonly`)
-    - otherwise the `phase` fragment; for coding runs a non-empty **project-context digest**
-      (`loadProjectContext`) is prepended.
+    - otherwise the `phase` fragment, with a non-empty **project-context digest**
+      (`loadProjectContext`) prepended. That holds for every mode that compiles from its phase
+      fragment, not only coding.
     - `director` mode takes a dedicated path (`compileDirectorPrompt`), ahead of
       `compileBasePrompt` and without a project-context digest.
 2. **Filters**: `applyFilters` prepends the milestone, feature-focus, and `--filter-by` blocks.

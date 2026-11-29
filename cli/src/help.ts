@@ -64,7 +64,8 @@ Key options:
   --reasoning-effort none|minimal|low|medium|high|xhigh|max
   --thinking | --no-thinking
   --thinking-level low|medium|high
-  --simulation
+  --simulation                no provider call on native, ollama, lmstudio and openai only;
+                              an external CLI backend still runs a real, billable session
   --director --fleet-summary PATH --director-output PATH
   --director-context PATH
   --suggestion-schema PATH

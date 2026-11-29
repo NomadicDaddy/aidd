@@ -73,8 +73,10 @@ bun run start -- --project-dir C:\path\to\some-app --todo
 `--milestone` takes a key from `milestones` in `.aidd/roadmap.json`, and an unknown value fails
 with the list of milestones the roadmap defines.
 
-Use `--max-iterations N` when you want a bounded run. Use `--simulation` only for smoke and parser
-tests where no real provider should be called.
+Use `--max-iterations N` when you want a bounded run. `--simulation` replaces the provider client
+only on the native-family backends (`native`, `ollama`, `lmstudio` and `openai`), so use it there
+for smoke and parser tests that must not call a provider. An external CLI backend ignores it and
+still runs a real session that spends tokens.
 
 ## Auditing During Rebuild
 

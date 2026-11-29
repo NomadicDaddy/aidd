@@ -27,6 +27,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.10.4] - 2026-11-29
+
+### Fixed
+
+- `THIRD-PARTY-NOTICES.md` now gives the Web Interface Guidelines audit's complete upstream MIT notice, "Copyright (c) 2025 Vercel Labs" included. The shared Vercel Labs licence block is built from the holder's name alone, so every release since 3.0.0 gave the line without its year. The audit's registry entry now carries the upstream LICENSE in full, and a test checks the dated line in both the registry and the committed notices. The v3.0.0 to v3.7.0 release notes carry the same notice as an addendum.
+
 ## [3.10.3] - 2026-11-29
 
 ### Changed

@@ -16,7 +16,7 @@ lifecycle: 'post-release'
 
 Audit the project's staged quality gate (`smoke:qc` or equivalent: lint, typecheck, format, tests, builds, custom checks) for **caching coverage**, **duplicated work**, **step ordering**, and **agent/CI timeout ergonomics**. The gate is run dozens of times per day by agents and humans; every wasted second multiplies. This audit tunes the gate itself — it does not evaluate test quality (see [TESTING.md](./TESTING.md)) or runtime application performance (see [PERFORMANCE.md](./PERFORMANCE.md)).
 
-The gate has more than one **surface**: the canonical runner (`smoke:qc`), the CI workflow that invokes it, and — critically — the **git hooks** (`.githooks/`, husky, `lint-staged`) that run a _subset_ of it on every commit or push. Each surface is a separate opportunity for cache-bypass, reverse ordering, and drift, and a hand-maintained hook is the most common place all three hide at once. Inventory and judge every surface, not just the canonical runner.
+The gate has more than one **surface**: the canonical runner (`smoke:qc`), the CI workflow that invokes it, and — critically — the **git hooks** (wherever `git config core.hooksPath` points: `scripts/smokestack/hooks/` in a repository that takes smokestack 0.6.0 or later, `.githooks/` in one that has not migrated yet, or husky and `lint-staged`) that run a _subset_ of it on every commit or push. Each surface is a separate opportunity for cache-bypass, reverse ordering, and drift, and a hand-maintained hook is the most common place all three hide at once. Inventory and judge every surface, not just the canonical runner.
 
 ## Executive Summary
 
@@ -330,7 +330,7 @@ Real numbers from the July 2026 audit this definition was distilled from. They a
 
 ## Notes
 
-- This audit is self-applicable: aidd's own `smoke:qc` is a valid target, as is the Spernakit template's and any derived project's gate - including its `.githooks/pre-commit` subset, which must share the smoke cache and take its steps from the canonical registry (`smoke:qc:fast` in both Canon repositories)
+- This audit is self-applicable: aidd's own `smoke:qc` is a valid target, as is the Spernakit template's and any derived project's gate - including its pre-commit subset (`scripts/smokestack/hooks/pre-commit` once smokestack delivers its hooks, `.githooks/pre-commit` before that), which must share the smoke cache and take its steps from the canonical registry (`smoke:qc:fast` in both Canon repositories)
 - The audit observes the gate; it does not edit it. Do not delete or rewrite `scripts/smoke-cache.json`, do not regenerate a budget file, and do not run a sync or fix script to obtain a measurement
 - Reordering and cache-registration changes must themselves pass the full gate before landing
 - When a fix belongs in a template the project derives from, escalate to the template rather than patching the derived app

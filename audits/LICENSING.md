@@ -529,8 +529,10 @@ probe under the resource rules. Do not build release artifacts merely to invento
 matching retained artifacts are available.
 
 `bun run licenses:generate` rewrites the committed documents; do not run it in an audit. The
-license core (`scripts/check-license-core.ts` and `scripts/lib/license-core/`) is synchronized
-from smokestack and must not be edited in aidd. A defect in it is reported against smokestack.
+license core (`scripts/smokestack/check-license-core.ts` and `scripts/smokestack/lib/license-core/`,
+at `scripts/check-license-core.ts` and `scripts/lib/license-core/` in a repository before smokestack
+0.6.0) is delivered by smokestack, pinned in `scripts/smokestack/smokestack.lock`, and must not be
+edited in aidd. A defect in it is reported against smokestack.
 
 Checks specific to this model:
 

@@ -7,7 +7,12 @@ calls, and a catalog of those goes stale the day a hook changes.
 
 ## Defaults
 
-Every query inherits the `QueryClient` defaults in `frontend/src/queryClient.ts`:
+Queries inherit the `QueryClient` defaults in `frontend/src/queryClient.ts` unless they set their
+own. Today the hooks that set a different `staleTime` are `useRuns` (0), `useWorkingTree` (5 s),
+`useProjects` (15 s for three of its queries), `useProfilePreview`, `useProjectCode` and
+`useRepositoryInfo` (60 s), and `useCommits` and `useSettings` (`Infinity`), and two components set
+their own (`TerminalPaneHeader`, `Infinity`; `InitFailureLogDialog`, 0).
+`git grep -n staleTime frontend/src` gives the current list.
 
 | Setting                | Value   |
 | ---------------------- | ------- |
@@ -90,7 +95,8 @@ the keys whose updates were missed while the socket was down. Two properties hol
 - It must stay a bounded list of keys rather than a whole-cache invalidation. Several tabs reconnect
   together, and that burst is the heaviest moment the panel has.
 
-A key that is correctly absent — one with no realtime producer, such as `run_output` — stays absent,
+A key that is correctly absent — one with no realtime producer, such as
+`['commit-diff', projectId, sha]`, whose content never changes — stays absent,
 and the reason belongs next to the omission.
 
 ## Adding a query

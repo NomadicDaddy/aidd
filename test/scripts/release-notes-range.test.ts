@@ -89,8 +89,10 @@ describe('release notes range', () => {
 		expect(notes).not.toContain('unreleased note');
 		// A tag the changelog doesn't name fails the job (exit 2) rather than writing notes.
 		expect(await runReleaseNotes(dir, false, 'v1.8.0')).toBe(2);
-		// --check is unchanged: parity only, whatever --since says.
+		// --check is unchanged: parity only, whatever --since says, even a floor that doesn't exist.
 		expect(await runReleaseNotes(dir, true)).toBe(0);
+		expect(await runReleaseNotes(dir, true, 'v0.0.0')).toBe(0);
+		expect(await runReleaseNotes(dir, true, 'v2.1.2')).toBe(0);
 	});
 
 	test('the version being released is refused as its own since-version', async () => {

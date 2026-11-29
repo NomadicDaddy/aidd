@@ -36,7 +36,9 @@ export async function runReleaseNotes(
 	// The workflow passes a tag such as `v3.7.0`; the changelog heading is `## [3.7.0]`.
 	const sinceVersion = sinceTag?.replace(/^v/u, '');
 	try {
-		const info = await readVersionInfo(rootDir, sinceVersion);
+		// --check is parity only, so a floor matters only when rendering: `--check --since <any>`
+		// passes or fails exactly as `--check` does (Roger #75689).
+		const info = await readVersionInfo(rootDir, checkOnly ? undefined : sinceVersion);
 		const issues = assertVersionParity(info);
 		if (issues.length > 0) {
 			console.error('[FAIL] release version parity:');

@@ -48,7 +48,7 @@ import { withoutAgentMarker } from '../../../shared/src/subprocess-env.ts';
  * `AIDD_TEST_STALL_MS` overrides it for a machine slow or loaded enough to need the room; set 0
  * to disable the watchdog entirely.
  */
-export const TEST_STALL_TIMEOUT_MS = ((): number => {
+const TEST_STALL_TIMEOUT_MS = ((): number => {
 	const fallback = 180_000;
 	const raw = process.env.AIDD_TEST_STALL_MS;
 	if (raw === undefined || raw === '') return fallback;

@@ -41,7 +41,7 @@ export interface FleetHistoryOptions {
 	root: string;
 }
 
-export function parseFleetHistoryArgs(args: string[]): FleetHistoryOptions {
+function parseFleetHistoryArgs(args: string[]): FleetHistoryOptions {
 	const { values } = parseArgs({
 		args,
 		options: { 'no-fetch': { type: 'boolean' }, root: { type: 'string' } },

@@ -65,7 +65,7 @@ function resolveConnectHostname(hostname: string): string {
 	return hostname;
 }
 
-export async function resolveDefaultBaseUrl(
+async function resolveDefaultBaseUrl(
 	rootDir = resolve(import.meta.dirname, '..'),
 ): Promise<string> {
 	const config = await resolveConfig(parseAiddArgs(['--web']), { baseDir: rootDir });

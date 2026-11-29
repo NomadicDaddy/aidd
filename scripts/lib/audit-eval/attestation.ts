@@ -170,10 +170,7 @@ export async function buildAuditEvalAttestation(
 	};
 }
 
-export function attestationPasses(
-	attestation: AuditEvalAttestation,
-	floors: AuditEvalFloors,
-): boolean {
+function attestationPasses(attestation: AuditEvalAttestation, floors: AuditEvalFloors): boolean {
 	return (
 		attestation.audits.length > 0 &&
 		attestation.audits.every(

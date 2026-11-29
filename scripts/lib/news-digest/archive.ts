@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const DAILY_FILE = /^(\d{4})(\d{2})(\d{2})\.md$/;
 
 /** How many days stay at the top of the news folder. */
-export const KEEP_DAYS = 7;
+const KEEP_DAYS = 7;
 
 export interface ArchiveResult {
 	/** Daily files moved into the archive. */

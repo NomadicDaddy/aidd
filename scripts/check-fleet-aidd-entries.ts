@@ -74,7 +74,7 @@ export interface FleetEntriesOptions {
 	root: string;
 }
 
-export function parseFleetEntriesArgs(args: string[]): FleetEntriesOptions {
+function parseFleetEntriesArgs(args: string[]): FleetEntriesOptions {
 	const { values } = parseArgs({ args, options: { root: { type: 'string' } }, strict: true });
 	// parseArgs takes the token after `--root` as its value even when that token is itself a flag,
 	// so a mistyped invocation would sweep a directory named after the flag, discover no

@@ -48,7 +48,7 @@ import {
 } from './lib/news-digest/state.ts';
 import { validateDigest } from './lib/news-digest/validate.ts';
 
-export const DIGEST_DIR = 'D:\\applications\\.news-digest';
+const DIGEST_DIR = 'D:\\applications\\.news-digest';
 
 /** The subfolder of the digest folder that holds the daily `<YYYYMMDD>.md` files. */
 const NEWS_DIR = 'news';

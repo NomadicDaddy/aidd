@@ -124,7 +124,7 @@ export function buildCoverageReport(
 	};
 }
 
-export async function collectProductionModules(projectRoot: string): Promise<string[]> {
+async function collectProductionModules(projectRoot: string): Promise<string[]> {
 	const modules = new Set<string>();
 	for (const area of COVERAGE_AREAS) {
 		for (const extension of ['js', 'jsx', 'ts', 'tsx', 'mjs', 'mts', 'cjs', 'cts']) {

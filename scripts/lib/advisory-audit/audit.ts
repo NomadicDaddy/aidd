@@ -197,7 +197,7 @@ function readLock(treeDir: string): string {
 }
 
 /** Pause before the one retry of a transport-shaped failure; tests pass 0. */
-export const DEFAULT_RETRY_PAUSE_MS = 2000;
+const DEFAULT_RETRY_PAUSE_MS = 2000;
 
 const TRANSPORT_FAILURE =
 	/ConnectionClosed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|fetch failed|socket|network/i;

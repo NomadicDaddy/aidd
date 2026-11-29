@@ -5,7 +5,7 @@ import { extname, join, relative, sep } from 'node:path';
 // Every root whose images ship: the docs, the control panel's public assets and the built bundles.
 // An image that only ever lives in one of them is still distributed and must be scanned before
 // publication.
-export const DISTRIBUTED_MEDIA_ROOTS = [
+const DISTRIBUTED_MEDIA_ROOTS = [
 	'docs/assets',
 	'frontend/public',
 	'frontend/dist',

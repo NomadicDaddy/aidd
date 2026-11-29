@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const pidFileName = 'backend';
+const pidFileName = 'backend';
 
 export function parseNetstatListeningPids(output: string, port: number): string[] {
 	const pids = new Set<string>();
@@ -67,7 +67,7 @@ function pidFilePath(logsDir: string): string {
 	return join(logsDir, `${pidFileName}.pid`);
 }
 
-export function removePidFile(logsDir: string): void {
+function removePidFile(logsDir: string): void {
 	const path = pidFilePath(logsDir);
 	try {
 		if (existsSync(path)) {

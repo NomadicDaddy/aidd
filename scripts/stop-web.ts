@@ -101,7 +101,7 @@ export interface StopWebResult {
 }
 
 /** Force path: stops only the recorded backend (see stopPidFileProcess), then reports the port. */
-export async function stopWeb(port: number): Promise<StopWebResult> {
+async function stopWeb(port: number): Promise<StopWebResult> {
 	const killedAny = await stopPidFileProcess(logsDir, port);
 	if (killedAny) await waitForPortReleased(port, 5_000);
 	const remaining = findPidsOnPort(port)

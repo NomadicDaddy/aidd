@@ -4,7 +4,7 @@
  */
 import { type FetchFn, githubHeaders, nextLink } from './fetch.ts';
 
-export const STACK_REPOS = [
+const STACK_REPOS = [
 	'biomejs/biome',
 	'drizzle-team/drizzle-orm',
 	'elysiajs/elysia',

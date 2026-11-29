@@ -12,7 +12,7 @@ import { join, relative, sep } from 'node:path';
  */
 
 /** Files that carry a declared or resolved dependency. */
-export const MANIFEST_NAMES = new Set([
+const MANIFEST_NAMES = new Set([
 	'bun.lock',
 	'package-lock.json',
 	'package.json',

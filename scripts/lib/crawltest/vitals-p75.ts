@@ -59,7 +59,7 @@ function groupBy<T>(entries: readonly T[], key: (entry: T) => string): Map<strin
  * @param url The sample's absolute URL.
  * @returns The path plus query, or the raw string when it does not parse.
  */
-export function toPagePath(url: string): string {
+function toPagePath(url: string): string {
 	try {
 		const parsed = new URL(url);
 		return `${parsed.pathname}${parsed.search}`;

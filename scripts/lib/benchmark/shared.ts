@@ -43,7 +43,7 @@ export function isProviderUnavailableExit(exitCode: number): boolean {
 	);
 }
 
-export function isProviderUnavailable(commandResult: CommandResult): boolean {
+function isProviderUnavailable(commandResult: CommandResult): boolean {
 	return isProviderUnavailableExit(commandResult.status);
 }
 

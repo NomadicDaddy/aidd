@@ -1,7 +1,7 @@
 import { isRecord, numberValue, readJsonUnknown } from '../benchmark/validation.ts';
 import { requireUnitInterval } from './manifest.ts';
 
-export const DEFAULT_MIN_RUNS = 3;
+const DEFAULT_MIN_RUNS = 3;
 
 /**
  * The pass/fail floors for the attestation. They sit in their own file so a lowered floor is a
@@ -14,7 +14,7 @@ export interface AuditEvalFloors {
 	minRuns: number;
 }
 
-export function parseAuditEvalFloors(value: unknown): AuditEvalFloors {
+function parseAuditEvalFloors(value: unknown): AuditEvalFloors {
 	if (!isRecord(value)) throw new Error('floors must be an object');
 	const minRuns = value.minRuns === undefined ? DEFAULT_MIN_RUNS : numberValue(value.minRuns);
 	if (minRuns === undefined || !Number.isInteger(minRuns) || minRuns < 1) {

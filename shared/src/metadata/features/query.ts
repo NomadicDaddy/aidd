@@ -36,7 +36,7 @@ export function isAuditFinding(feature: Feature): boolean {
  * auditSource on a record that is not a remediation-* directory. The sweep must work exactly the
  * records the page offered, so this mirrors the page's source label, not isAuditFinding's wider
  * id pattern. */
-export function isSweepAuditFinding(feature: Feature): boolean {
+function isSweepAuditFinding(feature: Feature): boolean {
 	const directory = feature.directory ?? feature.id;
 	return Boolean(feature.auditSource) && !directory.startsWith('remediation-');
 }

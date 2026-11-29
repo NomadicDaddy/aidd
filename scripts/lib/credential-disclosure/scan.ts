@@ -59,7 +59,7 @@ export function scanLines(lines: string[], file: string): Hit[] {
 	return hits;
 }
 /** Artifact files under `dir`, recursively. A missing directory contributes nothing. */
-export async function walkArtifacts(dir: string, out: string[] = []): Promise<string[]> {
+async function walkArtifacts(dir: string, out: string[] = []): Promise<string[]> {
 	let entries;
 	try {
 		entries = await readdir(dir, { withFileTypes: true });

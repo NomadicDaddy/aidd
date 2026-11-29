@@ -75,7 +75,7 @@ export function normalizeProjectPath(path: string): string {
 	return path.split(sep).join('/').replaceAll('\\', '/');
 }
 
-export function coverageAreaForPath(path: string): CoverageArea | undefined {
+function coverageAreaForPath(path: string): CoverageArea | undefined {
 	const normalized = normalizeProjectPath(path);
 	return COVERAGE_AREAS.find((area) => normalized.startsWith(area.prefix));
 }

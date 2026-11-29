@@ -8,7 +8,7 @@ import {
 	stringArray,
 } from '../benchmark/validation.ts';
 
-export const DEFAULT_LINE_TOLERANCE = 3;
+const DEFAULT_LINE_TOLERANCE = 3;
 
 export function requireUnitInterval(value: unknown, label: string): number {
 	const parsed = numberValue(value);

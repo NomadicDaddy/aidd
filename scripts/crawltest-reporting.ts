@@ -54,7 +54,7 @@ function buildLine(report: CrawlReport): string {
 	);
 }
 
-export function createSummaryMarkdown(report: CrawlReport): string {
+function createSummaryMarkdown(report: CrawlReport): string {
 	const lines = [
 		'# Crawltest Summary',
 		'',

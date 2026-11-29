@@ -78,7 +78,7 @@ export interface HookWiringOptions {
 	root: string;
 }
 
-export function parseHookWiringArgs(args: string[]): HookWiringOptions {
+function parseHookWiringArgs(args: string[]): HookWiringOptions {
 	const { values } = parseArgs({ args, options: { root: { type: 'string' } }, strict: true });
 	// parseArgs takes the token after `--root` as its value even when that token is itself a flag,
 	// so a mistyped invocation would sweep a directory named after the flag, discover no

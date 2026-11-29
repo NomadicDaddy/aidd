@@ -150,12 +150,5 @@ function splitAuditName(argv: string[]): { auditName: string; rest: string[] } {
 	return { auditName, rest };
 }
 
-export {
-	requireOptionValue,
-	splitAuditName,
-	splitList,
-	takeApplicationsOptions,
-	takeFeatureStatusOptions,
-	takeProjectDir,
-};
+export { splitAuditName, takeApplicationsOptions, takeFeatureStatusOptions, takeProjectDir };
 export type { ApplicationsOptions, FeatureStatusCommandOptions, ProjectOptions, ToolCommand };

@@ -32,7 +32,7 @@ type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Respons
 type CrawlRouteLogger = (message: string) => void;
 type DynamicCrawlRouteKind = Exclude<CrawlRouteCoverage['kind'], 'not-found' | 'static'>;
 
-export async function fetchJson<T>(
+async function fetchJson<T>(
 	baseUrl: string,
 	path: string,
 	init?: RequestInit,
@@ -45,7 +45,7 @@ export async function fetchJson<T>(
 	return (await response.json()) as T;
 }
 
-export function isAiddBugProject(project: ProjectSummary): boolean {
+function isAiddBugProject(project: ProjectSummary): boolean {
 	const name = project.name.trim().toLowerCase();
 	if (name === 'aidd') return true;
 

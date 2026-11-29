@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Hold, HoldStatus } from './types.ts';
 
 /** A human-blocked hold older than this is flagged; an upstream-blocked one only shows its age. */
-export const STALE_AFTER_DAYS = 30;
+const STALE_AFTER_DAYS = 30;
 
 const BLOCKED_ON = new Set(['human', 'upstream']);
 

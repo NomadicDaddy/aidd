@@ -85,7 +85,7 @@ function findingText(record: Record<string, unknown>): string {
 	].join('\n');
 }
 
-export function collectReportedAuditFindings(
+function collectReportedAuditFindings(
 	workspaceDir: string,
 	auditId: string,
 ): ReportedAuditFinding[] {

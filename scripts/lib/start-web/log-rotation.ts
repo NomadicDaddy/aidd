@@ -47,7 +47,7 @@ function sizeOf(path: string): null | number {
 }
 
 /** Remove archives whose filesystem age exceeds the retention window. */
-export function pruneExpiredLogArchives(
+function pruneExpiredLogArchives(
 	logsDir: string,
 	filename: string,
 	maxArchives: number = MAX_LOG_ARCHIVES,

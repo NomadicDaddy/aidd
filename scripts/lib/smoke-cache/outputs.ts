@@ -13,7 +13,7 @@ import { currentRevision, inspectAnalysis } from '../../check-bundle-analysis.ts
  * declared output is missing or empty. Ported from spernakit, which carries the same information
  * as an `outputs` field on each step's dependency record.
  */
-export const STEP_OUTPUTS: Record<string, string[]> = {
+const STEP_OUTPUTS: Record<string, string[]> = {
 	// Both files, not the directory: check:bundle-analysis needs each, and a directory holding
 	// only one of them still has files in it.
 	'build:analyze': [

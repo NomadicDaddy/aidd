@@ -161,7 +161,7 @@ export interface ThirdPartyLicenseOptions {
 	check: boolean;
 }
 
-export function parseThirdPartyLicenseArgs(args: string[]): ThirdPartyLicenseOptions {
+function parseThirdPartyLicenseArgs(args: string[]): ThirdPartyLicenseOptions {
 	const { values } = parseArgs({ args, options: { check: { type: 'boolean' } }, strict: true });
 	return { check: values.check === true };
 }

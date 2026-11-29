@@ -50,7 +50,7 @@ export interface CriticalPathOptions {
 	updateBudget: boolean;
 }
 
-export function parseCriticalPathArgs(args: string[]): CriticalPathOptions {
+function parseCriticalPathArgs(args: string[]): CriticalPathOptions {
 	const { values } = parseArgs({
 		args,
 		options: { 'update-budget': { type: 'boolean' } },

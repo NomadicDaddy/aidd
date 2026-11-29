@@ -87,7 +87,7 @@ export function listFiles(dir: string, prefix = ''): string[] {
  * `export-ignore` and `export-subst` exactly as the published artifact does -- including the
  * `.build-revision` substitution the frontend build depends on outside a checkout.
  */
-export function exportSource(root: string, rev: string, into: string): void {
+function exportSource(root: string, rev: string, into: string): void {
 	const dir = join(into, 'export');
 	const tarball = join(dir, TARBALL);
 	mkdirSync(dir, { recursive: true });
@@ -109,7 +109,7 @@ export function exportSource(root: string, rev: string, into: string): void {
 }
 
 /** The install environment: the caller's, minus the opt-outs a release must not inherit. */
-export function installEnv(env: Record<string, string | undefined>): Record<string, string> {
+function installEnv(env: Record<string, string | undefined>): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const [key, value] of Object.entries(env)) {
 		if (CLEARED_VARS.includes(key) || value === undefined) continue;
@@ -119,7 +119,7 @@ export function installEnv(env: Record<string, string | undefined>): Record<stri
 }
 
 /** Assertions about the build the install produced. */
-export function inspectBuild(exportDir: string): { examined: number; findings: string[] } {
+function inspectBuild(exportDir: string): { examined: number; findings: string[] } {
 	const findings: string[] = [];
 	const distDir = join(exportDir, 'frontend', 'dist');
 	if (!existsSync(join(distDir, 'index.html'))) {
@@ -139,7 +139,7 @@ export function inspectBuild(exportDir: string): { examined: number; findings: s
 	return { examined: files.length, findings };
 }
 
-export async function collectSourceInstall(
+async function collectSourceInstall(
 	options: SourceInstallOptions = {},
 ): Promise<SourceInstallResult> {
 	const root = options.root ?? cwd();

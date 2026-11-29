@@ -455,8 +455,8 @@ backend refuses to start if `allowRemote` is true while `authToken` is missing o
 and forwarded API requests require the token; direct loopback requests with a trusted Host remain
 exempt, with two exceptions. **Discarding working-tree changes and every terminal operation require
 the token from every caller, loopback included**, because an agent running on the same machine is a
-loopback caller too. On a panel with no `web.authToken` both are switched off, and the panel says how
-to turn them on. The check lives at startup
+loopback caller too. On a panel with no `web.authToken` the terminal is switched off and Discard
+is refused, and each says how to turn them on. The check lives at startup
 rather than in config resolution because every aidd process reads the same configuration, including
 the coding CLI a run spawns, and that CLI is deliberately given an environment without
 `AIDD_WEB_AUTH_TOKEN`. Supply the token through

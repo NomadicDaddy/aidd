@@ -42,8 +42,9 @@ write outside the allowlist depends on whose checkout it is:
 - **A CLI run in your live project tree.** aidd reverts nothing and does not retry. The run is
   charged only with the paths its own tool calls named, and with paths lost to a destructive git
   command it ran. aidd names those and fails the run (exit 76). Any other change outside the
-  allowlist was made by you or another agent while the run went on: it is kept as it is, listed in
-  the run summary as not made by the run, and does not fail it.
+  allowlist is one the run's tool calls didn't name. The guard can't tell who made it, so it keeps
+  the change as it is, lists it in the run summary as not attributable to the run, and doesn't fail
+  the run over it.
 - **A pipeline step in your live project tree.** aidd reverts nothing. It names every changed path
   outside `.aidd/` and fails the step. The step's check cannot tell its writes from edits you or
   another agent made while it ran, and reverting them used to delete work that was never the
@@ -324,9 +325,9 @@ The native agent's file tools also refuse a recognized credential file, such as 
 `.npmrc` or `~/.aidd/config.json`. Reading, editing and searching one returns a refusal, not its
 contents, even when it is reached through a link, a wildcard or another Windows spelling of its
 name, and a Bash command that names one as an argument is refused. Templates such as
-`.env.example` stay readable, and `write_file` can still create or replace a credential file. A
-Bash command that finds files for itself, such as `grep -r`, `find -exec` or a script, can still
-read one.
+`.env.example` stay readable, and `write_file` can still create or replace a credential file. The
+boundary covers paths a command names. A program that finds files on its own isn't bounded by it,
+and bounding what a running program opens is an open problem.
 
 **Accepted limitation on Windows:** an interpreter invoked through the tool can construct paths
 at runtime and access files outside the workspace, including through the inherited home directory.

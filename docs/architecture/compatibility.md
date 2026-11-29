@@ -51,8 +51,8 @@ instead of being read with a fallback. Public releases are documented in
   `scripts/lib/smoke-qc/steps.ts`). `bun run smoke:qc:fast` runs the fast subset.
 - `bun run smoke:e2e` scaffolds a throwaway project and runs one CLI iteration through the native
   simulation backend, asserting the seeded feature comes back completed
-- `bun run smoke:backends` attempts one iteration for each backend and skips missing external CLIs
-  unless `--require-external` is passed. Each external row is a real, billable session; the four
+- `bun run smoke:backends` attempts one iteration for each backend and skips, with a warning, any
+  external CLI that is missing. Each external row is a real, billable session; the four
   native-family rows run with `--simulation`, so they prove plumbing and the completion contract,
   not the provider; and under `--require-external` a missing CLI's skip and a failed row both
   count as failures, which otherwise only warn.

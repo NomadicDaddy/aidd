@@ -324,7 +324,8 @@ lifecycle scripts with the account's permissions. Agent and recipe shell command
 own network requests. Creating a project
 from a GitHub repo additionally runs `git clone --depth 1` against the source you named; the
 built-in Spernakit template runs a full `git clone` of `web.spernakitTemplateRepo` the first time
-and whenever its repo or ref changes, and a `web.templates` entry runs its own `initCommand`,
+and whenever its repo or ref changes, unless `web.spernakitInitScript` points at a local checkout,
+which it uses instead; and a `web.templates` entry runs its own `initCommand`,
 which may make its own requests. Each happens only at your request, when you ask for that
 project. The optional Telegram bridge, if
 you enable it, sends director-chat messages to the Telegram API you configured. The optional

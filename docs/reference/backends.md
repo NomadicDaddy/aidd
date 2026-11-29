@@ -187,8 +187,8 @@ tool-use guidance matches the active backend.
 
 ## Verifying a backend
 
-Run the backend smoke, which exercises every backend it finds on `PATH` (missing CLIs are skipped
-unless you pass `--require-external`). Three things to know first:
+Run the backend smoke, which exercises every backend it finds on `PATH` and skips, with a warning,
+any whose CLI is missing. Three things to know first:
 
 - An external row spawns the real CLI and spends tokens: one billable iteration per CLI found.
 - The four native-family rows (`native`, `ollama`, `lmstudio`, `openai`) run with `--simulation`,

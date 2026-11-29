@@ -306,11 +306,9 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     `shippedVersion` is the release that first delivered a record (Steward #73604): set it on each
     record this merge completes that has none, and leave it on one that has, its revision note
     naming the new version. When the target is `## [Unreleased]`, write `Revision Unreleased` and
-    leave `shippedVersion` as it is. A patch milestone's finishing merge sets `X.Y.Z` the same way
-    on each earlier member, or record a marked merge completed, and appends to each one whose last
-    revision is `Revision Unreleased`:
-    `Revision X.Y.Z (<YYYY-MM-DD>): released in patch milestone vX.Y.Z.` The earlier note stays as
-    written. Revision detail must be
+    leave `shippedVersion` as it is. A patch milestone's finishing merge stamps and notes its
+    members and marked records as references/PATCH-MILESTONES.md "The finishing merge" sets out.
+    Revision detail must be
     specific (what behavior/area changed), not a generic "updated".
 
     **Trim notes that have grown too long.** Notes only ever grow, and this step is where they grow
@@ -422,8 +420,8 @@ user rather than praising the change.
         - **New version heading:** the manifest, `VERSION`, the README's current-version line (when
           present) and the changelog's topmost version heading all read the same `X.Y.Z`, and no
           older heading changed. For a patch milestone's finishing merge, no `(vX.Y.Z)` marker is
-          left, every completed member and marked merge's record that had no `shippedVersion` now
-          has `X.Y.Z`, and every one that had one keeps it with a `Revision X.Y.Z` note.
+          left, and its members and marked records are stamped and noted as
+          references/PATCH-MILESTONES.md "The finishing merge" sets out.
         - **Branch's version heading:** the manifest and `VERSION` read as they did at Phase 1, they
           and the README's current-version line (when present) equal that heading's version, and
           this run's entries sit under it.

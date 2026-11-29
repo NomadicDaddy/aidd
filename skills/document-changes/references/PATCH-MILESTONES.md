@@ -32,9 +32,7 @@ the finishing merge consolidates under it (step 13); the version files take `A.B
   Every merge that changes shipped behaviour in that time, fixes and records of other milestones
   included, targets `## [Unreleased]` with the `(vA.B.Z)` marker, and the records it completes
   or revises join the stamp. It does not finish the milestone; only its members do. The
-  finishing merge stamps `A.B.Z` on them as on members: as `shippedVersion` on a record it first
-  delivers, and as a `Revision A.B.Z` note on one that already has a `shippedVersion` (Steward
-  #73604).
+  finishing merge stamps and notes them as it does members (step 13).
 
 ## Walkthrough
 
@@ -47,14 +45,26 @@ an unmarked entry, which stays under `[Unreleased]`. Then an unrelated fix to `o
 take 1.2.5 on its own. The merge that completes `fix-b` is the finishing merge. A new
 `## [1.2.5]` heading takes `fix-b`'s entries and every `(v1.2.5)` entry moved out of
 `[Unreleased]`, with the markers removed. The docs entry stays under `[Unreleased]`. `fix-a` and
-`fix-b` take `shippedVersion` 1.2.5. `old-record` keeps the `shippedVersion` of the release that
-first delivered it and gets a `Revision 1.2.5` note. `idea-c` is untouched.
+`fix-b` were first delivered in this window, so they take `shippedVersion` 1.2.5. `old-record`,
+completed long before and only revised here, keeps its `shippedVersion` (or, if it never had one,
+still has none). All three get the `Revision 1.2.5` note. `idea-c` is untouched.
 
 ## The finishing merge (step 13)
 
 **A patch milestone's finishing merge** writes a new `## [X.Y.Z] - YYYY-MM-DD` heading. It holds
 this merge's entries plus every `[Unreleased]` entry marked `(vX.Y.Z)`, moved out with the
-marker removed. Unmarked `[Unreleased]` entries stay where they are. Every completed member of
-the milestone, and every record a marked merge completed or revised, takes `X.Y.Z`, not only
-this merge's records (step 16): as `shippedVersion` where it has none yet, and as a
-`Revision X.Y.Z` note where it already has one.
+marker removed. Unmarked `[Unreleased]` entries stay where they are. It stamps and notes more than
+this merge's records (step 16), and `shippedVersion` is only ever a first delivery (Steward
+#73604):
+
+- **The release note goes on every included record:** every member, and every record this merge
+  or a marked merge completed or revised, appends
+  `Revision X.Y.Z (<YYYY-MM-DD>): released in patch milestone vX.Y.Z.` The earlier
+  `Revision Unreleased` note stays as written.
+- **`shippedVersion` `X.Y.Z` goes only on first deliveries:** a record whose completion was this
+  merge's or a marked merge's. A record completed before this milestone's window keeps the
+  `shippedVersion` it has, and one that has none keeps none. Missing history is not a first
+  delivery, so never stamp a long-completed record because its field is empty.
+- **A branch stamped before it finishes the milestone** (the case above): a `shippedVersion` that
+  branch gave a record it first delivers was provisional, so it becomes `X.Y.Z`. A
+  `shippedVersion` the record already had before the branch stays as it is.

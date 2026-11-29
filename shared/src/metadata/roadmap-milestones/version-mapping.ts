@@ -89,14 +89,15 @@ export function milestoneForShippedVersion(
  * dependency pass's job, which deliberately never pulls features earlier.
  *
  * Moves only ever pull a feature BACK from a milestone ahead of its shipped version, never push it
- * forward out of an earlier one: `shippedVersion` records the latest revision, not original
- * delivery, so an MVP feature touched again in 1.4 still belongs to MVP. A mapping pointing at no
- * known milestone has no position to respect and is seeded outright.
+ * forward out of an earlier one. `shippedVersion` records the release that first delivered the
+ * feature, and a later revision only adds a note (Steward #73604), so an MVP feature touched again
+ * in 1.4 still belongs to MVP. A mapping pointing at no known milestone has no position to respect
+ * and is seeded outright.
  *
  * A completed feature with no `shippedVersion` is left alone. aidd does not guess the release a
  * feature shipped in: neither package.json nor the newest tag says which release completed a given
- * record, and work finished after a tag would be filed under an older release (Roger #39117). The
- * release cut stamps `shippedVersion` on the records it completes (`cut-release`, #38767).
+ * record, and work finished after a tag would be filed under an older release (Roger #39117).
+ * `document-changes` stamps `shippedVersion` on the records a shipped merge first delivers.
  */
 export function reconcileShippedPlacement(roadmap: Roadmap, features: Feature[]): MilestoneMove[] {
 	const seedMoves: MilestoneMove[] = [];

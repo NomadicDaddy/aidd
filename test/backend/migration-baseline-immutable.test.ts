@@ -7,9 +7,10 @@ import { migrations } from '../../backend/src/db/migrations/registry.ts';
 // DATA-009 (audit-assertions-1790856991): a released migration is never edited. The registry
 // pinned the version list and migrate.ts refuses a database without the baseline row, but nothing
 // pinned the CONTENT of a released file, so a quiet edit to 0001_baseline.sql would have shipped as
-// a different schema under the same version. These are the files as released through v3.7.0
-// (0001 to 0014, hashed from the tagged blobs); a schema change goes in a new numbered migration,
-// which means one new entry here when a release ships it, never an edited hash.
+// a different schema under the same version. These are the files as released through v3.10.6
+// (0001 to 0014 hashed from the v3.7.0 blobs, 0015 and 0016 from the blobs v3.10.6 first ships); a
+// schema change goes in a new numbered migration, which means one new entry here when a release
+// ships it, never an edited hash.
 const MIGRATIONS_DIR = join(import.meta.dir, '..', '..', 'backend', 'src', 'db', 'migrations');
 
 const RELEASED_MIGRATION_SHA256: Record<string, string> = {
@@ -39,6 +40,9 @@ const RELEASED_MIGRATION_SHA256: Record<string, string> = {
 		'f71a251cfe0af5fdfb511edbb2bec56ae3aea74288824e9933a9c03e25896eaa',
 	'0014_suggestions_finding_consolidation':
 		'45a727d3e0cd512f40202620c818290ecc74328d6186b2320ec69c734b609470',
+	'0015_director_cycle_coverage':
+		'e8f96421467ec566507918da157ff17058a013193473c60a36f68a1bdc352ec7',
+	'0016_runs_pid_start_id': 'af8b78ee872e5fbf8cdbb0d8fc8dd3918f86f3d40156e6f3afd91e90f24d3473',
 };
 
 async function sha256OfMigration(version: string): Promise<string> {

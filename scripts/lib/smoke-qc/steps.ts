@@ -257,12 +257,15 @@ export const SMOKE_QC_STEPS: SmokeQcStep[] = [
 		label: 'check:credential-disclosure',
 		name: 'check:credential-disclosure',
 	},
-	// Kept beside check:leak-guard because both look outward. This uncacheable check compares
-	// every shared file with its owner; repository-only hashes cannot detect target drift.
+	// Kept beside check:leak-guard because both look outward. aidd owns no smokestack group, so this
+	// is the consumer self-check: it reads this tree's delivered files and its own smokestack.lock,
+	// never another repository. It stays uncacheable because, where smokestack is checked out beside
+	// this repository, it also reads that checkout's git history at the tag the lock names
+	// (origin.ts), which no hash of this repository covers; alone, it passes with a warning instead.
 	{
 		command: ['bun', 'run', 'check:shared-core'],
 		description:
-			'Every shared file is byte-identical in the repositories the manifest sends it to',
+			"This tree's delivered files match its smokestack.lock; it says nothing about other repositories",
 		label: 'check:shared-core',
 		name: 'check:shared-core',
 	},

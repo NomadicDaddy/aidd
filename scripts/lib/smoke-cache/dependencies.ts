@@ -7,9 +7,9 @@ export const UNCACHEABLE_STEPS = new Set([
 	// invisible to a repository-file hash. A cached pass would replay over artifacts it never saw,
 	// and those artifacts are the entire population.
 	'check:credential-disclosure',
-	// Its inputs are up to fifty sibling checkouts. Hashing this repository's files answers "did the
-	// owner change" and never "did a target drift", and a target drifting is the only thing it
-	// checks, so a cached pass would replay over a fleet it did not look at.
+	// It checks this tree against its own smokestack.lock and, where smokestack is checked out
+	// beside it, against smokestack's git history at the recorded tag (origin.ts): an input outside
+	// this repository, so a cached pass could replay over a lock the owner's tags would now refute.
 	'check:shared-core',
 	// Inspects the current local database, including rows written since the last source change.
 	'check:web-db-integrity',

@@ -130,7 +130,7 @@ Steps (in order):
 44. `bun run check:credential-disclosure`
     - No retained artifact records a credential-bearing read that returned content.
 45. `bun run check:shared-core`
-    - Every shared file is byte-identical in the repositories the manifest sends it to.
+    - This tree's delivered files match its smokestack.lock; it says nothing about other repositories.
 46. `bun run build:analyze`
     - Per-module bundle composition is regenerated and attributable to this revision (WEB-001).
 

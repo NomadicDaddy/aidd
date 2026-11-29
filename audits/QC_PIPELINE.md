@@ -55,6 +55,12 @@ The gate has more than one **surface**: the canonical runner (`smoke:qc`), the C
 | CI/CD workflow structure            | Only where the gate is invoked from                            | [DEVOPS.md](./DEVOPS.md)                                                    |
 | Git hooks (pre-commit/pre-push)     | Their cache-sharing, ordering, and drift vs the canonical gate | [DEVOPS.md](./DEVOPS.md) covers whether a hook exists and enforces the gate |
 
+What counts as a gate, and how a gate script is named and shaped, is set by the gate conventions
+smokestack delivers at `scripts/smokestack/docs/gate-conventions.md`
+(`docs/reference/gate-conventions.md` in a repository before smokestack 0.6.0), and
+`check:gate-conventions` enforces them. Read that document to recognize a target's gates in
+Phase 1, and cite it rather than restating it.
+
 ## Table of Contents
 
 1. [Phase 1: Inventory and Measure](#phase-1-inventory-and-measure)

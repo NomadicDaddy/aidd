@@ -45,7 +45,7 @@ These are accepted for this release, which covers everything since 3.7.0:
 - `@hono/node-server` (GHSA-rmxm-3fg6-px4f) and `qs` (GHSA-6pq8-jhm2-2vcw) still report moderate advisories through `@modelcontextprotocol/sdk`. aidd's MCP server uses only the SDK's stdio transport, so neither is reached by its imports. `minimatch` (GHSA-g3hv-75wg-m249) is in the lint toolchain only and not in what runs. `bun run audit:dependencies` still ignores exactly these three IDs.
 - The panel's design hasn't been reviewed since 2 November, although its screens changed until 28 November. A full review of the released panel follows this release.
 - The agent CLI backends are covered by test fixtures only: none of them ran live on this build.
-- Still open from 3.7.0, and not only at phone sizes: a crawl of a project's Features tab intermittently times out waiting for its filter check. In this release's runs it failed at two of five phone sizes in one of two phone runs, and in one of three desktop runs. The cause isn't known yet.
+- Still open from 3.7.0, and not only at phone sizes: a crawl of a project's Features tab intermittently times out waiting for its filter check. In this release's runs it failed at two of five phone sizes in one of two phone runs, and it also timed out at desktop size. The cause isn't known yet.
 
 ## [3.10.5] - 2026-11-29
 

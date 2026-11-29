@@ -6,7 +6,6 @@ import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
 import {
 	type BlueprintReadiness,
-	type BlueprintReadinessOptions,
 	evaluateBlueprintReadiness,
 	readBlueprintSetupContext,
 	readPersistedBlueprintReadiness,
@@ -56,18 +55,6 @@ function toImplementationState(
 		reason: readiness.reason,
 		state: readiness.state === 'ready' ? 'blueprint_ready' : readiness.state,
 	};
-}
-
-export function evaluateProjectImplementationState(
-	phase: InitialPhase,
-	features: Feature[],
-	roadmap: Roadmap | undefined,
-	options: BlueprintReadinessOptions = {},
-): ProjectImplementationStateDto {
-	return toImplementationState(
-		evaluateBlueprintReadiness(phase, features, roadmap, options),
-		options.setup?.activity ?? null,
-	);
 }
 
 export async function evaluatePersistedProjectImplementationState(

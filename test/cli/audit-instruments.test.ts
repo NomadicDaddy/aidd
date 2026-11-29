@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
-	declaresNumericScore,
 	enforceInstrumentBackedScore,
 	measurementAudits,
 	structuredInstruments,
@@ -99,6 +98,11 @@ describe('instrument parsing and validation', () => {
 		]);
 	});
 });
+
+/** Whether a measurement audit with no instrument would withhold a score: true when one is declared. */
+function declaresNumericScore(reportMarkdown: string): boolean {
+	return enforceInstrumentBackedScore('PERFORMANCE', undefined, reportMarkdown).withheld;
+}
 
 describe('score detection', () => {
 	test('matches the labelled score formats the shipped reports use', () => {

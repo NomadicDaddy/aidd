@@ -1,10 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ResolvedWebConfig } from 'aidd-shared/config';
-import {
-	buildAllowedOrigins,
-	buildTrustedRequestHost,
-	isAllowedOrigin,
-} from '../../backend/src/originPolicy.ts';
+import { buildAllowedOrigins, buildTrustedRequestHost } from '../../backend/src/originPolicy.ts';
 import { shouldEmitCrossOriginOpenerPolicy } from '../../backend/src/plugins/securityHeaders.ts';
 
 function webConfig(input: Partial<ResolvedWebConfig>): ResolvedWebConfig {
@@ -39,8 +35,7 @@ describe('origin policy', () => {
 
 		expect(origins.has('http://127.0.0.2:3210')).toBe(true);
 		expect(origins.has('http://localhost:3210')).toBe(true);
-		expect(isAllowedOrigin(config, 'http://localhost:3210')).toBe(true);
-		expect(isAllowedOrigin(config, 'http://example.com:3210')).toBe(false);
+		expect(origins.has('http://example.com:3210')).toBe(false);
 	});
 
 	test('allows explicit configured origins', () => {

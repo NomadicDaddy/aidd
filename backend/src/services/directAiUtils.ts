@@ -1,23 +1,3 @@
-import type { PersistedReasoningEffortValue } from 'aidd-shared/args/constants';
-
-export interface DirectAiReasoningEffortInputs {
-	directAiEffort: PersistedReasoningEffortValue | undefined;
-	fallbackEffort: PersistedReasoningEffortValue;
-	providerEffort: PersistedReasoningEffortValue | undefined;
-	requestEffort: PersistedReasoningEffortValue | undefined;
-}
-
-export function resolveDirectAiReasoningEffort(
-	inputs: DirectAiReasoningEffortInputs,
-): PersistedReasoningEffortValue {
-	return (
-		inputs.requestEffort ??
-		inputs.directAiEffort ??
-		inputs.providerEffort ??
-		inputs.fallbackEffort
-	);
-}
-
 export function extractJsonObject(text: string): null | unknown {
 	// Models were told to return a bare JSON object, but some wrap it in a ```json
 	// fence and some prepend reasoning prose. Try, in order: a fenced block, the

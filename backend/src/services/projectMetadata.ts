@@ -23,7 +23,6 @@ import { computeMaturity, toMaturityBadge } from './maturityCompute.ts';
 // Re-export from extracted modules
 export {
 	gatherLocalIterations,
-	gatherLocalRuns,
 	gatherRunLedgerMetadata,
 } from './projectMetadata/iterationLogHelpers.ts';
 

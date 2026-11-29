@@ -185,5 +185,3 @@ export class DirectAiService implements DirectAiRunner {
 		}
 	}
 }
-
-export { resolveDirectAiReasoningEffort } from './directAiUtils.ts';

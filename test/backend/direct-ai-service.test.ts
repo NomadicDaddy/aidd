@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
-import {
-	DirectAiService,
-	resolveDirectAiReasoningEffort,
-} from '../../backend/src/services/directAiService.ts';
+import { resolveDirectAiReasoningEffort } from 'aidd-shared/agent/directAi';
+import { DirectAiService } from '../../backend/src/services/directAiService.ts';
 
 type WebRuntimeConfig = { web: ResolvedWebConfig } & ResolvedConfig;
 

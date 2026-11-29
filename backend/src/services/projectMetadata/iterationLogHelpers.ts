@@ -97,7 +97,9 @@ export function reconcileIterationLiveness(
 }
 
 // Read the ledger once for project detail: recent run rows, all run ids used for iteration
-// reconciliation, and all-history usage accounting share the same file-backed snapshot.
+// reconciliation, and all-history usage accounting share the same file-backed snapshot. The run ids
+// come from the whole file, not just the recent slice the UI shows, because the run-history views
+// must never contradict the ledger; an absent ledger gives an empty set.
 export async function gatherRunLedgerMetadata(
 	metadataDir: string,
 ): Promise<ProjectRunLedgerMetadata> {
@@ -149,13 +151,6 @@ export async function gatherRunLedgerMetadata(
 	return { localRuns, runIds, usage: projectUsageFromLedgerEntries(entries) };
 }
 
-// The run-history views must never contradict the runs.jsonl ledger. To decide whether an iteration
-// belongs to a recorded run we need every runId the ledger knows — not just the recent slice surfaced
-// to the UI — so collect them from the full file. Returns an empty set when the ledger is absent.
-export async function gatherLedgerRunIds(metadataDir: string): Promise<Set<string>> {
-	return (await gatherRunLedgerMetadata(metadataDir)).runIds;
-}
-
 // Drop iterations that belong to an orphaned run — one whose runId is absent from the runs.jsonl
 // ledger AND has no live record under active-runs/. Such a run never finalized (e.g. a
 // 'pre_backend_claim' 'started' artifact or a verification-timeout exit), so writeRunSummary never
@@ -172,8 +167,4 @@ export function excludeOrphanIterations(
 		if (iteration.runId === null) return true;
 		return ledgerRunIds.has(iteration.runId) || liveRunIds.has(iteration.runId);
 	});
-}
-
-export async function gatherLocalRuns(metadataDir: string): Promise<ProjectLocalRunDto[]> {
-	return (await gatherRunLedgerMetadata(metadataDir)).localRuns;
 }

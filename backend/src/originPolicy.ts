@@ -116,11 +116,3 @@ export function buildTrustedRequestHost(
 	}
 	return (hostname) => isLoopbackHostname(hostname) || trusted.has(normalizedHostname(hostname));
 }
-
-export function isAllowedOrigin(webConfig: ResolvedWebConfig, origin: string): boolean {
-	try {
-		return buildAllowedOrigins(webConfig).has(new URL(origin).origin);
-	} catch {
-		return false;
-	}
-}

@@ -9,7 +9,7 @@ import { FileAiddStore } from 'aidd-shared/metadata/store';
 import type { RunLaunchRequest } from '../../backend/src/types.ts';
 
 import {
-	evaluateProjectImplementationState,
+	evaluatePersistedProjectImplementationState,
 	startProjectImplementation,
 } from '../../backend/src/services/project/implementation.ts';
 import { testTempDir } from '../_helpers/temp.ts';
@@ -59,67 +59,91 @@ const roadmap: Roadmap = {
 	milestones: { MVP: { priority: 1 }, 'v1.0': { priority: 2 } },
 };
 
+/**
+ * Runs a case against a temporary project holding the blueprint, committed on a clean tree: the
+ * shape a coding-ready project has on disk, which the persisted readiness check requires.
+ */
+async function withBlueprintProject(run: (projectDir: string) => Promise<void>): Promise<void> {
+	const projectDir = await testTempDir('aidd-project-implementation-');
+	const store = new FileAiddStore(projectDir);
+	try {
+		await mkdir(join(projectDir, '.aidd'), { recursive: true });
+		await writeFile(join(projectDir, '.aidd', 'spec.md'), '# Spec\n');
+		await writeFile(join(projectDir, '.aidd', 'CHANGELOG.md'), '# Changelog\n');
+		for (const feature of features) await store.writeFeature(feature);
+		await store.writeRoadmap(roadmap);
+		await runGit(projectDir, ['init']);
+		await runGit(projectDir, ['add', '.']);
+		await runGit(projectDir, ['commit', '-m', 'chore: commit blueprint']);
+		await run(projectDir);
+	} finally {
+		await removeTempTree(projectDir);
+	}
+}
+
 describe('project implementation readiness', () => {
-	test('identifies a valid persisted blueprint and its first runnable MVP feature', () => {
-		const state = evaluateProjectImplementationState('coding', features, roadmap);
+	test('identifies a valid persisted blueprint and its first runnable MVP feature', async () => {
+		await withBlueprintProject(async (projectDir) => {
+			const state = await evaluatePersistedProjectImplementationState(
+				projectDir,
+				'coding',
+				features,
+				roadmap,
+			);
 
-		expect(state.state).toBe('blueprint_ready');
-		expect(state.blueprintReady).toBe(true);
-		expect(state.firstFeature?.directory).toBe('foundation');
+			expect(state.state).toBe('blueprint_ready');
+			expect(state.blueprintReady).toBe(true);
+			expect(state.firstFeature?.directory).toBe('foundation');
+		});
 	});
 
-	test('treats template-owned records as the scaffolded shell, not product work', () => {
-		const state = evaluateProjectImplementationState(
-			'coding',
-			[
+	test('treats template-owned records as the scaffolded shell, not product work', async () => {
+		await withBlueprintProject(async (projectDir) => {
+			const state = await evaluatePersistedProjectImplementationState(
+				projectDir,
+				'coding',
+				[
+					{
+						directory: 'shell-feature',
+						id: 'shell-feature',
+						passes: true,
+						priority: 1,
+						spernakit_version: '3.43.0',
+						status: 'completed',
+						title: 'Shell feature',
+					},
+					...features,
+				],
 				{
-					directory: 'shell-feature',
-					id: 'shell-feature',
-					passes: true,
-					priority: 1,
-					spernakit_version: '3.43.0',
-					status: 'completed',
-					title: 'Shell feature',
+					...roadmap,
+					features: { ...roadmap.features, 'shell-feature': { milestone: 'MVP' } },
 				},
-				...features,
-			],
-			{
-				...roadmap,
-				features: { ...roadmap.features, 'shell-feature': { milestone: 'MVP' } },
-			},
-		);
+			);
 
-		expect(state.state).toBe('blueprint_ready');
-		expect(state.firstFeature?.directory).toBe('foundation');
+			expect(state.state).toBe('blueprint_ready');
+			expect(state.firstFeature?.directory).toBe('foundation');
+		});
 	});
 
-	test('blocks a blueprint whose post-MVP status is implementation-ready', () => {
-		const state = evaluateProjectImplementationState(
-			'coding',
-			features.map((feature) =>
-				feature.id === 'later-feature' ? { ...feature, status: 'backlog' } : feature,
-			),
-			roadmap,
-		);
+	test('blocks a blueprint whose post-MVP status is implementation-ready', async () => {
+		await withBlueprintProject(async (projectDir) => {
+			const state = await evaluatePersistedProjectImplementationState(
+				projectDir,
+				'coding',
+				features.map((feature) =>
+					feature.id === 'later-feature' ? { ...feature, status: 'backlog' } : feature,
+				),
+				roadmap,
+			);
 
-		expect(state.state).toBe('blocked');
-		expect(state.reason).toContain('post-MVP');
+			expect(state.state).toBe('blocked');
+			expect(state.reason).toContain('post-MVP');
+		});
 	});
 
 	test('starts only the identified first feature from a coding-ready blueprint', async () => {
-		const projectDir = await testTempDir('aidd-project-implementation-');
-		const store = new FileAiddStore(projectDir);
-		const calls: RunLaunchRequest[] = [];
-		try {
-			await mkdir(join(projectDir, '.aidd'), { recursive: true });
-			await writeFile(join(projectDir, '.aidd', 'spec.md'), '# Spec\n');
-			await writeFile(join(projectDir, '.aidd', 'CHANGELOG.md'), '# Changelog\n');
-			for (const feature of features) await store.writeFeature(feature);
-			await store.writeRoadmap(roadmap);
-			await runGit(projectDir, ['init']);
-			await runGit(projectDir, ['add', '.']);
-			await runGit(projectDir, ['commit', '-m', 'chore: commit blueprint']);
-
+		await withBlueprintProject(async (projectDir) => {
+			const calls: RunLaunchRequest[] = [];
 			const result = await startProjectImplementation(projectDir, {}, async (request) => {
 				calls.push(request);
 				return { id: 'run-first-feature' };
@@ -127,8 +151,6 @@ describe('project implementation readiness', () => {
 
 			expect(result.runId).toBe('run-first-feature');
 			expect(calls).toEqual([{ feature: 'foundation', mode: 'coding', projectDir }]);
-		} finally {
-			await removeTempTree(projectDir);
-		}
+		});
 	});
 });

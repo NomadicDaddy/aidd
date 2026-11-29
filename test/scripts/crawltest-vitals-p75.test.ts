@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-	nearestRankIndex,
-	nearestRankPercentile,
-} from '../../backend/src/services/metrics/percentile.ts';
+import { nearestRankIndex } from '../../backend/src/services/metrics/percentile.ts';
 import type {
 	CrawlBuildIdentity,
 	CrawlReport,
@@ -35,6 +32,11 @@ function vital(
 		url,
 		value,
 	};
+}
+
+/** The p75 value percentileSnapshot picks from one metric's samples. */
+function p75(values: number[]): number | undefined {
+	return percentileSnapshot(values.map((value) => vital('LCP', value)))?.value;
 }
 
 function reportWith(
@@ -92,19 +94,19 @@ describe('nearest-rank p75', () => {
 
 	test('is undefined over an empty sample set rather than zero', () => {
 		expect(nearestRankIndex(0, 0.75)).toBe(-1);
-		expect(nearestRankPercentile([], 0.75)).toBeNull();
+		expect(percentileSnapshot([])).toBeNull();
 	});
 
 	test('sorts before ranking, so input order cannot change the answer', () => {
-		expect(nearestRankPercentile([5000, 400, 400, 400, 5000, 400, 400, 5000], 0.75)).toBe(5000);
-		expect(nearestRankPercentile([400, 400, 400, 400, 400, 5000, 5000, 5000], 0.75)).toBe(5000);
+		expect(p75([5000, 400, 400, 400, 5000, 400, 400, 5000])).toBe(5000);
+		expect(p75([400, 400, 400, 400, 400, 5000, 5000, 5000])).toBe(5000);
 	});
 
 	test('reports a distribution whose mean passes but whose p75 fails', () => {
 		const values = [400, 400, 400, 400, 400, 5000, 5000, 5000];
 		const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
 		expect(mean).toBeLessThan(2500);
-		expect(nearestRankPercentile(values, 0.75)).toBeGreaterThan(2500);
+		expect(p75(values)).toBeGreaterThan(2500);
 	});
 });
 

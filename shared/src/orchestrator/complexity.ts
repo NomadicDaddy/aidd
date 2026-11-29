@@ -1,5 +1,3 @@
-import type { Feature } from '../metadata/features/types.ts';
-
 export type ComplexityTier = 'high' | 'low' | 'medium';
 
 /** Raw, backend-agnostic signals a feature carries that correlate with how much planning a
@@ -38,12 +36,4 @@ export function classifyComplexity(
 	if (score >= 3) return 'high';
 	if (score >= 1) return 'medium';
 	return 'low';
-}
-
-/** Extract complexity signals from a feature record. */
-export function complexitySignalsForFeature(feature: Feature): ComplexitySignals {
-	return {
-		dependencyCount: feature.dependencies?.length ?? 0,
-		textLength: (feature.title?.length ?? 0) + (feature.description?.length ?? 0),
-	};
 }

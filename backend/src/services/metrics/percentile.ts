@@ -23,19 +23,3 @@ export function nearestRankIndex(sampleCount: number, percentile: number): numbe
 	// A percentile at or below 1/n still names the first sample; clamp rather than return -1.
 	return Math.min(Math.max(rank, 1), sampleCount) - 1;
 }
-
-/**
- * Nearest-rank percentile of a sample set.
- * @param values Samples in any order; copied before sorting.
- * @param percentile Fraction in (0, 1].
- * @returns The percentile value, or null when there are no samples.
- */
-export function nearestRankPercentile(
-	values: readonly number[],
-	percentile: number,
-): null | number {
-	const index = nearestRankIndex(values.length, percentile);
-	if (index < 0) return null;
-	const sorted = [...values].sort((a, b) => a - b);
-	return sorted[index] ?? null;
-}

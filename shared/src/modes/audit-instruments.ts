@@ -167,10 +167,6 @@ export function validateInstruments(entries: readonly unknown[]): {
 	return { rejected, validated };
 }
 
-export function declaresNumericScore(reportMarkdown: string): boolean {
-	return rewriteDeclaredScores(reportMarkdown).withheld;
-}
-
 /**
  * Withholds every declared score in a measurement-audit report that has no
  * validated instrument behind it. The score value is rewritten in place (label and

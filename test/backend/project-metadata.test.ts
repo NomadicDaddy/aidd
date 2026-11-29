@@ -3,12 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import {
 	gatherLocalIterations,
-	gatherLocalRuns,
 	gatherRunLedgerMetadata,
 } from '../../backend/src/services/projectMetadata.ts';
 import {
 	excludeOrphanIterations,
-	gatherLedgerRunIds,
 	projectUsageFromLedgerEntries,
 	reconcileIterationLiveness,
 } from '../../backend/src/services/projectMetadata/iterationLogHelpers.ts';
@@ -215,14 +213,14 @@ describe('project metadata', () => {
 	});
 
 	// The project overview's "Recent activity" card is fed by metadata.localRuns/localIterations,
-	// which gatherLocalRuns/gatherLocalIterations read from a single project's own .aidd/runs.jsonl
+	// which gatherRunLedgerMetadata/gatherLocalIterations read from a single project's own .aidd/runs.jsonl
 	// and .aidd/iterations/ directory. That per-directory read IS the project scoping — there is no
 	// path filter to fall back on — so a regression that ever pointed either reader at a shared or
 	// wrong directory would surface another app's runs on this project's page. Reported via aidd web
 	// (remediation-20260702-recent-activity-shown-here-not-filtered): "the recent activity shown here
 	// is not filtered to the specific app, i'm seeing other runs". This locks the guarantee that
 	// reading project A's metadata dir never surfaces project B's runs or iterations.
-	test('gatherLocalRuns/gatherLocalIterations surface only the queried project, never a sibling', async () => {
+	test('gatherRunLedgerMetadata/gatherLocalIterations surface only the queried project, never a sibling', async () => {
 		const tmpDir = await testTempDir('aidd-project-scope-');
 		try {
 			const projectAMeta = join(tmpDir, 'projA', '.aidd');
@@ -267,7 +265,7 @@ describe('project metadata', () => {
 				})}\n`,
 			);
 
-			const runs = await gatherLocalRuns(projectAMeta);
+			const { localRuns: runs } = await gatherRunLedgerMetadata(projectAMeta);
 			const iterations = await gatherLocalIterations(projectAMeta);
 
 			expect(runs.map((run) => run.runId)).toEqual(['cli_projA_run']);
@@ -395,7 +393,7 @@ describe('project metadata', () => {
 		});
 	});
 
-	describe('gatherLedgerRunIds', () => {
+	describe('gatherRunLedgerMetadata run ids', () => {
 		test('collects every runId from the ledger and skips malformed lines', async () => {
 			const tmpDir = await testTempDir('aidd-ledger-runids-');
 			try {
@@ -408,7 +406,7 @@ describe('project metadata', () => {
 						`${JSON.stringify({ runId: 'run-b', startedAt: '2026-01-02T00:00:00.000Z' })}\n`,
 				);
 
-				const runIds = await gatherLedgerRunIds(metadataDir);
+				const { runIds } = await gatherRunLedgerMetadata(metadataDir);
 
 				expect([...runIds].sort()).toEqual(['run-a', 'run-b']);
 			} finally {
@@ -419,7 +417,7 @@ describe('project metadata', () => {
 		test('returns an empty set when the ledger is absent', async () => {
 			const tmpDir = await testTempDir('aidd-ledger-missing-');
 			try {
-				const runIds = await gatherLedgerRunIds(join(tmpDir, '.aidd'));
+				const { runIds } = await gatherRunLedgerMetadata(join(tmpDir, '.aidd'));
 				expect(runIds.size).toBe(0);
 			} finally {
 				await removeTempTree(tmpDir);

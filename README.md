@@ -56,7 +56,9 @@ statement.
   `openai`): the agent's shell tool runs through its bundled bash, and the preflight doctor
   refuses to start a run without it (`AIDD_BASH` can point at another `bash.exe`; see
   [configuration](docs/reference/configuration.md)). Git is optional only on Linux/macOS and
-  for the external-CLI backends, where aidd degrades gracefully without it.
+  for the external-CLI backends, where aidd degrades gracefully without it. Audits are the
+  exception: they run in an isolated worktree and need Git and a committed `HEAD`, unless
+  `--audit-live-tree` explicitly accepts running against the live tree.
 - **Windows 11 + PowerShell 7** is the primary platform and the only one with browser-smoke
   coverage. **Linux** runs the full quality gate and test suite in CI on pushes to `main`, on
   `v*.*.*` tags and on pull requests to `main`. **macOS** has no automated coverage; it is

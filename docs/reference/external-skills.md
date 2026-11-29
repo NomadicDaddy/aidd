@@ -77,8 +77,8 @@ adaptation must be read and assessed on its own content before it is selected as
 
 ## Distribution boundary
 
-No upstream skill source is vendored into aidd's skill catalog. Every Git-tracked file under
-`skills/` is classified first-party in `licenses/distributed-materials.json`.
+No upstream skill source is vendored into aidd's skill catalog. Every file under `skills/` that
+Git tracks or does not ignore is classified first-party in `licenses/distributed-materials.json`.
 
 Three audit definitions are the exception, and they are audits rather than skills:
 `audits/REACT_BEST_PRACTICES.md`, `audits/COMPOSITION_PATTERNS.md`, and
@@ -86,8 +86,9 @@ Three audit definitions are the exception, and they are audits rather than skill
 recorded as third-party material against a pinned upstream revision, and its notice is rendered
 into `THIRD-PARTY-LICENSES.md` and `THIRD-PARTY-NOTICES.md`.
 
-`bun run check:licenses`, which `smoke:qc` runs, enforces the boundary. It enumerates every
-Git-tracked file under the catalog roots (`audits`, `skills`, `scaffolding`, `prompts`, `recipes`)
+`bun run check:licenses`, which `smoke:qc` runs, enforces the boundary. It enumerates the tracked
+files and the untracked files Git does not ignore (`git ls-files --cached --others
+--exclude-standard`) under the catalog roots (`audits`, `skills`, `scaffolding`, `prompts`, `recipes`)
 plus the public document surfaces, then fails on any distributed path the registry does not
 classify and on any classified path outside that set.
 

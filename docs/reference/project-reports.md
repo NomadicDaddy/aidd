@@ -18,9 +18,9 @@ The dialog has three fields: a **Report type** segmented control (Bug or Feature
 **Project** picker, and a **Description** textarea. Browser context is not asked for: the
 dialog attaches `pathname`, `url`, `userAgent`, and `viewport` to every submission itself. The
 project picker uses the lightweight `GET /api/v1/projects/names` endpoint rather than the full
-metadata listing, and preselects the current project when the dialog is opened from a project
-page, otherwise the project named or pathed `aidd`
-(`frontend/src/components/layout/project-report-target.ts`).
+metadata listing. Only the buttons on a project's Reports tab preselect that project. The
+sidebar button preselects the project named or pathed `aidd`, or nothing if there is none, on
+every page including a project's own (`frontend/src/components/layout/project-report-target.ts`).
 
 | Endpoint                            | Purpose                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------- |

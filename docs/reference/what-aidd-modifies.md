@@ -92,8 +92,13 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
 
 - **Init:** aidd runs `git init` on a fresh project **only** if you pass `--init-git-after-scaffold`
   (the web "create project" flow opts in). If git isn't installed it skips this and carries on.
-  Creating a project from a template or GitHub repo is the other init path: aidd shallow-clones the
-  source, deletes the template's `.git`, and inits a fresh repository in its place.
+  Creating a project from a template or a GitHub repo is the other init path, in three lanes. From
+  a GitHub repo, aidd shallow-clones the source (`--depth 1`), deletes its `.git`, and inits a fresh
+  repository in its place. The built-in Spernakit template is a full clone of
+  `web.spernakitTemplateRepo` (at `web.spernakitTemplateRef` when set) into
+  `<dataDir>/templates/spernakit`, kept and reused until the repo or ref changes, unless
+  `web.spernakitInitScript` points at a checkout; its `scripts/init.ts` then creates the project.
+  A `web.templates` entry runs its own configured `initCommand`.
 - **Git hooks:** except in audit and validation runs, when aidd creates `.aidd/` in a git repository the project itself owns, it
   copies smokestack's managed hooks into `scripts/smokestack/hooks/` (a `pre-push` hook that blocks
   a push carrying `.aidd/` metadata and refuses a push that rewrites or deletes remote history when

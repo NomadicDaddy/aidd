@@ -79,7 +79,8 @@ A Feature capturing follow-up fix work, distinguished by a `remediation-` id pre
 
 **Milestone**:
 A named roadmap bucket defined in `.aidd/roadmap.json` that groups Features; every Feature
-directory must map to one. A Milestone is labelled `MVP` or by version, such as `v3.9`.
+directory must map to one. A Milestone's name is free text, up to 200 characters with no slash or
+control character; aidd's own roadmap uses `MVP` and version labels such as `v3.9`.
 A version-shaped Milestone can group work across several patch releases. Phase and Maturity stage
 describe different aspects of a Project.
 _Avoid_: Release, sprint, phase.

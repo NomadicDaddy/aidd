@@ -54,4 +54,5 @@ instead of being read with a fallback. Public releases are documented in
 - `bun run smoke:backends` attempts one iteration for each backend and skips missing external CLIs
   unless `--require-external` is passed. Each external row is a real, billable session; the four
   native-family rows run with `--simulation`, so they prove plumbing and the completion contract,
-  not the provider; and a failed row changes the exit code only under `--require-external`.
+  not the provider; and under `--require-external` a missing CLI's skip and a failed row both
+  count as failures, which otherwise only warn.

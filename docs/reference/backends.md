@@ -193,7 +193,8 @@ unless you pass `--require-external`). Three things to know first:
 - An external row spawns the real CLI and spends tokens: one billable iteration per CLI found.
 - The four native-family rows (`native`, `ollama`, `lmstudio`, `openai`) run with `--simulation`,
   so they prove aidd's plumbing and completion contract, not the provider behind them.
-- A failed row only warns. It changes the exit code only under `--require-external`.
+- A failed row, or a skipped one whose CLI is missing, only warns. Under `--require-external`
+  both count as failures and change the exit code.
 
 ```powershell
 bun run smoke:backends

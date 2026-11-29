@@ -120,7 +120,9 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
     subject to the other checks.
 
 - **Template baseline:** aidd creates a `chore: import ... template baseline` commit after
-  creating a project from a template or GitHub repository with fresh history.
+  creating a project from a GitHub repository, whose history it replaces with a fresh one. The
+  built-in Spernakit template and `web.templates` entries leave the new project's history to
+  their own initializers.
 - **Completion recovery:** aidd can commit source changes in an existing project when a backend
   exits without an accepted completion marker. The selected feature must already be marked
   completed with `passes: true`. Recovery checks that dirty source paths were clean at run start
@@ -320,8 +322,11 @@ Model-provider calls are one source of network egress. Isolated audit setup also
 project's frozen Bun install, which can contact package registries and download sources and execute
 lifecycle scripts with the account's permissions. Agent and recipe shell commands can make their
 own network requests. Creating a project
-from a template or GitHub repo additionally runs `git clone --depth 1` against the source you named
-— at your request, when you ask for that project. The optional Telegram bridge, if
+from a GitHub repo additionally runs `git clone --depth 1` against the source you named; the
+built-in Spernakit template runs a full `git clone` of `web.spernakitTemplateRepo` the first time
+and whenever its repo or ref changes, and a `web.templates` entry runs its own `initCommand`,
+which may make its own requests. Each happens only at your request, when you ask for that
+project. The optional Telegram bridge, if
 you enable it, sends director-chat messages to the Telegram API you configured. The optional
 CodeRabbit skill (`coderabbit`) is opt-in per launch: when **you** run it, the agent invokes the
 CodeRabbit CLI (which uploads the project's diff to CodeRabbit's cloud service for review) — a

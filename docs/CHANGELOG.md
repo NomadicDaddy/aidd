@@ -26,6 +26,18 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.10.2] - 2026-11-28
+
+### Changed
+
+- The in-app guides describe the panel as it behaves. Bucket is one of the ten profile facets, inferred with the others until a profile is saved and then edited directly. The dashboard's Active Runs stat and card both include queued runs. The Spernakit checkout is hidden from Projects by default, which Projects and the FAQ now say, with the setting that shows it. The listener address is set under Network Access, not Control Panel Runtime. A Triumvirate overseer can abort before anything executes.
+- `--help` now says `--simulation` stops provider calls only on the `native`, `ollama`, `lmstudio` and `openai` backends; an external CLI backend still runs a real, billable session. `docs/reference/auto-rebuild.md` says the same.
+- The README no longer lists `bun run smoke:backends` among the quality gates without a warning. It runs one real, billable iteration on every external agent CLI on `PATH`, its four native-family rows are simulated, and a failed row only warns unless `--require-external` is passed. `docs/reference/backends.md` and `docs/architecture/compatibility.md` say so too.
+- The README says audits need Git and a committed `HEAD` unless `--audit-live-tree` is passed.
+- `docs/architecture/releasing.md` records that `main` takes the single maintainer's direct pushes by design, protected only against deletion and non-fast-forward pushes, so the release gate is the successful CI run on the tag and a tag is never pushed while `main` is red. Its checklist adds `bun run audit:dependencies`, which only CI runs.
+- Reference and architecture pages were corrected against the code: when an audit finding is selectable, which prompts carry the project-context digest, the per-run stop file and two other `.aidd/` paths the artifact catalog missed, the CONTEXT.md glossary, which `pipeline_status` frames exist and which queries poll, which project the report dialog preselects, which files `check:licenses` enumerates, where Grok's token counts come from, and the three ways a project is created from a template.
+- `check:shared-core` is described as what it is in aidd: a check of this tree against its own `smokestack.lock`, never of other repositories. It still always runs, because it also reads smokestack's tag history when that checkout sits beside this one.
+
 ## [3.10.1] - 2026-11-28
 
 ### Changed

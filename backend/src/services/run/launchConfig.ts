@@ -1,4 +1,4 @@
-import { readConfig, type ResolvedConfig } from 'aidd-shared/config';
+import { readConfig, type ResolvedConfig, restrictProjectConfig } from 'aidd-shared/config';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 
 export interface ResolveLaunchConfigInput {
@@ -18,8 +18,10 @@ export interface ResolvedLaunchConfig {
  * `.aidd/aidd.config.json` — the same layering a direct CLI invocation applies, so web
  * launches honor per-project config instead of trampling it with global defaults. Only
  * the launch-relevant fields are overlaid; server-scoped config (web.*, channels, …)
- * never moves per project. The project file is read fresh on every call so edits are
- * honored without a server restart.
+ * never moves per project. The project file passes through `restrictProjectConfig` first, as it
+ * does for a CLI launch, so operator-only keys (`providers`, `defaultProvider` and the rest) never
+ * reach a web launch either. The project file is read fresh on every call so edits are honored
+ * without a server restart.
  *
  * @param input Base resolved config plus the target project directory (null = no overlay).
  * @returns The overlaid config and whether a project config contributed to it.
@@ -29,11 +31,13 @@ export async function resolveLaunchConfig(
 ): Promise<ResolvedLaunchConfig> {
 	const { base, projectDir } = input;
 	if (!projectDir) return { config: base, projectConfigApplied: false };
-	const project = await readConfig(metadataPath(projectDir, 'aidd.config.json'));
+	const project = restrictProjectConfig(
+		await readConfig(metadataPath(projectDir, 'aidd.config.json')),
+	);
 	if (Object.keys(project).length === 0) return { config: base, projectConfigApplied: false };
 
-	// Merge semantics mirror shared applyConfig: scalars replace, backends/triumvirate
-	// merge per key, providers replace wholesale.
+	// Merge semantics mirror shared applyConfig: scalars replace, and backends and triumvirate
+	// merge per key.
 	const config: ResolvedConfig = { ...base };
 	if (project.cli !== undefined) config.cli = project.cli;
 	if (project.model !== undefined) config.sharedModel = project.model;
@@ -46,9 +50,7 @@ export async function resolveLaunchConfig(
 		// effort is ignored in favor of the base config's.
 		config.sharedReasoningEffort = project.reasoningEffort;
 	}
-	if (project.defaultProvider !== undefined) config.defaultProvider = project.defaultProvider;
 	if (project.backends !== undefined) config.backends = { ...base.backends, ...project.backends };
-	if (project.providers !== undefined) config.providers = project.providers;
 	if (project.triumvirate !== undefined) {
 		config.triumvirate = { ...base.triumvirate, ...project.triumvirate };
 	}

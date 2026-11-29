@@ -75,8 +75,9 @@ export async function readConfig(path: string): Promise<PartialAiddConfig> {
  * address and the allowed origins decide who gets in. A project file that set them was merged
  * over the user config, so it beat the environment-supplied token that exists to keep it out of
  * files. The rest of `web` (port, data directory, roots, run limits) stays a project's to set.
+ * Exported so the web launch path applies the same boundary to the project file it reads.
  */
-function restrictProjectConfig(config: PartialAiddConfig): PartialAiddConfig {
+export function restrictProjectConfig(config: PartialAiddConfig): PartialAiddConfig {
 	const {
 		channels: _channels,
 		defaultProvider: _defaultProvider,

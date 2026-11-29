@@ -16,7 +16,12 @@ export {
 	TELEGRAM_BOT_TOKEN_ENV,
 	WEB_AUTH_TOKEN_ENV,
 } from './config/env-secrets.ts';
-export { getUserConfigPath, readConfig, resolveConfig } from './config/read.ts';
+export {
+	getUserConfigPath,
+	readConfig,
+	resolveConfig,
+	restrictProjectConfig,
+} from './config/read.ts';
 export { isSynthesizedSpernakitTemplate } from './config/resolve-templates.ts';
 export { normalizeAllowedOrigins, resolveMergedConfig } from './config/resolve.ts';
 export { configSchema, defaultIgnoredFolders, type PartialAiddConfig } from './config/schema.ts';

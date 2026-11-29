@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { formatReleaseNotes, readVersionInfo } from '../../scripts/lib/release/common.ts';
+import { runReleaseNotes } from '../../scripts/release-notes.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
@@ -77,6 +78,19 @@ describe('release notes range', () => {
 		await expect(readVersionInfo(dir, '1.8.0')).rejects.toThrow('no [1.8.0] heading');
 		// A prefix of a real heading is not that heading.
 		await expect(readVersionInfo(dir, '2.0')).rejects.toThrow('no [2.0] heading');
+	});
+
+	test('the workflow entry takes a v-prefixed tag and writes the ranged notes', async () => {
+		const dir = await project();
+		expect(await runReleaseNotes(dir, false, 'v2.0.0')).toBe(0);
+		const notes = await Bun.file(join(dir, 'dist', 'release', 'release-notes.md')).text();
+		expect(notes).toContain('## [2.1.0]');
+		expect(notes).not.toContain('## [2.0.0]');
+		expect(notes).not.toContain('unreleased note');
+		// A tag the changelog doesn't name fails the job (exit 2) rather than writing notes.
+		expect(await runReleaseNotes(dir, false, 'v1.8.0')).toBe(2);
+		// --check is unchanged: parity only, whatever --since says.
+		expect(await runReleaseNotes(dir, true)).toBe(0);
 	});
 
 	test('the version being released is refused as its own since-version', async () => {

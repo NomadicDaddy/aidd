@@ -31,8 +31,10 @@ const OUTPUT_FILE = 'release-notes.md';
 export async function runReleaseNotes(
 	rootDir = cwd(),
 	checkOnly = false,
-	sinceVersion?: string,
+	sinceTag?: string,
 ): Promise<number> {
+	// The workflow passes a tag such as `v3.7.0`; the changelog heading is `## [3.7.0]`.
+	const sinceVersion = sinceTag?.replace(/^v/u, '');
 	try {
 		const info = await readVersionInfo(rootDir, sinceVersion);
 		const issues = assertVersionParity(info);
@@ -66,5 +68,5 @@ if (import.meta.main) {
 		options: { check: { type: 'boolean' }, since: { type: 'string' } },
 		strict: true,
 	});
-	exit(await runReleaseNotes(cwd(), values.check === true, values.since?.replace(/^v/u, '')));
+	exit(await runReleaseNotes(cwd(), values.check === true, values.since));
 }

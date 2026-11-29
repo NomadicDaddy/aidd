@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Feature } from 'aidd-shared/metadata/features';
@@ -15,21 +15,45 @@ import {
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
-async function runGit(projectDir: string, args: string[]): Promise<void> {
+/**
+ * The caller's environment with every GIT_* variable removed, so a GIT_DIR, GIT_WORK_TREE or
+ * GIT_INDEX_FILE exported by a hook or a shell cannot point the fixture's git at another
+ * repository or index.
+ */
+function fixtureGitEnv(): Record<string, string> {
+	const env: Record<string, string> = {};
+	for (const [key, value] of Object.entries(process.env)) {
+		if (value === undefined || key.toUpperCase().startsWith('GIT_')) continue;
+		env[key] = value;
+	}
+	return {
+		...env,
+		GIT_AUTHOR_EMAIL: 'aidd-test@example.invalid',
+		GIT_AUTHOR_NAME: 'aidd Test',
+		GIT_COMMITTER_EMAIL: 'aidd-test@example.invalid',
+		GIT_COMMITTER_NAME: 'aidd Test',
+	};
+}
+
+async function gitOutput(projectDir: string, args: string[]): Promise<string> {
 	const child = Bun.spawn(['git', ...args], {
 		cwd: projectDir,
-		env: {
-			...process.env,
-			GIT_AUTHOR_EMAIL: 'aidd-test@example.invalid',
-			GIT_AUTHOR_NAME: 'aidd Test',
-			GIT_COMMITTER_EMAIL: 'aidd-test@example.invalid',
-			GIT_COMMITTER_NAME: 'aidd Test',
-		},
+		env: fixtureGitEnv(),
 		stderr: 'pipe',
 		stdout: 'pipe',
 		windowsHide: true,
 	});
-	if ((await child.exited) !== 0) throw new Error(`git ${args.join(' ')} failed`);
+	const [code, stdout, stderr] = await Promise.all([
+		child.exited,
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+	]);
+	if (code !== 0) throw new Error(`git ${args.join(' ')} exited ${code}: ${stderr}`);
+	return stdout.trim();
+}
+
+async function runGit(projectDir: string, args: string[]): Promise<void> {
+	await gitOutput(projectDir, args);
 }
 
 const features: Feature[] = [
@@ -152,5 +176,40 @@ describe('project implementation readiness', () => {
 			expect(result.runId).toBe('run-first-feature');
 			expect(calls).toEqual([{ feature: 'foundation', mode: 'coding', projectDir }]);
 		});
+	});
+});
+
+describe('blueprint project fixture', () => {
+	const locationVariables = ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE'] as const;
+
+	test('builds its own repository when the caller exports git location variables', async () => {
+		const sentinel = await testTempDir('aidd-project-implementation-sentinel-');
+		const saved = locationVariables.map((name) => [name, process.env[name]] as const);
+		try {
+			await runGit(sentinel, ['init']);
+			await writeFile(join(sentinel, 'README.md'), 'calling repository\n');
+			await runGit(sentinel, ['add', '.']);
+			await runGit(sentinel, ['commit', '-m', 'chore: sentinel']);
+			const sentinelHead = await gitOutput(sentinel, ['rev-parse', 'HEAD']);
+			const sentinelIndex = await readFile(join(sentinel, '.git', 'index'));
+
+			process.env.GIT_DIR = join(sentinel, '.git');
+			process.env.GIT_INDEX_FILE = join(sentinel, '.git', 'index');
+			process.env.GIT_WORK_TREE = sentinel;
+			await withBlueprintProject(async (projectDir) => {
+				expect(await gitOutput(projectDir, ['rev-parse', 'HEAD'])).not.toBe(sentinelHead);
+				expect(await gitOutput(projectDir, ['ls-files'])).toContain('.aidd/spec.md');
+			});
+
+			for (const name of locationVariables) delete process.env[name];
+			expect(await gitOutput(sentinel, ['rev-parse', 'HEAD'])).toBe(sentinelHead);
+			expect(await readFile(join(sentinel, '.git', 'index'))).toEqual(sentinelIndex);
+		} finally {
+			for (const [name, value] of saved) {
+				if (value === undefined) delete process.env[name];
+				else process.env[name] = value;
+			}
+			await removeTempTree(sentinel);
+		}
 	});
 });

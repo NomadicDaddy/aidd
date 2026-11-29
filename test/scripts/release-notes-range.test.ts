@@ -15,6 +15,7 @@ const CHANGELOG = [
 	'## [Unreleased]',
 	'',
 	'- unreleased note',
+	'- draft text that mentions ## [2.1.2] inline, which must not start the notes (Roger #75706)',
 	'',
 	'## [2.1.2] - 2026-11-29',
 	'',
@@ -59,11 +60,14 @@ describe('release notes range', () => {
 		expect(notes).toContain('## [2.1.2]');
 		expect(notes).not.toContain('## [2.1.1]');
 		expect(notes).not.toContain('unreleased note');
+		// The inline mention in [Unreleased] doesn't start the notes: they open on the real heading.
+		expect(notes).not.toContain('must not start the notes');
+		expect(notes.startsWith('# aidd v2.1.2\n\n## [2.1.2] - 2026-11-29\n')).toBe(true);
 	});
 
 	test('with --since, the notes hold every section above the previous release', async () => {
 		const notes = formatReleaseNotes(await readVersionInfo(await project(), '2.0.0'));
-		expect(notes.startsWith('# aidd v2.1.2\n')).toBe(true);
+		expect(notes.startsWith('# aidd v2.1.2\n\n## [2.1.2] - 2026-11-29\n')).toBe(true);
 		for (const heading of ['## [2.1.2]', '## [2.1.1]', '## [2.1.0]']) {
 			expect(notes).toContain(heading);
 		}
@@ -71,6 +75,7 @@ describe('release notes range', () => {
 		expect(notes).not.toContain('## [2.0.0]');
 		expect(notes).not.toContain('the last published release');
 		expect(notes).not.toContain('unreleased note');
+		expect(notes).not.toContain('must not start the notes');
 	});
 
 	test('a since-version the changelog does not name is refused', async () => {

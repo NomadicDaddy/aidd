@@ -53,20 +53,25 @@ export async function readVersionInfo(
 	// The newest version heading. A leading `## [Unreleased]` holds changes no cut has stamped yet
 	// (fleet versioning rule, #38767): it is not a version, so it is passed over. Anywhere else it
 	// is out of order, and parity refuses it on its own (Roger #38866).
-	const headings = [...changelogText.matchAll(/^## \[([^\]]+)\]/gmu)].map((match) => match[1]);
-	const versions = headings[0] === 'Unreleased' ? headings.slice(1) : headings;
-	if (versions.includes('Unreleased')) {
+	const matches = [...changelogText.matchAll(/^## \[([^\]]+)\]/gmu)];
+	const leadingUnreleased = matches[0]?.[1] === 'Unreleased';
+	const versionMatches = leadingUnreleased ? matches.slice(1) : matches;
+	if (versionMatches.some((match) => match[1] === 'Unreleased')) {
 		throw new Error('docs/CHANGELOG.md: [Unreleased] must be the first section, if present');
 	}
-	const changelogVersion = versions[0];
-	if (changelogVersion === undefined) {
+	const newest = versionMatches[0];
+	const changelogVersion = newest?.[1];
+	if (newest === undefined || changelogVersion === undefined) {
 		throw new Error('docs/CHANGELOG.md must start with a version heading');
 	}
+	// The newest heading's own line-start offset, so a mention of its text inside [Unreleased] (or
+	// anywhere above it) can't start the notes early (Roger #75706).
+	const start = newest.index;
 	return {
 		changelogEntry:
 			sinceVersion === undefined
-				? extractChangelogEntry(changelogText, changelogVersion)
-				: extractChangelogRange(changelogText, changelogVersion, sinceVersion),
+				? extractChangelogEntry(changelogText, start)
+				: extractChangelogRange(changelogText, start, changelogVersion, sinceVersion),
 		changelogVersion,
 		packageVersion: packageJson.version,
 		versionFile,
@@ -92,20 +97,22 @@ export function formatReleaseNotes(info: VersionInfo): string {
 	return [`# aidd v${info.packageVersion}`, '', info.changelogEntry.trim(), ''].join('\n');
 }
 
-function extractChangelogEntry(changelogText: string, version: string): string {
-	const heading = `## [${version}]`;
-	const start = changelogText.indexOf(heading);
-	if (start < 0) throw new Error(`Could not find changelog entry for ${version}`);
-	const next = changelogText.indexOf('\n## [', start + heading.length);
+// The newest version's section, from its heading (at `start`, a line start) to the next heading.
+function extractChangelogEntry(changelogText: string, start: number): string {
+	const next = changelogText.indexOf('\n## [', start + 1);
 	return changelogText.slice(start, next < 0 ? undefined : next).trim();
 }
 
-// Every section from the newest version's heading down to the previous release's heading. The
-// previous release must have a heading below the newest one: a since-version the changelog doesn't
-// name, or the newest version itself, is refused rather than rendering an empty or partial range.
-function extractChangelogRange(changelogText: string, version: string, since: string): string {
-	const start = changelogText.indexOf(`## [${version}]`);
-	if (start < 0) throw new Error(`Could not find changelog entry for ${version}`);
+// Every section from the newest version's heading (at `start`) down to the previous release's
+// heading. The previous release must have a heading below the newest one: a since-version the
+// changelog doesn't name, or the newest version itself, is refused rather than rendering an empty or
+// partial range. The end is searched as a line start too (`\n## [`), so a mention can't end it early.
+function extractChangelogRange(
+	changelogText: string,
+	start: number,
+	version: string,
+	since: string,
+): string {
 	if (since === version) {
 		throw new Error(
 			`--since ${since} is the version being released; name the release before it`,

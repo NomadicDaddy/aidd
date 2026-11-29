@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { expectedPackagedTrackedSurfaces } from '../../scripts/lib/third-party-licenses/distributed-paths.ts';
 import {
@@ -12,6 +14,7 @@ import {
 	type ThirdPartyMaterial,
 } from '../../scripts/lib/third-party-licenses/registry-types.ts';
 
+const ROOT = resolve(import.meta.dir, '..', '..');
 const REVISION = '4559f18a20c1691c744b4395194290db6a0df5e9';
 const PATHS = [
 	'README.md',
@@ -200,5 +203,27 @@ describe('distributed materials registry', () => {
 		const notices = renderRegistryNotices([record]);
 		expect(notices).toContain('https://creativecommons.org/licenses/by/4.0/');
 		expect(notices).toContain('https://creativecommons.org/licenses/by/4.0/legalcode');
+	});
+
+	test('the Web Interface Guidelines notice keeps the upstream copyright year', () => {
+		// The shared "MIT License — Vercel Labs" block is synthesized from the holder name alone, so
+		// the year in the upstream LICENSE at 4e799d45 survives only in this record's own noticeText
+		// (audit-licensing-1793595745-vendored-mit-notice-omits-the-upstream-copyright-year).
+		const live = parseDistributedMaterialsRegistry(
+			JSON.parse(readFileSync(join(ROOT, 'licenses', 'distributed-materials.json'), 'utf8')),
+		);
+		const record = live.classifications.thirdParty.find(
+			(entry) => entry.id === 'vercel-web-interface-guidelines-audit',
+		);
+		expect(record?.sourceRevision).toBe('4e799d45c17aec1498c269287a83b9dba22b966b');
+		const notices = renderRegistryNotices(record === undefined ? [] : [record]);
+		expect(notices).toContain('\nCopyright (c) 2025 Vercel Labs\n');
+		expect(notices).toContain(
+			'The above copyright notice and this permission notice shall be included in all',
+		);
+		// The committed notices file carries it too, so a recipient of the archive gets it.
+		expect(readFileSync(join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8')).toContain(
+			'\nCopyright (c) 2025 Vercel Labs\n',
+		);
 	});
 });

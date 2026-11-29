@@ -231,8 +231,8 @@ for discovery, not permission to migrate files or broaden the invocation.
     heading keeps its version and date. That README line is corrected to the heading's version
     only where it differs, as when an earlier run stamped the branch before this rule.
     In both cases a fresh `## [Unreleased]` stays above the version only if entries remain that it
-    does not include. Each record this merge completes or revises takes the version as
-    `shippedVersion` (step 16).
+    does not include. Each record this merge completes takes the version as `shippedVersion`
+    unless it already has one (step 16).
 
     **A patch milestone's finishing merge** consolidates every `(vX.Y.Z)` entry under its heading
     ([the patch-milestone rules](references/PATCH-MILESTONES.md)).
@@ -302,12 +302,13 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     ]
     ```
 
-    Name the target heading's version from Phase 4 (new, or the branch's reused one), and set
-    `shippedVersion` to it on each record this merge completes or revises. When the target is
-    `## [Unreleased]`, write `Revision Unreleased` and leave `shippedVersion` as it is; the next
-    stamping merge names the version. A patch milestone's finishing merge also sets
-    `shippedVersion` to `X.Y.Z` on each earlier member, or record a marked merge revised, whose
-    last revision is `Revision Unreleased`, and appends this note to it:
+    Name the target heading's version from Phase 4 (new, or the branch's reused one).
+    `shippedVersion` is the release that first delivered a record (Steward #73604): set it on each
+    record this merge completes that has none, and leave it on one that has, its revision note
+    naming the new version. When the target is `## [Unreleased]`, write `Revision Unreleased` and
+    leave `shippedVersion` as it is. A patch milestone's finishing merge sets `X.Y.Z` the same way
+    on each earlier member, or record a marked merge completed, and appends to each one whose last
+    revision is `Revision Unreleased`:
     `Revision X.Y.Z (<YYYY-MM-DD>): released in patch milestone vX.Y.Z.` The earlier note stays as
     written. Revision detail must be
     specific (what behavior/area changed), not a generic "updated".
@@ -327,8 +328,9 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
     or below the shipped version (the last such milestone is open-ended upward). Only pull the
     feature BACK: if its current milestone sits ahead of that target in priority order, rewrite
     `features.<dir>.milestone` and leave the feature's own `priority` as it is. Never move a feature forward out of an earlier milestone (`shippedVersion`
-    records the latest revision, not original delivery — an MVP feature revised in 1.4 stays in
-    MVP), and leave the mapping untouched when no milestone name parses as `v<major>.<minor>`.
+    records the first delivery, so a revision never changes it: an MVP feature revised in 1.4
+    keeps its MVP-era `shippedVersion` and stays in MVP), and leave the mapping untouched when no
+    milestone name parses as `v<major>.<minor>`.
     The web panel's Milestones tab "Auto-place features" repair applies the same rule as a
     safety net for anything missed here.
 
@@ -420,7 +422,8 @@ user rather than praising the change.
         - **New version heading:** the manifest, `VERSION`, the README's current-version line (when
           present) and the changelog's topmost version heading all read the same `X.Y.Z`, and no
           older heading changed. For a patch milestone's finishing merge, no `(vX.Y.Z)` marker is
-          left, and every completed member and marked merge's record has `shippedVersion` `X.Y.Z`.
+          left, every completed member and marked merge's record that had no `shippedVersion` now
+          has `X.Y.Z`, and every one that had one keeps it with a `Revision X.Y.Z` note.
         - **Branch's version heading:** the manifest and `VERSION` read as they did at Phase 1, they
           and the README's current-version line (when present) equal that heading's version, and
           this run's entries sit under it.
@@ -493,5 +496,5 @@ its correct approach.
   not just a changelog line.
 - The version is the project's own semver in its root version manifest (+ `VERSION`). The current
   aidd milestone sets it; this skill writes it at each merge that ships behaviour, names the
-  changelog section after it, and stamps it per feature as `shippedVersion`.
+  changelog section after it, and stamps it as `shippedVersion` on each feature it first delivers.
 - If feature/diff matching is ambiguous, preserve existing metadata and report the unresolved match.

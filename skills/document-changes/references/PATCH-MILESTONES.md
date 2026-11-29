@@ -9,8 +9,9 @@ named `vX.Y.Z` with `Z` above 0, or the branch carries a stamp while one is open
 **Not when a patch milestone `vA.B.Z` was open before this merge** (step 12). A branch stamped
 before it opened never keeps its separate version. While members remain after this merge,
 the stamp is withdrawn: its entries go back under `## [Unreleased]` with the `(vA.B.Z)`
-marker, the manifest, `VERSION` and README line return to main's version, and its records'
-`shippedVersion` returns to what main has, each with a `Revision Unreleased` note. When this
+marker, the manifest, `VERSION` and README line return to main's version, and each record the
+branch stamped returns to the `shippedVersion` it had before (none, for one it first delivered),
+with a `Revision Unreleased` note. When this
 merge finishes the milestone, the branch's heading becomes exactly `## [A.B.Z]` instead, and
 the finishing merge consolidates under it (step 13); the version files take `A.B.Z`.
 
@@ -31,7 +32,9 @@ the finishing merge consolidates under it (step 13); the version files take `A.B
   Every merge that changes shipped behaviour in that time, fixes and records of other milestones
   included, targets `## [Unreleased]` with the `(vA.B.Z)` marker, and the records it completes
   or revises join the stamp. It does not finish the milestone; only its members do. The
-  finishing merge stamps `A.B.Z` on them as on members.
+  finishing merge stamps `A.B.Z` on them as on members: as `shippedVersion` on a record it first
+  delivers, and as a `Revision A.B.Z` note on one that already has a `shippedVersion` (Steward
+  #73604).
 
 ## Walkthrough
 
@@ -43,13 +46,15 @@ an unmarked entry, which stays under `[Unreleased]`. Then an unrelated fix to `o
 (milestone v1.1) merges: v1.2.5 is open, so its entry is marked `(v1.2.5)` too, and it does not
 take 1.2.5 on its own. The merge that completes `fix-b` is the finishing merge. A new
 `## [1.2.5]` heading takes `fix-b`'s entries and every `(v1.2.5)` entry moved out of
-`[Unreleased]`, with the markers removed. The docs entry stays under `[Unreleased]`. `fix-a`,
-`fix-b` and `old-record` take `shippedVersion` 1.2.5, and `idea-c` is untouched.
+`[Unreleased]`, with the markers removed. The docs entry stays under `[Unreleased]`. `fix-a` and
+`fix-b` take `shippedVersion` 1.2.5. `old-record` keeps the `shippedVersion` of the release that
+first delivered it and gets a `Revision 1.2.5` note. `idea-c` is untouched.
 
 ## The finishing merge (step 13)
 
 **A patch milestone's finishing merge** writes a new `## [X.Y.Z] - YYYY-MM-DD` heading. It holds
 this merge's entries plus every `[Unreleased]` entry marked `(vX.Y.Z)`, moved out with the
 marker removed. Unmarked `[Unreleased]` entries stay where they are. Every completed member of
-the milestone, and every record a marked merge completed or revised, takes `X.Y.Z` as
-`shippedVersion`, not only this merge's records (step 16).
+the milestone, and every record a marked merge completed or revised, takes `X.Y.Z`, not only
+this merge's records (step 16): as `shippedVersion` where it has none yet, and as a
+`Revision X.Y.Z` note where it already has one.

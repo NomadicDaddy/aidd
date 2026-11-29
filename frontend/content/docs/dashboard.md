@@ -11,7 +11,7 @@ Suggestions
 Priority Health
 : the share of tracked features passing across the fleet, as a percentage with a health band and the passing/total count behind it.
 Active Runs
-: runs whose current status is `running`.
+: runs that are running or queued, with a "running · queued" split when any are queued.
 Projects
 : how many projects were discovered, split into healthy and need-attention counts.
 
@@ -28,7 +28,7 @@ Director Queue
 Feature Queue
 : up to six of the highest-priority open features across the fleet, ordered by priority number and then project name.
 Active Runs
-: up to four running jobs with their source, mode, execution identity, start time, heartbeat health, and current activity. A pulsing green dot means the heartbeat is live; amber means no recent heartbeat, red means stalled, and a neutral indicator means the run is still starting.
+: up to four running or queued runs, running first, with their source, mode, execution identity, start time, heartbeat health, and current activity. A pulsing green dot means the heartbeat is live; amber means no recent heartbeat, red means stalled, and a neutral indicator means the run is still starting.
 Feature Summary
 : per-application and fleet totals for audit, remediation, feature, pending, completed, and total records.
 Feature Status

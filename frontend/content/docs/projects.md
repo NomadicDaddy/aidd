@@ -1,6 +1,6 @@
 # Projects
 
-Projects lists the managed application directories aidd discovered under your configured roots. The Spernakit template checkout can be hidden from this list through Settings. Projects is the entry point for inspecting and driving any single project.
+Projects lists the managed application directories aidd discovered under your configured roots. The Spernakit template checkout is hidden by default; turn on **Show Spernakit in projects list** in Settings to list it. Projects is the entry point for inspecting and driving any single project.
 
 ## Discovery
 

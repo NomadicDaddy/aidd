@@ -69,4 +69,4 @@ A run with no recorded initiator shows **Unknown**. aidd does not infer a missin
 
 ## Triumvirate runs
 
-The optional **Triumvirate** wrapper uses primary and secondary planners to draft plans in separate scratch mirrors. An overseer combines the plans, and an execution role applies the selected plan in the run's working tree. When no execution role is configured, execution uses the overseer's target. Configure the defaults in [Settings](/settings). <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem -->
+The optional **Triumvirate** wrapper uses primary and secondary planners to draft plans in separate scratch mirrors. An overseer compares the plans and either writes the final actions or aborts before anything executes; on execute, an execution role applies them in the run's working tree. When no execution role is configured, execution uses the overseer's target. Configure the defaults in [Settings](/settings). <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem -->

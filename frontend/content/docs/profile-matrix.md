@@ -6,9 +6,11 @@ narrow the fleet without changing any project.
 
 ## Assurance facets
 
-Each project profile records ten facets such as deployment reach, data sensitivity, authentication,
-and regulatory exposure. **Bucket** is the resulting assurance category: aidd derives it from the
-facet combination and uses it to choose which audits are required, optional, or excluded. Posture
+Each project profile records ten facets such as deployment reach, data sensitivity, authentication
+and criticality. **Bucket** is one of them: the project's assurance category. Until a profile is
+saved, aidd infers every facet, Bucket included, from signals in the project; you can then edit
+Bucket directly, like any other facet. The facets choose which audits are required, optional, or
+excluded. Posture
 and audit counts are previews of that calculation, not independent settings.
 
 ## Editing profiles

@@ -4,7 +4,7 @@ Answers to common questions about running and operating aidd.
 
 ## Why isn't my project showing up?
 
-A folder is discovered only when it contains an `.aidd/` directory **and** lives under a configured application root. Open [Settings](/settings), confirm the root is <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem --> listed, check that your ignored-folders patterns don't match the project, and keep the project within the root's two-level discovery depth. You can also point an application root directly at a single project.
+A folder is discovered only when it contains an `.aidd/` directory **and** lives under a configured application root. Open [Settings](/settings), confirm the root is <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem --> listed, check that your ignored-folders patterns don't match the project, and keep the project within the root's two-level discovery depth. You can also point an application root directly at a single project. The Spernakit template checkout is the one project hidden by default; turn on **Show Spernakit in projects list** in Settings to see it.
 
 ## Where is my data stored?
 

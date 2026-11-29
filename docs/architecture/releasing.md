@@ -32,6 +32,9 @@ Copy this into the release PR or tracking issue and tick as you go:
 - [ ] `bun run audit:dependencies` passes: it is network-backed, CI runs it before `smoke:qc`, and
       it is deliberately outside the local `smoke:qc` plan, so nothing local runs it for you
 - [ ] Version parity: `bun run check:version-parity`
+- [ ] Every migration this release ships for the first time has its hash pinned in
+      `RELEASED_MIGRATION_SHA256` (`test/backend/migration-baseline-immutable.test.ts`), hashed
+      CRLF-normalised from the file as tagged; a released migration is never edited afterwards
 - [ ] Production frontend rebuilt and screenshots captured from the final clean candidate;
       `screenshots/vX.Y.Z/release-run.json` selects a passing immutable run for that commit
 - [ ] main pushed; CI green on main. A red run on main is fixed forward first: never push a tag

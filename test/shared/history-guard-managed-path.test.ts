@@ -6,9 +6,11 @@ import { join, resolve } from 'node:path';
 import { ensureHistoryGuard, HOOKS_DIR } from '../../shared/src/metadata/history-guard.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
-// smokestack-061 criteria 3 and 4: a repository whose core.hooksPath already names smokestack's
-// managed folder is guarded, not foreign. With its hooks complete, the guard writes nothing there,
-// and a genuinely foreign hooks path is still refused (the Husky case in history-guard-install).
+// Part of smokestack-061 criteria 3 and 4: a repository whose core.hooksPath is set to smokestack's
+// managed folder is guarded, not foreign, and with its hooks complete the guard leaves every hook
+// file and index entry as it was. It does still rewrite core.hooksPath on each call (Roger #74750);
+// whether that and the healing of missing hooks are allowed is the open part of criterion 3. A
+// genuinely foreign hooks path is still refused (the Husky case in history-guard-install).
 const AIDD_ROOT = resolve(import.meta.dir, '..', '..');
 const tmpRoot = testTempDirSync('guard-managed-path');
 
@@ -39,7 +41,7 @@ const snapshot = (dir: string): Record<string, string> => {
 };
 
 describe('ensureHistoryGuard on a repository already on smokestack’s managed hooks', () => {
-	test('reports it guarded and writes nothing when its hooks are complete', async () => {
+	test('reports it guarded and leaves its complete hooks and their index entries alone', async () => {
 		const dir = join(tmpRoot, 'managed');
 		await mkdir(dir, { recursive: true });
 		expect(git(dir, ['init', '-q', '-b', 'main', '.']).code).toBe(0);
@@ -65,7 +67,7 @@ describe('ensureHistoryGuard on a repository already on smokestack’s managed h
 		const outcome = await ensureHistoryGuard(dir, AIDD_ROOT);
 		expect(outcome).not.toBe('foreign-hooks-path');
 		expect(outcome).toBe('installed');
-		// Nothing written: the same files with the same bytes, the same index entries, the same status.
+		// No hook rewritten: the same files and bytes, the same index entries, the same status.
 		expect(snapshot(dir)).toEqual(before);
 		expect(git(dir, ['ls-files', '-s', HOOKS_DIR]).out).toBe(index);
 		expect(git(dir, ['status', '--porcelain']).out).toBe(status);

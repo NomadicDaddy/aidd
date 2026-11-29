@@ -27,16 +27,16 @@ Copy this into the release PR or tracking issue and tick as you go:
 - [ ] Release notes claim only what is proven: capability claims are fine, but do not state that
       a backend, provider, or endpoint is covered by live testing unless a live gate actually
       ran — the `lmstudio`, `native`, `ollama`, and `openai` smoke rows are simulation rows
+- [ ] Every migration this release ships for the first time has its hash pinned in
+      `RELEASED_MIGRATION_SHA256` (`test/backend/migration-baseline-immutable.test.ts`), hashed
+      CRLF-normalised from that SQL file as this release ships it, as part of the release
+      preparation and before the local gates; the gates and the tag then cover the commit that
+      holds the pin, and a released migration is never edited afterwards
 - [ ] Release-preparation changes committed; intended tree clean
 - [ ] Local gates green: `bun run smoke:qc`, `bun run test`, and `bun run check:source-install`
 - [ ] `bun run audit:dependencies` passes: it is network-backed, CI runs it before `smoke:qc`, and
       it is deliberately outside the local `smoke:qc` plan, so nothing local runs it for you
 - [ ] Version parity: `bun run check:version-parity`
-- [ ] Every migration this release ships for the first time has its hash pinned in
-      `RELEASED_MIGRATION_SHA256` (`test/backend/migration-baseline-immutable.test.ts`), hashed
-      CRLF-normalised from that SQL file in the release candidate commit, before the pre-tag gate;
-      the tag then goes on that same reviewed commit, and a released migration is never edited
-      afterwards
 - [ ] Production frontend rebuilt and screenshots captured from the final clean candidate;
       `screenshots/vX.Y.Z/release-run.json` selects a passing immutable run for that commit
 - [ ] main pushed; CI green on main. A red run on main is fixed forward first: never push a tag

@@ -15,11 +15,12 @@ Later sources override earlier sources. The project file uses the same schema as
 file and should usually contain only project-specific overrides.
 
 Operator-only settings are silently dropped from project config by `restrictProjectConfig` in
-`shared/src/config/read.ts`, for a CLI run and a panel launch alike: `sharedFiles`, `sharedDirs`, `providers`, `defaultProvider`,
-`channels`, `directAi.provider`, `directAi.baseUrl`, and `web.allowedOrigins`, `web.allowRemote`,
-`web.authToken`, and `web.hostname`. A project cannot supply credentials, redirect an inherited
-provider key, or change who can reach the panel. Other project overrides still apply, including
-model and Direct AI surface settings, web port, roots, and run limits.
+`shared/src/config/read.ts`, for a CLI run and a panel launch alike: `sharedFiles`, `sharedDirs`,
+`providers`, `defaultProvider`, `channels`, `directAi.provider`, `directAi.baseUrl`, and
+`web.allowedOrigins`, `web.allowRemote`, `web.authToken`, and `web.hostname`. A project cannot
+supply credentials, redirect an inherited provider key, or change who can reach the panel. Other
+project overrides still apply, including model and Direct AI surface settings, web port, roots, and
+run limits.
 
 The root [config.json.example](../../config.json.example) file shows every accepted config path and
 every canonical backend/provider in a single valid JSON file. Where a runtime default can be

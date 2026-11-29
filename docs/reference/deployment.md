@@ -82,8 +82,9 @@ Set it with `AIDD_WEB_AUTH_TOKEN` in preference to the config file.
 To exercise the token guard, run `bun run aidd-client -- --host <address> --path /api/v1/projects`
 against the bound non-loopback address. A `127.0.0.1` request is loopback-exempt and passes without
 the token, with two exceptions. Discarding working-tree changes and every terminal operation need
-the token from every caller, loopback included, and are switched off when no token is configured.
-See [configuration.md](./configuration.md#web-settings).
+the token from every caller, loopback included. When no token is configured, the terminal is
+switched off and Discard is refused, each with how to set one. See
+[configuration.md](./configuration.md#web-settings).
 
 See [configuration.md](./configuration.md) for the complete schema and the remaining `web.*` keys.
 

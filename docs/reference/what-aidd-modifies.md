@@ -212,7 +212,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
 - The panel's two operator-only actions, **discarding working-tree changes and the terminal**,
   require the configured web token from every caller, loopback included, so an agent cannot reach
   them with a plain request to the local panel: the rest of the panel trusts a loopback caller,
-  and an agent on the same machine is one. Without `web.authToken` both are switched off. See
+  and an agent on the same machine is one. Without `web.authToken` the terminal is switched off
+  and Discard is refused. See
   [configuration](./configuration.md#credentials-in-the-environment).
 - Every process that acts for an agent, an external backend CLI or the native agent's bash tool,
   carries `AIDD_AGENT=1`. Where the `pre-push` hook above is installed, it reads that variable and

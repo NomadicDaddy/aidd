@@ -129,6 +129,6 @@ shared task ownership, notifications, and every other multi-user concern stay ou
 loopback web API uses limited guards under the single-operator assumption: direct loopback calls
 are exempt from the optional access token, while proxy-forwarded requests must present it. The
 exceptions are discarding working-tree changes and the terminal, which need the token from every
-caller, loopback included, and are switched off without one, because an agent on the same machine
-is a loopback caller too. Adding
+caller, loopback included, because an agent on the same machine is a loopback caller too. Without
+a token the terminal is switched off and Discard is refused. Adding
 any of the omitted features requires a product decision.

@@ -37,8 +37,9 @@ _Avoid_: Session, job, execution, "managed run", "detached run" (those describe 
 launched/recorded, not a separate kind).
 
 **Iteration**:
-One pass inside a Run: select work → compile prompt → invoke the CLI once → write
-`.aidd/iterations/NNN.{log,json}`. A Run contains many Iterations.
+One pass inside a Run: select work → compile prompt → invoke the configured agent workflow → write
+`.aidd/iterations/NNN.{log,json}`. Retries and Triumvirate stages can make more than one agent call
+within one Iteration. A Run contains many Iterations.
 _Avoid_: Step (that word belongs to Recipes), turn.
 
 **Mode** (`AiddMode`):
@@ -56,8 +57,8 @@ A Mode where a supplied/compiled prompt (`--directive`, `--prompt`, `--skill`)
 replaces the base-mode prompt instead of being appended.
 
 **Triumvirate**:
-An opt-in Run wrapper where a primary planner and secondary planner produce plans in a scratch
-mirror and an overseer decides whether an execution stage mutates the real project. An optional
+An opt-in Run wrapper where a primary planner and secondary planner produce plans in separate
+scratch mirrors and an overseer decides whether an execution stage mutates the real project. An optional
 executor runs the execution stage (defaults to the overseer).
 
 ### Work tracking
@@ -78,7 +79,7 @@ A Feature capturing follow-up fix work, distinguished by a `remediation-` id pre
 
 **Milestone**:
 A named roadmap bucket defined in `.aidd/roadmap.json` that groups Features; every Feature
-directory must map to one. aidd's roadmap includes labels such as `MVP`, `v3.9`, and `v4.0`.
+directory must map to one. A Milestone is labelled `MVP` or by version, such as `v3.9`.
 A version-shaped Milestone can group work across several patch releases. Phase and Maturity stage
 describe different aspects of a Project.
 _Avoid_: Release, sprint, phase.

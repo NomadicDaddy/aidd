@@ -4,7 +4,7 @@
  * stays in git beside the infrastructure it describes. D:\infra's owner commits it. Each script
  * still takes a flag to write elsewhere.
  */
-export const ADVISORIES_DIR = 'D:\\infra\\advisories';
+const ADVISORIES_DIR = 'D:\\infra\\advisories';
 
 /** advisory-audit.ts's default --out: its report, history, runs and weekly summary. */
 export const ADVISORY_AUDIT_OUT = ADVISORIES_DIR;

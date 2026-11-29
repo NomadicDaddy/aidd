@@ -27,6 +27,12 @@ All notable public aidd releases are documented here.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 - The working directory 3.9.27 gave scheduled tasks with no project, `data/scheduled-no-project/`, is ignored by Git like the Director's `data/director/` beside it. Its first run left every file it wrote there as untracked in a source checkout whose data directory is the repository's own `data/`.
 
+## [3.10.3] - 2026-11-29
+
+### Changed
+
+- The QC_PIPELINE, SECRET_HANDLING_RETENTION, SPERNAKIT and LICENSING audits now name the hook and license-core paths smokestack delivers: hooks under `scripts/smokestack/hooks/`, and the license core at `scripts/smokestack/check-license-core.ts` and `scripts/smokestack/lib/license-core/`. Each keeps the old `.githooks/` and `scripts/` paths for a repository from before smokestack 0.6.0. Until now they named only the old layout, which aidd and the Spernakit template no longer have. SPERNAKIT's pre-commit check also says the hook refuses a commit that stages `.aidd` additions or changes, and runs a repository's own `.githooks/pre-commit` when one exists.
+
 ## [3.10.2] - 2026-11-28
 
 ### Changed

@@ -34,7 +34,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- On Linux, the panel's data-movement trace, which you turn on in Settings, keeps a request's route again. There, every API request, response and error in `X-AIDD-Data-Trace` showed only the route's last segment, because the trace judged what was a file path by the host's own separator, which is `/` on Linux. A request's route is now kept whole, with secrets scrubbed, and never shaped as a file path, so a route segment such as `.aidd` no longer cuts it short either. Other targets are shaped the same on every host: a path inside `.aidd/` keeps its `.aidd/` part, a URL keeps its pathname, and any other path with a separator keeps only its file name. On Windows, a path with forward slashes and no drive letter, which the trace showed whole, now shows only its file name too.
+- On Linux, the panel's data-movement trace, which you turn on in Settings, now keeps a request's route. Until now, every API request, response and error in `X-AIDD-Data-Trace` showed only the route's last segment, because the trace judged what was a file path by the host's own separator, which is `/` on Linux. A request's route is now kept whole, with secrets scrubbed, and never shaped as a file path, so a route segment such as `.aidd` no longer cuts it short either. Other targets are shaped the same on every host: a path inside `.aidd/` keeps its `.aidd/` part, a URL keeps its pathname, and any other path with a separator keeps only its file name. On Windows, a path with forward slashes and no drive letter, which the trace showed whole, now shows only its file name too.
 
 ### Known issues
 
@@ -45,7 +45,7 @@ These are accepted for this release, which covers everything since 3.7.0:
 - `@hono/node-server` (GHSA-rmxm-3fg6-px4f) and `qs` (GHSA-6pq8-jhm2-2vcw) still report moderate advisories through `@modelcontextprotocol/sdk`. aidd's MCP server uses only the SDK's stdio transport, so neither is reached by its imports. `minimatch` (GHSA-g3hv-75wg-m249) is in the lint toolchain only and not in what runs. `bun run audit:dependencies` still ignores exactly these three IDs.
 - The panel's design hasn't been reviewed since 2 November, although its screens changed until 28 November. A full review of the released panel follows this release.
 - The agent CLI backends are covered by test fixtures only: none of them ran live on this build.
-- Still open from 3.7.0, and not only at phone sizes: a crawl of a project's Features tab intermittently times out waiting for its filter check. In this release's runs it failed at two of five phone sizes in one of two phone runs, and it also timed out at desktop size. The cause isn't known yet.
+- Still open from 3.7.0, and not only at phone sizes: a crawl of a project's Features tab intermittently times out waiting for its filter check. In the runs for the 3.10.6 candidate it failed at two of five phone sizes in one of two phone runs, and it also timed out at desktop size. The cause isn't known yet.
 
 ## [3.10.6] - 2026-11-29
 

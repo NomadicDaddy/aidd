@@ -159,10 +159,13 @@ xAI's legal pages are now published as SpaceXSI.
 - **API terms:** Z.ai's [API terms](https://docs.z.ai/legal-agreement/terms-of-use), last updated on
   14 April 2026, bar sharing or exposing your key, and say API customers' content isn't used to
   improve the service unless they agree.
-- **Errors:** Z.ai's [error codes](https://docs.z.ai/api-reference/api-code) answer a refusal such as
-  no balance or usage bundle (1113) or a key limited to another package (1315) with HTTP 429, the
-  same status as a rate limit. aidd still treats every Zhipu 429 as a rate limit, so such a run
-  waits and retries instead of failing.
+- **Errors:** some refusals can come back as HTTP 429, the same status as a rate limit. Z.ai's
+  [error codes](https://docs.z.ai/api-reference/api-code) list no balance or usage bundle (1113) and
+  a key limited to another package (1315) as 429, and no permission (1220) as 403. They don't say
+  which a Coding Plan key gets on the general endpoint. In a native run, aidd's orchestrator still
+  treats a Zhipu 429 as a rate limit, so it can back off and retry within the run's budget instead
+  of failing. An exhausted weekly limit (1310) still ends the run after an hour, and direct AI
+  doesn't take that path.
 - **Other platforms:** this covers Z.ai international (docs.z.ai) only. Zhipu's mainland platform
   (open.bigmodel.cn) has its own terms.
 

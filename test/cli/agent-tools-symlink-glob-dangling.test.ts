@@ -230,10 +230,12 @@ describe('paths after a cd are judged from the folder it moves to', () => {
 		});
 	});
 
+	// The fixture is the folder the host's bash enters: join reads `s\ub` as `s/ub` on Windows and
+	// as one folder named `s\ub` on Linux, where a fixture of `s/ub` left bash nothing to enter.
 	test('a kept backslash in the cd target is judged as written', async () => {
 		await withFixture(async ({ outside, workspace }) => {
-			await mkdir(join(workspace, 's', 'ub'), { recursive: true });
-			await symlink(outside, join(workspace, 's', 'ub', 'hop'), 'junction');
+			await mkdir(join(workspace, 's\\ub'), { recursive: true });
+			await symlink(outside, join(workspace, 's\\ub', 'hop'), 'junction');
 			for (const command of [
 				"cd 's\\ub' && cat hop/sentinel.txt",
 				'cd s\\\\ub && cat hop/sentinel.txt',

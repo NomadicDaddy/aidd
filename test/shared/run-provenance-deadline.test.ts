@@ -52,10 +52,12 @@ async function withSlowMonitor(run: (fixture: Fixture) => Promise<void>): Promis
 		const repo = join(root, 'repo');
 		const marker = join(root, 'monitor-finished').replaceAll('\\', '/');
 		const monitor = join(root, 'slow-monitor.sh').replaceAll('\\', '/');
+		// Executable, or git on Linux can't run it and status answers without it; Git for Windows
+		// runs it through sh whatever its mode.
 		await writeFile(
 			monitor,
 			`#!/bin/sh\nsleep ${String(MONITOR_SLEEP_S)}\necho done > "${marker}"\n`,
-			'utf8',
+			{ encoding: 'utf8', mode: 0o755 },
 		);
 		await Bun.write(join(repo, 'a.txt'), 'a\n');
 		await git(['init', '-q'], repo);

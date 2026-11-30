@@ -30,6 +30,20 @@ All notable public aidd releases are documented here.
 - A temp folder Windows still holds at the end of a test no longer fails the full test run. The scheduled no-project tests failed aidd's full gate twice under load, each time because their temp folder was still busy after cleanup's retries. What held it wasn't identified. Their cleanup still fails when a run process the test started is still alive, when its database won't close, or on any unexpected removal error. Otherwise, a folder that is still busy is left and logged. `bun run test` treats its own temp folder the same way at the end of a run, without changing the run's result, and always releases its lock. The next run in the same checkout tries to remove anything left before its tests start, and fails if it is still locked then. Three consecutive full test runs then passed, 8245 tests each.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 
+## [3.10.11] - 2026-11-30
+
+### Changed
+
+- The panel's one-year retention now covers Director and scheduled-task history too. Before, it removed only finished runs, pipeline sessions and invocations, so Director chats, cycles with their suggestions, and scheduled-task occurrences built up for good, along with each cycle's working files in `data/director/`. Now, once a year has passed:
+    - a finished cycle is removed with its suggestions and its files: context, fleet summary, output and agent input pages;
+    - a Director chat idle that long is removed with its messages;
+    - a finished scheduled-task occurrence is removed with its target snapshot.
+- Some of that history is kept past the year:
+    - a cycle whose automatic launch is still owed, or that has a suggestion being launched;
+    - a chat that a message or a cycle is still using: a message holds its chat until its reply is saved, and a cycle holds the chat that asked for it until its last notice is posted.
+- A cycle's files are removed before its record, so a file that can't be removed keeps the record for the next sweep. Nothing is removed through a `data/director` that is a link or junction, or that resolves outside the data folder.
+- The Telemetry page's privacy note and `docs/reference/what-aidd-modifies.md` say what the 365 days now cover.
+
 ## [3.10.10] - 2026-11-30
 
 ### Changed

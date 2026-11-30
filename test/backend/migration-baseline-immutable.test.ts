@@ -7,8 +7,8 @@ import { migrations } from '../../backend/src/db/migrations/registry.ts';
 // DATA-009 (audit-assertions-1790856991): a released migration is never edited. The registry
 // pinned the version list and migrate.ts refuses a database without the baseline row, but nothing
 // pinned the CONTENT of a released file, so a quiet edit to 0001_baseline.sql would have shipped as
-// a different schema under the same version. These are the files as released through v3.10.6
-// (0001 to 0014 hashed from the v3.7.0 blobs, 0015 and 0016 from the blobs v3.10.6 first ships); a
+// a different schema under the same version. These are the files as released through v3.10.7
+// (0001 to 0014 hashed from the v3.7.0 blobs, 0015 and 0016 from the blobs v3.10.7 first ships); a
 // schema change goes in a new numbered migration, which means one new entry here when a release
 // ships it, never an edited hash.
 const MIGRATIONS_DIR = join(import.meta.dir, '..', '..', 'backend', 'src', 'db', 'migrations');

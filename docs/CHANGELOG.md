@@ -30,6 +30,12 @@ All notable public aidd releases are documented here.
 - A temp folder Windows still holds at the end of a test no longer fails the full test run. The scheduled no-project tests failed aidd's full gate twice under load, each time because their temp folder was still busy after cleanup's retries. What held it wasn't identified. Their cleanup still fails when a run process the test started is still alive, when its database won't close, or on any unexpected removal error. Otherwise, a folder that is still busy is left and logged. `bun run test` treats its own temp folder the same way at the end of a run, without changing the run's result, and always releases its lock. The next run in the same checkout tries to remove anything left before its tests start, and fails if it is still locked then. Three consecutive full test runs then passed, 8245 tests each.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 
+## [3.10.8] - 2026-11-29
+
+### Changed
+
+- The native backend's `zhipu` provider now calls Z.ai's general API, `https://api.z.ai/api/paas/v4`, by default, instead of its GLM Coding Plan endpoint, `https://api.z.ai/api/coding/paas/v4`. So does direct AI when it uses `zhipu`. Z.ai's subscription terms keep Coding Plan quota to the coding tools it lists and rule out calling the model API from your own application, and aidd's native loop isn't on that list. **If you run the native loop on a Coding Plan key, its calls now fail or bill your pay-as-you-go balance.** Use a standard API key there, or put the Coding Plan key in one of the CLIs Z.ai lists, such as `claude-code` or `opencode`, and run aidd through that backend. A `baseUrl` you set yourself still wins. The new `docs/reference/vendor-terms.md` summarises each vendor's published terms for the way aidd uses it. It isn't legal advice. `config.json.example`, `backends.md` and `configuration.md` show the new default.
+
 ## [3.10.7] - 2026-11-29
 
 ### Fixed

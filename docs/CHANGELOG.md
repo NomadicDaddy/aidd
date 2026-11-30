@@ -34,7 +34,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- On Linux, the panel's data-movement trace keeps a request's route again. There, every API request, response and error in `X-AIDD-Data-Trace` showed only the route's last segment, because the trace judged what was a file path by the host's own separator, which is `/` on Linux. The shape no longer depends on the host: a request route keeps its pathname, and any other path with a separator keeps only its file name, on Windows as on Linux. On Windows, a path with forward slashes and no drive letter, which the trace showed whole, now shows only its file name too.
+- On Linux, the panel's data-movement trace, which you turn on in Settings, keeps a request's route again. There, every API request, response and error in `X-AIDD-Data-Trace` showed only the route's last segment, because the trace judged what was a file path by the host's own separator, which is `/` on Linux. A request's route is now kept whole, with secrets scrubbed, and never shaped as a file path, so a route segment such as `.aidd` no longer cuts it short either. Other targets are shaped the same on every host: a path inside `.aidd/` keeps its `.aidd/` part, a URL keeps its pathname, and any other path with a separator keeps only its file name. On Windows, a path with forward slashes and no drive letter, which the trace showed whole, now shows only its file name too.
 
 ### Known issues
 

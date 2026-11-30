@@ -164,9 +164,10 @@ xAI's legal pages are now published as SpaceXSI.
   a key limited to another package (1315) as 429, and no permission (1220) as 403. They don't say
   which a Coding Plan key gets on the general endpoint. aidd reads the code from the error body: a
   native run that gets 1113, 1309 (plan expired), 1311 (model not in the plan), 1314 (enterprise
-  package expired) or 1315 ends with that code and Z.ai's message, since no wait clears it. Any
-  other Zhipu 429 is still a rate limit, which the run backs off and retries within its budget. An
-  exhausted weekly limit (1310) ends the run after an hour.
+  package expired) or 1315 ends with that code and Z.ai's message, since no wait clears it. In a
+  native run, any other Zhipu 429 is still a rate limit, which the orchestrator backs off and retries
+  within the run's budget, and an exhausted weekly limit (1310) ends the run after an hour. Direct
+  AI doesn't take that path.
 - **Other platforms:** this covers Z.ai international (docs.z.ai) only. Zhipu's mainland platform
   (open.bigmodel.cn) has its own terms.
 

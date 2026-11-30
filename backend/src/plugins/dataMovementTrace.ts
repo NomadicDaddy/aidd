@@ -16,6 +16,16 @@ function traceIdFromRequest(request: Request): string {
 	return request.headers.get(TRACE_ID_HEADER) || `api-${crypto.randomUUID()}`;
 }
 
+/**
+ * The route as an absolute URL without its query, so the trace shapes it as a URL's pathname
+ * whatever the host's path separator.
+ * @param url The request's URL.
+ * @returns Its origin and pathname.
+ */
+function routeTarget(url: URL): string {
+	return `${url.origin}${url.pathname}`;
+}
+
 function traceRequested(request: Request): boolean {
 	const value = request.headers.get(TRACE_ENABLED_HEADER);
 	return value === '1' || value === 'true';
@@ -36,7 +46,7 @@ export const dataMovementTracePlugin = new Elysia({ name: 'data-movement-trace' 
 			summary: {
 				route: url.pathname,
 			},
-			target: url.pathname,
+			target: routeTarget(url),
 		});
 	})
 	.onAfterHandle({ as: 'global' }, ({ request, response, set }) => {
@@ -51,7 +61,7 @@ export const dataMovementTracePlugin = new Elysia({ name: 'data-movement-trace' 
 				route: url.pathname,
 				value: response,
 			},
-			target: url.pathname,
+			target: routeTarget(url),
 		});
 		set.headers[TRACE_HEADER] = dataMovementTraceHeader();
 	})
@@ -67,7 +77,7 @@ export const dataMovementTracePlugin = new Elysia({ name: 'data-movement-trace' 
 				message: error instanceof Error ? error.message : String(error),
 				route: url.pathname,
 			},
-			target: url.pathname,
+			target: routeTarget(url),
 		});
 		set.headers[TRACE_HEADER] = dataMovementTraceHeader();
 	});

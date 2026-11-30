@@ -1,6 +1,6 @@
 import { scrubSecrets, SECRET_REDACTED } from 'aidd-shared/lib/secretScrubber';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { basename, sep } from 'node:path';
+import { posix } from 'node:path';
 
 export type DataMovementCategory =
 	'database' | 'event' | 'file' | 'metadata' | 'request' | 'response';
@@ -157,7 +157,8 @@ export function safeTraceTarget(path: string): string {
 }
 
 /**
- * Keeps a path's harmless shape: `.aidd/`-relative, a URL's pathname, or a file's basename.
+ * Keeps a path's harmless shape: `.aidd/`-relative, a URL's pathname, or a file's basename. A
+ * request route reaches here as its full URL, so it keeps its pathname on every host.
  * @param path The unshaped path.
  * @returns Its shape.
  */
@@ -179,8 +180,10 @@ function traceTargetShape(path: string): string {
 			return '<url>';
 		}
 	}
-	if (/^[A-Za-z]:\//.test(normalized) || path.includes(sep)) {
-		return basename(normalized);
+	// Any separator, on any host. Testing the host's own `sep` made the shape depend on the OS: on
+	// Linux, where it is `/`, every bare request route was cut to its last segment.
+	if (normalized.includes('/')) {
+		return posix.basename(normalized);
 	}
 	return normalized;
 }

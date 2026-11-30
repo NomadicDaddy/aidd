@@ -156,6 +156,17 @@ describe('backend data movement trace', () => {
 		expect(safeTraceTarget('D:\\applications\\demo\\package.json')).toBe('package.json');
 		expect(safeTraceTarget('http://localhost/api/v1/projects')).toBe('/api/v1/projects');
 	});
+
+	// The shape no longer reads the host's own separator, so a Windows run also covers what Linux
+	// does: CI on ea8bd338 found every bare request route cut to its last segment there.
+	test('a path is shaped the same whichever separator the host uses', () => {
+		expect(safeTraceTarget('/srv/demo/work/package.json')).toBe('package.json');
+		expect(safeTraceTarget('D:/applications/demo/package.json')).toBe('package.json');
+		expect(safeTraceTarget('http://localhost/api/v1/projects?limit=5')).toBe(
+			'/api/v1/projects',
+		);
+		expect(safeTraceTarget('pipelineSessions')).toBe('pipelineSessions');
+	});
 });
 
 // audit-secret-handling-retention-1792503635-trace-targets-bypass-secret-scrubbing-for-url-path-

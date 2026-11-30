@@ -7,6 +7,7 @@ import {
 	type AgentLoopResponse,
 	type AgentMessage,
 	ProviderRateLimitError,
+	ProviderRefusalError,
 	SimulationAgentClient,
 } from './client.ts';
 import {
@@ -226,7 +227,10 @@ export async function* runAgentLoop(
 		// the generic provider bucket. The final exit code derives from this reason via
 		// exitCodeFromEvents, so the internal zrun done code below stays the generic value.
 		const message = error instanceof Error ? error.message : String(error);
-		const reason = providerErrorReason(message);
+		// A refusal sent as 429 (no balance, an expired plan) is a provider error whatever its
+		// wording, so it ends the run rather than sleeping.
+		const reason =
+			error instanceof ProviderRefusalError ? 'provider' : providerErrorReason(message);
 		if (reason === 'rate_limit') {
 			// What the orchestrator's reset-aware sleep reads: the structured reset when the
 			// provider named one, the message otherwise.

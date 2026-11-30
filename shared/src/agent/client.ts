@@ -21,3 +21,4 @@ export {
 	type ProviderName,
 	type ToolDefinition,
 } from './client/types.ts';
+export { ProviderRefusalError } from './client/zhipuRefusal.ts';

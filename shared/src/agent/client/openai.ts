@@ -13,6 +13,7 @@ import { assertSafeAgentBaseUrl } from '../../security/ssrfGuard.ts';
 import { readBoundedProviderBody } from './boundedBody.ts';
 import { buildChatCompletionBody, shouldStream } from './request.ts';
 import { type ChatCompletionResponse, readChatCompletionStream } from './stream.ts';
+import { ProviderRefusalError, zhipuRefusal } from './zhipuRefusal.ts';
 
 const MAX_ERROR_BODY_CHARS = 1000;
 
@@ -96,8 +97,12 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 						? `${scrubbedBody.slice(0, MAX_ERROR_BODY_CHARS)}…[truncated]`
 						: scrubbedBody;
 				// A throttle is the one failure the run should wait out rather than fail on, so it
-				// is thrown as its own class with the reset time the header named.
+				// is thrown as its own class with the reset time the header named. Z.ai also sends
+				// refusals that no wait clears as 429, so those end the run instead.
 				if (response.status === 429) {
+					const refusal =
+						this.config.provider === 'zhipu' ? zhipuRefusal(scrubbedBody) : undefined;
+					if (refusal !== undefined) throw new ProviderRefusalError(refusal);
 					throw new ProviderRateLimitError(
 						`${this.config.provider} request failed: HTTP 429${body ? ` ${body}` : ''}`,
 						retryAfterIso(response.headers.get('retry-after')),

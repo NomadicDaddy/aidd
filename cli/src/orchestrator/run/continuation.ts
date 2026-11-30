@@ -1,6 +1,7 @@
 import type { ModeResult } from 'aidd-shared/modes/types';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
+import { ZHIPU_REFUSAL_PREFIX } from 'aidd-shared/agent/client/zhipuRefusal';
 import { maxFlailIterations, maxFlailNudgeGrants } from 'aidd-shared/backends/flailing';
 import { orchestratorExitCodes, type StopReason } from 'aidd-shared/orchestrator/result';
 
@@ -277,6 +278,9 @@ export function isContinuableBackendInterruption(
 }
 
 function isTransientProviderError(message: string): boolean {
+	// Z.ai's own wording can sound transient (1309: "temporarily unavailable"), but no wait clears
+	// a refusal, so its run ends instead of continuing.
+	if (message.startsWith(ZHIPU_REFUSAL_PREFIX)) return false;
 	return (
 		/\b(?:timed?\s*out|timeout)\b/i.test(message) ||
 		/\bHTTP\s+(?:408|500|502|503|504)\b/i.test(message) ||

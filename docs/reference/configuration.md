@@ -247,13 +247,13 @@ Each `providers.<provider>` entry accepts every path below:
 
 Recognized provider names and their defaults:
 
-| Provider   | Base URL                              | Default model        | Key required |
-| ---------- | ------------------------------------- | -------------------- | ------------ |
-| `zhipu`    | `https://api.z.ai/api/coding/paas/v4` | `glm-5.3`            | yes          |
-| `xai`      | `https://api.x.ai/v1`                 | `grok-4.6`           | yes          |
-| `openai`   | `https://api.openai.com/v1`           | `gpt-6-astra`        | yes          |
-| `ollama`   | `http://localhost:11434/v1`           | `gpt-oss:20b`        | no           |
-| `lmstudio` | `http://localhost:1234/v1`            | `openai/gpt-oss-20b` | no           |
+| Provider   | Base URL                       | Default model        | Key required |
+| ---------- | ------------------------------ | -------------------- | ------------ |
+| `zhipu`    | `https://api.z.ai/api/paas/v4` | `glm-5.3`            | yes          |
+| `xai`      | `https://api.x.ai/v1`          | `grok-4.6`           | yes          |
+| `openai`   | `https://api.openai.com/v1`    | `gpt-6-astra`        | yes          |
+| `ollama`   | `http://localhost:11434/v1`    | `gpt-oss:20b`        | no           |
+| `lmstudio` | `http://localhost:1234/v1`     | `openai/gpt-oss-20b` | no           |
 
 `providers.<provider>.reasoningEffort` only takes effect for backends that consult the provider
 map: `native` (provider resolved from `NATIVE_PROVIDER` or `defaultProvider`, falling back to

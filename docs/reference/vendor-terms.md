@@ -1,0 +1,144 @@
+# Vendor Terms for the Backends aidd Drives
+
+**This is not legal advice.** It summarises what each vendor's own published text said when it was
+checked on 2026-11-29, so you can see which terms apply to the way aidd uses that vendor. Vendors
+change these terms often. Most of the pages below were updated in 2025 or 2026, and in 2026
+Anthropic announced a change to how subscription plans cover `claude -p`, then paused it. Read the
+current text through the links before you rely on any of it, and ask a lawyer if your use depends
+on it.
+
+aidd is not affiliated with, endorsed by, or sponsored by any vendor named here. Their product names
+are their trademarks.
+
+## What aidd Does With Each Vendor
+
+aidd reaches a model in one of three ways (see [backends.md](./backends.md)):
+
+- **An external agent CLI** (`claude-code`, `codex`, `grok`, `kilocode`, `cline`, `opencode`). aidd
+  starts the vendor's own binary (`claude`, `codex`, `grok`, `kilo`, `cline` or `opencode`) as a
+  child process on your machine, non-interactively, in that CLI's documented headless mode. You
+  install the CLI from its official source and sign in to it yourself. aidd doesn't ship, patch or
+  wrap the binary, and it never reads, stores or forwards the CLI's sign-in: the CLI uses whatever
+  login or key you gave it.
+- **aidd's own agent loop** (the `native` backend with its `zhipu`, `xai` or `openai` provider, and
+  the `openai` backend, which is that loop preset to OpenAI). aidd calls the provider's
+  OpenAI-compatible API itself, with the API key you set in your environment or config.
+- **A local model server** (`ollama`, `lmstudio`). No vendor account is involved. At the default
+  addresses (`http://localhost:11434/v1` and `http://localhost:1234/v1`), calls stay on your
+  machine.
+
+In every case the account, key and plan are yours. aidd never pools credentials, shares capacity
+between people, resells access or runs a hosted service. If you put aidd behind a service that other
+people use, you are reselling or sharing your access, which every vendor below forbids or limits.
+
+Every backend sends your repository content (source, records and prompts) to the model you
+configured. That provider's data terms, including whether it trains on your content and how long it
+keeps it, apply to everything aidd sends.
+
+## Anthropic (Claude Code)
+
+- **Licence:** Claude Code is not open source. Its
+  [licence](https://github.com/anthropics/claude-code/blob/main/LICENSE.md) says "Use is subject to
+  Anthropic's Commercial Terms of Service."
+- **Which terms:** the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) cover Free,
+  Pro, Max and Ultra plans, and the [Commercial Terms](https://www.anthropic.com/legal/commercial-terms)
+  cover Team, Enterprise and API keys. The [Usage Policy](https://www.anthropic.com/legal/aup)
+  (effective 12 November 2026) applies to both.
+- **Signing in:** Anthropic's
+  [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) bars third-party
+  developers from offering Claude.ai login or routing requests "through Free, Pro, Max, or Ultra plan
+  credentials on behalf of their users". It also says this doesn't prevent "an end user from signing
+  in to the unmodified Claude Code binary with their own Claude subscription". aidd does the second:
+  it runs your unmodified `claude` under your own sign-in. No published text names a local tool
+  launching that binary for you, so that reading is ours, not Anthropic's.
+- **Usage:** the same page says plan limits "assume ordinary, individual usage". Headless `claude -p`
+  is a [documented feature](https://code.claude.com/docs/en/headless), and Anthropic's
+  [help centre](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
+  says `claude -p` use draws from your plan's limits. For long unattended runs, an API key under the
+  Commercial Terms is the clearer fit.
+- **Data:** consumer accounts are used for training unless you turn that off. Commercial use isn't.
+  See [data usage](https://code.claude.com/docs/en/data-usage).
+
+## OpenAI (Codex CLI and the OpenAI API)
+
+- **Licence:** Codex is [Apache-2.0](https://github.com/openai/codex/blob/main/LICENSE).
+- **Signing in:** Codex accepts a ChatGPT sign-in or an API key. OpenAI's
+  [auth docs](https://learn.chatgpt.com/docs/auth) say "API keys are still the recommended default
+  for automation". Its [non-interactive guide](https://learn.chatgpt.com/docs/non-interactive-mode)
+  says to use ChatGPT-managed auth in automation "only if you specifically need to run as your Codex
+  account", and never "for public or open-source repositories". If you ever run aidd on a shared or
+  untrusted machine, such as a CI runner, use an API key there.
+- **Terms:** the [Terms of Use](https://openai.com/policies/terms-of-use/) and the
+  [Services Agreement](https://openai.com/policies/services-agreement/) (both effective 1 January 2026) bar sharing credentials, reselling access, transferring API keys and getting around rate or
+  usage limits. The Terms of Use also list "Automatically or programmatically extract data or Output"
+  among the things you can't do. OpenAI documents `codex exec` for scripts, and doesn't say how that
+  clause applies to it.
+- **Data:** API data isn't used for training by default. Plus and Pro Codex conversations may be,
+  unless you turn training off.
+
+## xAI (Grok Build and the xAI API)
+
+xAI's legal pages are now published as SpaceXSI.
+
+- **Which CLI:** the `grok` backend drives the official
+  [Grok Build](https://github.com/xai-org/grok-build) CLI, which is Apache-2.0. It isn't the
+  community `grok-cli` project.
+- **Headless use** is documented in Grok Build's own
+  [headless guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md).
+- **Terms:** the [consumer terms](https://x.ai/legal/terms-of-service) (updated 27 October 2026) bar
+  sharing your account and allow xAI to set rate limits. The
+  [Acceptable Use Policy](https://x.ai/legal/acceptable-use-policy) (effective 14 August 2026) bars
+  "unauthorized automated or non-human means" of access without defining "unauthorized". The API is
+  covered by the [Enterprise terms](https://x.ai/legal/terms-of-service-enterprise), under which xAI
+  doesn't train on your content and deletes it within 30 days.
+- **Open question:** no published text says whether a tool driving `grok` under an account sign-in
+  counts as authorised automation. An API key under the Enterprise terms avoids the question.
+
+## Kilo Code (`kilo`)
+
+- **Licence:** the CLI is [MIT](https://github.com/Kilo-Org/kilocode/blob/main/LICENSE), a fork of
+  opencode. Its README documents `kilo run --auto` as "built for CI/CD pipelines".
+- **Terms:** Kilo's [terms](https://kilo.ai/terms) (updated 2 November 2026) cover its hosted
+  gateway, credits and seats. A seat "may not be shared or pooled", and each model provider's own
+  terms also apply. They say nothing about headless use of the CLI.
+
+## Cline (`cline`)
+
+- **Licence:** [Apache-2.0](https://github.com/cline/cline/blob/main/LICENSE).
+- **Terms:** Cline's [terms](https://cline.bot/tos) (last modified 25 September 2025) bar automated
+  access that sends more requests "than a human can reasonably produce", along with selling API keys,
+  reselling and sharing credentials. With your own provider keys, Cline says it "does not receive or
+  store" your tokens or code, and that provider's terms apply instead.
+
+## opencode (`opencode`)
+
+- **Licence:** [MIT](https://github.com/anomalyco/opencode/blob/dev/LICENSE).
+- **Terms:** opencode's [terms](https://opencode.ai/legal/terms-of-service) (effective 25 November 2026) say its open-source software is governed "exclusively" by the repository licence. The hosted
+  service bars reselling or making "any account, API key, credentials, or Credits, available to any
+  third party", and allows request-rate limits. Third-party model providers' own terms apply.
+
+## Zhipu (Z.ai GLM)
+
+- **Which endpoint:** aidd's native loop calls Z.ai's general API at `https://api.z.ai/api/paas/v4`
+  by default, which bills your pay-as-you-go balance. Z.ai's GLM Coding Plan has a separate endpoint,
+  `https://api.z.ai/api/coding/paas/v4`, for the coding tools it lists. Since 16 October 2026, new
+  Coding Plan keys and standard keys "are not interchangeable".
+- **Coding Plan terms:** Z.ai's
+  [subscription terms](https://docs.z.ai/legal-agreement/subscription-terms) (§4, no date shown)
+  say Coding Plan quota is "only used within officially supported tools", and not for "directly
+  invoking model APIs from your own applications". aidd's native loop isn't on Z.ai's
+  [supported tools list](https://docs.z.ai/devpack/tool/others), so don't give it a Coding Plan key.
+  Claude Code, Codex, OpenCode, Cline and Kilo Code are on that list. So if you want to use a Coding
+  Plan, set it up in one of those CLIs and run aidd through that backend.
+- **API terms:** Z.ai's [API terms](https://docs.z.ai/legal-agreement/terms-of-use) (updated 14 April 2026) bar sharing or exposing your key, and say API customers' content isn't used to improve the
+  service unless they agree.
+- **Other platforms:** this covers Z.ai international (docs.z.ai) only. Zhipu's mainland platform
+  (open.bigmodel.cn) has its own terms.
+
+## Local Models (Ollama and LM Studio)
+
+No vendor account is involved. At the default local addresses (`http://localhost:11434/v1` for
+Ollama, `http://localhost:1234/v1` for LM Studio), nothing leaves your machine. If you point either
+provider's `baseUrl` at another host, your requests and repository content go to that host. The
+model you load comes with its own licence, so check it before you use the model's output
+commercially.

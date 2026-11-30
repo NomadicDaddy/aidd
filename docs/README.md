@@ -23,6 +23,7 @@ Telemetry, Recipes, Pipelines, Settings) are available on its Docs page. Their s
 | [configuration.md](./reference/configuration.md)                               | User and project config files, merge order, accepted keys, examples.                              |
 | [what-aidd-modifies.md](./reference/what-aidd-modifies.md)                     | Trust reference: everything aidd reads, writes, runs, and sends over the network.                 |
 | [backends.md](./reference/backends.md)                                         | Backend adapter contract and supported CLI/provider surfaces.                                     |
+| [vendor-terms.md](./reference/vendor-terms.md)                                 | Each vendor's published terms for the way aidd drives its CLI or API. Not legal advice.           |
 | [deployment.md](./reference/deployment.md)                                     | Install, launch, config/log/data locations, remote binding, update, uninstall.                    |
 | [licensing.md](./reference/licensing.md)                                       | Fair Source terms and the capabilities included with aidd.                                        |
 | [recipes.md](./reference/recipes.md)                                           | Bundled file-backed recipes defined in `recipes/*.json`.                                          |

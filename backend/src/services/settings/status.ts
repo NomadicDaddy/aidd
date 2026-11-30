@@ -133,62 +133,53 @@ async function authStatus(
 	return detail ? `Not authenticated: ${detail}` : 'Not authenticated';
 }
 
+interface SourceControlProvider {
+	authArgs: null | string[];
+	command: string;
+	id: SettingsSourceControlStatusDto['id'];
+	label: string;
+}
+
+const sourceControlProviders: SourceControlProvider[] = [
+	{ authArgs: null, command: 'git', id: 'git', label: 'Git' },
+	{ authArgs: providerLoginStatusArgs, command: 'gh', id: 'github', label: 'GitHub' },
+	{ authArgs: providerLoginStatusArgs, command: 'glab', id: 'gitlab', label: 'GitLab' },
+	{
+		authArgs: ['account', 'show', '--output', 'none'],
+		command: 'az',
+		id: 'azure-devops',
+		label: 'Azure DevOps',
+	},
+];
+
+// Each provider checks its version, then its sign-in only when that version check succeeded, in a
+// task of its own, so a slow provider never delays another provider's checks.
+async function sourceControlProviderStatus(
+	runner: StatusCommandRunner,
+	provider: SourceControlProvider,
+): Promise<SettingsSourceControlStatusDto> {
+	const result = await runner(provider.command, ['--version'], statusTimeoutMs);
+	const available = result.exitCode === 0;
+	return {
+		authStatus:
+			available && provider.authArgs
+				? await authStatus(runner, provider.command, provider.authArgs)
+				: null,
+		command: `${provider.command} --version`,
+		detail: commandDetail(result),
+		id: provider.id,
+		label: provider.label,
+		status: statusFor(result),
+		version: available ? firstLine(result.stdout, result.stderr) : null,
+	};
+}
+
 export async function getSourceControlStatus({
 	runner = runStatusCommand,
 }: {
 	runner?: StatusCommandRunner;
 } = {}): Promise<SettingsSourceControlStatusDto[]> {
-	const [git, github, gitlab, azure] = await Promise.all([
-		runner('git', ['--version'], statusTimeoutMs),
-		runner('gh', ['--version'], statusTimeoutMs),
-		runner('glab', ['--version'], statusTimeoutMs),
-		runner('az', ['--version'], statusTimeoutMs),
-	]);
-	return [
-		{
-			authStatus: null,
-			command: 'git --version',
-			detail: commandDetail(git),
-			id: 'git',
-			label: 'Git',
-			status: statusFor(git),
-			version: git.exitCode === 0 ? firstLine(git.stdout, git.stderr) : null,
-		},
-		{
-			authStatus:
-				github.exitCode === 0
-					? await authStatus(runner, 'gh', providerLoginStatusArgs)
-					: null,
-			command: 'gh --version',
-			detail: commandDetail(github),
-			id: 'github',
-			label: 'GitHub',
-			status: statusFor(github),
-			version: github.exitCode === 0 ? firstLine(github.stdout, github.stderr) : null,
-		},
-		{
-			authStatus:
-				gitlab.exitCode === 0
-					? await authStatus(runner, 'glab', providerLoginStatusArgs)
-					: null,
-			command: 'glab --version',
-			detail: commandDetail(gitlab),
-			id: 'gitlab',
-			label: 'GitLab',
-			status: statusFor(gitlab),
-			version: gitlab.exitCode === 0 ? firstLine(gitlab.stdout, gitlab.stderr) : null,
-		},
-		{
-			authStatus:
-				azure.exitCode === 0
-					? await authStatus(runner, 'az', ['account', 'show', '--output', 'none'])
-					: null,
-			command: 'az --version',
-			detail: commandDetail(azure),
-			id: 'azure-devops',
-			label: 'Azure DevOps',
-			status: statusFor(azure),
-			version: azure.exitCode === 0 ? firstLine(azure.stdout, azure.stderr) : null,
-		},
-	];
+	return Promise.all(
+		sourceControlProviders.map((provider) => sourceControlProviderStatus(runner, provider)),
+	);
 }

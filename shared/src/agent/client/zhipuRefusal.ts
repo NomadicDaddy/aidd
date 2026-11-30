@@ -1,3 +1,5 @@
+import { boundErrorText } from './boundedBody.ts';
+
 /**
  * Z.ai answers some refusals with HTTP 429, the status it also uses for rate limits
  * (https://docs.z.ai/api-reference/api-code): no balance or resource package (1113), Coding Plan
@@ -17,16 +19,20 @@ interface ZhipuRefusal {
 
 /**
  * The refusal a Zhipu HTTP 429 body names, read from its parsed `error.code` field, never from a
- * substring elsewhere in the text.
- * @param body - The response body, as the provider sent it.
- * @returns The code and Z.ai's message, or undefined when the body is not a refusal.
+ * substring elsewhere in the text. The whole body is parsed, and only Z.ai's message is cut to the
+ * length every provider error carries (Roger #76260).
+ * @param body - The complete scrubbed response body.
+ * @returns The code and Z.ai's bounded message, or undefined when the body is not a refusal.
  */
 export function zhipuRefusal(body: string): undefined | ZhipuRefusal {
 	const error = errorObject(body);
 	if (error === undefined) return undefined;
 	const code = typeof error.code === 'number' ? String(error.code) : error.code;
 	if (typeof code !== 'string' || !REFUSAL_CODES.has(code)) return undefined;
-	return { code, message: typeof error.message === 'string' ? error.message : '' };
+	return {
+		code,
+		message: boundErrorText(typeof error.message === 'string' ? error.message : ''),
+	};
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

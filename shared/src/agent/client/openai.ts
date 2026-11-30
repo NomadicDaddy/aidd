@@ -10,12 +10,10 @@ import type {
 import { logAiCallSync } from '../../lib/aiCallLog.ts';
 import { scrubSecrets } from '../../lib/secretScrubber.ts';
 import { assertSafeAgentBaseUrl } from '../../security/ssrfGuard.ts';
-import { readBoundedProviderBody } from './boundedBody.ts';
+import { boundErrorText, readBoundedProviderBody } from './boundedBody.ts';
 import { buildChatCompletionBody, shouldStream } from './request.ts';
 import { type ChatCompletionResponse, readChatCompletionStream } from './stream.ts';
 import { ProviderRefusalError, zhipuRefusal } from './zhipuRefusal.ts';
-
-const MAX_ERROR_BODY_CHARS = 1000;
 
 /**
  * A provider HTTP 429. The message keeps the `HTTP 429` wording the shared rate-limit classifier
@@ -92,10 +90,7 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 
 			if (!response.ok) {
 				const scrubbedBody = scrubSecrets(await readBoundedProviderBody(response));
-				const body =
-					scrubbedBody.length > MAX_ERROR_BODY_CHARS
-						? `${scrubbedBody.slice(0, MAX_ERROR_BODY_CHARS)}…[truncated]`
-						: scrubbedBody;
+				const body = boundErrorText(scrubbedBody);
 				// A throttle is the one failure the run should wait out rather than fail on, so it
 				// is thrown as its own class with the reset time the header named. Z.ai also sends
 				// refusals that no wait clears as 429, so those end the run instead.

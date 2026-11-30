@@ -72,6 +72,16 @@ describe('a Zhipu refusal is read from the parsed error code', () => {
 		expect(zhipuRefusal(body(1113, 'Insufficient balance'))?.code).toBe('1113');
 	});
 
+	// Roger #76260: the whole body is parsed, but only 1,000 characters of Z.ai's message, the
+	// length every provider error carries, go into the error.
+	test('a long message keeps its code and is cut to the error length', () => {
+		const refusal = zhipuRefusal(body('1113', `Insufficient balance. ${'x'.repeat(30_000)}`));
+		expect(refusal?.code).toBe('1113');
+		expect(refusal?.message.startsWith('Insufficient balance. ')).toBe(true);
+		expect(refusal?.message.endsWith('…[truncated]')).toBe(true);
+		expect(refusal?.message.length).toBe(1000 + '…[truncated]'.length);
+	});
+
 	test.each([
 		['the 5-hour limit', body('1308', 'Usage limit reached for 5 hour.')],
 		['the weekly limit', body('1310', 'Weekly/Monthly Limit Exhausted.')],
@@ -93,6 +103,17 @@ describe('the native client throws a refusal instead of a rate limit', () => {
 		expect((error as Error).message).toBe(
 			`zhipu refused the request (code ${code}): ${message}`,
 		);
+	});
+
+	test('a refusal with a long message stays a bounded ProviderRefusalError', async () => {
+		const error = await client('zhipu', body('1315', `Key limited. ${'y'.repeat(50_000)}`))
+			.complete(request, new AbortController().signal)
+			.catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(ProviderRefusalError);
+		expect((error as ProviderRefusalError).code).toBe('1315');
+		const prefix = 'zhipu refused the request (code 1315): ';
+		expect((error as Error).message.startsWith(`${prefix}Key limited. `)).toBe(true);
+		expect((error as Error).message.length).toBe(prefix.length + 1000 + '…[truncated]'.length);
 	});
 
 	test.each([

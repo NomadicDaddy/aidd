@@ -162,10 +162,11 @@ xAI's legal pages are now published as SpaceXSI.
 - **Errors:** some refusals can come back as HTTP 429, the same status as a rate limit. Z.ai's
   [error codes](https://docs.z.ai/api-reference/api-code) list no balance or usage bundle (1113) and
   a key limited to another package (1315) as 429, and no permission (1220) as 403. They don't say
-  which a Coding Plan key gets on the general endpoint. In a native run, aidd's orchestrator still
-  treats a Zhipu 429 as a rate limit, so it can back off and retry within the run's budget instead
-  of failing. An exhausted weekly limit (1310) still ends the run after an hour, and direct AI
-  doesn't take that path.
+  which a Coding Plan key gets on the general endpoint. aidd reads the code from the error body: a
+  native run that gets 1113, 1309 (plan expired), 1311 (model not in the plan), 1314 (enterprise
+  package expired) or 1315 ends with that code and Z.ai's message, since no wait clears it. Any
+  other Zhipu 429 is still a rate limit, which the run backs off and retries within its budget. An
+  exhausted weekly limit (1310) ends the run after an hour.
 - **Other platforms:** this covers Z.ai international (docs.z.ai) only. Zhipu's mainland platform
   (open.bigmodel.cn) has its own terms.
 

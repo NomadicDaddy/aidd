@@ -124,13 +124,13 @@ describe('Director and scheduled history retention', () => {
 		const holds = new ChatSessionHolds();
 		const release = holds.hold('held');
 
-		expect((await sweepDirector(f, holds)).chatSessions).toBe(1);
+		expect((await sweepDirector(f, { holds })).chatSessions).toBe(1);
 		expect(f.one('SELECT id FROM director_chat_messages WHERE id = ?', 'm-idle')).toBeNull();
 		expect(f.one('SELECT id FROM director_chat_sessions WHERE id = ?', 'held')).toEqual({
 			id: 'held',
 		});
 		release?.();
-		expect((await sweepDirector(f, holds)).chatSessions).toBe(1);
+		expect((await sweepDirector(f, { holds })).chatSessions).toBe(1);
 		expect(f.one('SELECT id FROM director_chat_sessions WHERE id = ?', 'fresh')).toEqual({
 			id: 'fresh',
 		});

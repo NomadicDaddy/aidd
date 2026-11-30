@@ -1,13 +1,14 @@
 import { EXECUTION_HISTORY_MAX_AGE_MS } from 'aidd-shared/retention';
 
 import { Database } from 'bun:sqlite';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { wrapWebDatabase } from '../../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../../backend/src/db/migrate.ts';
 import { ChatSessionHolds } from '../../../backend/src/services/director/chatSessionHolds.ts';
 import {
+	type DirectorRetentionDeps,
 	type DirectorRetentionResult,
 	pruneDirectorHistory,
 } from '../../../backend/src/services/retention/directorHistory.ts';
@@ -104,11 +105,35 @@ export async function directorRetentionFixture() {
 	};
 }
 
-/** Sweeps a fixture at `now` with its own hold registry and an optional file remover. */
+/** Sweeps a fixture at `now` with its own hold registry and the real file system, unless overridden. */
 export function sweepDirector(
 	f: Awaited<ReturnType<typeof directorRetentionFixture>>,
-	holds: ChatSessionHolds = new ChatSessionHolds(),
-	removeFile: (path: string) => Promise<void> = async (path) => await rm(path),
+	overrides: Partial<DirectorRetentionDeps> = {},
 ): Promise<DirectorRetentionResult> {
-	return pruneDirectorHistory(f.db, f.dataDir, now, { holds, removeFile });
+	return pruneDirectorHistory(f.db, f.dataDir, now, {
+		holds: new ChatSessionHolds(),
+		inspect: async (path) => await lstat(path),
+		list: async (dir) => await readdir(dir),
+		removeFile: async (path) => await rm(path),
+		...overrides,
+	});
+}
+
+/** Adds an expired, completed scheduled-task occurrence (and its task, the first time). */
+export function addExpiredOccurrence(
+	f: Awaited<ReturnType<typeof directorRetentionFixture>>,
+	id: string,
+): void {
+	f.q(
+		"INSERT OR IGNORE INTO scheduled_tasks (id, name, schedule_kind, target_json, target_type, timezone, created_at, updated_at) VALUES ('t', 'n', 'once', '{}', 'skill', 'UTC', ?, ?)",
+		old,
+		old,
+	);
+	f.q(
+		"INSERT INTO scheduled_task_executions (id, task_id, status, due_at, started_at, completed_at, project_paths_json, target_json, trigger) VALUES (?, 't', 'completed', ?, ?, ?, '[]', '{}', 'scheduled')",
+		id,
+		old,
+		old,
+		old,
+	);
 }

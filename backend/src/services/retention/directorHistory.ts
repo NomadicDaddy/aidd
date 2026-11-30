@@ -1,3 +1,5 @@
+import type { Stats } from 'node:fs';
+
 import { EXECUTION_HISTORY_MAX_AGE_MS } from 'aidd-shared/retention';
 import { and, eq, inArray, isNull, lt, notExists, notInArray, or, type SQL } from 'drizzle-orm';
 import { lstat, readdir, realpath, rm } from 'node:fs/promises';
@@ -23,11 +25,16 @@ export interface DirectorRetentionResult {
 
 export interface DirectorRetentionDeps {
 	holds: ChatSessionHolds;
+	/** lstat: inspects an entry without following a link. */
+	inspect: (path: string) => Promise<Stats>;
+	list: (dir: string) => Promise<string[]>;
 	removeFile: (path: string) => Promise<void>;
 }
 
 const defaultDeps: DirectorRetentionDeps = {
 	holds: chatSessionHolds,
+	inspect: async (path) => await lstat(path),
+	list: async (dir) => await readdir(dir),
 	removeFile: async (path) => await rm(path),
 };
 
@@ -62,15 +69,17 @@ function isInside(parent: string, candidate: string): boolean {
  * The director folder, only when it is a real folder whose real path lies inside the data folder.
  * A link or junction there is refused, so no file is removed through it.
  * @param dataDir The panel's data folder.
- * @returns The folder's real path, or why there is none to use.
+ * @param inspect Inspects the folder without following a link.
+ * @returns The folder's real path, or why there is none to use. Rejects when it can't be read.
  */
 async function directorRoot(
 	dataDir: string,
+	inspect: DirectorRetentionDeps['inspect'],
 ): Promise<{ kind: 'missing' } | { kind: 'ok'; path: string } | { kind: 'unsafe' }> {
 	const root = join(dataDir, 'director');
 	let info;
 	try {
-		info = await lstat(root);
+		info = await inspect(root);
 	} catch (err) {
 		if (isNotFound(err)) return { kind: 'missing' };
 		throw err;
@@ -80,51 +89,74 @@ async function directorRoot(
 	return isInside(realData, realRoot) ? { kind: 'ok', path: realRoot } : { kind: 'unsafe' };
 }
 
+// The director folder and its entries, or 'keep' when it is unsafe or can't be inspected or listed:
+// then every expired cycle keeps its row this sweep, and the rest of the sweep carries on.
+async function cycleFolder(
+	dataDir: string,
+	deps: DirectorRetentionDeps,
+): Promise<{ kind: 'keep' } | { kind: 'missing' } | { kind: 'ok'; names: string[]; path: string }> {
+	try {
+		const root = await directorRoot(dataDir, deps.inspect);
+		switch (root.kind) {
+			case 'missing':
+				return root;
+			case 'ok':
+				return { ...root, names: await deps.list(root.path) };
+			case 'unsafe':
+				webLogger.warn(
+					{ dataDir },
+					'Director folder is a link or outside the data folder; cycles kept',
+				);
+		}
+	} catch (err) {
+		webLogger.warn({ dataDir, err }, 'Director folder could not be read; expired cycles kept');
+	}
+	return { kind: 'keep' };
+}
+
 // Remove each cycle's regular files. A cycle is cleared only when none of its files failed to go,
 // so a failed removal keeps its row (and its remaining files) for the next sweep. A link or folder
 // bearing a cycle file's name is not one aidd wrote: it is left in place and does not hold the row.
 async function removeCycleFiles(
 	root: string,
+	names: readonly string[],
 	cycleIds: readonly string[],
-	removeFile: DirectorRetentionDeps['removeFile'],
+	deps: DirectorRetentionDeps,
 ): Promise<{ cleared: string[]; removed: number }> {
-	const names = await readdir(root);
 	const cleared: string[] = [];
 	let removed = 0;
 	for (const cycleId of cycleIds) {
 		if (!SAFE_ID.test(cycleId)) continue;
 		const files = names.filter((entry) => isCycleFile(entry, cycleId)).sort();
-		const result = await removeOneCycle(root, files, cycleId, removeFile);
+		const result = await removeOneCycle(root, files, cycleId, deps);
 		removed += result.removed;
 		if (result.ok) cleared.push(cycleId);
 	}
 	return { cleared, removed };
 }
 
-// One cycle's files, stopping at the first that fails to go.
+// One cycle's files, stopping at the first that can't be inspected or removed; that cycle then
+// keeps its row for the next sweep, and the other cycles carry on.
 async function removeOneCycle(
 	root: string,
 	files: readonly string[],
 	cycleId: string,
-	removeFile: DirectorRetentionDeps['removeFile'],
+	deps: DirectorRetentionDeps,
 ): Promise<{ ok: boolean; removed: number }> {
 	let removed = 0;
 	for (const name of files) {
 		const path = join(root, name);
-		const info = await lstat(path).catch((err: unknown) => {
-			if (isNotFound(err)) return null;
-			throw err;
-		});
-		if (!info) continue;
-		if (!info.isFile()) {
-			webLogger.warn({ cycleId, path }, 'Left a non-file entry named like a cycle file');
-			continue;
-		}
 		try {
-			await removeFile(path);
+			const info = await deps.inspect(path);
+			if (!info.isFile()) {
+				webLogger.warn({ cycleId, path }, 'Left a non-file entry named like a cycle file');
+				continue;
+			}
+			await deps.removeFile(path);
 			removed += 1;
 		} catch (err) {
-			webLogger.warn({ cycleId, err, path }, 'Failed to remove an expired cycle file');
+			if (isNotFound(err)) continue;
+			webLogger.warn({ cycleId, err, path }, 'Could not remove an expired cycle file');
 			return { ok: false, removed };
 		}
 	}
@@ -185,26 +217,20 @@ async function pruneCycles(
 	db: WebDatabase,
 	dataDir: string,
 	cutoff: number,
-	removeFile: DirectorRetentionDeps['removeFile'],
+	deps: DirectorRetentionDeps,
 ): Promise<{ cycleFiles: number; cycles: number }> {
 	const expired = await db
 		.select({ id: directorCycles.id })
 		.from(directorCycles)
 		.where(expiredCycle(db, cutoff));
 	if (expired.length === 0) return { cycleFiles: 0, cycles: 0 };
-	const root = await directorRoot(dataDir);
-	if (root.kind === 'unsafe') {
-		webLogger.warn(
-			{ dataDir },
-			'Director folder is a link or lies outside the data folder; expired cycles kept',
-		);
-		return { cycleFiles: 0, cycles: 0 };
-	}
+	const folder = await cycleFolder(dataDir, deps);
+	if (folder.kind === 'keep') return { cycleFiles: 0, cycles: 0 };
 	const ids = expired.map((row) => row.id);
 	const { cleared, removed } =
-		root.kind === 'missing'
+		folder.kind === 'missing'
 			? { cleared: ids, removed: 0 }
-			: await removeCycleFiles(root.path, ids, removeFile);
+			: await removeCycleFiles(folder.path, folder.names, ids, deps);
 	if (cleared.length === 0) return { cycleFiles: removed, cycles: 0 };
 	const deleted = await db
 		.delete(directorCycles)
@@ -221,7 +247,7 @@ async function pruneCycles(
  * @param db Database whose Director and scheduled history is pruned.
  * @param dataDir Root holding the director folder.
  * @param now Current time used for the cutoff.
- * @param deps The session-hold registry and the file remover.
+ * @param deps The session-hold registry and the file inspector, lister and remover.
  * @returns Counts of what was removed.
  */
 export async function pruneDirectorHistory(
@@ -232,7 +258,7 @@ export async function pruneDirectorHistory(
 ): Promise<DirectorRetentionResult> {
 	const cutoff = now - EXECUTION_HISTORY_MAX_AGE_MS;
 	const chatSessions = await pruneChatSessions(db, cutoff, deps.holds);
-	const { cycleFiles, cycles } = await pruneCycles(db, dataDir, cutoff, deps.removeFile);
+	const { cycleFiles, cycles } = await pruneCycles(db, dataDir, cutoff, deps);
 	const executions = await db
 		.delete(scheduledTaskExecutions)
 		.where(

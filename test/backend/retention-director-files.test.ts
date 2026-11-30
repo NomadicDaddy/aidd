@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
-import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync, type Stats } from 'node:fs';
+import { lstat, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
+	addExpiredOccurrence,
 	ALL_KINDS,
 	directorRetentionFixture,
 	old,
@@ -13,6 +14,7 @@ import {
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 const none = { chatSessions: 0, cycleFiles: 0, cycles: 0, scheduledExecutions: 0 };
+const failure = (code: string): Error => Object.assign(new Error(`${code}: simulated`), { code });
 
 afterEach(removeFixtureRoots);
 
@@ -32,7 +34,7 @@ describe('Director retention: cycle files', () => {
 			await rm(path);
 		};
 
-		expect(await sweepDirector(f, undefined, flaky)).toEqual({
+		expect(await sweepDirector(f, { removeFile: flaky })).toEqual({
 			...none,
 			cycleFiles: 1,
 			cycles: 1,
@@ -42,7 +44,7 @@ describe('Director retention: cycle files', () => {
 		});
 		for (const kind of ALL_KINDS)
 			expect(existsSync(join(f.dataDir, 'director', `stuck${kind}`))).toBe(true);
-		expect(await sweepDirector(f, undefined, flaky)).toEqual({
+		expect(await sweepDirector(f, { removeFile: flaky })).toEqual({
 			...none,
 			cycleFiles: 7,
 			cycles: 1,
@@ -56,6 +58,50 @@ describe('Director retention: cycle files', () => {
 		f.cycle('bare', 'completed', old);
 		expect(await sweepDirector(f)).toEqual({ ...none, cycles: 1 });
 		f.sqlite.close();
+	});
+
+	test('an unreadable cycle file keeps only its own cycle, and the sweep carries on', async () => {
+		const f = await directorRetentionFixture();
+		f.cycle('locked', 'completed', old);
+		f.cycle('free', 'completed', old);
+		await f.files('locked', ['-output.json']);
+		await f.files('free', ['-output.json']);
+		addExpiredOccurrence(f, 'occ');
+		const inspect = async (path: string): Promise<Stats> => {
+			if (path.endsWith('locked-output.json')) throw failure('EACCES');
+			return await lstat(path);
+		};
+
+		expect(await sweepDirector(f, { inspect })).toEqual({
+			...none,
+			cycleFiles: 1,
+			cycles: 1,
+			scheduledExecutions: 1,
+		});
+		expect(f.one('SELECT id FROM director_cycles WHERE id = ?', 'locked')).toEqual({
+			id: 'locked',
+		});
+		expect(existsSync(join(f.dataDir, 'director', 'locked-output.json'))).toBe(true);
+		f.sqlite.close();
+	});
+
+	test('a director folder that cannot be inspected or listed keeps every cycle, and the sweep carries on', async () => {
+		const fail = async (): Promise<never> => {
+			throw failure('EIO');
+		};
+		for (const overrides of [{ inspect: fail }, { list: fail }]) {
+			const f = await directorRetentionFixture();
+			f.cycle('kept', 'completed', old);
+			await f.files('kept', ['-output.json']);
+			addExpiredOccurrence(f, 'occ');
+
+			expect(await sweepDirector(f, overrides)).toEqual({ ...none, scheduledExecutions: 1 });
+			expect(f.one('SELECT id FROM director_cycles WHERE id = ?', 'kept')).toEqual({
+				id: 'kept',
+			});
+			expect(existsSync(join(f.dataDir, 'director', 'kept-output.json'))).toBe(true);
+			f.sqlite.close();
+		}
 	});
 
 	test('removes nothing through a linked director folder, and keeps its cycles', async () => {

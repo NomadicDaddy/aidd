@@ -123,15 +123,14 @@ export function ProjectCard({
 					maturity.nextArtifactLabel ? `Next: ${maturity.nextArtifactLabel}` : undefined
 				}
 				identifier={<FilePath path={project.path} />}
-				// An unavailable score has no stages, so neither the ring nor this badge renders.
+				// Every state has a status: a gap names its stage counter, and complete or unavailable
+				// shows the shared label. An unavailable score has no stages, so its ring stays hidden.
 				status={
-					totalStages > 0 ? (
-						<Badge tone="neutral">
-							{maturity.state === 'gap'
-								? `Stage ${String(Math.max(stageIndex, 1))}/${String(totalStages)}: ${maturity.currentStageLabel ?? ''}`
-								: maturityStateLabel(maturity)}
-						</Badge>
-					) : undefined
+					<Badge tone="neutral">
+						{maturity.state === 'gap'
+							? `Stage ${String(Math.max(stageIndex, 1))}/${String(totalStages)}: ${maturity.currentStageLabel ?? ''}`
+							: maturityStateLabel(maturity)}
+					</Badge>
 				}
 				title={
 					// The orphan marker rides in the title, not the `icon` slot: that slot is

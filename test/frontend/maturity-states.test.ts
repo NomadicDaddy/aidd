@@ -20,6 +20,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { FleetMaturityCard } from './src/pages/dashboard/FleetMaturityCard.tsx';
 import { MaturityOverview } from './src/pages/projects/detail/MaturityOverview.tsx';
+import { ProjectCard } from './src/pages/projects/ProjectCard.tsx';
 
 const LABELS = ['Specified', 'Structured', 'Mapped', 'Planned', 'Engaged', 'Audited', 'Shipped'];
 const statuses = (done) => LABELS.map((label, i) => ({ id: label.toLowerCase(), label,
@@ -44,9 +45,19 @@ const fleet = (projects) => wrap(h(FleetMaturityCard, { isError: false, isLoadin
 const overview = (state) => wrap(h(MaturityOverview, { maturity: { ...badge(state, 7),
 	auditProfileBucket: null, auditProfileLabel: null, nextAction: null, skip: [], stages: [] },
 	projectId: 'p', projectPath: 'D:/x/p' }));
+const card = (state) => wrap(h(ProjectCard, { gitStatus: undefined, portStatus: undefined, project: {
+	activeRuns: [], artifactHealth: 'fresh', id: 'p', name: 'proj', path: 'D:/x/proj', phase: 'coding',
+	featureStats: { closed: 0, deferred: 0, failing: 0, open: 0, passing: 0, total: 0, waitingApproval: 0 },
+	metadata: { addedAt: null, appVersion: null, artifactCheck: null, interview: null,
+		maturity: badge(state, 7), ports: null, profile: { bucket: 'single_user_local', source: 'explicit' },
+		roadmap: null, screenMapRouteCount: 0, specUpdatedAt: null,
+		stack: { family: 'unknown', frameworks: [], label: 'Unknown', languages: [], runtimes: [], source: 'unknown' },
+		sync: { lastSyncAt: null, lastSyncError: null, syncState: 'none' }, templateVersion: null,
+		testScenariosCount: 0, usage: { totals: { runCount: 0, runsWithReportedCost: 0, runsWithTokenUsage: 0 } } } } }));
 
 console.log(JSON.stringify({
 	allUnavailable: fleet([row('u1', 'unavailable', 0), row('u2', 'unavailable', 0)]),
+	cardUnavailable: card('unavailable'),
 	mixed: fleet([row('zz-done', 'complete', 7), row('aa-none', 'unavailable', 0),
 		row('gap-low', 'gap', 1), row('gap-high', 'gap', 5)]),
 	overviewComplete: overview('complete'),
@@ -153,5 +164,13 @@ describe('projects list', () => {
 			expect(text).toContain('maturityStateLabel(');
 			expect(text).not.toContain("?? 'Complete'");
 		}
+	});
+
+	test('a project card with no score says Unavailable, with no ring, stage counter or percent', () => {
+		expect(html.cardUnavailable).toContain('>Unavailable<');
+		expect(html.cardUnavailable).not.toContain('Maturity');
+		expect(html.cardUnavailable).not.toContain('Stage ');
+		expect(html.cardUnavailable).not.toContain('>0%<');
+		expect(html.cardUnavailable).not.toContain('Complete');
 	});
 });

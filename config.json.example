@@ -86,7 +86,7 @@
 	"consistencyGateEnabled": false,
 	"defaultProvider": "zhipu",
 	"directAi": {
-		"baseUrl": "https://api.z.ai/api/coding/paas/v4",
+		"baseUrl": "https://api.z.ai/api/paas/v4",
 		"enabled": false,
 		"model": "glm-5.3",
 		"provider": "zhipu",
@@ -165,7 +165,7 @@
 		},
 		"zhipu": {
 			"apiKey": "YOUR_ZHIPU_API_KEY",
-			"baseUrl": "https://api.z.ai/api/coding/paas/v4",
+			"baseUrl": "https://api.z.ai/api/paas/v4",
 			"model": "glm-5.3",
 			"reasoningEffort": "low",
 			"stream": true,

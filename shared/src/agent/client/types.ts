@@ -24,7 +24,10 @@ export const providerDefaults = {
 	},
 	zhipu: {
 		apiKeyRequired: true,
-		baseUrl: 'https://api.z.ai/api/coding/paas/v4',
+		// Z.ai's general API, billed to the pay-as-you-go balance. Its GLM Coding Plan endpoint
+		// (/api/coding/paas/v4) is for the coding tools Z.ai lists, which this loop isn't
+		// (Phillip #75384; docs/reference/vendor-terms.md).
+		baseUrl: 'https://api.z.ai/api/paas/v4',
 		model: 'glm-5.3',
 	},
 } as const;

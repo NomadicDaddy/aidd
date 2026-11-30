@@ -24,16 +24,25 @@ aidd reaches a model in one of three ways (see [backends.md](./backends.md)):
   the `openai` backend, which is that loop preset to OpenAI). aidd calls the provider's
   OpenAI-compatible API itself, with the API key you set in your environment or config.
 - **A local model server** (`ollama`, `lmstudio`). No vendor account is involved. At the default
-  addresses (`http://localhost:11434/v1` and `http://localhost:1234/v1`), calls stay on your
-  machine.
+  addresses (`http://localhost:11434/v1` and `http://localhost:1234/v1`), aidd sends its model
+  calls to a server on your own machine.
 
-In every case the account, key and plan are yours. aidd never pools credentials, shares capacity
-between people, resells access or runs a hosted service. If you put aidd behind a service that other
-people use, you are reselling or sharing your access, which every vendor below forbids or limits.
+In every case the account, key and plan are yours. aidd itself runs locally, for you: it never
+pools credentials, shares capacity between people, resells access or runs a hosted service. Sharing
+your sign-in, subscription or key with other people, or reselling access, is what the vendors below
+forbid or limit. Building your own application on a vendor's API and offering it to your own users
+is a different case, which some API agreements allow under their conditions, such as OpenAI's
+[Services Agreement](https://openai.com/policies/services-agreement/) (§2.2) for "Customer
+Applications". If you put aidd behind anything other people use, read the agreement for your
+account type first.
 
-Every backend sends your repository content (source, records and prompts) to the model you
-configured. That provider's data terms, including whether it trains on your content and how long it
-keeps it, apply to everything aidd sends.
+Each model call carries repository content (source, records and prompts) to the model behind it.
+For the native loop, aidd sends that call to the provider you configured. An external CLI makes its
+own calls, to wherever it is set up to send them, and its network activity is outside aidd's
+control ([what-aidd-modifies.md](./what-aidd-modifies.md#agent-backends-and-network) has aidd's
+other network activity). A local server decides for itself what it connects to. Whichever provider
+the content reaches, its data terms apply to it, including whether it trains on that content and
+how long it keeps it.
 
 ## Anthropic (Claude Code)
 
@@ -56,8 +65,11 @@ keeps it, apply to everything aidd sends.
   [help centre](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
   says `claude -p` use draws from your plan's limits. For long unattended runs, an API key under the
   Commercial Terms is the clearer fit.
-- **Data:** consumer accounts are used for training unless you turn that off. Commercial use isn't.
-  See [data usage](https://code.claude.com/docs/en/data-usage).
+- **Data:** on Free, Pro, Max and Ultra plans, your data is used to improve future Claude models
+  only when your data setting allows it. Under commercial terms, Anthropic doesn't train on code or
+  prompts sent to Claude Code "unless the customer has chosen to provide their data to us for model
+  improvement", for example through its Developer Partner Program, which an organisation admin opts
+  into. See [data usage](https://code.claude.com/docs/en/data-usage).
 
 ## OpenAI (Codex CLI and the OpenAI API)
 
@@ -65,9 +77,12 @@ keeps it, apply to everything aidd sends.
 - **Signing in:** Codex accepts a ChatGPT sign-in or an API key. OpenAI's
   [auth docs](https://learn.chatgpt.com/docs/auth) say "API keys are still the recommended default
   for automation". Its [non-interactive guide](https://learn.chatgpt.com/docs/non-interactive-mode)
-  says to use ChatGPT-managed auth in automation "only if you specifically need to run as your Codex
-  account", and never "for public or open-source repositories". If you ever run aidd on a shared or
-  untrusted machine, such as a CI runner, use an API key there.
+  describes a CI/CD workflow that runs on ChatGPT-managed auth, to use "only if you specifically need
+  to run as your Codex account" and not "for public or open-source repositories". For an API key in
+  automation, the same guide says not to set `OPENAI_API_KEY` or `CODEX_API_KEY` for a whole job,
+  since build scripts, tests and dependency hooks in that job could read it. Give the key only to
+  the step that runs Codex, with no untrusted code in that process environment. The same applies if
+  you ever run aidd on a shared machine or a CI runner.
 - **Terms:** the [Terms of Use](https://openai.com/policies/terms-of-use/) and the
   [Services Agreement](https://openai.com/policies/services-agreement/) (both effective 1 January 2026) bar sharing credentials, reselling access, transferring API keys and getting around rate or
   usage limits. The Terms of Use also list "Automatically or programmatically extract data or Output"
@@ -90,7 +105,8 @@ xAI's legal pages are now published as SpaceXSI.
   [Acceptable Use Policy](https://x.ai/legal/acceptable-use-policy) (effective 14 August 2026) bars
   "unauthorized automated or non-human means" of access without defining "unauthorized". The API is
   covered by the [Enterprise terms](https://x.ai/legal/terms-of-service-enterprise), under which xAI
-  doesn't train on your content and deletes it within 30 days.
+  doesn't train on your content. They set a default retention period for it, with contractual, legal
+  and safety exceptions, in §3.
 - **Open question:** no published text says whether a tool driving `grok` under an account sign-in
   counts as authorised automation. An API key under the Enterprise terms avoids the question.
 
@@ -120,9 +136,16 @@ xAI's legal pages are now published as SpaceXSI.
 ## Zhipu (Z.ai GLM)
 
 - **Which endpoint:** aidd's native loop calls Z.ai's general API at `https://api.z.ai/api/paas/v4`
-  by default, which bills your pay-as-you-go balance. Z.ai's GLM Coding Plan has a separate endpoint,
-  `https://api.z.ai/api/coding/paas/v4`, for the coding tools it lists. Since 16 October 2026, new
-  Coding Plan keys and standard keys "are not interchangeable".
+  by default. Z.ai's GLM Coding Plan has a separate endpoint, `https://api.z.ai/api/coding/paas/v4`,
+  for the coding tools it lists.
+- **Which key, and how it's billed:** Z.ai's
+  [API key guide](https://docs.z.ai/devpack/notice/api-key-management) says that "starting October
+  16, 2026, API keys for the standard model API and GLM Coding Plan are managed separately". A
+  Standard key is billed to "your account balance or applicable usage bundles". For a Standard or
+  Coding Plan key issued since then, "changing the endpoint does not change the key's billing type".
+  An older key labelled Compatible "retains its existing calling behavior and billing rules": on the
+  general endpoint it gets standard API billing, which "may deduct from your account balance even
+  while plan quota remains". So the native loop wants a Standard key.
 - **Coding Plan terms:** Z.ai's
   [subscription terms](https://docs.z.ai/legal-agreement/subscription-terms) (§4, no date shown)
   say Coding Plan quota is "only used within officially supported tools", and not for "directly
@@ -138,7 +161,10 @@ xAI's legal pages are now published as SpaceXSI.
 ## Local Models (Ollama and LM Studio)
 
 No vendor account is involved. At the default local addresses (`http://localhost:11434/v1` for
-Ollama, `http://localhost:1234/v1` for LM Studio), nothing leaves your machine. If you point either
+Ollama, `http://localhost:1234/v1` for LM Studio), aidd sends its model calls to a server on your
+own machine. That address says only where aidd's calls go. What the server itself connects to, such
+as model downloads, is up to the server, and aidd's other network activity is listed in
+[what-aidd-modifies.md](./what-aidd-modifies.md#agent-backends-and-network). If you point either
 provider's `baseUrl` at another host, your requests and repository content go to that host. The
 model you load comes with its own licence, so check it before you use the model's output
 commercially.

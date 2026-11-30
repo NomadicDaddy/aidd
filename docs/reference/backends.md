@@ -58,10 +58,11 @@ The native backend calls an OpenAI-compatible provider directly. Five providers 
 | `ollama`          | `gpt-oss:20b`        | `http://localhost:11434/v1`    | none (local)                |
 | `lmstudio`        | `openai/gpt-oss-20b` | `http://localhost:1234/v1`     | none (local)                |
 
-The `zhipu` default is Z.ai's general API, which bills your pay-as-you-go balance. A GLM Coding Plan
-key belongs in one of the coding CLIs Z.ai lists, such as `claude-code` or `opencode`, not in the
-native loop: [vendor-terms.md](./vendor-terms.md) explains why, with each vendor's terms for the way
-aidd uses it.
+The `zhipu` default is Z.ai's general API, and the native loop wants a Standard Z.ai key, billed to
+your account balance or a usage bundle. A GLM Coding Plan key belongs in one of the coding CLIs Z.ai
+lists, such as `claude-code` or `opencode`, not in the native loop:
+[vendor-terms.md](./vendor-terms.md) explains why and how Z.ai bills each key type, with each
+vendor's terms for the way aidd uses it.
 
 The direct client currently uses Chat Completions. Astra supports that endpoint for text, but
 [Astra tool calls require the Responses API](https://developers.openai.com/api/docs/guides/latest-model/gpt-6-astra#migration-quickstart).

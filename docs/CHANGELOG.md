@@ -30,6 +30,12 @@ All notable public aidd releases are documented here.
 - A temp folder Windows still holds at the end of a test no longer fails the full test run. The scheduled no-project tests failed aidd's full gate twice under load, each time because their temp folder was still busy after cleanup's retries. What held it wasn't identified. Their cleanup still fails when a run process the test started is still alive, when its database won't close, or on any unexpected removal error. Otherwise, a folder that is still busy is left and logged. `bun run test` treats its own temp folder the same way at the end of a run, without changing the run's result, and always releases its lock. The next run in the same checkout tries to remove anything left before its tests start, and fails if it is still locked then. Three consecutive full test runs then passed, 8245 tests each.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 
+## [3.10.9] - 2026-11-30
+
+### Fixed
+
+- A native run on Zhipu now ends when Z.ai refuses the call, instead of backing off and retrying it as a rate limit. Z.ai sends several refusals as HTTP 429, the status it also uses for rate limits: 1113 (no balance or usage bundle), 1309 (Coding Plan expired), 1311 (model not in the plan), 1314 (enterprise package expired) and 1315 (a key limited to another package). aidd now reads the code from the response's error body, and a run that gets one of these ends with the code and Z.ai's message, since no wait clears it. Z.ai's wording for 1309 says the plan is "temporarily unavailable", but such a run ends anyway. The 5-hour limit (1308), the weekly limit (1310) and any other 429 keep their handling, and another provider's 429 is unchanged.
+
 ## [3.10.8] - 2026-11-29
 
 ### Changed

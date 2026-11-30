@@ -30,6 +30,12 @@ All notable public aidd releases are documented here.
 - A temp folder Windows still holds at the end of a test no longer fails the full test run. The scheduled no-project tests failed aidd's full gate twice under load, each time because their temp folder was still busy after cleanup's retries. What held it wasn't identified. Their cleanup still fails when a run process the test started is still alive, when its database won't close, or on any unexpected removal error. Otherwise, a folder that is still busy is left and logged. `bun run test` treats its own temp folder the same way at the end of a run, without changing the run's result, and always releases its lock. The next run in the same checkout tries to remove anything left before its tests start, and fails if it is still locked then. Three consecutive full test runs then passed, 8245 tests each.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 
+## [3.10.10] - 2026-11-30
+
+### Changed
+
+- Settings' Source Control panel loads sooner when a provider is slow to answer. aidd checked whether you're signed in to GitHub, then GitLab, then Azure DevOps, one after another, so a slow check held up the ones after it, by up to 7.5 s when all three timed out. Each provider now runs its own version check and then its own sign-in check, at the same time as the others. A provider whose version check fails, times out or finds nothing installed still gets no sign-in check. The commands, the 2.5 s limit for each and the order of the rows are unchanged.
+
 ## [3.10.9] - 2026-11-30
 
 ### Fixed

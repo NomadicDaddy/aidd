@@ -55,6 +55,7 @@ const maturityBadge = t.Object({
 			status: t.Union([t.Literal('complete'), t.Literal('empty'), t.Literal('partial')]),
 		}),
 	),
+	state: t.Union([t.Literal('complete'), t.Literal('gap'), t.Literal('unavailable')]),
 });
 
 const activityItem = t.Object({

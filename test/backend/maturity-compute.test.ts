@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { computeMaturity } from '../../backend/src/services/maturityCompute.ts';
+import { computeMaturity, toMaturityBadge } from '../../backend/src/services/maturityCompute.ts';
 import { createAuditFreshnessContext } from 'aidd-shared/metadata/audit-freshness';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import type { ProjectAssuranceProfile } from 'aidd-shared';
@@ -71,6 +71,11 @@ describe('maturity compute audit freshness', () => {
 			expect(security?.audit?.staleReasons).toContain('code_commits');
 			expect(security?.audit?.changes?.codeCommits).toBe(10);
 			expect(auditFreshnessContext.gitNumstatLogs?.size).toBe(1);
+			// A fresh project has incomplete stages: its state is a gap, named, and the badge
+			// carries the same state the detail does.
+			expect(maturity.state).toBe('gap');
+			expect(maturity.currentStageId).not.toBeNull();
+			expect(toMaturityBadge(maturity).state).toBe('gap');
 		} finally {
 			await removeTempTree(projectDir);
 			await removeTempTree(catalogDir);

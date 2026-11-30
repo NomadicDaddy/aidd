@@ -73,6 +73,7 @@ function projectEntry(
 			nextArtifactSlug: maturity.nextArtifactSlug,
 			percent: maturity.percent,
 			stageStatuses: maturity.stageStatuses,
+			state: maturity.state,
 		},
 		milestoneCount,
 		milestones: milestoneChips(project),

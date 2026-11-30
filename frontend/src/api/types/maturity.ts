@@ -72,6 +72,9 @@ export interface MaturityStageStatusSummary {
 	status: MaturityStageStatus;
 }
 
+/** Complete ladder, a first gap, or no score computed; readers decide by this, not by percent. */
+export type MaturityState = 'complete' | 'gap' | 'unavailable';
+
 export interface MaturityBadge {
 	currentStageId: MaturityStageId | null;
 	currentStageLabel: null | string;
@@ -79,6 +82,7 @@ export interface MaturityBadge {
 	nextArtifactSlug: null | string;
 	percent: number;
 	stageStatuses: MaturityStageStatusSummary[];
+	state: MaturityState;
 }
 
 export interface MaturityDetail extends MaturityBadge {

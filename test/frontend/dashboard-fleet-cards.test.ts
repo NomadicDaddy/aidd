@@ -49,12 +49,13 @@ const project = (name, complete) => ({
 	hiddenMilestoneCount: 0,
 	id: 'id-' + name,
 	maturity: {
-		currentStageId: STAGES[Math.min(complete, 6)].toLowerCase(),
-		currentStageLabel: STAGES[Math.min(complete, 6)],
+		currentStageId: complete < 7 ? STAGES[complete].toLowerCase() : null,
+		currentStageLabel: complete < 7 ? STAGES[complete] : null,
 		nextArtifactLabel: complete < 7 ? 'roadmap.json' : null,
 		nextArtifactSlug: complete < 7 ? 'roadmap' : null,
 		percent: Math.round((complete / 7) * 100),
 		stageStatuses: stageStatuses(complete),
+		state: complete < 7 ? 'gap' : 'complete',
 	},
 	milestoneCount: 0,
 	milestones: [],
@@ -171,8 +172,9 @@ describe('fleet maturity card', () => {
 	test('names the next artifact each project owes, and says so when none is', () => {
 		expect(cards.maturityRows).toContain('roadmap.json');
 		expect(cards.maturityRows).toContain('Nothing outstanding');
-		expect(cards.maturityRows).toContain('Mapped');
-		expect(cards.maturityRows).toContain('Shipped');
+		expect(cards.maturityRows).toContain('First gap: Mapped');
+		expect(cards.maturityRows).toContain('Checklist complete');
+		expect(cards.maturityRows).not.toContain('Not started');
 	});
 
 	test('renders loading, error and empty states distinctly', () => {

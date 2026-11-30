@@ -11,6 +11,7 @@ import { MilestoneChip } from '../../components/shared/MilestoneChip.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
 import { formatRelativeAge, percent } from '../../lib/formatters.ts';
+import { maturityStateLabel } from '../../lib/maturityState.ts';
 import { artifactTone } from '../../lib/projectPresentation.ts';
 import { toneText } from '../../lib/tones.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
@@ -122,11 +123,13 @@ export function ProjectCard({
 					maturity.nextArtifactLabel ? `Next: ${maturity.nextArtifactLabel}` : undefined
 				}
 				identifier={<FilePath path={project.path} />}
+				// An unavailable score has no stages, so neither the ring nor this badge renders.
 				status={
 					totalStages > 0 ? (
 						<Badge tone="neutral">
-							Stage {Math.max(stageIndex, 1)}/{totalStages}:{' '}
-							{maturity.currentStageLabel ?? 'Complete'}
+							{maturity.state === 'gap'
+								? `Stage ${String(Math.max(stageIndex, 1))}/${String(totalStages)}: ${maturity.currentStageLabel ?? ''}`
+								: maturityStateLabel(maturity)}
 						</Badge>
 					) : undefined
 				}

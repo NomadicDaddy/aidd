@@ -226,10 +226,11 @@ export function useProjectsPageFilters(
 		if (phaseFilter !== 'all' && project.phase !== phaseFilter) return false;
 		if (maturityFilter !== 'all') {
 			const maturity = project.metadata.maturity;
+			// By state, not percent: an unavailable score is in neither, only under "all".
 			if (maturityFilter === 'complete') {
-				if (maturity.percent < 100) return false;
+				if (maturity.state !== 'complete') return false;
 			} else if (maturityFilter === 'incomplete') {
-				if (maturity.percent >= 100) return false;
+				if (maturity.state !== 'gap') return false;
 			} else if (maturity.currentStageId !== maturityFilter) {
 				return false;
 			}

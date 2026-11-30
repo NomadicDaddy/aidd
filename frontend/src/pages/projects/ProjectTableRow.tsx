@@ -8,6 +8,7 @@ import { MaturityRing } from '../../components/shared/MaturityRing.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { cn } from '../../lib/cn.ts';
 import { formatRelativeAge } from '../../lib/formatters.ts';
+import { maturityStateLabel } from '../../lib/maturityState.ts';
 import { bucketLabels } from '../../lib/projectPresentation.ts';
 import { pinnedLeftEdgeClass } from '../../lib/tableStyles.ts';
 import { toneText } from '../../lib/tones.ts';
@@ -217,11 +218,13 @@ export function ProjectTableRow({
 							stages={metadata.maturity.stageStatuses}
 						/>
 						<span className="text-xs text-muted-foreground">
-							{metadata.maturity.currentStageLabel ?? 'Complete'}
+							{maturityStateLabel(metadata.maturity)}
 						</span>
 					</div>
 				) : (
-					<span className="text-muted-foreground">—</span>
+					<span className="text-xs text-muted-foreground">
+						{maturityStateLabel(metadata.maturity)}
+					</span>
 				)}
 			</td>
 			{optionalColumns.has('artifacts') ? (

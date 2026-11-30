@@ -42,6 +42,11 @@ function direction(value: number, dir: SortDir): number {
 	return dir === 'asc' ? value : -value;
 }
 
+function maturityScore(project: ProjectSummary): null | number {
+	const { percent, state } = project.metadata.maturity;
+	return state === 'unavailable' ? null : percent;
+}
+
 function compareNumber(left: null | number, right: null | number, dir: SortDir): number {
 	if (left === right) return 0;
 	if (left === null) return 1;
@@ -115,11 +120,8 @@ export function compareProjects(
 			);
 			break;
 		case 'maturity':
-			result = compareNumber(
-				left.metadata.maturity.percent,
-				right.metadata.maturity.percent,
-				dir,
-			);
+			// An unavailable score's 0 isn't a reading: it sorts as null, after every known score.
+			result = compareNumber(maturityScore(left), maturityScore(right), dir);
 			break;
 		case 'passing':
 			result = compareNumber(left.featureStats.passing, right.featureStats.passing, dir);

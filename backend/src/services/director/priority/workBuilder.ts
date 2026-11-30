@@ -10,7 +10,7 @@ import type {
 import {
 	auditBacklogPolicy,
 	auditMaintenancePolicyForProfile,
-	maturityDefersAudits,
+	maturityEvidence,
 } from './auditPolicy.ts';
 import { topPriority } from './helpers.ts';
 import { sortPrioritizedWork } from './priorityHealth.ts';
@@ -76,8 +76,7 @@ export function buildProjectWork(
 				blockedCount: backlog.audit.blockedCount,
 				bySeverity: backlog.audit.bySeverity,
 				count: backlog.audit.readyCount,
-				maturityDeferred: maturityDefersAudits(project),
-				maturityStage: project.metadata.maturity.currentStageId,
+				...maturityEvidence(project),
 				profile: profileEvidence(project),
 				profileAdjustment: auditPolicy.adjustment,
 				sourcePriority: topPriority(backlog.audit.top),
@@ -141,8 +140,7 @@ export function buildProjectWork(
 			evidence: {
 				auditHealth,
 				count: auditIssueCount,
-				maturityDeferred: maturityDefersAudits(project),
-				maturityStage: project.metadata.maturity.currentStageId,
+				...maturityEvidence(project),
 				missing: auditHealth.missing,
 				profile: profileEvidence(project),
 				profileAdjustment: auditMaintenancePolicy.adjustment,

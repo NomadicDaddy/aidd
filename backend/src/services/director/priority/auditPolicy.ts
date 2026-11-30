@@ -19,12 +19,35 @@ function auditBacklogRisk(bySeverity: Record<string, number>): DirectorRiskLevel
 // not rank it HIGH before the app reaches the 'engaged' maturity stage.
 const AUDIT_MATURITY_GATE_STAGE = 'engaged';
 
+// A complete ladder never defers, and a score that wasn't computed always does. Only a first gap
+// is ranked against the gate: deferred while it sits below 'engaged'.
 export function maturityDefersAudits(project: ProjectSummaryDto): boolean {
-	const stage = project.metadata.maturity.currentStageId;
-	// A null/unknown stage is the most immature state — treat it as rank 0.
-	const rank = stage ? MATURITY_STAGE_ORDER.indexOf(stage) : 0;
-	const gate = MATURITY_STAGE_ORDER.indexOf(AUDIT_MATURITY_GATE_STAGE);
-	return rank < gate;
+	const { currentStageId, state } = project.metadata.maturity;
+	if (state === 'complete') return false;
+	if (state === 'unavailable' || !currentStageId) return true;
+	return (
+		MATURITY_STAGE_ORDER.indexOf(currentStageId) <
+		MATURITY_STAGE_ORDER.indexOf(AUDIT_MATURITY_GATE_STAGE)
+	);
+}
+
+/**
+ * The maturity evidence an audit work item carries: whether audits are deferred, the first gap's
+ * stage, and the state, so a complete ladder and an uncomputed score read apart.
+ * @param project The project the work item is for.
+ * @returns The three evidence fields.
+ */
+export function maturityEvidence(project: ProjectSummaryDto): {
+	maturityDeferred: boolean;
+	maturityStage: null | string;
+	maturityState: ProjectSummaryDto['metadata']['maturity']['state'];
+} {
+	const { currentStageId, state } = project.metadata.maturity;
+	return {
+		maturityDeferred: maturityDefersAudits(project),
+		maturityStage: currentStageId,
+		maturityState: state,
+	};
 }
 
 // Cap, never silence: HIGH downgrades to MEDIUM; MEDIUM/LOW are left as-is so deferred audit

@@ -99,6 +99,7 @@ const maturity: MaturityDetail = {
 		{ id: 'specified', label: 'Specified', status: 'complete' },
 		{ id: 'shipped', label: 'Shipped', status: 'complete' },
 	],
+	state: 'complete',
 };
 
 function renderArtifactGroups(): string {

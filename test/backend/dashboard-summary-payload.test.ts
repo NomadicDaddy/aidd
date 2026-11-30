@@ -100,6 +100,7 @@ describe('dashboard summary payload', () => {
 			'nextArtifactSlug',
 			'percent',
 			'stageStatuses',
+			'state',
 		]);
 	});
 

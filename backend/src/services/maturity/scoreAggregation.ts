@@ -21,6 +21,7 @@ import type {
 	MaturityStageDto,
 	MaturityStageId,
 	MaturityStageStatus,
+	MaturityState,
 } from '../../types.ts';
 import type { MaturityComputeInput } from './artifactClassification.ts';
 
@@ -251,7 +252,16 @@ export async function computeMaturity(input: MaturityComputeInput): Promise<Matu
 		skip: [...skip],
 		stages,
 		stageStatuses,
+		state: maturityState(stages.length, currentStage !== null),
 	};
+}
+
+// A first gap when a stage is incomplete; complete only when there are stages and all are; no
+// stages at all is no score to claim complete on.
+function maturityState(stageCount: number, hasGap: boolean): MaturityState {
+	if (hasGap) return 'gap';
+	if (stageCount > 0) return 'complete';
+	return 'unavailable';
 }
 
 export function toMaturityBadge(detail: MaturityDto): MaturityBadgeDto {
@@ -262,5 +272,6 @@ export function toMaturityBadge(detail: MaturityDto): MaturityBadgeDto {
 		nextArtifactSlug: detail.nextArtifactSlug,
 		percent: detail.percent,
 		stageStatuses: detail.stageStatuses,
+		state: detail.state,
 	};
 }

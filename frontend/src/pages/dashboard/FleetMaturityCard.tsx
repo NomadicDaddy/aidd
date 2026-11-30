@@ -4,6 +4,7 @@ import { default as RefreshCw } from 'lucide-react/dist/esm/icons/refresh-cw';
 import { Link } from 'react-router';
 
 import type { DashboardProjectSummary } from '../../api/types.ts';
+import type { MaturityState } from '../../api/types/maturity.ts';
 
 import { EmptyState } from '../../components/shared/EmptyState.tsx';
 import { FilterToolbarReadout } from '../../components/shared/FilterToolbarReadout.tsx';
@@ -13,44 +14,61 @@ import { OverflowScroller } from '../../components/shared/OverflowScroller.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { Card, CardHeader, cardHeaderLinkClass } from '../../components/ui/card.tsx';
+import { maturityRingLabel, maturityStateLabel } from '../../lib/maturityState.ts';
 import { tableMeasureClass } from '../../lib/tableStyles.ts';
 import { toneText } from '../../lib/tones.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
 import { DASHBOARD_CARD_MAX_ROWS } from './dashboard-shared.ts';
 
+const STATE_ORDER: Record<MaturityState, number> = { complete: 1, gap: 0, unavailable: 2 };
+
 /**
- * Least mature first, so the rows are the projects with work left rather than the alphabetical
- * head of the fleet. Ties fall back to name, which keeps the order stable between refetches.
+ * Projects with a known gap first, least mature first, then complete ones, then those with no
+ * score, so the capped rows show work left rather than projects nothing is known about. Ties fall
+ * back to name, which keeps the order stable between refetches.
  */
 function leastMatureFirst(projects: DashboardProjectSummary[]): DashboardProjectSummary[] {
 	return [...projects].sort((left, right) => {
+		const byState = STATE_ORDER[left.maturity.state] - STATE_ORDER[right.maturity.state];
+		if (byState !== 0) return byState;
 		const byPercent = left.maturity.percent - right.maturity.percent;
 		if (byPercent !== 0) return byPercent;
 		return left.name.localeCompare(right.name);
 	});
 }
 
-function fleetPercent(projects: DashboardProjectSummary[]): number {
-	if (projects.length === 0) return 0;
-	const total = projects.reduce((sum, project) => sum + project.maturity.percent, 0);
-	return Math.round(total / projects.length);
+// The mean over projects with a score; an unavailable score's 0 is a default, not a reading.
+function fleetBadge(projects: DashboardProjectSummary[]): string {
+	const scored = projects.filter((project) => project.maturity.state !== 'unavailable');
+	if (scored.length === 0) return projects.length === 0 ? '0% fleet' : 'Unavailable';
+	const total = scored.reduce((sum, project) => sum + project.maturity.percent, 0);
+	const unavailable = projects.length - scored.length;
+	const suffix = unavailable > 0 ? ` · ${String(unavailable)} unavailable` : '';
+	return `${String(Math.round(total / scored.length))}% fleet${suffix}`;
 }
 
-// emerald is claimed only by the model's own "every stage complete" state. A percentage
-// threshold picked here would be severity invented from a raw number, which the tone scale
-// forbids: see the contract at the top of lib/tones.ts.
-function isFullyMature(project: DashboardProjectSummary): boolean {
-	const { stageStatuses } = project.maturity;
-	return stageStatuses.length > 0 && stageStatuses.every((stage) => stage.status === 'complete');
+// What the row says comes next: nothing for a complete ladder, the owed artifact (or the gap
+// itself) for a gap, and no next step for a score that wasn't computed.
+function nextStepLabel(maturity: DashboardProjectSummary['maturity']): string {
+	switch (maturity.state) {
+		case 'complete':
+			return 'Nothing outstanding';
+		case 'gap':
+			return maturity.nextArtifactLabel ?? maturityStateLabel(maturity);
+		case 'unavailable':
+			return 'Score not computed';
+	}
 }
 
 function MaturityRow({ project }: { project: DashboardProjectSummary }) {
 	const { maturity } = project;
-	const nextStep = maturity.nextArtifactLabel ?? 'Nothing outstanding';
+	const nextStep = nextStepLabel(maturity);
+	// emerald is claimed only by the model's own "every stage complete" state: see lib/tones.ts.
+	const complete = maturity.state === 'complete';
 	return (
 		<div className="flex items-center gap-3 px-1 py-1.5">
 			<MaturityRing
-				ariaLabel={`${project.name} maturity ${maturity.percent}%`}
+				ariaLabel={maturityRingLabel(project.name, maturity)}
 				percent={maturity.percent}
 				size={36}
 				stages={maturity.stageStatuses}
@@ -66,11 +84,13 @@ function MaturityRow({ project }: { project: DashboardProjectSummary }) {
 				</p>
 			</div>
 			<div className="shrink-0 text-right">
-				<Badge tone={isFullyMature(project) ? 'emerald' : 'neutral'}>
-					{maturity.percent}%
+				<Badge tone={complete ? 'emerald' : 'neutral'}>
+					{maturity.state === 'unavailable'
+						? 'Unavailable'
+						: `${String(maturity.percent)}%`}
 				</Badge>
 				<p className="mt-0.5 text-xs text-muted-foreground">
-					{maturity.currentStageLabel ?? 'Not started'}
+					{maturityStateLabel(maturity)}
 				</p>
 			</div>
 		</div>
@@ -98,7 +118,7 @@ export function FleetMaturityCard({
 						<ArrowRight className="h-3.5 w-3.5" />
 					</Link>
 				}
-				badge={<Badge tone="neutral">{fleetPercent(projects)}% fleet</Badge>}
+				badge={<Badge tone="neutral">{fleetBadge(projects)}</Badge>}
 				description="Maturity stage and the next artifact each project owes."
 				icon={<Gauge className={`h-4 w-4 ${toneText.teal}`} />}
 				title="Fleet Maturity"

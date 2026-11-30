@@ -8,6 +8,7 @@ export type {
 	MaturityStageDto,
 	MaturityStageId,
 	MaturityStageStatus,
+	MaturityState,
 } from './types/maturity.ts';
 export type {
 	PipelineActiveTopLevelStep,

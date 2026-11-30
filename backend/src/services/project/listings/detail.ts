@@ -131,6 +131,7 @@ export async function getProjectDetail(
 			skip: [],
 			stages: [],
 			stageStatuses: [],
+			state: 'unavailable',
 		},
 		metadata: { ...metadataRest, artifactCheck: metadataArtifactCheck, phase },
 		name: basename(projectDir),

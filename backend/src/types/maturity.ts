@@ -66,6 +66,12 @@ export interface MaturityNextActionDto {
 	target?: string;
 }
 
+/**
+ * Which of three states a project's maturity is in. A complete ladder and an uncomputed score both
+ * leave `currentStageId` null, so every reader decides by this, never by a null stage or a percent.
+ */
+export type MaturityState = 'complete' | 'gap' | 'unavailable';
+
 export interface MaturityBadgeDto {
 	currentStageId: MaturityStageId | null;
 	currentStageLabel: null | string;
@@ -77,6 +83,7 @@ export interface MaturityBadgeDto {
 		label: string;
 		status: MaturityStageStatus;
 	}[];
+	state: MaturityState;
 }
 
 export interface MaturityDto extends MaturityBadgeDto {

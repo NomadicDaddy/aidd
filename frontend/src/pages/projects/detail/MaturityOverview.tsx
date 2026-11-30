@@ -14,6 +14,7 @@ import { Badge } from '../../../components/ui/badge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { useRunMaturityNext, useUpdateMaturitySkip } from '../../../hooks/useProjects.ts';
+import { maturityRingLabel, maturityStateLabel } from '../../../lib/maturityState.ts';
 import { microLabelClass } from '../../../lib/typography.ts';
 import { defaultExpandedMaturityStageIds } from './maturityExpansion.ts';
 import { nextActionLabel } from './maturityOverviewUtils.ts';
@@ -125,7 +126,9 @@ export function MaturityOverview({
 		});
 	}
 
-	const isComplete = maturity.percent >= 100;
+	// The state decides, never the percent: an uncomputed score is neither complete nor a reading.
+	const isComplete = maturity.state === 'complete';
+	const unavailable = maturity.state === 'unavailable';
 	return (
 		<Card>
 			{/* The header is the card's first flow child at every width, not the first child of the
@@ -150,16 +153,16 @@ export function MaturityOverview({
 				<div
 					className={`flex shrink-0 flex-col items-center gap-3 max-xl:w-full xl:sticky xl:top-4 ${isComplete ? 'max-sm:hidden' : ''}`}>
 					<MaturityRing
-						ariaLabel={`Project maturity ${maturity.percent}%`}
+						ariaLabel={maturityRingLabel('Project', maturity)}
 						centerCaption="Maturity"
 						percent={maturity.percent}
-						showCenterLabel
+						showCenterLabel={!unavailable}
 						size={144}
 						stages={maturity.stageStatuses}
 					/>
 					<div className="text-center">
 						<div className="text-sm font-semibold text-foreground">
-							{maturity.currentStageLabel ?? 'All maturity stages complete'}
+							{maturityStateLabel(maturity)}
 						</div>
 						{maturity.nextArtifactLabel ? (
 							<div className="text-xs text-muted-foreground">
@@ -167,7 +170,7 @@ export function MaturityOverview({
 							</div>
 						) : null}
 					</div>
-					{!isComplete && maturity.nextAction ? (
+					{maturity.state === 'gap' && maturity.nextAction ? (
 						<div className="flex flex-col items-center gap-1">
 							<div className={`text-muted-foreground ${microLabelClass}`}>
 								Next overall step

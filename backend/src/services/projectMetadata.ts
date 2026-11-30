@@ -61,6 +61,7 @@ function emptyMaturityBadge(): MaturityBadgeDto {
 		nextArtifactSlug: null,
 		percent: 0,
 		stageStatuses: [],
+		state: 'unavailable',
 	};
 }
 

@@ -109,6 +109,7 @@ function cacheValue(): ProjectListingCacheValue {
 					nextArtifactSlug: null,
 					percent: 0,
 					stageStatuses: [],
+					state: 'unavailable',
 				},
 				phase: 'coding',
 				ports: null,

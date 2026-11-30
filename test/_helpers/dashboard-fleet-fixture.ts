@@ -99,6 +99,7 @@ function fleetMaturity(index: number) {
 			status:
 				stageIndex < complete ? 'complete' : stageIndex === complete ? 'partial' : 'empty',
 		})),
+		state: complete < MATURITY_STAGES.length ? ('gap' as const) : ('complete' as const),
 	};
 }
 

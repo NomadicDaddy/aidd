@@ -30,6 +30,7 @@ function makeMetadata(overrides: Partial<ProjectMetadata> = {}): ProjectMetadata
 			nextArtifactSlug: null,
 			percent: 100,
 			stageStatuses: [],
+			state: 'complete',
 		},
 		phase: 'coding',
 		ports: null,

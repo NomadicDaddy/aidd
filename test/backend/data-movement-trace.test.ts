@@ -157,11 +157,16 @@ describe('backend data movement trace', () => {
 		expect(safeTraceTarget('http://localhost/api/v1/projects')).toBe('/api/v1/projects');
 	});
 
-	// The shape no longer reads the host's own separator, so a Windows run also covers what Linux
-	// does: CI on ea8bd338 found every bare request route cut to its last segment there.
+	// The shape no longer reads the host's own separator (CI on ea8bd338 found it cutting every
+	// request route to its last segment on Linux). This file runs on Windows locally and on Linux in
+	// CI, so each case below is checked under both separators (Morticia #75978).
 	test('a path is shaped the same whichever separator the host uses', () => {
-		expect(safeTraceTarget('/srv/demo/work/package.json')).toBe('package.json');
+		expect(safeTraceTarget('D:\\applications\\demo\\src\\a.ts')).toBe('a.ts');
 		expect(safeTraceTarget('D:/applications/demo/package.json')).toBe('package.json');
+		expect(safeTraceTarget('/srv/demo/work/package.json')).toBe('package.json');
+		expect(safeTraceTarget('src/lib/a.ts')).toBe('a.ts');
+		expect(safeTraceTarget('src\\lib\\a.ts')).toBe('a.ts');
+		expect(safeTraceTarget('/srv/demo/.aidd/runs.jsonl')).toBe('.aidd/runs.jsonl');
 		expect(safeTraceTarget('http://localhost/api/v1/projects?limit=5')).toBe(
 			'/api/v1/projects',
 		);
@@ -210,6 +215,27 @@ describe('trace sources and targets are scrubbed', () => {
 		expect(header).not.toContain(sentinel);
 		expect(byOperation(events, 'api.request')?.target).toBe('/api/v1/probe/[REDACTED]');
 		expect(byOperation(events, 'api.response')?.target).toBe('/api/v1/probe/[REDACTED]');
+	});
+
+	// Roger #75980: the plugin marks its targets as routes, so a route is never shaped as a file
+	// path, even one with an `.aidd` or drive-path segment, which the path shaping would cut down.
+	test('a request route keeps its whole pathname, whatever its segments look like', async () => {
+		for (const route of ['/api/v1/pair/.aidd/runs.jsonl', '/api/v1/pair/D%3A%5Capps/a.ts']) {
+			const { events } = await traced(route);
+			expect(byOperation(events, 'api.request')?.target).toBe(route);
+			expect(byOperation(events, 'api.response')?.target).toBe(route);
+		}
+		const failing = new Elysia().use(dataMovementTracePlugin).get('/api/v1/fail/:value', () => {
+			throw new Error('synthetic failure');
+		});
+		const response = await failing.handle(
+			new Request('http://localhost/api/v1/fail/.aidd', {
+				headers: { 'X-AIDD-Trace-Enabled': '1' },
+			}),
+		);
+		const header = response.headers.get('X-AIDD-Data-Trace') ?? '';
+		const { events } = JSON.parse(header) as { events: TraceEvent[] };
+		expect(byOperation(events, 'api.error')?.target).toBe('/api/v1/fail/.aidd');
 	});
 
 	// Morticia #70706, Roger #70709: the path stays percent-encoded, so `api_key=<value>` arrives as

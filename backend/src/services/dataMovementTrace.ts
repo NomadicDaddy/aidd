@@ -13,6 +13,11 @@ export interface BackendDataMovementTraceEvent {
 	status?: string;
 	summary?: Record<string, unknown>;
 	target?: string;
+	/**
+	 * `route` when the target is an HTTP request's pathname, which the trace keeps whole and only
+	 * scrubs. Any other target is a file path, URL or name, shaped by safeTraceTarget.
+	 */
+	targetKind?: 'route';
 	timestamp?: string;
 }
 
@@ -59,7 +64,12 @@ function sanitizeEvent(event: BackendDataMovementTraceEvent): BackendDataMovemen
 	if (event.source) sanitized.source = safeTraceTarget(event.source);
 	if (event.status !== undefined) sanitized.status = event.status;
 	if (event.summary) sanitized.summary = sanitizeObject(event.summary);
-	if (event.target) sanitized.target = safeTraceTarget(event.target);
+	if (event.target) {
+		sanitized.target =
+			event.targetKind === 'route'
+				? scrubTraceText(event.target)
+				: safeTraceTarget(event.target);
+	}
 	return sanitized;
 }
 
@@ -158,7 +168,7 @@ export function safeTraceTarget(path: string): string {
 
 /**
  * Keeps a path's harmless shape: `.aidd/`-relative, a URL's pathname, or a file's basename. A
- * request route reaches here as its full URL, so it keeps its pathname on every host.
+ * request route never reaches here: its event says `targetKind: 'route'`.
  * @param path The unshaped path.
  * @returns Its shape.
  */

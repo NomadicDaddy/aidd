@@ -29,9 +29,9 @@ aidd reaches a model in one of three ways (see [backends.md](./backends.md)):
 
 In every case the account, key and plan are yours. aidd itself runs locally, for you: it never
 pools credentials, shares capacity between people, resells access or runs a hosted service. Sharing
-your sign-in, subscription or key with other people, or reselling access, is what the vendors below
-forbid or limit. Building your own application on a vendor's API and offering it to your own users
-is a different case, which some API agreements allow under their conditions, such as OpenAI's
+your sign-in, subscription or key with other people, or reselling access, is what the vendor terms
+below forbid or limit. Building your own application on a vendor's API and offering it to your own
+users is a different case, which some API agreements allow under their conditions, such as OpenAI's
 [Services Agreement](https://openai.com/policies/services-agreement/) (§2.2) for "Customer
 Applications". If you put aidd behind anything other people use, read the agreement for your
 account type first.
@@ -77,14 +77,15 @@ how long it keeps it.
 - **Signing in:** Codex accepts a ChatGPT sign-in or an API key. OpenAI's
   [auth docs](https://learn.chatgpt.com/docs/auth) say "API keys are still the recommended default
   for automation". Its [non-interactive guide](https://learn.chatgpt.com/docs/non-interactive-mode)
-  describes a CI/CD workflow that runs on ChatGPT-managed auth, to use "only if you specifically need
-  to run as your Codex account" and not "for public or open-source repositories". For an API key in
-  automation, the same guide says not to set `OPENAI_API_KEY` or `CODEX_API_KEY` for a whole job,
-  since build scripts, tests and dependency hooks in that job could read it. Give the key only to
-  the step that runs Codex, with no untrusted code in that process environment. The same applies if
-  you ever run aidd on a shared machine or a CI runner.
+  describes a CI/CD workflow that runs on ChatGPT-managed auth, to use "only if you specifically
+  need to run as your Codex account" and not "for public or open-source repositories". For an API
+  key in automation, the same guide says not to set `OPENAI_API_KEY` or `CODEX_API_KEY` for a whole
+  job, since build scripts, tests and dependency hooks in that job could read it. Give the key only
+  to the step that runs Codex, with no untrusted code in that process environment. The same applies
+  if you ever run aidd on a shared machine or a CI runner.
 - **Terms:** the [Terms of Use](https://openai.com/policies/terms-of-use/) and the
-  [Services Agreement](https://openai.com/policies/services-agreement/) (both effective 1 January 2026) bar sharing credentials, reselling access, transferring API keys and getting around rate or
+  [Services Agreement](https://openai.com/policies/services-agreement/), both in force since January
+  2026, bar sharing credentials, reselling access, transferring API keys and getting around rate or
   usage limits. The Terms of Use also list "Automatically or programmatically extract data or Output"
   among the things you can't do. OpenAI documents `codex exec` for scripts, and doesn't say how that
   clause applies to it.
@@ -129,9 +130,11 @@ xAI's legal pages are now published as SpaceXSI.
 ## opencode (`opencode`)
 
 - **Licence:** [MIT](https://github.com/anomalyco/opencode/blob/dev/LICENSE).
-- **Terms:** opencode's [terms](https://opencode.ai/legal/terms-of-service) (effective 25 November 2026) say its open-source software is governed "exclusively" by the repository licence. The hosted
-  service bars reselling or making "any account, API key, credentials, or Credits, available to any
-  third party", and allows request-rate limits. Third-party model providers' own terms apply.
+- **Terms:** opencode's [terms](https://opencode.ai/legal/terms-of-service), in force since 25
+  November 2026, say its open-source software is governed "exclusively" by the repository licence.
+  The hosted service bars reselling or making "any account, API key, credentials, or Credits,
+  available to any third party", and allows request-rate limits. Third-party model providers' own
+  terms apply.
 
 ## Zhipu (Z.ai GLM)
 
@@ -153,8 +156,13 @@ xAI's legal pages are now published as SpaceXSI.
   [supported tools list](https://docs.z.ai/devpack/tool/others), so don't give it a Coding Plan key.
   Claude Code, Codex, OpenCode, Cline and Kilo Code are on that list. So if you want to use a Coding
   Plan, set it up in one of those CLIs and run aidd through that backend.
-- **API terms:** Z.ai's [API terms](https://docs.z.ai/legal-agreement/terms-of-use) (updated 14 April 2026) bar sharing or exposing your key, and say API customers' content isn't used to improve the
-  service unless they agree.
+- **API terms:** Z.ai's [API terms](https://docs.z.ai/legal-agreement/terms-of-use), last updated on
+  14 April 2026, bar sharing or exposing your key, and say API customers' content isn't used to
+  improve the service unless they agree.
+- **Errors:** Z.ai's [error codes](https://docs.z.ai/api-reference/api-code) answer a refusal such as
+  no balance or usage bundle (1113) or a key limited to another package (1315) with HTTP 429, the
+  same status as a rate limit. aidd still treats every Zhipu 429 as a rate limit, so such a run
+  waits and retries instead of failing.
 - **Other platforms:** this covers Z.ai international (docs.z.ai) only. Zhipu's mainland platform
   (open.bigmodel.cn) has its own terms.
 

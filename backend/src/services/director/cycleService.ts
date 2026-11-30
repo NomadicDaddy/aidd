@@ -24,7 +24,8 @@ import { HttpError } from '../errors.ts';
 import { type RunService } from '../runService.ts';
 import { AutoLaunchRecovery } from './autoLaunchRecovery.ts';
 import { type DirectorChatService } from './chatService.ts';
-import { notifyChatSession, notifyChatSessionFailure } from './cycleChatNotify.ts';
+import { holdCycleSession, withCycleSession } from './chatSessionHolds.ts';
+import { notifyChatSession, runCycleInBackground } from './cycleChatNotify.ts';
 import { buildExecutorDeps } from './cycleDeps.ts';
 import { awaitAndPersistCycle, type CycleExecutorDeps, executeCycle } from './cycleExecutor.ts';
 import { failCycle } from './cycleFailure.ts';
@@ -35,6 +36,11 @@ import { createCycleId } from './helpers.ts';
 import { type DirectorProfileService } from './profileService.ts';
 
 const CYCLE_ALREADY_RUNNING = 'A Director cycle is already running.';
+
+interface AdmittedCycle {
+	cycleId: string;
+	directorCwd: string;
+}
 
 export class DirectorCycleService {
 	private readonly activeStages = new Map<string, ActiveCycleState>();
@@ -110,10 +116,12 @@ export class DirectorCycleService {
 	async runCycle(
 		input: DirectorCycleInput = {},
 	): Promise<{ cycleId: string; output: DirectorOutput | undefined }> {
-		const begun = await this.beginCycle(null, 'operator');
-		if (begun.kind === 'busy') throw new HttpError(CYCLE_ALREADY_RUNNING, 409);
-		const output = await this.runCycleBody(begun.cycleId, begun.directorCwd, input, 'operator');
-		return { cycleId: begun.cycleId, output };
+		return withCycleSession(input, async (cycleInput) => {
+			const begun = await this.beginCycle(null, 'operator');
+			if (begun.kind === 'busy') throw new HttpError(CYCLE_ALREADY_RUNNING, 409);
+			const output = await this.runCycleBody(begun, cycleInput, 'operator');
+			return { cycleId: begun.cycleId, output };
+		});
 	}
 
 	/**
@@ -125,10 +133,17 @@ export class DirectorCycleService {
 	 * @returns The cycle id.
 	 */
 	async startCycle(input: DirectorCycleInput = {}): Promise<{ cycleId: string }> {
-		const begun = await this.beginCycle(null, 'operator');
-		if (begun.kind === 'busy') throw new HttpError(CYCLE_ALREADY_RUNNING, 409);
-		this.launchInBackground(begun.cycleId, begun.directorCwd, input, 'operator');
-		return { cycleId: begun.cycleId };
+		// The background run releases the hold after its last notice; any throw first releases it here.
+		const held = holdCycleSession(input);
+		try {
+			const begun = await this.beginCycle(null, 'operator');
+			if (begun.kind === 'busy') throw new HttpError(CYCLE_ALREADY_RUNNING, 409);
+			this.launchInBackground(begun, held.input, 'operator', held.release);
+			return { cycleId: begun.cycleId };
+		} catch (err) {
+			held.release();
+			throw err;
+		}
 	}
 
 	/**
@@ -153,32 +168,18 @@ export class DirectorCycleService {
 		if (begun.kind === 'busy') {
 			return { skipped: `${CYCLE_ALREADY_RUNNING} This occurrence was skipped.` };
 		}
-		this.launchInBackground(begun.cycleId, begun.directorCwd, {}, initiator);
+		this.launchInBackground(begun, {}, initiator, () => undefined);
 		return { cycleId: begun.cycleId };
 	}
 
 	private launchInBackground(
-		cycleId: string,
-		directorCwd: string,
+		cycle: AdmittedCycle,
 		input: DirectorCycleInput,
 		initiator: RunInitiator,
+		release: () => void,
 	): void {
-		void this.runCycleBody(cycleId, directorCwd, input, initiator).catch(
-			async (error: unknown) => {
-				webLogger.error({ cycleId, error }, 'Background director cycle failed');
-				await notifyChatSessionFailure(
-					this.chatService,
-					cycleId,
-					input.sessionId,
-					error,
-				).catch((notifyError: unknown) => {
-					webLogger.error(
-						{ cycleId, error: notifyError },
-						'Failed to notify chat of cycle failure',
-					);
-				});
-			},
-		);
+		const run = (): Promise<unknown> => this.runCycleBody(cycle, input, initiator);
+		runCycleInBackground(run, this.chatService, cycle.cycleId, input.sessionId, release);
 	}
 
 	// A director cycle is fleet-wide and read-only with respect to project trees —
@@ -219,8 +220,7 @@ export class DirectorCycleService {
 	}
 
 	private async runCycleBody(
-		cycleId: string,
-		directorCwd: string,
+		{ cycleId, directorCwd }: AdmittedCycle,
 		input: DirectorCycleInput,
 		initiator: RunInitiator,
 	): Promise<DirectorOutput | undefined> {

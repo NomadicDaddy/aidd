@@ -278,6 +278,14 @@ When you run the web control panel it keeps its state under the aidd checkout (o
   for up to 90 days and share a 1 GiB cap; when the cap is exceeded, the oldest terminal
   transcripts are removed first. Logs belonging to active runs are never deleted. Terminal run,
   pipeline-session, and invocation history is retained for up to 365 days.
+- `data/director/`: each Director cycle's working files (its context, fleet summary, agent input
+  pages and output). The same 365 days apply to Director history: a finished cycle is removed with
+  its suggestions and these files, a Director chat with its messages once it has been idle that
+  long, and a finished scheduled-task occurrence with its target snapshot. A cycle whose automatic
+  launch is still owed, or that has a suggestion being launched, is kept, and so is a chat that a
+  message or a cycle is still using. A cycle's files go before its record, so a file that can't be
+  removed keeps the record for the next sweep. Nothing is removed through a `data/director` that is
+  a link or junction.
 
 All of it is local. None of it leaves your machine.
 

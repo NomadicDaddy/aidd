@@ -12,6 +12,7 @@ import type { WebDatabase } from '../../db/client.ts';
 import { invocationEvents, pipelineSessions, runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { TERMINAL_STATUSES } from '../run/types.ts';
+import { type DirectorRetentionResult, pruneDirectorHistory } from './directorHistory.ts';
 
 interface TranscriptCandidate {
 	completedAt: null | number;
@@ -41,6 +42,7 @@ function pathKey(path: string): string {
 }
 
 export interface RetentionSweepResult {
+	director: DirectorRetentionResult;
 	history: { invocations: number; pipelineSessions: number; runs: number };
 	transcripts: { bytes: number; removed: number };
 }
@@ -229,5 +231,6 @@ export async function sweepRetention(
 ): Promise<RetentionSweepResult> {
 	const transcripts = await sweepTranscripts(db, dataDir, now);
 	const history = await pruneHistory(db, now);
-	return { history, transcripts };
+	const director = await pruneDirectorHistory(db, dataDir, now);
+	return { director, history, transcripts };
 }

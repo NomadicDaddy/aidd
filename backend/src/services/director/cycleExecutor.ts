@@ -53,9 +53,9 @@ async function writeCycleContext(
 	if (!input.sessionId && !directive && recentSuggestions.length === 0) return undefined;
 	const profile = await profileService.getProfile();
 	const messages = input.sessionId ? await chatService.recentChatMessages(input.sessionId) : [];
-	// sessionId is persisted in the context.json so that resume-after-restart
-	// (reconcileStaleCycles → awaitAndPersistCycle) can still notify the chat
-	// session when the detached run terminalizes.
+	// sessionId is recorded in context.json for the record only: resume-after-restart
+	// (reconcileStaleCycles → awaitAndPersistCycle) awaits and persists the cycle and writes no
+	// chat message, so it takes no chat-session hold either.
 	const context: CycleContextDocument = {
 		directive: directive || null,
 		profile,

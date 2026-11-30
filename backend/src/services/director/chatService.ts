@@ -23,6 +23,7 @@ import type {
 import { directorChatMessages, directorChatSessions } from '../../db/schema.ts';
 import { HttpError } from '../errors.ts';
 import { type DirectorChatAgent, NoToolCallingProviderError } from './chatAgent.ts';
+import { chatSessionHolds } from './chatSessionHolds.ts';
 import { runTextOnlyChatTurn } from './chatTextTurn.ts';
 import {
 	cleanScrubbedText,
@@ -109,13 +110,25 @@ export class DirectorChatService {
 		return rows.map(mapChatMessage);
 	}
 
+	// Held from the first read to the last write, so the retention sweep cannot delete the session
+	// in between; a session the sweep has already claimed answers as a deleted one does.
 	async sendChatMessage(
 		sessionId: string,
 		input: DirectorChatMessageInput,
-	): Promise<{
-		assistant: DirectorChatMessageRecord;
-		user: DirectorChatMessageRecord;
-	}> {
+	): Promise<{ assistant: DirectorChatMessageRecord; user: DirectorChatMessageRecord }> {
+		const release = chatSessionHolds.hold(sessionId);
+		if (!release) throw new HttpError(`Director chat session not found: ${sessionId}`, 404);
+		try {
+			return await this.sendHeldChatMessage(sessionId, input);
+		} finally {
+			release();
+		}
+	}
+
+	private async sendHeldChatMessage(
+		sessionId: string,
+		input: DirectorChatMessageInput,
+	): Promise<{ assistant: DirectorChatMessageRecord; user: DirectorChatMessageRecord }> {
 		const session = await this.requireChatSession(sessionId);
 		const profile = await this.profileService.ensureDefaultProfile();
 		// Scrubbed before the length cap, so a secret straddling it leaves no fragment, and before

@@ -26,12 +26,12 @@ export function createRetentionScheduler(db: WebDatabase, dataDir: string): Rete
 		lastStartedAt = now;
 		try {
 			const result = await sweepRetention(db, dataDir, now);
-			if (
-				result.transcripts.removed > 0 ||
-				result.history.invocations > 0 ||
-				result.history.runs > 0 ||
-				result.history.pipelineSessions > 0
-			) {
+			const removedAny = [
+				result.transcripts.removed,
+				...Object.values(result.history),
+				...Object.values(result.director),
+			].some((count) => count > 0);
+			if (removedAny) {
 				webLogger.info({ result }, 'Applied local execution retention policy');
 			}
 		} catch (err) {

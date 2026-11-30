@@ -99,10 +99,12 @@ export function TelemetryDisclosure() {
 				<span className="text-muted-foreground">
 					Run transcripts are retained for up to {TRANSCRIPT_MAX_AGE_MS / DAY_MS} days
 					within a {TRANSCRIPT_MAX_BYTES / GIB} GiB cap; terminal execution history is
-					retained for {EXECUTION_HISTORY_MAX_AGE_MS / DAY_MS} days. Backend logs rotate
-					at {BACKEND_LOG_MAX_BYTES / MIB} MiB with up to {BACKEND_LOG_MAX_ARCHIVES}{' '}
-					archives for {BACKEND_LOG_ARCHIVE_MAX_AGE_MS / DAY_MS} days. AI call logs use
-					the same size and archive-count bounds.
+					retained for {EXECUTION_HISTORY_MAX_AGE_MS / DAY_MS} days, including Director
+					cycles with their suggestions and files, idle Director chats, and scheduled-task
+					occurrences. Backend logs rotate at {BACKEND_LOG_MAX_BYTES / MIB} MiB with up to{' '}
+					{BACKEND_LOG_MAX_ARCHIVES} archives for{' '}
+					{BACKEND_LOG_ARCHIVE_MAX_AGE_MS / DAY_MS} days. AI call logs use the same size
+					and archive-count bounds.
 				</span>
 			</div>
 		</Card>

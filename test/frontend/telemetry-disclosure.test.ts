@@ -96,6 +96,9 @@ describe('Telemetry transparency surfaces', () => {
 		expect(html).toContain('retained for up to 90 days');
 		expect(html).toContain('within a 1 GiB cap');
 		expect(html).toContain('history is retained for 365 days');
+		expect(html).toContain(
+			'including Director cycles with their suggestions and files, idle Director chats, and scheduled-task occurrences',
+		);
 		expect(html).toContain('rotate at 10 MiB with up to 5 archives for 30 days');
 		expect(html).toContain('same size and archive-count bounds');
 	});

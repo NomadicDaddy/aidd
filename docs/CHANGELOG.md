@@ -30,6 +30,20 @@ All notable public aidd releases are documented here.
 - A temp folder Windows still holds at the end of a test no longer fails the full test run. The scheduled no-project tests failed aidd's full gate twice under load, each time because their temp folder was still busy after cleanup's retries. What held it wasn't identified. Their cleanup still fails when a run process the test started is still alive, when its database won't close, or on any unexpected removal error. Otherwise, a folder that is still busy is left and logged. `bun run test` treats its own temp folder the same way at the end of a run, without changing the run's result, and always releases its lock. The next run in the same checkout tries to remove anything left before its tests start, and fails if it is still locked then. Three consecutive full test runs then passed, 8245 tests each.
 - Two audit setup tests no longer fail the full test run just because the machine is busy. Their setup budgets, 6 s and 2 s, were smaller than setup takes under full-suite load: about 9.6 s in one gate, and in another the 2 s deadline fired before the test's setup had written the process marker it checks. The budgets are now 20 s and 10 s, and each test still checks the same deadline behaviour: execution gets only what is left of the budget, and a setup that really times out stops what it started. Each run prints the times it measured.
 
+## [3.10.12] - 2026-11-30
+
+### Fixed
+
+- A project whose maturity checklist is fully complete is no longer treated as one that hasn't started. A complete checklist and a score that was never computed both had no current stage, and each screen read that differently. So:
+    - the Director lowered a complete project's High audit findings to Medium;
+    - the dashboard showed "Not started" beside "Nothing outstanding";
+    - the project card and detail page called a score that was never computed "Complete".
+- Every project's maturity now says which of three states it's in: complete, a first gap, or unavailable. Every surface reads that state:
+    - the Director defers audit work only for a gap below the engaged stage or an unavailable score;
+    - the labels read "Checklist complete", "First gap: {stage}" or "Unavailable";
+    - an unavailable score never shows as 0%. The fleet average counts only projects with a score and says how many are unavailable, the rows list known gaps first, and sorting the projects list by maturity puts unavailable last.
+- The projects filter's complete and incomplete options follow the same state.
+
 ## [3.10.11] - 2026-11-30
 
 ### Changed

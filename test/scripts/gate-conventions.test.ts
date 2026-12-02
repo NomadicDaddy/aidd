@@ -304,6 +304,7 @@ describe('gate conventions report', () => {
 			findings: [],
 			gate: 'check:gate-conventions',
 			status: 'pass',
+			unreportedSkips: [],
 			waived: [],
 		});
 	});

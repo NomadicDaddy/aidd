@@ -291,9 +291,10 @@ Phillip rewrote devstory.md on 2026-12-03 (Steward #82265). A run keeps the shap
       the last Part anyway and name the possible new Part in the report as a question for him.
     - **Voice:** first person, as the story is written. Where an entry records a decision of
       Phillip's, write it as his ("I"). Where it records only that something was done, leave the
-      doing with the agent, teammate or tool the entry names. Never write "the user". Use the
-      exact dates, numbers, versions and names the entries give, and let a paragraph end on a fact
-      rather than a lesson. The style constraints above apply in full. The voice reference is the
+      doing with the agent, teammate or tool the entry names. Never write "the user", and write
+      aidd in lowercase (Notes). Use the exact dates, numbers, versions and names the entries
+      give, and let a paragraph end on a fact rather than a lesson. The style constraints above
+      apply in full. The voice reference is the
       Parts as Phillip wrote them, with the first-person guidance in
       `.aidd/skills/humanize-docs/SKILL.md` (staged; or `<aidd-root>/skills/humanize-docs/SKILL.md`
       in the aidd repo; including its `personal-voice.md` sidecar when present).
@@ -376,6 +377,7 @@ Phillip rewrote devstory.md on 2026-12-03 (Steward #82265). A run keeps the shap
 
 - The diary is a source-material log. Dry facts are the goal - personality and voice get added by the human when a fact sheet becomes a post. A generated entry that reads like a finished, polished story is a defect, not a bonus.
 - The dev story is Phillip's first-person retrospective, rewritten by him on 2026-12-03. Match the Parts as he wrote them, under the style constraints above; when in doubt, plainer wins.
+- Write aidd in lowercase, never "AIDD", in every file the skill writes: diary entries, their plain-language companions and the dev story (Phillip, 2026-12-03, #82323). Keep a capitalized form only inside quoted literal text, such as a commit subject or a code identifier.
 - When scanning git logs, focus on substantive development - ignore merge commits and automated-only version bumps.
 - When multiple projects are active simultaneously, look for the narrative thread that connects them (template enabling apps, tools enabling workflows).
 - If there has been no meaningful development since the last update, say so clearly and do not create empty entries.

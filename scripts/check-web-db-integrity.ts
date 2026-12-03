@@ -29,13 +29,27 @@ async function fileExists(path: string): Promise<boolean> {
 }
 
 /**
- * Run the check. A missing database is a skip, not a pass: its reason goes to `onSkip`, which the
- * entry point uses to tell the smokestack runner (gate-conventions.md, "Zero examined items").
+ * Run the check. Returns the process exit code: 0 pass or skip, 1 foreign-key violations, 2 the
+ * check could not run. A missing database is a skip, not a pass: its reason goes to `onSkip`, which
+ * the entry point uses to tell the smokestack runner (gate-conventions.md, "Zero examined items").
+ * Anything that throws, writing that report or opening the database included, is exit 2, never the
+ * 1 reserved for findings (Roger #82082, Morticia #82084).
  */
 export async function runWebDbIntegrity(
 	databasePath: string = dbPath,
 	onSkip: (reason: string) => void = () => {},
 ): Promise<number> {
+	try {
+		return await inspect(databasePath, onSkip);
+	} catch (err) {
+		console.error(
+			`[FAIL] Web database integrity check could not run: ${(err as Error).message}`,
+		);
+		return 2;
+	}
+}
+
+async function inspect(databasePath: string, onSkip: (reason: string) => void): Promise<number> {
 	if (!(await fileExists(databasePath))) {
 		const reason = 'Web database integrity check: data/aidd-panel.db does not exist.';
 		console.log(`[SKIP] ${reason}`);

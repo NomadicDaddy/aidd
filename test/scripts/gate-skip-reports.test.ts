@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { runCredentialDisclosure } from '../../scripts/check-credential-disclosure.ts';
@@ -42,6 +42,59 @@ describe('a skipping gate hands its reason back to its entry point', () => {
 			expect(code).toBe(0);
 			expect(reasons).toHaveLength(1);
 			expect(reasons[0]).toStartWith('check:credential-disclosure -- no retained artifacts');
+		} finally {
+			await removeTempTree(directory);
+		}
+	});
+});
+
+// Exit 1 is reserved for findings, so a gate that cannot run says 2 (Roger #82082, Morticia #82084).
+describe('a gate that cannot run exits 2, never the code for findings', () => {
+	test('check:web-db-integrity whose skip report cannot be written', async () => {
+		const directory = await testTempDir('aidd-skip-web-db-unwritable-');
+		try {
+			const report = join(directory, 'gone', 'step.skip');
+			const code = await runWebDbIntegrity(join(directory, 'absent.db'), (reason) => {
+				writeFileSync(report, `${reason}\n`);
+			});
+			expect(code).toBe(2);
+		} finally {
+			await removeTempTree(directory);
+		}
+	});
+
+	test('check:web-db-integrity whose database cannot be read', async () => {
+		const directory = await testTempDir('aidd-web-db-unreadable-');
+		try {
+			const path = join(directory, 'database.db');
+			writeFileSync(path, 'not a sqlite database, only text long enough to be read as one\n');
+			expect(await runWebDbIntegrity(path)).toBe(2);
+		} finally {
+			await removeTempTree(directory);
+		}
+	});
+
+	test('check:credential-disclosure run with a skip report it cannot write', async () => {
+		const directory = await testTempDir('aidd-skip-credential-unwritable-');
+		try {
+			const run = Bun.spawnSync(
+				[
+					'bun',
+					join(REPO_ROOT, 'scripts', 'check-credential-disclosure.ts'),
+					'--root',
+					directory,
+				],
+				{
+					env: {
+						...process.env,
+						SMOKESTACK_SKIP_REPORT: join(directory, 'gone', 'step.skip'),
+					},
+				},
+			);
+			expect(run.exitCode).toBe(2);
+			expect(run.stderr.toString()).toContain(
+				'[FAIL] check:credential-disclosure could not run',
+			);
 		} finally {
 			await removeTempTree(directory);
 		}

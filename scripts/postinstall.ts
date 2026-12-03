@@ -11,12 +11,13 @@
  * workflow build explicitly), when the frontend workspace is absent, and when the existing build
  * is already complete and newer than every input.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cwd, exit, env as processEnv } from 'node:process';
 import { parseArgs } from 'node:util';
 
 import { buildProjectCommandEnv } from '../shared/src/subprocess-env.ts';
+import { findMissingDistAssets } from './lib/dist-assets.ts';
 
 /** Set to any non-empty value to leave `frontend/dist/` alone. */
 export const SKIP_BUILD_ENV = 'AIDD_SKIP_POSTINSTALL_BUILD';
@@ -43,28 +44,6 @@ function newestMtime(path: string): number {
 		newest = Math.max(newest, newestMtime(join(path, entry.name)));
 	}
 	return newest;
-}
-
-/**
- * Local files `index.html` points at that are not on disk.
- *
- * A build that emitted an entry chunk and then failed leaves an index referencing assets that were
- * never written, which looks identical to a good build until the browser 404s.
- */
-export function findMissingDistAssets(distDir: string): string[] {
-	const indexPath = join(distDir, 'index.html');
-	if (!existsSync(indexPath)) return ['index.html'];
-
-	const html = readFileSync(indexPath, 'utf8');
-	const missing: string[] = [];
-	for (const match of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
-		const reference = match[1]!;
-		if (!reference.startsWith('/') && !reference.startsWith('./')) continue;
-		const relativePath = reference.split(/[#?]/)[0]!.replace(/^\.?\//, '');
-		if (relativePath === '') continue;
-		if (!existsSync(join(distDir, relativePath))) missing.push(relativePath);
-	}
-	return missing;
 }
 
 export interface PostinstallDecision {

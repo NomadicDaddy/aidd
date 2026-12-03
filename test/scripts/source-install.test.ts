@@ -4,9 +4,9 @@ import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { findMissingDistAssets } from '../../scripts/lib/dist-assets.ts';
 import {
 	decidePostinstall,
-	findMissingDistAssets,
 	postinstallBuildEnv,
 	runPostinstall,
 	SKIP_BUILD_ENV,

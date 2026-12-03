@@ -6,9 +6,10 @@
  * projects, so the references those rows do carry must all resolve.
  */
 import { Database } from 'bun:sqlite';
+import { writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { exit } from 'node:process';
+import { env, exit } from 'node:process';
 
 import { formatForeignKeyViolation, getForeignKeyViolations } from '../backend/src/db/integrity.ts';
 
@@ -27,9 +28,18 @@ async function fileExists(path: string): Promise<boolean> {
 	}
 }
 
-export async function runWebDbIntegrity(databasePath: string = dbPath): Promise<number> {
+/**
+ * Run the check. A missing database is a skip, not a pass: its reason goes to `onSkip`, which the
+ * entry point uses to tell the smokestack runner (gate-conventions.md, "Zero examined items").
+ */
+export async function runWebDbIntegrity(
+	databasePath: string = dbPath,
+	onSkip: (reason: string) => void = () => {},
+): Promise<number> {
 	if (!(await fileExists(databasePath))) {
-		console.log('[SKIP] Web database integrity check: data/aidd-panel.db does not exist.');
+		const reason = 'Web database integrity check: data/aidd-panel.db does not exist.';
+		console.log(`[SKIP] ${reason}`);
+		onSkip(reason);
 		return 0;
 	}
 
@@ -57,4 +67,14 @@ export async function runWebDbIntegrity(databasePath: string = dbPath): Promise<
 	}
 }
 
-if (import.meta.main) exit(await runWebDbIntegrity());
+if (import.meta.main) {
+	// The runner's skip report: read once and removed before anything runs, so only this entry point
+	// can mark the step skipped.
+	const skipReport = env['SMOKESTACK_SKIP_REPORT'];
+	delete env['SMOKESTACK_SKIP_REPORT'];
+	exit(
+		await runWebDbIntegrity(dbPath, (reason) => {
+			if (skipReport !== undefined) writeFileSync(skipReport, `${reason}\n`);
+		}),
+	);
+}

@@ -28,9 +28,10 @@
  *
  * Run: bun run check:credential-disclosure [--root <dir>] [--update-baseline]
  */
+import { writeFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { exit } from 'node:process';
+import { env, exit } from 'node:process';
 import { parseArgs } from 'node:util';
 
 import {
@@ -49,6 +50,8 @@ const BASELINE_REASON =
 	'that has already happened, not a tolerated style violation.';
 
 export interface CredentialDisclosureOptions {
+	/** Told the reason when the run skips, so the entry point can report it to the runner. */
+	onSkip?: ((reason: string) => void) | undefined;
 	root?: string | undefined;
 	/** Record the current disclosing set as the accepted baseline instead of asserting against it. */
 	updateBaseline?: boolean | undefined;
@@ -78,10 +81,11 @@ export async function runCredentialDisclosure(
 		const report = await collectDisclosures(root, baseline);
 
 		if (report.examined === 0) {
-			console.log(
-				`[SKIP] ${GATE} -- no retained artifacts under ${SCAN_ROOTS.join(' or ')}. ` +
-					'Both are gitignored, so a fresh clone and CI have nothing to scan.',
-			);
+			const reason =
+				`${GATE} -- no retained artifacts under ${SCAN_ROOTS.join(' or ')}. ` +
+				'Both are gitignored, so a fresh clone and CI have nothing to scan.';
+			console.log(`[SKIP] ${reason}`);
+			options.onSkip?.(reason);
 			return 0;
 		}
 
@@ -140,6 +144,10 @@ export async function runCredentialDisclosure(
 }
 
 if (import.meta.main) {
+	// The runner's skip report: read once and removed before anything runs, so only this entry point
+	// can mark the step skipped (gate-conventions.md, "Zero examined items").
+	const skipReport = env['SMOKESTACK_SKIP_REPORT'];
+	delete env['SMOKESTACK_SKIP_REPORT'];
 	// `parseArgs` throws on an unknown flag, and an uncaught throw exits 1 -- the code rule 2
 	// reserves for findings. A mistyped flag must not read as a disclosure.
 	let options: CredentialDisclosureOptions;
@@ -152,7 +160,13 @@ if (import.meta.main) {
 			},
 			strict: true,
 		});
-		options = { root: values.root, updateBaseline: values['update-baseline'] };
+		options = {
+			onSkip: (reason) => {
+				if (skipReport !== undefined) writeFileSync(skipReport, `${reason}\n`);
+			},
+			root: values.root,
+			updateBaseline: values['update-baseline'],
+		};
 	} catch (err) {
 		console.error(`[FAIL] ${GATE}: ${(err as Error).message}`);
 		console.error(`Usage: ${GATE} [--root <dir>] [--update-baseline]`);

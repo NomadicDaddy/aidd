@@ -28,7 +28,7 @@ import { cwd, exit } from 'node:process';
 import { parseArgs } from 'node:util';
 
 import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
-import { findMissingDistAssets } from './postinstall.ts';
+import { findMissingDistAssets } from './lib/dist-assets.ts';
 
 /** Variables that would let the install skip the very work this gate exists to observe. */
 const CLEARED_VARS = ['AIDD_BUILD_REVISION', 'AIDD_SKIP_POSTINSTALL_BUILD'];

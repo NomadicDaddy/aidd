@@ -299,7 +299,7 @@ Phillip rewrote devstory.md on 2026-12-03 (Steward #82265). A run keeps the shap
       in the aidd repo; including its `personal-voice.md` sidecar when present).
 
 17. **Refresh the story's dated facts** on every completed scan, whether or not step 16 added
-    anything, after this run's diary files are written. Change nothing else.
+    anything. Change nothing else.
     - **`## Where things stand`:** its heading date, and the date and part of day in its first
       sentence (first "As of the morning of December 3"), become the scan's, by the same rule as
       the opening's span below. Change each stated fact the entries show has changed: remove an item that
@@ -317,7 +317,9 @@ Phillip rewrote devstory.md on 2026-12-03 (Steward #82265). A run keeps the shap
     - **The opening's diary size,** counted under `<applications-root>/beazley.org/devdiary/`:
       day entries are `YYYY/MM/DD.md`, plain-language companions are `YYYY/MM/DDhl.md`, session
       reports are every other `.md` under a `YYYY/MM/` folder, and the total is their sum.
-      devstory.md is not counted.
+      devstory.md is not counted. Before anything is written, step 18 shows these counts as
+      **projected**: the files there now plus the new files this run plans to create. Step 22
+      counts again after step 21 has written, and the story takes the observed totals.
     - **The `_Last updated:` footer:** the scan's date.
 
 ### Phase 7: Present Proposed Updates
@@ -327,7 +329,7 @@ Phillip rewrote devstory.md on 2026-12-03 (Steward #82265). A run keeps the shap
     - **New non-technical diary entries** - show each drafted entry in full, with its target file path
     - **Boundary-day addenda** - show each appended section in full, with its target file path
     - **Dev story changes** - show the paragraphs added to the last Part and its heading change, or "Nothing added - milestone criteria not met"; and any possible new Part, as a question for Phillip
-    - **Dated facts** in devstory.md - show the refreshed `## Where things stand` section in full, the opening's span and size sentences before and after, and the `_Last updated:` change
+    - **Dated facts** in devstory.md - show the refreshed `## Where things stand` section in full, the opening's span and size sentences before and after (its counts labelled projected, step 17), and the `_Last updated:` change
 
 19. Apply the presented updates directly in the same run; the report is the review surface.
 
@@ -346,8 +348,10 @@ Phillip rewrote devstory.md on 2026-12-03 (Steward #82265). A run keeps the shap
     - Append any added paragraphs to the last Part, before `## Where things stand`, and move that
       Part's end date
     - Replace the `## Where things stand` section with its refreshed text
-    - Update the opening's span and size sentences, and the `_Last updated:` footer, to the scan's
-      date and counts
+    - Count the diary again by step 17's rule, now that step 21 has written. Update the opening's
+      span and size sentences, and the `_Last updated:` footer, to the scan's date and these
+      observed counts. When they differ from step 18's projection (an entry step 21 skipped as a
+      conflict, say), report each difference and its cause
     - Leave every other line as it is. Then format and check devstory.md with the diary files in
       step 23
 

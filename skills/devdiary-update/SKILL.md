@@ -20,7 +20,7 @@ devdiary-update [repository-path ...]
 
 - **Technical diary entries**: `<applications-root>/beazley.org/devdiary/YYYY/MM/DD.md` - Detailed technical log with code changes, architectural decisions, and technical reflections
 - **Non-technical diary entries**: `<applications-root>/beazley.org/devdiary/YYYY/MM/DDhl.md` - Plain-language fact sheet for non-technical audiences (family, friends, stakeholders)
-- **Dev story**: `<applications-root>/beazley.org/devdiary/devstory.md` - Narrative retrospective
+- **Dev story**: `<applications-root>/beazley.org/devdiary/devstory.md` - Phillip's first-person retrospective, in Parts. A run extends it and refreshes its dated facts, and never restructures it (Phase 6)
 
 The diary moved here from `<applications-root>/devdiary/entries` on 2026-10-16 (Phillip #13122,
 plan #13121). The folder is ignored by beazley.org's Git, so it has no Git history of its own:
@@ -160,7 +160,7 @@ Zero reflection bullets is a valid outcome for a day. Do not manufacture one, an
     - Date range of commits
     - Notable commit messages (version tags, major features, architecture changes)
 
-7. If **zero repos** have commits since the cutoff, report "No significant changes since {date}", skip Phases 3-5, and continue to the Dev Story evaluation so its footer is still refreshed.
+7. If **zero repos** have commits since the cutoff, report "No significant changes since {date}", skip Phases 3-5, and continue to the Dev Story evaluation so its dated facts and footer are still refreshed (Phase 6 step 17).
 
 ### Phase 3: Read Supporting Data Sources
 
@@ -261,25 +261,64 @@ For each repository that had commits since the cutoff, read the relevant data so
     - Create parent directories (`YYYY/MM/`) if they don't exist
     - Ensure both entries cover the same day's activities but with appropriate audience and tone
 
-### Phase 6: Evaluate Dev Story Milestone Criteria
+### Phase 6: Evaluate the Dev Story
 
-15. **Evaluate whether devstory.md needs a new narrative section.** Add one ONLY if any of these occurred:
+Phillip rewrote devstory.md on 2026-12-03 (Steward #82265). A run keeps the shape he gave it:
+
+- `# The Deeper Story`, a `##` subtitle, and two opening paragraphs: the span and size of the
+  diary, then a note on the sources.
+- `## Part N: <title> (<date range>)` sections in order, each several paragraphs of plain prose.
+- `## Where things stand (<Month D, YYYY>)`: a dated snapshot of unfinished work, then of the
+  versions that are public.
+- The `_Last updated: <Month D, YYYY>_` footer.
+
+15. **Evaluate whether the window adds to the story.** Add to it ONLY if any of these occurred:
     - A new application framework or template era began
     - A major architectural pivot happened (new stack, new paradigm)
     - A project achieved a significant milestone (first production release, v1.0)
     - A new tool or methodology was introduced that changed the development workflow
     - A project was rebuilt, retired, or fundamentally restructured
 
-    **Do NOT add a section for:** routine features, version bumps, audit remediations, incremental template improvements.
+    **Do NOT add to it for:** routine features, version bumps, audit remediations, incremental template improvements.
 
-16. If a milestone IS warranted, draft a narrative section:
-    - Use a plain header naming the milestone (e.g., `### Spernakit v2 rewrite`), not a thematic one
-    - Write in prose, not bullet points - but the style constraints above apply in full: no aphorisms, no contrastive framing, no analogies, no engineered landings. Report what happened and why; let some paragraphs end without resolving.
-    - Connect to the existing narrative thread
-    - Voice reference: follow the first-person voice guidance in `.aidd/skills/humanize-docs/SKILL.md` (staged; or `<aidd-root>/skills/humanize-docs/SKILL.md` in the aidd repo; including its `personal-voice.md` sidecar when present), not the existing AI-drafted sections
-    - Place before the `### What I actually learned` section
+16. If it does, **extend the last Part**:
+    - Append paragraphs after the last Part's last paragraph, before `## Where things stand`.
+    - Move the end of that Part's date range to the month of the newest material added, in the
+      heading's own style: `(mid-September to December 2026)`, and across a year
+      `(mid-September 2026 to January 2027)`. Keep its start and its title.
+    - Never edit an earlier paragraph or an earlier Part, and never add a `## Part` heading.
+      Phillip decides where a Part begins. When the material looks like a new era, write it into
+      the last Part anyway and name the possible new Part in the report as a question for him.
+    - **Voice:** first person, as the story is written. Where an entry records a decision of
+      Phillip's, write it as his ("I"). Where it records only that something was done, leave the
+      doing with the agent, teammate or tool the entry names. Never write "the user". Use the
+      exact dates, numbers, versions and names the entries give, and let a paragraph end on a fact
+      rather than a lesson. The style constraints above apply in full. The voice reference is the
+      Parts as Phillip wrote them, with the first-person guidance in
+      `.aidd/skills/humanize-docs/SKILL.md` (staged; or `<aidd-root>/skills/humanize-docs/SKILL.md`
+      in the aidd repo; including its `personal-voice.md` sidecar when present).
 
-17. If no milestone criteria are met, only update the `_Last updated:` date.
+17. **Refresh the story's dated facts** on every completed scan, whether or not step 16 added
+    anything, after this run's diary files are written. Change nothing else.
+    - **`## Where things stand`:** its heading date, and the date and part of day in its first
+      sentence (first "As of the morning of December 3"), become the scan's, by the same rule as
+      the opening's span below. Change each stated fact the entries show has changed: remove an item that
+      finished, replace a public version that a newer publication superseded, and add unfinished
+      work the window's entries record. Leave every sentence that is still true as written. A
+      version is public only on publication evidence (a GitHub Release, a published package, or
+      the version a deployed site serves), never on a tag or a stamp on main. Keep its two
+      paragraphs, unfinished work and then public versions, and never append dated sections
+      under it.
+    - **The opening's span:** its end, "to the <part of day> of <Month D, YYYY>" (as first
+      written, "to the morning of December 3, 2026"), becomes the scan's date, with "morning"
+      (before noon), "afternoon" (before 6 p.m.) or "evening" from the scan's local time. Its
+      month count (first "twenty-seven months") becomes the whole months from August 26, 2024 to
+      the scan's date, in words.
+    - **The opening's diary size,** counted under `<applications-root>/beazley.org/devdiary/`:
+      day entries are `YYYY/MM/DD.md`, plain-language companions are `YYYY/MM/DDhl.md`, session
+      reports are every other `.md` under a `YYYY/MM/` folder, and the total is their sum.
+      devstory.md is not counted.
+    - **The `_Last updated:` footer:** the scan's date.
 
 ### Phase 7: Present Proposed Updates
 
@@ -287,8 +326,8 @@ For each repository that had commits since the cutoff, read the relevant data so
     - **New technical diary entries** - show each drafted entry in full, with its target file path
     - **New non-technical diary entries** - show each drafted entry in full, with its target file path
     - **Boundary-day addenda** - show each appended section in full, with its target file path
-    - **Dev story changes** - show drafted section, or "No new sections - milestone criteria not met"
-    - **Last Updated date** change for devstory.md
+    - **Dev story changes** - show the paragraphs added to the last Part and its heading change, or "Nothing added - milestone criteria not met"; and any possible new Part, as a question for Phillip
+    - **Dated facts** in devstory.md - show the refreshed `## Where things stand` section in full, the opening's span and size sentences before and after, and the `_Last updated:` change
 
 19. Apply the presented updates directly in the same run; the report is the review surface.
 
@@ -303,11 +342,16 @@ For each repository that had commits since the cutoff, read the relevant data so
     - **Days other than the boundary day are never rewritten.** If a file already exists for that date (either `DD.md` or `DDhl.md`), skip that entry (do not overwrite) and report the conflict in the run summary for later review
     - **A boundary day with an existing pair is amended, not skipped.** Append a `## Later that day (after HH:MM)` section - HH:MM being the watermark - to both `DD.md` and `DDhl.md`. The appended section carries the same bullet sections a new entry would (`**What changed:**`, `**Decisions & rationale:**`, `**Reflections:**` in the technical file; `**What happened:**`, `**Numbers and specifics:**`, `**How it went:**`, `**What's next:**` in the non-technical one), and the technical addendum ends with its own `_Covered through: ..._` line. Append only - never edit the text above the appended section. If the boundary day produced nothing after the watermark, leave both files untouched and say so in the report. If only one file in the pair exists, report the conflict and change neither file
 
-22. **Update devstory.md**:
-    - Insert new narrative section(s) before the `### What I actually learned` section
-    - Update the `_Last updated:` footer date to today's date
+22. **Update devstory.md**, and only as Phase 6 allows:
+    - Append any added paragraphs to the last Part, before `## Where things stand`, and move that
+      Part's end date
+    - Replace the `## Where things stand` section with its refreshed text
+    - Update the opening's span and size sentences, and the `_Last updated:` footer, to the scan's
+      date and counts
+    - Leave every other line as it is. Then format and check devstory.md with the diary files in
+      step 23
 
-23. **Format and verify** exactly the diary files this run wrote or amended, from
+23. **Format and verify** exactly the diary files this run wrote or amended, and devstory.md, from
     `<applications-root>/beazley.org`:
 
     ```bash
@@ -327,7 +371,7 @@ For each repository that had commits since the cutoff, read the relevant data so
 ## Notes
 
 - The diary is a source-material log. Dry facts are the goal - personality and voice get added by the human when a fact sheet becomes a post. A generated entry that reads like a finished, polished story is a defect, not a bonus.
-- The dev story uses a conversational but technically precise voice, subject to the style constraints above. Do not match the tone of existing AI-drafted sections; when in doubt, plainer wins.
+- The dev story is Phillip's first-person retrospective, rewritten by him on 2026-12-03. Match the Parts as he wrote them, under the style constraints above; when in doubt, plainer wins.
 - When scanning git logs, focus on substantive development - ignore merge commits and automated-only version bumps.
 - When multiple projects are active simultaneously, look for the narrative thread that connects them (template enabling apps, tools enabling workflows).
 - If there has been no meaningful development since the last update, say so clearly and do not create empty entries.

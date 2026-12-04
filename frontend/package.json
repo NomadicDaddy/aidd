@@ -1,9 +1,9 @@
 {
 	"name": "aidd-frontend",
 	"private": true,
-	"packageManager": "bun@1.4.3",
+	"packageManager": "bun@1.4.5",
 	"engines": {
-		"bun": ">=1.4.3"
+		"bun": ">=1.4.5"
 	},
 	"dependencies": {
 		"@dnd-kit/core": "6.3.1",

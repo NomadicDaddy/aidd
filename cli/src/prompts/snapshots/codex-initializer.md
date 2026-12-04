@@ -804,12 +804,12 @@ mkdir -p docs
 
 **CRITICAL: aidd launches a project from its root `package.json`. The app-launch control stays permanently disabled ("Unavailable / No dev/start script configured") unless the root `package.json` exposes the right script.**
 
-The scaffold seeds a placeholder `dev` script, but you MUST replace it with a real one (or the spernakit start/stop pair) before initialization is complete:
+The scaffold seeds a `dev` script that starts its starter React frontend (`bun run --cwd frontend dev`). Keep `dev` true to what starts the whole application before initialization is complete:
 
-- **Generic projects:** the root `package.json` MUST have a `dev` script that starts the application (frontend and/or backend) without blocking indefinitely on its own (the launcher manages the process lifecycle). Replace the seeded placeholder `dev` script with the real start command for the chosen stack.
+- **Generic projects:** the root `package.json` MUST have a `dev` script that starts the application (frontend and/or backend) without blocking indefinitely on its own (the launcher manages the process lifecycle). When the project gains a backend or server, or does not keep the starter frontend, change the seeded `dev` script to the real start command for the chosen stack.
 - **Spernakit projects:** the root `package.json` MUST expose both `start` and `stop` scripts (the spernakit launcher contract); a `dev` script is not required in that case.
 
-Do NOT leave the seeded placeholder `dev` script (`echo ... && exit 1`) in place; it only exists so a partially-initialized project is still launchable-by-contract.
+Do NOT leave a `dev` script that starts only part of the application, or one that exits without starting anything.
 
 ---
 
@@ -903,7 +903,7 @@ git log -1
 - [ ] `scripts/setup.ts` exists or was skipped (if already present)
 - [ ] Setup script executed successfully (if it exists)
 - [ ] Project structure created (frontend/, backend/, etc.)
-- [ ] Root `package.json` is launchable: generic projects expose a real `dev` script (placeholder removed); spernakit projects expose `start` + `stop`
+- [ ] Root `package.json` is launchable: generic projects expose a `dev` script that starts the whole application; spernakit projects expose `start` + `stop`
 - [ ] README.md created with comprehensive content
 - [ ] Git initialized and initial commit made
 - [ ] No corrupted files
@@ -929,10 +929,10 @@ git log -1
 git diff
 
 # Verify the project is launchable: a generic project must expose a `dev` script
-# (spernakit projects must expose `start` + `stop` instead). The placeholder
-# `dev` script seeded by the scaffold must have been replaced with a real one.
+# (spernakit projects must expose `start` + `stop` instead). If the project has a
+# backend or server, the `dev` script must start it, not only the starter frontend.
 jq '.scripts | has("dev") or (has("start") and has("stop"))' package.json
-# ^ Must print true. Also confirm the `dev` script is not the seeded "exit 1" placeholder.
+# ^ Must print true. Also confirm `dev` starts the whole application.
 
 # Run the repository quality gate without starting the application or implementing features
 bun run smoke:qc

@@ -44,6 +44,12 @@ export const REQUIRED_SCAFFOLD_PATHS = [
 	'scaffolding/.prettierrc',
 	'scaffolding/eslint.config.js',
 	'scaffolding/frontend/eslint.config.js',
+	'scaffolding/frontend/index.html',
+	'scaffolding/frontend/package.json',
+	'scaffolding/frontend/src/App.tsx',
+	'scaffolding/frontend/src/main.tsx',
+	'scaffolding/frontend/tsconfig.json',
+	'scaffolding/frontend/vite.config.ts',
 	'scaffolding/package.json',
 	'scaffolding/scripts/require-bun.ts',
 	'scaffolding/tsconfig.json',
@@ -113,6 +119,58 @@ export function findManifestParityProblems(rootValue: unknown, scaffoldValue: un
 	return problems;
 }
 
+/**
+ * A fresh project starts private at 0.1.0 (the fleet's first version), and takes its name from its
+ * own folder when aidd copies the scaffold in (cli/src/metadata/scaffoldManifest.ts). A name here
+ * would give every new project the same one.
+ */
+export function findScaffoldIdentityProblems(scaffoldValue: unknown): string[] {
+	const scaffold = asRecord(scaffoldValue);
+	if (scaffold === null) return ['scaffolding/package.json must be a JSON object.'];
+	const problems: string[] = [];
+	if (scaffold['private'] !== true) {
+		problems.push('scaffolding/package.json must set "private": true.');
+	}
+	if (scaffold['version'] !== '0.1.0') {
+		problems.push('scaffolding/package.json must set "version": "0.1.0".');
+	}
+	if ('name' in scaffold) {
+		problems.push('scaffolding/package.json must not set a name; aidd names each copy.');
+	}
+	return problems;
+}
+
+/**
+ * The scaffold's starter frontend is React 19, Vite and the React Compiler, the stack
+ * frontend/eslint.config.js (a byte-identical copy of aidd's) is written for. Every package it
+ * declares must carry aidd's own frontend version, so a fresh project starts on the versions
+ * aidd's gate already proves together, and the scaffold never pins one aidd does not use. It
+ * declares no packageManager or engines on purpose: the scaffold's root manifest carries the Bun
+ * pin for the whole workspace, as findManifestParityProblems checks.
+ */
+export function findScaffoldFrontendProblems(
+	ownerValue: unknown,
+	scaffoldValue: unknown,
+): string[] {
+	const owner = asRecord(ownerValue);
+	const scaffold = asRecord(scaffoldValue);
+	if (owner === null || scaffold === null)
+		return ['Both frontend manifests must be JSON objects.'];
+	const problems: string[] = [];
+	for (const field of ['dependencies', 'devDependencies']) {
+		const ownerDeps = asStringRecord(owner[field]) ?? {};
+		const scaffoldDeps = asStringRecord(scaffold[field]) ?? {};
+		for (const [name, version] of Object.entries(scaffoldDeps)) {
+			if (ownerDeps[name] !== version) {
+				problems.push(
+					`scaffolding/frontend/package.json ${field} ${name} must match frontend/package.json (${version} != ${ownerDeps[name] ?? 'missing'}).`,
+				);
+			}
+		}
+	}
+	return problems;
+}
+
 function normalizedPrettierConfig(value: unknown): null | string {
 	const config = asRecord(value);
 	if (config === null) return null;
@@ -141,10 +199,16 @@ export function findScaffoldParityProblems(rootDir = ROOT): string[] {
 	}
 
 	try {
+		const scaffoldManifest = parseJson(join(rootDir, 'scaffolding', 'package.json'));
 		problems.push(
 			...findManifestParityProblems(
 				parseJson(join(rootDir, 'package.json')),
-				parseJson(join(rootDir, 'scaffolding', 'package.json')),
+				scaffoldManifest,
+			),
+			...findScaffoldIdentityProblems(scaffoldManifest),
+			...findScaffoldFrontendProblems(
+				parseJson(join(rootDir, 'frontend', 'package.json')),
+				parseJson(join(rootDir, 'scaffolding', 'frontend', 'package.json')),
 			),
 		);
 	} catch (err) {

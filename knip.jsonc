@@ -33,6 +33,14 @@
 			"entry": ["src/App.tsx"],
 			"project": ["src/**/*.{css,ts,tsx}"],
 		},
+		// The scaffold's starter frontend: a workspace so its gate resolves the same React and Vite
+		// as aidd's own frontend. scripts/check-scaffold.ts holds the versions equal. aidd's lint,
+		// typecheck, knip and licence inventory seeing it is intended: fix a finding there, never by
+		// dropping the workspace (record remediation-scaffold-fresh-app-contract).
+		"scaffolding/frontend": {
+			"entry": ["src/main.tsx"],
+			"project": ["src/**/*.{ts,tsx}"],
+		},
 		"shared": {},
 	},
 }

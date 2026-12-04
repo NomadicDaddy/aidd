@@ -1,4 +1,7 @@
+# secrets: every .env variant holds live credentials; only the example is tracked
 .env
+.env.*
+!.env.example
 
 # tooling/caches
 .worktrees/

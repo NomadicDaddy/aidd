@@ -5,11 +5,11 @@
 // to see. Package managers all advertise themselves in npm_config_user_agent; bun's starts with
 // "bun/".
 //
-// The version floor exists because aidd ships as source: there is no bundled runtime, so the Bun
-// the person installing happens to have IS the runtime aidd runs on. `packageManager` is the
-// single pin — check-deps holds the CI workflows to it, and this holds the install to it — so a
-// downloader whose Bun predates a syntax or API the code uses fails here with the version to
-// install, rather than several commands later inside an unrelated stack trace.
+// The version floor exists because this repository runs from source on whatever Bun is installed:
+// no runtime is bundled, so the Bun the person installing happens to have IS the runtime the code
+// runs on. `packageManager` is the single pin, and this holds the install to it, so a Bun that
+// predates a syntax or API the code uses fails here with the version to install, rather than
+// several commands later inside an unrelated stack trace.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

@@ -1,7 +1,7 @@
 {
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
-		"@types/bun": "1.4.4",
+		"@types/bun": "1.4.5",
 		"eslint": "10.15.0",
 		"eslint-plugin-perfectionist": "5.13.0",
 		"eslint-plugin-react-hooks": "7.1.1",
@@ -16,11 +16,12 @@
 		"typescript-eslint": "8.72.2"
 	},
 	"engines": {
-		"bun": ">=1.4.3"
+		"bun": ">=1.4.5"
 	},
-	"packageManager": "bun@1.4.3",
+	"packageManager": "bun@1.4.5",
+	"private": true,
 	"scripts": {
-		"dev": "echo 'No dev script configured yet. Set the dev script in package.json to your app start command (e.g. vite or bun run server) so aidd can launch this project.' && exit 1",
+		"dev": "bun run --cwd frontend dev",
 		"format": "bunx prettier --write .",
 		"format:check": "bunx prettier --check .",
 		"lint": "eslint . --max-warnings 0",
@@ -28,7 +29,11 @@
 		"preinstall": "bun scripts/require-bun.ts",
 		"smoke:qc": "bun run smoke:qc:fast",
 		"smoke:qc:fast": "bun run typecheck && bun run lint && bun run format:check",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit && tsc -p frontend/tsconfig.json --noEmit"
 	},
-	"type": "module"
+	"type": "module",
+	"version": "0.1.0",
+	"workspaces": [
+		"frontend"
+	]
 }

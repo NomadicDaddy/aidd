@@ -43,6 +43,7 @@ const WORKSPACE_PACKAGE_FILES = [
 	'backend/package.json',
 	'cli/package.json',
 	'shared/package.json',
+	'scaffolding/frontend/package.json',
 ] as const;
 
 /**

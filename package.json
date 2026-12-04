@@ -12,7 +12,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
-		"@types/bun": "1.4.4",
+		"@types/bun": "1.4.5",
 		"@types/node": "26.6.6",
 		"drizzle-orm": "0.45.4",
 		"elysia": "1.4.32",
@@ -33,7 +33,7 @@
 		"typescript-eslint": "8.72.2"
 	},
 	"engines": {
-		"bun": ">=1.4.3"
+		"bun": ">=1.4.5"
 	},
 	"homepage": "https://beazley.org/projects/aidd/",
 	"keywords": [
@@ -52,7 +52,7 @@
 		"zai"
 	],
 	"license": "FSL-1.1-ALv2",
-	"packageManager": "bun@1.4.3",
+	"packageManager": "bun@1.4.5",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/NomadicDaddy/aidd.git"
@@ -180,6 +180,7 @@
 		"backend",
 		"cli",
 		"frontend",
-		"shared"
+		"shared",
+		"scaffolding/frontend"
 	]
 }

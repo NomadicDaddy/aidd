@@ -1,9 +1,9 @@
 {
 	"name": "aidd-backend",
 	"private": true,
-	"packageManager": "bun@1.4.3",
+	"packageManager": "bun@1.4.5",
 	"engines": {
-		"bun": ">=1.4.3"
+		"bun": ">=1.4.5"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "1.32.2",
@@ -17,7 +17,7 @@
 		"pino": "10.4.0"
 	},
 	"devDependencies": {
-		"@types/bun": "1.4.4",
+		"@types/bun": "1.4.5",
 		"@types/node": "26.6.6",
 		"typescript": "6.0.3"
 	},

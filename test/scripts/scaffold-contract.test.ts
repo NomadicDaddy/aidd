@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import {
 	findManifestParityProblems,
+	findScaffoldFrontendProblems,
+	findScaffoldIdentityProblems,
 	findScaffoldParityProblems,
 } from '../../scripts/check-scaffold.ts';
 import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
@@ -53,6 +55,32 @@ describe('scaffold contract', () => {
 			'scaffolding/package.json must define the smoke:qc script.',
 			'scaffolding/package.json must define the typecheck script.',
 		]);
+	});
+
+	test('a scaffold that is not a private, unnamed 0.1.0 package is rejected', () => {
+		expect(findScaffoldIdentityProblems({ name: 'demo', version: '1.0.0' })).toEqual([
+			'scaffolding/package.json must set "private": true.',
+			'scaffolding/package.json must set "version": "0.1.0".',
+			'scaffolding/package.json must not set a name; aidd names each copy.',
+		]);
+		expect(findScaffoldIdentityProblems({ private: true, version: '0.1.0' })).toEqual([]);
+	});
+
+	test('a scaffold frontend package off aidd frontend versions is rejected', () => {
+		const owner = {
+			dependencies: { react: '19.3.1' },
+			devDependencies: { vite: '8.3.8' },
+		};
+		const scaffold = {
+			dependencies: { react: '19.2.0' },
+			devDependencies: { leftpad: '1.0.0', vite: '8.3.8' },
+		};
+
+		expect(findScaffoldFrontendProblems(owner, scaffold)).toEqual([
+			'scaffolding/frontend/package.json dependencies react must match frontend/package.json (19.2.0 != 19.3.1).',
+			'scaffolding/frontend/package.json devDependencies leftpad must match frontend/package.json (1.0.0 != missing).',
+		]);
+		expect(findScaffoldFrontendProblems(owner, owner)).toEqual([]);
 	});
 
 	test('root smoke:qc executes the scaffold contract', () => {

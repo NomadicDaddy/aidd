@@ -1,7 +1,8 @@
 import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { pathExists } from './scaffoldFs.ts';
+import { nameScaffoldManifest } from './scaffoldManifest.ts';
 
 const rootScaffoldFiles = [
 	'.editorconfig',
@@ -47,6 +48,10 @@ export async function copyScaffoldFiles(
 	if (isInitializer && !ownsRootContract) {
 		await copyMissingEntries(source, projectDir, rootScaffoldFiles.filter(allowsTarget));
 		await copyMissingDirEntries(source, projectDir, rootScaffoldDirs.filter(allowsTarget));
+		// ownsRootContract was false, so a package.json here now is the scaffold's own fresh copy.
+		if (await pathExists(join(projectDir, 'package.json'))) {
+			await nameScaffoldManifest(projectDir);
+		}
 	}
 
 	const metadataScaffold = join(source, '.aidd');
@@ -100,6 +105,19 @@ async function copyMissingDirEntries(
 		if (!(await pathExists(source))) continue;
 		const target = join(targetDir, dir);
 		if (await pathExists(target)) continue;
-		await cp(source, target, { dereference: true, recursive: true });
+		await cp(source, target, {
+			dereference: true,
+			filter: isScaffoldSource,
+			recursive: true,
+		});
 	}
+}
+
+/**
+ * scaffolding/frontend is an aidd workspace, so aidd's own install gives it a node_modules of
+ * dependency links. A fresh project installs its own; copying aidd's, dereferenced, would put
+ * aidd's installed packages into every new project.
+ */
+function isScaffoldSource(source: string): boolean {
+	return basename(source) !== 'node_modules';
 }

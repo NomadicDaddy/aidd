@@ -74,7 +74,7 @@ manifest wins wherever they differ.
 | eslint                       | 10.12.0  |
 | typescript-eslint            | 8.71.1   |
 | prettier                     | 3.9.10   |
-| bun (engines/packageManager) | 1.4.3    |
+| bun (engines/packageManager) | 1.4.5    |
 
 ```bash
 rg '"(typescript|eslint|typescript-eslint|prettier)"' -g 'package.json'

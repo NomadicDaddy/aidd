@@ -722,7 +722,7 @@ A derived app records every deliberate difference from the template in `.templat
 
 | Technology        | Status | Check Command                                                                                            |
 | ----------------- | ------ | -------------------------------------------------------------------------------------------------------- |
-| Bun 1.4.2+        | `[ ]`  | `bun --version` (matches `packageManager`/`engines` in package.json)                                     |
+| Bun 1.4.5+        | `[ ]`  | `bun --version` (matches `packageManager`/`engines` in package.json)                                     |
 | Elysia            | `[ ]`  | Check backend/package.json                                                                               |
 | Drizzle ORM       | `[ ]`  | Check backend/package.json                                                                               |
 | pino logging      | `[ ]`  | Check backend/package.json                                                                               |

@@ -188,9 +188,6 @@ const nonRepositoryPrettyJsonWriters = [
 	'backend/src/services/settingsService.ts',
 	'backend/src/services/skillImports.ts',
 	'cli/src/metadata/log-cleaner.ts',
-	// A fresh project's package.json, never .aidd JSON: prettier prints package.json with its
-	// json-stringify parser, which JSON.stringify matches and printJson would not.
-	'cli/src/metadata/scaffoldManifest.ts',
 	'cli/src/modes/director.ts',
 	// Runtime setup evidence under canonical gitignored .aidd/reports/, never a source definition.
 	'cli/src/orchestrator/run/audit-dependencies-evidence.ts',

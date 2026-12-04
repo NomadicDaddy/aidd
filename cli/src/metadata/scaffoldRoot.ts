@@ -2,8 +2,10 @@ import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import { pathExists } from './scaffoldFs.ts';
-import { nameScaffoldManifest } from './scaffoldManifest.ts';
+import { namedScaffoldManifest } from './scaffoldManifest.ts';
 
+// The root manifest is installed apart from these files; see copyScaffoldFiles.
+const MANIFEST = 'package.json';
 const rootScaffoldFiles = [
 	'.editorconfig',
 	'.gitattributes',
@@ -11,7 +13,6 @@ const rootScaffoldFiles = [
 	'.prettierignore',
 	'.prettierrc',
 	'eslint.config.js',
-	'package.json',
 	'tsconfig.json',
 ];
 
@@ -46,11 +47,18 @@ export async function copyScaffoldFiles(
 	const ownsRootContract = await pathExists(join(projectDir, 'package.json'));
 	await mkdir(projectDir, { recursive: true });
 	if (isInitializer && !ownsRootContract) {
+		// The package.json is what marks the root contract as the project's own, so it is named
+		// first and written last: a run that fails before then leaves no manifest, and its retry
+		// copies whatever is still missing instead of taking a half-copied root as the project's.
+		const manifestSource = join(source, MANIFEST);
+		const manifest =
+			allowsTarget(MANIFEST) && (await pathExists(manifestSource))
+				? await namedScaffoldManifest(manifestSource, projectDir)
+				: null;
 		await copyMissingEntries(source, projectDir, rootScaffoldFiles.filter(allowsTarget));
 		await copyMissingDirEntries(source, projectDir, rootScaffoldDirs.filter(allowsTarget));
-		// ownsRootContract was false, so a package.json here now is the scaffold's own fresh copy.
-		if (await pathExists(join(projectDir, 'package.json'))) {
-			await nameScaffoldManifest(projectDir);
+		if (manifest !== null) {
+			await writeFile(join(projectDir, MANIFEST), manifest, { flag: 'wx' });
 		}
 	}
 

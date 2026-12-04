@@ -57,6 +57,17 @@ describe('the scaffold names each fresh project after its folder', () => {
 		expect(packageNameFor(`/work/${'a'.repeat(300)}`)).toHaveLength(214);
 	});
 
+	test('npm-rejected characters and reserved names never reach a new package', () => {
+		expect(packageNameFor('/work/my~app')).toBe('my-app');
+		expect(packageNameFor("/work/Bob's (Notes)!")).toBe('bob-s-notes');
+		expect(packageNameFor('/work/favicon.ico')).toBe('favicon.ico-app');
+		expect(packageNameFor('/work/node_modules')).toBe('node_modules-app');
+		expect(packageNameFor('/work/HTTP')).toBe('http-app');
+		expect(packageNameFor('/work/fs')).toBe('fs-app');
+		// Cut to the limit, the name never ends on the separator the cut left behind.
+		expect(packageNameFor(`/work/${'a'.repeat(213)} b`)).toBe('a'.repeat(213));
+	});
+
 	test('a fresh project gets a named, sorted manifest that keeps 0.1.0 and private', async () => {
 		const root = await testTempDir('aidd-scaffold-manifest-');
 		roots.push(root);
@@ -96,6 +107,37 @@ describe('the scaffold names each fresh project after its folder', () => {
 		await scaffoldProjectAssets(initializerPlan(projectDir), aiddRoot);
 
 		expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toBe(named);
+	});
+
+	test('a copy that fails leaves no manifest, so the retry finishes the scaffold', async () => {
+		const root = await testTempDir('aidd-scaffold-retry-');
+		roots.push(root);
+		const aiddRoot = await makeAiddRoot(root, UNNAMED_SCAFFOLD);
+		const scripts = join(aiddRoot, 'scaffolding', 'scripts');
+		await mkdir(scripts, { recursive: true });
+		await writeFile(join(scripts, 'require-bun.ts'), '// guard\n');
+		// A link to nothing: the dereferencing copy of scripts/ fails on it.
+		const broken = join(scripts, 'broken');
+		await symlink(join(root, 'missing'), broken, 'junction');
+		const projectDir = join(root, 'Keep Notes');
+
+		await expect(
+			scaffoldProjectAssets(initializerPlan(projectDir), aiddRoot),
+		).rejects.toThrow();
+		expect(existsSync(join(projectDir, 'package.json'))).toBe(false);
+
+		await removeTempTree(broken);
+		// The failed copy can leave scripts/ half made, and a retry skips a folder that exists. That
+		// is the dir copy's own limit, apart from the manifest this test is about.
+		await removeTempTree(join(projectDir, 'scripts'));
+		await scaffoldProjectAssets(initializerPlan(projectDir), aiddRoot);
+
+		expect(await readFile(join(projectDir, 'scripts', 'require-bun.ts'), 'utf8')).toBe(
+			'// guard\n',
+		);
+		expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toContain(
+			'"name": "keep-notes"',
+		);
 	});
 });
 

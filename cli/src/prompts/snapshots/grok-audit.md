@@ -1133,14 +1133,14 @@ The OWASP API Security Top 10 addresses API-specific threats beyond the Web Top 
 # Primary dependency gate — pinned-version check (part of smoke:qc)
 bun run check-deps
 
-# Supplementary advisory scan (requires a recent Bun; baseline is Bun 1.4.5+)
+# Supplementary advisory scan (requires a recent Bun; baseline is Bun 1.4.2+)
 bun audit
 
 # Scan for secrets in git history
 bunx gitleaks detect --source . --verbose
 ```
 
-`bun run check-deps` is the canonical, required dependency gate (it runs as part of `smoke:qc`). `bun audit` is a supplementary advisory scan whose availability varies by Bun version (the stack baseline is Bun 1.4.5+); treat its absence on older Bun as a non-finding and rely on `check-deps`.
+`bun run check-deps` is the canonical, required dependency gate (it runs as part of `smoke:qc`). `bun audit` is a supplementary advisory scan whose availability varies by Bun version (the stack baseline is Bun 1.4.2+); treat its absence on older Bun as a non-finding and rely on `check-deps`.
 
 ### Security Monitoring
 

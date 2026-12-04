@@ -2,11 +2,12 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { scaffoldProjectAssets } from '../../cli/src/metadata/scaffold.ts';
 import { packageNameFor } from '../../cli/src/metadata/scaffoldManifest.ts';
+import { publishManifest, STAGE_PREFIX } from '../../cli/src/metadata/scaffoldRoot.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
@@ -16,6 +17,11 @@ afterEach(async () => {
 	const pending = roots.splice(0);
 	for (let i = 0; i < pending.length; i++) await removeTempTree(pending[i] as string);
 });
+
+/** Manifest stages left in a project folder; publication must leave none. */
+async function stagesIn(projectDir: string): Promise<string[]> {
+	return (await readdir(projectDir)).filter((entry) => entry.startsWith(STAGE_PREFIX));
+}
 
 function initializerPlan(projectDir: string): RunPlan {
 	return { projectDir, prompt: { phase: 'initializer' }, scope: {} } as RunPlan;
@@ -109,35 +115,66 @@ describe('the scaffold names each fresh project after its folder', () => {
 		expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toBe(named);
 	});
 
-	test('a copy that fails leaves no manifest, so the retry finishes the scaffold', async () => {
+	test('a copy that fails part way leaves no manifest, and the retry completes it', async () => {
 		const root = await testTempDir('aidd-scaffold-retry-');
 		roots.push(root);
 		const aiddRoot = await makeAiddRoot(root, UNNAMED_SCAFFOLD);
 		const scripts = join(aiddRoot, 'scaffolding', 'scripts');
 		await mkdir(scripts, { recursive: true });
 		await writeFile(join(scripts, 'require-bun.ts'), '// guard\n');
-		// A link to nothing: the dereferencing copy of scripts/ fails on it.
-		const broken = join(scripts, 'broken');
+		await writeFile(join(scripts, 'zzz-late.ts'), '// late\n');
+		// A link to nothing, between the two files: the dereferencing copy of scripts/ fails on it
+		// after require-bun.ts and before zzz-late.ts.
+		const broken = join(scripts, 'zz-broken');
 		await symlink(join(root, 'missing'), broken, 'junction');
 		const projectDir = join(root, 'Keep Notes');
+		const projectScripts = join(projectDir, 'scripts');
 
 		await expect(
 			scaffoldProjectAssets(initializerPlan(projectDir), aiddRoot),
 		).rejects.toThrow();
+		// The run failed with scripts/ half copied, and left no manifest to mark it finished.
+		expect(existsSync(join(projectScripts, 'require-bun.ts'))).toBe(true);
+		expect(existsSync(join(projectScripts, 'zzz-late.ts'))).toBe(false);
 		expect(existsSync(join(projectDir, 'package.json'))).toBe(false);
+		expect(await stagesIn(projectDir)).toEqual([]);
 
+		// Only the broken source is repaired; the half-copied destination is left as it is, apart
+		// from an edit the project made meanwhile, which the retry must keep.
 		await removeTempTree(broken);
-		// The failed copy can leave scripts/ half made, and a retry skips a folder that exists. That
-		// is the dir copy's own limit, apart from the manifest this test is about.
-		await removeTempTree(join(projectDir, 'scripts'));
+		await writeFile(join(projectScripts, 'require-bun.ts'), '// edited by the project\n');
 		await scaffoldProjectAssets(initializerPlan(projectDir), aiddRoot);
 
-		expect(await readFile(join(projectDir, 'scripts', 'require-bun.ts'), 'utf8')).toBe(
-			'// guard\n',
+		expect(await readFile(join(projectScripts, 'zzz-late.ts'), 'utf8')).toBe('// late\n');
+		expect(await readFile(join(projectScripts, 'require-bun.ts'), 'utf8')).toBe(
+			'// edited by the project\n',
 		);
 		expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toContain(
 			'"name": "keep-notes"',
 		);
+		expect(await stagesIn(projectDir)).toEqual([]);
+	});
+
+	test('a manifest that appears before publication survives it, and no stage is left', async () => {
+		const projectDir = await testTempDir('aidd-scaffold-publish-');
+		roots.push(projectDir);
+		const competing = '{"name":"theirs"}\n';
+		await writeFile(join(projectDir, 'package.json'), competing);
+
+		await expect(publishManifest(projectDir, '{"name":"ours"}\n')).rejects.toThrow();
+
+		expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toBe(competing);
+		expect(await stagesIn(projectDir)).toEqual([]);
+	});
+
+	test('a publication into an empty folder writes the whole manifest', async () => {
+		const projectDir = await testTempDir('aidd-scaffold-publish-');
+		roots.push(projectDir);
+
+		await publishManifest(projectDir, '{"name":"ours"}\n');
+
+		expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toBe('{"name":"ours"}\n');
+		expect(await stagesIn(projectDir)).toEqual([]);
 	});
 });
 

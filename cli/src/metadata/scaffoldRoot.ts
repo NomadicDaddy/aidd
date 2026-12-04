@@ -1,4 +1,5 @@
-import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { cp, link, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import { pathExists } from './scaffoldFs.ts';
@@ -6,6 +7,7 @@ import { namedScaffoldManifest } from './scaffoldManifest.ts';
 
 // The root manifest is installed apart from these files; see copyScaffoldFiles.
 const MANIFEST = 'package.json';
+export const STAGE_PREFIX = `.${MANIFEST}.aidd-scaffold-`;
 const rootScaffoldFiles = [
 	'.editorconfig',
 	'.gitattributes',
@@ -48,18 +50,16 @@ export async function copyScaffoldFiles(
 	await mkdir(projectDir, { recursive: true });
 	if (isInitializer && !ownsRootContract) {
 		// The package.json is what marks the root contract as the project's own, so it is named
-		// first and written last: a run that fails before then leaves no manifest, and its retry
-		// copies whatever is still missing instead of taking a half-copied root as the project's.
+		// first and published last: a run that fails before then leaves no manifest, and its retry
+		// fills in whatever is still missing instead of taking a half-copied root as the project's.
 		const manifestSource = join(source, MANIFEST);
 		const manifest =
 			allowsTarget(MANIFEST) && (await pathExists(manifestSource))
 				? await namedScaffoldManifest(manifestSource, projectDir)
 				: null;
 		await copyMissingEntries(source, projectDir, rootScaffoldFiles.filter(allowsTarget));
-		await copyMissingDirEntries(source, projectDir, rootScaffoldDirs.filter(allowsTarget));
-		if (manifest !== null) {
-			await writeFile(join(projectDir, MANIFEST), manifest, { flag: 'wx' });
-		}
+		await fillMissingDirEntries(source, projectDir, rootScaffoldDirs.filter(allowsTarget));
+		if (manifest !== null) await publishManifest(projectDir, manifest);
 	}
 
 	const metadataScaffold = join(source, '.aidd');
@@ -103,7 +103,13 @@ async function copyMissingEntries(
 	}
 }
 
-async function copyMissingDirEntries(
+/**
+ * Copies each scaffold folder file by file, adding only what the project lacks. A folder that
+ * exists is filled in rather than skipped, so a retry completes one a failed run left half copied;
+ * a file already there, the project's or an earlier run's, is never overwritten. One limit: a
+ * file cut short by a crash inside its own copy counts as present, and the retry keeps it.
+ */
+async function fillMissingDirEntries(
 	sourceDir: string,
 	targetDir: string,
 	dirs: string[],
@@ -111,13 +117,31 @@ async function copyMissingDirEntries(
 	for (const dir of dirs) {
 		const source = join(sourceDir, dir);
 		if (!(await pathExists(source))) continue;
-		const target = join(targetDir, dir);
-		if (await pathExists(target)) continue;
-		await cp(source, target, {
+		await cp(source, join(targetDir, dir), {
 			dereference: true,
+			errorOnExist: false,
 			filter: isScaffoldSource,
+			force: false,
 			recursive: true,
 		});
+	}
+}
+
+/**
+ * Publishes the named manifest whole and never over another. The bytes go to a stage only this
+ * call owns, created exclusively, and a same-directory hard link makes them package.json in one
+ * step that fails if a package.json is already there, so a write that fails part way leaves no
+ * manifest for the next run to take as the project's own, and one that appeared meanwhile is kept.
+ * The stage is removed whether the write, the link or neither failed.
+ */
+export async function publishManifest(projectDir: string, manifest: string): Promise<void> {
+	const target = join(projectDir, MANIFEST);
+	const staged = join(projectDir, `${STAGE_PREFIX}${randomUUID()}`);
+	try {
+		await writeFile(staged, manifest, { flag: 'wx' });
+		await link(staged, target);
+	} finally {
+		await rm(staged, { force: true });
 	}
 }
 

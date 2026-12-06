@@ -17,7 +17,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { asFile, assertLockablePath } from './manifest-file.ts';
+import { asGitignore, type GitignoreNeed } from './ignores.ts';
+import { asFile, assertLockablePath, asTargets } from './manifest-file.ts';
 import { asRequires, assertRequirements } from './requires.ts';
 
 /**
@@ -81,6 +82,8 @@ export interface DiscoveredTargets {
 
 export interface SharedCoreGroup {
 	files: SharedCoreFile[];
+	/** Lines a target's root .gitignore must hold, and paths they must leave ignored: ignores.ts. */
+	gitignore?: GitignoreNeed;
 	/**
 	 * The one file in `files` that git dispatches. Written only where core.hooksPath resolves to
 	 * targetRoot; elsewhere the guards still install and dispatch is reported as unmanaged.
@@ -135,23 +138,6 @@ const OWNERS = new Set(['smokestack']);
 
 function fail(message: string): never {
 	throw new Error(`shared-core-manifest.json: ${message}`);
-}
-
-function asTargets(raw: unknown, where: string): DeclaredTargets | DiscoveredTargets {
-	if (raw === null || typeof raw !== 'object') fail(`${where} targets must be an object.`);
-	const targets = raw as Record<string, unknown>;
-	if (targets['model'] === 'declared') {
-		if (Object.keys(targets).length !== 1) fail(`${where} declared targets take no other key.`);
-		return { model: 'declared' };
-	}
-	if (targets['model'] === 'discovered') {
-		const marker = targets['marker'];
-		if (marker !== undefined && (typeof marker !== 'string' || marker.length === 0)) {
-			fail(`${where} discovered marker must be a non-empty path when present.`);
-		}
-		return { model: 'discovered', ...(typeof marker === 'string' ? { marker } : {}) };
-	}
-	return fail(`${where} targets.model must be 'declared' or 'discovered'.`);
 }
 
 function asGroup(raw: unknown, index: number): PastGroup {
@@ -237,6 +223,7 @@ function asGroup(raw: unknown, index: number): PastGroup {
 		...(wiring === undefined ? {} : { wiring: wiring as Record<string, string> }),
 		...(group['requiresPackageJson'] === true ? { requiresPackageJson: true } : {}),
 		...(wiringRequired === true ? { wiringRequired: true } : {}),
+		...asGitignore(group['gitignore'], where),
 		...(group['requires'] === undefined
 			? {}
 			: { requires: asRequires(group['requires'], where) }),

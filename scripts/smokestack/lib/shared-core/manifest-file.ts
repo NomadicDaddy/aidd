@@ -3,10 +3,28 @@
 
 import { posix } from 'node:path';
 
-import type { SharedCoreFile } from './manifest.ts';
+import type { DeclaredTargets, DiscoveredTargets, SharedCoreFile } from './manifest.ts';
 
 function fail(message: string): never {
 	throw new Error(`shared-core-manifest.json: ${message}`);
+}
+
+/** A group's `targets`, validated (manifest.ts DeclaredTargets and DiscoveredTargets). */
+export function asTargets(raw: unknown, where: string): DeclaredTargets | DiscoveredTargets {
+	if (raw === null || typeof raw !== 'object') fail(`${where} targets must be an object.`);
+	const targets = raw as Record<string, unknown>;
+	if (targets['model'] === 'declared') {
+		if (Object.keys(targets).length !== 1) fail(`${where} declared targets take no other key.`);
+		return { model: 'declared' };
+	}
+	if (targets['model'] === 'discovered') {
+		const marker = targets['marker'];
+		if (marker !== undefined && (typeof marker !== 'string' || marker.length === 0)) {
+			fail(`${where} discovered marker must be a non-empty path when present.`);
+		}
+		return { model: 'discovered', ...(typeof marker === 'string' ? { marker } : {}) };
+	}
+	return fail(`${where} targets.model must be 'declared' or 'discovered'.`);
 }
 
 /**

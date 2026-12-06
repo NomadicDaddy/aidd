@@ -209,9 +209,10 @@ export function settleRun(
 		if (dispatch === null) return;
 		const parts = readRecordParts(ownerRoot);
 		const key = rootKey(fleetRoot);
-		const reached = dispatchOf(dispatch.reached, fleetRoot);
+		const reached = dispatchOf(dispatch.reached, fleetRoot, ownerRoot);
 		const dropped = retiredHooks(dispatch.retired);
-		const merged = mergedSection(parts.dispatch[key], reached, dispatch.narrowed, dropped);
+		const before = parts.dispatch[key];
+		const merged = mergedSection(before, reached, dispatch.narrowed, dropped, dispatch.kept);
 		writeRecordParts(ownerRoot, { ...parts, dispatch: { ...parts.dispatch, [key]: merged } });
 	});
 	return recorded;

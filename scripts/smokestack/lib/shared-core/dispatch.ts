@@ -57,8 +57,8 @@ export function invokes(body: string, file: string): boolean {
  * The files a group's own hook chains, read out of the hook body rather than declared beside it.
  *
  * The hook already states this and cannot be wrong about it: the delivered pre-commit runs
- * leak-guard.sh and not leak-guard-setup.sh, which `prepare` runs instead. Both pre-commit variants
- * chain the same guard, so this is a property of the group rather than of the variant a particular
+ * leak-guard.sh and not leak-guard-setup.sh, which `prepare` runs instead. Every pre-commit variant
+ * chains the same guard, so this is a property of the group rather than of the variant a particular
  * target receives — which of them a target actually runs is settled separately, against that
  * target's real dispatcher.
  */

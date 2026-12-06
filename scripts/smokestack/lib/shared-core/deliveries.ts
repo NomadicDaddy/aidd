@@ -190,6 +190,7 @@ export function writeRecordParts(ownerRoot: string, parts: RecordParts): boolean
 							hooks: sorted(target.hooks, (hook) => ({
 								hash: hook.hash,
 								identical: hook.identical,
+								...(hook.reaches === undefined ? {} : { reaches: hook.reaches }),
 							})),
 						})),
 					),

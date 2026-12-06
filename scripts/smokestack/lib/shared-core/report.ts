@@ -19,6 +19,7 @@ import { type Finding, type GroupReport, isFatal } from './check.ts';
 import { type Deliveries, DELIVERIES_FILE, noRecord } from './deliveries.ts';
 import { dispatchWrite } from './dispatch-record.ts';
 import { hooksPath } from './dispatch.ts';
+import { deferredTargets, withoutDeferred } from './hook-defer.ts';
 import { planLocks } from './lock-plan.ts';
 import { writeLocks } from './lock-write.ts';
 import { LOCK_FILE } from './lock.ts';
@@ -188,11 +189,15 @@ export function reportWrite(
 	const record: Deliveries = deliveries ?? {};
 	const byName = new Map(manifest.map((g) => [g.name, g]));
 	const verb = dryRun ? 'would write' : 'wrote';
-	const owned = reports.filter((report) => {
+	const ours = reports.filter((report) => {
 		const refusal = ownershipRefusal(byName.get(report.group) as SharedCoreGroup, root);
 		if (refusal !== null) console.info(`\n${report.group} — not ours to write: ${refusal}.`);
 		return refusal === null;
 	});
+	// A locked target whose hooks this write leaves alone, and to which it would deliver a hook file,
+	// gets nothing at all this run (hook-defer.ts), so every step below works without it.
+	const deferred = deferredTargets(ours, byName, fleetRoot, root);
+	const owned = withoutDeferred(ours, deferred);
 	const groups = owned.map((report) => byName.get(report.group) as SharedCoreGroup);
 
 	// Both refusals below come before the first file, so a refused write has written nothing.
@@ -264,6 +269,7 @@ export function reportWrite(
 	if (plan.targets.length > 0) console.info(`\n${LOCK_FILE}`);
 	for (const directory of locks.written) console.info(`  ${verb.toUpperCase()} ${directory}`);
 	for (const reason of locks.withheld) console.info(`  WITHHELD    ${reason}`);
+	for (const reason of deferred.values()) console.info(`  DEFERRED    ${reason}`);
 	// Old copies go only where the lock now names the new paths. A withheld lock still names the old
 	// ones, so that target keeps both until a later write settles it. Every withheld reason starts
 	// with its target's directory (lock-write.ts).

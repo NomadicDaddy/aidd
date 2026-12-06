@@ -23,10 +23,11 @@ import type { SharedCoreGroup } from './manifest.ts';
 
 import { classifyBehind } from './behind.ts';
 import { departedFindings } from './delivery-check.ts';
-import { chainedByHook, runByGit } from './dispatch.ts';
+import { runByGit } from './dispatch.ts';
 import { skipReason } from './eligibility.ts';
 import {
 	differingHookFinding,
+	hookReach,
 	readDispatch,
 	standingFinding,
 	standingOf,
@@ -125,10 +126,9 @@ export function checkGroup(
 ): GroupReport {
 	const recorded = deliveries ?? {};
 	assertSourcesExist(group, ownerRoot);
-	// After assertSourcesExist, which is what lets this one read both variants without guarding.
-	assertVariantsDiffer(group, ownerRoot);
+	assertVariantsDiffer(group, ownerRoot); // after assertSourcesExist: reads every variant unguarded
 	assertHookChainIsCarried(group, ownerRoot);
-	const chained = chainedByHook(group, ownerRoot);
+	const { chained, dependencies } = hookReach(group, ownerRoot);
 	const generationsOf = generationReader(ownerRoot, group.sourceRoot);
 
 	const report: GroupReport = {
@@ -176,7 +176,7 @@ export function checkGroup(
 			// findings. eligibility.ts has already turned away a package.json that is merely broken.
 			if (file.requiresPackageJson === true && scripts === null) continue;
 			const name = file.target ?? file.source;
-			const standing = standingOf(group, name, dispatch, chained);
+			const standing = standingOf(group, name, dispatch, chained, dependencies);
 			if (standing === 'unmanaged-dispatch' || (standing === 'not-applicable' && !locked)) {
 				report.findings.push(standingFinding(group, name, standing, target.directory));
 			}

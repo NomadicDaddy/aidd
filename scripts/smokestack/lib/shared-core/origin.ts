@@ -8,7 +8,7 @@
  * of.
  *
  * The source of an installed path is found through the manifest as it stood at that commit: the
- * group's file entry, its `target`, and its variants. Either declared variant is a match, since
+ * group's file entry, its `target`, and its variants. Any declared variant is a match, since
  * which one a repository is due depends on its own package.json.
  *
  * Three outcomes, and the difference between the first two is the point. An owner that does not

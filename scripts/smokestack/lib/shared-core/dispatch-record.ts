@@ -17,9 +17,12 @@ import { join, posix } from 'node:path';
 import type { SharedCoreGroup } from './manifest.ts';
 
 import { isRecord } from './delivery-shape.ts';
+import { chainedByHook } from './dispatch.ts';
 import { dispatchedHash, hooksFolder, rawHash } from './dispatched.ts';
 import { GIT_HOOKS } from './git-hooks.ts';
-import { installedPath } from './lock.ts';
+import { reachedBy, readDispatch } from './hook.ts';
+import { installedPath, lockFileIn } from './lock.ts';
+import { carriedDependencies } from './owner.ts';
 
 /** One delivered hook as git would dispatch it. */
 export interface HookDispatch {
@@ -34,6 +37,12 @@ export interface HookDispatch {
 	 * (DRIFT or BEHIND), not this one.
 	 */
 	identical: boolean;
+	/**
+	 * For a target with no lock whose hook another tool dispatches: the group's files that
+	 * dispatcher reaches, which are all the write delivered there (hook.ts reachedBy). Reconcile
+	 * holds the dispatcher to `hash`, so a later change to it is named rather than trusted.
+	 */
+	reaches?: string[];
 }
 
 /** One target: the folder git dispatches from (null where git could not say) and its hooks. */
@@ -77,6 +86,8 @@ type Reach = { directories: string[]; group: SharedCoreGroup }[];
 
 /** What a successful write hands the record of dispatch. */
 export interface DispatchWrite {
+	/** Targets the write deferred (hook-defer.ts): their recorded dispatch stays as it was. */
+	kept: string[];
 	/** Narrowed with `--only` or `--group`: merge hook by hook, and drop no target. */
 	narrowed: boolean;
 	/** The hook groups the write delivered, and where. */
@@ -93,7 +104,7 @@ export interface DispatchWrite {
  * keeps its hooks recorded (Roger #84886).
  */
 export function dispatchWrite(
-	owned: { group: string; reached: string[] }[],
+	owned: { deferred?: string[]; group: string; reached: string[] }[],
 	byName: Map<string, SharedCoreGroup>,
 	write: { groups: string[]; only?: Set<string>; retire: Set<string> },
 	retired: { directory: string; group: string }[],
@@ -103,6 +114,7 @@ export function dispatchWrite(
 		return group === undefined ? [] : [{ directories, group }];
 	};
 	return {
+		kept: [...new Set(owned.flatMap((report) => report.deferred ?? []))],
 		narrowed: write.only !== undefined || write.groups.length > 0,
 		reached: owned
 			.filter((report) => !write.retire.has(report.group))
@@ -126,22 +138,51 @@ export function retiredHooks(retired: Reach): Map<string, string[]> {
 
 /**
  * The dispatch of every target the given hook groups reached, each target's hooks from every
- * group that reached it. A group that delivers no hook adds nothing.
+ * group that reached it. A group that delivers no hook adds nothing. Nor does a group the write
+ * stood down in a target with no lock (check.ts, clause 4): where nothing dispatches it, it
+ * delivered nothing and records nothing; where another tool does, it records only the group's own
+ * hook, with what that dispatcher reaches. A locked target is held to its whole group.
  */
-export function dispatchOf(reached: Reach, fleetRoot: string): DispatchSection {
+export function dispatchOf(reached: Reach, fleetRoot: string, ownerRoot: string): DispatchSection {
 	const hooksByTarget = new Map<string, Map<string, string>>();
+	const reachesByTarget = new Map<string, Map<string, string[]>>();
 	for (const { directories, group } of reached) {
 		const hooks = deliveredHooks(group);
 		if (hooks.size === 0) continue;
+		// What the owner's hook chains, read once per group and only where a foreign dispatcher needs it.
+		let chain: { chained: Set<string>; dependencies: Map<string, Set<string>> } | undefined;
 		for (const directory of directories) {
+			const path = join(fleetRoot, directory);
+			let taken = hooks;
+			if (group.hook !== undefined && lockFileIn(path) === null) {
+				const dispatch = readDispatch(group, path);
+				if (dispatch.unguarded) continue;
+				if (!dispatch.dispatches) {
+					const installed = hooks.get(group.hook);
+					if (installed === undefined) continue;
+					taken = new Map([[group.hook, installed]]);
+					chain ??= {
+						chained: chainedByHook(group, ownerRoot),
+						dependencies: carriedDependencies(group, ownerRoot),
+					};
+					const reaches = reachedBy(dispatch, chain.chained, chain.dependencies);
+					const byHook = reachesByTarget.get(directory) ?? new Map<string, string[]>();
+					reachesByTarget.set(directory, byHook.set(group.hook, [...reaches].sort()));
+				}
+			}
 			const known = hooksByTarget.get(directory) ?? new Map<string, string>();
-			for (const [name, installed] of hooks) known.set(name, installed);
+			for (const [name, installed] of taken) known.set(name, installed);
 			hooksByTarget.set(directory, known);
 		}
 	}
 	const section: DispatchSection = {};
 	for (const [directory, hooks] of hooksByTarget) {
-		section[directory] = targetDispatch(join(fleetRoot, directory), hooks);
+		const target = targetDispatch(join(fleetRoot, directory), hooks);
+		for (const [hook, reaches] of reachesByTarget.get(directory) ?? []) {
+			const read = target.hooks[hook];
+			if (read !== undefined) target.hooks[hook] = { ...read, reaches };
+		}
+		section[directory] = target;
 	}
 	return section;
 }
@@ -158,14 +199,27 @@ export function dispatchOf(reached: Reach, fleetRoot: string): DispatchSection {
  * groups stay (Roger #84857). A hook this write read at that target, for a group it still
  * delivers there, is never dropped, so retiring one group cannot erase another's hook of the same
  * name (Morticia #84887).
+ *
+ * A target in `kept` was deferred (hook-defer.ts): the write changed nothing there, so even a write
+ * that was not narrowed keeps its recorded entry whole, matching its confirmed groups and lock.
  */
 export function mergedSection(
 	before: DispatchSection | undefined,
 	reached: DispatchSection,
 	narrowed: boolean,
 	dropped: Map<string, string[]> = new Map(),
+	kept: string[] = [],
 ): DispatchSection {
 	const merged: DispatchSection = narrowed ? { ...before } : { ...reached };
+	for (const directory of kept) {
+		if (
+			before !== undefined &&
+			Object.hasOwn(before, directory) &&
+			!Object.hasOwn(reached, directory)
+		) {
+			merged[directory] = before[directory] as DispatchSection[string];
+		}
+	}
 	if (narrowed) {
 		for (const [directory, target] of Object.entries(reached)) {
 			const kept =
@@ -203,7 +257,12 @@ function asHook(raw: unknown, where: string): HookDispatch {
 	) {
 		throw new Error(`${where}: expected { hash: sha256 or null, identical: boolean }.`);
 	}
-	return { hash, identical: raw['identical'] };
+	const reaches = raw['reaches'];
+	if (reaches === undefined) return { hash, identical: raw['identical'] };
+	if (!Array.isArray(reaches) || reaches.some((name) => typeof name !== 'string')) {
+		throw new Error(`${where}: reaches must be an array of file names.`);
+	}
+	return { hash, identical: raw['identical'], reaches: reaches as string[] };
 }
 
 /** One fleet root's dispatch section, checked in full as it is read. */

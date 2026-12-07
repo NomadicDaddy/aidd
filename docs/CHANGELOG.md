@@ -2,6 +2,21 @@
 
 All notable public aidd releases are documented here.
 
+## [3.11.0] - 2026-12-07
+
+### Added
+
+- `aidd records` changes a project's `.aidd` records through one command, so records no longer need a hand-built kit for each change. It has five operations:
+    - `intake` files a new record together with its roadmap mapping.
+    - `change` sets or removes named fields, appends notes, applies a JSON merge patch or moves a record to another milestone, and leaves everything else in the record as it was.
+    - `close` marks a record completed and passing, with its shipped version and a dated note naming the merge commit.
+    - `fold` gives a completed finding's target the merged spec, then removes the finding and its mapping.
+    - `remove` removes a record and its mapping.
+- Without `--apply`, `aidd records` checks the change, prints each file's before and after SHA-256 and the check-features result, and writes nothing.
+- With `--apply`, it refuses while an aidd run is active in the project. It also refuses unless every file it will write is named with `--expect` and still has that hash, or is still absent.
+- Before it writes anything, `aidd records` copies every file it touches to `.aidd/reports/records/<date>-<operation>-<id>/` with a manifest. It then checks that nothing it validated has changed since. It stages each new file beside its target, validates it with check-features' rules and publishes all or none.
+- If a write fails, `aidd records` restores what it already published from the archive and names the failed file. A file that can't be read back counts as a failure. If the restore can't confirm a file, it keeps the archive and the stages, and names each unconfirmed file with the steps to finish by hand. `docs/reference/what-aidd-modifies.md` describes the command and what it changes.
+
 ## [3.10.13] - 2026-12-04
 
 ### Changed

@@ -14,7 +14,7 @@ All notable public aidd releases are documented here.
     - `remove` removes a record and its mapping.
 - Without `--apply`, `aidd records` checks the change, prints each file's before and after SHA-256 and the check-features result, and writes nothing.
 - With `--apply`, it refuses while an aidd run is active in the project. It also refuses unless every file it will write is named with `--expect` and still has that hash, or is still absent.
-- Before it writes anything, `aidd records` copies every file it touches to `.aidd/reports/records/<date>-<operation>-<id>/` with a manifest. It then checks that nothing it validated has changed since. It stages each new file beside its target, validates it with check-features' rules and publishes all or none.
+- Before it writes anything, `aidd records` validates the whole result with check-features' rules and checks each file's layout. Only then, holding the checkout lease, does it refuse on an active run or on a file that differs from what it read. Next it copies each existing original to `.aidd/reports/records/<date>-<operation>-<id>/`, with a manifest that also lists the files that didn't exist yet, and stages each new file beside its target. It then checks all of that once more and publishes all or none.
 - If a write fails, `aidd records` restores what it already published from the archive and names the failed file. A file that can't be read back counts as a failure. If the restore can't confirm a file, it keeps the archive and the stages, and names each unconfirmed file with the steps to finish by hand. `docs/reference/what-aidd-modifies.md` describes the command and what it changes.
 
 ## [3.10.13] - 2026-12-04

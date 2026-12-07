@@ -114,6 +114,21 @@ function writeThrough(handle: FileHandle, content: string): Promise<void> {
 	return handle.writeFile(content);
 }
 
+/** Write a stage and close its handle. A close that fails after a failed write never hides it. */
+async function writeAndClose(
+	handle: FileHandle,
+	content: string,
+	write: StageWrite,
+): Promise<void> {
+	try {
+		await write(handle, content);
+	} catch (error) {
+		await handle.close().catch(() => undefined);
+		throw error;
+	}
+	await handle.close();
+}
+
 /**
  * Create the stage file exclusively. One that is already there was left by another operation (a
  * failed restore keeps its stages as evidence), so it refuses and leaves that stage alone.
@@ -148,11 +163,7 @@ export async function stageChanges(
 		if (folder !== undefined) created.folders.push(folder);
 		const handle = await reserveStage(stage, change);
 		created.stages.push(stage);
-		try {
-			await write(handle, change.after);
-		} finally {
-			await handle.close();
-		}
+		await writeAndClose(handle, change.after, write);
 	}
 }
 

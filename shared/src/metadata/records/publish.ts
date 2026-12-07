@@ -115,6 +115,8 @@ function manualSteps(archive: string, changes: FileChange[], paths: string[]): s
 /**
  * Put back everything this publish touched. Each restore is attempted even when one fails; only a
  * complete restore removes the stages, so a failed one leaves every piece of evidence in place.
+ * Once the restore is confirmed, a stage that won't come out must not replace the publish failure
+ * being reported: the project is back as it was, and the next apply refuses that stage by name.
  */
 async function rollBack(
 	metadataDir: string,
@@ -137,7 +139,7 @@ async function rollBack(
 			),
 		);
 	}
-	await removeStages(metadataDir, context.all);
+	await removeStages(metadataDir, context.all).catch(() => undefined);
 }
 
 /** Restores one file from the archive; replaceable so tests can fail the restore as well. */

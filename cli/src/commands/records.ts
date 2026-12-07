@@ -191,6 +191,11 @@ function reportFailure(err: unknown): number {
 	}
 	if (err instanceof RecordPublishFailure) {
 		console.error(`FAILED: ${err.message}; every file was restored from the archive`);
+		if (err.leftovers.length > 0) {
+			console.error(
+				`Stage files the cleanup could not remove (remove them before the next apply):\n  ${err.leftovers.join('\n  ')}`,
+			);
+		}
 		return 1;
 	}
 	if (err instanceof RecordRestoreFailure) {

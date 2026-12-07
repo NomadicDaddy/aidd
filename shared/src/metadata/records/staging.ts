@@ -32,7 +32,7 @@ export function nothingCreated(): Created {
 	return { archive: false, folders: [], stages: [] };
 }
 
-const STAGE_SUFFIX = '.records-stage';
+export const STAGE_SUFFIX = '.records-stage';
 
 /** Where a planned file stages before it is renamed over its target. */
 export function stagePath(metadataDir: string, change: FileChange): string {

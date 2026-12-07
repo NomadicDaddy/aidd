@@ -34,16 +34,19 @@ export class RecordRefusal extends Error {
 
 /**
  * A publish failed part way and every file already published was restored from the archive. The
- * project matches its before state; `path` names the file whose write failed.
+ * project matches its before state; `path` names the file whose write failed. `leftovers` lists
+ * the stage files (paths from the project root) that could not be removed after the restore.
  */
 export class RecordPublishFailure extends Error {
 	override readonly name = 'RecordPublishFailure';
 	readonly path: string;
+	readonly leftovers: string[];
 
-	constructor(path: string, cause: unknown) {
+	constructor(path: string, cause: unknown, leftovers: string[]) {
 		const detail = cause instanceof Error ? cause.message : String(cause);
 		super(`could not publish ${path}: ${detail}`, { cause });
 		this.path = path;
+		this.leftovers = leftovers;
 	}
 }
 

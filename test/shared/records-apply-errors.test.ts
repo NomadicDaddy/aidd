@@ -70,6 +70,36 @@ describe('aidd records: cleanup never replaces the failure it follows', () => {
 		);
 		expect(new Map(live)).toEqual(run.before);
 		expect(after.has(`${leftoverStage}/held`)).toBe(true);
+		expect((failure as RecordPublishFailure).leftovers).toEqual([`.aidd/${leftoverStage}`]);
+	});
+
+	test('every stage removal is tried after a confirmed restore, and each one left is listed', async () => {
+		const run = await preparedApply(intakeTrash);
+		const io = {
+			...nodePublishIo,
+			// The first stage, the new record's, becomes a folder holding a file and is refused.
+			rename: async (from: string, to: string): Promise<void> => {
+				if (!to.endsWith('feature.json')) return nodePublishIo.rename(from, to);
+				await rm(from);
+				await mkdir(from);
+				await writeFile(join(from, 'held'), 'kept open');
+				throw new Error('the record rename was refused');
+			},
+		};
+		const failure = await executePlan(run.snapshot, run.plan, {
+			apply: true,
+			archive: run.archive,
+			expect: expectAll(run.plan),
+			io,
+		}).catch((error: unknown) => error);
+		expect(failure).toBeInstanceOf(RecordPublishFailure);
+		expect(((failure as Error).cause as Error).message).toBe('the record rename was refused');
+		const stuck = `${newFolder}/feature.json.records-stage`;
+		expect((failure as RecordPublishFailure).leftovers).toEqual([`.aidd/${stuck}`]);
+		// The roadmap's stage, after the stuck one, was still removed.
+		const after = await projectState(run.project);
+		expect(after.has(leftoverStage)).toBe(false);
+		expect(after.has(`${stuck}/held`)).toBe(true);
 	});
 
 	test('a stage that will not come out after a failed write keeps the write failure', async () => {

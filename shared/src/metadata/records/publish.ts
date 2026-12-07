@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path';
 
 import { readOptional, sha256OrAbsent } from './snapshot.ts';
-import { readOptionalDir, stagePath } from './staging.ts';
+import { readOptionalDir, STAGE_SUFFIX, stagePath } from './staging.ts';
 import { type FileChange, RecordPublishFailure, RecordRestoreFailure } from './types.ts';
 
 /** The file operations a publish makes, replaceable so tests can fail one on purpose. */
@@ -16,11 +16,19 @@ export const nodePublishIo: PublishIo = {
 	rm: (path) => rm(path),
 };
 
-/** Remove the stage files of a fully staged plan; every one of them is this apply's. */
-async function removeStages(metadataDir: string, changes: FileChange[]): Promise<void> {
+/**
+ * Remove the stage files of a fully staged plan; every one of them is this apply's. Each removal is
+ * attempted even when one fails, and the stages that remain are returned as `.aidd/` paths.
+ */
+async function removeStages(metadataDir: string, changes: FileChange[]): Promise<string[]> {
+	const left: string[] = [];
 	for (const change of changes) {
-		if (change.after !== null) await rm(stagePath(metadataDir, change), { force: true });
+		if (change.after === null) continue;
+		await rm(stagePath(metadataDir, change), { force: true }).catch(() => {
+			left.push(`.aidd/${change.path}${STAGE_SUFFIX}`);
+		});
 	}
+	return left;
 }
 
 /** Remove now-empty folders from `path`'s folder up to, but not including, `stop`. */
@@ -116,14 +124,15 @@ function manualSteps(archive: string, changes: FileChange[], paths: string[]): s
  * Put back everything this publish touched. Each restore is attempted even when one fails; only a
  * complete restore removes the stages, so a failed one leaves every piece of evidence in place.
  * Once the restore is confirmed, a stage that won't come out must not replace the publish failure
- * being reported: the project is back as it was, and the next apply refuses that stage by name.
+ * being reported: the project is back as it was, and the stages that remain are returned so the
+ * failure can list them beside it (the next apply refuses each by name).
  */
 async function rollBack(
 	metadataDir: string,
 	archive: string,
 	touched: FileChange[],
 	context: { all: FileChange[]; failedPath: string; restoreIo: RestoreIo },
-): Promise<void> {
+): Promise<string[]> {
 	for (const change of [...touched].reverse()) {
 		await context.restoreIo(metadataDir, archive, change).catch(() => undefined);
 	}
@@ -139,7 +148,7 @@ async function rollBack(
 			),
 		);
 	}
-	await removeStages(metadataDir, context.all).catch(() => undefined);
+	return removeStages(metadataDir, context.all);
 }
 
 /** Restores one file from the archive; replaceable so tests can fail the restore as well. */
@@ -158,7 +167,7 @@ async function verifyPublished(
 ): Promise<void> {
 	const failed = (await mismatches(metadataDir, changes, 'after'))[0];
 	if (failed === undefined) return;
-	await rollBack(metadataDir, archive, changes, {
+	const leftovers = await rollBack(metadataDir, archive, changes, {
 		all: changes,
 		failedPath: failed.path,
 		restoreIo,
@@ -167,7 +176,7 @@ async function verifyPublished(
 		failed.unreadable === undefined
 			? 'it did not hold the planned content after publishing'
 			: `it could not be read back to verify it: ${failed.unreadable}`;
-	throw new RecordPublishFailure(failed.path, new Error(reason));
+	throw new RecordPublishFailure(failed.path, new Error(reason), leftovers);
 }
 
 /**
@@ -187,12 +196,12 @@ export async function publishChanges(
 		try {
 			await publishOne(metadataDir, change, io);
 		} catch (error) {
-			await rollBack(metadataDir, archive, [...published, change], {
+			const leftovers = await rollBack(metadataDir, archive, [...published, change], {
 				all: changes,
 				failedPath: change.path,
 				restoreIo,
 			});
-			throw new RecordPublishFailure(change.path, error);
+			throw new RecordPublishFailure(change.path, error, leftovers);
 		}
 		published.push(change);
 	}

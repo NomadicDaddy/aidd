@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { type FileHandle, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { executePlan } from '../../shared/src/metadata/records/execute.ts';
 import { planChange } from '../../shared/src/metadata/records/plan-change.ts';
 import { planIntake } from '../../shared/src/metadata/records/plan-intake.ts';
@@ -174,7 +175,7 @@ describe('aidd records: verification is part of the transaction', () => {
 		const run = await preparedApply(intakeTrash);
 		const restore = async (metadataDir: string, archive: string, change: FileChange) => {
 			const target = join(metadataDir, change.path);
-			await rm(target, { force: true, recursive: true });
+			await removeTempTree(target);
 			if (change.before !== null) await writeFile(target, change.before);
 			expect(archive).toBe(run.archive);
 		};

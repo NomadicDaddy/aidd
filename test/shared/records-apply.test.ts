@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { acquireCheckoutLease } from '../../shared/src/metadata/checkout-leases.ts';
 import { executePlan } from '../../shared/src/metadata/records/execute.ts';
 import { planChange } from '../../shared/src/metadata/records/plan-change.ts';
@@ -127,7 +128,7 @@ describe('aidd records: apply', () => {
 				expect: expectAll(run.plan),
 			}),
 		).rejects.toThrow(/run is active/u);
-		await rm(runs, { force: true, recursive: true });
+		await removeTempTree(runs);
 		expect(await projectState(run.project)).toEqual(run.before);
 	});
 

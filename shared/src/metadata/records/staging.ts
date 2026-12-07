@@ -8,7 +8,7 @@ import {
 	rmdir,
 	writeFile,
 } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, toNamespacedPath } from 'node:path';
 
 import { sha256OrAbsent } from './snapshot.ts';
 import { type FileChange, type RecordPlan, RecordRefusal } from './types.ts';
@@ -167,12 +167,15 @@ export async function stageChanges(
 	}
 }
 
+/**
+ * Remove a folder this apply created, only if it is empty, so nothing inside it is ever deleted.
+ * One already gone counts as removed; one still holding anything throws, and is reported as left.
+ */
 async function removeEmptyFolder(folder: string): Promise<void> {
 	try {
 		await rmdir(folder);
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		if (code !== 'ENOENT' && code !== 'ENOTEMPTY') throw error;
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 	}
 }
 
@@ -189,7 +192,9 @@ export async function removeCreated(
 	const left: string[] = [];
 	async function attempt(path: string, remove: () => Promise<void>): Promise<void> {
 		await remove().catch(() => {
-			left.push(`.aidd/${relative(metadataDir, path).replaceAll('\\', '/')}`);
+			// mkdir reports a created folder in \\?\ form on Windows, so compare both in that form.
+			const from = relative(toNamespacedPath(metadataDir), toNamespacedPath(path));
+			left.push(`.aidd/${from.replaceAll('\\', '/')}`);
 		});
 	}
 	for (const stage of created.stages) await attempt(stage, () => rm(stage, { force: true }));

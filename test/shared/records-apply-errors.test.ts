@@ -13,12 +13,15 @@ import {
 	intakeTrash,
 	preparedApply,
 	projectState,
+	sha,
 } from '../_helpers/records-project.ts';
 
 // Morticia's two non-blocking findings on 9e86cbcb: the error a caller sees is the one that
 // happened, not one raised while cleaning up after it.
 
 const leftoverStage = 'roadmap.json.records-stage';
+/** The record folder intakeTrash's apply creates; its stage is the first one written. */
+const newFolder = 'features/trash';
 
 describe('aidd records: cleanup never replaces the failure it follows', () => {
 	test('a stage write that fails is reported even when closing its handle fails too', async () => {
@@ -91,12 +94,38 @@ describe('aidd records: cleanup never replaces the failure it follows', () => {
 			expect: expectAll(run.plan),
 			io: { ...nodePublishIo, writeStage },
 		}).catch((error: unknown) => error);
-		expect(stage).not.toBe('');
+		expect(stage).toBe(`${newFolder}/feature.json.records-stage`);
 		expect(failure).toBeInstanceOf(RecordCleanupIncomplete);
 		expect(((failure as Error).cause as Error).message).toBe('the stage write failed');
-		expect((failure as RecordCleanupIncomplete).leftovers).toEqual([`.aidd/${stage}`]);
+		// The folder this apply created stays too, since the stage is in it, and is listed as left.
+		expect((failure as RecordCleanupIncomplete).leftovers).toEqual([
+			`.aidd/${stage}`,
+			`.aidd/${newFolder}`,
+		]);
 		const after = await projectState(run.project);
 		const live = [...after].filter(([path]) => !path.startsWith(stage));
 		expect(new Map(live)).toEqual(run.before);
+	});
+
+	test('a folder this apply created is kept and reported when another writer added to it', async () => {
+		const run = await preparedApply(intakeTrash);
+		const foreign = join(run.project, '.aidd', newFolder, 'notes.md');
+		const writeStage = async (handle: FileHandle): Promise<void> => {
+			await handle.close();
+			await writeFile(foreign, 'written by someone else');
+			throw new Error('the stage write failed');
+		};
+		const failure = await executePlan(run.snapshot, run.plan, {
+			apply: true,
+			archive: run.archive,
+			expect: expectAll(run.plan),
+			io: { ...nodePublishIo, writeStage },
+		}).catch((error: unknown) => error);
+		expect(failure).toBeInstanceOf(RecordCleanupIncomplete);
+		expect(((failure as Error).cause as Error).message).toBe('the stage write failed');
+		expect((failure as RecordCleanupIncomplete).leftovers).toEqual([`.aidd/${newFolder}`]);
+		const expected = new Map(run.before);
+		expected.set(`${newFolder}/notes.md`, sha('written by someone else'));
+		expect(await projectState(run.project)).toEqual(expected);
 	});
 });

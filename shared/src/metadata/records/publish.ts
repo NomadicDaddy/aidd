@@ -63,18 +63,43 @@ async function restoreOne(metadataDir: string, archive: string, change: FileChan
 	await rename(temp, target);
 }
 
-/** The planned paths whose bytes on disk are not the plan's before (or after) state. */
-async function differingFrom(
+/** A planned path not confirmed in the expected state: it differs, or it could not be read. */
+interface Mismatch {
+	path: string;
+	/** Why the file could not be read, when that is what left it unconfirmed. */
+	unreadable?: string;
+}
+
+/**
+ * The planned paths not confirmed to hold the plan's before (or after) state. A file that cannot
+ * be read is not confirmed, so it is a mismatch like any other rather than an escape from rollback.
+ */
+async function mismatches(
 	metadataDir: string,
 	changes: FileChange[],
 	side: 'after' | 'before',
-): Promise<string[]> {
-	const differing: string[] = [];
+): Promise<Mismatch[]> {
+	const found: Mismatch[] = [];
 	for (const change of changes) {
-		const now = await readOptional(join(metadataDir, change.path));
-		if (sha256OrAbsent(now) !== sha256OrAbsent(change[side])) differing.push(change.path);
+		let now: Buffer | null;
+		try {
+			now = await readOptional(join(metadataDir, change.path));
+		} catch (err) {
+			found.push({
+				path: change.path,
+				unreadable: err instanceof Error ? err.message : String(err),
+			});
+			continue;
+		}
+		if (sha256OrAbsent(now) !== sha256OrAbsent(change[side])) found.push({ path: change.path });
 	}
-	return differing;
+	return found;
+}
+
+function describeMismatch(mismatch: Mismatch): string {
+	return mismatch.unreadable === undefined
+		? mismatch.path
+		: `${mismatch.path} (unverified: it could not be read: ${mismatch.unreadable})`;
 }
 
 /** The by-hand restore for each path still wrong, from `.aidd`. */
@@ -100,12 +125,16 @@ async function rollBack(
 	for (const change of [...touched].reverse()) {
 		await context.restoreIo(metadataDir, archive, change).catch(() => undefined);
 	}
-	const differing = await differingFrom(metadataDir, context.all, 'before');
-	if (differing.length > 0) {
+	const left = await mismatches(metadataDir, context.all, 'before');
+	if (left.length > 0) {
 		throw new RecordRestoreFailure(
 			context.failedPath,
-			differing,
-			manualSteps(archive, context.all, differing),
+			left.map(describeMismatch),
+			manualSteps(
+				archive,
+				context.all,
+				left.map((mismatch) => mismatch.path),
+			),
 		);
 	}
 	await removeStages(metadataDir, context.all);
@@ -115,8 +144,9 @@ async function rollBack(
 export type RestoreIo = (metadataDir: string, archive: string, change: FileChange) => Promise<void>;
 
 /**
- * Confirm every published file holds exactly the planned bytes. One that does not is a failed
- * publish like any other: the whole operation is rolled back before the failure is raised.
+ * Confirm every published file holds exactly the planned bytes. One that does not, or that cannot
+ * be read back, is a failed publish like any other: the whole operation is rolled back before the
+ * failure is raised.
  */
 async function verifyPublished(
 	metadataDir: string,
@@ -124,13 +154,18 @@ async function verifyPublished(
 	changes: FileChange[],
 	restoreIo: RestoreIo,
 ): Promise<void> {
-	const failedPath = (await differingFrom(metadataDir, changes, 'after'))[0];
-	if (failedPath === undefined) return;
-	await rollBack(metadataDir, archive, changes, { all: changes, failedPath, restoreIo });
-	throw new RecordPublishFailure(
-		failedPath,
-		new Error('it did not hold the planned content after publishing'),
-	);
+	const failed = (await mismatches(metadataDir, changes, 'after'))[0];
+	if (failed === undefined) return;
+	await rollBack(metadataDir, archive, changes, {
+		all: changes,
+		failedPath: failed.path,
+		restoreIo,
+	});
+	const reason =
+		failed.unreadable === undefined
+			? 'it did not hold the planned content after publishing'
+			: `it could not be read back to verify it: ${failed.unreadable}`;
+	throw new RecordPublishFailure(failed.path, new Error(reason));
 }
 
 /**

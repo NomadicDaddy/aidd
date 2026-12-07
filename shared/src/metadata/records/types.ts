@@ -55,10 +55,11 @@ export class RecordRestoreFailure extends Error {
 	override readonly name = 'RecordRestoreFailure';
 	readonly steps: string[];
 
-	constructor(failedPath: string, unrestored: string[], steps: string[]) {
+	/** `unconfirmed` names each path the restore could not confirm, and why when it was unreadable. */
+	constructor(failedPath: string, unconfirmed: string[], steps: string[]) {
+		const paths = unconfirmed.join(', ');
 		super(
-			`could not publish ${failedPath}, and the restore left ${unrestored.join(', ')} ` +
-				'different from the before state',
+			`could not publish ${failedPath}, and the restore could not confirm the before state of ${paths}`,
 		);
 		this.steps = steps;
 	}

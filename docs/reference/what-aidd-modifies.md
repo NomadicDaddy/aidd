@@ -83,9 +83,9 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   heartbeat has gone stale. It also refuses unless every file it writes is named with
   `--expect <path>=<sha256>` (or `=absent` for a new file) and still has that hash. It holds the
   project's checkout lease while it writes, so a run can't start part-way through and a second
-  apply refuses. Under the lease it also refuses if any record, the roadmap or the findings ledger
-  changed after it read them, such as a hand edit to another record, since its validation was
-  made from those bytes.
+  apply refuses. Under the lease it also refuses if any record, the roadmap, the findings ledger
+  or the app version changed after it read them, such as a hand edit to another record, since its
+  validation was made from those.
 - **It writes only the named change.** It keeps each file's layout, and refuses a file it can't
   reprint byte for byte. It also stamps `updatedAt` unless you set it yourself, and follows the
   store's own rules: `completedAt` on completion, the findings-ledger event when a finding first
@@ -98,9 +98,10 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   `.aidd/roadmap.json`, because there every record lacks the one mapping it needs.
 - **It archives first, then publishes all or none.** Every file it touches is copied to
   `.aidd/reports/records/<date>-<operation>-<id>/` with a manifest. If a write fails, or a written
-  file doesn't hold exactly the planned bytes, the files already written are restored from that
-  archive, and the command exits 1 naming the file. If the restore fails too, it keeps the archive
-  and the staged files, and prints the steps to restore by hand. When it refuses before
+  file can't be read back holding exactly the planned bytes, the files already written are
+  restored from that archive, and the command exits 1 naming the file. If the restore fails too,
+  or a restored file can't be read back to confirm it, it keeps the archive and the staged files,
+  names each unconfirmed file, and prints the steps to restore by hand. When it refuses before
   publishing, it removes only the archive and staged files it created itself. An archive folder or
   staged file left by an earlier operation makes it refuse, and that file is kept.
 

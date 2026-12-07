@@ -7,6 +7,7 @@ import {
 	nothingCreated,
 	removeCreated,
 	stageChanges,
+	type StageWrite,
 	writeArchive,
 } from './staging.ts';
 import { type RecordPlan, RecordRefusal } from './types.ts';
@@ -21,7 +22,7 @@ export interface ExecuteOptions {
 	beforePublish?: () => Promise<void>;
 	/** The sha256 (or `absent`) the caller read for each file, by `.aidd`-relative path. */
 	expect: Map<string, string>;
-	io?: { restore?: RestoreIo } & PublishIo;
+	io?: { restore?: RestoreIo; writeStage?: StageWrite } & PublishIo;
 }
 
 export interface ExecuteResult {
@@ -50,7 +51,7 @@ async function archiveAndStage(
 	try {
 		await createArchive(snapshot.metadataDir, options.archive, created);
 		await writeArchive(snapshot.metadataDir, options.archive, plan);
-		await stageChanges(snapshot.metadataDir, plan.changes, created);
+		await stageChanges(snapshot.metadataDir, plan.changes, created, options.io?.writeStage);
 		await options.beforePublish?.();
 		await preconditions(snapshot, plan);
 	} catch (error) {

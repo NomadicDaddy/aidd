@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { readAppVersion } from '../app-version.ts';
 import { metadataPath } from '../paths.ts';
 import { type RawRecord, RecordRefusal } from './types.ts';
 
@@ -14,9 +15,11 @@ export interface RecordFile {
 
 /**
  * The project's records as one read: every `features/<dir>/feature.json`, the roadmap and the
- * findings ledger, each with the exact bytes read. Plans are made from this and nothing else.
+ * findings ledger, each with the exact bytes read, and the app version validation reads. Plans are
+ * made and validated from this and nothing else.
  */
 export interface ProjectSnapshot {
+	appVersion: null | string;
 	ledger: Buffer | null;
 	metadataDir: string;
 	projectDir: string;
@@ -74,10 +77,11 @@ async function readRecords(metadataDir: string): Promise<Map<string, RecordFile>
 	return records;
 }
 
-/** Read the project's records, roadmap and ledger once. */
+/** Read the project's records, roadmap, ledger and app version once. */
 export async function readProjectSnapshot(projectDir: string): Promise<ProjectSnapshot> {
 	const metadataDir = metadataPath(projectDir);
 	return {
+		appVersion: await readAppVersion(projectDir),
 		ledger: await readOptional(join(metadataDir, LEDGER_FILE)),
 		metadataDir,
 		projectDir,
@@ -116,12 +120,13 @@ function snapshotDifferences(earlier: ProjectSnapshot, later: ProjectSnapshot): 
 		differing.push(ROADMAP_FILE);
 	if (sha256OrAbsent(earlier.ledger) !== sha256OrAbsent(later.ledger))
 		differing.push(LEDGER_FILE);
+	if (earlier.appVersion !== later.appVersion) differing.push('the app version');
 	return differing;
 }
 
 /**
- * Refuse unless every record, the roadmap and the ledger still hold the bytes the plan was made and
- * validated from. Validation is a function of those bytes, so when none differ its result stands;
+ * Refuse unless every record, the roadmap, the ledger and the app version are still what the plan
+ * was made and validated from. Validation is a function of those bytes, so when none differ its result stands;
  * any other writer that finished in between (a kit, a hand edit) is caught here.
  */
 export async function requireSnapshotCurrent(snapshot: ProjectSnapshot): Promise<void> {

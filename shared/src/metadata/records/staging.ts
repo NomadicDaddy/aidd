@@ -1,4 +1,13 @@
-import { lstat, mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import {
+	type FileHandle,
+	mkdir,
+	open,
+	readdir,
+	readFile,
+	rm,
+	rmdir,
+	writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { sha256OrAbsent } from './snapshot.ts';
@@ -98,36 +107,52 @@ export async function writeArchive(
 	await writeFile(join(root, 'manifest.json'), `${JSON.stringify(manifest, null, '\t')}\n`);
 }
 
-async function exists(path: string): Promise<boolean> {
-	return lstat(path).then(
-		() => true,
-		() => false,
-	);
+/** Writes a stage's content through the handle its reservation opened; replaceable in tests. */
+export type StageWrite = (handle: FileHandle, content: string) => Promise<void>;
+
+function writeThrough(handle: FileHandle, content: string): Promise<void> {
+	return handle.writeFile(content);
+}
+
+/**
+ * Create the stage file exclusively. One that is already there was left by another operation (a
+ * failed restore keeps its stages as evidence), so it refuses and leaves that stage alone.
+ */
+async function reserveStage(stage: string, change: FileChange): Promise<FileHandle> {
+	try {
+		return await open(stage, 'wx');
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		throw new RecordRefusal(
+			`.aidd/${change.path}${STAGE_SUFFIX} already exists and is kept; check it, remove it, ` +
+				'then run the command again',
+		);
+	}
 }
 
 /**
  * Write each new file's content beside its target, recording each stage and folder it creates.
- * A stage that is already there was left by another operation (a failed restore keeps its stages
- * as evidence), so it refuses and leaves that stage alone.
+ * A stage is this apply's from the moment it is reserved, so a write that fails part-way leaves a
+ * stage the cleanup knows to remove.
  */
 export async function stageChanges(
 	metadataDir: string,
 	changes: FileChange[],
 	created: Created,
+	write: StageWrite = writeThrough,
 ): Promise<void> {
 	for (const change of changes) {
 		if (change.after === null) continue;
 		const stage = stagePath(metadataDir, change);
-		if (await exists(stage)) {
-			throw new RecordRefusal(
-				`.aidd/${change.path}${STAGE_SUFFIX} already exists and is kept; check it, remove it, ` +
-					'then run the command again',
-			);
-		}
 		const folder = await mkdir(dirname(stage), { recursive: true });
 		if (folder !== undefined) created.folders.push(folder);
-		await writeFile(stage, change.after, { flag: 'wx' });
+		const handle = await reserveStage(stage, change);
 		created.stages.push(stage);
+		try {
+			await write(handle, change.after);
+		} finally {
+			await handle.close();
+		}
 	}
 }
 

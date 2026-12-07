@@ -1,4 +1,3 @@
-import { readAppVersion } from '../app-version.ts';
 import { type Feature, featureSchema, type FeatureValidationResult } from '../features.ts';
 import { type Roadmap, roadmapSchema } from '../roadmap.ts';
 import { type FeatureReadFailure } from '../store/read-failures.ts';
@@ -61,10 +60,14 @@ function roadmapReader(files: FileContents): () => Promise<Roadmap> {
 	return () => Promise.resolve(roadmapSchema.parse(JSON.parse(text)));
 }
 
-async function evaluate(projectDir: string, files: FileContents): Promise<FeatureValidationResult> {
+/** check-features' rules over one side, with the app version the snapshot read. */
+async function evaluate(
+	appVersion: null | string,
+	files: FileContents,
+): Promise<FeatureValidationResult> {
 	const loaded = loadFeatures(files);
 	return evaluateFeatureValidation(loaded.features, roadmapReader(files), loaded.failures, () =>
-		readAppVersion(projectDir),
+		Promise.resolve(appVersion),
 	);
 }
 
@@ -116,8 +119,8 @@ export async function validatePlan(
 ): Promise<PlanValidation> {
 	const beforeFiles = beforeContents(snapshot);
 	const afterFiles = afterContents(beforeFiles, changes);
-	const before = await evaluate(snapshot.projectDir, beforeFiles);
-	const after = await evaluate(snapshot.projectDir, afterFiles);
+	const before = await evaluate(snapshot.appVersion, beforeFiles);
+	const after = await evaluate(snapshot.appVersion, afterFiles);
 	const known = new Set(before.issues.map(issueKey));
 	const introduced = after.issues
 		.filter((issue) => !known.has(issueKey(issue)))

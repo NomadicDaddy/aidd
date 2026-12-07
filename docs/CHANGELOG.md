@@ -2,6 +2,20 @@
 
 All notable public aidd releases are documented here.
 
+## [3.11.2] - 2026-12-07
+
+### Fixed
+
+- When `aidd records --apply` fails while publishing and the restore from the archive is confirmed, the command now tries to remove every stage file instead of stopping at the first one it can't remove. It still reports the publish failure and the confirmed restore, and then lists each stage file still there, since the next apply refuses while one remains.
+
+## [3.11.1] - 2026-12-07
+
+### Fixed
+
+- When `aidd records --apply` fails, it now reports the failure that happened. A stage file whose handle also fails to close, or a stage that won't come out after a confirmed restore, no longer replaces the original error.
+- If archiving or staging fails and the cleanup can't remove everything the apply created, the command reports the original failure and lists what was left behind, instead of stopping at the first thing it couldn't remove.
+- A folder the apply created is removed only when it is empty. One that still holds anything, such as a stage left inside it or a file another writer added, is kept untouched and listed as left behind.
+
 ## [3.11.0] - 2026-12-07
 
 ### Added

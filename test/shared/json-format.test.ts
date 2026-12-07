@@ -66,6 +66,13 @@ describe('printJson', () => {
 		const style = { indent: '  ', indentWidth: 2, printWidth: 100 };
 		expect(printJson({ b: 1, a: 2 }, style)).toBe('{\n  "a": 2,\n  "b": 1\n}\n');
 	});
+
+	test('keeps key order when asked, as prettier does without its sort plugin', () => {
+		const style = { indent: '\t', indentWidth: 4, keepKeyOrder: true, printWidth: 100 };
+		expect(printJson({ b: 1, a: { d: 2, c: 3 } }, style)).toBe(
+			'{\n\t"b": 1,\n\t"a": {\n\t\t"d": 2,\n\t\t"c": 3\n\t}\n}\n',
+		);
+	});
 });
 
 describe('detectPrettierJsonStyle', () => {

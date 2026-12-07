@@ -26,6 +26,7 @@ feature records, run history, and reports:
 | `.aidd/iterations/*.log` / `*.json` | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`          | Audit reports                                                      |
 | `.aidd/reports/artifact-refresh/`   | Test-scenario catalogues aidd put back, kept for review            |
+| `.aidd/reports/records/`            | Originals archived by `aidd records` before it changed them        |
 | `.aidd/audits/`, `.aidd/_common/`   | Audit definitions and templates copied in from aidd                |
 | `.aidd/.stop`                       | The stop signal (see [Stopping a run](#stopping-a-run))            |
 | `.aidd/checkout-lease/`             | The checkout lease, only when the project is not a Git repository  |
@@ -67,6 +68,36 @@ saves the changed one under `.aidd/reports/artifact-refresh/`, so nothing is los
 edit someone else made while the run was going. The run summary names each scenario that caused
 the restore. A catalogue in a format aidd can't read scenarios from, or one it fails to read, is
 never passed: the run summary says it was not checked.
+
+### Changing records by hand: `aidd records`
+
+`aidd records` is the one command for changing a project's records outside a run. It files a
+record with its roadmap mapping (`intake`), edits one (`change`), closes one after its merge
+(`close`), folds a completed finding into the record that owns it (`fold`), or removes one with its
+mapping (`remove`). `aidd records --help` lists each operation's options.
+
+- **It writes nothing unless you pass `--apply`.** Without it, it prints each file it would write
+  with the file's sha256 before and after, and the check-features result for the project as the
+  change would leave it. It also prints the `--expect` flags that `--apply` needs.
+- **It refuses with `--apply`** while any aidd run is active in the project, including one whose
+  heartbeat has gone stale. It also refuses unless every file it writes is named with
+  `--expect <path>=<sha256>` (or `=absent` for a new file) and still has that hash. It holds the
+  project's checkout lease while it writes, so a run can't start part-way through and a second
+  apply refuses.
+- **It writes only the named change.** It keeps each file's layout, and refuses a file it can't
+  reprint byte for byte. It also stamps `updatedAt` unless you set it yourself, and follows the
+  store's own rules: `completedAt` on completion, the findings-ledger event when a finding first
+  completes, the approval status for new planned work beyond MVP, and the milestone's priority for
+  a new record without one.
+- **It validates before writing.** It runs check-features' rules over the whole project as the
+  change would leave it, and refuses anything the project didn't already have wrong, including a
+  record left without a roadmap mapping or a mapping left without a record. Problems that were
+  already there don't block it.
+- **It archives first, then publishes all or none.** Every file it touches is copied to
+  `.aidd/reports/records/<date>-<operation>-<id>/` with a manifest. If a write fails, the files
+  already written are restored from that archive, and the command exits 1 naming the file. If the
+  restore fails too, it keeps the archive and the staged files, and prints the steps to restore
+  by hand.
 
 ## Your project's source code
 

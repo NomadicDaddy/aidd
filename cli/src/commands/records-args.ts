@@ -1,0 +1,128 @@
+import type { RecordOperation } from 'aidd-shared/metadata/records/types';
+
+export const RECORDS_USAGE = `Usage: aidd records <operation> --project-dir <dir> [--apply] [--expect <path>=<sha256|absent>]...
+
+Change a project's .aidd records through one audited command. Without --apply it checks the
+change and prints it, and writes nothing. With --apply it refuses while an aidd run is active
+in the project, and unless every file it writes is named with --expect and still has that hash.
+Every touched file is archived under .aidd/reports/records/<date>-<operation>-<id>/ first; the
+files publish all or none.
+
+Operations:
+  intake --from <record.json> --milestone <name>
+      file a new record and its roadmap mapping together
+  change --feature <id> [--set <field>=<json>]... [--unset <field>]... [--note <text>]...
+         [--patch <merge-patch.json>] [--milestone <name>]
+      edit fields, append notes or move the record's milestone; nothing else changes
+  close --feature <id> --commit <sha> [--shipped-version <version>] [--note <text>]
+      completed, passing, shippedVersion and a dated note naming the merge commit
+  fold --finding <id> --into <id> --spec-file <file>
+      give the target the merged spec, then remove the completed finding and its mapping
+  remove --feature <id>
+      remove a record's folder and its roadmap mapping
+
+Paths in --expect run from .aidd, for example features/<id>/feature.json or roadmap.json.
+Exit codes: 0 checked or applied, 1 refused or failed (the project is as it was), 2 usage.`;
+
+/** The value-taking flags each operation accepts; `*` marks a flag that may repeat. */
+const OPERATION_FLAGS: Record<RecordOperation, string[]> = {
+	change: ['feature', 'milestone', 'note*', 'patch', 'set*', 'unset*'],
+	close: ['commit', 'feature', 'note', 'shipped-version'],
+	fold: ['finding', 'into', 'spec-file'],
+	intake: ['from', 'milestone'],
+	remove: ['feature'],
+};
+
+const REQUIRED: Record<RecordOperation, string[]> = {
+	change: ['feature'],
+	close: ['commit', 'feature'],
+	fold: ['finding', 'into', 'spec-file'],
+	intake: ['from', 'milestone'],
+	remove: ['feature'],
+};
+
+export interface RecordsArgs {
+	apply: boolean;
+	expect: Map<string, string>;
+	flags: Map<string, string[]>;
+	operation: RecordOperation;
+	projectDir: string;
+}
+
+export class RecordsUsageError extends Error {}
+
+function isOperation(value: string | undefined): value is RecordOperation {
+	return value !== undefined && value in OPERATION_FLAGS;
+}
+
+function addExpect(expect: Map<string, string>, value: string): void {
+	const match = /^(.+)=([a-f\d]{64}|absent)$/iu.exec(value);
+	if (match?.[1] === undefined || match[2] === undefined) {
+		throw new RecordsUsageError(`--expect takes <path>=<sha256|absent>, not ${value}`);
+	}
+	expect.set(match[1].replaceAll('\\', '/'), match[2].toLowerCase());
+}
+
+function addFlag(args: RecordsArgs, name: string, value: string): void {
+	const allowed = OPERATION_FLAGS[args.operation];
+	const repeatable = allowed.includes(`${name}*`);
+	if (!repeatable && !allowed.includes(name)) {
+		throw new RecordsUsageError(`records ${args.operation} does not take --${name}`);
+	}
+	const values = args.flags.get(name) ?? [];
+	if (!repeatable && values.length > 0) throw new RecordsUsageError(`--${name} is given twice`);
+	args.flags.set(name, [...values, value]);
+}
+
+function takeValue(argv: string[], index: number): string {
+	const value = argv[index + 1];
+	if (value === undefined || value.startsWith('--')) {
+		throw new RecordsUsageError(`missing value for ${argv[index] ?? ''}`);
+	}
+	return value;
+}
+
+function readFlags(args: RecordsArgs, argv: string[]): RecordsArgs {
+	for (let index = 0; index < argv.length; index++) {
+		const arg = argv[index] ?? '';
+		if (arg === '--apply') {
+			args.apply = true;
+			continue;
+		}
+		if (!arg.startsWith('--')) throw new RecordsUsageError(`unexpected argument ${arg}`);
+		const value = takeValue(argv, index++);
+		if (arg === '--project-dir') args.projectDir = value;
+		else if (arg === '--expect') addExpect(args.expect, value);
+		else addFlag(args, arg.slice(2), value);
+	}
+	return args;
+}
+
+/** Parse `aidd records` arguments; throws RecordsUsageError for anything malformed. */
+export function parseRecordsArgs(argv: string[]): RecordsArgs {
+	const operation = argv[0];
+	if (!isOperation(operation)) {
+		throw new RecordsUsageError(`unknown or missing operation: ${operation ?? '(none)'}`);
+	}
+	const base: RecordsArgs = {
+		apply: false,
+		expect: new Map(),
+		flags: new Map(),
+		operation,
+		projectDir: '',
+	};
+	const args = readFlags(base, argv.slice(1));
+	const missing = [
+		...(args.projectDir === '' ? ['project-dir'] : []),
+		...REQUIRED[operation].filter((name) => !args.flags.has(name)),
+	];
+	if (missing.length > 0) {
+		throw new RecordsUsageError(`missing ${missing.map((name) => `--${name}`).join(', ')}`);
+	}
+	return args;
+}
+
+/** The single value of a flag, or undefined. */
+export function flag(args: RecordsArgs, name: string): string | undefined {
+	return args.flags.get(name)?.[0];
+}

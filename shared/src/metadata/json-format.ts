@@ -18,6 +18,11 @@ export interface JsonPrintStyle {
 	indent: string;
 	/** Columns one `indent` occupies when measuring a line against `printWidth`. */
 	indentWidth: number;
+	/**
+	 * Keep each object's own key order, as prettier does without its JSON sort plugin. Off by
+	 * default: committed `.aidd` files are sorted (jsonRecursiveSort).
+	 */
+	keepKeyOrder?: boolean;
 	printWidth: number;
 }
 
@@ -87,7 +92,7 @@ function printObject(
 	depth: number,
 	style: JsonPrintStyle,
 ): string {
-	const keys = Object.keys(object).sort();
+	const keys = style.keepKeyOrder === true ? Object.keys(object) : Object.keys(object).sort();
 	if (keys.length === 0) return '{}';
 	const childIndent = style.indent.repeat(depth + 1);
 	const childColumns = (depth + 1) * style.indentWidth;

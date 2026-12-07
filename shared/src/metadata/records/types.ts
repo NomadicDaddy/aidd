@@ -1,0 +1,68 @@
+// Shared shapes for `aidd records`: one audited command for every change to a project's `.aidd`
+// records (record-changes-through-one-aidd-command, Phillip #80741). An operation is planned in
+// memory as a list of whole-file changes, checked, and only then archived, staged and published.
+
+/** The operations the command offers. */
+export type RecordOperation = 'change' | 'close' | 'fold' | 'intake' | 'remove';
+
+/** One file an operation writes. Paths run from the project's `.aidd` directory, with `/`. */
+export interface FileChange {
+	/** The new content, or null when the operation removes the file. */
+	after: null | string;
+	/** The bytes on disk when the plan was made, or null when the file did not exist. */
+	before: Buffer | null;
+	path: string;
+}
+
+/** What an operation will do, before anything is written. */
+export interface RecordPlan {
+	changes: FileChange[];
+	/** The record the operation is about; names the archive folder. */
+	id: string;
+	operation: RecordOperation;
+	/** Plain lines describing the change, printed above the per-file table. */
+	summary: string[];
+}
+
+/**
+ * The operation was refused before anything was written: an active run, a changed file, a missing
+ * record, an invalid result. The project is exactly as it was.
+ */
+export class RecordRefusal extends Error {
+	override readonly name = 'RecordRefusal';
+}
+
+/**
+ * A publish failed part way and every file already published was restored from the archive. The
+ * project matches its before state; `path` names the file whose write failed.
+ */
+export class RecordPublishFailure extends Error {
+	override readonly name = 'RecordPublishFailure';
+	readonly path: string;
+
+	constructor(path: string, cause: unknown) {
+		const detail = cause instanceof Error ? cause.message : String(cause);
+		super(`could not publish ${path}: ${detail}`, { cause });
+		this.path = path;
+	}
+}
+
+/**
+ * A publish failed and the restore from the archive failed too. Nothing more is removed: the
+ * archive and any staged files stay as evidence, and `steps` says how to restore by hand.
+ */
+export class RecordRestoreFailure extends Error {
+	override readonly name = 'RecordRestoreFailure';
+	readonly steps: string[];
+
+	constructor(failedPath: string, unrestored: string[], steps: string[]) {
+		super(
+			`could not publish ${failedPath}, and the restore left ${unrestored.join(', ')} ` +
+				'different from the before state',
+		);
+		this.steps = steps;
+	}
+}
+
+/** A JSON object as read from disk: key order and unknown fields kept as they are. */
+export type RawRecord = Record<string, unknown>;

@@ -3,12 +3,12 @@ import { expectedFlags } from 'aidd-shared/metadata/records/guards';
 import { planChange, planClose } from 'aidd-shared/metadata/records/plan-change';
 import { planIntake } from 'aidd-shared/metadata/records/plan-intake';
 import { planFold, planRemove } from 'aidd-shared/metadata/records/plan-remove';
-import { archiveFolder } from 'aidd-shared/metadata/records/publish';
 import {
 	type ProjectSnapshot,
 	readProjectSnapshot,
 	sha256OrAbsent,
 } from 'aidd-shared/metadata/records/snapshot';
+import { archiveFolder } from 'aidd-shared/metadata/records/staging';
 import {
 	type RawRecord,
 	type RecordPlan,

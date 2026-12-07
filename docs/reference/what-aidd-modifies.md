@@ -83,7 +83,9 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   heartbeat has gone stale. It also refuses unless every file it writes is named with
   `--expect <path>=<sha256>` (or `=absent` for a new file) and still has that hash. It holds the
   project's checkout lease while it writes, so a run can't start part-way through and a second
-  apply refuses.
+  apply refuses. Under the lease it also refuses if any record, the roadmap or the findings ledger
+  changed after it read them, such as a hand edit to another record, since its validation was
+  made from those bytes.
 - **It writes only the named change.** It keeps each file's layout, and refuses a file it can't
   reprint byte for byte. It also stamps `updatedAt` unless you set it yourself, and follows the
   store's own rules: `completedAt` on completion, the findings-ledger event when a finding first
@@ -92,12 +94,15 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
 - **It validates before writing.** It runs check-features' rules over the whole project as the
   change would leave it, and refuses anything the project didn't already have wrong, including a
   record left without a roadmap mapping or a mapping left without a record. Problems that were
-  already there don't block it.
+  already there don't block it, with one exception: it refuses in a project with no
+  `.aidd/roadmap.json`, because there every record lacks the one mapping it needs.
 - **It archives first, then publishes all or none.** Every file it touches is copied to
-  `.aidd/reports/records/<date>-<operation>-<id>/` with a manifest. If a write fails, the files
-  already written are restored from that archive, and the command exits 1 naming the file. If the
-  restore fails too, it keeps the archive and the staged files, and prints the steps to restore
-  by hand.
+  `.aidd/reports/records/<date>-<operation>-<id>/` with a manifest. If a write fails, or a written
+  file doesn't hold exactly the planned bytes, the files already written are restored from that
+  archive, and the command exits 1 naming the file. If the restore fails too, it keeps the archive
+  and the staged files, and prints the steps to restore by hand. When it refuses before
+  publishing, it removes only the archive and staged files it created itself. An archive folder or
+  staged file left by an earlier operation makes it refuse, and that file is kept.
 
 ## Your project's source code
 

@@ -91,13 +91,24 @@ export interface PlanValidation {
 	after: FeatureValidationResult;
 	/** Contract issues the after-state has that the before-state did not. */
 	introduced: string[];
-	/** Roadmap-mapping faults the after-state has that the before-state did not. */
+	/**
+	 * Roadmap-mapping faults the after-state has that the before-state did not, plus a missing
+	 * roadmap.json, which always refuses: with no roadmap no record can have its one mapping.
+	 */
 	orphaned: string[];
+}
+
+/** Every record needs exactly one mapping, so an after-state with no roadmap.json cannot hold. */
+function missingRoadmap(files: FileContents): string[] {
+	return files.has(ROADMAP_FILE)
+		? []
+		: [`${ROADMAP_FILE}: missing, so no record has the one roadmap mapping it needs`];
 }
 
 /**
  * Validate the whole project as the operation would leave it, with check-features' own rules.
- * Problems the project already had are reported but do not block; anything new does.
+ * Problems the project already had are reported but do not block; anything new does, and so does
+ * a project left without roadmap.json.
  */
 export async function validatePlan(
 	snapshot: ProjectSnapshot,
@@ -112,7 +123,10 @@ export async function validatePlan(
 		.filter((issue) => !known.has(issueKey(issue)))
 		.map((issue) => `${issue.path ?? issue.id}: ${issue.message}`);
 	const earlier = mappingFaults(beforeFiles);
-	const orphaned = [...mappingFaults(afterFiles)].filter((fault) => !earlier.has(fault));
+	const orphaned = [
+		...missingRoadmap(afterFiles),
+		...[...mappingFaults(afterFiles)].filter((fault) => !earlier.has(fault)),
+	];
 	return { after, introduced, orphaned };
 }
 

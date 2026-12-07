@@ -3,6 +3,14 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { printJson } from '../../shared/src/metadata/json-format.ts';
+import { expectedFlags } from '../../shared/src/metadata/records/guards.ts';
+import { planIntake } from '../../shared/src/metadata/records/plan-intake.ts';
+import {
+	type ProjectSnapshot,
+	readProjectSnapshot,
+} from '../../shared/src/metadata/records/snapshot.ts';
+import { archiveFolder } from '../../shared/src/metadata/records/staging.ts';
+import { type RecordPlan } from '../../shared/src/metadata/records/types.ts';
 import { testTempDir } from './temp.ts';
 
 // A synthetic project for `aidd records` in the two layouts real corpora hold: prettier's
@@ -124,4 +132,48 @@ export async function projectState(projectDir: string): Promise<Map<string, stri
 /** A record's text as it is on disk now. */
 export function readRecordText(projectDir: string, id: string): Promise<string> {
 	return readFile(join(projectDir, '.aidd', 'features', id, 'feature.json'), 'utf8');
+}
+
+/** The `--expect` map a caller who read the plan's files would pass. */
+export function expectAll(plan: RecordPlan): Map<string, string> {
+	return new Map(
+		expectedFlags(plan.changes).map((flag) => {
+			const [path, hash] = flag.replace('--expect ', '').split('=');
+			return [path ?? '', hash ?? ''];
+		}),
+	);
+}
+
+/** A fresh project, a plan made on it, its snapshot, archive folder and whole state before. */
+export async function preparedApply(make: (project: string) => Promise<RecordPlan>): Promise<{
+	archive: string;
+	before: Map<string, string>;
+	plan: RecordPlan;
+	project: string;
+	snapshot: ProjectSnapshot;
+}> {
+	const project = await recordsProject();
+	const plan = await make(project);
+	const snapshot = await readProjectSnapshot(project);
+	const archive = await archiveFolder(snapshot.metadataDir, plan.operation, plan.id, NOW);
+	return { archive, before: await projectState(project), plan, project, snapshot };
+}
+
+/** Plan an intake of a new MVP record, `trash`: it writes the record and the roadmap. */
+export async function intakeTrash(project: string): Promise<RecordPlan> {
+	const record = {
+		category: 'ui',
+		dependencies: [],
+		description: 'd',
+		id: 'trash',
+		passes: false,
+		spec: '1. Verify x.',
+		status: 'backlog',
+		title: 'Trash',
+	};
+	return planIntake(
+		await readProjectSnapshot(project),
+		{ milestone: 'MVP', record: JSON.stringify(record) },
+		NOW,
+	);
 }

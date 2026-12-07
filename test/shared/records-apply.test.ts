@@ -4,11 +4,9 @@ import { join } from 'node:path';
 
 import { acquireCheckoutLease } from '../../shared/src/metadata/checkout-leases.ts';
 import { executePlan } from '../../shared/src/metadata/records/execute.ts';
-import { expectedFlags } from '../../shared/src/metadata/records/guards.ts';
 import { planChange } from '../../shared/src/metadata/records/plan-change.ts';
-import { planIntake } from '../../shared/src/metadata/records/plan-intake.ts';
 import { planFold, planRemove } from '../../shared/src/metadata/records/plan-remove.ts';
-import { archiveFolder, type PublishIo } from '../../shared/src/metadata/records/publish.ts';
+import { type PublishIo } from '../../shared/src/metadata/records/publish.ts';
 import { readProjectSnapshot } from '../../shared/src/metadata/records/snapshot.ts';
 import {
 	type RecordPlan,
@@ -16,46 +14,17 @@ import {
 	RecordRefusal,
 	RecordRestoreFailure,
 } from '../../shared/src/metadata/records/types.ts';
-import { NOW, projectState, recordsProject } from '../_helpers/records-project.ts';
+import {
+	expectAll,
+	intakeTrash as intake,
+	NOW,
+	preparedApply as prepared,
+	projectState,
+	recordsProject,
+} from '../_helpers/records-project.ts';
 
 const FINDING = 'remediation-20261201-say-what-failed';
 
-/** The `--expect` map a caller who read the plan's files would pass. */
-function expectAll(plan: RecordPlan): Map<string, string> {
-	return new Map(
-		expectedFlags(plan.changes).map((flag) => {
-			const [path, hash] = flag.replace('--expect ', '').split('=');
-			return [path ?? '', hash ?? ''];
-		}),
-	);
-}
-
-async function prepared(make: (project: string) => Promise<RecordPlan>) {
-	const project = await recordsProject();
-	const plan = await make(project);
-	const snapshot = await readProjectSnapshot(project);
-	const archive = await archiveFolder(snapshot.metadataDir, plan.operation, plan.id, NOW);
-	return { archive, before: await projectState(project), plan, project, snapshot };
-}
-
-const intake = async (project: string): Promise<RecordPlan> =>
-	planIntake(
-		await readProjectSnapshot(project),
-		{
-			milestone: 'MVP',
-			record: JSON.stringify({
-				category: 'ui',
-				dependencies: [],
-				description: 'd',
-				id: 'trash',
-				passes: false,
-				spec: '1. Verify x.',
-				status: 'backlog',
-				title: 'Trash',
-			}),
-		},
-		NOW,
-	);
 const fold = async (project: string): Promise<RecordPlan> =>
 	planFold(
 		await readProjectSnapshot(project),

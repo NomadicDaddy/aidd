@@ -1,13 +1,9 @@
-import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { readOptional, sha256OrAbsent } from './snapshot.ts';
-import {
-	type FileChange,
-	type RecordPlan,
-	RecordPublishFailure,
-	RecordRestoreFailure,
-} from './types.ts';
+import { readOptionalDir, stagePath } from './staging.ts';
+import { type FileChange, RecordPublishFailure, RecordRestoreFailure } from './types.ts';
 
 /** The file operations a publish makes, replaceable so tests can fail one on purpose. */
 export interface PublishIo {
@@ -20,86 +16,8 @@ export const nodePublishIo: PublishIo = {
 	rm: (path) => rm(path),
 };
 
-const STAGE_SUFFIX = '.records-stage';
-
-/** Where a planned file stages before it is renamed over its target. */
-function stagePath(metadataDir: string, change: FileChange): string {
-	return `${join(metadataDir, change.path)}${STAGE_SUFFIX}`;
-}
-
-/** The first free archive folder for an operation on `id`, `.aidd`-relative. */
-export async function archiveFolder(
-	metadataDir: string,
-	operation: RecordPlan['operation'],
-	id: string,
-	now: Date,
-): Promise<string> {
-	const base = `reports/records/${now.toISOString().slice(0, 10)}-${operation}-${id}`;
-	for (let attempt = 1; ; attempt++) {
-		const candidate = attempt === 1 ? base : `${base}-${attempt}`;
-		if ((await readOptionalDir(join(metadataDir, candidate))) === null) return candidate;
-	}
-}
-
-async function readOptionalDir(path: string): Promise<null | string[]> {
-	try {
-		return await readdir(path);
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-		throw error;
-	}
-}
-
-/** Copy every file the plan touches, byte for byte, into the archive, with a manifest. */
-export async function writeArchive(
-	metadataDir: string,
-	archive: string,
-	plan: RecordPlan,
-): Promise<void> {
-	const root = join(metadataDir, archive);
-	await mkdir(root, { recursive: true });
-	for (const change of plan.changes) {
-		if (change.before === null) continue;
-		const copy = join(root, 'files', change.path);
-		await mkdir(dirname(copy), { recursive: true });
-		await writeFile(copy, change.before);
-		if (sha256OrAbsent(await readFile(copy)) !== sha256OrAbsent(change.before)) {
-			throw new Error(`the archive copy of ${change.path} does not match the original`);
-		}
-	}
-	const files = plan.changes.map((change) => ({
-		after: sha256OrAbsent(change.after),
-		before: sha256OrAbsent(change.before),
-		path: change.path,
-	}));
-	const manifest = { files, id: plan.id, operation: plan.operation, summary: plan.summary };
-	await writeFile(join(root, 'manifest.json'), `${JSON.stringify(manifest, null, '\t')}\n`);
-}
-
-async function exists(path: string): Promise<boolean> {
-	return lstat(path).then(
-		() => true,
-		() => false,
-	);
-}
-
-/** Write each new file's content beside its target. Refuses to reuse a stage another run left. */
-export async function stageChanges(metadataDir: string, changes: FileChange[]): Promise<void> {
-	for (const change of changes) {
-		if (change.after === null) continue;
-		const stage = stagePath(metadataDir, change);
-		if (await exists(stage)) {
-			throw new Error(
-				`${change.path}${STAGE_SUFFIX} already exists; remove it after checking it`,
-			);
-		}
-		await mkdir(dirname(stage), { recursive: true });
-		await writeFile(stage, change.after, { flag: 'wx' });
-	}
-}
-
-/** Remove any stage files this plan wrote. */
-export async function removeStages(metadataDir: string, changes: FileChange[]): Promise<void> {
+/** Remove the stage files of a fully staged plan; every one of them is this apply's. */
+async function removeStages(metadataDir: string, changes: FileChange[]): Promise<void> {
 	for (const change of changes) {
 		if (change.after !== null) await rm(stagePath(metadataDir, change), { force: true });
 	}
@@ -145,12 +63,16 @@ async function restoreOne(metadataDir: string, archive: string, change: FileChan
 	await rename(temp, target);
 }
 
-/** The planned paths whose bytes on disk are not the plan's before state. */
-async function differingFromBefore(metadataDir: string, changes: FileChange[]): Promise<string[]> {
+/** The planned paths whose bytes on disk are not the plan's before (or after) state. */
+async function differingFrom(
+	metadataDir: string,
+	changes: FileChange[],
+	side: 'after' | 'before',
+): Promise<string[]> {
 	const differing: string[] = [];
 	for (const change of changes) {
 		const now = await readOptional(join(metadataDir, change.path));
-		if (sha256OrAbsent(now) !== sha256OrAbsent(change.before)) differing.push(change.path);
+		if (sha256OrAbsent(now) !== sha256OrAbsent(change[side])) differing.push(change.path);
 	}
 	return differing;
 }
@@ -178,7 +100,7 @@ async function rollBack(
 	for (const change of [...touched].reverse()) {
 		await context.restoreIo(metadataDir, archive, change).catch(() => undefined);
 	}
-	const differing = await differingFromBefore(metadataDir, context.all);
+	const differing = await differingFrom(metadataDir, context.all, 'before');
 	if (differing.length > 0) {
 		throw new RecordRestoreFailure(
 			context.failedPath,
@@ -193,8 +115,28 @@ async function rollBack(
 export type RestoreIo = (metadataDir: string, archive: string, change: FileChange) => Promise<void>;
 
 /**
- * Publish every staged change in order. If one fails, everything already published is restored
- * from the archive and the failure names the file; the project then matches its before state.
+ * Confirm every published file holds exactly the planned bytes. One that does not is a failed
+ * publish like any other: the whole operation is rolled back before the failure is raised.
+ */
+async function verifyPublished(
+	metadataDir: string,
+	archive: string,
+	changes: FileChange[],
+	restoreIo: RestoreIo,
+): Promise<void> {
+	const failedPath = (await differingFrom(metadataDir, changes, 'after'))[0];
+	if (failedPath === undefined) return;
+	await rollBack(metadataDir, archive, changes, { all: changes, failedPath, restoreIo });
+	throw new RecordPublishFailure(
+		failedPath,
+		new Error('it did not hold the planned content after publishing'),
+	);
+}
+
+/**
+ * Publish every staged change in order, then verify them all. If a write fails, or a written file
+ * does not hold its planned bytes, everything already published is restored from the archive and
+ * the failure names the file; the project then matches its before state.
  */
 export async function publishChanges(
 	metadataDir: string,
@@ -202,6 +144,7 @@ export async function publishChanges(
 	changes: FileChange[],
 	io: { restore?: RestoreIo } & PublishIo = nodePublishIo,
 ): Promise<void> {
+	const restoreIo = io.restore ?? restoreOne;
 	const published: FileChange[] = [];
 	for (const change of changes) {
 		try {
@@ -210,10 +153,11 @@ export async function publishChanges(
 			await rollBack(metadataDir, archive, [...published, change], {
 				all: changes,
 				failedPath: change.path,
-				restoreIo: io.restore ?? restoreOne,
+				restoreIo,
 			});
 			throw new RecordPublishFailure(change.path, error);
 		}
 		published.push(change);
 	}
+	await verifyPublished(metadataDir, archive, changes, restoreIo);
 }

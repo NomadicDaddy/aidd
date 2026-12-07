@@ -1,3 +1,4 @@
+import { FEATURE_ID_PATTERN } from '../features/types.ts';
 import { withFeatureMilestone } from '../roadmap-milestones/version-mapping.ts';
 import { applyCreationStatusPolicy } from '../store/status-policy.ts';
 import { asFeature } from './record-edit.ts';
@@ -30,10 +31,24 @@ function parseIntakeRecord(text: string): { directory: string; record: RawRecord
 		throw new RecordRefusal('the intake record must be a JSON object');
 	}
 	const record = value as RawRecord;
-	if (typeof record.id !== 'string' || record.id.trim() === '') {
+	return { directory: requireRecordId(record.id), record };
+}
+
+/**
+ * The id names the record's folder and its archive folder, so it is held to the store's id
+ * pattern here, before any path is built from it: no separators, no dots, nothing outside .aidd.
+ */
+function requireRecordId(id: unknown): string {
+	if (typeof id !== 'string' || id.trim() === '') {
 		throw new RecordRefusal('the intake record needs an id; its folder is named after it');
 	}
-	return { directory: record.id, record };
+	if (!FEATURE_ID_PATTERN.test(id)) {
+		throw new RecordRefusal(
+			`the intake id ${JSON.stringify(id)} is not a record id: it names the record's folder, ` +
+				'so it must be a slug such as notes-grid or remediation-20261201-say-what-failed',
+		);
+	}
+	return id;
 }
 
 function refuseExisting(snapshot: ProjectSnapshot, roadmap: RoadmapState, directory: string): void {

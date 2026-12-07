@@ -101,6 +101,39 @@ export function requireRecord(
 	return { ...record, value: record.value };
 }
 
+/** The `.aidd`-relative paths whose bytes differ between two reads of the same project. */
+function snapshotDifferences(earlier: ProjectSnapshot, later: ProjectSnapshot): string[] {
+	const directories = new Set([...earlier.records.keys(), ...later.records.keys()]);
+	const differing = [...directories]
+		.sort()
+		.filter(
+			(directory) =>
+				sha256OrAbsent(earlier.records.get(directory)?.raw ?? null) !==
+				sha256OrAbsent(later.records.get(directory)?.raw ?? null),
+		)
+		.map(recordPath);
+	if (sha256OrAbsent(earlier.roadmap) !== sha256OrAbsent(later.roadmap))
+		differing.push(ROADMAP_FILE);
+	if (sha256OrAbsent(earlier.ledger) !== sha256OrAbsent(later.ledger))
+		differing.push(LEDGER_FILE);
+	return differing;
+}
+
+/**
+ * Refuse unless every record, the roadmap and the ledger still hold the bytes the plan was made and
+ * validated from. Validation is a function of those bytes, so when none differ its result stands;
+ * any other writer that finished in between (a kit, a hand edit) is caught here.
+ */
+export async function requireSnapshotCurrent(snapshot: ProjectSnapshot): Promise<void> {
+	const differing = snapshotDifferences(snapshot, await readProjectSnapshot(snapshot.projectDir));
+	if (differing.length > 0) {
+		throw new RecordRefusal(
+			`the project's records changed after the plan was made (${differing.join(', ')}); ` +
+				'run the command again to plan from the current state',
+		);
+	}
+}
+
 /** Every file inside a record folder, as `.aidd`-relative paths, nested folders included. */
 export async function recordFolderFiles(
 	snapshot: ProjectSnapshot,

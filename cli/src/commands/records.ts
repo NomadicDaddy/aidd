@@ -11,6 +11,7 @@ import {
 import { archiveFolder } from 'aidd-shared/metadata/records/staging';
 import {
 	type RawRecord,
+	RecordCleanupIncomplete,
 	type RecordPlan,
 	RecordPublishFailure,
 	RecordRefusal,
@@ -174,6 +175,12 @@ async function runOperation(args: RecordsArgs): Promise<number> {
 
 /** Print a failure the command expects and return its exit code; rethrow anything else. */
 function reportFailure(err: unknown): number {
+	if (err instanceof RecordCleanupIncomplete) {
+		console.error(
+			`Left behind by the cleanup (nothing was published):\n  ${err.leftovers.join('\n  ')}`,
+		);
+		return reportFailure(err.cause);
+	}
 	if (err instanceof RecordsUsageError) {
 		console.error(`${err.message}\n\n${RECORDS_USAGE}`);
 		return 2;

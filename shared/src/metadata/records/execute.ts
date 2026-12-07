@@ -10,7 +10,7 @@ import {
 	type StageWrite,
 	writeArchive,
 } from './staging.ts';
-import { type RecordPlan, RecordRefusal } from './types.ts';
+import { RecordCleanupIncomplete, type RecordPlan, RecordRefusal } from './types.ts';
 import { type PlanValidation, requireValid, validatePlan } from './validate.ts';
 
 export interface ExecuteOptions {
@@ -41,7 +41,11 @@ async function preconditions(snapshot: ProjectSnapshot, plan: RecordPlan): Promi
 	await requireSnapshotCurrent(snapshot);
 }
 
-/** Archive and stage. If anything stops it, what this apply created is removed, and only that. */
+/**
+ * Archive and stage. If anything stops it, what this apply created is removed, and only that. The
+ * failure that stopped it is always what is thrown; anything the cleanup couldn't remove rides on
+ * it as RecordCleanupIncomplete, whose `cause` is that failure.
+ */
 async function archiveAndStage(
 	snapshot: ProjectSnapshot,
 	plan: RecordPlan,
@@ -55,7 +59,8 @@ async function archiveAndStage(
 		await options.beforePublish?.();
 		await preconditions(snapshot, plan);
 	} catch (error) {
-		await removeCreated(snapshot.metadataDir, options.archive, created);
+		const leftovers = await removeCreated(snapshot.metadataDir, options.archive, created);
+		if (leftovers.length > 0) throw new RecordCleanupIncomplete(error, leftovers);
 		throw error;
 	}
 }

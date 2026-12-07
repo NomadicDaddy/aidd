@@ -8,7 +8,7 @@ import {
 	rmdir,
 	writeFile,
 } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 import { sha256OrAbsent } from './snapshot.ts';
 import { type FileChange, type RecordPlan, RecordRefusal } from './types.ts';
@@ -176,13 +176,27 @@ async function removeEmptyFolder(folder: string): Promise<void> {
 	}
 }
 
-/** Remove what this apply created, and only that: its stages, the folders it made, its archive. */
+/**
+ * Remove what this apply created, and only that: its stages, the folders it made, its archive.
+ * Every removal is attempted even when one fails, and the paths that stayed are returned, from the
+ * project root, so the caller can report them beside the failure that started the cleanup.
+ */
 export async function removeCreated(
 	metadataDir: string,
 	archive: string,
 	created: Created,
-): Promise<void> {
-	for (const stage of created.stages) await rm(stage, { force: true });
-	for (const folder of [...created.folders].reverse()) await removeEmptyFolder(folder);
-	if (created.archive) await rm(join(metadataDir, archive), { force: true, recursive: true });
+): Promise<string[]> {
+	const left: string[] = [];
+	async function attempt(path: string, remove: () => Promise<void>): Promise<void> {
+		await remove().catch(() => {
+			left.push(`.aidd/${relative(metadataDir, path).replaceAll('\\', '/')}`);
+		});
+	}
+	for (const stage of created.stages) await attempt(stage, () => rm(stage, { force: true }));
+	for (const folder of [...created.folders].reverse()) {
+		await attempt(folder, () => removeEmptyFolder(folder));
+	}
+	const root = join(metadataDir, archive);
+	if (created.archive) await attempt(root, () => rm(root, { force: true, recursive: true }));
+	return left;
 }

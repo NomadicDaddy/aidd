@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { type FileHandle, mkdir, rm, writeFile } from 'node:fs/promises';
+import { type FileHandle, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { executePlan } from '../../shared/src/metadata/records/execute.ts';
 import { nodePublishIo } from '../../shared/src/metadata/records/publish.ts';
-import { RecordPublishFailure } from '../../shared/src/metadata/records/types.ts';
+import {
+	RecordCleanupIncomplete,
+	RecordPublishFailure,
+} from '../../shared/src/metadata/records/types.ts';
 import {
 	expectAll,
 	intakeTrash,
@@ -64,5 +67,36 @@ describe('aidd records: cleanup never replaces the failure it follows', () => {
 		);
 		expect(new Map(live)).toEqual(run.before);
 		expect(after.has(`${leftoverStage}/held`)).toBe(true);
+	});
+
+	test('a stage that will not come out after a failed write keeps the write failure', async () => {
+		const run = await preparedApply(intakeTrash);
+		const metadataDir = join(run.project, '.aidd');
+		let stage = '';
+		// The stage is closed, then becomes a folder holding a file, which a plain rm cannot remove.
+		const writeStage = async (handle: FileHandle): Promise<void> => {
+			await handle.close();
+			const entries = await readdir(metadataDir, { recursive: true });
+			stage =
+				entries.find((entry) => entry.endsWith('.records-stage'))?.replaceAll('\\', '/') ??
+				'';
+			await rm(join(metadataDir, stage));
+			await mkdir(join(metadataDir, stage));
+			await writeFile(join(metadataDir, stage, 'held'), 'kept open');
+			throw new Error('the stage write failed');
+		};
+		const failure = await executePlan(run.snapshot, run.plan, {
+			apply: true,
+			archive: run.archive,
+			expect: expectAll(run.plan),
+			io: { ...nodePublishIo, writeStage },
+		}).catch((error: unknown) => error);
+		expect(stage).not.toBe('');
+		expect(failure).toBeInstanceOf(RecordCleanupIncomplete);
+		expect(((failure as Error).cause as Error).message).toBe('the stage write failed');
+		expect((failure as RecordCleanupIncomplete).leftovers).toEqual([`.aidd/${stage}`]);
+		const after = await projectState(run.project);
+		const live = [...after].filter(([path]) => !path.startsWith(stage));
+		expect(new Map(live)).toEqual(run.before);
 	});
 });

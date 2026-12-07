@@ -65,5 +65,21 @@ export class RecordRestoreFailure extends Error {
 	}
 }
 
+/**
+ * Archiving or staging stopped for `cause`, and removing what the apply had created left
+ * `leftovers` (paths from the project root). Nothing was published, so the live files are as they
+ * were. `cause` is the failure to report; the leftovers are reported beside it, never instead.
+ */
+export class RecordCleanupIncomplete extends Error {
+	override readonly name = 'RecordCleanupIncomplete';
+	readonly leftovers: string[];
+
+	constructor(cause: unknown, leftovers: string[]) {
+		const detail = cause instanceof Error ? cause.message : String(cause);
+		super(`${detail}; the cleanup could not remove ${leftovers.join(', ')}`, { cause });
+		this.leftovers = leftovers;
+	}
+}
+
 /** A JSON object as read from disk: key order and unknown fields kept as they are. */
 export type RawRecord = Record<string, unknown>;

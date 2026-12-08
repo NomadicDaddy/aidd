@@ -51,4 +51,12 @@ describe('advisory audit: titles', () => {
 		);
 		expect(report.split('\n').filter((line) => / $/u.test(line))).toEqual([]);
 	});
+
+	// A missing title reaches the report as '', and a whitespace-only one normalizes to ''; neither
+	// may leave the separator behind (Roger 5Q-5, Steward #89878).
+	test.each(['', ' \r\n '])('a title of %j ends its entry at the advisory link', (title) => {
+		const report = renderReport(run(title), null, [], NOW);
+		expect(report).toContain('(https://github.com/advisories/GHSA-p96f-8xj2-g85p)\n');
+		expect(report.split('\n').filter((line) => / $/u.test(line))).toEqual([]);
+	});
 });

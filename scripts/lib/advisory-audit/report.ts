@@ -111,8 +111,10 @@ function treeBlock(tree: TreeAudit, holds: Hold[], now: Date): string[] {
 			const status = holdStatus(hold, now);
 			suffix = ` — held by ${oneLine(hold.owner)} since ${hold.date} (${String(status.ageDays)} days, ${hold.blockedOn})${status.stale ? ' **STALE HOLD**' : ''}: ${oneLine(hold.reason)}`;
 		}
+		const title = oneLine(f.title);
+		const titled = title === '' ? '' : ` ${title}`;
 		lines.push(
-			`- ${f.severity}: ${f.package} ${f.vulnerableVersions} — [${f.ghsa}](${f.url}) ${oneLine(f.title)}${suffix}`,
+			`- ${f.severity}: ${f.package} ${f.vulnerableVersions} — [${f.ghsa}](${f.url})${titled}${suffix}`,
 		);
 	}
 	lines.push('');

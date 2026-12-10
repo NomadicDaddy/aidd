@@ -308,6 +308,7 @@
 				{ "disposition": "synced", "source": "lib/shared-core/reaching.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/read-text.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/references.ts" },
+				{ "disposition": "synced", "source": "lib/shared-core/report-write.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/report.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/requires.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/retire.ts" },
@@ -392,6 +393,30 @@
 				"smoke:qc:fast": "bun scripts/smokestack/smokestack.ts --fast"
 			},
 			"wiringRequired": true
+		},
+		{
+			"files": [
+				{ "disposition": "synced", "source": "check-cached-step-entries.ts" },
+				{ "disposition": "synced", "source": "lib/cached-step-entries/check.ts" },
+				{ "disposition": "synced", "source": "lib/cached-step-entries/run-files.ts" }
+			],
+			"gates": [
+				{
+					"id": "cached-step-entries",
+					"purpose": "Every file a cached qc step runs is a file its cache keys.",
+					"script": "check:cached-step-entries"
+				}
+			],
+			"name": "cached-step-entries",
+			"owner": "smokestack",
+			"requires": ["gate-conventions", "runner"],
+			"requiresPackageJson": true,
+			"sourceRoot": "scripts",
+			"targetRoot": "scripts/smokestack",
+			"targets": { "model": "declared" },
+			"wiring": {
+				"check:cached-step-entries": "bun scripts/smokestack/check-cached-step-entries.ts"
+			}
 		},
 		{
 			"files": [{ "disposition": "synced", "source": "record-release-states.ts" }],

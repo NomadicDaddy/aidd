@@ -173,37 +173,12 @@ export function settleRun(
 ): string[] {
 	const recorded: string[] = [];
 	withRecordLock(ownerRoot, () => {
-		const { section } = record;
-		if (section !== null) {
-			const ordinary = new Map(
-				[...settled].filter(([directory]) => !record.worktrees.has(directory)),
-			);
-			const confirmed = readDeliveries(ownerRoot, fleetRoot) ?? {};
-			for (const [directory, entry] of settledEntries(
-				ownerRoot,
-				fleetRoot,
-				section,
-				ordinary,
-			)) {
-				const checkout = join(fleetRoot, directory);
-				if (sameDelivery(confirmed[directory], entry)) {
-					clearPending(ownerRoot, fleetRoot, directory, checkout);
-					continue;
-				}
-				const pending = { ...entry, branch: branchOf(checkout), checkout };
-				if (recordPending(ownerRoot, fleetRoot, directory, pending)) {
-					recorded.push(`${directory} (pending until its commit is reconciled)`);
-				}
-			}
-		}
-		for (const [directory, lock] of settled) {
-			const canonical = record.worktrees.get(directory);
-			const delivered = canonical === undefined ? null : deliveredBy(lock);
-			if (canonical === undefined || delivered === null) continue;
-			const checkout = join(fleetRoot, directory);
-			const pending = { ...delivered, branch: canonical.branch, checkout };
-			if (recordPending(ownerRoot, canonical.fleetRoot, canonical.directory, pending)) {
-				recorded.push(`${directory} (pending in ${canonical.directory})`);
+		for (const change of pendingChanges(ownerRoot, fleetRoot, record, settled)) {
+			const { canonicalFleetRoot, checkout, delivery, directory } = change;
+			if (delivery === null) {
+				clearPending(ownerRoot, canonicalFleetRoot, directory, checkout);
+			} else if (recordPending(ownerRoot, canonicalFleetRoot, directory, delivery)) {
+				recorded.push(change.label);
 			}
 		}
 		if (dispatch === null) return;
@@ -216,4 +191,57 @@ export function settleRun(
 		writeRecordParts(ownerRoot, { ...parts, dispatch: { ...parts.dispatch, [key]: merged } });
 	});
 	return recorded;
+}
+
+/** One pending entry a settled write replaces: the checkout's entry under its canonical record. */
+export interface PendingChange {
+	canonicalFleetRoot: string;
+	checkout: string;
+	/** What replaces the checkout's pending entry; null drops it (the target holds the confirmed). */
+	delivery: null | PendingDelivery;
+	directory: string;
+	label: string;
+}
+
+/**
+ * The pending entries settleRun replaces for `settled`, decided once, here, for the write and for
+ * a rehearsal alike (report-write.ts). Worktree targets go under their canonical checkout, the
+ * rest under their own directory in the fleet root's section; none without that section.
+ */
+export function pendingChanges(
+	ownerRoot: string,
+	fleetRoot: string,
+	record: RunRecord,
+	settled: Map<string, Lock>,
+): PendingChange[] {
+	const changes: PendingChange[] = [];
+	if (record.section !== null) {
+		const ordinary = new Map(
+			[...settled].filter(([directory]) => !record.worktrees.has(directory)),
+		);
+		const confirmed = readDeliveries(ownerRoot, fleetRoot) ?? {};
+		const entries = settledEntries(ownerRoot, fleetRoot, record.section, ordinary);
+		for (const [directory, entry] of entries) {
+			const checkout = join(fleetRoot, directory);
+			const delivery = sameDelivery(confirmed[directory], entry)
+				? null
+				: { ...entry, branch: branchOf(checkout), checkout };
+			const label = `${directory} (pending until its commit is reconciled)`;
+			changes.push({ canonicalFleetRoot: fleetRoot, checkout, delivery, directory, label });
+		}
+	}
+	for (const [directory, lock] of settled) {
+		const canonical = record.worktrees.get(directory);
+		const delivered = canonical === undefined ? null : deliveredBy(lock);
+		if (canonical === undefined || delivered === null) continue;
+		const checkout = join(fleetRoot, directory);
+		changes.push({
+			canonicalFleetRoot: canonical.fleetRoot,
+			checkout,
+			delivery: { ...delivered, branch: canonical.branch, checkout },
+			directory: canonical.directory,
+			label: `${directory} (pending in ${canonical.directory})`,
+		});
+	}
+	return changes;
 }

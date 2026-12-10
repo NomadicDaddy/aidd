@@ -298,10 +298,7 @@ describe('gate conventions report', () => {
 			['scripts/check-fixture.ts', CONFORMING],
 		]);
 		const report = await collectGateConventions(root);
-		// The report's own fields, not its exact shape: smokestack 1.1.26 drops `unreportedSkips`
-		// when GC5's skip half becomes a finding, and this file has to compile on both sides of
-		// that delivery.
-		expect(report).toMatchObject({
+		expect(report).toEqual({
 			declared: 0,
 			examined: 1,
 			findings: [],

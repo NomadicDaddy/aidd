@@ -250,7 +250,7 @@ fixed there, never patched in a delivered copy.
 | `GC2` | Exit codes     | Partly: literal `exit(...)`, `process.exit(...)` and `process.exitCode` assignments use `0`, `1`, or `2` |
 | `GC3` | Output         | Partly: a status tag is present, and no pictographs anywhere                                             |
 | `GC4` | Arguments      | Partly: hand-read `argv` where the file has no `parseArgs` call, and `parseArgs` carries `strict: true`  |
-| `GC5` | Anti-vacuity   | Partly: a discovering gate's `[OK]` line states a count; an unreported `[SKIP]` is warned, for now       |
+| `GC5` | Anti-vacuity   | Partly: a discovering gate's `[OK]` line states a count; a whole-run `[SKIP]` reads the skip report      |
 | `GC6` | Rule linkage   | Partly: an `Enforces:` line; if IDs are cited and the catalog has IDs, at least one resolves             |
 | `GC7` | Waiver forms   | No: reviewed when the gate is migrated                                                                   |
 | `GC8` | `--json` shape | Yes: if `--json` appears, all four envelope keys appear                                                  |
@@ -284,14 +284,15 @@ a destructuring default that happens to be it, a type-only import, or a constant
 them: a marker assembled at runtime (`'[SK' + 'IP] '`, or a name bound to anything but a literal
 opening `[SKIP] `); a marker imported from another module (`import { SKIP } from './marks.ts'`,
 since bindings are read per file); and a print through an alias of `console`
-(`const log = console.log`). The sweep that makes the skip half a finding searches for each
-separately.
+(`const log = console.log`). The sweep that made the skip half a finding searched for each
+separately, and found none in a gate.
 
-For now the skip half is a `[WARN]` line naming how many gates miss the report, not a finding. When
-it was written, a grep found 217 candidate `[SKIP]` literals across 15 repositories, most of them in
-gates the Spernakit template owns. That's a candidate literal inventory, not a count of gates: it
-includes files no gate runs. The gate-level count is this check's own `[WARN]`, taken across the
-fleet once the skip half is released, and the skip half becomes a finding once that count is zero.
+A gate the skip half reaches is a `GC5` finding against the gate's own file, and it fails the run
+like any other finding. When the print is in a module the gate imports, the finding names that
+file. Until 1.1.26 it was a `[WARN]` line, not a finding, while the Spernakit template and its apps
+moved their gates to the report. The finding came once this check, run read-only against every
+repository the gate-conventions group reaches, listed no gate, and each search above found nothing
+a gate prints through.
 
 GC6 accepts an `Enforces:` line with no assertion ID. When IDs are cited, resolution is checked
 only if the catalog supplies at least one ID. Review still verifies that a gate cites an existing

@@ -247,9 +247,9 @@ export function reportWrite(
 		dryRun || dispatch === null || delivery === null
 			? []
 			: releaseWrites(reached, fleetRoot, root, delivery, run.worktrees);
-	const recorded = dryRun
-		? []
+	const { failed, recorded } = dryRun
+		? { failed: [], recorded: [] }
 		: settleRun(root, fleetRoot, run, locks.settled, dispatch, releases);
 	if (recorded.length > 0) console.info(`\n${DELIVERIES_FILE}: recorded ${recorded.join(', ')}`);
-	return closeWrite(close);
+	return closeWrite(close, failed);
 }

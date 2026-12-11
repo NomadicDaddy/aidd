@@ -29,14 +29,16 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { platform } from 'node:process';
 
+import type { DispatchSection } from './dispatch-record.ts';
+
 import {
+	asDispatchSection,
 	asTarget,
 	isRecord,
 	type PendingRecord,
 	readPendingMap,
 	writtenPending,
 } from './delivery-shape.ts';
-import { asDispatchSection, type DispatchSection } from './dispatch-record.ts';
 import { type HookClaim, isClaim, type Lock } from './lock.ts';
 import { readReleasedParts, type ReleasedParts, writtenReleasedParts } from './released-record.ts';
 import { configRoot } from './roots.ts';

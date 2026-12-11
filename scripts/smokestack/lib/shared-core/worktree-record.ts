@@ -23,6 +23,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { PendingDelivery } from './delivery-shape.ts';
+import type { HookReadError } from './dispatched.ts';
 
 import {
 	deliveredBy,
@@ -179,6 +180,9 @@ export function runRecord(ownerRoot: string, fleetRoot: string): RunRecord {
  * set. A narrowed run keeps every target it did not look at. A write that fails passes null and
  * records none of it. `releases`, the release each lockless group now holds whole
  * (released-write.ts), go into that same write or nowhere.
+ *
+ * A target whose installed hook copy cannot be read keeps its recorded dispatch and is returned in
+ * `failed`, so the write fails after every other target is recorded.
  */
 export function settleRun(
 	ownerRoot: string,
@@ -187,8 +191,9 @@ export function settleRun(
 	settled: Map<string, Lock>,
 	dispatch: DispatchWrite | null,
 	releases: ReleaseWrite[],
-): string[] {
+): { failed: HookReadError[]; recorded: string[] } {
 	const recorded: string[] = [];
+	const failed: HookReadError[] = [];
 	withRecordLock(ownerRoot, () => {
 		for (const change of pendingChanges(ownerRoot, fleetRoot, record, settled)) {
 			const { canonicalFleetRoot, checkout, delivery, directory } = change;
@@ -202,16 +207,23 @@ export function settleRun(
 		const parts = readRecordParts(ownerRoot);
 		const key = rootKey(fleetRoot);
 		const reached = dispatchOf(dispatch.reached, fleetRoot, ownerRoot);
-		const dropped = retiredHooks(dispatch.retired);
+		failed.push(...reached.failed);
+		// A target that could not be read keeps its whole entry: no retirement prunes it either, so
+		// what closeWrite reports as kept is kept (Roger #93858).
+		const unread = new Set(reached.failed.map((error) => error.target));
+		const dropped = new Map(
+			[...retiredHooks(dispatch.retired)].filter(([directory]) => !unread.has(directory)),
+		);
 		const before = parts.dispatch[key];
-		const merged = mergedSection(before, reached, dispatch.narrowed, dropped, dispatch.kept);
+		const kept = [...dispatch.kept, ...unread];
+		const merged = mergedSection(before, reached.section, dispatch.narrowed, dropped, kept);
 		writeRecordParts(ownerRoot, {
 			...parts,
 			...withReleases(parts, releases, rootKey),
 			dispatch: { ...parts.dispatch, [key]: merged },
 		});
 	});
-	return recorded;
+	return { failed, recorded };
 }
 
 /** One pending entry a settled write replaces: the checkout's entry under its canonical record. */

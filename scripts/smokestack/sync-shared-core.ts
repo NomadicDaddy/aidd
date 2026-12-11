@@ -146,7 +146,7 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 	const { deliveries } = run;
 	// Forgotten repositories, and those a write was made in that no reconcile has settled, are
 	// never an installer's copy: both withhold the lockless allowance (lib/shared-core/behind.ts),
-	// which a group takes only against its reviewed baseline (lib/shared-core/behind-lockless.ts).
+	// which a group takes only against its recorded release or baseline (behind-lockless.ts).
 	const forgotten = departedOrNone(root, fleetRoot);
 	const lockless =
 		forgotten === null
@@ -154,6 +154,7 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 			: {
 					baselines: baselinesOrNone(root, fleetRoot),
 					departed: new Set([...forgotten, ...run.written]),
+					releases: run.releases,
 				};
 	// One committed-lock read per repository for the whole run, shared by every declared group.
 	const read = membershipReader(

@@ -45,12 +45,21 @@ import {
 	recordPending,
 } from './pending.ts';
 import { withRecordLock } from './record-lock.ts';
+import {
+	ownValue,
+	type Releases,
+	type ReleaseWrite,
+	type ReleasingSection,
+	withReleases,
+} from './released-record.ts';
 
 export interface RunRecord {
 	/** What the run reads, by directory under its fleet root; null when no record applies. */
 	deliveries: Deliveries | null;
 	/** Canonical checkouts read against their own pending delivery, with its version. */
 	pendingHeld: Map<string, string>;
+	/** This fleet root's recorded and held lockless releases (released-record.ts). */
+	releases: { released: Releases; releasing: ReleasingSection };
 	/** The fleet root's own section as recorded. */
 	section: Deliveries | null;
 	/** Canonical fleet roots of worktree targets that have no record there, to refuse on. */
@@ -92,6 +101,12 @@ function lockNames(checkout: string, delivery: PendingDelivery): boolean {
 /** The record a run against `fleetRoot` reads, with its worktree targets resolved through git. */
 export function runRecord(ownerRoot: string, fleetRoot: string): RunRecord {
 	const section = readDeliveries(ownerRoot, fleetRoot);
+	const parts = readRecordParts(ownerRoot);
+	const key = rootKey(fleetRoot);
+	const releases = {
+		released: ownValue(parts.released, key) ?? {},
+		releasing: ownValue(parts.releasing, key) ?? {},
+	};
 	const worktrees = new Map<string, Canonical>();
 	const directories = existsSync(fleetRoot)
 		? readdirSync(fleetRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory())
@@ -124,7 +139,7 @@ export function runRecord(ownerRoot: string, fleetRoot: string): RunRecord {
 	}
 	if (worktrees.size === 0) {
 		const deliveries = section === null ? null : read;
-		return { deliveries, pendingHeld, section, unrecorded: [], worktrees, written };
+		return { deliveries, pendingHeld, releases, section, unrecorded: [], worktrees, written };
 	}
 
 	const unrecorded = new Set<string>();
@@ -148,7 +163,7 @@ export function runRecord(ownerRoot: string, fleetRoot: string): RunRecord {
 	// A root that also holds an ordinary repository still needs its own section for it.
 	const deliveries = section === null && plainRepositories > 0 ? null : read;
 	const sorted = [...unrecorded].sort();
-	return { deliveries, pendingHeld, section, unrecorded: sorted, worktrees, written };
+	return { deliveries, pendingHeld, releases, section, unrecorded: sorted, worktrees, written };
 }
 
 /**
@@ -162,7 +177,8 @@ export function runRecord(ownerRoot: string, fleetRoot: string): RunRecord {
  * included (dispatch-record.ts): those targets are replaced, and a run narrowed by neither --only
  * nor --group drops any target no hook group reaches now, so the recorded set is the delivered
  * set. A narrowed run keeps every target it did not look at. A write that fails passes null and
- * records none of it.
+ * records none of it. `releases`, the release each lockless group now holds whole
+ * (released-write.ts), go into that same write or nowhere.
  */
 export function settleRun(
 	ownerRoot: string,
@@ -170,6 +186,7 @@ export function settleRun(
 	record: RunRecord,
 	settled: Map<string, Lock>,
 	dispatch: DispatchWrite | null,
+	releases: ReleaseWrite[],
 ): string[] {
 	const recorded: string[] = [];
 	withRecordLock(ownerRoot, () => {
@@ -188,7 +205,11 @@ export function settleRun(
 		const dropped = retiredHooks(dispatch.retired);
 		const before = parts.dispatch[key];
 		const merged = mergedSection(before, reached, dispatch.narrowed, dropped, dispatch.kept);
-		writeRecordParts(ownerRoot, { ...parts, dispatch: { ...parts.dispatch, [key]: merged } });
+		writeRecordParts(ownerRoot, {
+			...parts,
+			...withReleases(parts, releases, rootKey),
+			dispatch: { ...parts.dispatch, [key]: merged },
+		});
 	});
 	return recorded;
 }

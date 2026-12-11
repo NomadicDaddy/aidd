@@ -75,8 +75,8 @@ export function readPending(ownerRoot: string): PendingRecord {
 
 /**
  * Replaces the pending record, and the confirmed one with `roots` when given (else as it is), in
- * one write, so a reconcile's promotion is one change of both. The dispatch record is kept as it
- * is. Caller holds the record lock.
+ * one write, so a reconcile's promotion is one change of both. The dispatch record and the
+ * lockless releases are kept as they are. Caller holds the record lock.
  */
 export function writePending(
 	ownerRoot: string,
@@ -84,11 +84,7 @@ export function writePending(
 	roots?: Record<string, Deliveries>,
 ): boolean {
 	const parts = readRecordParts(ownerRoot);
-	return writeRecordParts(ownerRoot, {
-		dispatch: parts.dispatch,
-		pending: record,
-		roots: roots ?? parts.roots,
-	});
+	return writeRecordParts(ownerRoot, { ...parts, pending: record, roots: roots ?? parts.roots });
 }
 
 /**

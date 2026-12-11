@@ -440,6 +440,21 @@ gate on the machine is running a heavy step (see the smokestack README, "Heavy s
 other"). That is a backstop for runner steps only. It does not replace the team's heavy-work slot rule,
 which also covers installs, builds and VM runs that never pass through a runner.
 
+## A gate must not write into what it checks
+
+A step whose `smokestack.json` entry has a `cache` block is checked against its inputs and its cache
+key twice, before it runs and after it exits 0. If they differ, the runner fails the step, even on
+exit 0, with a line naming what moved: "input src/a.txt changed while it ran", "package.json's
+scripts changed while it ran", or "the commit changed while it ran" for a step keyed on the commit.
+A step that rewrites its own inputs therefore fails every run. A formatter run with `--write` as
+a check is one example, and so is a step that regenerates a tracked file it also reads, or commits.
+Check with a read-only mode (`--check`), or write somewhere outside the step's inputs.
+
+The rule only covers cached steps. A step with no `cache` block, one marked `uncacheable`, or one
+whose key could not be resolved before it ran (`cache: runs, cannot be keyed: ...`) is not
+compared and passes on its exit code alone. It only compares the two snapshots, so a change
+undone before the step exits isn't seen.
+
 ## Adding a new gate
 
 A new gate conforms from the start; there is no grace period and no allowlist entry for it. That is

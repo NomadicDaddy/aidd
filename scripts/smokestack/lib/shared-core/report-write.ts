@@ -26,6 +26,7 @@ import { type LockOutcome, writeLocks } from './lock-write.ts';
 import { LOCK_FILE } from './lock.ts';
 import { applyMoves, holdBack, type MovePlan, planMoves } from './move.ts';
 import { untrackedSourcesRefusal } from './owner.ts';
+import { releaseWrites } from './released-write.ts';
 import { applyRetirements } from './retire.ts';
 import { identities, recordSelves } from './self-record.ts';
 import { type Delivery, tagStanding } from './tag.ts';
@@ -236,7 +237,19 @@ export function reportWrite(
 	// The retirements as applied: never a held target, and only a group that left whole.
 	const retired = plan.retired.filter((r) => !held.has(r.directory) && !r.dropped);
 	const dispatch = writeFails(close) ? null : dispatchWrite(owned, byName, write, retired);
-	const recorded = dryRun ? [] : settleRun(root, fleetRoot, run, locks.settled, dispatch);
+	// Which release each lockless group now holds whole, recorded with dispatch or not at all
+	// (released-write.ts), so a write that fails records no release.
+	const reached = owned.map((report) => ({
+		group: byName.get(report.group) as SharedCoreGroup,
+		targets: report.reached.filter((directory) => !report.deferred?.includes(directory)),
+	}));
+	const releases =
+		dryRun || dispatch === null || delivery === null
+			? []
+			: releaseWrites(reached, fleetRoot, root, delivery, run.worktrees);
+	const recorded = dryRun
+		? []
+		: settleRun(root, fleetRoot, run, locks.settled, dispatch, releases);
 	if (recorded.length > 0) console.info(`\n${DELIVERIES_FILE}: recorded ${recorded.join(', ')}`);
 	return closeWrite(close);
 }

@@ -1,5 +1,5 @@
 {
-	"commit": "ba5b44884349693c1726594f7d6b9916169e61d9",
+	"commit": "b72fd6559ee24aa777aea9f29dd3ab8ae5392548",
 	"groups": {
 		"gate-conventions": {
 			"files": {
@@ -489,7 +489,7 @@
 				},
 				"scripts/smokestack/shared-core-manifest.json": {
 					"mode": "100644",
-					"sha256": "8f92a5cc67081e01147248a38898abe492eb918b664848b1aac4a4d8d2625210"
+					"sha256": "4559804458b85233c62d7d0a3a3d4ff7a58b4a8b5bff9ced49e274057a56bd0b"
 				},
 				"scripts/smokestack/sync-shared-core.ts": {
 					"mode": "100644",
@@ -500,5 +500,5 @@
 	},
 	"owner": "smokestack",
 	"self": "aidd",
-	"version": "1.1.32"
+	"version": "1.1.34"
 }

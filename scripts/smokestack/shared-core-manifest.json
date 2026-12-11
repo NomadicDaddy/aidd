@@ -248,11 +248,22 @@
 				{ "disposition": "synced", "source": "lib/license-core/order.ts" },
 				{ "disposition": "synced", "source": "lib/license-core/resolve.ts" }
 			],
+			"gates": [
+				{
+					"id": "licenses",
+					"purpose": "The repository's dependency licences pass the licence core's review, and its own licence inventory is current.",
+					"script": "check:licenses"
+				}
+			],
 			"name": "license-core",
 			"owner": "smokestack",
+			"requiresPackageJson": true,
 			"sourceRoot": "scripts",
 			"targetRoot": "scripts/smokestack",
-			"targets": { "model": "declared" }
+			"targets": { "model": "declared" },
+			"wiring": {
+				"check:licenses": "bun run check:license-core"
+			}
 		},
 		{
 			"files": [{ "disposition": "synced", "source": "lib/third-party-licenses/resolve.ts" }],

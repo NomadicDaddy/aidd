@@ -297,7 +297,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @fontsource-variable/geist@5.3.0
+### @fontsource-variable/geist@5.3.1
 
 License: OFL-1.1
 
@@ -396,7 +396,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### @fontsource-variable/geist-mono@5.3.0
+### @fontsource-variable/geist-mono@5.3.1
 
 License: OFL-1.1
 
@@ -495,7 +495,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-### @fontsource-variable/space-grotesk@5.3.0
+### @fontsource-variable/space-grotesk@5.3.1
 
 License: OFL-1.1
 
@@ -1186,7 +1186,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @tanstack/query-core@5.107.1
+### @tanstack/query-core@5.108.7
 
 License: MIT
 
@@ -1214,7 +1214,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/react-query@5.107.1
+### @tanstack/react-query@5.108.7
 
 License: MIT
 
@@ -1579,7 +1579,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### bun-pty@0.6.0
+### bun-pty@0.6.3
 
 License: MIT
 
@@ -1990,14 +1990,14 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### croner@11.0.0
+### croner@11.1.0
 
 License: MIT
 
 ```text
 The MIT License (MIT)
 
-Copyright (c) 2015-2021 Hexagon <github.com/Hexagon>
+Copyright (c) 2015-2026 Hexagon <github.com/Hexagon>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -3242,7 +3242,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### lucide-react@1.73.0
+### lucide-react@1.91.0
 
 License: ISC
 
@@ -4105,7 +4105,7 @@ SOFTWARE.
 
 License: MIT
 
-### react-router@8.5.1
+### react-router@8.5.4
 
 License: MIT
 
@@ -4692,7 +4692,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tailwind-merge@3.7.0
+### tailwind-merge@3.7.3
 
 License: MIT
 

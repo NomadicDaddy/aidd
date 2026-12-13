@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- Updated dependencies to the versions Phillip approved for the 2026-12-13 cycle (#95649): bun-pty 0.6.3, which runs every aidd terminal session; croner 11.1.0 (backend); react-router 8.5.4, @tanstack/react-query 5.108.7, lucide-react 1.91.0, tailwind-merge 3.7.3 and the Geist and Space Grotesk fonts 5.3.1 (frontend); vite 8.4.2, @vitejs/plugin-react 6.3.1, eslint 10.17.0, typescript-eslint 8.75.0, knip 6.56.0 and other tooling. TypeScript stays on 6.0.3 and puppeteer on 25.17.0. A new project's scaffold pins the same tooling versions as the root, and the third-party licence and notice files list the new versions.
+
 ## [3.11.2] - 2026-12-07
 
 ### Fixed

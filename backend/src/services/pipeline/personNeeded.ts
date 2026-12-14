@@ -1,4 +1,4 @@
-import { hasConsolidationGuardMarker } from 'aidd-shared/runs/consolidation-guard-marker';
+import { readLedgerTerminalEntries } from '../run/ledgerReconcile.ts';
 
 /**
  * Whether a run failed because it stopped for a person. Another dispatch with nothing changed would
@@ -9,24 +9,43 @@ import { hasConsolidationGuardMarker } from 'aidd-shared/runs/consolidation-guar
  *   reason `blocked_needs_user_input`;
  * - the consolidation guard found a violation: the run removed, broke or completed an open
  *   finding, and only a person can recover the record from the preserved start bytes. A retry
- *   would only repeat it. The guard's summary marker decides this, not exit 79, because a run that
- *   also timed out or was interrupted keeps that code beside the finding.
+ *   would only repeat it. See consolidationGuardStopped for where that is read from.
  *
  * Only a run that did not complete counts. The CLI's older ask-the-user classification records the
  * same stop reason on a run that completed with exit 0, and that step stays ok as before.
  * @param run The terminal run row.
  * @param run.status Its terminal status.
  * @param run.stopReason Why the orchestrator stopped it.
- * @param run.summary Its run summary, where the consolidation guard names its finding.
+ * @param guardStopped Whether the consolidation guard recorded a violation for the run.
  * @returns True for a failed run stopped for a person.
  */
-export function stoppedForPerson(run: {
-	status: string;
-	stopReason: null | string;
-	summary?: null | string;
-}): boolean {
+export function stoppedForPerson(
+	run: { status: string; stopReason: null | string },
+	guardStopped: boolean,
+): boolean {
 	if (run.status === 'completed') return false;
-	return (
-		run.stopReason === 'blocked_needs_user_input' || hasConsolidationGuardMarker(run.summary)
-	);
+	return run.stopReason === 'blocked_needs_user_input' || guardStopped;
+}
+
+/**
+ * Whether the consolidation guard recorded a violation for this run. It is read from the run's
+ * own line in the project's run ledger, a structured field aidd writes after the agent has
+ * stopped, and never from the summary text, which also carries the agent's words. Not exit 79
+ * either: a run that also timed out or was interrupted keeps that code beside the finding. The
+ * last line for a run id wins, so aidd's own line overrides anything appended before it. A
+ * completed run is never read: its step is ok whatever the ledger holds.
+ * @param run The terminal run row.
+ * @param run.id Its run id.
+ * @param run.projectPath The project whose ledger holds its line.
+ * @param run.status Its terminal status.
+ * @returns True when the guard recorded at least one violation.
+ */
+export async function consolidationGuardStopped(run: {
+	id: string;
+	projectPath?: null | string;
+	status: string;
+}): Promise<boolean> {
+	if (run.status === 'completed' || !run.projectPath) return false;
+	const entry = (await readLedgerTerminalEntries(run.projectPath)).get(run.id);
+	return (entry?.consolidationGuardViolations ?? 0) > 0;
 }

@@ -1,7 +1,6 @@
 import type { StopReason } from 'aidd-shared/orchestrator/result';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
-import { consolidationGuardMarker } from 'aidd-shared/runs/consolidation-guard-marker';
 
 import type { RunAccumulator } from './types.ts';
 
@@ -29,8 +28,25 @@ export function settleConsolidationOutcome(
 function evidenceNote(acc: RunAccumulator): string {
 	const evidence = acc.consolidationGuard?.evidence;
 	if (evidence === undefined) return 'start bytes could NOT be preserved (no write attempted)';
-	if ('path' in evidence) return `start bytes preserved at ${evidence.path}`;
+	if ('path' in evidence) {
+		return `start bytes preserved at ${evidence.path}; recover them within 7 days, since a cleanup that prunes .aidd/reports older than that removes them`;
+	}
 	return `start bytes could NOT be preserved (${evidence.failure})`;
+}
+
+/** The run ledger's own record of the violations. The pipeline decides from this, never from the
+ * summary text, which also carries the agent's words. */
+export function consolidationGuardLedgerFields(acc: RunAccumulator): {
+	consolidationGuardViolations?: { directory: string; kind: string }[];
+} {
+	const violations = acc.consolidationGuard?.violations ?? [];
+	if (violations.length === 0) return {};
+	return {
+		consolidationGuardViolations: violations.map(({ directory, kind }) => ({
+			directory,
+			kind,
+		})),
+	};
 }
 
 /** Run-summary parts naming each violated finding by id and kind, never by its contents. */
@@ -47,7 +63,7 @@ export function consolidationGuardFindings(acc: RunAccumulator): string[] {
 		);
 	}
 	return [
-		`${consolidationGuardMarker} this run removed, broke or completed ${state.violations.length} finding(s) that were not eligible to fold: ${named}; nothing was awarded, aidd did not auto-commit, and aidd restored nothing; ${agentCommitsNote(acc)}; ${evidenceNote(acc)}`,
+		`consolidation_guard: this run removed, broke or completed ${state.violations.length} finding(s) that were not eligible to fold: ${named}; nothing was awarded, aidd did not auto-commit, and aidd restored nothing; ${agentCommitsNote(acc)}; ${evidenceNote(acc)}`,
 	];
 }
 

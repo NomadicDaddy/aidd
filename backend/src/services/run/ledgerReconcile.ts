@@ -55,6 +55,8 @@ async function readLedgerRunIds(projectPath: string): Promise<Set<string>> {
 export interface LedgerTerminalEntry {
 	/** Feature ids the run marked complete (null when the ledger line carries no such field). */
 	completedFeatures: null | string[];
+	/** Findings the consolidation guard recorded as violated, from aidd's own field (absent: none). */
+	consolidationGuardViolations?: number;
 	durationMs: null | number;
 	exitCode: null | number;
 	/** Project lifecycle phase the run planned against (initializer/onboarding/coding). */
@@ -87,8 +89,17 @@ export async function readLedgerTerminalEntries(
 	for (const line of content.split('\n')) {
 		const trimmed = line.trim();
 		if (!trimmed) continue;
-		let parsed: {
+		let raw: unknown;
+		try {
+			raw = JSON.parse(trimmed);
+		} catch {
+			continue;
+		}
+		// A JSON null or other non-object line has no fields to read.
+		if (typeof raw !== 'object' || raw === null) continue;
+		const parsed = raw as {
 			completedFeatures?: unknown;
+			consolidationGuardViolations?: unknown;
 			durationMs?: unknown;
 			exitCode?: unknown;
 			phase?: unknown;
@@ -97,11 +108,6 @@ export async function readLedgerTerminalEntries(
 			stopReason?: unknown;
 			summary?: unknown;
 		};
-		try {
-			parsed = JSON.parse(trimmed) as typeof parsed;
-		} catch {
-			continue;
-		}
 		if (typeof parsed.runId !== 'string' || parsed.runId.length === 0) continue;
 		entries.set(parsed.runId, {
 			completedFeatures: stringArrayOrNull(parsed.completedFeatures),
@@ -111,9 +117,18 @@ export async function readLedgerTerminalEntries(
 			selectedFeatures: stringArrayOrNull(parsed.selectedFeatures),
 			stopReason: typeof parsed.stopReason === 'string' ? parsed.stopReason : null,
 			summary: typeof parsed.summary === 'string' ? parsed.summary : null,
+			...guardViolationCount(parsed.consolidationGuardViolations),
 		});
 	}
 	return entries;
+}
+
+// The CLI writes consolidationGuardViolations only when the guard found one, so it stays absent
+// on every other entry.
+function guardViolationCount(value: unknown): { consolidationGuardViolations?: number } {
+	return Array.isArray(value) && value.length > 0
+		? { consolidationGuardViolations: value.length }
+		: {};
 }
 
 // runIds with a record under active-runs/ (including recently-completed ones). A run that just

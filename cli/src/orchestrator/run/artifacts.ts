@@ -9,7 +9,10 @@ import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
 import { auditIntegritySummary, liveAuditWarnings } from './audit-worktree.ts';
-import { settleConsolidationOutcome } from './consolidation-guard-outcome.ts';
+import {
+	consolidationGuardLedgerFields,
+	settleConsolidationOutcome,
+} from './consolidation-guard-outcome.ts';
 import { checkConsolidation, consolidationViolated } from './consolidation-guard.ts';
 import { classifyResidualDirtySourcePaths } from './dirty-source-attribution.ts';
 import { returnGateParkedRecords } from './gate-park-return.ts';
@@ -124,11 +127,8 @@ export async function writeRunSummary(
 			`[orchestrator] ${unattributedDirtySourceFiles.length} source file(s) changed in the worktree during this run but were not attributable to it: ${unattributedDirtySourceFiles.join(', ')}.`,
 		);
 	}
-	// Generate the AI summary once before appending to the ledger, so a single
-	// Direct AI call feeds both the runs.jsonl entry and the terminal heartbeat
-	// record via observer.onFinalSummary. The iteration-count guard below ensures
-	// zero-iteration runs (preflight blocked, no-work, dirty-tree, encoding guard)
-	// never invoke the summarizer even though they do reach this function.
+	// One AI summary feeds both the runs.jsonl entry and the terminal heartbeat (onFinalSummary);
+	// the iteration-count guard below keeps zero-iteration runs from invoking the summarizer.
 	const attributedFeatures = new Set<string>([...acc.selectedFeatures, ...acc.completedFeatures]);
 	const attributedCommits = await filterRunAttributedCommits(
 		runRepoDir(plan),
@@ -178,10 +178,8 @@ export async function writeRunSummary(
 	const filesEdited = [...acc.filesEdited].slice(0, fileChangePathLimit);
 	const fileChangePathsTruncated =
 		acc.filesCreated.size > fileChangePathLimit || acc.filesEdited.size > fileChangePathLimit;
-	// runLedgerDirty flags REAL project
-	// dirt only. The harness's own .aidd artifacts (iterations, CHANGELOG, audit reports) are
-	// written on every run and never committed, so counting them made this true on 100% of runs
-	// and turned the web's amber "Success · warnings" badge into noise.
+	// runLedgerDirty flags REAL project dirt only. The harness's own .aidd artifacts are written on
+	// every run and never committed; counting them made this true on 100% of runs, so noise.
 	const runLedgerDirty = !(await gitWorktreeClean(runRepoDir(plan), {
 		excludeAiddMetadata: true,
 	}));
@@ -249,6 +247,7 @@ export async function writeRunSummary(
 		source: deps.source ?? 'cli',
 		stopReason: effectiveStopReason,
 		summary: effectiveSummary,
+		...consolidationGuardLedgerFields(acc),
 		...(artifactWarnings.length > 0 ? { artifactWarnings } : {}),
 		...(residualUntrackedFeatureDirs.length > 0 ? { residualUntrackedFeatureDirs } : {}),
 		...(residualDirtySourceFiles.length > 0 ? { residualDirtySourceFiles } : {}),

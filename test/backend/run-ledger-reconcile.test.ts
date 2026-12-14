@@ -237,6 +237,8 @@ describe('readLedgerTerminalEntries', () => {
 					summary: 'stopped by user',
 				}),
 				'not json',
+				'null',
+				'7',
 			];
 			await writeFile(join(metadataDir, 'runs.jsonl'), `${lines.join('\n')}\n`);
 			const entries = await readLedgerTerminalEntries(projectDir);

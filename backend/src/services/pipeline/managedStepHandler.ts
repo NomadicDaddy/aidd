@@ -17,7 +17,7 @@ import type { ExecutionContext, StepDispatchResult } from './types.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { configString, requestFromAiddCliStep, runFailureNarrative } from './helpers.ts';
 import { noWorkSummary } from './noWork.ts';
-import { stoppedForPerson } from './personNeeded.ts';
+import { consolidationGuardStopped, stoppedForPerson } from './personNeeded.ts';
 
 interface NestedRecord {
 	resourceId: string;
@@ -170,12 +170,13 @@ export class ManagedStepHandler {
 		}
 		const completed = await this.runWaiter.waitForRun(run.id, context.sessionId);
 		const noWork = noWorkSummary(completed);
+		const guardStopped = await consolidationGuardStopped(completed);
 		return {
 			agentMessage: await this.runWaiter.agentMessageForRun(run.id),
 			errorMessage:
 				completed.status === 'completed' ? undefined : runFailureNarrative(completed),
 			exitCode: completed.exitCode ?? undefined,
-			...(stoppedForPerson(completed) ? { needsPerson: true } : {}),
+			...(stoppedForPerson(completed, guardStopped) ? { needsPerson: true } : {}),
 			...(noWork === undefined ? {} : { noWork: true }),
 			ok: completed.status === 'completed',
 			outputSummary: noWork ?? (await this.runWaiter.outputForRun(run.id)),

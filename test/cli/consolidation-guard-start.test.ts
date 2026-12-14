@@ -57,6 +57,9 @@ describe('a finding that was already unreadable when the run started', () => {
 			const { exit, ledger } = await run(projectDir, (dir) => removeRecord(dir, OPEN));
 			expect(exit).toBe(orchestratorExitCodes.consolidationGuard);
 			expect(ledger.summary).toContain(`${OPEN} (removed)`);
+			expect(ledger.consolidationGuardViolations).toEqual([
+				{ directory: OPEN, kind: 'removed' },
+			]);
 			expect(await gitText(projectDir, ['rev-parse', 'HEAD'])).toBe(head);
 		},
 		slowOrchestratorTestTimeoutMs,
@@ -68,6 +71,7 @@ describe('a finding that was already unreadable when the run started', () => {
 			const projectDir = await project('broken-left', true);
 			const { ledger } = await run(projectDir, async () => {});
 			expect(ledger.summary).not.toContain('consolidation_guard:');
+			expect(ledger.consolidationGuardViolations).toBeUndefined();
 		},
 		slowOrchestratorTestTimeoutMs,
 	);

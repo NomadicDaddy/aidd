@@ -26,6 +26,8 @@ export interface FakeRunRow {
 	exitCode: null | number;
 	heartbeatAt: null | number;
 	id: string;
+	/** The project whose run ledger holds this run's line; absent when no test needs one. */
+	projectPath?: string;
 	status: string;
 	stopReason: null | string;
 	summary: null | string;

@@ -108,6 +108,7 @@ export class ScriptedAgent implements CLIBackend {
 
 export interface LedgerLine {
 	completedFeatures: string[];
+	consolidationGuardViolations?: { directory: string; kind: string }[];
 	exitCode: number;
 	runId: string;
 	stopReason: string;

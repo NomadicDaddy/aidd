@@ -676,6 +676,14 @@
 			},
 			{
 				"cache": {
+					"uncacheable": "checks for a test run active now and clears what killed runs left, which no input names; the test step after it can replay from the cache"
+				},
+				"description": "No other test run of this checkout is active, and killed runs' fixture trees are cleared",
+				"name": "prepare:test-run",
+				"run": ["bun", "run", "prepare:test-run"]
+			},
+			{
+				"cache": {
 					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
 					"inputs": [
 						".aidd/assertions.md",
@@ -698,9 +706,10 @@
 						"scripts/lib/test-run/**/*.ts",
 						"scripts/lib/test-temp-root.ts",
 						"scripts/lib/third-party-licenses/**/*.ts",
+						"scripts/prepare-test-run.ts",
 						"scripts/run-test-coverage.ts",
 						"scripts/run-tests.ts",
-						"scripts/smokestack/lib/third-party-licenses/**/*.ts",
+						"scripts/smokestack/**/*",
 						"test/**/*.ts"
 					],
 					"inventory": "git"

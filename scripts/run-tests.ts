@@ -11,7 +11,12 @@ import { cwd, exit, stderr as processStderr, stdout as processStdout } from 'nod
 
 import { ChildProcessReaper } from '../shared/src/lib/childProcessReaper.ts';
 import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
-import { acquireTestRunLock, markTestRunChild, readActiveTestRun } from './lib/test-run-lock.ts';
+import {
+	acquireTestRunLock,
+	inheritTestRunLock,
+	markTestRunChild,
+	readActiveTestRun,
+} from './lib/test-run-lock.ts';
 import { buildBunTestRuns } from './lib/test-run/arguments.ts';
 import { isolatedTestEnv, prepareIsolatedProfile } from './lib/test-run/isolated-profile.ts';
 import { declaredRootOutputs, newRootEntries, rootEntries } from './lib/test-run/root-entries.ts';
@@ -24,7 +29,9 @@ import {
 
 const projectRoot = cwd();
 
-const lock = acquireTestRunLock(projectRoot);
+// A parent that took the lock to run the suite through this process (run-test-coverage.ts) hands
+// its ownership down, so one owner spans its cleanup, this run and its report.
+const lock = acquireTestRunLock(projectRoot) ?? inheritTestRunLock(projectRoot);
 if (lock === undefined) {
 	const active = readActiveTestRun(projectRoot);
 	console.error(

@@ -39,8 +39,15 @@ describe('the gate config', () => {
 			'check:credential-disclosure',
 			'check:shared-core',
 			'check:web-db-integrity',
+			'prepare:test-run',
 		]);
 		for (const name of uncacheable) expect(uncacheableReason(name)?.trim()).not.toBe('');
+	});
+
+	test('the guard against a live test run comes straight before the test step', () => {
+		// The test step can replay from the cache, which runs nothing; this step always runs.
+		const names = qcStepNames();
+		expect(names.indexOf('prepare:test-run')).toBe(names.indexOf('test') - 1);
 	});
 
 	test('the steps that read the frontend build key on what it wrote', () => {

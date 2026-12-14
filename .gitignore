@@ -26,6 +26,9 @@ dogfood-output/
 /reports/
 screenshots/
 scripts/*-error.png
+# the retired gate runner's cache; existing checkouts still hold it
+scripts/smoke-cache.json
+scripts/smoke-cache.json.*.tmp
 test-html-report/
 test-results/
 testResults.xml

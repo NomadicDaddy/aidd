@@ -78,13 +78,19 @@ function readActiveTestRun(rootDir: string): TestRunLockRecord | undefined {
 	return readActiveTestRunByKey(repoRootKey(rootDir));
 }
 
-// Records the spawned `bun test` pid on a lock this process holds, so that run's parallel
-// workers can recognize the lock as their own (see TestRunLockRecord.testParentPid).
+// The lock is this process's to use when it holds it, or when its parent holds it and started
+// this process to run the suite under that ownership (inheritTestRunLock).
+function ownsLock(record: TestRunLockRecord): boolean {
+	return record.pid === process.pid || record.pid === process.ppid;
+}
+
+// Records the spawned `bun test` pid on a lock this process holds or inherited, so that run's
+// parallel workers can recognize the lock as their own (see TestRunLockRecord.testParentPid).
 function markTestRunChild(rootDir: string, testParentPid: number): void {
 	const path = testRunLockPath(rootDir);
 	try {
 		const current = JSON.parse(readFileSync(path, 'utf8')) as TestRunLockRecord;
-		if (current.pid !== process.pid) return;
+		if (!ownsLock(current)) return;
 		writeFileSync(path, JSON.stringify({ ...current, testParentPid }));
 	} catch {
 		// Lock vanished or is unreadable; the workers will refuse and the run fails loudly.
@@ -120,12 +126,42 @@ function acquireTestRunLock(rootDir: string): TestRunLockHandle | undefined {
 	return undefined;
 }
 
+/**
+ * The run lock as held by this process's parent, when the parent took it to run the suite through
+ * this process (run-test-coverage.ts spawning run-tests.ts). One owner then spans the parent's
+ * cleanup, the run and the parent's report, with no gap in which another suite could start.
+ * Releasing it is the parent's job, so the handle's release does nothing.
+ */
+function inheritTestRunLock(rootDir: string): TestRunLockHandle | undefined {
+	const active = readActiveTestRun(rootDir);
+	if (active === undefined || active.pid !== process.ppid) return undefined;
+	return { release() {} };
+}
+
+/**
+ * The run lock for a gate step that must not run beside another suite of this checkout, or
+ * undefined after saying why: a concurrent suite corrupts shared fixtures, and a gate that went
+ * ahead, or skipped and passed, would report tests it did not validate.
+ */
+function takeTestRunLockForGate(rootDir: string): TestRunLockHandle | undefined {
+	const lock = acquireTestRunLock(rootDir);
+	if (lock === undefined) {
+		const active = readActiveTestRun(rootDir);
+		console.error(
+			`[FAIL] another bun test is already running (pid ${active?.pid ?? 'unknown'}); tests were NOT validated by this run`,
+		);
+	}
+	return lock;
+}
+
 export {
 	acquireTestRunLock,
+	inheritTestRunLock,
 	markTestRunChild,
 	readActiveTestRun,
 	readActiveTestRunByKey,
 	repoRootKey,
+	takeTestRunLockForGate,
 	testRunLockPath,
 };
 export type { TestRunLockHandle, TestRunLockRecord };

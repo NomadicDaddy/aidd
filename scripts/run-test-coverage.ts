@@ -2,7 +2,6 @@ import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { cwd, exit } from 'node:process';
 
-import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
 import { COVERAGE_SUMMARY_PATH } from './lib/test-coverage/contracts.ts';
 import { TEST_COVERAGE_DIR, TEST_COVERAGE_LCOV_PATH } from './lib/test-coverage/paths.ts';
 import {
@@ -10,8 +9,7 @@ import {
 	printCoverageReport,
 	writeCoverageReport,
 } from './lib/test-coverage/report.ts';
-import { readActiveTestRun } from './lib/test-run-lock.ts';
-import { sweepOrphanTestTempTrees, testTempRootFor } from './lib/test-temp-root.ts';
+import { takeTestRunLockForGate } from './lib/test-run-lock.ts';
 
 async function runCoverageTests(projectRoot: string, args: string[]): Promise<number> {
 	const coverageProcess = Bun.spawn(
@@ -39,33 +37,34 @@ async function runCoverageTests(projectRoot: string, args: string[]): Promise<nu
 }
 
 /**
- * Refuses to start beside another test run of this repository, and otherwise clears what killed
- * runs left behind. This is the gate's `test` step, and both jobs once sat in the gate's own
- * runner; the smokestack runner runs each step as a plain argument list, so they live here.
+ * The coverage run, which is the gate's `test` step. It holds this checkout's test-run lock from
+ * before it removes the old coverage output until its report is written, and run-tests.ts runs the
+ * suite under that same ownership (inheritTestRunLock), sweeping the fixture tree once it starts.
+ * So there is one owner throughout, and no gap in which another suite could start, have its
+ * coverage output removed, or have its fixtures swept. Beside a suite that is already running it
+ * refuses before touching anything.
  *
- * run-tests.ts refuses a concurrent run too, but only once it starts, after the coverage
- * directory below has already been removed from under the other run. A concurrent suite also
- * corrupts shared fixtures, so the gate must fail rather than report tests it did not validate.
- * The sweep is safe only when no suite is running, which the refusal has just established; the
- * [test].preload sweeps at suite start as well, and this is the backstop between runs.
+ * `runTests` runs the suite; a test passes its own to see what holds the lock while it runs.
  */
-async function prepareCoverageRun(projectRoot: string): Promise<boolean> {
-	const active = readActiveTestRun(projectRoot);
-	if (active !== undefined) {
-		console.error(
-			`[FAIL] another bun test is already running (pid ${active.pid}); tests were NOT validated by this run`,
-		);
-		return false;
+export async function runTestCoverage(
+	projectRoot = cwd(),
+	runTests: typeof runCoverageTests = runCoverageTests,
+): Promise<number> {
+	const lock = takeTestRunLockForGate(projectRoot);
+	if (lock === undefined) return 1;
+	try {
+		return await runOwnedCoverage(projectRoot, runTests);
+	} finally {
+		lock.release();
 	}
-	await removeTempTree(testTempRootFor(projectRoot));
-	await sweepOrphanTestTempTrees(projectRoot);
-	return true;
 }
 
-export async function runTestCoverage(projectRoot = cwd()): Promise<number> {
-	if (!(await prepareCoverageRun(projectRoot))) return 1;
+async function runOwnedCoverage(
+	projectRoot: string,
+	runTests: typeof runCoverageTests,
+): Promise<number> {
 	await rm(resolve(projectRoot, TEST_COVERAGE_DIR), { force: true, recursive: true });
-	const testExitCode = await runCoverageTests(projectRoot, Bun.argv.slice(2));
+	const testExitCode = await runTests(projectRoot, Bun.argv.slice(2));
 	if (testExitCode !== 0) return testExitCode;
 
 	const report = await createCoverageReport(projectRoot);

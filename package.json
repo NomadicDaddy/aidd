@@ -147,6 +147,7 @@
 		"news:digest": "bun scripts/news-digest.ts",
 		"preinstall": "bun scripts/require-bun.ts",
 		"postinstall": "bun scripts/postinstall.ts",
+		"prepare:test-run": "bun scripts/prepare-test-run.ts",
 		"prepare": "bun scripts/prepare.ts --setup \"bun ./scripts/smokestack/run-bash.ts scripts/smokestack/hooks/leak-guard-setup.sh\"",
 		"prompt:snapshot": "bun run --cwd cli prompt:snapshot",
 		"prompt:snapshot:check": "bun run --cwd cli prompt:snapshot:check",

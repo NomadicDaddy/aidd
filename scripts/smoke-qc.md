@@ -20,15 +20,20 @@ checks, and the analysis build. The runner caches each step's pass in `.smokesta
 (gitignored) against a hash of the files the step's `cache` block names, so an unchanged step is
 replayed rather than rerun. A step whose inputs move while it runs fails instead of recording a
 pass. Steps whose inputs are outside this repository (`check:shared-core`), are runtime state
-(`check-application` and selected audit/database checks), or whose pass depends on report contents
-the runner cannot re-verify (`build:analyze`) are marked uncacheable and always run.
+(`check-application`, `prepare:test-run` and selected audit/database checks), or whose pass
+depends on report contents the runner cannot re-verify (`build:analyze`) are marked uncacheable and
+always run.
 `check:leak-guard` caches its deterministic self-test against its script and hook inputs. The
 pre-commit hook separately runs the real staged-index leak guard on every commit.
 
-Two steps do work around their check that the runner, which runs each step as a plain command, does
-not: `test:coverage` refuses to start beside another test run of this checkout and clears the
-test-fixture litter of killed runs first, and `build:frontend:gate` keeps the build's console output
-at `data/smoke-qc/build-frontend.log`.
+The runner runs each step as a plain command, so the test run's own guards are steps and scripts:
+
+- `prepare:test-run`, just before `test:coverage`, fails when another test run of this checkout is
+  active and otherwise clears the fixture trees killed runs left. It always runs, because
+  `test:coverage` replays from the cache when its inputs are unchanged, and a replay runs nothing.
+- `test:coverage` takes the test-run lock before it removes the old coverage output and keeps it
+  until its report is written; the suite it starts runs under that same lock.
+- `build:frontend:gate` keeps the build's console output at `data/smoke-qc/build-frontend.log`.
 
 A full run can exceed ten minutes; ten minutes is a practical starting allowance, not a guaranteed
 completion time. Use an asynchronous command/session handle when the agent tool has a shorter
@@ -124,23 +129,25 @@ Steps (in order):
     - Independent Director API request and response types match the backend.
 37. `bun run check:audit-evals`
     - Audit definitions retain a current above-floor planted-defect attestation.
-38. `bun run test:coverage`
+38. `bun run prepare:test-run`
+    - No other test run of this checkout is active, and killed runs' fixture trees are cleared.
+39. `bun run test:coverage`
     - The bun:test suite passes and coverage stays above its thresholds.
-39. `bun run build:frontend:gate`
+40. `bun run build:frontend:gate`
     - The Vite production build of the web surface succeeds.
-40. `bun run check:media-provenance`
+41. `bun run check:media-provenance`
     - Distributed raster media contains no C2PA or JUMBF provenance markers.
-41. `bun run verify-minification`
+42. `bun run verify-minification`
     - Frontend assets are minified and the bundle stays inside its byte budget.
-42. `bun run check:critical-path`
+43. `bun run check:critical-path`
     - The first load keeps its preloaded-chunk shape, not only its byte total (WEB-001).
-43. `bun run check:leak-guard`
+44. `bun run check:leak-guard`
     - The commit-time leak guard still blocks every secret shape it claims to.
-44. `bun run check:credential-disclosure`
+45. `bun run check:credential-disclosure`
     - No retained artifact records a credential-bearing read that returned content.
-45. `bun run check:shared-core`
+46. `bun run check:shared-core`
     - This tree's delivered files match its smokestack.lock; it says nothing about other repositories.
-46. `bun run build:analyze`
+47. `bun run build:analyze`
     - Per-module bundle composition is regenerated and attributable to this revision (WEB-001).
 
 ## Fast gate (`bun run smoke:qc:fast`)

@@ -6,7 +6,7 @@
  * Never prints or hashes a value. A finding names a file, a line, and which path
  * pattern matched, and nothing else -- a detector that quoted the evidence would republish it.
  */
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { commandCredentialLabel } from './command.ts';
@@ -58,13 +58,37 @@ export function scanLines(lines: string[], file: string): Hit[] {
 	}
 	return hits;
 }
-/** Artifact files under `dir`, recursively. A missing directory contributes nothing. */
+/** True only for a genuine not-found: every other read or traversal error is a failure. */
+function isNotFound(err: unknown): boolean {
+	return typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT';
+}
+
+function readFailure(action: string, path: string, err: unknown): Error {
+	return new Error(`${action} ${path}: ${err instanceof Error ? err.message : String(err)}`);
+}
+
+/** Whether `path` is genuinely missing. Any error other than not-found fails. */
+async function isMissing(path: string): Promise<boolean> {
+	try {
+		await stat(path);
+		return false;
+	} catch (err) {
+		if (isNotFound(err)) return true;
+		throw readFailure('could not check', path, err);
+	}
+}
+
+/**
+ * Artifact files under `dir`, recursively. A missing directory contributes nothing; any other
+ * listing error fails, because a scan root that could not be read was not scanned.
+ */
 async function walkArtifacts(dir: string, out: string[] = []): Promise<string[]> {
 	let entries;
 	try {
 		entries = await readdir(dir, { withFileTypes: true });
-	} catch {
-		return out;
+	} catch (err) {
+		if (isNotFound(err)) return out;
+		throw readFailure('could not list', dir, err);
 	}
 	for (const entry of entries) {
 		const full = join(dir, entry.name);
@@ -82,7 +106,12 @@ export interface Baseline {
 }
 
 export interface ScanReport {
-	/** Baselined files that no longer disclose, so the baseline can only shrink. */
+	/**
+	 * Baselined files that do not exist here, such as a run worktree that never had the ignored
+	 * artifacts. They were not examined, so they neither pass nor fail the waiver.
+	 */
+	readonly absent: string[];
+	/** Baselined files that were scanned and no longer disclose, so the baseline can only shrink. */
 	readonly cleared: string[];
 	readonly disclosing: string[];
 	readonly examined: number;
@@ -90,17 +119,31 @@ export interface ScanReport {
 }
 
 /**
- * Read the baseline, or `undefined` when there is none. Throws when one exists but carries no
- * reason: a reasonless waiver is indistinguishable from an oversight and never gets removed.
+ * Read the baseline, or `undefined` when there is none. Throws when it can't be read or parsed,
+ * and, unless `requireReason` is false, when it carries no reason: a reasonless waiver is
+ * indistinguishable from an oversight and never gets removed. `--update-baseline` reads without
+ * the reason so it can replace such a baseline and still report what it drops.
  */
-export async function loadBaseline(root: string): Promise<Baseline | undefined> {
+export async function loadBaseline(
+	root: string,
+	requireReason = true,
+): Promise<Baseline | undefined> {
 	let text: string;
 	try {
 		text = await readFile(join(root, BASELINE_PATH), 'utf8');
-	} catch {
-		return undefined;
+	} catch (err) {
+		if (isNotFound(err)) return undefined;
+		throw readFailure('could not read', BASELINE_PATH, err);
 	}
-	const parsed = JSON.parse(text) as Partial<Baseline>;
+	let parsed: Partial<Baseline>;
+	try {
+		parsed = JSON.parse(text) as Partial<Baseline>;
+	} catch (err) {
+		throw readFailure('could not parse', BASELINE_PATH, err);
+	}
+	if (!requireReason) {
+		return { files: parsed.files ?? [], generatedAt: parsed.generatedAt ?? '', reason: '' };
+	}
 	if (typeof parsed.reason !== 'string' || parsed.reason.trim() === '') {
 		throw new Error(
 			`${BASELINE_PATH} has no \`reason\`. A waiver without one is an oversight.`,
@@ -119,18 +162,43 @@ export async function collectDisclosures(root: string, baseline?: Baseline): Pro
 	for (const scanRoot of SCAN_ROOTS) await walkArtifacts(join(root, scanRoot), files);
 
 	const hits: Hit[] = [];
+	const examined = new Set<string>();
 	for (const file of files) {
 		// Artifacts run to tens of megabytes; skipping the biggest would skip the worst offenders,
 		// so read them but hold only the hits.
 		const relPath = relative(root, file).split('\\').join('/');
-		hits.push(...scanLines((await readFile(file, 'utf8')).split('\n'), relPath));
+		examined.add(relPath);
+		let text: string;
+		try {
+			text = await readFile(file, 'utf8');
+		} catch (err) {
+			throw readFailure('could not read', relPath, err);
+		}
+		hits.push(...scanLines(text.split('\n'), relPath));
 	}
 
 	const disclosing = [...new Set(hits.map((hit) => hit.file))].sort();
 	const known = new Set(baseline?.files ?? []);
 	const stillDisclosing = new Set(disclosing);
+	const absent: string[] = [];
+	const cleared: string[] = [];
+	for (const file of [...known].sort()) {
+		if (stillDisclosing.has(file)) continue;
+		if (examined.has(file)) {
+			cleared.push(file);
+		} else if (await isMissing(join(root, file))) {
+			absent.push(file);
+		} else {
+			// Present but outside the scan roots: neither examined nor absent, so it can't pass.
+			throw new Error(
+				`${BASELINE_PATH} names ${file}, which exists but is not an artifact under ` +
+					`${SCAN_ROOTS.join(' or ')}, so it can't be checked.`,
+			);
+		}
+	}
 	return {
-		cleared: [...known].filter((file) => !stillDisclosing.has(file)).sort(),
+		absent,
+		cleared,
 		disclosing,
 		examined: files.length,
 		regressions: hits.filter((hit) => !known.has(hit.file)),

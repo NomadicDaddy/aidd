@@ -37,6 +37,12 @@ function remove(relativePath: string): void {
 	rmSync(join(fixtureRoot, relativePath), { force: true, recursive: true });
 }
 
+const baselinePath = join(fixtureRoot, '.aidd/evidence/credential-disclosure-baseline.json');
+
+function writeBaselineFile(files: string[], reason: string): void {
+	writeFileSync(baselinePath, JSON.stringify({ files, generatedAt: '', reason }), 'utf8');
+}
+
 function runCheck(...extra: string[]): RunResult {
 	const result = Bun.spawnSync(
 		['bun', 'run', 'check:credential-disclosure', '--', '--root', fixtureRoot, ...extra],
@@ -193,22 +199,90 @@ try {
 	);
 	remove('data/run-logs/new-leak.log');
 
-	// A waiver that has started passing is a finding against the waiver, so the list only shrinks.
-	remove('.aidd/iterations/codex.log');
-	write('.aidd/iterations/replacement.log', ['{"type":"tool_call","tool":"read_file"}']);
+	// A waiver that was scanned and has started passing fails, so the list only shrinks.
+	write('.aidd/iterations/codex.log', ['{"type":"tool_call","tool":"read_file"}']);
 	result = runCheck();
 	assert(result.exitCode === 1, `A stale baseline entry must fail:\n${result.output}`);
 	assert(
-		result.output.includes('no longer discloses'),
+		result.output.includes('.aidd/iterations/codex.log no longer discloses'),
 		`The finding must say the entry went stale:\n${result.output}`,
 	);
 
-	// A reasonless waiver is indistinguishable from an oversight, so the gate refuses to run.
-	writeFileSync(
-		join(fixtureRoot, '.aidd/evidence/credential-disclosure-baseline.json'),
-		JSON.stringify({ files: [], generatedAt: '', reason: '  ' }),
-		'utf8',
+	// A baselined file missing here, as in a run worktree, was not examined: no failure, but listed.
+	remove('.aidd/iterations/codex.log');
+	result = runCheck();
+	assert(
+		result.exitCode === 0 &&
+			result.output.includes('- .aidd/iterations/codex.log') &&
+			result.output.includes('1 baselined file(s) not examined (absent)'),
+		`An absent baselined file must be listed by path and counted:\n${result.output}`,
 	);
+	result = runCheck('--update-baseline');
+	assert(
+		result.exitCode === 0 &&
+			result.output.includes('dropped .aidd/iterations/codex.log (absent)'),
+		`--update-baseline must drop and name an absent entry:\n${result.output}`,
+	);
+	result = runCheck();
+	assert(
+		result.exitCode === 0 && !result.output.includes('not examined'),
+		`A pruned entry must no longer be listed:\n${result.output}`,
+	);
+
+	// A mixed corpus: one still-disclosing waiver, one scanned-clean waiver, one absent waiver.
+	write('.aidd/iterations/still.log', [
+		call('~/.aws/credentials'),
+		payload(`[default] aws_secret_access_key = ${FAKE_SECRET}`),
+	]);
+	write('.aidd/iterations/stale.log', ['{"type":"tool_call","tool":"read_file"}']);
+	const waivers = ['still', 'stale', 'gone'].map((n) => `.aidd/iterations/${n}.log`);
+	writeBaselineFile(waivers, 'fixture');
+	result = runCheck();
+	assert(
+		result.exitCode === 1 &&
+			result.output.includes('.aidd/iterations/stale.log no longer discloses') &&
+			result.output.includes('- .aidd/iterations/gone.log') &&
+			!result.output.includes('still.log no longer discloses'),
+		`Each waiver must be classified on its own:\n${result.output}`,
+	);
+	remove('.aidd/iterations/stale.log');
+	result = runCheck();
+	assert(
+		result.exitCode === 0 &&
+			result.output.includes('2 baselined file(s) not examined (absent)'),
+		`With only absent and disclosing waivers the corpus must pass:\n${result.output}`,
+	);
+
+	// Zero artifacts with a baseline is skipped coverage, never a clean pass of the waivers.
+	remove('.aidd/iterations');
+	remove('data/run-logs');
+	result = runCheck();
+	assert(
+		result.exitCode === 0 &&
+			result.output.includes('[SKIP]') &&
+			result.output.includes('3 baselined file(s) not present here'),
+		`Zero artifacts must skip and list the waivers it could not examine:\n${result.output}`,
+	);
+
+	// Only a genuine not-found is absent: an unlistable root or unreadable baseline fails.
+	write('data/run-logs', ['not a directory']);
+	result = runCheck();
+	assert(
+		result.exitCode === 2 && result.output.includes('could not list'),
+		`An unlistable scan root must fail:\n${result.output}`,
+	);
+	remove('data/run-logs');
+	remove('.aidd/evidence/credential-disclosure-baseline.json');
+	mkdirSync(baselinePath, { recursive: true });
+	result = runCheck();
+	assert(
+		result.exitCode === 2 && result.output.includes('could not read'),
+		`An unreadable baseline must fail:\n${result.output}`,
+	);
+	remove('.aidd/evidence/credential-disclosure-baseline.json');
+
+	// A reasonless waiver is indistinguishable from an oversight, so the gate refuses to run.
+	writeBaselineFile([], '  ');
 	result = runCheck();
 	assert(result.exitCode === 2, `A reasonless baseline must exit 2:\n${result.output}`);
 

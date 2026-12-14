@@ -22,9 +22,12 @@
  *
  * Baseline-relative by design. The historical hits are a fact about artifacts already written;
  * failing on them forever would train everyone to ignore the gate. `--update-baseline` records the
- * current set under a mandatory reason, and a baselined file that has stopped disclosing is
- * reported so the list can only shrink. Both the artifacts and the baseline are gitignored, so
- * this is a local hygiene gate: in a fresh clone and in CI there is nothing to scan and it skips.
+ * current set under a mandatory reason, and a baselined file that was scanned and has stopped
+ * disclosing fails so the list can only shrink. A baselined file that doesn't exist here (a run
+ * worktree never has the ignored artifacts) was not examined: it is listed by path and neither
+ * passes nor fails, and only `--update-baseline` prunes it. Both the artifacts and the baseline
+ * are gitignored, so this is a local hygiene gate: in a fresh clone and in CI there is nothing to
+ * scan and it skips. Any read or traversal error other than a missing file fails with exit 2.
  *
  * Run: bun run check:credential-disclosure [--root <dir>] [--update-baseline]
  */
@@ -57,6 +60,19 @@ export interface CredentialDisclosureOptions {
 	updateBaseline?: boolean | undefined;
 }
 
+/**
+ * Baselined files that don't exist here were not examined, so they neither pass nor fail. List each
+ * by path so a lingering waiver stays visible wherever the gate runs.
+ */
+function reportAbsent(absent: string[]): void {
+	if (absent.length === 0) return;
+	console.log(
+		`${GATE} -- not examined (absent): ` +
+			`${absent.length} baselined file(s) not present here`,
+	);
+	for (const file of absent) console.log(`- ${file}`);
+}
+
 async function writeBaseline(root: string, files: string[]): Promise<void> {
 	const path = join(root, BASELINE_PATH);
 	await mkdir(dirname(path), { recursive: true });
@@ -77,8 +93,10 @@ export async function runCredentialDisclosure(
 	const root = resolve(options.root ?? join(import.meta.dir, '..'));
 
 	try {
-		const baseline = options.updateBaseline === true ? undefined : await loadBaseline(root);
+		const updating = options.updateBaseline === true;
+		const baseline = await loadBaseline(root, !updating);
 		const report = await collectDisclosures(root, baseline);
+		reportAbsent(report.absent);
 
 		if (report.examined === 0) {
 			const reason =
@@ -89,11 +107,16 @@ export async function runCredentialDisclosure(
 			return 0;
 		}
 
-		if (options.updateBaseline === true) {
+		if (updating) {
 			await writeBaseline(root, report.disclosing);
+			// Pruning is explicit: only this mode drops entries, and it says which.
+			for (const file of report.cleared)
+				console.log(`- dropped ${file} (no longer discloses)`);
+			for (const file of report.absent) console.log(`- dropped ${file} (absent)`);
 			console.log(
 				`[OK] ${GATE} -- baseline recorded: ${report.disclosing.length} disclosing file(s) ` +
-					`of ${report.examined} artifact(s) scanned.`,
+					`of ${report.examined} artifact(s) scanned; dropped ${report.cleared.length} ` +
+					`cleared and ${report.absent.length} absent entr(ies).`,
 			);
 			return 0;
 		}
@@ -132,9 +155,13 @@ export async function runCredentialDisclosure(
 			return 1;
 		}
 
+		const absentNote =
+			report.absent.length > 0
+				? ` ${report.absent.length} baselined file(s) not examined (absent).`
+				: '';
 		console.log(
 			`[OK] ${GATE} -- ${report.examined} artifact(s) scanned, ` +
-				`${report.disclosing.length} known-disclosing file(s) baselined, 0 new.`,
+				`${report.disclosing.length} known-disclosing file(s) baselined, 0 new.${absentNote}`,
 		);
 		return 0;
 	} catch (err) {

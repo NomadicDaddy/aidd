@@ -96,18 +96,10 @@ export async function runCredentialDisclosure(
 		const updating = options.updateBaseline === true;
 		const baseline = await loadBaseline(root, !updating);
 		const report = await collectDisclosures(root, baseline);
-		reportAbsent(report.absent);
 
-		if (report.examined === 0) {
-			const reason =
-				`${GATE} -- no retained artifacts under ${SCAN_ROOTS.join(' or ')}. ` +
-				'Both are gitignored, so a fresh clone and CI have nothing to scan.';
-			console.log(`[SKIP] ${reason}`);
-			options.onSkip?.(reason);
-			return 0;
-		}
-
-		if (updating) {
+		// An explicit refresh prunes even when nothing is left to scan: every remaining entry is
+		// then absent, and dropping them is the point of asking.
+		if (updating && (report.examined > 0 || report.absent.length > 0)) {
 			await writeBaseline(root, report.disclosing);
 			// Pruning is explicit: only this mode drops entries, and it says which.
 			for (const file of report.cleared)
@@ -118,6 +110,16 @@ export async function runCredentialDisclosure(
 					`of ${report.examined} artifact(s) scanned; dropped ${report.cleared.length} ` +
 					`cleared and ${report.absent.length} absent entr(ies).`,
 			);
+			return 0;
+		}
+
+		reportAbsent(report.absent);
+		if (report.examined === 0) {
+			const reason =
+				`${GATE} -- no retained artifacts under ${SCAN_ROOTS.join(' or ')}. ` +
+				'Both are gitignored, so a fresh clone and CI have nothing to scan.';
+			console.log(`[SKIP] ${reason}`);
+			options.onSkip?.(reason);
 			return 0;
 		}
 

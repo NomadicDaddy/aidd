@@ -119,10 +119,41 @@ export interface ScanReport {
 }
 
 /**
+ * Whether `file` is a path the scan could have produced: relative, `/`-separated, inside a scan
+ * root, with no `.` or `..` segment, and an artifact file name. Checked before any filesystem
+ * probe, so a bad entry fails the same way whether or not something exists at that path.
+ */
+function isCorpusPath(file: string): boolean {
+	const segments = file.split('/');
+	return (
+		!file.includes('\\') &&
+		!segments.some((segment) => segment === '' || segment === '.' || segment === '..') &&
+		SCAN_ROOTS.some((scanRoot) => file.startsWith(`${scanRoot}/`)) &&
+		ARTIFACT_FILE.test(file)
+	);
+}
+
+/** The baseline's `files`, refused unless every entry is a scan-corpus path. */
+function baselineFiles(files: unknown): string[] {
+	if (files === undefined) return [];
+	if (!Array.isArray(files)) throw new Error(`${BASELINE_PATH}: \`files\` must be an array.`);
+	const invalid = files.filter((file) => typeof file !== 'string' || !isCorpusPath(file));
+	if (invalid.length > 0) {
+		throw new Error(
+			`${BASELINE_PATH} has ${invalid.length} entr(ies) that are not artifact paths under ` +
+				`${SCAN_ROOTS.join(' or ')}: ${invalid.map((file) => JSON.stringify(file)).join(', ')}`,
+		);
+	}
+	return files as string[];
+}
+
+/**
  * Read the baseline, or `undefined` when there is none. Throws when it can't be read or parsed,
- * and, unless `requireReason` is false, when it carries no reason: a reasonless waiver is
- * indistinguishable from an oversight and never gets removed. `--update-baseline` reads without
- * the reason so it can replace such a baseline and still report what it drops.
+ * when an entry is not a scan-corpus path, and, unless `requireReason` is false, when it carries
+ * no reason: a reasonless waiver is indistinguishable from an oversight and never gets removed.
+ * `--update-baseline` reads without the reason so it can replace such a baseline and report what
+ * it drops; an unreadable, malformed or invalid baseline fails it too, visibly, and is repaired
+ * or deleted by hand rather than silently overwritten.
  */
 export async function loadBaseline(
 	root: string,
@@ -135,25 +166,21 @@ export async function loadBaseline(
 		if (isNotFound(err)) return undefined;
 		throw readFailure('could not read', BASELINE_PATH, err);
 	}
-	let parsed: Partial<Baseline>;
+	let parsed: Partial<Record<keyof Baseline, unknown>>;
 	try {
-		parsed = JSON.parse(text) as Partial<Baseline>;
+		parsed = JSON.parse(text) as Partial<Record<keyof Baseline, unknown>>;
 	} catch (err) {
 		throw readFailure('could not parse', BASELINE_PATH, err);
 	}
-	if (!requireReason) {
-		return { files: parsed.files ?? [], generatedAt: parsed.generatedAt ?? '', reason: '' };
-	}
+	const files = baselineFiles(parsed.files);
+	const generatedAt = typeof parsed.generatedAt === 'string' ? parsed.generatedAt : '';
+	if (!requireReason) return { files, generatedAt, reason: '' };
 	if (typeof parsed.reason !== 'string' || parsed.reason.trim() === '') {
 		throw new Error(
 			`${BASELINE_PATH} has no \`reason\`. A waiver without one is an oversight.`,
 		);
 	}
-	return {
-		files: parsed.files ?? [],
-		generatedAt: parsed.generatedAt ?? '',
-		reason: parsed.reason,
-	};
+	return { files, generatedAt, reason: parsed.reason };
 }
 
 /** Scan every artifact under `root` and classify the hits against `baseline`. */
@@ -189,10 +216,11 @@ export async function collectDisclosures(root: string, baseline?: Baseline): Pro
 		} else if (await isMissing(join(root, file))) {
 			absent.push(file);
 		} else {
-			// Present but outside the scan roots: neither examined nor absent, so it can't pass.
+			// A valid corpus path that exists but the walk did not read (a directory with an
+			// artifact's name, say): neither examined nor absent, so it can't pass.
 			throw new Error(
-				`${BASELINE_PATH} names ${file}, which exists but is not an artifact under ` +
-					`${SCAN_ROOTS.join(' or ')}, so it can't be checked.`,
+				`${BASELINE_PATH} names ${file}, which exists but is not an artifact file, ` +
+					"so it can't be checked.",
 			);
 		}
 	}

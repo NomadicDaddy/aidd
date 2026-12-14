@@ -1,11 +1,12 @@
 import type { AgentEvent, CLIBackend, PromptInput } from 'aidd-shared/backends/types';
 import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { resolveRunPlan } from '../../../cli/src/plan/resolve.ts';
 import { parseArgs } from '../../../shared/src/args/index.ts';
+import { removeTempTree } from '../../../shared/src/lib/remove-temp-tree.ts';
 import { config } from './orchestrator-fixture.ts';
 
 // Shared by the consolidation-guard suites: a project holding findings in each state the guard
@@ -66,7 +67,7 @@ export function featurePath(projectDir: string, id: string): string {
 
 /** What an agent folding a record does: the whole directory goes. */
 export async function removeRecord(projectDir: string, id: string): Promise<void> {
-	await rm(join(projectDir, '.aidd', 'features', id), { force: true, recursive: true });
+	await removeTempTree(join(projectDir, '.aidd', 'features', id));
 }
 
 export async function editRecord(

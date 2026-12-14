@@ -2,7 +2,7 @@ import type { Feature, FeatureQuery } from 'aidd-shared/metadata/features';
 
 import { describe, expect, test } from 'bun:test';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ import {
 	isConsolidationRun,
 } from '../../cli/src/orchestrator/run/consolidation-guard.ts';
 import { prepareWorktreeRun } from '../../cli/src/orchestrator/run/worktree-run-setup.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import {
 	consolidationPlan,
 	featurePath,
@@ -66,7 +67,7 @@ describe('the start snapshot', () => {
 			// The bytes say open, so the finding stays protected whatever the listing said.
 			expect([finding?.status, finding?.passes]).toEqual(['backlog', false]);
 		} finally {
-			await rm(root, { force: true, recursive: true });
+			await removeTempTree(root);
 		}
 	});
 
@@ -85,7 +86,7 @@ describe('the start snapshot', () => {
 			const state = await captureConsolidationSnapshot(consolidationPlan(root), store);
 			expect(state?.findings.get(directory)?.status).toBe('backlog');
 		} finally {
-			await rm(root, { force: true, recursive: true });
+			await removeTempTree(root);
 		}
 	});
 });
@@ -110,7 +111,7 @@ describe('a consolidate-features run never gets a worktree', () => {
 				);
 			}
 		} finally {
-			await rm(root, { force: true, recursive: true });
+			await removeTempTree(root);
 		}
 	});
 });

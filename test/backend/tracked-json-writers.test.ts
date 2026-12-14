@@ -191,6 +191,8 @@ const nonRepositoryPrettyJsonWriters = [
 	'cli/src/modes/director.ts',
 	// Runtime setup evidence under canonical gitignored .aidd/reports/, never a source definition.
 	'cli/src/orchestrator/run/audit-dependencies-evidence.ts',
+	// Consolidation-guard recovery evidence under gitignored .aidd/reports/consolidation-guard/.
+	'cli/src/orchestrator/run/consolidation-guard-evidence.ts',
 	'cli/src/prompts/compile.ts',
 	'shared/src/agent/client/simulation.ts',
 	'shared/src/metadata/active-runs.ts',

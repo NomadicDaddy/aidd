@@ -241,7 +241,122 @@
 				}
 			}
 		},
-		"runner": {},
+		"runner": {
+			"files": {
+				"scripts/smokestack/lib/smokestack/cache-config.ts": {
+					"mode": "100644",
+					"sha256": "fe157936f3140f443cbc61980654c6aeae18e0083a53bae2f9fe73cf5adb805f"
+				},
+				"scripts/smokestack/lib/smokestack/cache-imports.ts": {
+					"mode": "100644",
+					"sha256": "0a01fcfd654e782c52eb89a78fa819bd904bf2156043f9269927d2aec81d03fc"
+				},
+				"scripts/smokestack/lib/smokestack/cache-inputs.ts": {
+					"mode": "100644",
+					"sha256": "3072b29211b8f64c8844cd562b4942a7b95e67ed7dbd50720caae7a36fc8cc09"
+				},
+				"scripts/smokestack/lib/smokestack/cache-prettier.ts": {
+					"mode": "100644",
+					"sha256": "7377d89b58d1cd6771cd39ae62f0c2019bd3fb015054ce7fa8c5cb84cbd98174"
+				},
+				"scripts/smokestack/lib/smokestack/cache-store.ts": {
+					"mode": "100644",
+					"sha256": "d895c48fd5aad3df2c42b88d5663f76310887b83cdd0d58f73297616242620d0"
+				},
+				"scripts/smokestack/lib/smokestack/cache.ts": {
+					"mode": "100644",
+					"sha256": "c64855c5e94863031c5d0885306facfaa37c48e55728c3235d5addbae07c3643"
+				},
+				"scripts/smokestack/lib/smokestack/config-read.ts": {
+					"mode": "100644",
+					"sha256": "b01d9d327262c0820a8beb2253f8102b6c99db639dd15dab5fd35b061ba16787"
+				},
+				"scripts/smokestack/lib/smokestack/config.ts": {
+					"mode": "100644",
+					"sha256": "2dbca0f5c3aa25443a3117b6e68c0fa40b3529213cdcc1246522e1d9fca972b1"
+				},
+				"scripts/smokestack/lib/smokestack/env.ts": {
+					"mode": "100644",
+					"sha256": "ff24a3f485867dc0acd1c7b39961faafb014a3b2774baad8478453a761f34ce5"
+				},
+				"scripts/smokestack/lib/smokestack/fast-gates.ts": {
+					"mode": "100644",
+					"sha256": "1227811b7dce863088ec3167388cf1146dcb5ec890b2341752fd8c1063b7f7f3"
+				},
+				"scripts/smokestack/lib/smokestack/gate-settle.ts": {
+					"mode": "100644",
+					"sha256": "bc188adf9e0c9cbfdb3feeab127c1ba9230f36ca10b79237d3ee8fab039196fc"
+				},
+				"scripts/smokestack/lib/smokestack/gate-summary.ts": {
+					"mode": "100644",
+					"sha256": "7e3acaa4939be53a24fe0721845e9a9320fcbc544ffd5bbe7381cb39acb384be"
+				},
+				"scripts/smokestack/lib/smokestack/gate.ts": {
+					"mode": "100644",
+					"sha256": "f82696bc0390a272c0e8fb811c45bf8c3c1f7416480ec93d90d9e801950744ea"
+				},
+				"scripts/smokestack/lib/smokestack/heavy-config.ts": {
+					"mode": "100644",
+					"sha256": "f02453fc11b96b040f33be0736cd5a0263b2a1534aac7603ad2b0ca70f3cd5ba"
+				},
+				"scripts/smokestack/lib/smokestack/heavy-files.ts": {
+					"mode": "100644",
+					"sha256": "a247bc418c3af9498c61773b5b95d595d625ef4bcbc47eba9a78fc602eec3df5"
+				},
+				"scripts/smokestack/lib/smokestack/heavy.ts": {
+					"mode": "100644",
+					"sha256": "66d49957edd06e42ae0d74eb16d8f92496105e0026ca75429d5cad226a97a886"
+				},
+				"scripts/smokestack/lib/smokestack/list.ts": {
+					"mode": "100644",
+					"sha256": "cefcd084a31a8cd993f3b298f2ba089af49b9306f7c31b629a21259f9361dc55"
+				},
+				"scripts/smokestack/lib/smokestack/omits.ts": {
+					"mode": "100644",
+					"sha256": "2c2ced0a00605d92242809926d4dd7ebe50ff7eccdf88a1d6eafd524c25f7a4f"
+				},
+				"scripts/smokestack/lib/smokestack/preflight.ts": {
+					"mode": "100644",
+					"sha256": "d01349cdf3da4709d7d62cd01c7dc37d96baf951ced63407687dd2f3431c1c89"
+				},
+				"scripts/smokestack/lib/smokestack/process-start.ts": {
+					"mode": "100644",
+					"sha256": "053bf9b884bacdf5fbc8596040f359db1bc73a30651f766be3de9845597eda8d"
+				},
+				"scripts/smokestack/lib/smokestack/result-file.ts": {
+					"mode": "100644",
+					"sha256": "af5af3ea871fb8693bd6f78f396e58a8410ad096fb7b6dbf32fe1d98b0ba7d1a"
+				},
+				"scripts/smokestack/lib/smokestack/result-identity.ts": {
+					"mode": "100644",
+					"sha256": "cd4c75d2b2c8ef659041f2ccc448593743eb3961b79878877f2c1f163625d4ef"
+				},
+				"scripts/smokestack/lib/smokestack/result-lock.ts": {
+					"mode": "100644",
+					"sha256": "b7ed8b86142df7c935edae5b601fa80a310664aacd5dc4b02213379e0440eb3e"
+				},
+				"scripts/smokestack/lib/smokestack/result-run.ts": {
+					"mode": "100644",
+					"sha256": "ac40ce4315c7868e1865972f4425db187c5808bfe17667e3c70edd9e8f37f78c"
+				},
+				"scripts/smokestack/lib/smokestack/result-tree.ts": {
+					"mode": "100644",
+					"sha256": "dbb713fdaf3d01675c5485b193b087163ca002f1cae53ab57609f0d0e127a248"
+				},
+				"scripts/smokestack/lib/smokestack/skip-report.ts": {
+					"mode": "100644",
+					"sha256": "35a5c421148dee5efb3310f82d668b27e5a7d8639eaff2b65394f3eb749dc402"
+				},
+				"scripts/smokestack/lib/smokestack/spawn.ts": {
+					"mode": "100644",
+					"sha256": "8b89fe3a576403aa0b267aeabce4923d638d88d338f9e3ea5260c6a675cf94ab"
+				},
+				"scripts/smokestack/smokestack.ts": {
+					"mode": "100644",
+					"sha256": "4548f1c9c74c7652d5ff74f4d506e554a08ece2528bbf47a2931a5e3f3ab06b5"
+				}
+			}
+		},
 		"shared-core-sync": {
 			"files": {
 				"scripts/smokestack/lib/shared-core/behind-lockless.ts": {

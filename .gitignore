@@ -107,3 +107,5 @@ skills/humanize-docs/confirmed.md
 # private sibling repositories and this repository is published, so the whole name shape stays
 # ignored.
 /*-targets.json
+/.smokestack-result.json
+/.smokestack-result.json.*

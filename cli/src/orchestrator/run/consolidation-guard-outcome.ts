@@ -1,6 +1,7 @@
 import type { StopReason } from 'aidd-shared/orchestrator/result';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
+import { consolidationGuardMarker } from 'aidd-shared/runs/consolidation-guard-marker';
 
 import type { RunAccumulator } from './types.ts';
 
@@ -46,6 +47,13 @@ export function consolidationGuardFindings(acc: RunAccumulator): string[] {
 		);
 	}
 	return [
-		`consolidation_guard: this run removed, broke or completed ${state.violations.length} finding(s) that were not eligible to fold: ${named}; nothing was awarded or committed, and aidd restored nothing; ${evidenceNote(acc)}`,
+		`${consolidationGuardMarker} this run removed, broke or completed ${state.violations.length} finding(s) that were not eligible to fold: ${named}; nothing was awarded, aidd did not auto-commit, and aidd restored nothing; ${agentCommitsNote(acc)}; ${evidenceNote(acc)}`,
 	];
+}
+
+/** aidd never rewrites history, so any commit the agent made itself stays: name each one. */
+function agentCommitsNote(acc: RunAccumulator): string {
+	if (acc.commitsCreated.length === 0) return 'the run recorded no commits';
+	const hashes = acc.commitsCreated.map((commit) => commit.hash.slice(0, 12)).join(', ');
+	return `commits recorded during the run stay as made, for review: ${hashes}`;
 }

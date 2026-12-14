@@ -202,8 +202,9 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   `.aidd/` is also ignored. If anything at all is already staged, even an eligible record, aidd
   stages and commits nothing and reports the records as held, so staged work never rides under
   its message. If git refuses the commit, aidd tries to unstage the records again and reports any
-  it could not. A run the consolidation guard stopped commits nothing: its records stay
-  uncommitted and unstaged for you to review.
+  it could not. aidd does not auto-commit a run the consolidation guard stopped: its records stay
+  uncommitted and unstaged for you to review. Commits the agent made itself are not rewritten;
+  the run summary names them.
 - **Coding worktree merge-back:** a coding run with `--worktree` that succeeds, or that stops as
   flailing (exit 75) after committing earlier work, merges its `aidd/run-<id>` branch back into
   the project's current branch. It merges only into a clean live

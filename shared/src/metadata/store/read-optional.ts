@@ -32,7 +32,7 @@ export async function readFeatureIfPresent(
 
 /** ENOTDIR alongside ENOENT: removing `features/<id>/` can leave a parent segment resolving to a
  * file on some filesystems, and both mean the same thing here — there is no record to read. */
-function featureRecordMissing(error: unknown): boolean {
+export function featureRecordMissing(error: unknown): boolean {
 	if (typeof error !== 'object' || error === null || !('code' in error)) return false;
 	const code = (error as { code?: unknown }).code;
 	return code === 'ENOENT' || code === 'ENOTDIR';

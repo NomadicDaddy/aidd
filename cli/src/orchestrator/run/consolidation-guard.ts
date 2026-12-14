@@ -5,6 +5,7 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 import { featureSchema } from 'aidd-shared/metadata/features';
 import { isAuditFinding, isRemediationFeature } from 'aidd-shared/metadata/features/query';
 import { metadataPath } from 'aidd-shared/metadata/paths';
+import { featureRecordMissing } from 'aidd-shared/metadata/store/read-optional';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
@@ -36,6 +37,9 @@ export interface FindingAtStart {
 	passes: boolean;
 	sha256: string;
 	status: string | undefined;
+	/** Its bytes did not load as a record when the run started: held as open, and not blamed on
+	 * the run if it is still unreadable at the end. */
+	unreadableAtStart: boolean;
 }
 
 export interface ConsolidationViolation {
@@ -79,21 +83,38 @@ export async function captureConsolidationSnapshot(
 ): Promise<ConsolidationGuardState | undefined> {
 	if (!isConsolidationRun(plan)) return undefined;
 	const findings = new Map<string, FindingAtStart>();
-	for (const listed of await store.listFeatures({ includeAudit: true })) {
-		if (!isFinding(listed)) continue;
-		const finding = await findingAtStart(store.projectDir, listed.directory ?? listed.id);
-		if (finding !== undefined) findings.set(finding.directory, finding);
+	for (const directory of await findingDirectories(store)) {
+		const finding = await findingAtStart(store.projectDir, directory);
+		if (finding !== undefined) findings.set(directory, finding);
 	}
 	return { findings, violations: [] };
 }
 
+/** Every finding directory at the start: the listed findings, plus the records that do not load
+ * at all. A listing skips those, so for them the directory name alone says whether it is one. */
+async function findingDirectories(store: AiddStore): Promise<string[]> {
+	const listed = await store.listFeatures({ includeAudit: true });
+	const unreadable = await store.listFeatureReadFailures();
+	return [
+		...listed.filter(isFinding).map((feature) => feature.directory ?? feature.id),
+		...unreadable
+			.map((failure) => failure.directory)
+			.filter((directory) => isFinding({ directory, id: directory })),
+	];
+}
+
 /** One read of the record: eligibility comes from the same bytes the bundle would preserve,
- * never from the listing, which may have read an earlier version of the file. */
+ * never from the listing, which may have read an earlier version of the file. A record gone by
+ * the time it is read was not a finding at the start; any other read error stops the run. */
 async function findingAtStart(
 	projectDir: string,
 	directory: string,
 ): Promise<FindingAtStart | undefined> {
-	const bytes = await readFile(featureFile(projectDir, directory));
+	const bytes = await readFile(featureFile(projectDir, directory)).catch((error: unknown) => {
+		if (featureRecordMissing(error)) return undefined;
+		throw error;
+	});
+	if (bytes === undefined) return undefined;
 	const record = parseRecord(bytes);
 	if (record !== undefined && !isFinding({ ...record, directory })) return undefined;
 	return {
@@ -102,6 +123,7 @@ async function findingAtStart(
 		passes: record?.passes === true,
 		sha256: sha256(bytes),
 		status: record?.status,
+		unreadableAtStart: record === undefined,
 	};
 }
 
@@ -126,6 +148,7 @@ function startOf(finding: FindingAtStart): Omit<FindingAtStart, 'bytes'> {
 		passes: finding.passes,
 		sha256: finding.sha256,
 		status: finding.status,
+		unreadableAtStart: finding.unreadableAtStart,
 	};
 }
 
@@ -145,7 +168,7 @@ function completionChange(
 /** A finding that was not completed and passing at the start may be neither removed, broken nor
  * moved toward completion. One that was eligible may be folded away; that is the skill's job.
  * A protected record that exists but no longer loads drops out of every normal listing, so it
- * fails as its own kind rather than passing as present. */
+ * fails as its own kind rather than passing as present, unless it was already unreadable. */
 function violationFor(
 	finding: FindingAtStart,
 	now: Feature | undefined,
@@ -155,6 +178,7 @@ function violationFor(
 	const start = startOf(finding);
 	if (!present) return { directory: finding.directory, kind: 'removed', start };
 	if (now === undefined) {
+		if (finding.unreadableAtStart) return undefined;
 		return { directory: finding.directory, kind: 'unreadable-protected-record', start };
 	}
 	const kind = completionChange(finding, now);

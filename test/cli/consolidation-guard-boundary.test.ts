@@ -2,7 +2,7 @@ import type { Feature, FeatureQuery } from 'aidd-shared/metadata/features';
 
 import { describe, expect, test } from 'bun:test';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -52,7 +52,62 @@ class StaleListingStore extends FileAiddStore {
 	}
 }
 
+const GHOST = 'remediation-ghost-finding';
+
+/** A store whose listing still names a finding the read that follows will not find as a file. */
+class GhostListingStore extends FileAiddStore {
+	override async listFeatures(query?: FeatureQuery): Promise<Feature[]> {
+		const ghost = { directory: GHOST, id: GHOST, passes: false, status: 'backlog' };
+		return [...(await super.listFeatures(query)), ghost];
+	}
+}
+
 describe('the start snapshot', () => {
+	test('skips a finding that is gone by the time it is read', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'aidd-consolidation-guard-ghost-'));
+		try {
+			await seedFindings(new FileAiddStore(root));
+			const plan = consolidationPlan(root);
+			const state = await captureConsolidationSnapshot(plan, new GhostListingStore(root));
+			expect(state?.findings.has(GHOST)).toBe(false);
+			expect(state?.findings.has(OPEN)).toBe(true);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
+	test('stops on any other read error rather than skipping the finding', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'aidd-consolidation-guard-ghost-dir-'));
+		try {
+			await seedFindings(new FileAiddStore(root));
+			// A directory where the record's file belongs: the read fails, but not as missing.
+			await mkdir(featurePath(root, GHOST), { recursive: true });
+			const plan = consolidationPlan(root);
+			const snapshot = captureConsolidationSnapshot(plan, new GhostListingStore(root));
+			await expect(snapshot).rejects.toThrow();
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
+	test('holds a finding that does not load at the start as open', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'aidd-consolidation-guard-broken-'));
+		try {
+			await seedFindings(new FileAiddStore(root));
+			await writeFile(featurePath(root, OPEN), '{"id": "half-written');
+			const store = new FileAiddStore(root);
+			const state = await captureConsolidationSnapshot(consolidationPlan(root), store);
+			const finding = state?.findings.get(OPEN);
+			expect([finding?.status, finding?.passes, finding?.unreadableAtStart]).toEqual([
+				undefined,
+				false,
+				true,
+			]);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
 	test('takes status and passes from the bytes it keeps, not from the listing', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'aidd-consolidation-guard-snapshot-'));
 		try {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'aidd-shared/args/index';
 import { defaultWebConfig, type ResolvedConfig } from 'aidd-shared/config';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
+import { consolidationGuardMarker } from 'aidd-shared/runs/consolidation-guard-marker';
 
 import type { RecipeDefinition, RecipeStepDefinition } from '../../backend/src/types.ts';
 import type { RunWaiter } from '../../backend/src/services/pipeline/runWaiter.ts';
@@ -43,7 +44,25 @@ const config: ResolvedConfig = {
 const outcomes = {
 	askedUser: { exitCode: 0, status: 'completed', stopReason: 'blocked_needs_user_input' },
 	blocked: { exitCode: 1, status: 'failed', stopReason: 'blocked' },
-	consolidationGuard: { exitCode: 79, status: 'failed', stopReason: 'exit_error' },
+	consolidationGuard: {
+		exitCode: 79,
+		status: 'failed',
+		stopReason: 'exit_error',
+		summary: `x; ${consolidationGuardMarker} this run removed 1 finding(s)`,
+	},
+	// The guard keeps a timeout's own code beside its finding: only the marker says so.
+	consolidationGuardTimedOut: {
+		exitCode: 124,
+		status: 'failed',
+		stopReason: 'exit_error',
+		summary: `wall-clock budget exhausted; ${consolidationGuardMarker} this run removed 1 finding(s)`,
+	},
+	timedOut: {
+		exitCode: 124,
+		status: 'failed',
+		stopReason: 'exit_error',
+		summary: 'wall-clock budget exhausted',
+	},
 	exitError: { exitCode: 1, status: 'failed', stopReason: 'exit_error' },
 	needsPerson: { exitCode: 1, status: 'failed', stopReason: 'blocked_needs_user_input' },
 } satisfies Record<string, Partial<FakeRunRow>>;
@@ -194,6 +213,24 @@ describe('a pipeline step that stopped for a person is not retried', () => {
 			const recipe = oneStep('guard', { onFailure: 'auto-fix' });
 			const end = await runToEnd(harness, recipe, outcomes.consolidationGuard);
 			expect([end.runs, end.status, end.rows.length]).toEqual([1, 'failed', 1]);
+		});
+	});
+
+	for (const onFailure of [undefined, 'auto-fix'] as const) {
+		test(`a guard finding that kept a timeout exit 124 is dispatched once (${onFailure ?? 'retry'})`, async () => {
+			await withHarness(async (harness) => {
+				const recipe = oneStep('guard_timeout', onFailure ? { onFailure } : {});
+				const end = await runToEnd(harness, recipe, outcomes.consolidationGuardTimedOut);
+				expect([end.runs, end.status, end.rows.length]).toEqual([1, 'failed', 1]);
+			});
+		});
+	}
+
+	// Control: the same timeout without the guard's finding is an ordinary, retried failure.
+	test('a plain timeout exit 124 is still retried', async () => {
+		await withHarness(async (harness) => {
+			const end = await runToEnd(harness, oneStep('plain_timeout', {}), outcomes.timedOut);
+			expect(end.runs).toBe(2);
 		});
 	});
 

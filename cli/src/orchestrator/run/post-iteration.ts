@@ -109,12 +109,14 @@ export async function handlePostIteration(input: {
 		finalize,
 		move,
 		plan,
-		wallClockTimedOut,
+		wallClockTimedOut:
+			wallClockTimedOut &&
+			(plan.mode !== 'interview' || finalize.modeResult.fatal === undefined),
 		work,
 	});
 	if (guardExit !== undefined) return { exitCode: guardExit, kind: 'return' };
 
-	if (exitCode === orchestratorExitCodes.rateLimited) {
+	if (exitCode === orchestratorExitCodes.rateLimited && finalize.modeResult.fatal === undefined) {
 		const rate = await handleRateLimit(
 			deps,
 			plan,

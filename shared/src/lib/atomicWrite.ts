@@ -30,7 +30,7 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
  * leaves the old file intact with no temp file behind. It never falls back to writing the target in
  * place: that is the truncate-then-write window this helper exists to close.
  */
-export async function writeFileAtomic(target: string, content: string): Promise<void> {
+export async function writeFileAtomic(target: string, content: string | Uint8Array): Promise<void> {
 	const unique = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
 	const tmp = `${target}.${process.pid}.${Date.now()}.${unique}.tmp`;
 	try {

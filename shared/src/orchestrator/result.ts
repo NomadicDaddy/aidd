@@ -123,7 +123,8 @@ export type StopReason =
 	| 'no_work'
 	| 'partial_success_blocked'
 	| 'stop_requested'
-	| 'wall_clock_budget';
+	| 'wall_clock_budget'
+	| `interview_question_${number}_${'missing_answer' | `agent_exit_${number}`}`;
 
 export function metricsFromEvents(events: AgentEvent[]): IterationMetrics {
 	let toolCallCount = 0;

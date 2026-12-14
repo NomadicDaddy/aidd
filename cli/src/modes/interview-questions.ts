@@ -14,8 +14,9 @@ import {
 	renderResponseDocument,
 	RESPONSE_FILE_NAME,
 } from 'aidd-shared/interview/response-files';
+import { writeFileAtomic } from 'aidd-shared/lib/atomicWrite';
 import { METADATA_DIR, metadataPath } from 'aidd-shared/metadata/paths';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
 // Interview question parsing, response persistence, and index rendering. Split out of interview.ts
@@ -89,6 +90,78 @@ function responsesDir(projectDir: string): string {
 	return metadataPath(projectDir, 'responses');
 }
 
+interface InterviewResponseSnapshot {
+	documents: ReadonlyMap<string, Buffer>;
+	hadResponsesDir: boolean;
+	index: Buffer | undefined;
+}
+
+function ignoreMissing(error: unknown): undefined {
+	if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+	throw error;
+}
+
+export async function snapshotInterviewResponses(
+	projectDir: string,
+): Promise<InterviewResponseSnapshot> {
+	// Keep the original bytes. Legacy category documents can answer multiple questions.
+	const dir = responsesDir(projectDir);
+	const entries = await readdir(dir, { withFileTypes: true }).catch(ignoreMissing);
+	const files = (entries ?? []).filter(
+		(entry) =>
+			(entry.isFile() || entry.isSymbolicLink()) && RESPONSE_FILE_NAME.test(entry.name),
+	);
+	const documents = new Map<string, Buffer>();
+	for (const { name } of files) {
+		const path = join(dir, name);
+		const bytes = await readFile(path).catch(ignoreMissing);
+		if (bytes !== undefined) documents.set(path, bytes);
+	}
+	const index = await readFile(metadataPath(projectDir, 'responses.md')).catch(ignoreMissing);
+	return { documents, hadResponsesDir: entries !== undefined, index };
+}
+
+async function restoreFile(path: string, before: Buffer | undefined): Promise<void> {
+	if (before === undefined) {
+		await rm(path, { force: true });
+		return;
+	}
+	const current = await readFile(path).catch(ignoreMissing);
+	if (current?.equals(before)) return;
+	await mkdir(dirname(path), { recursive: true });
+	await writeFileAtomic(path, before);
+}
+
+export async function rollbackInterviewResponse(
+	projectDir: string,
+	question: InterviewQuestion,
+	responsePath: string,
+	before: InterviewResponseSnapshot,
+): Promise<void> {
+	if (!before.documents.has(responsePath)) await rm(responsePath, { force: true });
+	for (const [name, content] of await readResponseDocuments(projectDir)) {
+		const path = metadataPath(projectDir, name);
+		if (before.documents.has(path)) continue;
+		// Agents can use a different name, so check every new document that binds this question.
+		const document = new Map([[name, content]]);
+		if (bindResponseDocuments([question], document).answered.size > 0) {
+			await rm(path, { force: true });
+		}
+	}
+	for (const [path, bytes] of before.documents) await restoreFile(path, bytes);
+	await restoreFile(metadataPath(projectDir, 'responses.md'), before.index);
+	if (!before.hadResponsesDir) await removeEmptyResponsesDir(projectDir);
+}
+
+async function removeEmptyResponsesDir(projectDir: string): Promise<void> {
+	try {
+		await rmdir(responsesDir(projectDir));
+	} catch (err) {
+		if (err instanceof Error && 'code' in err && err.code === 'ENOTEMPTY') return;
+		ignoreMissing(err);
+	}
+}
+
 /**
  * Every answer document in `.aidd/responses/`, keyed `responses/responseN.md`.
  * @param projectDir The project.
@@ -141,9 +214,12 @@ export async function nextResponsePath(
  * @param written The document the agent wrote at the answer path, if any.
  * @returns The raw answer, a document or plain Markdown.
  */
-export function rawInterviewAnswer(result: AgentRunResult, written: string | undefined): string {
+export function rawInterviewAnswer(
+	result: AgentRunResult,
+	written: string | undefined,
+): string | undefined {
 	const answer =
-		written ??
+		(written?.trim() ? written : undefined) ??
 		stringValue(result.structuredResult?.responseMarkdown) ??
 		stringValue(result.structuredResult?.interviewResponse);
 	if (answer !== undefined) return answer;
@@ -151,7 +227,7 @@ export function rawInterviewAnswer(result: AgentRunResult, written: string | und
 		.filter((event) => event.type === 'assistant_text')
 		.map((event) => event.chunk)
 		.join('');
-	return assistantText.trim() || 'No structured interview response was provided.';
+	return stringValue(assistantText);
 }
 
 /**

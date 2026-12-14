@@ -5,9 +5,10 @@ import type {
 	ModeSummary,
 	SelectedWork,
 } from 'aidd-shared/modes/types';
-import type { AgentRunResult } from 'aidd-shared/orchestrator/result';
+import type { AgentRunResult, StopReason } from 'aidd-shared/orchestrator/result';
 import type { PromptPlan, RunPlan } from 'aidd-shared/plan/types';
 
+import { questionTitle } from 'aidd-shared/interview/response-files';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { readFile } from 'node:fs/promises';
@@ -26,6 +27,8 @@ import {
 	nextResponsePath,
 	rawInterviewAnswer,
 	readInterviewQuestions,
+	rollbackInterviewResponse,
+	snapshotInterviewResponses,
 	writeInterviewIndex,
 	writeInterviewResponse,
 } from './interview-questions.ts';
@@ -57,8 +60,29 @@ function isGenerateQuestionsData(
 // the directive once, then the mode ends the run as flailing.
 const maxGenerateQuestionAttempts = 3;
 
+function failedAnswer(question: InterviewQuestion, exitCode: number): ModeResult {
+	const noAnswer = exitCode === orchestratorExitCodes.success;
+	const stopReason: StopReason = noAnswer
+		? `interview_question_${question.number}_missing_answer`
+		: `interview_question_${question.number}_agent_exit_${exitCode}`;
+	const detail = noAnswer ? 'it produced no answer' : `the agent exited with code ${exitCode}`;
+	return {
+		artifacts: { questionNumber: question.number },
+		complete: false,
+		fatal: {
+			exitCode: noAnswer ? orchestratorExitCodes.missingResult : exitCode,
+			stopReason,
+		},
+		summary: `interview question ${question.number} (${questionTitle(question.text)}) failed because ${detail}`,
+	};
+}
+
 export function createInterviewMode(plan: RunPlan): ModeHandler {
 	let failedGenerateAttempts = 0;
+	const responseSnapshots = new WeakMap<
+		InterviewWorkData,
+		Awaited<ReturnType<typeof snapshotInterviewResponses>>
+	>();
 	return {
 		async buildPromptPlan(context: ModeContext, work: SelectedWork): Promise<PromptPlan> {
 			const data = work.data as InterviewData | undefined;
@@ -146,12 +170,25 @@ export function createInterviewMode(plan: RunPlan): ModeHandler {
 			const responsePath =
 				data.responseFile ?? (await nextResponsePath(context.projectDir, data.question));
 			const written = await readFile(responsePath, 'utf8').catch(() => undefined);
+			const answer =
+				result.exitCode === orchestratorExitCodes.success
+					? rawInterviewAnswer(result, written)
+					: undefined;
+			if (answer === undefined) {
+				const before = responseSnapshots.get(data);
+				if (before) {
+					await rollbackInterviewResponse(
+						context.projectDir,
+						data.question,
+						responsePath,
+						before,
+					);
+				}
+				return failedAnswer(data.question, result.exitCode);
+			}
 			// Always the canonical document, so the answer records its question in the reader's
 			// grammar whatever the agent copied (cli-interview-response-docs-readable-by-panel).
-			const { content, recorded } = canonicalResponseDocument(
-				data.question,
-				rawInterviewAnswer(result, written?.trim() ? written : undefined),
-			);
+			const { content, recorded } = canonicalResponseDocument(data.question, answer);
 			if (!recorded) {
 				console.warn(
 					`[interview] the answer to question ${data.question.number} did not record its question; ${relative(context.projectDir, responsePath)} now records it as the questionnaire bullet.`,
@@ -167,7 +204,7 @@ export function createInterviewMode(plan: RunPlan): ModeHandler {
 					responsePath,
 					totalQuestions: data.totalQuestions,
 				},
-				complete: result.exitCode === 0 && nextQuestion === undefined,
+				complete: nextQuestion === undefined,
 				summary: `interview answered question ${data.question.number}/${data.totalQuestions}`,
 			};
 		},
@@ -194,13 +231,15 @@ export function createInterviewMode(plan: RunPlan): ModeHandler {
 					kind: 'none',
 				};
 			}
+			const data: InterviewWorkData = {
+				question,
+				questionsFile,
+				responseFile: await nextResponsePath(context.projectDir, question),
+				totalQuestions: questions.length,
+			};
+			responseSnapshots.set(data, await snapshotInterviewResponses(context.projectDir));
 			return {
-				data: {
-					question,
-					questionsFile,
-					responseFile: await nextResponsePath(context.projectDir, question),
-					totalQuestions: questions.length,
-				} satisfies InterviewWorkData,
+				data,
 				description: question.text,
 				id: `question-${question.number}`,
 				kind: 'generic',

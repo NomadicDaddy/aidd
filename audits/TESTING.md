@@ -70,7 +70,7 @@ For single-user local tools with no container build (e.g. **aidd**: `smoke:qc` +
 
 **In scope**:
 
-- The repo's smoke orchestrator (`scripts/smoke.ts` + `scripts/smoke.json`, `scripts/smoke-qc.ts`, `scripts/smoke-cache.ts`, or equivalent)
+- The repo's smoke orchestrator (`scripts/smoke.ts` + `scripts/smoke.json`, `scripts/smokestack/smokestack.ts` + `scripts/smokestack/smokestack.json`, or equivalent)
 - The `crawltest*` script family - note that the entrypoint and module layout vary by app: spernakit ships `scripts/crawltest.ts` + `crawltest-analyze.ts`, while aidd has split it into `crawltest-run.ts` and `crawltest-analyze.ts`. Enumerate the actual `crawltest*` package.json scripts (e.g. `crawltest`, `crawltest:analyze`, `crawltest:bug`, `crawltest:page`) rather than assuming a single entrypoint
 - Integration scripts under `scripts/` (e.g. `check-auth-reset-*.ts`, `verify-compression.ts`)
 - `package.json` scripts: `smoke:qc`, `smoke:dev`, `smoke:preview`, `smoke:docker-local`, `smoke:docker-prod`, `smoke:screenshots`, `smoke:reset`, `supertest`, `crawltest*`
@@ -126,7 +126,7 @@ Capture the current state:
 - List every script in `scripts/` that is a verification entrypoint
 - Enumerate `package.json` scripts starting with `smoke:`, `crawltest`, `check:`, `check-`
 - Enumerate the **full `crawltest*` script set** (e.g. `crawltest`, `crawltest:analyze`, `crawltest:bug`, `crawltest:page`) - do not assume a single `scripts/crawltest.ts` entrypoint. The run/analyze responsibilities may be split across separate files (`crawltest-run.ts` + `crawltest-analyze.ts` in aidd). Locate the JSON results file by inspecting the run script; the path differs across apps
-- Read the repo's smoke source and list the `smoke:qc` step chain. For Spernakit, read `scripts/smoke.json` mode `qc`; for aidd, read `SMOKE_QC_STEPS` in `scripts/lib/smoke-qc/steps.ts` (`scripts/smoke-qc.ts` is the runner that imports it).
+- Read the repo's smoke source and list the `smoke:qc` step chain. For Spernakit, read `scripts/smoke.json` mode `qc`; for aidd, read `scripts/smokestack/smokestack.json` (`bun run smoke:qc -- --list` prints it).
 - Read `config/{slug}.json` `testing.*` block for crawl login, depth, timeout, delays, seed routes
 
 ### 2. Verify `smoke:qc` Pipeline Shape

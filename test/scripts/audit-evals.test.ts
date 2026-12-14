@@ -80,7 +80,7 @@ describe('audit eval gate', () => {
 		expect(hygieneAudit).toContain('Processed 0 files');
 		expect(hygieneAudit).toContain('invalidates the instrument');
 		expect(hygieneAudit).toContain('processed-file count');
-		expect(hygieneAudit).toContain('scripts/lib/smoke-qc/steps.ts');
+		expect(hygieneAudit).toContain('scripts/smokestack/smokestack.json');
 		expect(hygieneAudit).toContain('check:env-spread');
 		expect(hygieneAudit).not.toContain('scripts/smoke.json');
 		expect(hygieneAudit).not.toContain('check:process-env');

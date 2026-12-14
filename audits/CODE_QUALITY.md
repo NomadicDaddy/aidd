@@ -99,8 +99,9 @@ inputs and enforcement it actually covers; inspect the configuration before rely
 
 **`smoke:qc` pipeline (canonical source - do not re-transcribe here):** Read the authoritative,
 ordered step list from the target repository's live smoke implementation. Spernakit uses
-`scripts/smoke.json` under the `qc` mode; aidd exposes the gate through `scripts/smoke-qc.ts`, with
-the step definitions in `scripts/lib/smoke-qc/steps.ts`. Never infer the active gate from a frozen
+`scripts/smoke.json` under the `qc` mode; aidd runs smokestack's delivered runner,
+`scripts/smokestack/smokestack.ts`, over the steps in `scripts/smokestack/smokestack.json`
+(`bun run smoke:qc -- --list` prints them). Never infer the active gate from a frozen
 count or a prose summary. Compare the live steps to CI/package scripts and verify that each claimed
 check is reachable.
 

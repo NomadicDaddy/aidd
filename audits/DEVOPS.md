@@ -30,7 +30,7 @@ This audit is calibrated for the Spernakit stack: a **self-hosted, single-contai
 
 Key references the CI must respect:
 
-- Quality gate: `bun run smoke:qc`. The **source of truth** for the gate step set is the live smoke implementation for that repo. Spernakit uses `scripts/smoke.json` mode `qc`; aidd defines `SMOKE_QC_STEPS` in `scripts/lib/smoke-qc/steps.ts`, and `scripts/smoke-qc.ts` is the runner that imports it (the constant is not declared there). If the step set is not where this audit says, find it by following the `smoke:qc` script in `package.json`; a moved definition is a stale pointer in this audit, not a finding against the repo. Do not hard-code a fixed subset; read the live source and compare it to the CI jobs that actually exist.
+- Quality gate: `bun run smoke:qc`. The **source of truth** for the gate step set is the live smoke implementation for that repo. Spernakit uses `scripts/smoke.json` mode `qc`; aidd declares its steps in `scripts/smokestack/smokestack.json`, which smokestack's delivered runner `scripts/smokestack/smokestack.ts` executes (`bun run smoke:qc -- --list` prints them). If the step set is not where this audit says, find it by following the `smoke:qc` script in `package.json`; a moved definition is a stale pointer in this audit, not a finding against the repo. Do not hard-code a fixed subset; read the live source and compare it to the CI jobs that actually exist.
 - Runtime: Bun matches `package.json` `engines.bun` (currently `>=1.4.5`) and
   `packageManager: bun@1.4.5`. Node.js is optional tooling compatibility in the canonical
   Spernakit manifest and has no pinned `engines.node` requirement. Verify the target manifest
@@ -66,7 +66,7 @@ When a section is gated out, mark its checklist items **N/A** in the report rath
 
 ## Scope
 
-- **In scope**: `.github/workflows/*.yml`, the repo's smoke orchestrator (`scripts/smoke.ts` + `scripts/smoke.json`, `scripts/smoke-qc.ts` + `scripts/lib/smoke-qc/steps.ts`, or equivalent), `Dockerfile`, `bun.lock`, branch protection rules, pinned action versions, release tagging, dependency update automation, secret scanning, and pre-commit hooks. Branch protection and secret-scanning settings live on GitHub, not in the tree: they can be verified only through the GitHub API or UI (see Section 4).
+- **In scope**: `.github/workflows/*.yml`, the repo's smoke orchestrator (`scripts/smoke.ts` + `scripts/smoke.json`, `scripts/smokestack/smokestack.ts` + `scripts/smokestack/smokestack.json`, or equivalent), `Dockerfile`, `bun.lock`, branch protection rules, pinned action versions, release tagging, dependency update automation, secret scanning, and pre-commit hooks. Branch protection and secret-scanning settings live on GitHub, not in the tree: they can be verified only through the GitHub API or UI (see Section 4).
 - **Out of scope (see DEPLOYMENT.md)**: runtime health endpoints, Sentry/error tracking, log aggregation, alerting, on-call runbooks, environment variable/secret distribution at runtime, auto-scaling, CDN.
 
 ## Pre-audit Setup
@@ -98,7 +98,7 @@ gh api repos/{owner}/{repo}/branches/main/protection
 
 # Quality-gate source of truth (repo-specific)
 test -f scripts/smoke.json && cat scripts/smoke.json
-grep -rn "SMOKE_QC_STEPS" scripts/ --include="*.ts"   # find the definition, then read it
+test -f scripts/smokestack/smokestack.json && bun run smoke:qc -- --list   # smokestack's runner
 ```
 
 Record: CI present (y/n), Dockerfile present (y/n), the runtime engines actually declared by the
@@ -119,7 +119,7 @@ target, `packageManager`, the `qc` step set, and the branch-protection summary. 
 
 ### 2. Quality Gate Enforcement
 
-- Confirm the CI gate job (named `quality` in aidd and the Spernakit template) runs the current `smoke:qc` step set that is safe in ephemeral CI. The strongest form is a single `bun run smoke:qc` step, which cannot drift from the local gate; a job that hand-lists a subset must be compared step by step against the repo's live smoke source (`scripts/smoke.json` `qc`, `SMOKE_QC_STEPS` in `scripts/lib/smoke-qc/steps.ts`, or equivalent). Any omitted local-only or build-output-dependent step must be explicitly justified in the workflow comments.
+- Confirm the CI gate job (named `quality` in aidd and the Spernakit template) runs the current `smoke:qc` step set that is safe in ephemeral CI. The strongest form is a single `bun run smoke:qc` step, which cannot drift from the local gate; a job that hand-lists a subset must be compared step by step against the repo's live smoke source (`scripts/smoke.json` `qc`, `scripts/smokestack/smokestack.json` `qc.steps`, or equivalent). Any omitted local-only or build-output-dependent step must be explicitly justified in the workflow comments.
 - A check that reads build output must run **after** the build that produces it, in the same job, wherever that is. Decide which checks those are by reading each script, not from its name: the set differs per repo (bundle and minification checks in both canon repos; `check:api-types` in the Spernakit template), and a check such as `check-deps` may read manifests rather than build output. Then detect which shape the target has: (a) **no separate `build` job** (aidd, and the current Spernakit template): the build and these checks are `smoke:qc` steps, so confirm in the live step set that each output-reading check is ordered after the build step, and do not report any check as missing from a `build` job that does not exist; (b) **a separate `build` job**: confirm the output-reading checks run there rather than in `quality`, and that `build` declares `needs: quality`.
 - Confirm every job that follows the gate job declares `needs:` on it (aidd: `browser-smoke` needs `quality`), so a failed gate stops the pipeline
 - Confirm `bun install --frozen-lockfile` is used in every job (never `bun install` without the flag)

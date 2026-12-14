@@ -513,7 +513,7 @@ definition. Record failures and execution limits without converting them into au
 # Optional authorized baseline acquisition; report failures without repairing them during the audit.
 # Read the step list from its source instead of hardcoding a count:
 #   Spernakit and derived apps: scripts/smoke.json (the "qc" mode)
-#   aidd: scripts/lib/smoke-qc/steps.ts
+#   aidd: scripts/smokestack/smokestack.json
 #   other targets: the project's own qc script, if it has one
 bun run smoke:qc
 

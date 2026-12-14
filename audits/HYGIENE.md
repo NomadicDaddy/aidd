@@ -94,7 +94,7 @@ bunx knip --no-exit-code
 bunx madge --extensions ts,tsx --ts-config tsconfig.json --circular frontend/src backend/src
 ```
 
-> **`smoke:qc` already covers some hygiene surface**: The `smoke:qc` pipeline (canonical step list in `scripts/lib/smoke-qc/steps.ts`; do not quote a fixed step count, it drifts) already runs `lint` (with `eslint-plugin-unused-imports`) and `check:env-spread`. So **dead/unused imports** and the **`.env`/`process.env` invariant** are pre-enforced by the quality gate. Knip's incremental value over `lint` is unused **files, exports, types, and dependencies**; do not re-report unused imports as a HYGIENE finding when `smoke:qc` is green.
+> **`smoke:qc` already covers some hygiene surface**: The `smoke:qc` pipeline (canonical step list in `scripts/smokestack/smokestack.json` in aidd; do not quote a fixed step count, it drifts) already runs `lint` (with `eslint-plugin-unused-imports`) and `check:env-spread`. So **dead/unused imports** and the **`.env`/`process.env` invariant** are pre-enforced by the quality gate. Knip's incremental value over `lint` is unused **files, exports, types, and dependencies**; do not re-report unused imports as a HYGIENE finding when `smoke:qc` is green.
 
 ## Phase 1: Execute Analysis Tools
 

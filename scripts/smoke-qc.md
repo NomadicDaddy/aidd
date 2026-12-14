@@ -1,25 +1,34 @@
 # smoke:qc runbook
 
 The quality gate. `bun run smoke:qc` runs every step below in order and reports all failures;
-`bun run smoke:qc:fast` runs the five-step static subset that `scripts/smokestack/hooks/pre-commit`
-uses.
+`bun run smoke:qc:fast` runs the static subset that `scripts/smokestack/hooks/pre-commit` uses,
+and stops at its first failure. Both run smokestack's gate runner, `scripts/smokestack/smokestack.ts`,
+which smokestack delivers and the lock pins; this repository owns only its config.
 
-**The step lists on this page are generated.** They come from `scripts/lib/smoke-qc/steps.ts`, which
-is the registry the runner actually executes. Edit that file, then run `bun run smoke:docs` and
-commit the result; `bun run check:smoke-docs` fails the gate when the two disagree. Everything
-outside the numbered lists is hand-written and is left alone by the generator.
+**The step lists on this page are generated.** They come from `scripts/smokestack/smokestack.json`,
+the config the runner actually executes, read through the runner's own `--list --json`. Edit that
+file, then run `bun run smoke:docs` and commit the result; `bun run check:smoke-docs` fails the
+gate when the two disagree. Everything outside the numbered lists is hand-written and is left alone
+by the generator. `bun run smoke:qc -- --list` prints the same lists, and runs nothing.
 
 ## Full gate (`bun run smoke:qc`)
 
 Ordered by ascending expected time-to-first-failure, so a doomed tree fails as early as it can:
 sub-second checks first, then format/typecheck/lint, then the test suite, and last the frontend
 build, the three steps that read its output, the leak-guard, credential-disclosure and shared-core
-checks, and the analysis build. Results are cached per step in `scripts/smoke-cache.json`
-against a hash of that step's declared inputs, so an unchanged step is skipped rather than rerun.
-Steps whose inputs are outside this repository (`check:shared-core`) or are runtime state
-(`check-application` and selected audit/database checks) are uncacheable and always run.
+checks, and the analysis build. The runner caches each step's pass in `.smokestack-cache.json`
+(gitignored) against a hash of the files the step's `cache` block names, so an unchanged step is
+replayed rather than rerun. A step whose inputs move while it runs fails instead of recording a
+pass. Steps whose inputs are outside this repository (`check:shared-core`), are runtime state
+(`check-application` and selected audit/database checks), or whose pass depends on report contents
+the runner cannot re-verify (`build:analyze`) are marked uncacheable and always run.
 `check:leak-guard` caches its deterministic self-test against its script and hook inputs. The
 pre-commit hook separately runs the real staged-index leak guard on every commit.
+
+Two steps do work around their check that the runner, which runs each step as a plain command, does
+not: `test:coverage` refuses to start beside another test run of this checkout and clears the
+test-fixture litter of killed runs first, and `build:frontend:gate` keeps the build's console output
+at `data/smoke-qc/build-frontend.log`.
 
 A full run can exceed ten minutes; ten minutes is a practical starting allowance, not a guaranteed
 completion time. Use an asynchronous command/session handle when the agent tool has a shorter
@@ -33,11 +42,11 @@ cache. A timeout or an unfinished session is not a pass, and deleting the cache 
 The cold gate measured 656.2 seconds on 2026-09-06, with `test:coverage` taking 507.95 seconds
 (77.4%). Across 1,101 recorded suite runs, test duration was p50 328.7 seconds, p90 431.7 seconds,
 and at most 670.6 seconds. A ten-minute agent tool timeout is therefore insufficient for a cold
-run. Each completed step writes its pass to `scripts/smoke-cache.json`, so invoking
-`bun run smoke:qc` again after a tool timeout resumes through the normal cache. Only the smoke:qc
+run. Each completed step writes its pass to `.smokestack-cache.json`, so invoking
+`bun run smoke:qc` again after a tool timeout resumes through the normal cache. Only the gate
 runner records a pass: running `bun run test:coverage` on its own completes the suite without
-caching it, so the next `smoke:qc` runs it again. `bun run qc:status` shows the current per-step
-durations.
+caching it, so the next `smoke:qc` runs it again. `bun run qc:status` says of each step whether
+the next run would replay it or run it, and why, and runs nothing.
 
 Steps (in order):
 
@@ -48,7 +57,7 @@ Steps (in order):
 3. `bun run check:script-targets`
     - Every package.json script resolves to a real file and a defined task.
 4. `bun run check:smoke-docs`
-    - scripts/smoke-qc.md describes the steps this registry actually declares.
+    - scripts/smoke-qc.md describes the steps this config actually declares.
 5. `bun run check:fresh-release`
     - A fresh release presents parseable, append-safe artifacts (DATA-003).
 6. `bun run check:web-db-integrity`
@@ -117,7 +126,7 @@ Steps (in order):
     - Audit definitions retain a current above-floor planted-defect attestation.
 38. `bun run test:coverage`
     - The bun:test suite passes and coverage stays above its thresholds.
-39. `bun run build:frontend`
+39. `bun run build:frontend:gate`
     - The Vite production build of the web surface succeeds.
 40. `bun run check:media-provenance`
     - Distributed raster media contains no C2PA or JUMBF provenance markers.
@@ -136,30 +145,54 @@ Steps (in order):
 
 ## Fast gate (`bun run smoke:qc:fast`)
 
-The inner-loop gate: line limit, the function-size ratchet, types, formatting and lint. No test
+The inner-loop gate: line limit, the function-size ratchet, types, formatting and lint, plus the
+two delivered gates smokestack's manifest marks fast (`check:gate-conventions` and
+`check:destructive-confirmation`; the runner refuses a fast lane that leaves either out). No test
 suite, no builds, no project checks. It's the normal gate: run it repeatedly while fixing errors,
 with the focused tests for what changed. The full gate is for a gate-pipeline change before merge
 and for a public release. The ratchet is here because it once ran only in the full gate, and a
-branch that passed this gate, both reviews and the full test still merged over it.
+branch that passed this gate, both reviews and the full test still merged over it (3.9.4).
 
-Its order is measured rather than intuited (cost ÷ P(fail), with the numbers recorded in
-`scripts/lib/smoke-qc/fast-subset.ts`). It happens to keep the five steps in the same relative
-order as the full gate. `lint` is
-replaced here by `lint:fast`, which uses ESLint's `--cache`; the replacement records under its own
-cache key so a fast pass can never satisfy the full gate's uncached `lint`.
+It stops at its first failure, so its order decides how long a failing commit waits. The order is
+measured rather than intuited: rank by cost ÷ P(fail), cheap-and-flaky first. P(fail) is a step's
+failing runs (logs containing `[FAIL] <step>`) over the runs that ran it, in
+`.aidd/iterations/*.log`; cost is the second of two back-to-back `bun run <step>` timings.
+Re-measure before changing it.
+
+| Step                             | Warm cost | Fails / runs | Cost ÷ P(fail) | Measured   |
+| -------------------------------- | --------- | ------------ | -------------- | ---------- |
+| `check:gate-conventions`         | 0.2s      | 5 / 17       | 0.7            | 2026-12-14 |
+| `check:max-lines`                | 0.5s      | 9 / 101      | 6              | 2026-11-17 |
+| `check:destructive-confirmation` | 0.2s      | 0 / 89       | 17 or more     | 2026-12-14 |
+| `check:function-size`            | 8.6s      | 2 / 11       | 47             | 2026-11-17 |
+| `typecheck`                      | 10.1s     | 8 / 105      | 133            | 2026-11-17 |
+| `lint` (`lint:fast`)             | 11.4s     | 6 / 124      | 236            | 2026-11-17 |
+| `format:check`                   | 13.7s     | 3 / 110      | 502            | 2026-11-17 |
+
+`format:check` still runs before lint. Its timing came from a fresh worktree, where Prettier's cache
+was two runs old; main's own runs time it at about 6.5s, level with lint. Moving them needs a
+measurement on main's checkout that separates the two. `destructive-confirmation`'s ratio uses one
+failure as a floor, since it has never failed.
+
+`lint` is replaced here by `lint:fast`, which uses ESLint's `--cache`. The runner never caches a
+replacement, so a fast pass can never satisfy the full gate's `lint`.
 
 The leak guard is deliberately absent: it scans the staged index diff, which is runtime state, so
 `scripts/smokestack/hooks/pre-commit` calls it directly ahead of this gate rather than through it.
 
 Steps (in order):
 
-1. `bun run check:max-lines`
+1. `bun run check:gate-conventions`
+    - Every gate follows the conventions in scripts/smokestack/docs/gate-conventions.md.
+2. `bun run check:max-lines`
     - Source modules warn at 290 lines and fail above the 300-line modularity ceiling.
-2. `bun run check:function-size`
+3. `bun run check:destructive-confirmation`
+    - Every destructive frontend action is confirmed before dispatch (WEB-007).
+4. `bun run check:function-size`
     - No change adds functions over complexity 7 or over 40 lines beyond the committed baseline.
-3. `bun run typecheck`
+5. `bun run typecheck`
     - The root and frontend TypeScript projects compile with no errors.
-4. `bun run format:check`
+6. `bun run format:check`
     - Prettier reports no formatting drift.
-5. `bun run lint:fast`
-    - Every workspace passes ESLint, with the cache the inner loop wants.
+7. `bun run lint:fast`
+    - Every workspace passes ESLint, uncached so the type-aware rules are authoritative.

@@ -3,8 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { eslintArgs, parseReport, recordBaseline } from '../../scripts/check-function-size.ts';
-import { STEP_DEPENDENCIES } from '../../scripts/lib/smoke-cache/dependencies.ts';
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
+import { qcStepNames, stepInputs } from '../_helpers/gate-config.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // The function-size ratchet's reading of ESLint's report. Ordinary rule messages become offenders
@@ -114,7 +113,7 @@ describe('function-size ratchet baseline', () => {
 
 describe('function-size ratchet wiring', () => {
 	test('is a smoke:qc step', () => {
-		expect(SMOKE_QC_STEPS.map((step) => step.name)).toContain('check:function-size');
+		expect(qcStepNames()).toContain('check:function-size');
 	});
 
 	// The measurement is syntax-only: no config lookup, the parser named by path. A repository
@@ -140,7 +139,7 @@ describe('function-size ratchet wiring', () => {
 	// has to be invalidated by any of those under any measured root and by the toolchain
 	// manifests. It reads no lint config or tsconfig, so those must not invalidate it.
 	test('its cache entry covers everything it measures or measures with', () => {
-		const globs = STEP_DEPENDENCIES['check:function-size'] ?? [];
+		const globs = stepInputs('check:function-size');
 		const covered = (path: string): boolean =>
 			globs.some((glob) => new Bun.Glob(glob).match(path));
 

@@ -2,7 +2,22 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
-import { RUN_HISTORY_COPY_TEST_INPUTS } from '../../scripts/lib/smoke-cache/dependencies.ts';
+// The gitignored .aidd documents here are also inputs of the gate's `test` step in
+// scripts/smokestack/smokestack.json: its git inventory cannot see them, so a change to one would
+// otherwise replay a stale pass. Keep the two lists together.
+const RUN_HISTORY_COPY_TEST_INPUTS = [
+	'frontend/src/pages/runs/RunsPage.tsx',
+	'frontend/src/pages/projects/ProjectDetailPage.tsx',
+	'frontend/src/pages/projects/ProjectsPage.tsx',
+	'frontend/src/pages/projects/detail/RunsTab.tsx',
+	'frontend/src/pages/projects/detail/localHistory/LocalAiddHistoryPanel.tsx',
+	'frontend/src/api/types.ts',
+	'backend/src/services/projectMetadata.ts',
+	'backend/src/services/runService.ts',
+	'.aidd/assertions.md',
+	'.aidd/screen-map.md',
+	'.aidd/testing-scenarios.md',
+] as const;
 
 const confusingHistoryTerms = [
 	'web-managed',

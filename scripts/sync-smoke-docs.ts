@@ -1,21 +1,17 @@
 #!/usr/bin/env bun
 /**
- * Keeps the step lists in scripts/smoke-qc.md in sync with the registry in
- * scripts/lib/smoke-qc/steps.ts.
+ * Keeps the step lists in scripts/smoke-qc.md in sync with the gate's config,
+ * scripts/smokestack/smokestack.json.
  *
  *   bun scripts/sync-smoke-docs.ts           # rewrite the lists
  *   bun scripts/sync-smoke-docs.ts --check   # fail if they drifted
  *
  * smoke-qc.md is the operator runbook for the gate. Generating the step lists prevents them from
- * diverging from the registry the runner actually executes: a hand-maintained list describes a gate
- * that stopped existing several steps ago and nothing notices.
+ * diverging from the steps the runner actually executes: a hand-maintained list describes a gate
+ * that stopped existing several steps ago and nothing notices. The lists come from the runner's own
+ * listing (lib/gate-steps.ts), so the fast list is the one a fast run takes, replacements applied.
  *
- * spernakit reads its equivalent lists out of `scripts/smoke.json`. Here the registry stays
- * TypeScript, because `FAST_QC_STEPS` validates the fast subset against the full list at module
- * load and JSON would move that check to runtime for no gain -- aidd has one mode, not seven, and
- * no derived repository merges this file.
- *
- * Enforces: the step lists in `scripts/smoke-qc.md` match `scripts/lib/smoke-qc/steps.ts`. No
+ * Enforces: the step lists in `scripts/smoke-qc.md` match `scripts/smokestack/smokestack.json`. No
  * assertion ID: the catalog states no invariant over the runbook's contents.
  *
  * Only the numbered lists under each "Steps (in order):" line are generated; the prose around them
@@ -26,27 +22,31 @@ import { join } from 'node:path';
 import { cwd, exit } from 'node:process';
 import { parseArgs } from 'node:util';
 
-import { FAST_QC_STEPS, SMOKE_QC_STEPS, type SmokeQcStep } from './lib/smoke-qc/steps.ts';
+import { type GateStep, type GateSteps, readGateSteps } from './lib/gate-steps.ts';
 
 const DOC_PATH = 'scripts/smoke-qc.md';
 
 /** smoke-qc.md section heading -> the step list it documents. */
-const SECTION_TO_STEPS: Record<string, SmokeQcStep[]> = {
-	'Fast gate (`bun run smoke:qc:fast`)': FAST_QC_STEPS,
-	'Full gate (`bun run smoke:qc`)': SMOKE_QC_STEPS,
-};
+type Sections = Record<string, GateStep[]>;
 
-function renderSteps(steps: SmokeQcStep[]): string {
+function sectionsFor(steps: GateSteps): Sections {
+	return {
+		'Fast gate (`bun run smoke:qc:fast`)': steps.fast,
+		'Full gate (`bun run smoke:qc`)': steps.qc,
+	};
+}
+
+function renderSteps(steps: GateStep[]): string {
 	return steps
 		.map((step, index) => {
 			const description = step.description.trim().replace(/\.$/, '');
-			return `${index + 1}. \`${step.command.join(' ')}\`\n    - ${description}.`;
+			return `${index + 1}. \`${step.run.join(' ')}\`\n    - ${description}.`;
 		})
 		.join('\n');
 }
 
 /**
- * Rewrite each section's step list from the registry, and report which sections were rewritten.
+ * Rewrite each section's step list from the gate config, and report which sections were rewritten.
  *
  * The caller needs that second half. Section tracking is cleared by any `##` heading, so a new
  * top-level heading inserted between a section and its `Steps (in order):` line silently detaches
@@ -55,11 +55,14 @@ function renderSteps(steps: SmokeQcStep[]): string {
  * the full-gate list then drifted out of order unnoticed until a new step failed to appear. A
  * section that rendered nothing is now a failure rather than a silent pass.
  */
-function syncDocument(markdown: string): { rendered: Set<string>; text: string } {
+function syncDocument(
+	markdown: string,
+	sections: Sections,
+): { rendered: Set<string>; text: string } {
 	const lines = markdown.split('\n');
 	const output: string[] = [];
 	const rendered = new Set<string>();
-	let currentSteps: SmokeQcStep[] | undefined;
+	let currentSteps: GateStep[] | undefined;
 	let currentSection = '';
 
 	for (let index = 0; index < lines.length; index += 1) {
@@ -68,7 +71,7 @@ function syncDocument(markdown: string): { rendered: Set<string>; text: string }
 		const heading = /^##\s+(.*)$/.exec(line);
 		if (heading) {
 			currentSection = heading[1]?.trim() ?? '';
-			currentSteps = SECTION_TO_STEPS[currentSection];
+			currentSteps = sections[currentSection];
 		}
 
 		output.push(line);
@@ -86,9 +89,9 @@ function syncDocument(markdown: string): { rendered: Set<string>; text: string }
 	return { rendered, text: output.join('\n').replace(/\n{3,}/g, '\n\n') };
 }
 
-/** Sections the registry defines that the document gave the renderer no list to rewrite. */
-function detachedSections(rendered: Set<string>): string[] {
-	return Object.keys(SECTION_TO_STEPS).filter((section) => !rendered.has(section));
+/** Sections the config defines that the document gave the renderer no list to rewrite. */
+function detachedSections(rendered: Set<string>, sections: Sections): string[] {
+	return Object.keys(sections).filter((section) => !rendered.has(section));
 }
 
 export async function runSmokeDocs(
@@ -98,11 +101,12 @@ export async function runSmokeDocs(
 	const docFile = join(root, DOC_PATH);
 
 	const markdown = await Bun.file(docFile).text();
-	const { rendered, text: synced } = syncDocument(markdown);
+	const sections = sectionsFor(readGateSteps(root));
+	const { rendered, text: synced } = syncDocument(markdown, sections);
 
 	// Checked before the comparison below, which cannot see this failure: a detached section is
 	// rewritten to itself, so the synced text matches and `--check` would report a clean pass.
-	const detached = detachedSections(rendered);
+	const detached = detachedSections(rendered, sections);
 	if (detached.length > 0) {
 		for (const section of detached) {
 			console.error(`- ${DOC_PATH} section "${section}" has no reachable step list`);
@@ -122,16 +126,14 @@ export async function runSmokeDocs(
 	}
 
 	if (synced !== markdown) {
-		console.error(`${DOC_PATH} is out of sync with scripts/lib/smoke-qc/steps.ts.`);
+		console.error(`${DOC_PATH} is out of sync with scripts/smokestack/smokestack.json.`);
 		console.error('The runbook describes steps the gate does not run, or omits ones it does.');
 		console.error('Run `bun run smoke:docs` and commit the result.');
-		console.error(`[FAIL] ${DOC_PATH} does not match the smoke:qc registry.`);
+		console.error(`[FAIL] ${DOC_PATH} does not match the gate config.`);
 		return 1;
 	}
 
-	console.log(
-		`[OK] ${DOC_PATH} matches the smoke:qc registry -- ${rendered.size} section(s) checked.`,
-	);
+	console.log(`[OK] ${DOC_PATH} matches the gate config -- ${rendered.size} section(s) checked.`);
 	return 0;
 }
 

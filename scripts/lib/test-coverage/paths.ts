@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 
+/** Where the gate's coverage run writes its LCOV. Gitignored, so no cached gate step hashes it. */
 export const TEST_COVERAGE_DIR = '.tmp-smoke-qc-coverage';
 export const TEST_COVERAGE_LCOV_PATH = `${TEST_COVERAGE_DIR}/lcov.info`;
 
@@ -48,21 +48,4 @@ export function normalizeCoverageFile(projectRoot: string, sourceFile: string): 
 	}
 
 	return normalizeRelativePath(relativePath);
-}
-
-export function parseCoverageFiles(projectRoot: string, lcov: string): string[] {
-	const files = new Set<string>();
-
-	for (const line of lcov.split(/\r?\n/)) {
-		if (!line.startsWith('SF:')) continue;
-		files.add(normalizeCoverageFile(projectRoot, line.slice(3)));
-	}
-
-	return [...files].sort();
-}
-
-export async function readTestCoverageFiles(projectRoot: string): Promise<string[]> {
-	const lcovPath = resolve(projectRoot, TEST_COVERAGE_LCOV_PATH);
-	const lcov = await readFile(lcovPath, 'utf8');
-	return parseCoverageFiles(projectRoot, lcov);
 }

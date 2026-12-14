@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
+import { qcStepNames } from '../_helpers/gate-config.ts';
 import { runAuditArtifactHygiene } from '../../scripts/smokestack/check-audit-artifact-hygiene.ts';
 import { auditReportPath } from '../../shared/src/metadata/audit-freshness/metadata.ts';
 
@@ -69,7 +69,7 @@ describe('check-audit-artifact-hygiene tool', () => {
 	});
 
 	test('is wired into smoke:qc steps', () => {
-		const stepNames = SMOKE_QC_STEPS.map((step) => step.name);
+		const stepNames = qcStepNames();
 		expect(stepNames).toContain('check:audit-artifact-hygiene');
 	});
 

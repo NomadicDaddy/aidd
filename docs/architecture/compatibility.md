@@ -48,7 +48,8 @@ instead of being read with a fallback. Public releases are documented in
 - `bun run smoke:qc` runs the full static-check gate: format check, lint, typecheck, tests, the
   frontend build, and the repo checks around them (`check:max-lines`, `check:schema-parity`,
   `check:dead-code`, `prompt:snapshot:check`, `check:leak-guard`, and the rest of
-  `scripts/lib/smoke-qc/steps.ts`). `bun run smoke:qc:fast` runs the fast subset.
+  `scripts/smokestack/smokestack.json`, which smokestack's delivered runner executes). `bun run
+smoke:qc:fast` runs the fast subset.
 - `bun run smoke:e2e` scaffolds a throwaway project and runs one CLI iteration through the native
   simulation backend, asserting the seeded feature comes back completed
 - `bun run smoke:backends` attempts one iteration for each backend and skips, with a warning, any

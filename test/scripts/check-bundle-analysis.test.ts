@@ -15,6 +15,7 @@ import {
 	STATS_JSON,
 } from '../../scripts/check-bundle-analysis.ts';
 import { hashBundleArtifacts } from '../../scripts/lib/bundle-artifact-hash.ts';
+import { qcStep, uncacheableReason } from '../_helpers/gate-config.ts';
 
 const REVISION = 'abcdef12';
 
@@ -230,13 +231,12 @@ describe('check:bundle-analysis', () => {
 });
 
 describe('bundle analysis wiring', () => {
-	test('runs in the canonical gate and keeps its output out of the tree', async () => {
-		const steps = await Bun.file('scripts/lib/smoke-qc/steps.ts').text();
-		expect(steps).toContain("command: ['bun', 'run', 'build:analyze']");
+	test('runs in the canonical gate and keeps its output out of the tree', () => {
+		expect(qcStep('build:analyze').run).toEqual(['bun', 'run', 'build:analyze']);
 
-		// Classified for the cache, or assertSmokeCacheCoverage throws at smoke:qc startup.
-		const dependencies = await Bun.file('scripts/lib/smoke-cache/dependencies.ts').text();
-		expect(dependencies).toContain("'build:analyze':");
+		// Never replayed: its pass rests on the report's contents, which the runner's output check
+		// cannot re-verify before a replay, so a cached pass could stand over a stale report.
+		expect(uncacheableReason('build:analyze')).not.toBeNull();
 
 		// Gitignored, so the source archive a release publishes cannot carry a stats dump.
 		const gitignore = readFileSync('.gitignore', 'utf8');

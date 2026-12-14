@@ -32,7 +32,6 @@ devdocs/
 dogfood-output/
 screenshots/
 scripts/*-error.png
-scripts/smoke-cache.json
 test-html-report/
 test-results/
 testResults.xml

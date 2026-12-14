@@ -1,5 +1,5 @@
-import { normalizeCoverageFile } from '../smoke-cache/coverage.ts';
 import { type FileCoverageMetrics, isProductionSourcePath } from './contracts.ts';
+import { normalizeCoverageFile } from './paths.ts';
 
 interface MutableLcovRecord {
 	functions: { covered: number; total: number };

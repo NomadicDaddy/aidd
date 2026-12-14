@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { runDocs } from '../../scripts/smokestack/check-docs.ts';
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
+import { qcStepNames } from '../_helpers/gate-config.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -87,7 +87,7 @@ describe('check-docs tool', () => {
 	});
 
 	test('is wired into smoke:qc steps', () => {
-		const stepNames = SMOKE_QC_STEPS.map((step) => step.name);
+		const stepNames = qcStepNames();
 		expect(stepNames).toContain('check:docs');
 	});
 

@@ -26,8 +26,6 @@ dogfood-output/
 /reports/
 screenshots/
 scripts/*-error.png
-scripts/smoke-cache.json
-scripts/smoke-cache.json.*.tmp
 test-html-report/
 test-results/
 testResults.xml
@@ -107,5 +105,9 @@ skills/humanize-docs/confirmed.md
 # private sibling repositories and this repository is published, so the whole name shape stays
 # ignored.
 /*-targets.json
+# The gate runner's step cache (scripts/smokestack/lib/smokestack/cache-store.ts): this checkout's
+# memory of which steps passed against which inputs, and the temporary file it is written through.
+/.smokestack-cache.json
+/.smokestack-cache.json.*.tmp
 /.smokestack-result.json
 /.smokestack-result.json.*

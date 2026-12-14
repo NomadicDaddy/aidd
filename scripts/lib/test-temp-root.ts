@@ -17,7 +17,7 @@ const ORPHAN_MAX_AGE_MS = 60 * 60 * 1000;
 // whose owning lock it can observe, so concurrent suites in other checkouts (aidd
 // worktrees, parallel clones) never lose live fixtures. Keeping fixtures under one root
 // turns cleanup into a single tree removal — the [test].preload sweeps it at suite start
-// and smoke-qc.ts backstops it between runs.
+// and the gate's coverage run (run-test-coverage.ts) backstops it between runs.
 export function testTempRootFor(rootDir: string): string {
 	return join(tmpdir(), `${TEST_TEMP_PREFIX}${repoRootKey(rootDir)}`);
 }

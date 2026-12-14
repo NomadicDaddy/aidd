@@ -31,11 +31,11 @@ describe('package script lifecycle contracts', () => {
 	});
 
 	test('exposes the full gate as a first-class script', () => {
-		expect(scripts['smoke:qc']).toBe('bun scripts/smoke-qc.ts');
+		expect(scripts['smoke:qc']).toBe('bun scripts/smokestack/smokestack.ts');
 	});
 
 	test('exposes the fast inner-loop gate as a first-class script', () => {
-		expect(scripts['smoke:qc:fast']).toBe('bun scripts/smoke-qc.ts --fast');
+		expect(scripts['smoke:qc:fast']).toBe('bun scripts/smokestack/smokestack.ts --fast');
 	});
 
 	test('exposes workspace build and validation entrypoints', () => {

@@ -3,8 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { CI_WORKFLOW_TEST_INPUT } from '../../scripts/lib/smoke-cache/dependencies.ts';
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
+import { qcStepNames, stepInputs } from '../_helpers/gate-config.ts';
+
+const CI_WORKFLOW = '.github/workflows/ci.yml';
 
 interface PackageManifest {
 	scripts?: Record<string, string>;
@@ -45,9 +46,10 @@ function workflowJobs(file: string, workflow: string): Map<string, string> {
 
 describe('CI workflow', () => {
 	test('derives the quality job from the canonical runner and retains the Windows browser crawl', async () => {
-		const workflow = (
-			await readFile(join(process.cwd(), CI_WORKFLOW_TEST_INPUT), 'utf8')
-		).replaceAll('\r\n', '\n');
+		const workflow = (await readFile(join(process.cwd(), CI_WORKFLOW), 'utf8')).replaceAll(
+			'\r\n',
+			'\n',
+		);
 		const quality = workflowJob(workflow, 'quality');
 		const browserSmoke = workflowJob(workflow, 'browser-smoke');
 		const manifest = JSON.parse(
@@ -64,7 +66,9 @@ describe('CI workflow', () => {
 			'bun run audit:dependencies',
 			'bun run smoke:qc',
 		]);
-		expect(SMOKE_QC_STEPS.map((step) => step.name)).toContain('check:dead-code');
+		expect(qcStepNames()).toContain('check:dead-code');
+		// This file tests the workflow, so a change to it must rerun the gate's test step.
+		expect(stepInputs('test')).toContain(CI_WORKFLOW);
 		expect(browserSmoke).toContain('runs-on: windows-latest');
 		expect(browserSmoke).toContain('needs: quality');
 		expect(browserSmoke).toContain('bun install --frozen-lockfile');

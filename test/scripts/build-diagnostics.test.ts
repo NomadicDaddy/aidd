@@ -6,22 +6,47 @@ import { join } from 'node:path';
 import {
 	BUILD_DIAGNOSTICS_RELATIVE_PATH,
 	buildDiagnosticsPath,
-	capturesBuildDiagnostics,
 	type DiagnosticsSinks,
-	runStepWithBuildDiagnostics,
-} from '../../scripts/lib/smoke-qc/build-diagnostics.ts';
-import type { SmokeQcStep } from '../../scripts/lib/smoke-qc/steps.ts';
+	runWithBuildDiagnostics,
+} from '../../scripts/lib/build-diagnostics.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 
-// The diagnostics header carries the build step's cache key, so the fixture needs real declared
-// inputs: hashing an empty tree yields the same digest for every fixture and would make the
-// header assertion pass without ever reading a file.
 async function createBuildProject(): Promise<string> {
 	const root = await testTempDir('aidd-build-diagnostics-');
 	await writeFile(join(root, 'package.json'), '{"name":"fixture"}\n');
-	await writeFile(join(root, 'bun.lock'), '');
 	return root;
+}
+
+function git(root: string, args: string[]): string {
+	const run = Bun.spawnSync(['git', '-C', root, ...args], {
+		stderr: 'pipe',
+		stdout: 'pipe',
+		windowsHide: true,
+	});
+	if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+	return run.stdout.toString().trim();
+}
+
+/** A fixture that is a git checkout with one commit, so a revision exists to be recorded. */
+async function createCommittedProject(): Promise<{ revision: string; root: string }> {
+	const root = await createBuildProject();
+	git(root, ['init', '--quiet']);
+	git(root, ['add', 'package.json']);
+	git(root, [
+		'-c',
+		'user.name=fixture',
+		'-c',
+		'user.email=fixture@example.invalid',
+		'-c',
+		'commit.gpgsign=false',
+		'commit',
+		'--quiet',
+		'--no-verify',
+		'-m',
+		'fixture',
+	]);
+	return { revision: git(root, ['rev-parse', 'HEAD']), root };
 }
 
 function createSink(): { text: () => string; write: (chunk: Uint8Array) => boolean } {
@@ -42,27 +67,22 @@ function createSinks(): { sinks: DiagnosticsSinks; stderr: () => string; stdout:
 	return { sinks: { stderr, stdout }, stderr: stderr.text, stdout: stdout.text };
 }
 
-/** A step whose command is inline Bun, so the capture runs a real subprocess with real streams. */
-function inlineStep(source: string): SmokeQcStep {
-	return {
-		command: ['bun', '-e', source],
-		description: 'Build fixture',
-		label: 'build:frontend',
-		name: 'build:frontend',
-	};
+/** Inline Bun, so the capture runs a real subprocess with real streams. */
+function inline(source: string): string[] {
+	return ['bun', '-e', source];
 }
 
 async function readDiagnostics(root: string): Promise<string> {
 	return await readFile(buildDiagnosticsPath(root), 'utf8');
 }
 
-describe('smoke:qc build diagnostics', () => {
+describe('build:frontend gate diagnostics', () => {
 	test('captures a successful build to the artifact while still printing it', async () => {
-		const root = await createBuildProject();
+		const { revision, root } = await createCommittedProject();
 		const { sinks, stdout } = createSinks();
 
-		const exitCode = await runStepWithBuildDiagnostics(
-			inlineStep('console.log("vite v7 building for production")'),
+		const exitCode = await runWithBuildDiagnostics(
+			inline('console.log("vite v7 building for production")'),
 			root,
 			sinks,
 		);
@@ -73,16 +93,24 @@ describe('smoke:qc build diagnostics', () => {
 		expect(artifact).toContain('vite v7 building for production');
 		expect(artifact).toContain('# exit-status: success (exit code 0)');
 		expect(artifact).toContain('# command: bun -e');
-		expect(artifact).toMatch(/# dependency-hash: [0-9a-f]{64}\n/);
+		expect(artifact).toContain(`# revision: ${revision}\n`);
 		expect(artifact).toMatch(/# timestamp: \d{4}-\d{2}-\d{2}T[\d:.]+Z\n/);
+	});
+
+	test('says the revision is unavailable outside a git checkout', async () => {
+		const root = await createBuildProject();
+
+		await runWithBuildDiagnostics(inline('console.log("built")'), root, createSinks().sinks);
+
+		expect(await readDiagnostics(root)).toContain('# revision: unavailable\n');
 	});
 
 	test('retains stderr diagnostics the console would otherwise scroll past', async () => {
 		const root = await createBuildProject();
 		const { sinks, stderr, stdout } = createSinks();
 
-		await runStepWithBuildDiagnostics(
-			inlineStep(
+		await runWithBuildDiagnostics(
+			inline(
 				'console.log("built in 4.20s"); console.error("warning: \\"as\\" is deprecated")',
 			),
 			root,
@@ -101,8 +129,8 @@ describe('smoke:qc build diagnostics', () => {
 		const root = await createBuildProject();
 		const { sinks } = createSinks();
 
-		const exitCode = await runStepWithBuildDiagnostics(
-			inlineStep('console.error("[vite]: Rollup failed to resolve import"); process.exit(1)'),
+		const exitCode = await runWithBuildDiagnostics(
+			inline('console.error("[vite]: Rollup failed to resolve import"); process.exit(1)'),
 			root,
 			sinks,
 		);
@@ -113,9 +141,7 @@ describe('smoke:qc build diagnostics', () => {
 		expect(artifact).toContain('[vite]: Rollup failed to resolve import');
 	});
 
-	test('captures the build step only, and writes beneath the unhashed data tree', async () => {
-		expect(capturesBuildDiagnostics('build:frontend')).toBe(true);
-		expect(capturesBuildDiagnostics('typecheck')).toBe(false);
+	test('writes beneath the data tree, which no cached gate step hashes', () => {
 		expect(BUILD_DIAGNOSTICS_RELATIVE_PATH.replaceAll('\\', '/')).toBe(
 			'data/smoke-qc/build-frontend.log',
 		);

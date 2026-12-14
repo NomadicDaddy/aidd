@@ -7,7 +7,7 @@ import {
 	findScaffoldIdentityProblems,
 	findScaffoldParityProblems,
 } from '../../scripts/check-scaffold.ts';
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
+import { qcSteps } from '../_helpers/gate-config.ts';
 
 const ROOT = resolve(import.meta.dir, '..', '..');
 
@@ -84,8 +84,6 @@ describe('scaffold contract', () => {
 	});
 
 	test('root smoke:qc executes the scaffold contract', () => {
-		expect(SMOKE_QC_STEPS.map((step) => step.command.join(' '))).toContain(
-			'bun run check:scaffold',
-		);
+		expect(qcSteps().map((step) => step.run.join(' '))).toContain('bun run check:scaffold');
 	});
 });

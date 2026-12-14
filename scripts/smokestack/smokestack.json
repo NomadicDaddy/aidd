@@ -1,0 +1,827 @@
+{
+	"fast": {
+		"replace": {
+			"lint": {
+				"name": "lint:fast",
+				"run": ["bun", "run", "lint:fast"]
+			}
+		},
+		"steps": [
+			"check:gate-conventions",
+			"check:max-lines",
+			"check:destructive-confirmation",
+			"check:function-size",
+			"typecheck",
+			"format:check",
+			"lint"
+		]
+	},
+	"qc": {
+		"steps": [
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/**/*.{ts,tsx}",
+						"cli/src/**/*.ts",
+						"cli/src/**/*.tsx",
+						"frontend/src/**/*",
+						"package.json",
+						"scripts/**/*.{ts,tsx}",
+						"scripts/check-max-lines.ts",
+						"shared/src/**/*.{ts,tsx}"
+					]
+				},
+				"description": "Source modules warn at 290 lines and fail above the 300-line modularity ceiling",
+				"name": "check:max-lines",
+				"run": ["bun", "run", "check:max-lines"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/package.json",
+						"backend/src/**/*.{ts,tsx,js,jsx}",
+						"bun.lock",
+						"cli/package.json",
+						"cli/src/**/*.{ts,tsx,js,jsx}",
+						"frontend/package.json",
+						"frontend/src/**/*.{ts,tsx,js,jsx}",
+						"package.json",
+						"scripts/check-function-size.ts",
+						"scripts/function-size-baseline.json",
+						"shared/package.json",
+						"shared/src/**/*.{ts,tsx,js,jsx}"
+					]
+				},
+				"description": "No change adds functions over complexity 7 or over 40 lines beyond the committed baseline",
+				"name": "check:function-size",
+				"run": ["bun", "run", "check:function-size"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"*/package.json",
+						"package.json",
+						"scripts/**/*.sh",
+						"scripts/**/*.ts"
+					]
+				},
+				"description": "Every package.json script resolves to a real file and a defined task",
+				"name": "check:script-targets",
+				"run": ["bun", "run", "check:script-targets"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/smoke-qc.md",
+						"scripts/smokestack/smokestack.json",
+						"scripts/sync-smoke-docs.ts"
+					]
+				},
+				"description": "scripts/smoke-qc.md describes the steps this config actually declares",
+				"name": "check:smoke-docs",
+				"run": ["bun", "run", "check:smoke-docs"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						".github/**/*",
+						"CONTEXT.md",
+						"README.md",
+						"VERSION",
+						"audits/**/*",
+						"docs/**/*",
+						"licenses/releases/**/*",
+						"package.json",
+						"scripts/**/*",
+						"scripts/check-fresh-release.ts",
+						"scripts/lib/fresh-release/**/*.ts",
+						"test/scripts/**/*"
+					]
+				},
+				"description": "A fresh release presents parseable, append-safe artifacts (DATA-003)",
+				"name": "check:fresh-release",
+				"run": ["bun", "run", "check:fresh-release"]
+			},
+			{
+				"cache": {
+					"uncacheable": "inspects the current local database, including rows written since the last source change"
+				},
+				"description": "Every project reference a run or pipeline row carries resolves (DATA-007)",
+				"name": "check:web-db-integrity",
+				"run": ["bun", "run", "check:web-db-integrity"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/**/*.{ts,tsx,js,mjs,cjs}",
+						"cli/src/**/*.{ts,tsx,js,mjs,cjs}",
+						"package.json",
+						"scripts/**/*.{ts,tsx,js,mjs,cjs}",
+						"scripts/smokestack/check-env-spread.ts",
+						"shared/src/**/*.{ts,tsx,js,mjs,cjs}"
+					]
+				},
+				"description": "Child processes receive only the environment they need (SEC-002)",
+				"name": "check:env-spread",
+				"run": ["bun", "run", "check:env-spread"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/**/*",
+						"cli/src/**/*",
+						"frontend/src/**/*",
+						"package.json",
+						"scripts/**/*",
+						"shared/src/**/*",
+						"skills/**/*",
+						"test/**/*"
+					]
+				},
+				"description": "Direct Git subprocesses hide their Windows console window (SEC-006)",
+				"name": "check:git-window-hide",
+				"run": ["bun", "run", "check:git-window-hide"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/smokestack/check-docs.ts",
+						"scripts/smokestack/lib/docs/*.ts"
+					],
+					"inventory": "git"
+				},
+				"description": "Every internal Markdown link resolves to a file that exists",
+				"name": "check:docs",
+				"run": ["bun", "run", "check:docs"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"frontend/src/**/*.tsx",
+						"package.json",
+						"scripts/smokestack/check-destructive-confirmation.ts",
+						"scripts/smokestack/lib/destructive/*.ts"
+					]
+				},
+				"description": "Every destructive frontend action is confirmed before dispatch (WEB-007)",
+				"name": "check:destructive-confirmation",
+				"run": ["bun", "run", "check:destructive-confirmation"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/**/*.ts",
+						"package.json",
+						"scripts/check-backend-cli-boundary.ts"
+					]
+				},
+				"description": "aidd-backend never imports aidd-cli, which would close a cycle (QUAL-004)",
+				"name": "check:backend-cli-boundary",
+				"run": ["bun", "run", "check:backend-cli-boundary"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/db/schema/**/*.ts",
+						"package.json",
+						"scripts/smokestack/check-no-inline-references.ts"
+					]
+				},
+				"description": "Drizzle foreign keys are declared as named constraints (DATA-008)",
+				"name": "check:no-inline-references",
+				"run": ["bun", "run", "check:no-inline-references"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/db/**/*.ts",
+						"backend/src/db/migrations/**/*.sql",
+						"package.json",
+						"scripts/check-schema-parity.ts",
+						"scripts/lib/web-schema-parity/**/*.ts"
+					]
+				},
+				"description": "The migrations produce the database the Drizzle schema declares (DATA-006)",
+				"name": "check:schema-parity",
+				"run": ["bun", "run", "check:schema-parity"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/routes/**/*.ts",
+						"backend/src/server.ts",
+						"frontend/src/App.tsx",
+						"frontend/src/pages/**/*Page.tsx",
+						"package.json",
+						"scripts/check-feature-integration.ts"
+					]
+				},
+				"description": "Every route plugin and page is registered somewhere (QUAL-004)",
+				"name": "check:feature-integration",
+				"run": ["bun", "run", "check:feature-integration"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"docs/reference/artifacts.md",
+						"package.json",
+						"scaffolding/.gitignore",
+						"scripts/check-artifact-parity.ts"
+					]
+				},
+				"description": "artifacts.md is the whole .aidd catalog and scaffolding/.gitignore its projection",
+				"name": "check:artifact-parity",
+				"run": ["bun", "run", "check:artifact-parity"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/check-hook-parity.ts",
+						"scripts/lib/leak-guard/contract.ts",
+						"scripts/lib/push-guards/contract.ts",
+						"scripts/smokestack/hooks/**/*",
+						"shared/src/metadata/history-guard.ts"
+					]
+				},
+				"description": "scripts/smokestack/hooks holds every file ensureHistoryGuard installs into a project",
+				"name": "check:hook-parity",
+				"run": ["bun", "run", "check:hook-parity"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						".editorconfig",
+						".gitattributes",
+						".prettierignore",
+						".prettierrc",
+						"bun.lock",
+						"frontend/eslint.config.js",
+						"package.json",
+						"scaffolding/**/*",
+						"scaffolding/.aidd/**/*",
+						"scaffolding/.editorconfig",
+						"scaffolding/.gitattributes",
+						"scaffolding/.gitignore",
+						"scaffolding/.prettierignore",
+						"scaffolding/.prettierrc",
+						"scripts/check-scaffold.ts",
+						"scripts/require-bun.ts"
+					]
+				},
+				"description": "The fresh-project scaffold matches its owners and passes its own quality gate",
+				"name": "check:scaffold",
+				"run": ["bun", "run", "check:scaffold"]
+			},
+			{
+				"cache": {
+					"uncacheable": "reads the gitignored audit artifact directories, which grow with every run"
+				},
+				"description": "Audit findings stay distinct, well-formed, and never future-dated (BEH-004)",
+				"name": "check:audit-artifact-hygiene",
+				"run": ["bun", "run", "check:audit-artifact-hygiene"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"audits/**/*",
+						"package.json",
+						"scripts/aidd-tools.ts",
+						"scripts/lib/aidd-tools/**/*.ts",
+						"shared/src/**/*.ts"
+					]
+				},
+				"description": "The audit profile mapping parses and every audit it names exists",
+				"name": "check:audit-profile-mapping",
+				"run": ["bun", "run", "check:audit-profile-mapping"]
+			},
+			{
+				"cache": {
+					"uncacheable": "inspects the runtime data tree, which a repository-file hash does not cover"
+				},
+				"description": "Databases and runtime state live in the repository-root data/ tree (DATA-001)",
+				"name": "check-application",
+				"run": ["bun", "run", "check-application"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						".github/workflows/**/*.yaml",
+						".github/workflows/**/*.yml",
+						"backend/package.json",
+						"bun.lock",
+						"cli/package.json",
+						"frontend/package.json",
+						"package.json",
+						"scripts/check-deps.ts",
+						"scripts/lib/check-deps/**/*.ts",
+						"shared/package.json"
+					]
+				},
+				"description": "Workspaces agree on each shared dependency and the lockfile parses (QUAL-003)",
+				"name": "check-deps",
+				"run": ["bun", "run", "check-deps"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/package.json",
+						"backend/src/**/*.ts",
+						"backend/tsconfig.json",
+						"bun.lock",
+						"cli/package.json",
+						"cli/src/**/*.ts",
+						"cli/tsconfig.json",
+						"frontend/package.json",
+						"frontend/src/**/*",
+						"frontend/tsconfig.json",
+						"knip.jsonc",
+						"package.json",
+						"scripts/**/*.ts",
+						"shared/package.json",
+						"shared/src/**/*.ts",
+						"shared/tsconfig.json",
+						"test/**/*.ts",
+						"tsconfig.json"
+					]
+				},
+				"description": "knip finds no unused files, exports, or dependencies",
+				"name": "check:dead-code",
+				"run": ["bun", "run", "check:dead-code"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						".gitignore",
+						"AGENTS.md",
+						"README.md",
+						"audits/**/*",
+						"backend/package.json",
+						"backend/src/**/*",
+						"cli/package.json",
+						"cli/src/**/*",
+						"docs/**/*",
+						"frontend/src/**/*",
+						"package.json",
+						"prompts/**/*",
+						"scaffolding/**/*",
+						"scripts/**/*",
+						"shared/package.json",
+						"shared/src/**/*",
+						"skills/**/*",
+						"tsconfig.json"
+					]
+				},
+				"description": "Every path a standalone checkout needs is present, with no sibling-tree references",
+				"name": "self-contained",
+				"run": ["bun", "run", "self-contained"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"CODE_OF_CONDUCT.md",
+						"CONTRIBUTING.md",
+						"LICENSE",
+						"PRIVACY.md",
+						"README.md",
+						"SECURITY.md",
+						"SUPPORT.md",
+						"THIRD-PARTY-LICENSES.md",
+						"THIRD-PARTY-NOTICES.md",
+						"VERSION",
+						"audits/**/*",
+						"backend/package.json",
+						"bun.lock",
+						"cli/package.json",
+						"config.json.example",
+						"docs/**/*",
+						"frontend/package.json",
+						"frontend/public/**/*",
+						"licenses/**/*",
+						"package.json",
+						"prompts/**/*",
+						"recipes/**/*",
+						"scaffolding/**/*",
+						"scripts/generate-third-party-licenses.ts",
+						"scripts/lib/third-party-licenses/**/*.ts",
+						"scripts/smokestack/check-license-core.ts",
+						"scripts/smokestack/docs/**/*",
+						"scripts/smokestack/lib/license-core/**/*.ts",
+						"scripts/smokestack/lib/third-party-licenses/**/*.ts",
+						"shared/package.json",
+						"skills/**/*"
+					]
+				},
+				"description": "Every package in the resolved closure has a recognized license and a notice",
+				"name": "check:licenses",
+				"run": ["bun", "run", "check:licenses"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"audits/**/*.md",
+						"cli/src/**/*.ts",
+						"cli/src/prompts/snapshots/**/*.md",
+						"package.json",
+						"prompts/**/*.md",
+						"shared/src/**/*.ts"
+					]
+				},
+				"description": "The committed prompt snapshots match what the prompt sources compile to",
+				"name": "prompt:snapshot:check",
+				"run": ["bun", "run", "prompt:snapshot:check"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/package.json",
+						"backend/src/**/*.ts",
+						"backend/tsconfig.json",
+						"bun.lock",
+						"cli/package.json",
+						"cli/src/**/*.ts",
+						"cli/tsconfig.json",
+						"frontend/package.json",
+						"frontend/src/**/*",
+						"frontend/tsconfig.json",
+						"package.json",
+						"scripts/**/*.ts",
+						"shared/package.json",
+						"shared/src/**/*.ts",
+						"shared/tsconfig.json",
+						"skills/**/scripts/**/*.ts",
+						"test/**/*.ts",
+						"tsconfig.json"
+					]
+				},
+				"description": "The root and frontend TypeScript projects compile with no errors",
+				"name": "typecheck",
+				"run": ["bun", "run", "typecheck"]
+			},
+			{
+				"cache": {
+					"collector": "prettier",
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						".prettierignore",
+						".prettierrc",
+						"bun.lock",
+						"package.json",
+						"scripts/run-format.ts"
+					]
+				},
+				"description": "Prettier reports no formatting drift",
+				"name": "format:check",
+				"run": ["bun", "run", "format:check"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/package.json",
+						"backend/src/**/*.ts",
+						"bun.lock",
+						"cli/package.json",
+						"cli/src/**/*.ts",
+						"eslint.config.js",
+						"frontend/eslint.config.js",
+						"frontend/package.json",
+						"frontend/src/**/*",
+						"frontend/vite.config.ts",
+						"package.json",
+						"scripts/**/*.ts",
+						"shared/package.json",
+						"shared/src/**/*.ts",
+						"skills/**/*.ts",
+						"test/**/*.js",
+						"test/**/*.jsx",
+						"test/**/*.ts",
+						"test/**/*.tsx"
+					]
+				},
+				"description": "Every workspace passes ESLint, uncached so the type-aware rules are authoritative",
+				"name": "lint",
+				"run": ["bun", "run", "lint"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/smokestack/check-gate-conventions.ts",
+						"scripts/smokestack/lib/gate/**/*.ts",
+						"scripts/smokestack/test-gate-conventions.ts"
+					]
+				},
+				"description": "The gate rule library still fails a deliberately non-conforming fixture",
+				"name": "test:gate-conventions",
+				"run": ["bun", "run", "test:gate-conventions"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/check-api-types.ts",
+						"scripts/lib/api-types/**/*.ts",
+						"scripts/test-api-types.ts"
+					]
+				},
+				"description": "The API parity gate rejects enum, optionality, field, and inventory drift",
+				"name": "test:api-types",
+				"run": ["bun", "run", "test:api-types"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"audits/HYGIENE.md",
+						"audits/SECURITY.md",
+						"evals/audits/fixtures/**/*",
+						"evals/audits/floors.json",
+						"evals/audits/manifest.json",
+						"package.json",
+						"scripts/check-audit-evals.ts",
+						"scripts/lib/audit-eval/**/*.ts",
+						"scripts/lib/benchmark/**/*.ts",
+						"scripts/test-audit-evals.ts"
+					]
+				},
+				"description": "The audit eval gate rejects missed defects and false-positive decoys",
+				"name": "test:audit-evals",
+				"run": ["bun", "run", "test:audit-evals"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/check-media-provenance.ts",
+						"scripts/lib/media-provenance/**/*.ts",
+						"scripts/test-media-provenance.ts"
+					]
+				},
+				"description": "The media provenance gate rejects a deliberately marked binary fixture",
+				"name": "test:media-provenance",
+				"run": ["bun", "run", "test:media-provenance"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/check-credential-disclosure.ts",
+						"scripts/lib/credential-disclosure/**/*.ts",
+						"scripts/test-credential-disclosure.ts"
+					]
+				},
+				"description": "The credential-disclosure gate fires on a disclosed read and stays quiet on a refused one",
+				"name": "test:credential-disclosure",
+				"run": ["bun", "run", "test:credential-disclosure"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/check-gates-wired.ts",
+						"scripts/smokestack/smokestack.json"
+					]
+				},
+				"description": "Every test:* script is run by a smoke:qc step, or excused by name with a reason",
+				"name": "check:gates-wired",
+				"run": ["bun", "run", "check:gates-wired"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						".aidd/assertions.md",
+						"package.json",
+						"scripts/*.ts",
+						"scripts/gate-conventions-allowlist.json",
+						"scripts/smokestack/*.ts",
+						"scripts/smokestack/lib/gate/**/*.ts"
+					]
+				},
+				"description": "Every gate follows the conventions in scripts/smokestack/docs/gate-conventions.md",
+				"name": "check:gate-conventions",
+				"run": ["bun", "run", "check:gate-conventions"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"backend/src/**/*.ts",
+						"bun.lock",
+						"frontend/src/api/**/*.ts",
+						"package.json",
+						"scripts/api-type-inventory.json",
+						"scripts/check-api-types.ts",
+						"scripts/lib/api-types/**/*.ts",
+						"shared/src/**/*.ts",
+						"tsconfig.json"
+					]
+				},
+				"description": "Independent Director API request and response types match the backend",
+				"name": "check:api-types",
+				"run": ["bun", "run", "check:api-types"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"audits/**/*",
+						"evals/audits/attestation.json",
+						"evals/audits/fixtures/**/*",
+						"evals/audits/floors.json",
+						"evals/audits/manifest.json",
+						"evals/audits/results/runs.jsonl",
+						"package.json",
+						"scripts/check-audit-evals.ts",
+						"scripts/lib/audit-eval/**/*.ts",
+						"scripts/lib/benchmark/evaluation.ts",
+						"scripts/lib/benchmark/manifest.ts",
+						"scripts/lib/benchmark/types.ts"
+					]
+				},
+				"description": "Audit definitions retain a current above-floor planted-defect attestation",
+				"name": "check:audit-evals",
+				"run": ["bun", "run", "check:audit-evals"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						".aidd/assertions.md",
+						".aidd/screen-map.md",
+						".aidd/testing-scenarios.md",
+						".github/workflows/ci.yml",
+						"backend/src/services/projectMetadata.ts",
+						"backend/src/services/runService.ts",
+						"bun.lock",
+						"bunfig.toml",
+						"frontend/src/api/types.ts",
+						"frontend/src/pages/projects/ProjectDetailPage.tsx",
+						"frontend/src/pages/projects/ProjectsPage.tsx",
+						"frontend/src/pages/projects/detail/RunsTab.tsx",
+						"frontend/src/pages/projects/detail/localHistory/LocalAiddHistoryPanel.tsx",
+						"frontend/src/pages/runs/RunsPage.tsx",
+						"package.json",
+						"scripts/lib/test-coverage/**/*.ts",
+						"scripts/lib/test-run-lock.ts",
+						"scripts/lib/test-run/**/*.ts",
+						"scripts/lib/test-temp-root.ts",
+						"scripts/lib/third-party-licenses/**/*.ts",
+						"scripts/run-test-coverage.ts",
+						"scripts/run-tests.ts",
+						"scripts/smokestack/lib/third-party-licenses/**/*.ts",
+						"test/**/*.ts"
+					],
+					"inventory": "git"
+				},
+				"description": "The bun:test suite passes and coverage stays above its thresholds",
+				"name": "test",
+				"run": ["bun", "run", "test:coverage"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"bun.lock",
+						"frontend/buildRevision.ts",
+						"frontend/index.html",
+						"frontend/package.json",
+						"frontend/releaseBuildPlugin.ts",
+						"frontend/src/**/*",
+						"frontend/tsconfig.json",
+						"frontend/vite.config.ts",
+						"package.json",
+						"scripts/build-frontend-gate.ts",
+						"scripts/lib/bundle-artifact-hash.ts",
+						"scripts/lib/release-build.ts",
+						"shared/package.json",
+						"shared/src/**/*.ts",
+						"shared/tsconfig.json"
+					],
+					"outputs": ["frontend/dist/**"]
+				},
+				"description": "The Vite production build of the web surface succeeds",
+				"name": "build:frontend",
+				"run": ["bun", "run", "build:frontend:gate"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**"],
+					"inputs": [
+						"dist/**/*.{jpeg,jpg,png,webp}",
+						"docs/assets/**/*.{jpeg,jpg,png,webp}",
+						"frontend/dist/**/*.{jpeg,jpg,png,webp}",
+						"frontend/public/**/*.{jpeg,jpg,png,webp}",
+						"package.json",
+						"scripts/check-media-provenance.ts",
+						"scripts/lib/media-provenance/**/*.ts"
+					],
+					"readsOutputs": ["build:frontend"]
+				},
+				"description": "Distributed raster media contains no C2PA or JUMBF provenance markers",
+				"name": "check:media-provenance",
+				"run": ["bun", "run", "check:media-provenance"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**"],
+					"inputs": [
+						"frontend/dist/**/*",
+						"scripts/bundle-budget.json",
+						"scripts/verify-minification.ts"
+					],
+					"readsOutputs": ["build:frontend"]
+				},
+				"description": "Frontend assets are minified and the bundle stays inside its byte budget",
+				"name": "verify-minification",
+				"run": ["bun", "run", "verify-minification"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**"],
+					"inputs": [
+						"frontend/dist/**/*",
+						"scripts/check-critical-path.ts",
+						"scripts/critical-path-budget.json",
+						"scripts/lib/critical-path/**/*.ts"
+					],
+					"readsOutputs": ["build:frontend"]
+				},
+				"description": "The first load keeps its preloaded-chunk shape, not only its byte total (WEB-001)",
+				"name": "check:critical-path",
+				"run": ["bun", "run", "check:critical-path"]
+			},
+			{
+				"cache": {
+					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
+					"inputs": [
+						"package.json",
+						"scripts/smokestack/check-leak-guard-cases.sh",
+						"scripts/smokestack/check-leak-guard.sh",
+						"scripts/smokestack/hooks/leak-guard.sh",
+						"scripts/smokestack/run-bash.ts"
+					]
+				},
+				"description": "The commit-time leak guard still blocks every secret shape it claims to",
+				"name": "check:leak-guard",
+				"run": ["bun", "run", "check:leak-guard"]
+			},
+			{
+				"cache": {
+					"uncacheable": "its corpus is the gitignored run artifacts, which grow with every run and no file hash sees"
+				},
+				"description": "No retained artifact records a credential-bearing read that returned content",
+				"name": "check:credential-disclosure",
+				"run": ["bun", "run", "check:credential-disclosure"]
+			},
+			{
+				"cache": {
+					"uncacheable": "reads smokestack's git history at the tag the lock names, an input outside this repository"
+				},
+				"description": "This tree's delivered files match its smokestack.lock; it says nothing about other repositories",
+				"name": "check:shared-core",
+				"run": ["bun", "run", "check:shared-core"]
+			},
+			{
+				"cache": {
+					"uncacheable": "its pass depends on the report's contents (check:bundle-analysis), which the runner's output check cannot re-verify before a replay (Roger #96401)"
+				},
+				"description": "Per-module bundle composition is regenerated and attributable to this revision (WEB-001)",
+				"name": "build:analyze",
+				"run": ["bun", "run", "build:analyze"]
+			}
+		]
+	},
+	"version": 1
+}

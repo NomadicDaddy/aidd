@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { qcSteps } from '../_helpers/gate-config.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 async function runSelfContained(cwd: string): Promise<{ exitCode: number; stdout: string }> {
@@ -243,12 +243,10 @@ describe('self-contained tool', () => {
 });
 
 describe('self-contained package spec verification', () => {
-	test('smoke:qc wrapper includes bun run self-contained', async () => {
+	test('the smoke:qc gate includes bun run self-contained', async () => {
 		const pkg = await Bun.file('package.json').json();
-		expect(pkg.scripts['smoke:qc']).toBe('bun scripts/smoke-qc.ts');
-		expect(SMOKE_QC_STEPS.map((step) => step.command.join(' '))).toContain(
-			'bun run self-contained',
-		);
+		expect(pkg.scripts['smoke:qc']).toBe('bun scripts/smokestack/smokestack.ts');
+		expect(qcSteps().map((step) => step.run.join(' '))).toContain('bun run self-contained');
 	});
 
 	test('root package.json includes prettier-plugin-tailwindcss for frontend tailwind support', async () => {

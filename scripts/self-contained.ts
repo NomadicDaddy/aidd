@@ -20,8 +20,8 @@ const requiredPaths = [
 	'tsconfig.json',
 ];
 
-// Every root here is also a cache input of the self-contained step (scripts/lib/smoke-cache/
-// dependencies.ts); test/scripts/self-contained-ignored.test.ts holds the two lists together.
+// Every root here is also a cache input of the self-contained step (scripts/smokestack/
+// smokestack.json); test/scripts/self-contained-ignored.test.ts holds the two lists together.
 export const scannedPaths = [
 	'AGENTS.md',
 	'README.md',

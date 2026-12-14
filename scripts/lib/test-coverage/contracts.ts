@@ -1,6 +1,6 @@
 import { sep } from 'node:path';
 
-import { TEST_COVERAGE_DIR } from '../smoke-cache/coverage.ts';
+import { TEST_COVERAGE_DIR } from './paths.ts';
 
 export const COVERAGE_SUMMARY_PATH = `${TEST_COVERAGE_DIR}/area-summary.json`;
 

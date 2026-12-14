@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { FRONTEND_BUILD_INPUTS } from '../../scripts/lib/smoke-cache/dependencies.ts';
+import { stepInputs } from '../_helpers/gate-config.ts';
 
-// build:frontend is cached on the hash of FRONTEND_BUILD_INPUTS and is not keyed on the revision,
+// build:frontend is cached on the hash of its declared inputs and is not keyed on the revision,
 // so a file that shapes the bundle but is missing from the list can change while the cached PASS
 // and the old frontend/dist stand. vite.config.ts imported releaseBuildPlugin.ts, which writes
 // release-build.json's mode, and the list left it out (Roger #46979).
@@ -32,7 +32,7 @@ function viteConfigImportClosure(): string[] {
 }
 
 function coveredByBuildInputs(path: string): boolean {
-	return FRONTEND_BUILD_INPUTS.some((pattern) => new Bun.Glob(pattern).match(path));
+	return stepInputs('build:frontend').some((pattern) => new Bun.Glob(pattern).match(path));
 }
 
 describe('the frontend build cache covers everything the Vite config loads', () => {

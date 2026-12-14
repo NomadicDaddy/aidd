@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { runDestructiveConfirmation } from '../../scripts/smokestack/check-destructive-confirmation.ts';
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
+import { qcStepNames } from '../_helpers/gate-config.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -41,7 +41,7 @@ describe('check-destructive-confirmation tool', () => {
 	});
 
 	test('is wired into smoke:qc steps', () => {
-		const stepNames = SMOKE_QC_STEPS.map((step) => step.name);
+		const stepNames = qcStepNames();
 		expect(stepNames).toContain('check:destructive-confirmation');
 	});
 

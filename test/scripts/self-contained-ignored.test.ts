@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { REQUIRED_SCAFFOLD_PATHS } from '../../scripts/check-scaffold.ts';
-import { STEP_DEPENDENCIES } from '../../scripts/lib/smoke-cache/dependencies.ts';
+import { stepInputs } from '../_helpers/gate-config.ts';
 import { scannedPaths } from '../../scripts/self-contained.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -79,7 +79,7 @@ describe('self-contained tool in a git checkout', () => {
 // root AGENTS.md was one until roger's review of 7c30c2d5.
 describe('self-contained cache inputs', () => {
 	test('cover every root the check scans', () => {
-		const inputs = STEP_DEPENDENCIES['self-contained'] ?? [];
+		const inputs = stepInputs('self-contained');
 		const uncovered = scannedPaths.filter(
 			(root) => !inputs.includes(root) && !inputs.includes(`${root}/**/*`),
 		);

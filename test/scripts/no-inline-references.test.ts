@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { SMOKE_QC_STEPS } from '../../scripts/smoke-qc.ts';
+import { qcStepNames } from '../_helpers/gate-config.ts';
 import { runNoInlineReferences } from '../../scripts/smokestack/check-no-inline-references.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
@@ -43,7 +43,7 @@ describe('check-no-inline-references tool', () => {
 	});
 
 	test('is wired into smoke:qc steps', () => {
-		const stepNames = SMOKE_QC_STEPS.map((step) => step.name);
+		const stepNames = qcStepNames();
 		expect(stepNames).toContain('check:no-inline-references');
 	});
 

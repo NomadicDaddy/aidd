@@ -21,7 +21,7 @@ import { join, resolve } from 'node:path';
 import { cwd, exit } from 'node:process';
 import { parseArgs } from 'node:util';
 
-import { SMOKE_QC_STEPS } from './lib/smoke-qc/steps.ts';
+import { readGateSteps } from './lib/gate-steps.ts';
 
 /** Scripts deliberately outside `smoke:qc`, each with the reason it cannot be a step. */
 const EXCUSED: Record<string, string> = {};
@@ -54,7 +54,7 @@ export function findUnwiredGates(
 	for (const gate of gates) {
 		if (wired.has(gate) || gate in excused) continue;
 		findings.push(
-			`${gate} is run by no smoke:qc step. Add a step in scripts/lib/smoke-qc, or excuse it in scripts/check-gates-wired.ts with a reason.`,
+			`${gate} is run by no smoke:qc step. Add a step in scripts/smokestack/smokestack.json, or excuse it in scripts/check-gates-wired.ts with a reason.`,
 		);
 	}
 	return findings;
@@ -68,8 +68,8 @@ export function runGatesWiredCheck(projectRoot = cwd()): GatesWiredResult {
 			: undefined;
 	const names = typeof scripts === 'object' && scripts !== null ? Object.keys(scripts) : [];
 	const wired = new Set<string>();
-	for (const step of SMOKE_QC_STEPS) {
-		const [runner, verb, name] = step.command;
+	for (const step of readGateSteps(projectRoot).qc) {
+		const [runner, verb, name] = step.run;
 		if (runner === 'bun' && verb === 'run' && name !== undefined) wired.add(name);
 	}
 	const findings = findUnwiredGates(names, wired, EXCUSED);

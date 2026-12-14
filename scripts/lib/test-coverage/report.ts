@@ -1,7 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { TEST_COVERAGE_LCOV_PATH } from '../smoke-cache/coverage.ts';
 import {
 	COVERAGE_AREAS,
 	type CoverageArea,
@@ -15,6 +14,7 @@ import {
 } from './contracts.ts';
 import { deliveredPaths } from './delivered.ts';
 import { parseProductionLcov } from './lcov.ts';
+import { TEST_COVERAGE_LCOV_PATH } from './paths.ts';
 
 export interface AreaCoverageReport {
 	failures: string[];

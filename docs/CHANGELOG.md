@@ -4,13 +4,19 @@ All notable public aidd releases are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
+
+## [3.11.3] - 2026-12-14
+
 ### Changed
 
 - Updated dependencies to the versions Phillip approved for the 2026-12-13 cycle (#95649): bun-pty 0.6.3, which runs every aidd terminal session; croner 11.1.0 (backend); react-router 8.5.4, @tanstack/react-query 5.108.7, lucide-react 1.91.0, tailwind-merge 3.7.3 and the Geist and Space Grotesk fonts 5.3.1 (frontend); vite 8.4.2, @vitejs/plugin-react 6.3.1, eslint 10.17.0, typescript-eslint 8.75.0, knip 6.56.0 and other tooling. TypeScript stays on 6.0.3 and puppeteer on 25.17.0. A new project's scaffold pins the same tooling versions as the root, and the third-party licence and notice files list the new versions.
 
 ### Fixed
 
-- The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
+- An interview question whose answer attempt fails is no longer marked answered. When the agent exits with an error, hits a rate limit, or finishes without answering (including leaving the answer file as an empty template), the run stops after that one attempt, puts the response files and the questionnaire index back as they were, and names the question and the reason it stopped. The question stays Pending, and the next interview asks it again.
 
 ## [3.11.2] - 2026-12-07
 

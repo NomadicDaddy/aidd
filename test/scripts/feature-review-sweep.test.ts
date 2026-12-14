@@ -219,6 +219,30 @@ describe('a record whose files were committed to after it was last edited', () =
 		]);
 	});
 
+	test('a record with a file git failed to read is not checked, and never judged on the rest', async () => {
+		const root = await repoWithCommits({ 'src/a.ts': day10 });
+		// git refuses an unknown pathspec magic with exit 128, so this is a real failed read, not a
+		// file without history. A fix that passes paths to git literally must swap in another real
+		// failure (a path outside the repository, or a broken object) to keep this test meaningful.
+		const unreadable = ':(nosuchmagic)src/b.ts';
+		const result = checkRecordStaleness(root, [
+			record('half-read', {
+				affectedFiles: ['src/a.ts', unreadable],
+				status: 'in_progress',
+				updatedAt: '2026-03-01T00:00:00Z',
+			}),
+		]);
+		expect(result.checked).toBe(0);
+		expect(result.changedSince).toEqual([]);
+		expect(result.notChecked).toHaveLength(1);
+		const [only] = result.notChecked;
+		expect(only?.id).toBe('half-read');
+		expect(only?.reason).toStartWith(
+			`could not read the history of ${unreadable}: git exited 128: `,
+		);
+		expect(only?.reason).toContain('nosuchmagic');
+	});
+
 	test('work nobody has started is left out altogether', async () => {
 		const root = await repoWithCommit('src/a.ts', '2026-03-10T12:00:00Z');
 		const result = checkRecordStaleness(

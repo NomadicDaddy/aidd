@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.4] - 2026-12-14
+
+### Changed
+
+- The audits that describe aidd's own quality gate (QC_PIPELINE, BUILD_OUTPUT, CODE_QUALITY, DEVOPS, HYGIENE, REFACTOR, SPERNAKIT, TECHDEBT and TESTING) now point at the gate aidd runs today: smokestack's shared runner, `scripts/smokestack/smokestack.ts`, with its steps, cache inputs and fast subset in `scripts/smokestack/smokestack.json`. They no longer cite the scripts that runner replaced, which are removed. QC_PIPELINE also says that a guard against a concurrent test run has to run even when the test step replays from the cache, since a guard inside a cached step is skipped with it.
+
 ## [3.11.3] - 2026-12-14
 
 ### Changed

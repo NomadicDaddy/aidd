@@ -241,6 +241,7 @@
 				}
 			}
 		},
+		"runner": {},
 		"shared-core-sync": {
 			"files": {
 				"scripts/smokestack/lib/shared-core/behind-lockless.ts": {

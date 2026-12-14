@@ -153,3 +153,62 @@ test.each(failureCases)(
 		expect(await readdir(store.metadataDir)).not.toContain('responses.md');
 	},
 );
+
+// The answer file the agent is pointed at, copied with its question but nothing under Response.
+const emptyTemplate =
+	'# Question 1: Who signs off?\n\n## Question\n\n- **[HIGH]** Who signs off?\n\n## Response\n\n';
+
+async function runWithAnswerFile(name: string, written: string, events: AgentEvent[]) {
+	const context = await projectWithQuestions(name, question);
+	const { projectDir, store } = context;
+	const interviewPlan = plan(projectDir, ['--interview']);
+	const responsesDir = join(store.metadataDir, 'responses');
+	await writeInterviewIndex(projectDir, [question]);
+	const backend = new FakeBackend(events, async () => {
+		await mkdir(responsesDir, { recursive: true });
+		await writeFile(join(responsesDir, 'response1.md'), written);
+	});
+	const code = await runOrchestrator(interviewPlan, { backend, rootDir, store });
+	expect(backend.calls).toBe(1);
+	const index = await readFile(join(store.metadataDir, 'responses.md'), 'utf8');
+	return { code, context, index, interviewPlan, responsesDir };
+}
+
+test('a clean exit leaving only an empty answer template stops with the question Pending', async () => {
+	const run = await runWithAnswerFile('empty-template', emptyTemplate, [
+		{ exitCode: 0, filesModified: [], type: 'done' },
+	]);
+	expect(run.code).toBe(orchestratorExitCodes.missingResult);
+	expect(await readdir(run.context.store.metadataDir)).not.toContain('responses');
+	expect(run.index).toContain('| 1 | Who signs off? | Pending | - |');
+	const entries = await readFile(join(run.context.store.metadataDir, 'runs.jsonl'), 'utf8');
+	expect(JSON.parse(entries.trim())).toMatchObject({
+		stopReason: 'interview_question_1_missing_answer',
+	});
+	const fresh = await createInterviewMode(run.interviewPlan).selectWork(run.context);
+	expect(fresh.id).toBe('question-1');
+});
+
+const answeredCases: [string, string, AgentEvent[]][] = [
+	[
+		'an empty template with an assistant answer',
+		emptyTemplate,
+		[
+			{ chunk: 'The release lead.', type: 'assistant_text' },
+			{ exitCode: 0, filesModified: [], type: 'done' },
+		],
+	],
+	[
+		'a plain Markdown answer file',
+		'The release lead.\n',
+		[{ exitCode: 0, filesModified: [], type: 'done' }],
+	],
+];
+
+test.each(answeredCases)('%s records the answer', async (name, written, events) => {
+	const run = await runWithAnswerFile(name.replaceAll(' ', '-'), written, events);
+	expect(run.code).toBe(0);
+	const saved = await readFile(join(run.responsesDir, 'response1.md'), 'utf8');
+	expect(saved).toContain('## Response\n\nThe release lead.');
+	expect(run.index).toContain('| 1 | Who signs off? | Done |');
+});

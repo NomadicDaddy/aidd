@@ -142,6 +142,16 @@ export function recordedResponse(document: string): string | undefined {
 }
 
 /**
+ * Whether a document has both answer sections but nothing under `## Response`: an unfilled
+ * template, which answers nothing. Plain Markdown, with no sections, is not one.
+ * @param document The document's Markdown.
+ * @returns True for an empty answer document.
+ */
+export function isEmptyResponseDocument(document: string): boolean {
+	return sections(document).response === '';
+}
+
+/**
  * The form two question texts are compared in, by the CLI and the panel alike: Unicode
  * compatibility forms folded, arrows, dashes and curly quotes made plain (an agent copying a
  * question often changes those), a leading `Q3:` label dropped (agents drop or add it), whitespace

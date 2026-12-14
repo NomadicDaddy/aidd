@@ -6,6 +6,7 @@ import {
 	bindResponseDocuments,
 	freeResponseFileName,
 	type IndexedQuestion,
+	isEmptyResponseDocument,
 	questionKey,
 	questionTitle,
 	recordedQuestions,
@@ -208,26 +209,33 @@ export async function nextResponsePath(
 	return join(responsesDir(projectDir), freeResponseFileName(question.number, taken));
 }
 
+// A source's text, unless it is blank or an answer document with an empty `## Response`.
+function answerText(value: unknown): string | undefined {
+	const text = stringValue(value);
+	return text === undefined || isEmptyResponseDocument(text) ? undefined : text;
+}
+
 /**
- * What the agent answered: the document it wrote, its structured result, or its text.
+ * What the agent answered: the document it wrote, its structured result, or its text. A source
+ * that holds only an unfilled answer template is passed over for the next one.
  * @param result The agent run.
  * @param written The document the agent wrote at the answer path, if any.
- * @returns The raw answer, a document or plain Markdown.
+ * @returns The raw answer, a document or plain Markdown, or undefined when none answers.
  */
 export function rawInterviewAnswer(
 	result: AgentRunResult,
 	written: string | undefined,
 ): string | undefined {
 	const answer =
-		(written?.trim() ? written : undefined) ??
-		stringValue(result.structuredResult?.responseMarkdown) ??
-		stringValue(result.structuredResult?.interviewResponse);
+		answerText(written) ??
+		answerText(result.structuredResult?.responseMarkdown) ??
+		answerText(result.structuredResult?.interviewResponse);
 	if (answer !== undefined) return answer;
 	const assistantText = result.events
 		.filter((event) => event.type === 'assistant_text')
 		.map((event) => event.chunk)
 		.join('');
-	return stringValue(assistantText);
+	return answerText(assistantText);
 }
 
 /**

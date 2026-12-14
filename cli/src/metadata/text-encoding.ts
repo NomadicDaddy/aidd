@@ -8,7 +8,10 @@ export interface TextEncodingViolation {
 }
 
 const promptArtifactExtensions = new Set(['.json', '.md', '.txt']);
-const skippedAiddDirs = new Set(['audit-reports', 'iterations', 'responses']);
+// Top-level .aidd folders no prompt injects. runtime is aidd's scratch space: the one file steps
+// read there, pipeline-sessions/<id>/metrics.json, is backend-written UTF-8 read by path with the
+// agent's file tools, and runs may leave deliberate UTF-16 fixtures there.
+const skippedAiddDirs = new Set(['audit-reports', 'iterations', 'responses', 'runtime']);
 const rootPromptArtifacts = ['AGENTS.md', 'CLAUDE.md'];
 
 export async function findPromptArtifactEncodingViolations(

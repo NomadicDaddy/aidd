@@ -41,7 +41,7 @@ function remove(relativePath: string): void {
 
 const baselinePath = join(fixtureRoot, '.aidd/evidence/credential-disclosure-baseline.json');
 
-function writeBaselineFile(files: unknown[], reason: string): void {
+function writeBaselineFile(files: string[], reason: string): void {
 	writeFileSync(baselinePath, JSON.stringify({ files, generatedAt: '', reason }), 'utf8');
 }
 

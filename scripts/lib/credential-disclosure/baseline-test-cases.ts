@@ -7,7 +7,7 @@
  * (stale, fails), or genuinely missing (absent: not examined, listed by path, no failure). Only
  * `--update-baseline` prunes, and only a not-found counts as absent.
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 export interface BaselineFixture {
 	readonly assert: (condition: boolean, message: string) => void;
@@ -18,10 +18,13 @@ export interface BaselineFixture {
 	readonly runCheck: (...extra: string[]) => { exitCode: number; output: string };
 	readonly secret: string;
 	readonly write: (relativePath: string, lines: string[]) => void;
-	readonly writeBaselineFile: (files: unknown[], reason: string) => void;
+	readonly writeBaselineFile: (files: string[], reason: string) => void;
 }
 
 const CLEAN_ARTIFACT = ['{"type":"tool_call","tool":"read_file"}'];
+
+/** Planted in refused baselines. No diagnostic may repeat it. */
+const SENTINEL = 'baseline-sentinel-must-not-print';
 
 export function runBaselineCases(fixture: BaselineFixture): void {
 	const { assert, call, payload, remove, runCheck, write, writeBaselineFile } = fixture;
@@ -95,23 +98,34 @@ export function runBaselineCases(fixture: BaselineFixture): void {
 		`A pruned all-absent baseline must leave nothing listed:\n${result.output}`,
 	);
 
-	// Every entry must be an artifact path under a scan root, checked before any probe, so an
-	// invalid entry fails the same way whether something exists at that path or not.
+	// A malformed, wrong-shaped or invalid baseline is refused in both modes, before any probe,
+	// so an entry fails the same way whether something exists at its path or not. The refusal
+	// names the path, field or entry index only, and a refused refresh leaves the file untouched.
 	write('notes/present.log', CLEAN_ARTIFACT);
-	const invalidEntries: unknown[][] = [
-		['notes/present.log'],
-		['notes/missing.log'],
-		['.aidd/iterations/../escape.log'],
-		['.aidd/iterations/not-an-artifact.txt'],
-		[42],
+	const entries = (files: string): string => `{"files":${files},"reason":"fixture"}`;
+	const refused: [document: string, expected: string][] = [
+		[entries('["notes/present.log"]'), 'not artifact paths'],
+		[entries(`["notes/${SENTINEL}.log"]`), 'not artifact paths'],
+		[entries(`[".aidd/iterations/../${SENTINEL}.log"]`), 'not artifact paths'],
+		[entries(`[".aidd/iterations/${SENTINEL}.txt"]`), 'not artifact paths'],
+		[entries('[42]'), 'index 0'],
+		[entries(`"${SENTINEL}"`), '`files` must be an array'],
+		[`{"files": [${SENTINEL}`, 'is not valid JSON'],
+		['null', 'must be a JSON object'],
+		[`["${SENTINEL}"]`, 'must be a JSON object'],
+		[`"${SENTINEL}"`, 'must be a JSON object'],
 	];
-	for (const entries of invalidEntries) {
-		writeBaselineFile(entries, 'fixture');
+	for (const [document, expected] of refused) {
+		writeFileSync(fixture.baselinePath, document, 'utf8');
 		for (const mode of [[], ['--update-baseline']]) {
 			result = runCheck(...mode);
 			assert(
-				result.exitCode === 2 && result.output.includes('not artifact paths'),
-				`Invalid entry ${JSON.stringify(entries)} must fail ${mode.join(' ')}:\n${result.output}`,
+				result.exitCode === 2 &&
+					result.output.includes(expected) &&
+					!result.output.includes(SENTINEL) &&
+					readFileSync(fixture.baselinePath, 'utf8') === document,
+				`A refused baseline must exit 2, name "${expected}", omit its values and stay ` +
+					`unchanged (${mode.join(' ') || 'check'}):\n${result.output}`,
 			);
 		}
 	}

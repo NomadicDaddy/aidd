@@ -133,18 +133,41 @@ function isCorpusPath(file: string): boolean {
 	);
 }
 
-/** The baseline's `files`, refused unless every entry is a scan-corpus path. */
+/**
+ * The baseline's `files`, refused unless every entry is a scan-corpus path. The error names entry
+ * indexes, never values: a baseline is hand-editable, so an entry could hold anything.
+ */
 function baselineFiles(files: unknown): string[] {
 	if (files === undefined) return [];
 	if (!Array.isArray(files)) throw new Error(`${BASELINE_PATH}: \`files\` must be an array.`);
-	const invalid = files.filter((file) => typeof file !== 'string' || !isCorpusPath(file));
+	const entries: unknown[] = files;
+	const invalid = entries.flatMap((file, index) =>
+		typeof file === 'string' && isCorpusPath(file) ? [] : [index],
+	);
 	if (invalid.length > 0) {
 		throw new Error(
-			`${BASELINE_PATH} has ${invalid.length} entr(ies) that are not artifact paths under ` +
-				`${SCAN_ROOTS.join(' or ')}: ${invalid.map((file) => JSON.stringify(file)).join(', ')}`,
+			`${BASELINE_PATH}: \`files\` entr(ies) at index ${invalid.join(', ')} are not artifact ` +
+				`paths under ${SCAN_ROOTS.join(' or ')}.`,
 		);
 	}
-	return files as string[];
+	return entries as string[];
+}
+
+/**
+ * The baseline document as an object, or a throw naming only the path and what is wrong. The
+ * parser's own message is not forwarded, because it can quote the input.
+ */
+function parseBaseline(text: string): Partial<Record<keyof Baseline, unknown>> {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		throw new Error(`${BASELINE_PATH} is not valid JSON.`);
+	}
+	if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+		throw new Error(`${BASELINE_PATH} must be a JSON object.`);
+	}
+	return parsed as Partial<Record<keyof Baseline, unknown>>;
 }
 
 /**
@@ -166,12 +189,7 @@ export async function loadBaseline(
 		if (isNotFound(err)) return undefined;
 		throw readFailure('could not read', BASELINE_PATH, err);
 	}
-	let parsed: Partial<Record<keyof Baseline, unknown>>;
-	try {
-		parsed = JSON.parse(text) as Partial<Record<keyof Baseline, unknown>>;
-	} catch (err) {
-		throw readFailure('could not parse', BASELINE_PATH, err);
-	}
+	const parsed = parseBaseline(text);
 	const files = baselineFiles(parsed.files);
 	const generatedAt = typeof parsed.generatedAt === 'string' ? parsed.generatedAt : '';
 	if (!requireReason) return { files, generatedAt, reason: '' };

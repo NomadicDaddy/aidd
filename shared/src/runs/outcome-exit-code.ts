@@ -24,6 +24,12 @@ export function decodeExitCode(exitCode: null | number | undefined): null | WebR
 				title: 'Run was aborted (kill/stop or hard timeout).',
 				tone: 'neutral',
 			};
+		case orchestratorExitCodes.consolidationGuard:
+			return {
+				label: 'Consolidation guard',
+				title: 'The run removed, broke or completed an open finding, so it was stopped: nothing was awarded, committed or merged. The run summary names each finding and where its start bytes were preserved.',
+				tone: 'red',
+			};
 		case orchestratorExitCodes.flailing:
 			return {
 				label: 'Flailing guard',

@@ -86,21 +86,21 @@ failure it was is decided before anything is counted: an audit whose first sessi
 own account and whose second hit a refused credential has one failed attempt, not two, and the run
 that ends there reports it as still pending.
 
-| Session outcome                                                                         | Counted as an attempt | What the run does                                                    |
-| --------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- |
-| Agent exit 1, or any exit code aidd does not name below 128                             | yes                   | continues with the next selection                                    |
-| Provider error (72) with no sign of a backend-wide cause                                | yes                   | continues; a transient one is first retried under the timeout policy |
-| No structured result or no report (73)                                                  | yes                   | continues with the next selection                                    |
-| Report rejected by validation (exit 0)                                                  | yes                   | continues with the next selection                                    |
-| Idle timeout (71)                                                                       | yes                   | follows the timeout policy: retried up to its limit, otherwise ends  |
-| Provider error (72) naming credentials, quota or credit, or a backend that cannot start | no                    | ends                                                                 |
-| Stop requested                                                                          | no                    | ends as stopped                                                      |
-| Aborted or interrupted (124), or an exit code of 128 and above                          | no                    | ends, unless the abort tolerance allows another try                  |
-| Rate limited (74)                                                                       | no                    | waits and retries the same audit, or ends when the wait is too long  |
-| Flailing guard (75)                                                                     | no                    | nudges once, then ends                                               |
-| Write allowlist violation (76), validation gate (7), merge parked (77)                  | no                    | ends                                                                 |
-| Provider flagged the content (78), no assistant output (70)                             | no                    | ends                                                                 |
-| Wall-clock budget, iteration limit                                                      | not applicable        | ends                                                                 |
+| Session outcome                                                                                  | Counted as an attempt | What the run does                                                    |
+| ------------------------------------------------------------------------------------------------ | --------------------- | -------------------------------------------------------------------- |
+| Agent exit 1, or any exit code aidd does not name below 128                                      | yes                   | continues with the next selection                                    |
+| Provider error (72) with no sign of a backend-wide cause                                         | yes                   | continues; a transient one is first retried under the timeout policy |
+| No structured result or no report (73)                                                           | yes                   | continues with the next selection                                    |
+| Report rejected by validation (exit 0)                                                           | yes                   | continues with the next selection                                    |
+| Idle timeout (71)                                                                                | yes                   | follows the timeout policy: retried up to its limit, otherwise ends  |
+| Provider error (72) naming credentials, quota or credit, or a backend that cannot start          | no                    | ends                                                                 |
+| Stop requested                                                                                   | no                    | ends as stopped                                                      |
+| Aborted or interrupted (124), or an exit code of 128 and above                                   | no                    | ends, unless the abort tolerance allows another try                  |
+| Rate limited (74)                                                                                | no                    | waits and retries the same audit, or ends when the wait is too long  |
+| Flailing guard (75)                                                                              | no                    | nudges once, then ends                                               |
+| Write allowlist violation (76), validation gate (7), merge parked (77), consolidation guard (79) | no                    | ends                                                                 |
+| Provider flagged the content (78), no assistant output (70)                                      | no                    | ends                                                                 |
+| Wall-clock budget, iteration limit                                                               | not applicable        | ends                                                                 |
 
 The timeout policy still bounds a backend that has stopped answering: consecutive idle timeouts
 and transient provider errors end the run at the configured retry limit, whichever audits they

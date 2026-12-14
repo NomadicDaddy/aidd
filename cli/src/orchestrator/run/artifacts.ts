@@ -9,6 +9,8 @@ import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
 import { auditIntegritySummary, liveAuditWarnings } from './audit-worktree.ts';
+import { settleConsolidationOutcome } from './consolidation-guard-outcome.ts';
+import { checkConsolidation, consolidationViolated } from './consolidation-guard.ts';
 import { classifyResidualDirtySourcePaths } from './dirty-source-attribution.ts';
 import { returnGateParkedRecords } from './gate-park-return.ts';
 import {
@@ -33,15 +35,22 @@ export async function writeRunSummary(
 	deps: OrchestratorDeps,
 	plan: RunPlan,
 	acc: RunAccumulator,
-	stopReason: StopReason,
-	finalExitCode: number,
+	requestedStopReason: StopReason,
+	requestedExitCode: number,
 	finalSummary: string,
 ): Promise<number> {
 	const endedAtMs = Date.now();
+	await checkConsolidation(acc, plan, deps.store);
+	const guardStopped = consolidationViolated(acc);
+	const { exitCode: finalExitCode, stopReason } = settleConsolidationOutcome(
+		acc,
+		requestedExitCode,
+		requestedStopReason,
+	);
 	// Metadata reconciliation goes first so everything below — dirty-source accounting, the AI
 	// summary, the worktree merge — observes the reconciled `.aidd`, and so a worktree run's
-	// propagated records ride back to the canonical store with the rest of its evidence.
-	const reconcileNote = await reconcileRunMetadata(deps, acc, plan);
+	// propagated records ride back to the canonical store; after a guard stop it only reports.
+	const reconcileNote = await reconcileRunMetadata(deps, acc, plan, guardStopped);
 	// Run-end dirty-source accounting first excludes paths dirty at run start, then attributes
 	// new residue only when the run recorded the path in a file-change event or shell command.
 	// Concurrent operator edits remain observable without being claimed by or downgrading the run.
@@ -66,9 +75,9 @@ export async function writeRunSummary(
 	await returnGateParkedRecords(deps, plan, acc, finalExitCode, residualDirtySourceFiles);
 	// After reconciliation, so one commit carries every record the run wrote once the agent had
 	// stopped. A read-only directive is exempt: it promised to change nothing, and a commit of its
-	// own would break that promise even over metadata.
+	// own would break that promise even over metadata. A guard-stopped run's records stay unstaged.
 	const metadataCommit =
-		plan.mode === 'audit' || plan.prompt.customDirectiveReadonly
+		plan.mode === 'audit' || plan.prompt.customDirectiveReadonly || guardStopped
 			? undefined
 			: await commitOwnedMetadata(runRepoDir(plan), acc.dirtyMetadataAtStart);
 	const runEndSummaryParts = [finalSummary, ...liveAuditWarnings(plan)];

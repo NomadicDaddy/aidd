@@ -5,6 +5,8 @@ import { runRepoDir } from 'aidd-shared/plan/types';
 
 import { writeIterationStart } from './formatters.ts';
 import { writeStartedIterationArtifact } from './run/artifacts.ts';
+import { endRunOnConsolidationViolation } from './run/consolidation-guard-stop.ts';
+import { captureConsolidationSnapshot, checkConsolidation } from './run/consolidation-guard.ts';
 import { executeIteration } from './run/execute-iteration.ts';
 import { captureFeatureCompletionSnapshot } from './run/feature-scope.ts';
 import { finalizeIteration } from './run/finalize.ts';
@@ -44,6 +46,9 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 	if (startup.kind === 'return') return startup.exitCode;
 	const { acc, context, mode, promptContext, runStartedAtMs } = startup;
 	const deps = withPreExistingPathWatch(baseDeps, acc, plan);
+	// Once per run, before the first dispatch, so no iteration's edits can become the baseline.
+	const consolidationGuard = await captureConsolidationSnapshot(plan, deps.store);
+	if (consolidationGuard !== undefined) acc.consolidationGuard = consolidationGuard;
 	let lastSummary = 'max iterations reached';
 
 	let iteration = 0;
@@ -143,6 +148,17 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 		});
 		if (iterationRun.kind === 'return') return iterationRun.exitCode;
 		if (iterationRun.kind === 'continue') {
+			// An interrupted iteration never reaches finalize, so the guard checks it here.
+			await checkConsolidation(acc, plan, deps.store);
+			const guardExit = await endRunOnConsolidationViolation({
+				acc,
+				deps,
+				exitCode: iterationRun.exitCode,
+				move,
+				plan,
+				summary: `iteration interrupted (exit ${iterationRun.exitCode})`,
+			});
+			if (guardExit !== undefined) return guardExit;
 			consecutiveContinuableInterruptions = iterationRun.consecutiveContinuableInterruptions;
 			consecutiveAborts = iterationRun.consecutiveAborts;
 			continue;

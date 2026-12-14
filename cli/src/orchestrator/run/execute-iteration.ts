@@ -32,6 +32,7 @@ type ExecuteIterationOutcome =
 	| {
 			consecutiveAborts: number;
 			consecutiveContinuableInterruptions: number;
+			exitCode: number;
 			kind: 'continue';
 	  }
 	| { exitCode: number; kind: 'return' }
@@ -92,6 +93,7 @@ export async function executeIteration(
 		return {
 			consecutiveAborts: outcome.consecutiveAborts,
 			consecutiveContinuableInterruptions: outcome.consecutiveContinuableInterruptions,
+			exitCode: outcome.exitCode,
 			kind: 'continue',
 		};
 	}

@@ -82,6 +82,7 @@ function continuation(overrides: Partial<ContinuationInput>): ContinuationInput 
 describe('auditSessionFailureKind', () => {
 	const expected: Record<keyof typeof orchestratorExitCodes, string> = {
 		aborted: 'terminal',
+		consolidationGuard: 'terminal',
 		flailing: 'terminal',
 		generalError: 'ordinary',
 		idleTimeout: 'timeout',

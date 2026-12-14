@@ -83,7 +83,7 @@ export async function enforceWriteAllowlistForIteration(
 			'write allowlist could not be verified (git status failed, or a link in an allowlisted folder now leads out of the repository); the worktree is unchecked';
 		console.error(`[orchestrator] ${summary}`);
 		endIterationWithViolation(input, summary);
-		await writeRunSummary(
+		const violationExit = await writeRunSummary(
 			input.deps,
 			input.plan,
 			input.acc,
@@ -91,7 +91,7 @@ export async function enforceWriteAllowlistForIteration(
 			orchestratorExitCodes.writeAllowlistViolation,
 			summary,
 		);
-		return { exitCode: orchestratorExitCodes.writeAllowlistViolation, kind: 'return' };
+		return { exitCode: violationExit, kind: 'return' };
 	}
 	const violations = ownViolations(input, changed, input.events);
 	if (violations.length === 0) return { kind: 'continue', state: toState(input) };
@@ -111,7 +111,7 @@ export async function enforceWriteAllowlistForIteration(
 		const summary = `write allowlist violated by triumvirate execution stage: ${formatViolationPaths(violations)} (${describeWriteGuardRevert(violations, failed, checkout)}; no retry in triumvirate mode)`;
 		console.error(`[orchestrator] ${summary}`);
 		endIterationWithViolation(input, summary);
-		await writeRunSummary(
+		const violationExit = await writeRunSummary(
 			input.deps,
 			input.plan,
 			input.acc,
@@ -119,7 +119,7 @@ export async function enforceWriteAllowlistForIteration(
 			orchestratorExitCodes.writeAllowlistViolation,
 			summary,
 		);
-		return { exitCode: orchestratorExitCodes.writeAllowlistViolation, kind: 'return' };
+		return { exitCode: violationExit, kind: 'return' };
 	}
 	const revertFailed = await revertWriteViolations(
 		runRepoDir(input.plan),
@@ -135,7 +135,7 @@ export async function enforceWriteAllowlistForIteration(
 		const summary = `write allowlist violated: ${formatViolationPaths(violations)} — ${describeWriteGuardRevert(violations, revertFailed, checkout)}; not retrying over an un-reverted worktree`;
 		console.error(`[orchestrator] ${summary}`);
 		endIterationWithViolation(input, summary);
-		await writeRunSummary(
+		const violationExit = await writeRunSummary(
 			input.deps,
 			input.plan,
 			input.acc,
@@ -143,7 +143,7 @@ export async function enforceWriteAllowlistForIteration(
 			orchestratorExitCodes.writeAllowlistViolation,
 			summary,
 		);
-		return { exitCode: orchestratorExitCodes.writeAllowlistViolation, kind: 'return' };
+		return { exitCode: violationExit, kind: 'return' };
 	}
 	console.warn(
 		`[orchestrator] Write allowlist violated (${formatViolationPaths(violations)}); ${describeWriteGuardRevert(violations, revertFailed, checkout)}, retrying once.`,
@@ -207,7 +207,7 @@ export async function enforceWriteAllowlistForIteration(
 			: `write allowlist violated after retry: ${formatViolationPaths(recheck)} (${describeWriteGuardRevert(recheck, recheckFailed, checkout)})`;
 	console.error(`[orchestrator] ${summary}`);
 	endIterationWithViolation(input, summary, state.result);
-	await writeRunSummary(
+	const violationExit = await writeRunSummary(
 		input.deps,
 		input.plan,
 		input.acc,
@@ -215,7 +215,7 @@ export async function enforceWriteAllowlistForIteration(
 		orchestratorExitCodes.writeAllowlistViolation,
 		summary,
 	);
-	return { exitCode: orchestratorExitCodes.writeAllowlistViolation, kind: 'return' };
+	return { exitCode: violationExit, kind: 'return' };
 }
 
 /**

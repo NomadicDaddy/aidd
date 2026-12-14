@@ -129,7 +129,7 @@ export async function handlePostIteration(input: {
 		);
 		if (rate.stopRequested) {
 			move({ reason: 'stop requested during rate-limit wait', type: 'stopped' });
-			await writeRunSummary(
+			const stoppedExit = await writeRunSummary(
 				deps,
 				plan,
 				acc,
@@ -137,12 +137,12 @@ export async function handlePostIteration(input: {
 				orchestratorExitCodes.success,
 				finalize.displayedSummary,
 			);
-			return { exitCode: orchestratorExitCodes.success, kind: 'return' };
+			return { exitCode: stoppedExit, kind: 'return' };
 		}
 		const summary = rateLimitEndSummary(finalize.displayedSummary, plan, rate);
 		if (summary !== undefined) {
 			move({ summary, type: 'complete' });
-			await writeRunSummary(
+			const rateLimitedExit = await writeRunSummary(
 				deps,
 				plan,
 				acc,
@@ -150,7 +150,7 @@ export async function handlePostIteration(input: {
 				orchestratorExitCodes.rateLimited,
 				summary,
 			);
-			return { exitCode: orchestratorExitCodes.rateLimited, kind: 'return' };
+			return { exitCode: rateLimitedExit, kind: 'return' };
 		}
 		return {
 			consecutiveAborts,

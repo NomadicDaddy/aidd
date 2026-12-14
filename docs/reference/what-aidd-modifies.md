@@ -15,21 +15,22 @@ through aidd's completion recovery. Usage telemetry stays local.
 Every managed project has an `.aidd/` directory that aidd owns. This is where it keeps the spec,
 feature records, run history, and reports:
 
-| Path                                | What it is                                                         |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| `.aidd/spec.md`                     | Your project spec (written once at onboarding, then yours to edit) |
-| `.aidd/features/<id>/feature.json`  | One file per tracked feature                                       |
-| `.aidd/roadmap.json`                | Feature-to-milestone mapping                                       |
-| `.aidd/CHANGELOG.md`                | Per-change log aidd appends to                                     |
-| `.aidd/findings-ledger.jsonl`       | Append-only audit-finding lifecycle events                         |
-| `.aidd/runs.jsonl`                  | The run ledger: one line per run                                   |
-| `.aidd/iterations/*.log` / `*.json` | Per-iteration output and metadata                                  |
-| `.aidd/audit-reports/*.md`          | Audit reports                                                      |
-| `.aidd/reports/artifact-refresh/`   | Test-scenario catalogues aidd put back, kept for review            |
-| `.aidd/reports/records/`            | Originals archived by `aidd records` before it changed them        |
-| `.aidd/audits/`, `.aidd/_common/`   | Audit definitions and templates copied in from aidd                |
-| `.aidd/.stop`                       | The stop signal (see [Stopping a run](#stopping-a-run))            |
-| `.aidd/checkout-lease/`             | The checkout lease, only when the project is not a Git repository  |
+| Path                                 | What it is                                                         |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| `.aidd/spec.md`                      | Your project spec (written once at onboarding, then yours to edit) |
+| `.aidd/features/<id>/feature.json`   | One file per tracked feature                                       |
+| `.aidd/roadmap.json`                 | Feature-to-milestone mapping                                       |
+| `.aidd/CHANGELOG.md`                 | Per-change log aidd appends to                                     |
+| `.aidd/findings-ledger.jsonl`        | Append-only audit-finding lifecycle events                         |
+| `.aidd/runs.jsonl`                   | The run ledger: one line per run                                   |
+| `.aidd/iterations/*.log` / `*.json`  | Per-iteration output and metadata                                  |
+| `.aidd/audit-reports/*.md`           | Audit reports                                                      |
+| `.aidd/reports/artifact-refresh/`    | Test-scenario catalogues aidd put back, kept for review            |
+| `.aidd/reports/records/`             | Originals archived by `aidd records` before it changed them        |
+| `.aidd/reports/consolidation-guard/` | Start bytes of findings a consolidate-features run broke, per run  |
+| `.aidd/audits/`, `.aidd/_common/`    | Audit definitions and templates copied in from aidd                |
+| `.aidd/.stop`                        | The stop signal (see [Stopping a run](#stopping-a-run))            |
+| `.aidd/checkout-lease/`              | The checkout lease, only when the project is not a Git repository  |
 
 Metadata-only work is held to that boundary **mechanically**. The web pipeline's read-only steps,
 and any CLI run launched with `--write-allowlist .aidd`, declare an `.aidd`-only allowlist: aidd
@@ -201,7 +202,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   `.aidd/` is also ignored. If anything at all is already staged, even an eligible record, aidd
   stages and commits nothing and reports the records as held, so staged work never rides under
   its message. If git refuses the commit, aidd tries to unstage the records again and reports any
-  it could not.
+  it could not. A run the consolidation guard stopped commits nothing: its records stay
+  uncommitted and unstaged for you to review.
 - **Coding worktree merge-back:** a coding run with `--worktree` that succeeds, or that stops as
   flailing (exit 75) after committing earlier work, merges its `aidd/run-<id>` branch back into
   the project's current branch. It merges only into a clean live

@@ -24,19 +24,29 @@ export type TriumvirateIterationOutcome =
 			triumvirateArtifacts: Record<string, unknown>;
 			wallClockTimedOut: boolean;
 	  }
-	| { consecutiveAborts: number; consecutiveContinuableInterruptions: number; kind: 'continue' }
+	| {
+			consecutiveAborts: number;
+			consecutiveContinuableInterruptions: number;
+			/** The interrupted stage's code, kept if a guard ends the run instead of continuing. */
+			exitCode: number;
+			kind: 'continue';
+	  }
 	| { exitCode: number; kind: 'return' };
 
-export async function finishTriumvirateWallClockTimeout(input: {
+interface RunEndInput {
 	acc: RunAccumulator;
 	deps: OrchestratorDeps;
 	move: MoveFn;
 	plan: RunPlan;
 	summary: string;
-}): Promise<{ exitCode: number; kind: 'return' }> {
+}
+
+export async function finishTriumvirateWallClockTimeout(
+	input: RunEndInput,
+): Promise<{ exitCode: number; kind: 'return' }> {
 	const summary = buildWallClockTimeoutSummary(input.summary, input.plan);
 	input.move({ summary, type: 'complete' });
-	await writeRunSummary(
+	const exitCode = await writeRunSummary(
 		input.deps,
 		input.plan,
 		input.acc,
@@ -44,7 +54,24 @@ export async function finishTriumvirateWallClockTimeout(input: {
 		orchestratorExitCodes.aborted,
 		summary,
 	);
-	return { exitCode: orchestratorExitCodes.aborted, kind: 'return' };
+	return { exitCode, kind: 'return' };
+}
+
+/** A stop request ends the run as stopped, with the code the run summary settles on. */
+export async function stopTriumvirateRun(
+	input: RunEndInput,
+	reason: string,
+): Promise<{ exitCode: number; kind: 'return' }> {
+	input.move({ reason, type: 'stopped' });
+	const exitCode = await writeRunSummary(
+		input.deps,
+		input.plan,
+		input.acc,
+		'stop_requested',
+		orchestratorExitCodes.success,
+		input.summary,
+	);
+	return { exitCode, kind: 'return' };
 }
 
 export async function planningStageFlailingOutcome(input: {

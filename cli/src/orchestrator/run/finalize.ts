@@ -16,9 +16,8 @@ import { buildFeatureBlockingContext } from './blocking-context.ts';
 import {
 	applySimulatedFeatureCompletion,
 	completionRequiresCommit,
-	parkCompletionsPendingCommit,
-	stampCompletedFeatures,
 } from './completion-persistence.ts';
+import { checkConsolidation, consolidationViolated } from './consolidation-guard.ts';
 import { runEvidence } from './dirty-source-attribution.ts';
 import {
 	appendInvalidFeatureMetadata,
@@ -26,6 +25,7 @@ import {
 	featureRecoveryTarget,
 } from './feature-scope.ts';
 import { listGitCommits, readGitHead } from './git.ts';
+import { awardIterationCompletions } from './iteration-completions.ts';
 import { classifyIterationOutcome } from './iteration-outcome.ts';
 import {
 	accumulateAdditionalFileChanges,
@@ -147,25 +147,20 @@ export async function finalizeIteration(
 		missingAuditArtifacts,
 		residualDirtyFilesCount,
 	});
-	if (completionPendingCommit) {
-		const parkedAt = new Date().toISOString();
-		await parkCompletionsPendingCommit({
-			blockingContext: buildFeatureBlockingContext(
-				details,
-				'completion_pending_commit',
-				parkedAt,
-			),
-			completedFeatures: featureScope.completedFeatures,
-			parkedAt,
+	for (const featureId of featureScope.selectedFeatures) acc.selectedFeatures.add(featureId);
+	// The consolidation guard's first check point: after a violation nothing this iteration
+	// completed is awarded, parked or stamped, the recovery below is skipped, and the run ends.
+	await checkConsolidation(acc, plan, deps.store);
+	const guardStopped = consolidationViolated(acc);
+	if (!guardStopped) {
+		await awardIterationCompletions({
+			acc,
+			completionPendingCommit,
+			details,
+			featureScope,
 			snapshotBefore: featureSnapshotBefore,
 			store: deps.store,
 		});
-	}
-	for (const featureId of featureScope.selectedFeatures) acc.selectedFeatures.add(featureId);
-	if (!completionPendingCommit) {
-		for (const featureId of featureScope.completedFeatures)
-			acc.completedFeatures.add(featureId);
-		await stampCompletedFeatures(deps.store, featureScope.completedFeatures);
 	}
 	acc.scopeOverrun = acc.scopeOverrun || featureScope.scopeOverrun;
 	const unexpectedReadOnlyCommits = accumulateIterationCommits({
@@ -190,7 +185,7 @@ export async function finalizeIteration(
 	const planningRecovery = extractTriumviratePlanningRecovery(triumvirateArtifacts);
 	const recoveredActiveVerification = details.outcome.status === 'active_verification_recovery';
 	const recoveredFeatureId = featureRecoveryTarget(work);
-	if (recoveredActiveVerification && recoveredFeatureId !== undefined) {
+	if (recoveredActiveVerification && recoveredFeatureId !== undefined && !guardStopped) {
 		// `undefined` = deleted mid-iteration by a concurrent run; nothing left to park.
 		const feature = await readFeatureIfPresent(deps.store, recoveredFeatureId);
 		if (feature !== undefined && (feature.status !== 'completed' || feature.passes !== true)) {

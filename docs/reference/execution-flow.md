@@ -152,21 +152,22 @@ attributed to the run; unknown ownership or a missing or failing gate prevents r
   excluded from that count, so feature/status bookkeeping never trips the gate.
 - Exit codes are defined in `shared/src/orchestrator/exit-codes.ts`:
 
-| Code  | Meaning                                                                                                                                        |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`   | Success.                                                                                                                                       |
-| `1`   | General error.                                                                                                                                 |
-| `7`   | Validation error.                                                                                                                              |
-| `70`  | No assistant output.                                                                                                                           |
-| `71`  | Timeout-style failure (idle timeout).                                                                                                          |
-| `72`  | Provider error.                                                                                                                                |
-| `73`  | Missing structured result (the backend finished without the expected `AIDD_RESULT` marker, or an audit produced no findings/report artifacts). |
-| `74`  | Rate limited.                                                                                                                                  |
-| `75`  | Flailing (repeated unproductive iterations).                                                                                                   |
-| `76`  | Write-allowlist violation (the run touched paths outside the plan's `writeAllowlist`).                                                         |
-| `77`  | Merge conflict parked.                                                                                                                         |
-| `78`  | Provider flagged (content-policy refusal; the provider error text mentions "flagged").                                                         |
-| `124` | Aborted.                                                                                                                                       |
+| Code  | Meaning                                                                                                                                         |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`   | Success.                                                                                                                                        |
+| `1`   | General error.                                                                                                                                  |
+| `7`   | Validation error.                                                                                                                               |
+| `70`  | No assistant output.                                                                                                                            |
+| `71`  | Timeout-style failure (idle timeout).                                                                                                           |
+| `72`  | Provider error.                                                                                                                                 |
+| `73`  | Missing structured result (the backend finished without the expected `AIDD_RESULT` marker, or an audit produced no findings/report artifacts).  |
+| `74`  | Rate limited.                                                                                                                                   |
+| `75`  | Flailing (repeated unproductive iterations).                                                                                                    |
+| `76`  | Write-allowlist violation (the run touched paths outside the plan's `writeAllowlist`).                                                          |
+| `77`  | Merge conflict parked.                                                                                                                          |
+| `78`  | Provider flagged (content-policy refusal; the provider error text mentions "flagged").                                                          |
+| `79`  | Consolidation guard (a consolidate-features run removed, broke or completed a finding that was not completed and passing when the run started). |
+| `124` | Aborted.                                                                                                                                        |
 
 ## Validation Commands
 

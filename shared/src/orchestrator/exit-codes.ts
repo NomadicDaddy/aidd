@@ -1,5 +1,6 @@
 export const orchestratorExitCodes = {
 	aborted: 124,
+	consolidationGuard: 79,
 	flailing: 75,
 	generalError: 1,
 	idleTimeout: 71,
@@ -16,6 +17,8 @@ export const orchestratorExitCodes = {
 
 const exitCodeLabels: Record<number, string> = {
 	[orchestratorExitCodes.aborted]: 'aborted (stop, kill, or wall-clock timeout)',
+	[orchestratorExitCodes.consolidationGuard]:
+		'consolidation guard: an open finding was removed, broken or completed',
 	[orchestratorExitCodes.flailing]: 'flailing (repeated non-productive iterations)',
 	[orchestratorExitCodes.generalError]: 'general error',
 	[orchestratorExitCodes.idleTimeout]: 'idle timeout',

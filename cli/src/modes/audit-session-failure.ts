@@ -23,6 +23,7 @@ export type AuditSessionFailureKind = 'ordinary' | 'terminal' | 'timeout';
 
 const terminalExitCodes: ReadonlySet<number> = new Set([
 	orchestratorExitCodes.aborted,
+	orchestratorExitCodes.consolidationGuard,
 	orchestratorExitCodes.flailing,
 	orchestratorExitCodes.mergeConflictParked,
 	orchestratorExitCodes.noAssistant,

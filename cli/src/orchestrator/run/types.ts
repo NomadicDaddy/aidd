@@ -17,6 +17,7 @@ import type { OrchestratorState } from '../state.ts';
 import type { BackendFactory } from '../triumvirate.ts';
 import type { extractTriumviratePlanningRecovery } from '../triumvirate/planning-recovery.ts';
 import type { RunAiSummarizer } from './ai-summary.ts';
+import type { ConsolidationGuardState } from './consolidation-guard.ts';
 import type { DoctorProber } from './doctor.ts';
 import type { ScenarioCatalogFinding, ScenarioCatalogSnapshot } from './scenario-catalog-guard.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
@@ -166,6 +167,8 @@ export interface RunAccumulator {
 	/** Paths outside the write allowlist that changed in a shared checkout while no tool event of
 	 * this run named them: someone else's edit or commit. Kept, reported at run end, never failed. */
 	concurrentAllowlistChanges?: Set<string>;
+	/** Present on a consolidate-features run only: its start snapshot and anything it broke. */
+	consolidationGuard?: ConsolidationGuardState;
 	/** Feature records this run deleted while another LIVE run held their lease. Recorded on the
 	 * accumulator rather than only as a carryover note because the offending run is usually a
 	 * single-iteration directive: it never compiles another prompt, so the note is never drained

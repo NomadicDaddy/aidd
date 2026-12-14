@@ -23,11 +23,13 @@ export async function reconcileRunMetadata(
 	deps: OrchestratorDeps,
 	acc: RunAccumulator,
 	plan?: RunPlan,
+	/** Report drift without rewriting any record: a run the consolidation guard stopped. */
+	reportOnly = false,
 ): Promise<null | string> {
 	// Zero-iteration runs (preflight blocked, no work, encoding guard) never reached an agent, so
 	// there is nothing new to propagate and nothing the operator asked to have validated.
 	if (acc.runTotals.iterations === 0) return null;
-	const write = plan?.prompt.customDirectiveReadonly !== true;
+	const write = plan?.prompt.customDirectiveReadonly !== true && !reportOnly;
 	try {
 		const result = await reconcileProjectMetadata(deps.store, { write });
 		for (const warning of result.warnings) console.warn(`[roadmap] ${warning}`);

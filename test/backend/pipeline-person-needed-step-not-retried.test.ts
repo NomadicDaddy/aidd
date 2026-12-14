@@ -43,6 +43,7 @@ const config: ResolvedConfig = {
 const outcomes = {
 	askedUser: { exitCode: 0, status: 'completed', stopReason: 'blocked_needs_user_input' },
 	blocked: { exitCode: 1, status: 'failed', stopReason: 'blocked' },
+	consolidationGuard: { exitCode: 79, status: 'failed', stopReason: 'exit_error' },
 	exitError: { exitCode: 1, status: 'failed', stopReason: 'exit_error' },
 	needsPerson: { exitCode: 1, status: 'failed', stopReason: 'blocked_needs_user_input' },
 } satisfies Record<string, Partial<FakeRunRow>>;
@@ -185,6 +186,14 @@ describe('a pipeline step that stopped for a person is not retried', () => {
 				['Next', 'failed', 'run_2'],
 			]);
 			expect(end.runs).toBe(2);
+		});
+	});
+
+	test('a consolidation-guard stop (exit 79) is dispatched once, with no auto-fix', async () => {
+		await withHarness(async (harness) => {
+			const recipe = oneStep('guard', { onFailure: 'auto-fix' });
+			const end = await runToEnd(harness, recipe, outcomes.consolidationGuard);
+			expect([end.runs, end.status, end.rows.length]).toEqual([1, 'failed', 1]);
 		});
 	});
 

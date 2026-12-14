@@ -20,11 +20,12 @@ import {
 	destroyedLeasedFeaturesNote,
 	featureContractIssuesNote,
 	invalidFeatureMetadataNote,
-	rejectedAuditReportsNote,
 	scopeOverrunNote,
 } from './carryover-notes.ts';
 import { attemptCompletionMarkerRecovery } from './completion-recovery.ts';
+import { endRunOnConsolidationViolation } from './consolidation-guard-stop.ts';
 import { pushDeferredRestorations } from './deferred-guard.ts';
+import { pushRejectedAuditReports } from './rejected-audit-reports.ts';
 import { buildWallClockTimeoutSummary } from './run-ending.ts';
 
 // The post-iteration checks that run before the continuation state machine gets a say: wall-clock
@@ -115,41 +116,6 @@ async function pushDestroyedLeasedFeatures(
 	acc.pendingCarryoverNotes.push(destroyedLeasedFeaturesNote(destroyed));
 }
 
-// Whether the audit this iteration held is still pending. Audit mode gives up on an audit after
-// repeated failed attempts, and the next session then holds a different audit.
-function auditStillPending(artifacts: Record<string, unknown> | undefined): boolean {
-	const remaining = artifacts?.remainingAudits;
-	return Array.isArray(remaining) && remaining.includes(artifacts?.auditName);
-}
-
-// Audit mode rejects a report whole rather than persisting a partial one, and leaves the audit
-// pending so the next iteration re-selects it. Hand the agent the rejection reasons so that retry
-// is informed rather than a re-roll of the same report.
-function pushRejectedAuditReports(acc: RunAccumulator, finalize: FinalizeIterationResult): void {
-	// Fail-soft like the contract check above: reading an optional artifact must never be what
-	// ends an otherwise good iteration, and non-audit modes carry no such artifact at all.
-	const artifacts = finalize.modeResult?.artifacts;
-	const invalid = artifacts?.invalidAuditReports;
-	if (!Array.isArray(invalid) || invalid.length === 0) return;
-	const reports = invalid.filter(
-		(report): report is { auditName?: string; reason: string } =>
-			typeof report === 'object' &&
-			report !== null &&
-			typeof (report as { reason?: unknown }).reason === 'string',
-	);
-	if (reports.length === 0) return;
-	for (const report of reports) {
-		console.warn(
-			`[audit-mode] report rejected and not persisted: ${report.auditName ?? 'unnamed'} — ${report.reason}`,
-		);
-	}
-	// The note tells the next session its audit was re-selected and how to fix the report. Once
-	// the run has given up on that audit, the next session holds a different one and the note
-	// would instruct it to repair a report it never wrote.
-	if (!auditStillPending(artifacts)) return;
-	acc.pendingCarryoverNotes.push(rejectedAuditReportsNote(reports));
-}
-
 export async function endRunIfIterationGuardTripped(input: {
 	acc: RunAccumulator;
 	deps: OrchestratorDeps;
@@ -169,6 +135,21 @@ export async function endRunIfIterationGuardTripped(input: {
 	// editing records, and a deferral it changed must not outlive the run unrestored.
 	await pushDeferredRestorations(acc, deps, featureSnapshotBefore);
 
+	// Then a consolidation-guard violation ends the run, before any recovery or further dispatch.
+	// A timeout keeps its own code and diagnosis, and the guard's finding is added beside it.
+	const timeoutSummary = wallClockTimedOut
+		? buildWallClockTimeoutSummary(finalize.displayedSummary, plan)
+		: undefined;
+	const guardStop = await endRunOnConsolidationViolation({
+		acc,
+		deps,
+		exitCode: timeoutSummary ? orchestratorExitCodes.aborted : finalize.recordedExitCode,
+		move,
+		plan,
+		summary: timeoutSummary ?? finalize.displayedSummary,
+	});
+	if (guardStop !== undefined) return guardStop;
+
 	// The wall-clock budget is exhausted: end the run as an explicit timeout. This must win
 	// over the scope-overrun and completion-marker checks below — a run killed mid-completion
 	// otherwise gets ledgered as "blocked by gates" (exit 7), masking the real cause. The one
@@ -177,7 +158,7 @@ export async function endRunIfIterationGuardTripped(input: {
 	if (wallClockTimedOut && finalize.completedResultFeature === undefined) {
 		const summary = buildWallClockTimeoutSummary(finalize.displayedSummary, plan);
 		move({ summary, type: 'complete' });
-		await writeRunSummary(
+		return await writeRunSummary(
 			deps,
 			plan,
 			acc,
@@ -185,7 +166,6 @@ export async function endRunIfIterationGuardTripped(input: {
 			orchestratorExitCodes.aborted,
 			summary,
 		);
-		return orchestratorExitCodes.aborted;
 	}
 
 	// A feature record that will not parse is silent data loss: aidd's listings skip it, so the
@@ -231,7 +211,7 @@ export async function endRunIfIterationGuardTripped(input: {
 			);
 		} else {
 			move({ summary: overrunSummary, type: 'complete' });
-			await writeRunSummary(
+			return await writeRunSummary(
 				deps,
 				plan,
 				acc,
@@ -239,7 +219,6 @@ export async function endRunIfIterationGuardTripped(input: {
 				orchestratorExitCodes.validationError,
 				overrunSummary,
 			);
-			return orchestratorExitCodes.validationError;
 		}
 	}
 
@@ -288,7 +267,7 @@ export async function endRunIfIterationGuardTripped(input: {
 			: '';
 	const markerSummary = `${finalize.displayedSummary}; ${finalize.featureScope.completionMarkerIssue}: completed allowed feature(s): ${finalize.featureScope.unacceptedCompletedFeatures.join(', ')}${gateNote}`;
 	move({ summary: markerSummary, type: 'complete' });
-	await writeRunSummary(
+	return await writeRunSummary(
 		deps,
 		plan,
 		acc,
@@ -296,5 +275,4 @@ export async function endRunIfIterationGuardTripped(input: {
 		orchestratorExitCodes.validationError,
 		markerSummary,
 	);
-	return orchestratorExitCodes.validationError;
 }

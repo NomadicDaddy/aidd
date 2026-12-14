@@ -22,6 +22,7 @@ import { hasStopRequested } from './stop-request.ts';
 import {
 	finishTriumvirateWallClockTimeout,
 	planningStageFlailingOutcome,
+	stopTriumvirateRun,
 	type TriumvirateIterationOutcome,
 } from './triumvirate-stage-outcomes.ts';
 import {
@@ -184,30 +185,13 @@ export async function runTriumvirateIterationStep(input: {
 	await deps.store.writeIteration({ index: iterationArtifactIndex, log, structured });
 	await deps.observer?.onIteration?.({ log, structured });
 	move({ result: guardResult, type: 'write_artifacts' });
+	const runEnd = { acc, deps, move, plan, summary: triumvirate.summary };
 	if (stopRequestedAfterStageFailure) {
-		move({
-			reason: 'stop requested after triumvirate stage failure',
-			type: 'stopped',
-		});
-		await writeRunSummary(
-			deps,
-			plan,
-			acc,
-			'stop_requested',
-			orchestratorExitCodes.success,
-			triumvirate.summary,
-		);
-		return { exitCode: orchestratorExitCodes.success, kind: 'return' };
+		return await stopTriumvirateRun(runEnd, 'stop requested after triumvirate stage failure');
 	}
 	// Preserve the shared in-stage/between-stage timeout classification in the run ledger.
 	if (triumvirate.wallClockTimedOut === true) {
-		return await finishTriumvirateWallClockTimeout({
-			acc,
-			deps,
-			move,
-			plan,
-			summary: triumvirate.summary,
-		});
+		return await finishTriumvirateWallClockTimeout(runEnd);
 	}
 	if (stageResult?.exitCode === orchestratorExitCodes.rateLimited) {
 		const rate = await handleRateLimit(
@@ -223,25 +207,13 @@ export async function runTriumvirateIterationStep(input: {
 			acc,
 		);
 		if (rate.stopRequested) {
-			move({
-				reason: 'stop requested during rate-limit wait',
-				type: 'stopped',
-			});
-			await writeRunSummary(
-				deps,
-				plan,
-				acc,
-				'stop_requested',
-				orchestratorExitCodes.success,
-				triumvirate.summary,
-			);
-			return { exitCode: orchestratorExitCodes.success, kind: 'return' };
+			return await stopTriumvirateRun(runEnd, 'stop requested during rate-limit wait');
 		}
 		// Avoid pointless backoff while preserving the provider rate-limit classification.
 		const summary = rateLimitEndSummary(triumvirate.summary, plan, rate);
 		if (summary !== undefined) {
 			move({ summary, type: 'complete' });
-			await writeRunSummary(
+			const rateLimitedExit = await writeRunSummary(
 				deps,
 				plan,
 				acc,
@@ -249,11 +221,12 @@ export async function runTriumvirateIterationStep(input: {
 				orchestratorExitCodes.rateLimited,
 				summary,
 			);
-			return { exitCode: orchestratorExitCodes.rateLimited, kind: 'return' };
+			return { exitCode: rateLimitedExit, kind: 'return' };
 		}
 		return {
 			consecutiveAborts,
 			consecutiveContinuableInterruptions: 0,
+			exitCode: orchestratorExitCodes.rateLimited,
 			kind: 'continue',
 		};
 	}
@@ -271,17 +244,25 @@ export async function runTriumvirateIterationStep(input: {
 				retryLimit,
 			);
 			move({ summary, type: 'complete' });
-			await writeRunSummary(deps, plan, acc, 'exit_error', recordedExitCode, summary);
-			return { exitCode: recordedExitCode, kind: 'return' };
+			const limitExit = await writeRunSummary(
+				deps,
+				plan,
+				acc,
+				'exit_error',
+				recordedExitCode,
+				summary,
+			);
+			return { exitCode: limitExit, kind: 'return' };
 		}
 		return {
 			consecutiveAborts: 0,
 			consecutiveContinuableInterruptions: consecutiveContinuableInterruptions + 1,
+			exitCode: recordedExitCode,
 			kind: 'continue',
 		};
 	}
 	move({ summary: triumvirate.summary, type: 'complete' });
-	await writeRunSummary(
+	const stageExit = await writeRunSummary(
 		deps,
 		plan,
 		acc,
@@ -289,5 +270,5 @@ export async function runTriumvirateIterationStep(input: {
 		finalExitCode,
 		triumvirate.summary,
 	);
-	return { exitCode: finalExitCode, kind: 'return' };
+	return { exitCode: stageExit, kind: 'return' };
 }

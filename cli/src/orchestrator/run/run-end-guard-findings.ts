@@ -2,6 +2,7 @@ import { destroyedLeasedFeatureMarker } from 'aidd-shared/runs/outcome';
 
 import type { RunAccumulator } from './types.ts';
 
+import { consolidationGuardFindings } from './consolidation-guard-outcome.ts';
 import { scenarioCatalogSummaryParts } from './scenario-catalog-guard.ts';
 
 /**
@@ -23,5 +24,6 @@ export function runEndGuardFindings(acc: RunAccumulator): string[] {
 		);
 	}
 	parts.push(...scenarioCatalogSummaryParts(acc));
+	parts.push(...consolidationGuardFindings(acc));
 	return parts;
 }

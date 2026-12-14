@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.5] - 2026-12-14
+
+### Fixed
+
+- A run no longer stops before its first iteration because an earlier run left UTF-16 test files in the project's `.aidd/runtime` folder. The check that refuses UTF-16 prompt files now skips `.aidd/runtime`, as it already skipped audit reports, iteration records and responses, because nothing there is put into a prompt. A UTF-16 file anywhere a prompt does read, such as a feature record or the project's root `AGENTS.md`, still stops the run.
+
 ## [3.11.4] - 2026-12-14
 
 ### Changed

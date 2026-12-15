@@ -24,6 +24,7 @@ import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts
 import type { RunCloseEvidence } from './run-close-evidence.ts';
 import type { ScenarioCatalogFinding } from './scenario-catalog-guard.ts';
 import type { StagedReferenceGuardState } from './staged-reference-guard.ts';
+import type { MergeCheck } from './staged-reference-landing.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
 export interface OrchestratorDeps {
@@ -47,9 +48,9 @@ export interface OrchestratorDeps {
 	 * worktree, applies the metadata delta on a landed merge, and reports the outcome (including
 	 * an exit-code override when a successful run's merge is parked). Threaded through
 	 * writeRunSummary so the parked outcome lands in the ledger AND terminal heartbeat — never
-	 * the pre-merge success. `checkedTip` is the run branch commit the staged-reference guard read up
-	 * to; when given, merge-back takes exactly that commit or nothing. */
-	finalizeWorktree?: (exitCode: number, checkedTip?: string) => Promise<WorktreeFinalization>;
+	 * the pre-merge success. With `mergeCheck`, merge-back takes exactly the run branch commit the
+	 * staged-reference guard checked, and checks every commit a landing brings to canonical. */
+	finalizeWorktree?: (exitCode: number, mergeCheck?: MergeCheck) => Promise<WorktreeFinalization>;
 	/** Canonical (live-tree) store that receives the run ledger entry when `store` is rooted in
 	 * a throwaway worktree — a line appended to the worktree's gitignored `.aidd` would be
 	 * destroyed with it. Absent for non-worktree runs (`store` is already canonical). */

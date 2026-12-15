@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import type { MergeConflictResolver } from './merge-resolver.ts';
 
 import { gitOutput, gitSuccess, readGitHead } from './git-exec.ts';
+import { landingRefusal, type MergeCheck } from './staged-reference-landing.ts';
 
 // Per-iteration restore points live under a run-scoped ref namespace in the shared object store
 // (not the worktree's index), so they survive worktree removal until explicitly pruned.
@@ -173,17 +174,48 @@ async function mergeSource(
 	return 'moved';
 }
 
+/**
+ * Fast-forward canonical from `live` onto `destination`. With a merge check, every commit that
+ * would newly reach canonical is read first, and canonical moves only if none touches a guarded
+ * path and its tip is still `live`: 'refused' leaves it untouched. 'not-fast-forward' is git's
+ * own refusal, which the caller answers with a scratch merge.
+ */
+async function fastForwardChecked(
+	projectDir: string,
+	live: string | undefined,
+	destination: string,
+	check: MergeCheck | undefined,
+): Promise<'landed' | 'not-fast-forward' | 'refused'> {
+	if (check !== undefined) {
+		const refusal =
+			live === undefined
+				? 'the project branch tip could not be read'
+				: await landingRefusal(projectDir, live, destination, check.guarded);
+		if (refusal !== undefined || (await readGitHead(projectDir)) !== live) {
+			console.warn(
+				`[worktree] merge-back refused: ${refusal ?? 'the project branch moved during the check'}; canonical left untouched.`,
+			);
+			return 'refused';
+		}
+	}
+	const landed = await gitSuccess(projectDir, ['merge', '--ff-only', destination]);
+	return landed ? 'landed' : 'not-fast-forward';
+}
+
 /** Merge a run's worktree branch back into the project branch.
  *
  * - `noop`     — the branch never advanced past its base (nothing to merge).
- * - `blocked`  — the live project tree is dirty, or the run branch is unreadable or has moved
- *                past `checkedTip`; merging is skipped to protect operator work or the check.
+ * - `blocked`  — the live project tree is dirty, the run branch is unreadable or has moved past
+ *                the checked tip, or a commit the landing would bring fails the merge check;
+ *                canonical is left untouched.
  * - `merged`   — fast-forwarded, a clean `--no-ff` merge, or an AI-resolved conflict.
  * - `conflict` — a real merge conflict that wasn't resolved; the branch is left intact for
  *                manual resolution (the caller parks the run, exit 77).
  *
- * With `checkedTip`, the commit the staged-reference guard read the run's commits up to, it merges
- * that one fixed commit, never the moving branch name; without one it merges the run branch.
+ * With a merge check, it merges the checked tip, the commit the staged-reference guard read the
+ * run's commits up to, never the moving branch name, and each fast-forward first checks every
+ * commit it would bring to canonical, the conflict resolver's included. Without one it merges the
+ * run branch.
  *
  * The live checkout only ever fast-forwards: a `--no-ff` merge, and any conflict an optional
  * `resolveConflict` agent works through, happen in a scratch worktree, and the live tree then
@@ -195,9 +227,9 @@ export async function mergeRunBack(
 	projectDir: string,
 	worktree: WorktreePlan,
 	resolveConflict?: MergeConflictResolver,
-	checkedTip?: string,
+	check?: MergeCheck,
 ): Promise<MergeBackResult> {
-	const source = await mergeSource(worktree, checkedTip);
+	const source = await mergeSource(worktree, check?.tip);
 	if (source === 'moved') return { status: 'blocked' };
 	if (!source.tip || source.tip === worktree.baseSha) return { status: 'noop' };
 
@@ -210,10 +242,10 @@ export async function mergeRunBack(
 	]);
 	if (status === undefined || status.trim() !== '') return { status: 'blocked' };
 
-	if (await gitSuccess(projectDir, ['merge', '--ff-only', source.merge])) {
-		return { status: 'merged' };
-	}
 	const liveHead = await readGitHead(projectDir);
+	const direct = await fastForwardChecked(projectDir, liveHead, source.merge, check);
+	if (direct !== 'not-fast-forward')
+		return { status: direct === 'landed' ? 'merged' : 'blocked' };
 	if (liveHead === undefined) return { status: 'conflict' };
 	const mergeCommit = await buildMergeCommit(
 		projectDir,
@@ -222,8 +254,8 @@ export async function mergeRunBack(
 		source.merge,
 		resolveConflict,
 	);
-	if (mergeCommit && (await gitSuccess(projectDir, ['merge', '--ff-only', mergeCommit]))) {
-		return { status: 'merged' };
-	}
-	return { status: 'conflict' };
+	if (mergeCommit === undefined) return { status: 'conflict' };
+	const merged = await fastForwardChecked(projectDir, liveHead, mergeCommit, check);
+	if (merged === 'refused') return { status: 'blocked' };
+	return { status: merged === 'landed' ? 'merged' : 'conflict' };
 }

@@ -3,6 +3,7 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { runRepoDir } from 'aidd-shared/plan/types';
 
+import type { MergeCheck } from './staged-reference-landing.ts';
 import type { GitCommitSummary, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { gitCommitPathChangesStrict } from './git-file-changes.ts';
@@ -107,6 +108,17 @@ async function commitViolations(
 	return changes
 		.filter(({ path }) => guarded.has(path))
 		.map(({ path, status }) => ({ commit: hash, path, status }));
+}
+
+/** The merge check finalization hands to merge-back: the run branch commit the guard checked and
+ * the guarded paths, or undefined when no tip was checked (no references, or not a worktree run). */
+export function stagedReferenceMergeCheck(
+	acc: RunAccumulator,
+	deps: Pick<OrchestratorDeps, 'stagedReferences'>,
+): MergeCheck | undefined {
+	const tip = acc.stagedReferenceGuard?.checkedTip;
+	const guarded = deps.stagedReferences?.guarded;
+	return tip === undefined || guarded === undefined ? undefined : { guarded, tip };
 }
 
 export function stagedReferenceViolated(acc: RunAccumulator): boolean {

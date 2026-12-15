@@ -10,6 +10,7 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { join } from 'node:path';
 
 import type { MergeConflictResolver } from './merge-resolver.ts';
+import type { MergeCheck } from './staged-reference-landing.ts';
 import type { OrchestratorDeps } from './types.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
@@ -107,12 +108,12 @@ export function worktreeOrchestratorDeps(
 	const worktree = plan.worktree;
 	if (!worktree) throw new Error('worktreeOrchestratorDeps requires plan.worktree');
 	return {
-		finalizeWorktree: (exitCode: number, checkedTip?: string) =>
+		finalizeWorktree: (exitCode: number, mergeCheck?: MergeCheck) =>
 			plan.mode === 'audit'
 				? finalizeAuditWorktree(plan.projectDir, worktree)
 				: finalizeCodingWorktree({
-						checkedTip,
 						exitCode,
+						mergeCheck,
 						projectDir: plan.projectDir,
 						resolveConflict,
 						retakeCheckout,
@@ -126,8 +127,8 @@ export function worktreeOrchestratorDeps(
 /** An audit keeps the project's checkout lease for its whole run; a coding run gave it up after
  * setup and takes it again for its canonical writes, merge-back included. */
 async function finalizeCodingWorktree(input: {
-	checkedTip: string | undefined;
 	exitCode: number;
+	mergeCheck: MergeCheck | undefined;
 	projectDir: string;
 	resolveConflict: MergeConflictResolver;
 	retakeCheckout: RetakeCheckout | undefined;

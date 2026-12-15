@@ -25,7 +25,10 @@ import { preExistingChangeSummary } from './pre-existing-paths.ts';
 import { stampRunClose } from './run-close-stamp.ts';
 import { runEndGuardFindings } from './run-end-guard-findings.ts';
 import { checkRunGuards, settleRunGuardOutcomes } from './run-guards.ts';
-import { stagedReferenceLedgerFields } from './staged-reference-guard.ts';
+import {
+	stagedReferenceLedgerFields,
+	stagedReferenceMergeCheck,
+} from './staged-reference-guard.ts';
 import { type OrchestratorDeps, type RunAccumulator, runRuntimeFields } from './types.ts';
 
 // Iteration-level artifact writers live in ./iteration-artifacts.ts; this module owns the
@@ -194,8 +197,8 @@ export async function writeRunSummary(
 	let effectiveSummary = summaryWithRunEndChecks;
 	let checkoutUnheld = false;
 	if (deps.finalizeWorktree) {
-		const tip = acc.stagedReferenceGuard?.checkedTip;
-		const finalization = await deps.finalizeWorktree(finalExitCode, tip);
+		const mergeCheck = stagedReferenceMergeCheck(acc, deps);
+		const finalization = await deps.finalizeWorktree(finalExitCode, mergeCheck);
 		checkoutUnheld = finalization.checkoutUnheld === true;
 		if (finalization.overrideExitCode !== undefined) {
 			effectiveExitCode = finalization.overrideExitCode;

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 
 import type { WorktreePlan } from 'aidd-shared/plan/types';
 
+import type { MergeCheck } from '../../cli/src/orchestrator/run/staged-reference-landing.ts';
+
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
 import { createRunAccumulator } from '../../cli/src/orchestrator/run/run-accumulator.ts';
@@ -49,6 +51,10 @@ async function commitIn(dir: string, file: string): Promise<string> {
 	return await git(dir, ['rev-parse', 'HEAD']);
 }
 
+function mergeCheck(tip: string | undefined): MergeCheck | undefined {
+	return tip === undefined ? undefined : { guarded: stagedReferences.guarded, tip };
+}
+
 async function checkedTip(projectDir: string, worktree: WorktreePlan): Promise<string | undefined> {
 	const acc = createRunAccumulator('merge_tip_test', Date.now());
 	await checkStagedReferences(acc, { ...plan(projectDir), worktree }, { stagedReferences });
@@ -67,7 +73,7 @@ describe('the checked tip is the merged tip', () => {
 			const session = await seedWorktreeMetadata(projectDir, worktree.dir);
 
 			const finalization = await finalizeRunWorktree({
-				checkedTip: tip,
+				mergeCheck: mergeCheck(tip),
 				exitCode: orchestratorExitCodes.success,
 				projectDir,
 				session,
@@ -92,7 +98,7 @@ describe('the checked tip is the merged tip', () => {
 			const session = await seedWorktreeMetadata(projectDir, worktree.dir);
 
 			const finalization = await finalizeRunWorktree({
-				checkedTip: tip,
+				mergeCheck: mergeCheck(tip),
 				exitCode: orchestratorExitCodes.success,
 				projectDir,
 				session,
@@ -157,7 +163,7 @@ describe('the checked tip is the merged tip', () => {
 			const session = await seedWorktreeMetadata(projectDir, worktree.dir);
 
 			await finalizeRunWorktree({
-				checkedTip: undefined,
+				mergeCheck: undefined,
 				exitCode: orchestratorExitCodes.success,
 				projectDir,
 				session,
@@ -169,4 +175,73 @@ describe('the checked tip is the merged tip', () => {
 			await removeTempTree(root);
 		}
 	});
+});
+
+// A conflict resolver writes a merge commit the guard never saw, and canonical fast-forwards onto
+// it. Every commit that landing would bring is checked against canonical's tip first.
+describe('the landing after a resolved conflict', () => {
+	async function conflictedRun(root: string): Promise<{
+		live: string;
+		projectDir: string;
+		tip: string;
+		worktree: WorktreePlan;
+	}> {
+		const { projectDir, worktree } = await projectWithRunWorktree(root);
+		await writeFile(join(worktree.dir, 'file.txt'), 'from the run\n');
+		await git(worktree.dir, ['commit', '-q', '-am', 'run edit']);
+		const tip = await checkedTip(projectDir, worktree);
+		if (tip === undefined) throw new Error('the guard checked no tip');
+		await writeFile(join(projectDir, 'file.txt'), 'from canonical\n');
+		await git(projectDir, ['commit', '-q', '-am', 'canonical edit']);
+		return { live: await git(projectDir, ['rev-parse', 'HEAD']), projectDir, tip, worktree };
+	}
+
+	function resolver(addStagedCopy: boolean) {
+		return async (scratch: string): Promise<boolean> => {
+			await writeFile(join(scratch, 'file.txt'), 'resolved\n');
+			await git(scratch, ['add', 'file.txt']);
+			if (addStagedCopy) {
+				await mkdir(join(scratch, '.aidd', 'docs', 'reference'), { recursive: true });
+				await writeFile(join(scratch, stagedReferences.guarded[0] ?? ''), '# ref\n');
+				await git(scratch, ['add', '-f', stagedReferences.guarded[0] ?? '']);
+			}
+			await git(scratch, ['commit', '-q', '--no-edit']);
+			return true;
+		};
+	}
+
+	for (const addStagedCopy of [false, true]) {
+		test(
+			addStagedCopy
+				? 'a resolver commit that adds a staged copy is refused'
+				: 'an ordinary resolved conflict lands',
+			async () => {
+				const root = await testTempDir(`staged-merge-resolved-${String(addStagedCopy)}`);
+				try {
+					const { live, projectDir, tip, worktree } = await conflictedRun(root);
+					const session = await seedWorktreeMetadata(projectDir, worktree.dir);
+
+					const finalization = await finalizeRunWorktree({
+						exitCode: orchestratorExitCodes.success,
+						mergeCheck: mergeCheck(tip),
+						projectDir,
+						resolveConflict: resolver(addStagedCopy),
+						session,
+						worktree,
+					});
+
+					if (addStagedCopy) {
+						expect(finalization.mergeStatus).toBe('blocked');
+						expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(live);
+					} else {
+						expect(finalization.mergeStatus).toBe('merged');
+						expect(await git(projectDir, ['rev-parse', 'HEAD^1'])).toBe(live);
+						expect(await git(projectDir, ['rev-parse', 'HEAD^2'])).toBe(tip);
+					}
+				} finally {
+					await removeTempTree(root);
+				}
+			},
+		);
+	}
 });

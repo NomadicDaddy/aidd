@@ -94,9 +94,9 @@ describe('the staged-reference guard through a real run', () => {
 				},
 				{
 					backend,
-					finalizeWorktree: async (code, tip) => {
+					finalizeWorktree: async (code, check) => {
 						finalizedWith = code;
-						finalizedTip = tip;
+						finalizedTip = check?.tip;
 						return { evidenceFiles: 0, mergeStatus: 'discarded' };
 					},
 					rootDir,

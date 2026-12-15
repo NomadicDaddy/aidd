@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.10] - 2026-12-15
+
+### Changed
+
+- When a coding run completes a feature and ends successfully, aidd now dates the record and lists its files itself, instead of keeping whatever the agent wrote. `completedAt` and `updatedAt` take aidd's own clock, so a guessed or future date no longer stands. `affectedFiles` keeps its existing entries, adds the files that feature's own commits changed, and drops any listed path that is no longer there. A listed glob is kept as written. In a shared checkout, a changed file counts only when the run is on record as touching it, so another session's commit landing during the run adds only files the run itself wrote or named. In a run worktree, every file in the feature's commits counts. A completion that changed no file aidd can attribute keeps no list, and check-features still warns about it. A run that fails, stops, parks or flails leaves both dates as the agent left them. In a worktree run the change reaches the main record only through a successful merge, and the run summary says the fields were staged until then. The coding and in-progress prompts now tell the agent to leave these three fields to aidd.
+
 ## [3.11.9] - 2026-12-15
 
 ### Fixed

@@ -8,7 +8,6 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunEvidence } from './dirty-source-attribution.ts';
-import type { CommitPathChange } from './git-file-changes.ts';
 import type { RunCloseEvidence } from './run-close-evidence.ts';
 import type { OrchestratorDeps, RunAccumulator } from './types.ts';
 
@@ -39,21 +38,27 @@ interface PathCheck {
  * the path needs evidence: a recorded write (a tool call or the backend's closing `filesModified`)
  * or an exact mention in a recorded command, so a concurrent commit to a path the run never
  * recorded or named stays out. That is path evidence, not proof of authorship. */
-function runOwnsPath(check: PathCheck, { path, status }: CommitPathChange): boolean {
-	if (status.startsWith('D') || path.startsWith('.aidd/')) return false;
+function runOwnsPath(check: PathCheck, path: string): boolean {
+	if (path.startsWith('.aidd/')) return false;
 	if (check.inWorktree) return true;
 	return runTouchedPath(check.touched, check.checkoutDir, path);
 }
 
-/** The paths this feature's attributed commits changed that the run owns. A commit is only ever
- * attributed to a project that is its repository's root (`readGitHead`), so git's paths are already
- * project-relative, in place and in a run worktree. */
+/** What a feature's attributed commits changed that the run owns. `filed` excludes deletions;
+ * `literal` also holds them, as git's proof that an exact string is a path, not a pattern. */
+interface CommittedPaths {
+	filed: Set<string>;
+	literal: Set<string>;
+}
+
+/** A commit is only ever attributed to a project that is its repository's root (`readGitHead`),
+ * so git's paths are already project-relative, in place and in a run worktree. */
 async function featurePaths(
 	plan: RunPlan,
 	acc: RunAccumulator,
 	evidence: RunCloseEvidence,
 	featureId: string,
-): Promise<string[]> {
+): Promise<CommittedPaths> {
 	const checkoutDir = runRepoDir(plan);
 	const hashes = new Set(evidence.featureCommits.get(featureId) ?? []);
 	const attributed = await filterRunAttributedCommits(
@@ -67,31 +72,39 @@ async function featurePaths(
 		inWorktree: plan.worktree !== undefined,
 		touched: { commandsRun: acc.commandsRun, runRecordedPaths: evidence.reportedPaths },
 	};
-	const paths = new Set<string>();
+	const committed: CommittedPaths = { filed: new Set(), literal: new Set() };
 	for (const commit of attributed) {
-		const changes = await gitCommitPathChanges(checkoutDir, commit.hash);
-		for (const change of changes) if (runOwnsPath(check, change)) paths.add(change.path);
+		for (const { path, status } of await gitCommitPathChanges(checkoutDir, commit.hash)) {
+			if (!runOwnsPath(check, path)) continue;
+			committed.literal.add(path);
+			if (!status.startsWith('D')) committed.filed.add(path);
+		}
 	}
-	return [...paths];
+	return committed;
 }
 
-/** A listed entry stays while it names something: a path still in the checkout, or a glob such as
- * `snapshots/*-initializer.md`, which names files and is never itself a path on disk. */
-function stillNamesFiles(entry: string, checkoutDir: string): boolean {
+/** A listed pattern with no exact git-path evidence is kept as written; any other entry, a
+ * committed path included, is kept only if it exists. */
+function stillNamesFiles(
+	entry: string,
+	literal: ReadonlySet<string>,
+	checkoutDir: string,
+): boolean {
 	if (entry.trim() === '') return false;
-	return /[*?[\]{}]/.test(entry) || existsSync(join(checkoutDir, entry));
+	if (!literal.has(entry) && /[*?[\]{}]/.test(entry)) return true;
+	return existsSync(join(checkoutDir, entry));
 }
 
 function withAffectedFiles(
 	feature: Feature,
-	paths: readonly string[],
+	committed: CommittedPaths,
 	checkoutDir: string,
 ): Feature {
 	const existing = Array.isArray(feature.affectedFiles)
 		? feature.affectedFiles.filter((path): path is string => typeof path === 'string')
 		: [];
-	const union = [...new Set([...existing, ...paths])]
-		.filter((entry) => stillNamesFiles(entry, checkoutDir))
+	const union = [...new Set([...existing, ...committed.filed])]
+		.filter((entry) => stillNamesFiles(entry, committed.literal, checkoutDir))
 		.sort();
 	const { affectedFiles: _previous, ...rest } = feature;
 	return union.length > 0 ? { ...rest, affectedFiles: union } : rest;
@@ -110,8 +123,8 @@ async function stampFeature(input: {
 	const { acc, deps, evidence, featureId, plan, stampedAt } = input;
 	const feature = await deps.store.readFeature(featureId).catch(() => undefined);
 	if (feature?.status !== 'completed' || feature.passes !== true) return undefined;
-	const paths = await featurePaths(plan, acc, evidence, featureId);
-	const filed = withAffectedFiles(feature, paths, runRepoDir(plan));
+	const committed = await featurePaths(plan, acc, evidence, featureId);
+	const filed = withAffectedFiles(feature, committed, runRepoDir(plan));
 	await deps.store.writeFeature({ ...filed, completedAt: stampedAt, updatedAt: stampedAt });
 	return filed.affectedFiles ? 'filed' : 'unfiled';
 }

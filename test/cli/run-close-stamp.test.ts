@@ -141,6 +141,59 @@ describe('stampRunClose in place', () => {
 		]);
 	});
 
+	// A path git reported is a literal, so glob characters in its name never spare it the existence
+	// check: deleted by a later commit, it is dropped, whether or not the record also lists it.
+	describe('a committed path with glob characters in its name', () => {
+		async function deletedAfterAdding(name: string, listed: string[]) {
+			const { projectDir, store } = await makeProject(await fixtureRoot(name));
+			await store.writeFeature(agentCompleted({ affectedFiles: listed }));
+			const added = await commitFiles(
+				projectDir,
+				{ 'src/file[1].ts': 'x\n', 'src/kept[2].ts': 'y\n' },
+				'add',
+			);
+			await git(projectDir, ['rm', '-q', '--', 'src/file[1].ts']);
+			await git(projectDir, ['commit', '-q', '-m', 'delete']);
+			const deleted = await git(projectDir, ['rev-parse', 'HEAD']);
+			const acc = acceptedRun({
+				hashes: [added, deleted],
+				reportedPaths: ['src/file[1].ts', 'src/kept[2].ts'],
+			});
+			await stampRunClose({ store }, inPlacePlan(projectDir), acc, 'completed', success);
+			return (await store.readFeature(featureId)).affectedFiles;
+		}
+
+		test('is dropped when a later commit deletes it', async () => {
+			expect(await deletedAfterAdding('literal-add-delete', [])).toEqual(['src/kept[2].ts']);
+		});
+
+		test('is dropped even when the record also lists it', async () => {
+			expect(
+				await deletedAfterAdding('literal-listed', ['skills/*/SKILL.md', 'src/file[1].ts']),
+			).toEqual(['skills/*/SKILL.md', 'src/kept[2].ts']);
+		});
+	});
+
+	// The deletion alone is git's proof the listed string is a path, so a listed entry the run only
+	// deleted is dropped, and the deletion itself adds nothing to the list.
+	test('a listed glob-named file the run only deleted is dropped', async () => {
+		const { projectDir, store } = await makeProject(await fixtureRoot('literal-delete-only'));
+		await commitFiles(projectDir, { 'src/file[1].ts': 'x\n' }, 'before the run');
+		await store.writeFeature(
+			agentCompleted({ affectedFiles: ['snapshots/*-initializer.md', 'src/file[1].ts'] }),
+		);
+		await git(projectDir, ['rm', '-q', '--', 'src/file[1].ts']);
+		await git(projectDir, ['commit', '-q', '-m', 'delete']);
+		const deleted = await git(projectDir, ['rev-parse', 'HEAD']);
+		const acc = acceptedRun({ hashes: [deleted], reportedPaths: ['src/file[1].ts'] });
+
+		await stampRunClose({ store }, inPlacePlan(projectDir), acc, 'completed', success);
+
+		expect((await store.readFeature(featureId)).affectedFiles).toEqual([
+			'snapshots/*-initializer.md',
+		]);
+	});
+
 	test('a metadata-only completion leaves affectedFiles unset rather than inventing one', async () => {
 		const { projectDir, store } = await makeProject(await fixtureRoot('metadata-only'));
 		await store.writeFeature(agentCompleted({ affectedFiles: ['never-existed.ts'] }));

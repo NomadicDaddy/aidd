@@ -177,6 +177,22 @@
 		"verify-minification": "bun scripts/verify-minification.ts",
 		"typecheck": "tsc --noEmit && bun run --cwd frontend typecheck"
 	},
+	"smokestack": {
+		"runtimeData": [
+			"data/aidd-panel.db",
+			"data/aidd-panel.db-journal",
+			"data/aidd-panel.db-shm",
+			"data/aidd-panel.db-wal",
+			"data/aidd-panel.db.lock",
+			"data/aidd-panel.db.writer",
+			"data/build-analysis/",
+			"data/director/",
+			"data/provider-rest/",
+			"data/run-logs/",
+			"data/scheduled-no-project/",
+			"data/smoke-qc/"
+		]
+	},
 	"type": "module",
 	"workspaces": [
 		"backend",

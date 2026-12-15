@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.8] - 2026-12-14
+
+### Fixed
+
+- The feature-review sweep reads each record path as that exact path. Before, a path holding `*`, `?`, `[` or a leading `:(` was handed to git as a pattern, so a record naming `src/[ab].ts` could be judged on `src/a.ts`'s newer commit. A path naming a folder still covers the files under it.
+
 ## [3.11.7] - 2026-12-14
 
 ### Fixed

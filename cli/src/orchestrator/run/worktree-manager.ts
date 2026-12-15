@@ -124,7 +124,7 @@ async function buildMergeCommit(
 	projectDir: string,
 	worktree: WorktreePlan,
 	liveHead: string,
-	tip: string,
+	source: string,
 	resolveConflict: MergeConflictResolver | undefined,
 ): Promise<string | undefined> {
 	const scratch = `${worktree.dir}-merge`;
@@ -132,7 +132,7 @@ async function buildMergeCommit(
 		return undefined;
 	}
 	try {
-		const clean = await gitSuccess(scratch, ['merge', '--no-ff', '--no-edit', tip]);
+		const clean = await gitSuccess(scratch, ['merge', '--no-ff', '--no-edit', source]);
 		if (!clean && !(resolveConflict && (await resolveConflict(scratch, worktree.branch)))) {
 			return undefined;
 		}
@@ -153,19 +153,20 @@ export async function runBranchTip(
 	return tip === undefined || tip === '' ? undefined : tip;
 }
 
-/** The one commit merge-back takes: the checked tip when the run branch still points at it, or
- * the worktree's HEAD when nothing was checked; 'moved' when the branch is unreadable or has moved
- * past what was checked. */
-async function mergeTip(
+/** What merge-back takes. With a checked tip, that one commit, while the run branch still points at
+ * it, and 'moved' once the branch is unreadable or has moved past it. Without one, the run branch by
+ * name, its advance read from the worktree's HEAD, as before staged-reference checking. */
+async function mergeSource(
 	worktree: WorktreePlan,
 	checkedTip: string | undefined,
-): Promise<'moved' | string | undefined> {
+): Promise<'moved' | { merge: string; tip: string | undefined }> {
 	if (checkedTip === undefined) {
-		return (
-			(await gitOutput(worktree.dir, ['rev-parse', '--verify', 'HEAD']))?.trim() || undefined
-		);
+		const head = await gitOutput(worktree.dir, ['rev-parse', '--verify', 'HEAD']);
+		return { merge: worktree.branch, tip: head?.trim() || undefined };
 	}
-	if ((await runBranchTip(worktree.dir, worktree.branch)) === checkedTip) return checkedTip;
+	if ((await runBranchTip(worktree.dir, worktree.branch)) === checkedTip) {
+		return { merge: checkedTip, tip: checkedTip };
+	}
 	console.warn(
 		`[worktree] run branch ${worktree.branch} is unreadable or no longer at the commit the staged-reference guard checked (${checkedTip}); merge not attempted.`,
 	);
@@ -181,11 +182,12 @@ async function mergeTip(
  * - `conflict` — a real merge conflict that wasn't resolved; the branch is left intact for
  *                manual resolution (the caller parks the run, exit 77).
  *
- * It merges one fixed commit, never the moving branch name: `checkedTip`, the commit the
- * staged-reference guard read the run's commits up to, when given, and the worktree's HEAD
- * otherwise. The live checkout only ever fast-forwards: a `--no-ff` merge, and any conflict an
- * optional `resolveConflict` agent works through, happen in a scratch worktree, and the live tree
- * then fast-forwards onto the finished commit. If the live tip moved meanwhile, that fast-forward
+ * With `checkedTip`, the commit the staged-reference guard read the run's commits up to, it merges
+ * that one fixed commit, never the moving branch name; without one it merges the run branch.
+ *
+ * The live checkout only ever fast-forwards: a `--no-ff` merge, and any conflict an optional
+ * `resolveConflict` agent works through, happen in a scratch worktree, and the live tree then
+ * fast-forwards onto the finished commit. If the live tip moved meanwhile, that fast-forward
  * fails and the run parks rather than merging onto work it never saw. Always merges, never
  * rebases/squashes — the run ledger records commit SHAs on the worktree branch and a rebase
  * would make them unreachable. */
@@ -195,9 +197,9 @@ export async function mergeRunBack(
 	resolveConflict?: MergeConflictResolver,
 	checkedTip?: string,
 ): Promise<MergeBackResult> {
-	const tip = await mergeTip(worktree, checkedTip);
-	if (tip === 'moved') return { status: 'blocked' };
-	if (!tip || tip === worktree.baseSha) return { status: 'noop' };
+	const source = await mergeSource(worktree, checkedTip);
+	if (source === 'moved') return { status: 'blocked' };
+	if (!source.tip || source.tip === worktree.baseSha) return { status: 'noop' };
 
 	// A clean live tree means no tracked changes AND no non-ignored untracked files — an
 	// untracked operator file the merge would create still counts as dirty and must block.
@@ -208,7 +210,7 @@ export async function mergeRunBack(
 	]);
 	if (status === undefined || status.trim() !== '') return { status: 'blocked' };
 
-	if (await gitSuccess(projectDir, ['merge', '--ff-only', tip])) {
+	if (await gitSuccess(projectDir, ['merge', '--ff-only', source.merge])) {
 		return { status: 'merged' };
 	}
 	const liveHead = await readGitHead(projectDir);
@@ -217,7 +219,7 @@ export async function mergeRunBack(
 		projectDir,
 		worktree,
 		liveHead,
-		tip,
+		source.merge,
 		resolveConflict,
 	);
 	if (mergeCommit && (await gitSuccess(projectDir, ['merge', '--ff-only', mergeCommit]))) {

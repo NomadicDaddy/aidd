@@ -144,4 +144,29 @@ describe('the checked tip is the merged tip', () => {
 			await removeTempTree(root);
 		}
 	});
+
+	// With no checked tip (no staged references to guard), merge-back takes the run branch by name,
+	// as it always has: work the agent committed on a detached HEAD, off that branch, stays out.
+	test('without a checked tip, detached work off the run branch is not merged', async () => {
+		const root = await testTempDir('staged-merge-tip-unchecked');
+		try {
+			const { projectDir, worktree } = await projectWithRunWorktree(root);
+			const base = await git(projectDir, ['rev-parse', 'HEAD']);
+			await git(worktree.dir, ['checkout', '-q', '--detach']);
+			await commitIn(worktree.dir, 'detached.txt');
+			const session = await seedWorktreeMetadata(projectDir, worktree.dir);
+
+			await finalizeRunWorktree({
+				checkedTip: undefined,
+				exitCode: orchestratorExitCodes.success,
+				projectDir,
+				session,
+				worktree,
+			});
+
+			expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(base);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
 });

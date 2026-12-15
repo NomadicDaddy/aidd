@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.12] - 2026-12-15
+
+### Changed
+
+- check-features now reports a feature record whose `createdAt`, `updatedAt` or `completedAt` doesn't parse as a date, and one whose `createdAt` is later than its `updatedAt`, beside the existing check for a stamp more than 10 minutes in the future. On a record the Spernakit template seeded (one with `spernakit_version`), these two are warnings instead, because a derived app can't edit that record. A `completedAt` earlier than `createdAt` is still accepted: `createdAt` dates the record and `completedAt` the work, so a record written after the work can show it finishing first.
+
 ## [3.11.11] - 2026-12-15
 
 ### Fixed

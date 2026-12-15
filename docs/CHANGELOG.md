@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.13] - 2026-12-15
+
+### Fixed
+
+- A coding or skill run no longer gets the reference files aidd copies in for it accepted into its own commits. Before, those copies under `.aidd/docs/` and `.aidd/skills/` were committed whenever the project's own `.gitignore` didn't hide them. aidd now lists each copy it writes in the repository's own `info/exclude`, so `git add` skips it, and it checks before the agent starts that the project's ignore rules really hide every copy. If a `.gitignore` rule would still show one, the run doesn't start, and the message names the file and the rule. A reference the repository already tracks is left exactly as it is. If a run's own commits still add, change or delete a staged copy, the run ends with exit code 80 and names each file and commit, and a worktree run's changes aren't merged. aidd doesn't rewrite those commits.
+
 ## [3.11.12] - 2026-12-15
 
 ### Changed

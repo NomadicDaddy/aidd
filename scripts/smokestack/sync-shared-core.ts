@@ -179,7 +179,7 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 
 	if (options.check) {
 		const scope = [
-			...scopeFindings(reports, manifest, deliveries ?? {}, fleetRoot, options.only),
+			...scopeFindings(reports, manifest, deliveries ?? {}, fleetRoot, read, options.only),
 			...membershipFindings(manifest, fleetRoot, read, options.only),
 		];
 		// Rows already known (an end date) and repositories that keep their own gate (a decision),
@@ -229,7 +229,7 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 		options.retire.has(report.group) ? { ...report, findings: [] } : report,
 	);
 	// The whole manifest, not the selection: a narrowed write has to know what else a target takes.
-	const code = reportWrite(writing, manifest, fleetRoot, root, options, run, rehearsal);
+	const code = reportWrite(writing, manifest, fleetRoot, root, options, run, read, rehearsal);
 	return run.unrecorded.length > 0 || unreadable.length > 0 ? Math.max(code, 1) : code;
 }
 

@@ -119,7 +119,7 @@ async function cacheStatus(
 		const assessed =
 			cache === null || step.cache === null
 				? { reason: 'no cache declared', replay: false }
-				: await cache.assess(step);
+				: await cache.assess(step, { statusOnly: true });
 		const verdict = assessed.replay ? 'would-replay' : 'would-run';
 		console.info(`${step.name}\t${verdict}\t${assessed.reason}`);
 	}

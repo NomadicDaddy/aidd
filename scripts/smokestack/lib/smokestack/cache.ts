@@ -53,7 +53,12 @@ type Assessment =
 	{ before: null | Snapshot; reason: string; replay: false } | { reason: string; replay: true };
 
 export interface CacheSession {
-	assess: (step: Step) => Promise<Assessment>;
+	/**
+	 * Whether the step would replay, and the snapshot a run records against. With `statusOnly`,
+	 * nothing will run, so a step that misses on its key alone is answered before its inputs are
+	 * hashed, and its `before` is null.
+	 */
+	assess: (step: Step, options?: { statusOnly?: boolean }) => Promise<Assessment>;
 	/** Drops the step's entry: it ran and did not pass. */
 	forget: (step: Step) => void;
 	/** Called after the step exited 0: its pass recorded, not recorded and why, or its tree moved. */
@@ -131,32 +136,26 @@ function inputChange(was: Record<string, string>, now: Record<string, string>): 
 	return `input ${first} ${how}${more}`;
 }
 
-/** What differs between a recorded snapshot and a current one, or null when nothing does. */
-function difference(was: Snapshot, now: Snapshot): null | string {
-	return keyChange(was, now) ?? inputChange(was.inputs, now.inputs);
-}
-
 /**
  * What moved while a step ran, inputs read first so a key change never hides a changed path, and
  * both named when both moved. Null when the two snapshots agree.
  */
 function midRunChange(before: Snapshot, after: Snapshot): null | string {
-	const key = keyChange(before, after);
+	const key = keyChange(before.key, after.key);
 	const inputs = inputChange(before.inputs, after.inputs);
 	if (key !== null && inputs !== null) return `${key} and ${inputs}`;
 	return inputs ?? key;
 }
 
 /** The first part of the key that differs, or null. */
-function keyChange(was: Snapshot, now: Snapshot): null | string {
-	if (was.key.runner !== now.key.runner) return 'the runner changed';
-	if (was.key.bun !== now.key.bun) return `Bun changed (${was.key.bun} to ${now.key.bun})`;
-	if (was.key.path !== now.key.path) return 'the program search path changed (PATH or PATHEXT)';
-	if (JSON.stringify(was.key.argv) !== JSON.stringify(now.key.argv)) return 'the command changed';
-	if (was.key.scripts !== now.key.scripts) return "package.json's scripts changed";
-	if (was.key.env !== now.key.env)
-		return 'the keyed environment changed (a value or a .env file)';
-	if (was.key.revision !== now.key.revision) return 'the commit changed';
+function keyChange(was: KeyParts, now: KeyParts): null | string {
+	if (was.runner !== now.runner) return 'the runner changed';
+	if (was.bun !== now.bun) return `Bun changed (${was.bun} to ${now.bun})`;
+	if (was.path !== now.path) return 'the program search path changed (PATH or PATHEXT)';
+	if (JSON.stringify(was.argv) !== JSON.stringify(now.argv)) return 'the command changed';
+	if (was.scripts !== now.scripts) return "package.json's scripts changed";
+	if (was.env !== now.env) return 'the keyed environment changed (a value or a .env file)';
+	if (was.revision !== now.revision) return 'the commit changed';
 	return null;
 }
 
@@ -185,7 +184,7 @@ export function openCache(options: CacheOptions): CacheSession {
 		),
 	);
 
-	const snapshot = async (step: Step, cache: CachedSpec): Promise<Snapshot> => {
+	const keyOf = (step: Step, cache: CachedSpec): KeyParts => {
 		// With a list, the .env files a step's own processes may load are keyed beside the values
 		// (env.ts).
 		const values = options.keyedEnv.map(keyedValue);
@@ -193,7 +192,7 @@ export function openCache(options: CacheOptions): CacheSession {
 		const env = sha256([...values, ...dotenv]);
 		const revision = cache.keyOnRevision ? revisionOf(root) : null;
 		const scripts = scriptsKey(root, step.run);
-		const key = {
+		return {
 			argv: step.run,
 			bun: Bun.version,
 			env,
@@ -202,34 +201,62 @@ export function openCache(options: CacheOptions): CacheSession {
 			runner,
 			scripts,
 		};
-		return { inputs: hashFiles(root, await collectInputs(root, cache, producers)), key };
+	};
+	const inputsOf = async (cache: CachedSpec): Promise<Record<string, string>> =>
+		hashFiles(root, await collectInputs(root, cache, producers));
+	const snapshot = async (step: Step, cache: CachedSpec): Promise<Snapshot> => {
+		const key = keyOf(step, cache);
+		return { inputs: await inputsOf(cache), key };
+	};
+	/** Why a step runs whatever its inputs hold: forced, required, never passed, or a new key. */
+	const cheapMiss = (step: Step, key: KeyParts): null | string => {
+		if (force) return '--force';
+		// A step that must not skip never replays: an input outside its key could be gone now.
+		if (step.onSkip === 'fail') return REQUIRED;
+		const entry = store.entries.get(step.name);
+		if (entry === undefined) return 'no pass recorded';
+		return keyChange(entry.key, key);
 	};
 	const save = (): void => {
 		writeStore(root, store.entries);
 	};
 
 	return {
-		assess: async (step) => {
+		assess: async (step, { statusOnly = false } = {}) => {
 			const cache = step.cache;
 			if (cache === null) return { before: null, reason: 'no cache declared', replay: false };
 			if (cache.state === 'uncacheable') {
 				return { before: null, reason: `uncacheable: ${cache.reason}`, replay: false };
 			}
-			let before: Snapshot;
-			try {
-				before = await snapshot(step, cache);
-			} catch (err) {
+			const unkeyed = (err: unknown): Assessment => {
 				const why = err instanceof Error ? err.message : String(err);
 				return { before: null, reason: `cannot be keyed: ${why}`, replay: false };
+			};
+			let key: KeyParts;
+			try {
+				key = keyOf(step, cache);
+			} catch (err) {
+				return unkeyed(err);
 			}
-			if (force) return { before, reason: '--force', replay: false };
-			// A step that must not skip never replays: an input outside its key could be gone now.
-			if (step.onSkip === 'fail') return { before, reason: REQUIRED, replay: false };
+			// The key is cheap and the inputs are not. A step that runs needs its inputs anyway, as
+			// the before-copy it records; a status view does not, so a cheap miss ends it here.
+			const miss = cheapMiss(step, key);
+			if (miss !== null && statusOnly) return { before: null, reason: miss, replay: false };
+			let before: Snapshot;
+			try {
+				before = { inputs: await inputsOf(cache), key };
+			} catch (err) {
+				return unkeyed(err);
+			}
+			if (miss !== null) return { before, reason: miss, replay: false };
+			// cheapMiss already answered a missing entry; this read is for the type of `entry`.
 			const entry = store.entries.get(step.name);
 			if (entry === undefined) return { before, reason: 'no pass recorded', replay: false };
 			let changed: null | string;
 			try {
-				changed = difference(entry, before) ?? outputShortfall(root, cache.outputs);
+				changed =
+					inputChange(entry.inputs, before.inputs) ??
+					outputShortfall(root, cache.outputs);
 			} catch (err) {
 				// An output removed or locked (EBUSY on Windows) between its glob and its stat or
 				// read is an output not vouched for: the step runs, and the run goes on.

@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import type { Finding, GroupReport } from './check.ts';
 import type { GroupState } from './expected.ts';
 import type { SharedCoreGroup } from './manifest.ts';
+import type { Membership } from './membership.ts';
 
 import { type Deliveries, DELIVERIES_FILE, noRecord } from './deliveries.ts';
 import { dispatchWrite } from './dispatch-record.ts';
@@ -86,6 +87,7 @@ export function reportWrite(
 	root: string,
 	write: { dryRun: boolean; groups: string[]; only?: Set<string>; retire: Set<string> },
 	run: RunRecord,
+	read: (root: string) => Membership,
 	rehearsal?: Rehearsal,
 ): number {
 	const { dryRun, retire } = write;
@@ -135,7 +137,17 @@ export function reportWrite(
 			return 1;
 		}
 	}
-	const plan = planLocks(owned, groups, manifest, fleetRoot, delivery, retire, record, dryRun);
+	const plan = planLocks(
+		owned,
+		groups,
+		manifest,
+		fleetRoot,
+		delivery,
+		retire,
+		record,
+		read,
+		dryRun,
+	);
 	// A delivered file whose installed path changed (move.ts): planned now, applied after the locks.
 	// A rehearsal plans the targets refused above too, so their hooks path is reported as well.
 	const directories = [...plan.targets.map((target) => target.directory), ...plan.rehearsed];

@@ -8,6 +8,13 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.9] - 2026-12-15
+
+### Fixed
+
+- `check:scaffold` now tests the scaffold the way a new project gets it. Before, it ran the scaffold's own `smoke:qc` only where the scaffold sits inside aidd, where its frontend resolves packages through aidd's own install, so a scaffold that only worked inside aidd's tree still passed. After that in-place run, it now copies the scaffold into an empty folder outside aidd, leaving out `node_modules` and any `bun.lock`. It runs a plain `bun install` there and then the copy's own `smoke:qc`, and removes the folder whether the check passes or fails. A failure says which side broke: where the scaffold sits, or in the fresh copy. An install that times out or can't reach the package registry is named as such, with Bun's own message. The install resolves whatever the registry publishes that day, so the full gate no longer replays a cached pass of this step. The fast gate is unchanged. The check takes `--root <dir>` to run against another tree.
+- The initializer prompt and the quickstart's Create Fresh lane now say to run `bun install` before a new project's first `smoke:qc`. They say to run it again after copying a newer scaffold over a project that was already installed, because the earlier lockfile won't list workspaces the newer scaffold adds.
+
 ## [3.11.8] - 2026-12-14
 
 ### Fixed

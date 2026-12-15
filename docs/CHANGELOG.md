@@ -12,7 +12,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- A project diary entry whose frontmatter doesn't parse is now reported instead of shown without its summary and phase. Before, a value such as `summary: 'Phillip\'s'` (a backslash doesn't escape a quote inside single quotes in YAML) made aidd quietly drop the whole frontmatter and list the entry under its heading as if nothing were wrong. The diary now skips that entry and names the file and the parse error, as it already did for a frontmatter date that disagrees with the file's path. A file that merely opens with a longer dashed line still reads as having no frontmatter. The diary-entry skill's final check now parses the written frontmatter and says to fix the quoting (`''`) and check again.
+- A project diary entry whose frontmatter doesn't parse is now reported instead of shown without its summary and phase. Before, a value such as `summary: 'Phillip\'s'` (a backslash doesn't escape a quote inside single quotes in YAML) made aidd quietly drop the whole frontmatter and list the entry under its heading as if nothing were wrong. Now the Diary page and each project's Diary tab show a notice, "N diary files could not be read", naming each file (with its project on the Diary page) and why. It appears on the next scan of the diary files, within 15 seconds. An entry whose frontmatter date disagrees with its file's path, which used to vanish from the panel the same way, is listed there too. A file that merely opens with a longer dashed line still reads as having no frontmatter. The diary-entry skill's final check now parses the written frontmatter and says to fix the quoting (`''`) and check again.
 
 ## [3.11.13] - 2026-12-15
 

@@ -15,6 +15,7 @@ import { DiaryFilterBar } from './DiaryFilterBar.tsx';
 import { diaryFilterRegister, filterDiaryEntries, filterTimelineItems } from './diaryFilters.ts';
 import { groupDiaryByDay } from './diaryItems.ts';
 import { DiaryTimelineGrid, DiaryTimelineList } from './DiaryTimelineList.tsx';
+import { DiaryUnreadableNotice } from './DiaryUnreadableNotice.tsx';
 
 export function DiaryFeed({
 	activityDisclosureLimit,
@@ -77,6 +78,11 @@ export function DiaryFeed({
 					{headerAction}
 				</div>
 			) : null}
+			{/* Outside the filters: a file the diary couldn't read is missing whatever they select. */}
+			<DiaryUnreadableNotice
+				showProject={showProject ?? false}
+				skipped={entriesQuery.data?.pages[0]?.skipped ?? []}
+			/>
 			<DiaryFilterBar
 				header={headerAction ? undefined : filterHeader}
 				kind={kind}

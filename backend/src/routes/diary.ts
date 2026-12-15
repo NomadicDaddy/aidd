@@ -23,7 +23,7 @@ export function createDiaryRoutes(context: WebContext) {
 					...(query.projectPath !== undefined ? { projectPath: query.projectPath } : {}),
 				};
 				const page = await context.diaryService.listEntriesPage(options);
-				return { entries: page.items, nextCursor: page.nextCursor };
+				return { entries: page.items, nextCursor: page.nextCursor, skipped: page.skipped };
 			},
 			{ query: listQuery },
 		)

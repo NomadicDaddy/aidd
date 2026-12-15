@@ -8,6 +8,7 @@ import type { ProjectService } from './projectService.ts';
 import { diaryEntries } from '../db/schema.ts';
 import { encodeProjectId } from '../paths.ts';
 import { recordDataMovement } from './dataMovementTrace.ts';
+import { DiaryReconciler, type DiarySkippedFile } from './diary/reconciler.ts';
 import { scanProjectDiary } from './diary/scan.ts';
 import {
 	type DiaryTimelineItem,
@@ -20,7 +21,6 @@ import { clampLimit, type CursorPage, decodeCursor, encodeCursor } from './pagin
 // the next read re-scans it. Bounds the filesystem cost of reconcile-on-read; new entries still
 // appear within this window, and the per-file content-hash short-circuit keeps an in-window
 // re-scan cheap when it does run.
-const RECONCILE_TTL_MS = 15_000;
 
 export interface DiaryEntryDto {
 	bodyMd: string;
@@ -44,6 +44,11 @@ export interface DiaryEntryDto {
 }
 
 const EMPTY_PAGE: CursorPage<never> = { items: [], nextCursor: null };
+
+/** A page of diary entries, with the diary files the last scan of the listed projects couldn't read. */
+export interface DiaryEntriesPage extends CursorPage<DiaryEntryDto> {
+	skipped: DiarySkippedFile[];
+}
 
 export interface ListDiaryEntriesOptions {
 	cursor?: string;
@@ -79,8 +84,9 @@ export class DiaryService {
 	private readonly db: WebDatabase;
 	private readonly projectService: ProjectService;
 	private readonly rootDir: string;
-	private readonly projectReconciledAt = new Map<string, number>();
-	private allReconciledAt = 0;
+	private readonly reconciler = new DiaryReconciler((projectPath, projectName) =>
+		this.reconcileOne(projectPath, projectName),
+	);
 
 	constructor(input: {
 		commands: DbCommands;
@@ -94,20 +100,21 @@ export class DiaryService {
 		this.rootDir = input.rootDir;
 	}
 
-	async listEntriesPage(
-		options: ListDiaryEntriesOptions = {},
-	): Promise<CursorPage<DiaryEntryDto>> {
+	async listEntriesPage(options: ListDiaryEntriesOptions = {}): Promise<DiaryEntriesPage> {
 		let filterPath: string | undefined;
 		if (options.projectPath) {
 			// Resolve through allowed roots before any filesystem read, and key the query off the
 			// resolved canonical path so it matches the rows reconcile stored. An unknown/disallowed
 			// path yields an empty page — never a global listing and never an arbitrary-path scan.
 			const resolved = await this.resolveProject(options.projectPath);
-			if (!resolved) return EMPTY_PAGE;
-			await this.reconcileProject(resolved);
+			if (!resolved) return { ...EMPTY_PAGE, skipped: [] };
+			await this.reconciler.project(resolved, projectNameFromPath(resolved));
 			filterPath = resolved;
 		} else {
-			await this.reconcileAll();
+			await this.reconciler.all(async () => {
+				const { projects } = await this.projectService.listProjectListings();
+				return projects.map(({ summary }) => ({ name: summary.name, path: summary.path }));
+			});
 		}
 
 		const limit = clampLimit(options.limit);
@@ -143,6 +150,7 @@ export class DiaryService {
 				title: row.title,
 			})),
 			nextCursor,
+			skipped: this.reconciler.skipped(filterPath),
 		};
 	}
 
@@ -194,26 +202,17 @@ export class DiaryService {
 		return and(...filters);
 	}
 
-	private async reconcileProject(projectPath: string): Promise<void> {
-		const key = projectPath.replaceAll('/', '\\').toLowerCase();
-		if (Date.now() - (this.projectReconciledAt.get(key) ?? 0) < RECONCILE_TTL_MS) return;
-		this.projectReconciledAt.set(key, Date.now());
-		await this.reconcileOne(projectPath, projectNameFromPath(projectPath));
-	}
-
-	private async reconcileAll(): Promise<void> {
-		if (Date.now() - this.allReconciledAt < RECONCILE_TTL_MS) return;
-		this.allReconciledAt = Date.now();
-		const { projects } = await this.projectService.listProjectListings();
-		for (const project of projects) {
-			const key = project.summary.path.replaceAll('/', '\\').toLowerCase();
-			this.projectReconciledAt.set(key, Date.now());
-			await this.reconcileOne(project.summary.path, project.summary.name);
-		}
-	}
-
-	private async reconcileOne(projectPath: string, projectName: string): Promise<void> {
-		const { entries } = await scanProjectDiary(projectPath, projectName);
+	/**
+	 * Scan one project into the index.
+	 * @param projectPath The project's resolved path.
+	 * @param projectName Its display name.
+	 * @returns The diary files the scan couldn't read, with their full paths and reasons.
+	 */
+	private async reconcileOne(
+		projectPath: string,
+		projectName: string,
+	): Promise<{ error: string; path: string }[]> {
+		const { entries, skipped } = await scanProjectDiary(projectPath, projectName);
 		const upserts: DiaryEntryUpsert[] = entries.map((entry) => ({
 			bodyMd: entry.bodyMd,
 			contentHash: entry.contentHash,
@@ -242,5 +241,6 @@ export class DiaryService {
 				target: 'diary_entries',
 			});
 		}
+		return skipped;
 	}
 }

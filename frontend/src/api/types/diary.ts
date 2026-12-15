@@ -33,9 +33,17 @@ export interface DiaryTimelineItem {
 	title: string;
 }
 
+/** A diary file the last scan couldn't read: its project, its project-relative path and why. */
+export interface DiarySkippedFile {
+	path: string;
+	project: string;
+	reason: string;
+}
+
 export interface DiaryEntriesPage {
 	entries: DiaryEntry[];
 	nextCursor: null | string;
+	skipped: DiarySkippedFile[];
 }
 
 export interface DiaryTimelinePage {

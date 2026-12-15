@@ -31,12 +31,18 @@ const sampleItem = {
 	title: 'coding · demo',
 };
 
+const sampleSkipped = {
+	path: '.aidd/diary/2026/06/12.md',
+	project: 'demo',
+	reason: 'Markdown frontmatter must be a YAML mapping',
+};
+
 function appWith(calls: { entries: unknown[]; timeline: unknown[] }) {
 	return createDiaryRoutes({
 		diaryService: {
 			listEntriesPage: async (options: unknown) => {
 				calls.entries.push(options);
-				return { items: [sampleEntry], nextCursor: 'cursor-1' };
+				return { items: [sampleEntry], nextCursor: 'cursor-1', skipped: [sampleSkipped] };
 			},
 			listTimelinePage: async (options: unknown) => {
 				calls.timeline.push(options);
@@ -47,7 +53,7 @@ function appWith(calls: { entries: unknown[]; timeline: unknown[] }) {
 }
 
 describe('diary routes', () => {
-	test('GET /entries returns entries + nextCursor and forwards options', async () => {
+	test('GET /entries returns entries, nextCursor and skipped files, and forwards options', async () => {
 		const calls = { entries: [] as unknown[], timeline: [] as unknown[] };
 		const app = appWith(calls);
 		const response = await app.handle(
@@ -56,7 +62,11 @@ describe('diary routes', () => {
 			),
 		);
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ entries: [sampleEntry], nextCursor: 'cursor-1' });
+		expect(await response.json()).toEqual({
+			entries: [sampleEntry],
+			nextCursor: 'cursor-1',
+			skipped: [sampleSkipped],
+		});
 		expect(calls.entries).toEqual([{ limit: 10, projectPath: 'd:/applications/demo' }]);
 	});
 

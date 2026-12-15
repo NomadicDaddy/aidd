@@ -54,7 +54,7 @@ describe('DiaryService allowed-roots guard', () => {
 	test('returns an empty entries page for a path outside allowed roots (no scan)', async () => {
 		const service = serviceWith('d:/applications/allowed');
 		const page = await service.listEntriesPage({ projectPath: '/etc' });
-		expect(page).toEqual({ items: [], nextCursor: null });
+		expect(page).toEqual({ items: [], nextCursor: null, skipped: [] });
 	});
 
 	test('returns an empty timeline page for a disallowed path', async () => {

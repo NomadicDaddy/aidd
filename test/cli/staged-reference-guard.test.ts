@@ -142,6 +142,7 @@ describe('the guard reads every commit the run could land', () => {
 		const store = await makeStore('worktree-unattributed');
 		await initializeGitProject(store.projectDir);
 		const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
+		await runGit(store.projectDir, ['switch', '-q', '-c', 'aidd/guard']);
 		const hash = await commitWithOtherRecord(store.projectDir);
 		const acc = createRunAccumulator('guard_test', Date.now());
 		const worktreePlan = {
@@ -181,6 +182,7 @@ describe('the guard reads every commit the run could land', () => {
 		const store = await makeStore('worktree-old-date');
 		await initializeGitProject(store.projectDir);
 		const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
+		await runGit(store.projectDir, ['switch', '-q', '-c', 'aidd/guard']);
 		await mkdir(join(store.projectDir, '.aidd', 'docs', 'reference'), { recursive: true });
 		await writeFile(join(store.projectDir, staged), '# ref\n');
 		await runGit(store.projectDir, ['add', '-f', staged]);

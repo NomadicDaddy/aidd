@@ -4,7 +4,7 @@
 // Extracted from app.ts so the entrypoint stays a thin sequence of phases.
 
 import type { AiddStore } from 'aidd-shared/metadata/store';
-import type { RunPlan } from 'aidd-shared/plan/types';
+import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { join } from 'node:path';
@@ -106,37 +106,49 @@ export function worktreeOrchestratorDeps(
 ): Pick<OrchestratorDeps, 'finalizeWorktree' | 'ledgerStore'> {
 	const worktree = plan.worktree;
 	if (!worktree) throw new Error('worktreeOrchestratorDeps requires plan.worktree');
-	// An audit keeps the project's checkout lease for its whole run; a coding run gave it up after
-	// setup and takes it again for its canonical writes.
-	const finalizeCoding = async (exitCode: number): Promise<WorktreeFinalization> => {
-		const lease = await retakeCheckoutFor(retakeCheckout, worktree.dir);
-		if (!lease.held) {
-			return {
-				checkoutUnheld: true,
-				evidenceFiles: 0,
-				mergeStatus: 'withheld',
-				overrideExitCode: orchestratorExitCodes.mergeConflictParked,
-			};
-		}
-		try {
-			return await finalizeRunWorktree({
-				exitCode,
-				projectDir: plan.projectDir,
-				resolveConflict,
-				session: context.session,
-				worktree,
-			});
-		} finally {
-			await lease.release?.();
-		}
-	};
 	return {
-		finalizeWorktree: (exitCode: number) =>
+		finalizeWorktree: (exitCode: number, checkedTip?: string) =>
 			plan.mode === 'audit'
 				? finalizeAuditWorktree(plan.projectDir, worktree)
-				: finalizeCoding(exitCode),
+				: finalizeCodingWorktree({
+						checkedTip,
+						exitCode,
+						projectDir: plan.projectDir,
+						resolveConflict,
+						retakeCheckout,
+						session: context.session,
+						worktree,
+					}),
 		ledgerStore: canonicalStore,
 	};
+}
+
+/** An audit keeps the project's checkout lease for its whole run; a coding run gave it up after
+ * setup and takes it again for its canonical writes, merge-back included. */
+async function finalizeCodingWorktree(input: {
+	checkedTip: string | undefined;
+	exitCode: number;
+	projectDir: string;
+	resolveConflict: MergeConflictResolver;
+	retakeCheckout: RetakeCheckout | undefined;
+	session: WorktreeMetadataSession;
+	worktree: WorktreePlan;
+}): Promise<WorktreeFinalization> {
+	const { retakeCheckout, ...finalization } = input;
+	const lease = await retakeCheckoutFor(retakeCheckout, input.worktree.dir);
+	if (!lease.held) {
+		return {
+			checkoutUnheld: true,
+			evidenceFiles: 0,
+			mergeStatus: 'withheld',
+			overrideExitCode: orchestratorExitCodes.mergeConflictParked,
+		};
+	}
+	try {
+		return await finalizeRunWorktree(finalization);
+	} finally {
+		await lease.release?.();
+	}
 }
 
 /** Rollback for a thrown run failure that never reached merge-back: preserve coding iteration

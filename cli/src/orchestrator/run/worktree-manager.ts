@@ -124,6 +124,7 @@ async function buildMergeCommit(
 	projectDir: string,
 	worktree: WorktreePlan,
 	liveHead: string,
+	tip: string,
 	resolveConflict: MergeConflictResolver | undefined,
 ): Promise<string | undefined> {
 	const scratch = `${worktree.dir}-merge`;
@@ -131,7 +132,7 @@ async function buildMergeCommit(
 		return undefined;
 	}
 	try {
-		const clean = await gitSuccess(scratch, ['merge', '--no-ff', '--no-edit', worktree.branch]);
+		const clean = await gitSuccess(scratch, ['merge', '--no-ff', '--no-edit', tip]);
 		if (!clean && !(resolveConflict && (await resolveConflict(scratch, worktree.branch)))) {
 			return undefined;
 		}
@@ -142,17 +143,49 @@ async function buildMergeCommit(
 	}
 }
 
+/** The commit a run branch points at, or undefined when git can't resolve it. */
+export async function runBranchTip(
+	checkoutDir: string,
+	branch: string,
+): Promise<string | undefined> {
+	const ref = `refs/heads/${branch}^{commit}`;
+	const tip = (await gitOutput(checkoutDir, ['rev-parse', '--verify', '-q', ref]))?.trim();
+	return tip === undefined || tip === '' ? undefined : tip;
+}
+
+/** The one commit merge-back takes: the checked tip when the run branch still points at it, or
+ * the worktree's HEAD when nothing was checked; 'moved' when the branch is unreadable or has moved
+ * past what was checked. */
+async function mergeTip(
+	worktree: WorktreePlan,
+	checkedTip: string | undefined,
+): Promise<'moved' | string | undefined> {
+	if (checkedTip === undefined) {
+		return (
+			(await gitOutput(worktree.dir, ['rev-parse', '--verify', 'HEAD']))?.trim() || undefined
+		);
+	}
+	if ((await runBranchTip(worktree.dir, worktree.branch)) === checkedTip) return checkedTip;
+	console.warn(
+		`[worktree] run branch ${worktree.branch} is unreadable or no longer at the commit the staged-reference guard checked (${checkedTip}); merge not attempted.`,
+	);
+	return 'moved';
+}
+
 /** Merge a run's worktree branch back into the project branch.
  *
  * - `noop`     — the branch never advanced past its base (nothing to merge).
- * - `blocked`  — the live project tree is dirty; merging is skipped to protect operator work.
+ * - `blocked`  — the live project tree is dirty, or the run branch is unreadable or has moved
+ *                past `checkedTip`; merging is skipped to protect operator work or the check.
  * - `merged`   — fast-forwarded, a clean `--no-ff` merge, or an AI-resolved conflict.
  * - `conflict` — a real merge conflict that wasn't resolved; the branch is left intact for
  *                manual resolution (the caller parks the run, exit 77).
  *
- * The live checkout only ever fast-forwards: a `--no-ff` merge, and any conflict an optional
- * `resolveConflict` agent works through, happen in a scratch worktree, and the live tree then
- * fast-forwards onto the finished commit. If the live tip moved meanwhile, that fast-forward
+ * It merges one fixed commit, never the moving branch name: `checkedTip`, the commit the
+ * staged-reference guard read the run's commits up to, when given, and the worktree's HEAD
+ * otherwise. The live checkout only ever fast-forwards: a `--no-ff` merge, and any conflict an
+ * optional `resolveConflict` agent works through, happen in a scratch worktree, and the live tree
+ * then fast-forwards onto the finished commit. If the live tip moved meanwhile, that fast-forward
  * fails and the run parks rather than merging onto work it never saw. Always merges, never
  * rebases/squashes — the run ledger records commit SHAs on the worktree branch and a rebase
  * would make them unreachable. */
@@ -160,8 +193,10 @@ export async function mergeRunBack(
 	projectDir: string,
 	worktree: WorktreePlan,
 	resolveConflict?: MergeConflictResolver,
+	checkedTip?: string,
 ): Promise<MergeBackResult> {
-	const tip = (await gitOutput(worktree.dir, ['rev-parse', '--verify', 'HEAD']))?.trim();
+	const tip = await mergeTip(worktree, checkedTip);
+	if (tip === 'moved') return { status: 'blocked' };
 	if (!tip || tip === worktree.baseSha) return { status: 'noop' };
 
 	// A clean live tree means no tracked changes AND no non-ignored untracked files — an
@@ -173,12 +208,18 @@ export async function mergeRunBack(
 	]);
 	if (status === undefined || status.trim() !== '') return { status: 'blocked' };
 
-	if (await gitSuccess(projectDir, ['merge', '--ff-only', worktree.branch])) {
+	if (await gitSuccess(projectDir, ['merge', '--ff-only', tip])) {
 		return { status: 'merged' };
 	}
 	const liveHead = await readGitHead(projectDir);
 	if (liveHead === undefined) return { status: 'conflict' };
-	const mergeCommit = await buildMergeCommit(projectDir, worktree, liveHead, resolveConflict);
+	const mergeCommit = await buildMergeCommit(
+		projectDir,
+		worktree,
+		liveHead,
+		tip,
+		resolveConflict,
+	);
 	if (mergeCommit && (await gitSuccess(projectDir, ['merge', '--ff-only', mergeCommit]))) {
 		return { status: 'merged' };
 	}

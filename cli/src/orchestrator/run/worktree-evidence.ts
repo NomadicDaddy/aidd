@@ -159,13 +159,15 @@ function keepsRunWork(exitCode: number): boolean {
 }
 
 export async function finalizeRunWorktree(input: {
+	/** The run branch commit the staged-reference guard checked; merge-back takes it or nothing. */
+	checkedTip?: string | undefined;
 	exitCode: number;
 	projectDir: string;
 	resolveConflict?: MergeConflictResolver;
 	session: WorktreeMetadataSession;
 	worktree: WorktreePlan;
 }): Promise<WorktreeFinalization> {
-	const { exitCode, projectDir, resolveConflict, session, worktree } = input;
+	const { checkedTip, exitCode, projectDir, resolveConflict, session, worktree } = input;
 	// Evidence persistence must never fail SILENTLY into worktree removal — the worktree holds
 	// the only copy of the run's logs. On failure, every branch below preserves the checkout.
 	let evidenceFiles = 0;
@@ -211,7 +213,7 @@ export async function finalizeRunWorktree(input: {
 			overrideExitCode: orchestratorExitCodes.mergeConflictParked,
 		};
 	}
-	const merge = await mergeRunBack(projectDir, worktree, resolveConflict);
+	const merge = await mergeRunBack(projectDir, worktree, resolveConflict, checkedTip);
 	if (merge.status === 'merged' || merge.status === 'noop') {
 		const result = await writeBackWorktreeMetadata(projectDir, worktree.dir, session);
 		// Last-resort race guard: a canonical edit landed in the window between the pre-merge

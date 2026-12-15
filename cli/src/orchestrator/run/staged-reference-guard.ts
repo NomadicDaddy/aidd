@@ -24,6 +24,9 @@ export interface StagedReferenceViolation {
 
 export interface StagedReferenceGuardState {
 	checked: Set<string>;
+	/** In a worktree run, the run branch commit the last pass read up to: the commit merge-back
+	 * may take, and no other (finalizeRunWorktree). */
+	checkedTip?: string | undefined;
 	violations: StagedReferenceViolation[];
 }
 
@@ -58,6 +61,7 @@ export async function checkStagedReferences(
 		state.checked.add(commit.hash);
 		state.violations.push(...(await commitViolations(checkoutDir, commit.hash, guarded)));
 	}
+	state.checkedTip = listed.tip;
 }
 
 function guardState(acc: RunAccumulator): StagedReferenceGuardState {

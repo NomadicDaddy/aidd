@@ -1,0 +1,147 @@
+import { describe, expect, test } from 'bun:test';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import type { WorktreePlan } from 'aidd-shared/plan/types';
+
+import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
+
+import { createRunAccumulator } from '../../cli/src/orchestrator/run/run-accumulator.ts';
+import { checkStagedReferences } from '../../cli/src/orchestrator/run/staged-reference-guard.ts';
+import { finalizeRunWorktree } from '../../cli/src/orchestrator/run/worktree-evidence.ts';
+import { createRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
+import { seedWorktreeMetadata } from '../../cli/src/orchestrator/run/worktree-metadata-session.ts';
+import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
+import { testTempDir } from '../_helpers/temp.ts';
+import { plan } from './_helpers/orchestrator-fixture.ts';
+import { git } from './_helpers/run-close-fixture.ts';
+
+// The commit the staged-reference guard checked is the only commit merge-back may take: the guard
+// reads the run branch's tip, and finalization merges that exact commit, or nothing when the branch
+// has moved on or can't be read.
+
+const stagedReferences = { guarded: ['.aidd/docs/reference/ref.md'] };
+
+async function projectWithRunWorktree(root: string): Promise<{
+	projectDir: string;
+	worktree: WorktreePlan;
+}> {
+	const projectDir = join(root, 'project');
+	await mkdir(projectDir, { recursive: true });
+	await git(projectDir, ['init', '-q', '-b', 'main']);
+	await appendFile(
+		join(projectDir, '.git', 'config'),
+		'[user]\n\temail = test@aidd.local\n\tname = aidd test\n',
+	);
+	await writeFile(join(projectDir, '.gitignore'), '/.aidd/\n');
+	await writeFile(join(projectDir, 'file.txt'), 'base\n');
+	await git(projectDir, ['add', '.']);
+	await git(projectDir, ['commit', '-q', '-m', 'base']);
+	const worktree = await createRunWorktree(projectDir, 'run1', { baseDir: join(root, 'wt') });
+	if (worktree === null) throw new Error('no run worktree');
+	return { projectDir, worktree };
+}
+
+async function commitIn(dir: string, file: string): Promise<string> {
+	await writeFile(join(dir, file), `${file}\n`);
+	await git(dir, ['add', file]);
+	await git(dir, ['commit', '-q', '-m', file]);
+	return await git(dir, ['rev-parse', 'HEAD']);
+}
+
+async function checkedTip(projectDir: string, worktree: WorktreePlan): Promise<string | undefined> {
+	const acc = createRunAccumulator('merge_tip_test', Date.now());
+	await checkStagedReferences(acc, { ...plan(projectDir), worktree }, { stagedReferences });
+	expect(acc.stagedReferenceGuard?.violations).toEqual([]);
+	return acc.stagedReferenceGuard?.checkedTip;
+}
+
+describe('the checked tip is the merged tip', () => {
+	test('finalization merges exactly the commit the guard checked', async () => {
+		const root = await testTempDir('staged-merge-tip-same');
+		try {
+			const { projectDir, worktree } = await projectWithRunWorktree(root);
+			const work = await commitIn(worktree.dir, 'a.txt');
+			const tip = await checkedTip(projectDir, worktree);
+			expect(tip).toBe(work);
+			const session = await seedWorktreeMetadata(projectDir, worktree.dir);
+
+			const finalization = await finalizeRunWorktree({
+				checkedTip: tip,
+				exitCode: orchestratorExitCodes.success,
+				projectDir,
+				session,
+				worktree,
+			});
+
+			expect(finalization.mergeStatus).toBe('merged');
+			expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(work);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
+	test('a commit added to the run branch after the check is not merged', async () => {
+		const root = await testTempDir('staged-merge-tip-moved');
+		try {
+			const { projectDir, worktree } = await projectWithRunWorktree(root);
+			await commitIn(worktree.dir, 'a.txt');
+			const tip = await checkedTip(projectDir, worktree);
+			const base = await git(projectDir, ['rev-parse', 'HEAD']);
+			await commitIn(worktree.dir, 'late.txt');
+			const session = await seedWorktreeMetadata(projectDir, worktree.dir);
+
+			const finalization = await finalizeRunWorktree({
+				checkedTip: tip,
+				exitCode: orchestratorExitCodes.success,
+				projectDir,
+				session,
+				worktree,
+			});
+
+			expect(finalization.mergeStatus).toBe('blocked');
+			expect(finalization.overrideExitCode).toBe(orchestratorExitCodes.mergeConflictParked);
+			expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(base);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
+	test('a run branch git cannot resolve fails the guard', async () => {
+		const root = await testTempDir('staged-merge-tip-unreadable');
+		try {
+			const { projectDir, worktree } = await projectWithRunWorktree(root);
+			await commitIn(worktree.dir, 'a.txt');
+			await git(worktree.dir, ['update-ref', '-d', `refs/heads/${worktree.branch}`]);
+			const acc = createRunAccumulator('merge_tip_test', Date.now());
+
+			await checkStagedReferences(
+				acc,
+				{ ...plan(projectDir), worktree },
+				{ stagedReferences },
+			);
+
+			expect(acc.stagedReferenceGuard?.violations).toEqual([
+				{ commit: `${worktree.baseSha}..${worktree.branch}` },
+			]);
+			expect(acc.stagedReferenceGuard?.checkedTip).toBeUndefined();
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
+	// What merge-back takes is the run branch, so the guard reads the branch, not wherever the
+	// worktree's HEAD happens to point.
+	test('the guard checks the run branch even when the worktree HEAD is elsewhere', async () => {
+		const root = await testTempDir('staged-merge-tip-detached');
+		try {
+			const { projectDir, worktree } = await projectWithRunWorktree(root);
+			const work = await commitIn(worktree.dir, 'a.txt');
+			await git(worktree.dir, ['checkout', '-q', '--detach', worktree.baseSha]);
+
+			expect(await checkedTip(projectDir, worktree)).toBe(work);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+});

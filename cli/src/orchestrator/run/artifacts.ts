@@ -194,7 +194,8 @@ export async function writeRunSummary(
 	let effectiveSummary = summaryWithRunEndChecks;
 	let checkoutUnheld = false;
 	if (deps.finalizeWorktree) {
-		const finalization = await deps.finalizeWorktree(finalExitCode);
+		const tip = acc.stagedReferenceGuard?.checkedTip;
+		const finalization = await deps.finalizeWorktree(finalExitCode, tip);
 		checkoutUnheld = finalization.checkoutUnheld === true;
 		if (finalization.overrideExitCode !== undefined) {
 			effectiveExitCode = finalization.overrideExitCode;

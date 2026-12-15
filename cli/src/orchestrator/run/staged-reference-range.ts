@@ -1,9 +1,10 @@
-import type { RunPlan } from 'aidd-shared/plan/types';
+import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 
 import type { GitCommitSummary, RunAccumulator } from './types.ts';
 
 import { gitOutput } from './git-exec.ts';
 import { listGitCommitsStrict } from './git.ts';
+import { runBranchTip } from './worktree-manager.ts';
 
 // Which commits the staged-reference guard reads, fail-closed: every answer is either a list git
 // produced or the name of a range it could not produce, never an empty list standing in for a read
@@ -16,12 +17,15 @@ export interface CommitRange {
 	notBeforeMs?: number;
 }
 
-export type GuardCommits = { commits: readonly GitCommitSummary[] } | { unreadable: string };
+/** What the guard reads; `tip`, in a worktree run, is the run branch's commit the list ends at. */
+export type GuardCommits =
+	{ commits: readonly GitCommitSummary[]; tip?: string } | { unreadable: string };
 
 /**
- * The commits the guard must read. A worktree run's are everything from its base to the worktree's
- * HEAD, with no timestamp filter, since that whole range is what the merge takes. In place, they
- * are the iteration's range, or at run end what the run recorded.
+ * The commits the guard must read. A worktree run's are everything from its base to the run
+ * branch's tip, with no timestamp filter: that branch, at that exact commit, is what merge-back
+ * takes (mergeRunBack merges the tip the guard checked). In place, they are the iteration's range,
+ * or at run end what the run recorded.
  */
 export async function guardCommits(
 	acc: RunAccumulator,
@@ -29,11 +33,19 @@ export async function guardCommits(
 	checkoutDir: string,
 	range: CommitRange | undefined,
 ): Promise<GuardCommits> {
-	if (plan.worktree !== undefined) {
-		return await listedCommits(checkoutDir, plan.worktree.baseSha, undefined, undefined);
-	}
+	if (plan.worktree !== undefined) return await branchCommits(checkoutDir, plan.worktree);
 	if (range === undefined) return { commits: acc.commitsCreated };
 	return await listedCommits(checkoutDir, range.before, range.after, range.notBeforeMs);
+}
+
+/** A worktree run's commits from its base to its run branch's tip, read from the branch ref itself;
+ * a branch git can't resolve leaves the range unread. */
+async function branchCommits(checkoutDir: string, worktree: WorktreePlan): Promise<GuardCommits> {
+	const label = `${worktree.baseSha}..${worktree.branch}`;
+	const tip = await runBranchTip(checkoutDir, worktree.branch);
+	if (tip === undefined) return { unreadable: label };
+	const commits = await listGitCommitsStrict(checkoutDir, worktree.baseSha, tip);
+	return commits === undefined ? { unreadable: label } : { commits, tip };
 }
 
 /** The commits from `before` to `after`, resolving an unknown `after` from HEAD again: a HEAD that

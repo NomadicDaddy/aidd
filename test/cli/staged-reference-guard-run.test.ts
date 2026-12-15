@@ -71,7 +71,9 @@ describe('the staged-reference guard through a real run', () => {
 			const store = await makeStore('run-violation');
 			await initializeGitProject(store.projectDir);
 			const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
+			await runGit(store.projectDir, ['switch', '-q', '-c', 'aidd/guard']);
 			let finalizedWith: number | undefined;
+			let finalizedTip: string | undefined;
 			const backend = new SequencedBackend(
 				[completesWith(['src/feature.ts', staged])],
 				async () => {
@@ -92,8 +94,9 @@ describe('the staged-reference guard through a real run', () => {
 				},
 				{
 					backend,
-					finalizeWorktree: async (code) => {
+					finalizeWorktree: async (code, tip) => {
 						finalizedWith = code;
+						finalizedTip = tip;
 						return { evidenceFiles: 0, mergeStatus: 'discarded' };
 					},
 					rootDir,
@@ -104,6 +107,8 @@ describe('the staged-reference guard through a real run', () => {
 
 			expect(exitCode).toBe(orchestratorExitCodes.stagedReferenceCommitted);
 			expect(finalizedWith).toBe(orchestratorExitCodes.stagedReferenceCommitted);
+			// The guard read the run branch up to its tip, and finalization is handed that commit.
+			expect(finalizedTip).toBe(await git(store.projectDir, ['rev-parse', 'aidd/guard']));
 			const run = await lastRun(store);
 			expect(run.summary).toContain('staged_reference_committed');
 			expect(run.summary).toContain(staged);
@@ -143,6 +148,7 @@ describe('the staged-reference guard through a real run', () => {
 			const store = await makeStore('run-interrupted');
 			await initializeGitProject(store.projectDir);
 			const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
+			await runGit(store.projectDir, ['switch', '-q', '-c', 'aidd/guard']);
 			let iteration = 0;
 			const backend = new SequencedBackend(
 				[[{ reason: 'idle', type: 'error' }], completesWith(['src/feature.ts'])],
@@ -190,6 +196,7 @@ describe('the staged-reference guard through a real run', () => {
 			const store = await makeStore('run-triumvirate-interrupted');
 			await initializeGitProject(store.projectDir);
 			const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
+			await runGit(store.projectDir, ['switch', '-q', '-c', 'aidd/guard']);
 			let finalizedWith: number | undefined;
 			const backend = new SequencedBackend(
 				[

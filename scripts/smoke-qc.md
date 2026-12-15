@@ -88,7 +88,10 @@ Steps (in order):
 16. `bun run check:hook-parity`
     - scripts/smokestack/hooks holds every file ensureHistoryGuard installs into a project.
 17. `bun run check:scaffold`
-    - The fresh-project scaffold matches its owners and passes its own quality gate.
+    - The fresh-project scaffold matches its owners and passes its own quality gate, where it
+      sits and again in a copy outside the aidd tree, installed on its own with no lockfile. That
+      install resolves the registry's versions and needs the network when Bun's cache lacks a
+      package; a cached pass says the scaffold installed on the run that was cached.
 18. `bun run check:audit-artifact-hygiene`
     - Audit findings stay distinct, well-formed, and never future-dated (BEH-004).
 19. `bun run check:audit-profile-mapping`

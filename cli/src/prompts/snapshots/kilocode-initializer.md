@@ -997,6 +997,10 @@ git diff
 jq '.scripts | has("dev") or (has("start") and has("stop"))' package.json
 # ^ Must print true. Also confirm `dev` starts the whole application.
 
+# Install before the first gate. Run it again whenever a newer scaffold was copied over a project
+# that was already installed: the earlier bun.lock does not list workspaces the newer scaffold adds.
+bun install
+
 # Run the repository quality gate without starting the application or implementing features
 bun run smoke:qc
 ```

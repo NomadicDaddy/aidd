@@ -122,7 +122,10 @@ through the interview/auto-rebuild flows (see [auto-rebuild.md](./reference/auto
 
 The **New Project** panel offers four creation lanes:
 
-- **Create Fresh**: scaffold a new project and launch its initial coding run.
+- **Create Fresh**: scaffold a new project and launch its initial coding run. The scaffold ships
+  no `bun.lock`, so run `bun install` in the project before its first `bun run smoke:qc`. Run it
+  again after copying a newer scaffold over a project that was already installed, because the
+  earlier lockfile does not list workspaces the newer scaffold adds.
 - **From Template**: run a registered scaffold — `web.templates` entries, plus a built-in
   `spernakit` entry that aidd always synthesizes unless you register your own template of that
   name. The built-in entry runs Spernakit's portable generator (`scripts/init.ts`) from the

@@ -284,10 +284,12 @@
 						"scaffolding/.prettierignore",
 						"scaffolding/.prettierrc",
 						"scripts/check-scaffold.ts",
-						"scripts/require-bun.ts"
+						"scripts/lib/scaffold-fresh-copy.ts",
+						"scripts/require-bun.ts",
+						"shared/src/lib/remove-temp-tree.ts"
 					]
 				},
-				"description": "The fresh-project scaffold matches its owners and passes its own quality gate",
+				"description": "The fresh-project scaffold matches its owners and passes its own quality gate, where it sits and in a fresh copy installed on its own. The fresh install resolves the registry's versions at run time, so a cached pass says it installed when that run was cached, not today",
 				"name": "check:scaffold",
 				"run": ["bun", "run", "check:scaffold"]
 			},

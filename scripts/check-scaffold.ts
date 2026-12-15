@@ -9,13 +9,16 @@
  * this repository's own gates: `scaffolding/package.json` pins its own dependency versions,
  * `scaffolding/eslint.config.js` is a second copy of a config, and `scaffolding/tsconfig.json` is
  * read by no build in this tree. Drift is therefore invisible until a brand-new project fails its
- * first `smoke:qc`, which is the worst moment to discover it. The last step runs the scaffold's own
+ * first `smoke:qc`, which is the worst moment to discover it. The last steps run the scaffold's own
  * `smoke:qc` for that reason: file parity says the copies match, and only running them says they
- * work.
+ * work. It runs twice: where the scaffold sits, and in a fresh copy outside the aidd tree installed
+ * on its own (lib/scaffold-fresh-copy.ts), so a failure says which side broke.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { exit } from 'node:process';
+
+import { gateFreshCopy } from './lib/scaffold-fresh-copy.ts';
 
 const ROOT = resolve(import.meta.dir, '..');
 
@@ -236,7 +239,7 @@ export function findScaffoldParityProblems(rootDir = ROOT): string[] {
 	return problems;
 }
 
-export function runScaffoldCheck(rootDir = ROOT): number {
+export async function runScaffoldCheck(rootDir = ROOT): Promise<number> {
 	const problems = findScaffoldParityProblems(rootDir);
 	if (problems.length > 0) {
 		console.error('[FAIL] Scaffold ownership and parity checks failed:\n');
@@ -244,21 +247,33 @@ export function runScaffoldCheck(rootDir = ROOT): number {
 		return 1;
 	}
 
+	const scaffoldDir = join(rootDir, 'scaffolding');
 	const result = Bun.spawnSync([process.execPath, 'run', 'smoke:qc'], {
-		cwd: join(rootDir, 'scaffolding'),
+		cwd: scaffoldDir,
 		stderr: 'inherit',
 		stdout: 'inherit',
 		windowsHide: true,
 	});
 	if (!result.success) {
-		console.error(`[FAIL] The scaffold's own smoke:qc exited ${result.exitCode}.`);
+		console.error(
+			`[FAIL] The scaffold's own smoke:qc exited ${result.exitCode} where it sits.`,
+		);
+		return 1;
+	}
+
+	// Where it sits, the scaffold resolves through aidd's install; a new project has only its own.
+	const fresh = await gateFreshCopy(scaffoldDir);
+	if (!fresh.ok) {
+		console.error(
+			`[FAIL] A fresh copy of the scaffold, installed on its own: ${fresh.reason}.`,
+		);
 		return 1;
 	}
 
 	console.log(
-		`[OK] check:scaffold — ${REQUIRED_SCAFFOLD_PATHS.length} scaffold path(s) present, ${EXACT_PAIRS.length} owner pair(s) identical, the scaffold's own smoke:qc passed.`,
+		`[OK] check:scaffold — ${REQUIRED_SCAFFOLD_PATHS.length} scaffold path(s) present, ${EXACT_PAIRS.length} owner pair(s) identical, the scaffold's own smoke:qc passed where it sits and in a fresh copy installed on its own, with no lockfile, on this run.`,
 	);
 	return 0;
 }
 
-if (import.meta.main) exit(runScaffoldCheck());
+if (import.meta.main) exit(await runScaffoldCheck());

@@ -11,15 +11,97 @@ import {
 } from '../../scripts/lib/release-capture.ts';
 import { testTempDirSync } from './temp.ts';
 
+/** The committer the fixture's git runs as. It differs from the repository's own `user.name` on
+ * purpose, so a test can tell whether git saw this environment. */
+export const fixtureCommitter = 'Release fixture';
+
+let emptyGlobalConfig: string | undefined;
+
+/** An empty file to stand in for the global git config. Git for Windows cannot open the null
+ * device (`\\.\nul`) as GIT_CONFIG_GLOBAL, so it gets a real empty file. */
+function globalConfigFile(): string {
+	if (emptyGlobalConfig === undefined) {
+		emptyGlobalConfig = join(testTempDirSync('release-fixture-git-config'), 'gitconfig');
+		writeFileSync(emptyGlobalConfig, '');
+	}
+	return emptyGlobalConfig;
+}
+
+/** The caller's environment without any `GIT_*` variable (case-insensitive, for Windows), and
+ * with the machine's global and system git config shut out, so nothing inherited, such as a
+ * signing setting or an exported GIT_DIR, reaches the fixture's repository. */
+export function fixtureGitEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+	const env: Record<string, string> = {};
+	for (const [key, value] of Object.entries(source)) {
+		if (value === undefined || key.toUpperCase().startsWith('GIT_')) continue;
+		env[key] = value;
+	}
+	return {
+		...env,
+		GIT_COMMITTER_EMAIL: 'release-fixture@example.invalid',
+		GIT_COMMITTER_NAME: fixtureCommitter,
+		GIT_CONFIG_GLOBAL: globalConfigFile(),
+		GIT_CONFIG_NOSYSTEM: '1',
+	};
+}
+
+interface GitOutcome {
+	exitCode: null | number;
+	signalCode?: null | string;
+	stderr: string;
+	stdout: string;
+}
+
+/** Why a git call failed, with everything git left behind, so an empty stderr still says something. */
+export function describeGitFailure(args: readonly string[], outcome: GitOutcome): string {
+	let status = `exited ${outcome.exitCode}`;
+	if (outcome.exitCode === null) {
+		status = outcome.signalCode
+			? `was killed by ${outcome.signalCode}`
+			: 'exited with no code and no signal (git may not have started)';
+	}
+	const stderr = outcome.stderr.trim() || '(empty)';
+	const stdout = outcome.stdout.trim() || '(empty)';
+	return `git ${args.join(' ')} ${status}; stderr: ${stderr}; stdout: ${stdout}`;
+}
+
+/** `fixtureGit` with its executable and environment open to a test. */
+export function runFixtureGit(
+	root: string,
+	args: readonly string[],
+	options: { env?: Record<string, string>; executable?: string } = {},
+): string {
+	let result: ReturnType<typeof Bun.spawnSync>;
+	try {
+		result = Bun.spawnSync([options.executable ?? 'git', ...args], {
+			cwd: root,
+			env: options.env ?? fixtureGitEnv(),
+			stderr: 'pipe',
+			stdout: 'pipe',
+			windowsHide: true,
+		});
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		throw new Error(`git ${args.join(' ')} could not start: ${reason}`, { cause: error });
+	}
+	if (result.exitCode !== 0) {
+		throw new Error(
+			describeGitFailure(args, {
+				exitCode: result.exitCode,
+				signalCode:
+					result.signalCode === undefined || result.signalCode === null
+						? null
+						: String(result.signalCode),
+				stderr: result.stderr?.toString() ?? '',
+				stdout: result.stdout?.toString() ?? '',
+			}),
+		);
+	}
+	return result.stdout?.toString().trim() ?? '';
+}
+
 export function fixtureGit(root: string, ...args: string[]): string {
-	const result = Bun.spawnSync(['git', ...args], {
-		cwd: root,
-		stderr: 'pipe',
-		stdout: 'pipe',
-		windowsHide: true,
-	});
-	if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-	return result.stdout.toString().trim();
+	return runFixtureGit(root, args);
 }
 
 function chunk(type: string, data: Buffer): Buffer {

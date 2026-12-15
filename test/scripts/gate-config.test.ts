@@ -37,6 +37,7 @@ describe('the gate config', () => {
 			'check-application',
 			'check:audit-artifact-hygiene',
 			'check:credential-disclosure',
+			'check:scaffold',
 			'check:shared-core',
 			'check:web-db-integrity',
 			'prepare:test-run',

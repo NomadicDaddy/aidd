@@ -61,7 +61,19 @@ async function run(
 ) {
 	const timedOut = options.timeoutSeconds !== undefined;
 	const backend = new ScriptedAgent(() => act(projectDir), timedOut);
-	const plan = consolidationPlan(projectDir, options.timeoutSeconds);
+	const resolved = consolidationPlan(projectDir, options.timeoutSeconds);
+	// A timed-out agent goes quiet after its result. The fixture's one-second idle kill would
+	// end that silence first, so only the wall-clock budget may end it here.
+	const plan = timedOut
+		? {
+				...resolved,
+				outputPolicy: {
+					...resolved.outputPolicy,
+					idleNudgeTimeoutSeconds: 60,
+					idleTimeoutSeconds: 60,
+				},
+			}
+		: resolved;
 	const store = new FileAiddStore(projectDir);
 	const exit = await runOrchestrator(plan, { backend, rootDir, store });
 	return { exit, ledger: await lastLedgerLine(projectDir) };
@@ -143,9 +155,20 @@ describe('a consolidate-features run that removes an open finding', () => {
 		'that then runs out of time keeps exit 124 and its diagnosis, with the finding beside it',
 		async () => {
 			const projectDir = await project('timeout');
-			const { exit, ledger } = await run(projectDir, (dir) => removeRecord(dir, OPEN), {
-				timeoutSeconds: 1,
-			});
+			let agentActed = false;
+			// The budget starts with the run, and a backend whose budget is already spent is never
+			// started (monitor.ts), so a one-second budget failed whenever a loaded machine spent it
+			// on setup. Five seconds leaves setup room; the agent then waits on the abort, so the run
+			// still ends on the wall clock. Don't tighten it back.
+			const { exit, ledger } = await run(
+				projectDir,
+				async (dir) => {
+					await removeRecord(dir, OPEN);
+					agentActed = true;
+				},
+				{ timeoutSeconds: 5 },
+			);
+			expect(agentActed).toBe(true);
 			expect(exit).toBe(orchestratorExitCodes.aborted);
 			expect([ledger.exitCode, ledger.stopReason]).toEqual([124, 'exit_error']);
 			expect(ledger.summary).toContain('wall-clock budget');

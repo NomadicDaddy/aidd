@@ -15,10 +15,17 @@ import { testTempDirSync } from '../_helpers/temp.ts';
 // ran on to its own timeout. The signal now reaches the subprocess, the whole tree dies, and the
 // loop records the tool's result before its aborted terminal event.
 
-// The root and a background descendant each write a marker two seconds in. A tree that was
-// really killed leaves neither behind.
-const treeCommand =
-	'touch started && (sleep 2 && touch late-child) & sleep 2 && touch late-root; wait';
+// The root and a background descendant each mark that they are about to wait, then write a late
+// marker `markerDelaySeconds` in. A tree that was really killed leaves neither late marker behind,
+// and an abort that returned before the command could finish on its own finds neither there yet.
+// The delay is long, rather than the abort timed in milliseconds, so a loaded machine that is slow
+// to kill still tests the real property.
+const markerDelaySeconds = 5;
+const treeCommand = `(touch child-waiting; sleep ${markerDelaySeconds} && touch late-child) & touch root-waiting; sleep ${markerDelaySeconds} && touch late-root; wait`;
+
+function lateMarkers(cwd: string): string[] {
+	return ['late-root', 'late-child'].filter((name) => existsSync(join(cwd, name)));
+}
 
 async function waitForFile(path: string, timeoutMs = 10_000): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
@@ -28,10 +35,15 @@ async function waitForFile(path: string, timeoutMs = 10_000): Promise<void> {
 	}
 }
 
+/** Both the root and the descendant have reached their wait, so an abort now hits both. */
+async function waitForTree(cwd: string): Promise<void> {
+	await waitForFile(join(cwd, 'root-waiting'));
+	await waitForFile(join(cwd, 'child-waiting'));
+}
+
 async function expectTreeGone(cwd: string): Promise<void> {
-	await sleep(3500);
-	expect(existsSync(join(cwd, 'late-root'))).toBe(false);
-	expect(existsSync(join(cwd, 'late-child'))).toBe(false);
+	await sleep(markerDelaySeconds * 1000 + 1500);
+	expect(lateMarkers(cwd)).toEqual([]);
 }
 
 describe('tool cancellation', () => {
@@ -39,12 +51,11 @@ describe('tool cancellation', () => {
 		const cwd = testTempDirSync('tool-abort-bash');
 		const controller = new AbortController();
 		const pending = runBash({ command: treeCommand }, cwd, controller.signal);
-		await waitForFile(join(cwd, 'started'));
-		const abortedAt = Date.now();
+		await waitForTree(cwd);
 		controller.abort('stop requested');
 
 		const result = await pending;
-		expect(Date.now() - abortedAt).toBeLessThan(2000);
+		expect(lateMarkers(cwd)).toEqual([]);
 		expect(result).toContain('ERROR: Command aborted: stop requested');
 		expect(result).toContain('[exit code: aborted]');
 		expect(result).not.toContain('cleanup incomplete');
@@ -104,7 +115,7 @@ describe('tool cancellation', () => {
 				};
 			},
 		};
-		void waitForFile(join(cwd, 'started')).then(() => controller.abort('stop requested'));
+		void waitForTree(cwd).then(() => controller.abort('stop requested'));
 
 		const events: AgentEvent[] = [];
 		for await (const event of runAgentLoop(

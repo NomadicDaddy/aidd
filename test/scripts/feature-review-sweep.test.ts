@@ -53,7 +53,8 @@ async function repoWithCommits(files: Record<string, string>): Promise<string> {
 	await mkdir(join(root, 'src'), { recursive: true });
 	for (const [file, committedAt] of Object.entries(files)) {
 		await writeFile(join(root, file), 'export const value = 1;\n');
-		git(root, ['add', '--', file]);
+		// Staged literally, so a bracket in a fixture's name stages that file and no other.
+		git(root, ['--literal-pathspecs', 'add', '--', file]);
 		git(root, ['commit', '--quiet', '-m', `feat: ${file} moved`], committedAt);
 	}
 	return root;
@@ -221,10 +222,10 @@ describe('a record whose files were committed to after it was last edited', () =
 
 	test('a record with a file git failed to read is not checked, and never judged on the rest', async () => {
 		const root = await repoWithCommits({ 'src/a.ts': day10 });
-		// git refuses an unknown pathspec magic with exit 128, so this is a real failed read, not a
-		// file without history. A fix that passes paths to git literally must swap in another real
-		// failure (a path outside the repository, or a broken object) to keep this test meaningful.
-		const unreadable = ':(nosuchmagic)src/b.ts';
+		// git refuses a path outside the repository with exit 128, even with literal pathspecs, so
+		// this is a real failed read, not a file without history. An unknown pathspec magic such as
+		// `:(nosuchmagic)` no longer fails once paths are read literally: it is just a missing file.
+		const unreadable = '../outside.ts';
 		const result = checkRecordStaleness(root, [
 			record('half-read', {
 				affectedFiles: ['src/a.ts', unreadable],
@@ -240,7 +241,41 @@ describe('a record whose files were committed to after it was last edited', () =
 		expect(only?.reason).toStartWith(
 			`could not read the history of ${unreadable}: git exited 128: `,
 		);
-		expect(only?.reason).toContain('nosuchmagic');
+		expect(only?.reason).toContain('outside repository');
+	});
+
+	test('a record path is read as that file, never as a pattern', async () => {
+		// `[ab]` is the one glob character a Windows file name can hold; `*` and `?` cannot be
+		// written there, and the same literal reading covers them.
+		const root = await repoWithCommits({
+			'src/[ab].ts': '2026-03-01T12:00:00Z',
+			'src/a.ts': day10,
+		});
+		const result = checkRecordStaleness(root, [
+			record('bracket-named', {
+				affectedFiles: ['src/[ab].ts'],
+				status: 'completed',
+				updatedAt: '2026-02-20T12:00:00Z',
+			}),
+			// A folder still covers the files under it.
+			record('whole-folder', {
+				affectedFiles: ['src/'],
+				status: 'completed',
+				updatedAt: '2026-03-05T12:00:00Z',
+			}),
+		]);
+		expect(result.checked).toBe(2);
+		expect(result.notChecked).toEqual([]);
+		expect(
+			result.changedSince.map((item) => [
+				item.id,
+				item.subject,
+				item.committedAt.slice(0, 10),
+			]),
+		).toEqual([
+			['bracket-named', 'feat: src/[ab].ts moved', '2026-03-01'],
+			['whole-folder', 'feat: src/a.ts moved', '2026-03-10'],
+		]);
 	});
 
 	test('work nobody has started is left out altogether', async () => {

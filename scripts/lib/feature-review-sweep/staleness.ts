@@ -60,14 +60,16 @@ function text(value: unknown): string {
 /**
  * The newest commit touching `file`. A file git read and found no history for is a real answer,
  * and so is its commit, and both are kept. A read that failed is not an answer about the file,
- * so it is never kept and never passed off as "no history".
+ * so it is never kept and never passed off as "no history". The path is read literally: a record
+ * path holding `*`, `?`, `[` or a leading `:(` names exactly that path, never a pattern.
  */
 function newestCommitReader(repoRoot: string): (file: string) => NewestCommit {
 	const known = new Map<string, NewestCommit>();
 	return (file) => {
 		const cached = known.get(file);
 		if (cached !== undefined) return cached;
-		const read = git(repoRoot, ['log', '-1', '--format=%H%x09%cI%x09%s', '--', file]);
+		const format = '--format=%H%x09%cI%x09%s';
+		const read = git(repoRoot, ['--literal-pathspecs', 'log', '-1', format, '--', file]);
 		if (!read.ok) return { failure: read.failure, kind: 'failed' };
 		const [commit = '', committedAt = '', ...subject] = read.stdout.trim().split('\t');
 		// An empty answer has no date either, so one test covers "no history" and a line git did

@@ -99,6 +99,88 @@ describe('the run-close stamp through a real run', () => {
 		slowOrchestratorTestTimeoutMs,
 	);
 
+	// The stamp lands in the run's store; a parked merge publishes nothing, so the terminal summary
+	// must say staged, never that aidd set the canonical record's fields.
+	test('a worktree run whose merge parks reports the stamp as staged, not set', async () => {
+		const store = await makeStore('worktree-parked-summary');
+		const backend = new SequencedBackend(
+			[
+				[
+					{
+						chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
+						type: 'assistant_text',
+					},
+					{ exitCode: 0, filesModified: [], type: 'done' },
+				],
+			],
+			() => flipOnDisk(store, 'feature-core'),
+		);
+		const worktree = { baseSha: 'base', branch: 'aidd/run-parked', dir: store.projectDir };
+		let summary = '';
+
+		const exitCode = await runOrchestrator(
+			{ ...plan(store.projectDir), worktree },
+			{
+				backend,
+				finalizeWorktree: async () => ({
+					evidenceFiles: 0,
+					mergeStatus: 'blocked' as const,
+					overrideExitCode: orchestratorExitCodes.mergeConflictParked,
+				}),
+				observer: {
+					onFinalSummary: (final) => {
+						summary = final.summary;
+					},
+				},
+				rootDir,
+				store,
+			},
+		);
+
+		expect(exitCode).toBe(orchestratorExitCodes.mergeConflictParked);
+		expect(summary).toContain('run close: aidd staged completedAt and updatedAt');
+		expect(summary).toContain('in the run worktree, published to the canonical record only');
+		expect(summary).toContain('worktree merge parked');
+		expect(summary).not.toContain('aidd set completedAt');
+	});
+
+	// A backend that reports its writes only in its closing `done.filesModified` still gives the
+	// run evidence for the path in a shared checkout.
+	test(
+		'a done-only backend report files the path in place',
+		async () => {
+			const store = await makeStore('done-only-report');
+			await initializeGitProject(store.projectDir);
+			const backend = new SequencedBackend(
+				[
+					[
+						{
+							chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
+							type: 'assistant_text',
+						},
+						{ exitCode: 0, filesModified: ['src/feature.ts'], type: 'done' },
+					],
+				],
+				async () => {
+					await commit(store.projectDir, 'src/feature.ts', 'feature work');
+					await flipOnDisk(store, 'feature-core');
+				},
+			);
+
+			const exitCode = await runOrchestrator(plan(store.projectDir), {
+				backend,
+				rootDir,
+				store,
+			});
+
+			expect(exitCode).toBe(orchestratorExitCodes.success);
+			expect((await store.readFeature('feature-core')).affectedFiles).toEqual([
+				'src/feature.ts',
+			]);
+		},
+		slowOrchestratorTestTimeoutMs,
+	);
+
 	test(
 		'a run that accepts a completion and then stops leaves the agent’s fields alone',
 		async () => {

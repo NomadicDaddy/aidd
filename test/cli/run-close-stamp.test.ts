@@ -104,10 +104,12 @@ describe('stampRunClose in place', () => {
 		]);
 	});
 
-	test('in place, paths only the git fallback supplied are not evidence', async () => {
-		const { projectDir, store } = await makeProject(await fixtureRoot('inferred-in-place'));
+	// The git fallback's paths never reach the reported set (mode-file-changes.ts), so a shell-only
+	// backend's commit in a shared checkout has no evidence of its own.
+	test('in place, a committed path with no recorded evidence is not filed', async () => {
+		const { projectDir, store } = await makeProject(await fixtureRoot('no-evidence-in-place'));
 		const hash = await commitFiles(projectDir, { 'src/shell.ts': 'x\n' }, 'shell-only backend');
-		const acc = acceptedRun({ hashes: [hash], inferredRepoPaths: ['src/shell.ts'] });
+		const acc = acceptedRun({ hashes: [hash] });
 
 		const note = await stampRunClose(
 			{ store },
@@ -119,6 +121,24 @@ describe('stampRunClose in place', () => {
 
 		expect((await store.readFeature(featureId)).affectedFiles).toBeUndefined();
 		expect(note).toContain(`no attributable files, affectedFiles left unset on ${featureId}`);
+	});
+
+	// A glob names files and is never a path on disk, so the existence check must not drop it.
+	test('keeps a listed glob as given', async () => {
+		const { projectDir, store } = await makeProject(await fixtureRoot('glob'));
+		await store.writeFeature(
+			agentCompleted({ affectedFiles: ['skills/*/SKILL.md', 'snapshots/*-initializer.md'] }),
+		);
+		const hash = await commitFiles(projectDir, { 'src/a.ts': 'x\n' }, 'work');
+		const acc = acceptedRun({ hashes: [hash], reportedPaths: ['src/a.ts'] });
+
+		await stampRunClose({ store }, inPlacePlan(projectDir), acc, 'completed', success);
+
+		expect((await store.readFeature(featureId)).affectedFiles).toEqual([
+			'skills/*/SKILL.md',
+			'snapshots/*-initializer.md',
+			'src/a.ts',
+		]);
 	});
 
 	test('a metadata-only completion leaves affectedFiles unset rather than inventing one', async () => {

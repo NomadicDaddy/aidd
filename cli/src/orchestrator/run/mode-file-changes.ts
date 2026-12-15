@@ -3,7 +3,7 @@ import type { FileChanges } from './git-file-changes.ts';
 import type { GitCommitSummary, RunAccumulator } from './types.ts';
 
 import { gitCommitsFileChanges } from './git-file-changes.ts';
-import { recordInferredRepoPaths, recordReportedPaths } from './run-close-evidence.ts';
+import { recordReportedPaths } from './run-close-evidence.ts';
 
 function modeFileChangesFromArtifacts(artifacts: Record<string, unknown> | undefined): FileChanges {
 	return {
@@ -41,9 +41,11 @@ export function accumulateAdditionalFileChanges(
 	acc: RunAccumulator,
 	fileChanges: { inferredFromCommits?: true } & FileChanges,
 ): void {
-	const paths = [...fileChanges.filesCreated, ...fileChanges.filesEdited];
-	if (fileChanges.inferredFromCommits) recordInferredRepoPaths(acc, paths);
-	else recordReportedPaths(acc, paths);
+	// Paths the git fallback inferred cover every commit in the range, a concurrent one included, so
+	// they are not the run's own evidence. The mode's are.
+	if (!fileChanges.inferredFromCommits) {
+		recordReportedPaths(acc, [...fileChanges.filesCreated, ...fileChanges.filesEdited]);
+	}
 	for (const path of fileChanges.filesCreated) {
 		if (acc.filesCreated.has(path)) continue;
 		acc.filesCreated.add(path);

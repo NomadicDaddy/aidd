@@ -1,3 +1,4 @@
+import type { AgentEvent } from 'aidd-shared/backends/types';
 import type { ModeResult, SelectedWork } from 'aidd-shared/modes/types';
 import type { IterationMetrics } from 'aidd-shared/orchestrator/result';
 import type { RunPlan } from 'aidd-shared/plan/types';
@@ -6,6 +7,7 @@ import { evaluateRunBudget } from 'aidd-shared/orchestrator/budget';
 
 import type { GitCommitSummary } from './types.ts';
 
+import { runEvidence } from './dirty-source-attribution.ts';
 import { recordReportedPaths, recordWorkCommits } from './run-close-evidence.ts';
 import { initialRunTotals, type RunAccumulator } from './types.ts';
 
@@ -60,11 +62,18 @@ export function accumulateIterationEvidence(
 		filesEdited: readonly string[];
 	},
 	modeResult?: ModeResult,
+	events: readonly AgentEvent[] = [],
 ): void {
 	for (const command of input.commands ?? []) acc.commandsRun.add(command);
 	for (const path of input.filesCreated) acc.filesCreated.add(path);
 	for (const path of input.filesEdited) acc.filesEdited.add(path);
-	recordReportedPaths(acc, [...input.filesCreated, ...input.filesEdited]);
+	// The same event evidence the commit gate reads, so a backend's closing `done.filesModified`
+	// report counts as well as its per-call writes.
+	recordReportedPaths(acc, [
+		...input.filesCreated,
+		...input.filesEdited,
+		...runEvidence({ events }).runRecordedPaths,
+	]);
 	const auditFindings = modeResult?.artifacts?.auditFindings;
 	if (typeof auditFindings !== 'object' || auditFindings === null) return;
 	for (const [auditName, count] of Object.entries(auditFindings)) {

@@ -11,7 +11,6 @@ import type { RunAccumulator } from '../../../cli/src/orchestrator/run/types.ts'
 import { createRunAccumulator } from '../../../cli/src/orchestrator/run/run-accumulator.ts';
 import {
 	recordFeatureCommits,
-	recordInferredRepoPaths,
 	recordReportedPaths,
 	runCloseEvidence,
 } from '../../../cli/src/orchestrator/run/run-close-evidence.ts';
@@ -90,16 +89,11 @@ export async function commitFiles(
 }
 
 /** An accumulator holding one accepted completion of `featureId` and its iteration's commits. */
-export function acceptedRun(input: {
-	hashes: string[];
-	inferredRepoPaths?: string[];
-	reportedPaths?: string[];
-}): RunAccumulator {
+export function acceptedRun(input: { hashes: string[]; reportedPaths?: string[] }): RunAccumulator {
 	const acc = createRunAccumulator('run_close_test', Date.now());
 	for (const hash of input.hashes) acc.commitsCreated.push({ hash, subject: 'run work' });
 	recordFeatureCommits(acc, featureId, input.hashes);
 	recordReportedPaths(acc, input.reportedPaths ?? []);
-	recordInferredRepoPaths(acc, input.inferredRepoPaths ?? []);
 	runCloseEvidence(acc).accepted.add(featureId);
 	acc.completedFeatures.add(featureId);
 	return acc;

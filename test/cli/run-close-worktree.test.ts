@@ -73,15 +73,25 @@ describe('stampRunClose in a run worktree', () => {
 		).toBeNull();
 	});
 
-	// The checkout is private, so a shell-only backend's commits are the run's own.
-	test('counts paths only the git fallback supplied', async () => {
-		const run = await worktreeRun('inferred');
-		const hash = await commitFiles(run.worktree.dir, { 'src/shell.ts': 'x\n' }, 'shell edit');
-		const acc = acceptedRun({ hashes: [hash], inferredRepoPaths: ['src/shell.ts'] });
+	// The checkout is private, so every path its attributed commits changed is the run's: a shell-only
+	// backend's, and a build step's output beside a path the backend did report.
+	test('files every path of an attributed commit, reported or not', async () => {
+		const run = await worktreeRun('mixed');
+		const shellOnly = await commitFiles(run.worktree.dir, { 'src/shell.ts': 'x\n' }, 'shell');
+		const mixed = await commitFiles(
+			run.worktree.dir,
+			{ 'dist/built.js': 'y\n', 'src/edited.ts': 'z\n' },
+			'edit plus build output',
+		);
+		const acc = acceptedRun({ hashes: [shellOnly, mixed], reportedPaths: ['src/edited.ts'] });
 
 		await stampRunClose({ store: run.runStore }, run.plan, acc, 'completed', success);
 
-		expect((await run.runStore.readFeature(featureId)).affectedFiles).toEqual(['src/shell.ts']);
+		expect((await run.runStore.readFeature(featureId)).affectedFiles).toEqual([
+			'dist/built.js',
+			'src/edited.ts',
+			'src/shell.ts',
+		]);
 	});
 
 	test('a successful merge publishes the stamp to the canonical record', async () => {

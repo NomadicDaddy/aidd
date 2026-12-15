@@ -10,10 +10,6 @@ export interface RunCloseEvidence {
 	accepted: Set<string>;
 	/** Commit hashes per feature, from every iteration that worked on that feature. */
 	featureCommits: Map<string, string[]>;
-	/** Repository-relative paths that only the git fallback supplied, for an iteration whose backend
-	 * reported no file events. They prove nothing in a shared checkout: the fallback reads every
-	 * commit in the iteration's range, a concurrent one included. */
-	inferredRepoPaths: Set<string>;
 	/** Paths the backend's tool events or the mode result reported, as recorded. */
 	reportedPaths: Set<string>;
 }
@@ -22,7 +18,6 @@ export function runCloseEvidence(acc: RunAccumulator): RunCloseEvidence {
 	acc.runClose ??= {
 		accepted: new Set<string>(),
 		featureCommits: new Map<string, string[]>(),
-		inferredRepoPaths: new Set<string>(),
 		reportedPaths: new Set<string>(),
 	};
 	return acc.runClose;
@@ -56,9 +51,4 @@ export function recordWorkCommits(
 export function recordReportedPaths(acc: RunAccumulator, paths: Iterable<string>): void {
 	const reported = runCloseEvidence(acc).reportedPaths;
 	for (const path of paths) reported.add(path);
-}
-
-export function recordInferredRepoPaths(acc: RunAccumulator, paths: Iterable<string>): void {
-	const inferred = runCloseEvidence(acc).inferredRepoPaths;
-	for (const path of paths) inferred.add(path);
 }

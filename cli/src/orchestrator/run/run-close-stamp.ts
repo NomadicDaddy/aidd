@@ -30,18 +30,18 @@ function closesRun(stopReason: StopReason, exitCode: number): boolean {
 
 interface PathCheck {
 	checkoutDir: string;
-	evidence: RunCloseEvidence;
 	inWorktree: boolean;
 	touched: RunEvidence;
 }
 
-/** Whether a committed path is the run's to file. This is path evidence, not proof of a write: a
- * path the run read through a recorded command counts too, while a concurrent commit to a path the
- * run never recorded or named stays out. In a run worktree the checkout is private, so paths only
- * the git fallback supplied (a backend that reported no file events) count there, and nowhere else. */
+/** Whether a committed path is the run's to file. A run worktree is private, so every path its
+ * attributed commits changed is the run's, a build step's output included. In a shared checkout
+ * the path needs evidence: a recorded write (a tool call or the backend's closing `filesModified`)
+ * or an exact mention in a recorded command, so a concurrent commit to a path the run never
+ * recorded or named stays out. That is path evidence, not proof of authorship. */
 function runOwnsPath(check: PathCheck, { path, status }: CommitPathChange): boolean {
 	if (status.startsWith('D') || path.startsWith('.aidd/')) return false;
-	if (check.inWorktree && check.evidence.inferredRepoPaths.has(path)) return true;
+	if (check.inWorktree) return true;
 	return runTouchedPath(check.touched, check.checkoutDir, path);
 }
 
@@ -64,7 +64,6 @@ async function featurePaths(
 	);
 	const check: PathCheck = {
 		checkoutDir,
-		evidence,
 		inWorktree: plan.worktree !== undefined,
 		touched: { commandsRun: acc.commandsRun, runRecordedPaths: evidence.reportedPaths },
 	};
@@ -76,6 +75,13 @@ async function featurePaths(
 	return [...paths];
 }
 
+/** A listed entry stays while it names something: a path still in the checkout, or a glob such as
+ * `snapshots/*-initializer.md`, which names files and is never itself a path on disk. */
+function stillNamesFiles(entry: string, checkoutDir: string): boolean {
+	if (entry.trim() === '') return false;
+	return /[*?[\]{}]/.test(entry) || existsSync(join(checkoutDir, entry));
+}
+
 function withAffectedFiles(
 	feature: Feature,
 	paths: readonly string[],
@@ -85,7 +91,7 @@ function withAffectedFiles(
 		? feature.affectedFiles.filter((path): path is string => typeof path === 'string')
 		: [];
 	const union = [...new Set([...existing, ...paths])]
-		.filter((path) => path.trim() !== '' && existsSync(join(checkoutDir, path)))
+		.filter((entry) => stillNamesFiles(entry, checkoutDir))
 		.sort();
 	const { affectedFiles: _previous, ...rest } = feature;
 	return union.length > 0 ? { ...rest, affectedFiles: union } : rest;
@@ -110,8 +116,19 @@ async function stampFeature(input: {
 	return filed.affectedFiles ? 'filed' : 'unfiled';
 }
 
-function runCloseSummary(stampedAt: string, filed: string[], unfiled: string[]): string {
-	const parts = [`run close: aidd set completedAt and updatedAt to ${stampedAt}`];
+/** In a worktree run the stamp is staged in the run's store, and only a successful merge and
+ * metadata write-back publish it, so the summary says staged there and never claims canonical. */
+function runCloseSummary(
+	plan: RunPlan,
+	stampedAt: string,
+	filed: string[],
+	unfiled: string[],
+): string {
+	const parts = [
+		plan.worktree === undefined
+			? `run close: aidd set completedAt and updatedAt to ${stampedAt}`
+			: `run close: aidd staged completedAt and updatedAt as ${stampedAt} in the run worktree, published to the canonical record only by a successful merge and metadata write-back`,
+	];
 	if (filed.length > 0) parts.push(`affectedFiles on ${filed.join(', ')}`);
 	if (unfiled.length > 0) {
 		parts.push(`no attributable files, affectedFiles left unset on ${unfiled.join(', ')}`);
@@ -142,5 +159,5 @@ export async function stampRunClose(
 		if (outcome !== undefined) outcomes[outcome].push(featureId);
 	}
 	if (outcomes.filed.length + outcomes.unfiled.length === 0) return undefined;
-	return runCloseSummary(stampedAt, outcomes.filed, outcomes.unfiled);
+	return runCloseSummary(plan, stampedAt, outcomes.filed, outcomes.unfiled);
 }

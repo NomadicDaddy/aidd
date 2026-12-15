@@ -222,7 +222,7 @@ export async function finalizeIteration(
 	acc.lastBackendExitCode = exitCode;
 	acc.iterationDurationsMs.push(durationMs);
 	accumulateIterationMetrics(acc, metrics);
-	accumulateIterationEvidence(acc, details, modeResult);
+	accumulateIterationEvidence(acc, details, modeResult, events);
 	const modeFileChanges = await resolveIterationFileChanges({
 		commits: iterationCommits,
 		details,

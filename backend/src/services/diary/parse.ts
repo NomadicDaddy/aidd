@@ -58,7 +58,9 @@ export function parseDiaryEntry(input: ParseDiaryEntryInput): { error: string } 
 	if (!DATE_PATTERN.test(input.entryDate)) {
 		return { error: `Invalid entry date derived from path: ${input.entryDate}` };
 	}
-	const values = optionalFrontmatterStrings(input.body);
+	const frontmatter = optionalFrontmatterStrings(input.body);
+	if ('error' in frontmatter) return { error: frontmatter.error };
+	const { values } = frontmatter;
 	const frontmatterDate = values.date?.trim();
 	if (frontmatterDate && frontmatterDate !== input.entryDate) {
 		return {

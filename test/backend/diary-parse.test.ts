@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { diaryEntryId, parseDiaryEntry } from '../../backend/src/services/diary/parse.ts';
+import { scanProjectDiary } from '../../backend/src/services/diary/scan.ts';
+import { testTempDir } from '../_helpers/temp.ts';
 
 const base = {
 	entryDate: '2026-06-12',
@@ -78,5 +82,57 @@ describe('parseDiaryEntry', () => {
 		expect(diaryEntryId('D:\\applications\\Demo', '2026-06-12')).toBe(
 			diaryEntryId('d:/applications/demo', '2026-06-12'),
 		);
+	});
+});
+
+// A diary entry whose frontmatter is there but can't be read is reported, never indexed with its
+// summary and phase silently dropped (diary-frontmatter-parse-failure-is-reported).
+describe('frontmatter that does not parse', () => {
+	test('a backslash-escaped quote inside single quotes is reported as an entry error', () => {
+		const parsed = parseDiaryEntry({
+			...base,
+			body: body("title: 'X'\nsummary: 'Phillip\\'s blueprint'", '# X'),
+		});
+		expect(parsed).toEqual({ error: expect.stringContaining('invalid YAML frontmatter') });
+	});
+
+	test('a doubled quote indexes with its summary', () => {
+		const parsed = parseDiaryEntry({
+			...base,
+			body: body("title: 'X'\nsummary: 'Phillip''s blueprint'", '# X'),
+		});
+		if ('error' in parsed) throw new Error(parsed.error);
+		expect(parsed.summary).toBe("Phillip's blueprint");
+	});
+
+	test('frontmatter that is not a mapping is reported', () => {
+		const parsed = parseDiaryEntry({ ...base, body: body('- just\n- a list', '# X') });
+		expect(parsed).toEqual({ error: expect.stringContaining('YAML mapping') });
+	});
+
+	test('an entry that opens with a longer dashed line has no frontmatter and keeps its H1', () => {
+		const parsed = parseDiaryEntry({ ...base, body: '----\n\n# Old Style Entry\n\nBody.' });
+		if ('error' in parsed) throw new Error(parsed.error);
+		expect(parsed.title).toBe('Old Style Entry');
+	});
+});
+
+describe('the diary scan', () => {
+	test('names the file whose frontmatter does not parse among its skipped entries', async () => {
+		const project = await testTempDir('diary-frontmatter-scan');
+		const dir = join(project, '.aidd', 'diary', '2026', '06');
+		await mkdir(dir, { recursive: true });
+		await writeFile(join(dir, '12.md'), body("title: 'X'\nsummary: 'Phillip\\'s'", '# X'));
+		await writeFile(join(dir, '13.md'), body("title: 'Y'\nsummary: 'Phillip''s'", '# Y'));
+
+		const scanned = await scanProjectDiary(project, 'demo');
+
+		expect(scanned.entries.map((entry) => entry.entryDate)).toEqual(['2026-06-13']);
+		expect(scanned.skipped).toEqual([
+			{
+				error: expect.stringContaining('invalid YAML frontmatter'),
+				path: join(dir, '12.md'),
+			},
+		]);
 	});
 });

@@ -28,16 +28,27 @@ export function yamlFrontmatterFrom(body: string): YamlFrontmatter {
 	return { contentStart: match[0].length, values: parsed };
 }
 
-export function optionalFrontmatterStrings(body: string): Record<string, string> {
-	if (!body.startsWith('---')) return {};
+/** Optional frontmatter's string values, or why a frontmatter block that is there can't be read. */
+export type OptionalFrontmatter = { error: string } | { values: Record<string, string> };
+
+/**
+ * The string values of a body's frontmatter, when it has one. A body whose first line is not a
+ * standalone `---` has none, so a Markdown file that merely opens with a longer rule or a dashed
+ * line reads as `{ values: {} }`. A block that is there but doesn't parse, or isn't a mapping, is
+ * an `{ error }` naming why, never an empty result.
+ */
+export function optionalFrontmatterStrings(body: string): OptionalFrontmatter {
+	if (!/^---\r?\n/.test(body)) return { values: {} };
 	try {
 		const { values } = yamlFrontmatterFrom(body);
-		return Object.fromEntries(
-			Object.entries(values).flatMap(([key, value]) =>
-				typeof value === 'string' ? [[key, value]] : [],
+		return {
+			values: Object.fromEntries(
+				Object.entries(values).flatMap(([key, value]) =>
+					typeof value === 'string' ? [[key, value]] : [],
+				),
 			),
-		);
-	} catch {
-		return {};
+		};
+	} catch (error) {
+		return { error: error instanceof Error ? error.message : String(error) };
 	}
 }

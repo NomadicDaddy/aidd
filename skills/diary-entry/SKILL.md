@@ -134,7 +134,11 @@ Read only the project's own data; do not scan other projects. Gather, scoped to 
 
 11. Write the file to `.aidd/diary/YYYY/MM/DD.md`, creating parent directories as needed. Overwrite
     only if the file is for the resolved target date.
-12. Verify the written file is well-formed markdown with valid frontmatter.
+12. Verify the written file is well-formed markdown, and parse its frontmatter block: read the
+    text between the opening and closing `---` lines and run it through `Bun.YAML.parse` (for
+    example `bun -e` over the file). If it throws, fix the quoting (a single-quoted value doubles
+    an embedded quote, `''`; a backslash does not escape it) and parse it again before reporting.
+    aidd reports an entry whose frontmatter does not parse instead of indexing it.
 
 ### Phase 5: Report
 

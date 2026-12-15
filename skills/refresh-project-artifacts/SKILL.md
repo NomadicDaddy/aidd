@@ -94,9 +94,10 @@ Process committed artifacts in dependency order:
    target resolved by the deployment-readiness contract. Do not deploy.
 8. Review `todo.md`, `notes.md`, `maturity.json`, and `audit-profile-overrides.json`. Preserve valid
    manual decisions and scratch notes. Update only demonstrably stale structured values.
-9. Refresh the current diary entry only when the project has activity not already recorded. Update
-   existing project documentation and `.aidd/CHANGELOG.md` after the other edits, following their
-   staged contracts without the commit, version, or release phases.
+9. Refresh the current diary entry only when the project has activity not already recorded,
+   following diary-entry, its frontmatter parse check (step 12) included. Update existing project
+   documentation and `.aidd/CHANGELOG.md` after the other edits, following their staged contracts
+   without the commit, version, or release phases.
 
 For a checked artifact that was stale but remains textually accurate after review, renew its
 filesystem modification time without changing its text. Do this only in write mode and record it

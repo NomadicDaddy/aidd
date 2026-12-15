@@ -4,7 +4,7 @@ import { notesSizeWarnings } from './notes-size.ts';
 import { openFeatureWarnings } from './open-features.ts';
 import { isAuditFinding, isFeatureComplete, isRemediationFeature } from './query.ts';
 import { retiredFieldIssues } from './retired-fields.ts';
-import { futureTimestampIssues } from './timestamps.ts';
+import { templateTimestampWarnings, timestampIssues } from './timestamps.ts';
 import {
 	type Feature,
 	FEATURE_ID_PATTERN,
@@ -50,7 +50,7 @@ export function validateFeatureContract(
 ): FeatureValidationIssue[] {
 	const id = feature.directory ?? feature.id ?? 'unknown';
 	const issues = [
-		...futureTimestampIssues(feature, id, validatedAtMs),
+		...timestampIssues(feature, id, validatedAtMs),
 		...retiredFieldIssues(feature, id),
 	];
 	if (!feature.id) {
@@ -194,6 +194,7 @@ export function validateFeatureCollection(features: Feature[]): FeatureCollectio
 
 	warnings.push(...notesSizeWarnings(features));
 	warnings.push(...openFeatureWarnings(features));
+	warnings.push(...templateTimestampWarnings(features));
 
 	const edges = validateDependencyEdges(features);
 	issues.push(...edges.issues);

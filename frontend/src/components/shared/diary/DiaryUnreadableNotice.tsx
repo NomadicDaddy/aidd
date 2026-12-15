@@ -2,6 +2,7 @@ import type { DiarySkippedFile } from '../../../api/types/diary.ts';
 
 import { cn } from '../../../lib/cn.ts';
 import { toneBorder, toneSurface, toneText } from '../../../lib/tones.ts';
+import { DisclosureMarker } from '../DisclosureMarker.tsx';
 import { FilePath } from '../FilePath.tsx';
 
 // Diary files the last scan couldn't read, such as an entry whose frontmatter doesn't parse or
@@ -75,8 +76,11 @@ export function DiaryUnreadableNotice({
 			<p className={cn('font-medium', toneText.amber)}>{heading(skipped)}</p>
 			<SkippedList files={skipped.slice(0, SHOWN_ROWS)} showProject={showProject} />
 			{rest.length > 0 ? (
-				<details className="mt-2">
-					<summary className="cursor-pointer">Show {rest.length} more</summary>
+				<details className="group mt-2">
+					<summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm outline-none marker:content-none focus-visible:ring-2 focus-visible:ring-ring/80">
+						<DisclosureMarker />
+						Show {rest.length} more
+					</summary>
 					<SkippedList files={rest} showProject={showProject} />
 				</details>
 			) : null}

@@ -69,6 +69,7 @@ describe('DiaryService diagnostics', () => {
 		expect(page.items.map((item) => item.title)).toEqual(['Good']);
 		expect(page.skipped).toEqual([
 			{
+				kind: 'file',
 				path: BAD_PATH,
 				project: 'alpha',
 				reason: expect.stringContaining('invalid YAML frontmatter'),
@@ -149,7 +150,42 @@ describe('DiaryService diagnostics', () => {
 		const body = (await response.json()) as { entries: unknown[]; skipped: unknown[] };
 		expect(body.entries).toHaveLength(1);
 		expect(body.skipped).toEqual([
-			{ path: BAD_PATH, project: 'epsilon', reason: expect.stringContaining('invalid YAML') },
+			{
+				kind: 'file',
+				path: BAD_PATH,
+				project: 'epsilon',
+				reason: expect.stringContaining('invalid YAML'),
+			},
+		]);
+	});
+
+	test('a project that leaves the roots drops out at once, inside the TTL', async () => {
+		const one = await projectWith('zeta', { '12.md': BAD });
+		const two = await projectWith('eta', { '12.md': BAD });
+		const projects = { current: [one, two] };
+		const service = serviceOver(projects);
+		setSystemTime(Date.now());
+		expect((await service.listEntriesPage()).skipped).toHaveLength(2);
+
+		projects.current = [one];
+
+		expect((await service.listEntriesPage()).skipped.map(({ project }) => project)).toEqual([
+			'zeta',
+		]);
+	});
+
+	test('a project whose diary folder cannot be read is one folder row, and the others still list', async () => {
+		const good = await projectWith('theta', { '13.md': GOOD });
+		const broken = join(await testTempDir('diary-diagnostics-iota'), 'iota');
+		await mkdir(join(broken, '.aidd'), { recursive: true });
+		await writeFile(join(broken, '.aidd', 'diary'), 'a file where the folder should be\n');
+		const service = serviceOver({ current: [broken, good] });
+
+		const page = await service.listEntriesPage();
+
+		expect(page.items.map((item) => item.title)).toEqual(['Good']);
+		expect(page.skipped).toEqual([
+			{ kind: 'folder', path: '.aidd/diary/', project: 'iota', reason: expect.any(String) },
 		]);
 	});
 });

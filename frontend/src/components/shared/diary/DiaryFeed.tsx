@@ -78,10 +78,11 @@ export function DiaryFeed({
 					{headerAction}
 				</div>
 			) : null}
-			{/* Outside the filters: a file the diary couldn't read is missing whatever they select. */}
+			{/* Outside the filters: a file the diary couldn't read is missing whatever they select. The
+			    newest page carries the newest scan's snapshot, so a later Load more can update it. */}
 			<DiaryUnreadableNotice
 				showProject={showProject ?? false}
-				skipped={entriesQuery.data?.pages[0]?.skipped ?? []}
+				skipped={entriesQuery.data?.pages.at(-1)?.skipped ?? []}
 			/>
 			<DiaryFilterBar
 				header={headerAction ? undefined : filterHeader}

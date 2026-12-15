@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import type { DiarySkippedFile } from '../../frontend/src/api/types/diary.ts';
@@ -27,6 +28,7 @@ function renderNotice(skipped: DiarySkippedFile[], showProject: boolean): string
 
 function file(project: string, day: number): DiarySkippedFile {
 	return {
+		kind: 'file',
 		path: `.aidd/diary/2026/06/${String(day)}.md`,
 		project,
 		reason: 'Markdown content has invalid YAML frontmatter: unexpected character',
@@ -64,5 +66,41 @@ describe('DiaryUnreadableNotice', () => {
 		expect(html).toContain('Show 2 more');
 		expect(html.indexOf('<details')).toBeGreaterThan(html.indexOf('3.md'));
 		expect(html.indexOf('4.md')).toBeGreaterThan(html.indexOf('<details'));
+	});
+
+	test('each reason sits on its own line beneath its path', () => {
+		const html = renderNotice([file('alpha', 12)], true);
+		expect(html).toMatch(
+			/12\.md<\/span><\/div><div class="text-muted-foreground">Markdown content/,
+		);
+	});
+
+	const folder: DiarySkippedFile = {
+		kind: 'folder',
+		path: '.aidd/diary/',
+		project: 'iota',
+		reason: 'EACCES: permission denied, scandir',
+	};
+
+	test('one unreadable folder is named by its project, not counted as a file', () => {
+		const html = renderNotice([folder], true);
+		expect(html).toContain('iota&#x27;s diary folder could not be read.');
+		expect(html).toContain('>.aidd/diary/</span>');
+	});
+
+	test('folders and files are counted apart', () => {
+		const html = renderNotice([folder, file('alpha', 12), file('beta', 12)], true);
+		expect(html).toContain('2 diary files and 1 diary folder could not be read.');
+	});
+
+	// Roger #99026: a Load more after the TTL can bring a newer snapshot on its own page, so the feed
+	// shows the newest fetched page's diagnostics, never only the first page's.
+	test('the feed shows the newest fetched page’s diagnostics', async () => {
+		const feed = await readFile(
+			resolve(FRONTEND_ROOT, 'src/components/shared/diary/DiaryFeed.tsx'),
+			'utf8',
+		);
+		expect(feed).toContain('skipped={entriesQuery.data?.pages.at(-1)?.skipped ?? []}');
+		expect(feed).not.toContain('pages[0]?.skipped');
 	});
 });

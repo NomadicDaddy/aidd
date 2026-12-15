@@ -33,8 +33,9 @@ export interface DiaryTimelineItem {
 	title: string;
 }
 
-/** A diary file the last scan couldn't read: its project, its project-relative path and why. */
+/** A diary file, or a project's whole diary folder, that the last scan couldn't read. */
 export interface DiarySkippedFile {
+	kind: 'file' | 'folder';
 	path: string;
 	project: string;
 	reason: string;

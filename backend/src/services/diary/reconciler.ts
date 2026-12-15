@@ -2,14 +2,24 @@ import { relative } from 'node:path';
 
 // When the diary service re-reads a project's `.aidd/diary/` files, and what it last found it
 // couldn't read (diary-frontmatter-parse-failure-is-reported). Each project is scanned at most once
-// per TTL. Reads that arrive while a scan is running wait for that scan rather than starting
-// another or returning before it finishes, and a project's timestamp and diagnostics are published
-// together only when its scan succeeds, so every read inside the window sees the same snapshot.
+// per TTL, whether the scan succeeds or fails. Reads that arrive while a scan is running wait for
+// that scan rather than starting another or returning before it finishes, and a project's
+// timestamp and diagnostics are published together when its scan ends, so every read inside the
+// window sees the same snapshot. A scan that throws becomes one folder diagnostic for its project,
+// so one unreadable project never takes the others down. The all-projects view reports only
+// projects in the listing current at that read, whatever the TTL.
 
 export const RECONCILE_TTL_MS = 15_000;
 
-/** A diary file the last scan couldn't read: its project, its project-relative path and why. */
+/** Where a whole project's diary folder couldn't be read, as its diagnostic row shows it. */
+export const DIARY_FOLDER_PATH = '.aidd/diary/';
+
+/**
+ * A diary file, or a project's whole diary folder, that the last scan couldn't read: its project,
+ * its project-relative path and why.
+ */
 export interface DiarySkippedFile {
+	kind: 'file' | 'folder';
 	path: string;
 	project: string;
 	reason: string;
@@ -30,10 +40,16 @@ function projectKey(projectPath: string): string {
 	return projectPath.replaceAll('/', '\\').toLowerCase();
 }
 
+function foldersFirst(a: DiarySkippedFile, b: DiarySkippedFile): number {
+	if (a.kind === b.kind) return 0;
+	return a.kind === 'folder' ? -1 : 1;
+}
+
 export class DiaryReconciler {
 	private allInFlight: Promise<void> | undefined;
 	private allReconciledAt = 0;
 	private readonly inFlight = new Map<string, Promise<void>>();
+	private listed = new Set<string>();
 	private readonly reconciledAt = new Map<string, number>();
 	private readonly scanAndStore: ScanAndStore;
 	private readonly skippedByProject = new Map<string, DiarySkippedFile[]>();
@@ -56,26 +72,33 @@ export class DiaryReconciler {
 	}
 
 	/**
-	 * Reconcile every listed project, then forget diagnostics for projects no longer listed.
+	 * Take the current project listing, which scopes the all-projects diagnostics on every read,
+	 * then reconcile every listed project unless that was done inside the TTL.
 	 * @param listProjects Lists the projects inside the configured roots now.
 	 */
 	async all(listProjects: () => Promise<DiaryProject[]>): Promise<void> {
+		const projects = await listProjects();
+		this.listed = new Set(projects.map(({ path }) => projectKey(path)));
 		if (Date.now() - this.allReconciledAt < RECONCILE_TTL_MS) return;
-		this.allInFlight ??= this.scanAll(listProjects).finally(() => {
+		this.allInFlight ??= this.scanAll(projects).finally(() => {
 			this.allInFlight = undefined;
 		});
 		await this.allInFlight;
 	}
 
 	/**
-	 * The last scan's unreadable files.
-	 * @param projectPath One project's resolved path; omitted for every listed project.
-	 * @returns Each file's project, project-relative path and reason.
+	 * The last scan's unreadable files and folders, folders first.
+	 * @param projectPath One project's resolved path; omitted for every currently listed project.
+	 * @returns Each row's kind, project, project-relative path and reason.
 	 */
 	skipped(projectPath?: string): DiarySkippedFile[] {
-		if (projectPath !== undefined)
-			return this.skippedByProject.get(projectKey(projectPath)) ?? [];
-		return [...this.skippedByProject.values()].flat();
+		const rows =
+			projectPath === undefined
+				? [...this.skippedByProject]
+						.filter(([key]) => this.listed.has(key))
+						.flatMap(([, files]) => files)
+				: (this.skippedByProject.get(projectKey(projectPath)) ?? []);
+		return [...rows].sort(foldersFirst);
 	}
 
 	private async scan(key: string, projectPath: string, projectName: string): Promise<void> {
@@ -84,26 +107,32 @@ export class DiaryReconciler {
 			this.skippedByProject.set(
 				key,
 				skipped.map(({ error, path }) => ({
+					kind: 'file',
 					path: relative(projectPath, path).replaceAll('\\', '/'),
 					project: projectName,
 					reason: error,
 				})),
 			);
-			this.reconciledAt.set(key, Date.now());
+		} catch (err) {
+			this.skippedByProject.set(key, [
+				{
+					kind: 'folder',
+					path: DIARY_FOLDER_PATH,
+					project: projectName,
+					reason: err instanceof Error ? err.message : String(err),
+				},
+			]);
 		} finally {
+			this.reconciledAt.set(key, Date.now());
 			this.inFlight.delete(key);
 		}
 	}
 
-	private async scanAll(listProjects: () => Promise<DiaryProject[]>): Promise<void> {
-		const projects = await listProjects();
+	private async scanAll(projects: DiaryProject[]): Promise<void> {
 		for (const { name, path } of projects) await this.project(path, name);
 		const listed = new Set(projects.map(({ path }) => projectKey(path)));
 		for (const key of [...this.skippedByProject.keys()]) {
-			if (!listed.has(key)) {
-				this.skippedByProject.delete(key);
-				this.reconciledAt.delete(key);
-			}
+			if (!listed.has(key)) this.skippedByProject.delete(key);
 		}
 		this.allReconciledAt = Date.now();
 	}

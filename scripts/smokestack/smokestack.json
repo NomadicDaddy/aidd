@@ -267,29 +267,9 @@
 			},
 			{
 				"cache": {
-					"excludes": ["data/**", "logs/**", "screenshots/**", "frontend/dist/**"],
-					"inputs": [
-						".editorconfig",
-						".gitattributes",
-						".prettierignore",
-						".prettierrc",
-						"bun.lock",
-						"frontend/eslint.config.js",
-						"package.json",
-						"scaffolding/**/*",
-						"scaffolding/.aidd/**/*",
-						"scaffolding/.editorconfig",
-						"scaffolding/.gitattributes",
-						"scaffolding/.gitignore",
-						"scaffolding/.prettierignore",
-						"scaffolding/.prettierrc",
-						"scripts/check-scaffold.ts",
-						"scripts/lib/scaffold-fresh-copy.ts",
-						"scripts/require-bun.ts",
-						"shared/src/lib/remove-temp-tree.ts"
-					]
+					"uncacheable": "its fresh copy installs with no lockfile, so it resolves whatever the package registry publishes on the day, which no file hash covers"
 				},
-				"description": "The fresh-project scaffold matches its owners and passes its own quality gate, where it sits and in a fresh copy installed on its own. The fresh install resolves the registry's versions at run time, so a cached pass says it installed when that run was cached, not today",
+				"description": "The fresh-project scaffold matches its owners and passes its own quality gate, where it sits and in a fresh copy installed on its own",
 				"name": "check:scaffold",
 				"run": ["bun", "run", "check:scaffold"]
 			},

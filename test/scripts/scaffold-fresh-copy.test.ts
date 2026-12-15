@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { describeInstallFailure, gateFreshCopy } from '../../scripts/lib/scaffold-fresh-copy.ts';
+import {
+	describeStepFailure,
+	gateFreshCopy,
+	STEP_TIMEOUT_MS,
+} from '../../scripts/lib/scaffold-fresh-copy.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
 /**
@@ -85,19 +89,36 @@ describe('gateFreshCopy', () => {
 	}, 60_000);
 });
 
-describe('describeInstallFailure', () => {
+describe('describeStepFailure', () => {
 	test('an unreachable registry is named, with bun’s own words', () => {
 		const stderr =
 			'bun install v1.4.5\nerror: ConnectionRefused downloading package manifest react\n';
-		expect(describeInstallFailure(1, stderr)).toBe(
+		expect(describeStepFailure('bun install', { code: 1, stderr, timedOut: false })).toBe(
 			'bun install could not reach the package registry (exit 1): error: ConnectionRefused downloading package manifest react',
 		);
 	});
 
-	test('any other install failure gives the exit code and bun’s last line', () => {
-		expect(
-			describeInstallFailure(1, 'error: No version matching "9.9.9" found for "react"\n'),
-		).toBe('bun install exited 1: error: No version matching "9.9.9" found for "react"');
-		expect(describeInstallFailure(1, '')).toBe('bun install exited 1');
+	test('a timeout is named, with the last thing bun said', () => {
+		const outcome = { code: 1, stderr: 'Resolving dependencies\n', timedOut: true };
+		expect(describeStepFailure('bun install', outcome)).toBe(
+			`bun install timed out after ${STEP_TIMEOUT_MS / 1000} s: Resolving dependencies`,
+		);
+	});
+
+	test('any other failure gives the exit code and bun’s last line', () => {
+		const stderr = 'error: No version matching "9.9.9" found for "react"\n';
+		expect(describeStepFailure('bun install', { code: 1, stderr, timedOut: false })).toBe(
+			'bun install exited 1: error: No version matching "9.9.9" found for "react"',
+		);
+		expect(describeStepFailure('its smoke:qc', { code: 2, stderr: '', timedOut: false })).toBe(
+			'its smoke:qc exited 2',
+		);
+	});
+
+	test('connection words in a smoke:qc failure are not read as the registry', () => {
+		const stderr = 'error TS2304: Cannot find name ConnectionRefused\n';
+		expect(describeStepFailure('its smoke:qc', { code: 1, stderr, timedOut: false })).toBe(
+			'its smoke:qc exited 1: error TS2304: Cannot find name ConnectionRefused',
+		);
 	});
 });

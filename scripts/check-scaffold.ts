@@ -17,6 +17,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { exit } from 'node:process';
+import { parseArgs } from 'node:util';
 
 import { gateFreshCopy } from './lib/scaffold-fresh-copy.ts';
 
@@ -271,9 +272,23 @@ export async function runScaffoldCheck(rootDir = ROOT): Promise<number> {
 	}
 
 	console.log(
-		`[OK] check:scaffold — ${REQUIRED_SCAFFOLD_PATHS.length} scaffold path(s) present, ${EXACT_PAIRS.length} owner pair(s) identical, the scaffold's own smoke:qc passed where it sits and in a fresh copy installed on its own, with no lockfile, on this run.`,
+		`[OK] check:scaffold — ${REQUIRED_SCAFFOLD_PATHS.length} scaffold path(s) present, ${EXACT_PAIRS.length} owner pair(s) identical, the scaffold's own smoke:qc passed where it sits and in a fresh copy installed on its own, with no lockfile.`,
 	);
 	return 0;
 }
 
-if (import.meta.main) exit(await runScaffoldCheck());
+if (import.meta.main) {
+	let root: string | undefined;
+	try {
+		root = parseArgs({
+			args: Bun.argv.slice(2),
+			options: { root: { type: 'string' } },
+			strict: true,
+		}).values.root;
+	} catch (err) {
+		console.error('[FAIL] usage: bun run check:scaffold [--root <dir>]');
+		console.error(`- ${err instanceof Error ? err.message : err}`);
+		exit(2);
+	}
+	exit(await runScaffoldCheck(root === undefined ? ROOT : resolve(root)));
+}

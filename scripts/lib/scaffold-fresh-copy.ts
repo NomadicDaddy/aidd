@@ -26,37 +26,49 @@ const LEFT_OUT = new Set(['bun.lock', 'node_modules']);
 const UNREACHABLE =
 	/ConnectionRefused|ConnectionClosed|FailedToOpenSocket|ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|ECONNRESET|NetworkUnreachable/i;
 
+/** Each step is stopped after this long, so a stalled registry fails the gate instead of hanging it. */
+export const STEP_TIMEOUT_MS = 600_000;
+
 export type FreshCopyResult = { ok: false; reason: string } | { ok: true };
 
-/** `summary`, followed by the last non-empty line of stderr, which is where bun puts its error. */
-function withLastLine(summary: string, stderr: string): string {
-	const said = stderr
-		.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => line !== '')
-		.at(-1);
-	return said === undefined ? summary : `${summary}: ${said}`;
+/** How one step of the fresh copy ended. */
+export interface StepOutcome {
+	code: number;
+	stderr: string;
+	timedOut: boolean;
 }
 
-function run(command: string[], cwd: string): { code: number; stderr: string } {
+function run(command: string[], cwd: string): StepOutcome {
 	const spawned = Bun.spawnSync(command, {
 		cwd,
 		stderr: 'pipe',
 		stdout: 'inherit',
+		timeout: STEP_TIMEOUT_MS,
 		windowsHide: true,
 	});
 	const stderr = spawned.stderr.toString();
 	// The gate's own output is the evidence a reader needs, so it is shown as well as kept.
 	if (stderr !== '') process.stderr.write(stderr);
-	return { code: spawned.exitCode, stderr };
+	return { code: spawned.exitCode, stderr, timedOut: spawned.exitedDueToTimeout === true };
 }
 
-/** Why `bun install` failed, saying when the cause is the registry rather than the scaffold. */
-export function describeInstallFailure(code: number, stderr: string): string {
-	const summary = UNREACHABLE.test(stderr)
-		? `bun install could not reach the package registry (exit ${code})`
-		: `bun install exited ${code}`;
-	return withLastLine(summary, stderr);
+/**
+ * Why a step failed: a timeout or an unreachable registry is named as such, so neither is blamed
+ * on the scaffold, and bun's own last line follows, since that is where it puts its error.
+ */
+export function describeStepFailure(step: string, outcome: StepOutcome): string {
+	let summary = `${step} exited ${outcome.code}`;
+	if (outcome.timedOut) {
+		summary = `${step} timed out after ${STEP_TIMEOUT_MS / 1000} s`;
+	} else if (step === 'bun install' && UNREACHABLE.test(outcome.stderr)) {
+		summary = `bun install could not reach the package registry (exit ${outcome.code})`;
+	}
+	const said = outcome.stderr
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line !== '')
+		.at(-1);
+	return said === undefined ? summary : `${summary}: ${said}`;
 }
 
 /**
@@ -74,15 +86,12 @@ export async function gateFreshCopy(
 			recursive: true,
 		});
 		const install = run([process.execPath, 'install'], copy);
-		if (install.code !== 0) {
-			return { ok: false, reason: describeInstallFailure(install.code, install.stderr) };
+		if (install.code !== 0 || install.timedOut) {
+			return { ok: false, reason: describeStepFailure('bun install', install) };
 		}
 		const gate = run([process.execPath, 'run', 'smoke:qc'], copy);
-		if (gate.code !== 0) {
-			return {
-				ok: false,
-				reason: withLastLine(`its smoke:qc exited ${gate.code}`, gate.stderr),
-			};
+		if (gate.code !== 0 || gate.timedOut) {
+			return { ok: false, reason: describeStepFailure('its smoke:qc', gate) };
 		}
 		return { ok: true };
 	} finally {

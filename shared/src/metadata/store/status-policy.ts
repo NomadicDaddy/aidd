@@ -64,7 +64,8 @@ export function isMilestoneBeyondMvp(roadmap: Roadmap, milestone: string): boole
  * the field dated features finished months before the field existed with the day of an unrelated
  * reconcile (adminware.com, 2026-10-04: eleven August completions stamped at once). A rewrite that
  * omits the field keeps the instant already stored. When the agent flips a feature on disk, the
- * orchestrator supplies the instant itself (stampCompletedFeatures), which is kept as given.
+ * orchestrator supplies the instant itself, which is kept as given: `stampRunClose` at a successful
+ * run's end for the completion aidd accepted, `stampCompletedFeatures` for any other.
  * Reopening deletes the stamp, and re-completing stamps the new one.
  */
 export function applyCompletionTimestamp(

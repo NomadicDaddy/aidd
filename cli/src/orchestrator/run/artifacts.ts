@@ -26,6 +26,7 @@ import {
 import { commitOwnedMetadata } from './metadata-commit.ts';
 import { reconcileRunMetadata } from './metadata-reconcile.ts';
 import { preExistingChangeSummary } from './pre-existing-paths.ts';
+import { stampRunClose } from './run-close-stamp.ts';
 import { runEndGuardFindings } from './run-end-guard-findings.ts';
 import { type OrchestratorDeps, type RunAccumulator, runRuntimeFields } from './types.ts';
 
@@ -76,6 +77,8 @@ export async function writeRunSummary(
 	const concurrent = [...(acc.concurrentAllowlistChanges ?? [])];
 	unattributedDirtySourceFiles = [...new Set([...unattributedDirtySourceFiles, ...concurrent])];
 	await returnGateParkedRecords(deps, plan, acc, finalExitCode, residualDirtySourceFiles);
+	// Before the metadata commit, so a tracked .aidd commits the stamp; a guard stop exits non-zero.
+	const runCloseNote = await stampRunClose(deps, plan, acc, stopReason, finalExitCode);
 	// After reconciliation, so one commit carries every record the run wrote once the agent had
 	// stopped. A read-only directive is exempt: it promised to change nothing, and a commit of its
 	// own would break that promise even over metadata. A guard-stopped run's records stay unstaged.
@@ -85,6 +88,7 @@ export async function writeRunSummary(
 			: await commitOwnedMetadata(runRepoDir(plan), acc.dirtyMetadataAtStart);
 	const runEndSummaryParts = [finalSummary, ...liveAuditWarnings(plan)];
 	if (reconcileNote !== null) runEndSummaryParts.push(reconcileNote);
+	if (runCloseNote !== undefined) runEndSummaryParts.push(runCloseNote);
 	for (const warning of deps.featureLeases?.warnings() ?? []) runEndSummaryParts.push(warning);
 	if (metadataCommit?.kind === 'committed') {
 		runEndSummaryParts.push(

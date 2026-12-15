@@ -1,6 +1,7 @@
 import type { AiddStore } from 'aidd-shared/metadata/store';
 
-import type { FeatureCompletionSnapshot, OrchestratorDeps, RunAccumulator } from './types.ts';
+import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
+import type { OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { deferredStatusRestoredNote, deferredStatusUncheckedNote } from './carryover-notes.ts';
 

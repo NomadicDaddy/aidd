@@ -6,13 +6,8 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
-import type {
-	FeatureCompletionSnapshot,
-	FinalizeIterationResult,
-	MoveFn,
-	OrchestratorDeps,
-	RunAccumulator,
-} from './types.ts';
+import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
+import type { FinalizeIterationResult, MoveFn, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { type createModeHandler } from '../../modes/factory.ts';
 import { writeRunSummary } from './artifacts.ts';

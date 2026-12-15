@@ -11,11 +11,11 @@ import { removeTempTree } from 'aidd-shared/lib/remove-temp-tree';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import type {
-	FeatureCompletionSnapshot,
 	FinalizeIterationResult,
 	OrchestratorDeps,
 	RunAccumulator,
 } from '../../cli/src/orchestrator/run/types.ts';
+import type { FeatureCompletionSnapshot } from '../../cli/src/orchestrator/run/feature-completion-snapshot.ts';
 
 import { captureFeatureCompletionSnapshot } from '../../cli/src/orchestrator/run/feature-scope.ts';
 import { endRunIfIterationGuardTripped } from '../../cli/src/orchestrator/run/post-iteration-guards.ts';

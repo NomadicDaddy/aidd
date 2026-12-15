@@ -5,6 +5,38 @@ export interface FileChanges {
 	filesEdited: string[];
 }
 
+export interface CommitPathChange {
+	/** Repository-relative, exactly as git stores it: no quoting, tabs and newlines intact. */
+	path: string;
+	/** git's status letter: A, M, D, T and so on. */
+	status: string;
+}
+
+/** One commit's changed paths, read NUL-delimited. The line form git prints quotes and escapes an
+ * unusual name ("tab\there.ts") and splits on tabs, so it cannot be stored as a path. */
+export async function gitCommitPathChanges(
+	checkoutDir: string,
+	hash: string,
+): Promise<CommitPathChange[]> {
+	const output = await gitOutput(checkoutDir, [
+		'show',
+		'-z',
+		'--name-status',
+		'--format=',
+		'--no-renames',
+		hash,
+	]);
+	if (!output) return [];
+	const fields = output.split('\0');
+	const changes: CommitPathChange[] = [];
+	for (let index = 0; index + 1 < fields.length; index += 2) {
+		const status = fields[index] ?? '';
+		const path = fields[index + 1] ?? '';
+		if (status !== '' && path !== '') changes.push({ path, status });
+	}
+	return changes;
+}
+
 // Files the iteration's own commits touched, split by git's add/modify status. Backends that do
 // their file work through the shell — codex runs every edit as a bash command — emit no Write/Edit
 // tool events at all, so an iteration that landed seven files across two commits recorded
@@ -18,20 +50,7 @@ export async function gitCommitsFileChanges(
 	const created = new Set<string>();
 	const edited = new Set<string>();
 	for (const hash of hashes) {
-		const output = await gitOutput(projectDir, [
-			'show',
-			'--name-status',
-			'--format=',
-			'--no-renames',
-			hash,
-		]);
-		if (!output) continue;
-		for (const rawLine of output.split(/\r?\n/)) {
-			const line = rawLine.trim();
-			if (!line) continue;
-			const [status, ...pathParts] = line.split('\t');
-			const path = pathParts.join('\t').replace(/^"|"$/g, '');
-			if (!path || !status) continue;
+		for (const { path, status } of await gitCommitPathChanges(projectDir, hash)) {
 			// A path added by one commit and modified by a later one stays a creation.
 			if (status.startsWith('A')) created.add(path);
 			else if (status.startsWith('D')) continue;

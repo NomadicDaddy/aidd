@@ -155,6 +155,7 @@ export async function finalizeIteration(
 	if (!guardStopped) {
 		await awardIterationCompletions({
 			acc,
+			completedResultFeature,
 			completionPendingCommit,
 			details,
 			featureScope,

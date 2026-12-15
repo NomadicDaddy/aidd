@@ -6,13 +6,8 @@ import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { runRepoDir } from 'aidd-shared/plan/types';
 
-import type {
-	FeatureCompletionSnapshot,
-	FinalizeIterationResult,
-	MoveFn,
-	OrchestratorDeps,
-	RunAccumulator,
-} from './types.ts';
+import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
+import type { FinalizeIterationResult, MoveFn, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { writeRunSummary } from './artifacts.ts';
 import { buildFeatureBlockingContext } from './blocking-context.ts';
@@ -26,6 +21,7 @@ import { attemptCompletionMarkerRecovery } from './completion-recovery.ts';
 import { endRunOnConsolidationViolation } from './consolidation-guard-stop.ts';
 import { pushDeferredRestorations } from './deferred-guard.ts';
 import { pushRejectedAuditReports } from './rejected-audit-reports.ts';
+import { recordFeatureCommits, runCloseEvidence } from './run-close-evidence.ts';
 import { buildWallClockTimeoutSummary } from './run-ending.ts';
 
 // The post-iteration checks that run before the continuation state machine gets a say: wall-clock
@@ -241,6 +237,8 @@ export async function endRunIfIterationGuardTripped(input: {
 	if (recovery !== undefined && work.kind === 'feature') {
 		acc.completedFeatures.add(work.id);
 		acc.commitsCreated.push(recovery.commit);
+		runCloseEvidence(acc).accepted.add(work.id);
+		recordFeatureCommits(acc, work.id, [recovery.commit.hash]);
 		acc.runTotals.commitsCreated += 1;
 		const recoverySummary = `${finalize.displayedSummary}; completion_marker_recovered: feature ${work.id} completed on disk, recovery gate passed (${recovery.gateCommand}); work auto-committed (${recovery.commit.hash.slice(0, 10)})`;
 		move({ summary: recoverySummary, type: 'complete' });

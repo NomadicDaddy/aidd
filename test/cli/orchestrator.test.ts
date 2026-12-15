@@ -409,8 +409,14 @@ describe('orchestrator transitions and exit mapping', () => {
 		});
 		expect(typeof iterations[1]?.residualDirtyFilesCount).toBe('number');
 		expect(iterations[1]).not.toHaveProperty('filesModified');
+		// The accepted completion is dated at the run's close, and the summary names what aidd set.
 		expect(finalSummaries).toEqual([
-			{ exitCode: 0, summary: 'coding has no incomplete feature work' },
+			{
+				exitCode: 0,
+				summary: expect.stringMatching(
+					/^coding has no incomplete feature work; run close: aidd set completedAt and updatedAt to \S+; no attributable files, affectedFiles left unset on feature-core$/,
+				),
+			},
 		]);
 	});
 
@@ -1440,7 +1446,7 @@ describe('a coding completion keeps its ordinary attribution', () => {
 				{ type: 'done', exitCode: 0, filesModified: [] },
 			],
 			// The agent flips the record on disk — no store write, no completedAt — which is the
-			// only path stampCompletedFeatures exists for.
+			// path the run-close stamp dates (run-close-stamp.ts).
 			async () => {
 				const path = join(
 					store.projectDir,

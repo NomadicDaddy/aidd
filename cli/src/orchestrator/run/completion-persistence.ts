@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 import type { buildFeatureBlockingContext } from './blocking-context.ts';
 import type { RunEvidence } from './dirty-source-attribution.ts';
-import type { FeatureCompletionSnapshot } from './types.ts';
+import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
 
 import { runTouchedPath } from './dirty-source-attribution.ts';
 import { gitSuccess } from './git-exec.ts';
@@ -118,7 +118,8 @@ export async function parkCompletionsPendingCommit(input: {
  * it — so on the common success path no store write happens at all and nothing would be stamped.
  * This reads each newly-completed record back and rewrites it through the store, which applies the
  * timestamp. Called only from the branch where completions survive the commit gate, so a completion
- * `parkCompletionsPendingCommit` demoted to `waiting_approval` is never dated as finished.
+ * `parkCompletionsPendingCommit` demoted to `waiting_approval` is never dated as finished. The
+ * iteration's accepted completion is not passed here: `stampRunClose` dates it at the run's close.
  *
  * Idempotent per feature: an already-stamped record is left alone, so a re-finalize does not
  * re-date it, and the whole batch shares one instant rather than drifting across the loop. */

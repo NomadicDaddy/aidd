@@ -19,7 +19,9 @@ import type { extractTriumviratePlanningRecovery } from '../triumvirate/planning
 import type { RunAiSummarizer } from './ai-summary.ts';
 import type { ConsolidationGuardState } from './consolidation-guard.ts';
 import type { DoctorProber } from './doctor.ts';
-import type { ScenarioCatalogFinding, ScenarioCatalogSnapshot } from './scenario-catalog-guard.ts';
+import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
+import type { RunCloseEvidence } from './run-close-evidence.ts';
+import type { ScenarioCatalogFinding } from './scenario-catalog-guard.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
 export interface OrchestratorDeps {
@@ -107,21 +109,6 @@ export interface CommitDiffStat {
 	insertions: number;
 }
 
-export interface FeatureCompletionSnapshot {
-	/** Feature directory (or id) → whether it read as completed+passing at capture time. */
-	completed: Map<string, boolean>;
-	/** `.aidd/testing-scenarios.md` and `.aidd/CHANGELOG.md` at capture time. */
-	scenarioCatalog?: ScenarioCatalogSnapshot;
-	/** Feature directory (or id) → its status at capture time. The deferred guard restores a record
-	 * an agent moved into or out of `deferred`, and needs the status it had to put it back. */
-	status: Map<string, string | undefined>;
-	/** Records that exist on disk but would not parse, so they are absent from `completed`
-	 * entirely. Tracked separately because "unreadable" must never be scored as "not completed":
-	 * repairing such a file makes the feature reappear, which the scope audit would otherwise read
-	 * as the agent completing something it was never assigned. */
-	unreadable: FeatureReadFailure[];
-}
-
 export const initialRunTotals = {
 	cachedTokens: 0,
 	commitsCreated: 0,
@@ -199,6 +186,8 @@ export interface RunAccumulator {
 	pendingCarryoverNotes: string[];
 	/** Run-start state of the paths already uncommitted; absent when none were. */
 	preExistingPathWatch?: PreExistingPathWatch;
+	/** Accepted completions and their file evidence, for the stamp at the run's close. */
+	runClose?: RunCloseEvidence;
 	runId: string;
 	runStartedAt: string;
 	runStartedAtMs: number;

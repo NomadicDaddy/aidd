@@ -5,7 +5,8 @@ import type { SelectedWork } from 'aidd-shared/modes/types';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 import { extractStructuredResult } from 'aidd-shared/orchestrator/result';
 
-import type { FeatureCompletionSnapshot, FeatureScopeAudit } from './types.ts';
+import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
+import type { FeatureScopeAudit } from './types.ts';
 
 import { uniqueOrdered } from '../triumvirate/planning-recovery.ts';
 import { captureScenarioCatalog } from './scenario-catalog-guard.ts';

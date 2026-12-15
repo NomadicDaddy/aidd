@@ -103,6 +103,8 @@ describe('resolveIterationFileChanges', () => {
 			projectDir,
 		});
 		expect(changes.filesCreated.slice().sort()).toEqual(['added.ts', 'dropped.ts', 'kept.ts']);
+		// Flagged, so a shared checkout never takes them as the run's own path evidence.
+		expect(changes.inferredFromCommits).toBe(true);
 	});
 
 	test('backend-reported files suppress the fallback', async () => {

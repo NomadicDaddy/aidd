@@ -4,11 +4,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import type {
-	FeatureCompletionSnapshot,
 	FinalizeIterationResult,
 	OrchestratorDeps,
 	RunAccumulator,
 } from '../../cli/src/orchestrator/run/types.ts';
+import type { FeatureCompletionSnapshot } from '../../cli/src/orchestrator/run/feature-completion-snapshot.ts';
 
 import { endRunIfIterationGuardTripped } from '../../cli/src/orchestrator/run/post-iteration-guards.ts';
 import { testTempDir } from '../_helpers/temp.ts';

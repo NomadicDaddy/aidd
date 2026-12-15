@@ -914,6 +914,10 @@ For a completed feature, update `/.aidd/features/<selected-feature-id>/feature.j
 `"passes": true` and `"status": "completed"` before the final changelog/gate/commit decision.
 aidd will not mark the feature complete after your commit.
 
+Leave `completedAt`, `updatedAt` and `affectedFiles` on that record to aidd. When the run ends
+successfully, aidd sets `completedAt` and `updatedAt` from its own clock and adds the files your
+commits changed to `affectedFiles`, replacing any date you wrote.
+
 #### 9.2 Pre-Commit Quality Gate (fast checks)
 
 ```bash

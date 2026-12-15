@@ -6,6 +6,7 @@ import { evaluateRunBudget } from 'aidd-shared/orchestrator/budget';
 
 import type { GitCommitSummary } from './types.ts';
 
+import { recordReportedPaths, recordWorkCommits } from './run-close-evidence.ts';
 import { initialRunTotals, type RunAccumulator } from './types.ts';
 
 /** Build the per-run accumulator (run id, timestamps, zeroed totals). */
@@ -63,6 +64,7 @@ export function accumulateIterationEvidence(
 	for (const command of input.commands ?? []) acc.commandsRun.add(command);
 	for (const path of input.filesCreated) acc.filesCreated.add(path);
 	for (const path of input.filesEdited) acc.filesEdited.add(path);
+	recordReportedPaths(acc, [...input.filesCreated, ...input.filesEdited]);
 	const auditFindings = modeResult?.artifacts?.auditFindings;
 	if (typeof auditFindings !== 'object' || auditFindings === null) return;
 	for (const [auditName, count] of Object.entries(auditFindings)) {
@@ -91,6 +93,7 @@ export function accumulateIterationCommits(input: {
 		return hashes;
 	}
 	acc.commitsCreated.push(...commits);
+	recordWorkCommits(acc, work, commits);
 	acc.runTotals.commitsCreated += commits.length;
 	// A phase (initializer/onboarding) iteration selects no feature, so its scaffold commit — which
 	// legitimately creates every feature directory at once — would be discarded by the

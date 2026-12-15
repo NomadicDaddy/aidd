@@ -162,7 +162,7 @@ describe('a reference the repository already tracks', () => {
 		expect(await readFile(join(project, '.aidd/docs/reference/ref.md'), 'utf8')).toBe(
 			"# the project's own copy\n",
 		);
-		expect(staged).toEqual({ guarded: [], staged: [] });
+		expect(staged).toMatchObject({ guarded: [], staged: [] });
 	});
 
 	test('is left as the operator edited it, and guarded, when dirty or indexed', async () => {
@@ -184,7 +184,7 @@ describe('a reference the repository already tracks', () => {
 			expect(await readFile(join(project, '.aidd/docs/reference/ref.md'), 'utf8')).toBe(
 				'# an edit in progress\n',
 			);
-			expect(staged).toEqual({ guarded: ['.aidd/docs/reference/ref.md'], staged: [] });
+			expect(staged).toMatchObject({ guarded: ['.aidd/docs/reference/ref.md'], staged: [] });
 		}
 	});
 });
@@ -219,46 +219,46 @@ describe('the managed exclude block', () => {
 
 // A fresh project is staged before git init (app.ts: scaffold, then initGitAndProtectStaged), so
 // its copies are protected the moment the repository exists, before the run dispatches.
-describe('a project staged before it has a repository', () => {
-	test('is protected once initGitAndProtectStaged creates the repository', async () => {
-		const root = await aiddRoot('fresh');
-		const project = await testTempDir('staged-project-fresh');
-		const before = await copySkillContracts(
-			deps(['alpha']),
-			root,
-			join(project, '.aidd'),
-			undefined,
-			undefined,
-		);
-		expect(before?.unprotected).toBe(true);
+// A project is staged before `--init-git-after-scaffold` creates its repository (app.ts: scaffold,
+// then initGitAndProtectStaged). Whether it had none, or sat inside an enclosing checkout whose
+// exclude file took the copies, they are protected in the new repository before the run dispatches.
+describe('a project staged before git init creates its repository', () => {
+	const copies = [
+		'.aidd/docs/reference/ref.md',
+		'.aidd/skills/alpha/SKILL.md',
+		'.aidd/skills/alpha/scripts/a.ts',
+	];
 
-		const after = await initGitAndProtectStaged(
-			plan(project, ['--init-git-after-scaffold']),
-			before,
-		);
+	for (const enclosed of [false, true]) {
+		test(`is protected in the new repository (${enclosed ? 'inside an enclosing checkout' : 'no repository before'})`, async () => {
+			const root = await aiddRoot(enclosed ? 'enclosed' : 'fresh');
+			const outer = await testTempDir(`staged-project-${enclosed ? 'enclosed' : 'fresh'}`);
+			if (enclosed) await git(outer, ['init', '-q']);
+			const project = enclosed ? join(outer, 'app') : outer;
+			await mkdir(project, { recursive: true });
+			const before = await copySkillContracts(
+				deps(['alpha']),
+				root,
+				join(project, '.aidd'),
+				undefined,
+				undefined,
+			);
+			expect(before?.root === undefined).toBe(!enclosed);
 
-		expect(after).toEqual({
-			guarded: [
-				'.aidd/docs/reference/ref.md',
-				'.aidd/skills/alpha/SKILL.md',
-				'.aidd/skills/alpha/scripts/a.ts',
-			],
-			staged: [
-				'.aidd/docs/reference/ref.md',
-				'.aidd/skills/alpha/SKILL.md',
-				'.aidd/skills/alpha/scripts/a.ts',
-			],
+			const after = await initGitAndProtectStaged(
+				plan(project, ['--init-git-after-scaffold']),
+				before,
+			);
+
+			expect(after).toMatchObject({ guarded: copies, staged: copies });
+			expect(after?.root).not.toBe(before?.root);
+			// What the agent's first `git add -A` would take: its own file, none of the copies.
+			await mkdir(join(project, 'src'), { recursive: true });
+			await writeFile(join(project, 'src', 'app.ts'), 'export {};\n');
+			await git(project, ['add', '-A']);
+			const added = (await git(project, ['diff', '--cached', '--name-only'])).split('\n');
+			expect(added).toContain('src/app.ts');
+			expect(added.filter((path) => copies.includes(path))).toEqual([]);
 		});
-		// What the agent's first `git add -A` would take: its own file, none of the staged copies.
-		await mkdir(join(project, 'src'), { recursive: true });
-		await writeFile(join(project, 'src', 'app.ts'), 'export {};\n');
-		await git(project, ['add', '-A']);
-		const committed = (await git(project, ['diff', '--cached', '--name-only'])).split('\n');
-		expect(committed).toContain('src/app.ts');
-		expect(
-			committed.filter(
-				(path) => path.startsWith('.aidd/docs/') || path.startsWith('.aidd/skills/'),
-			),
-		).toEqual([]);
-	});
+	}
 });

@@ -13,7 +13,7 @@ import { copyCommonModules } from './scaffoldCommon.ts';
 import { pathExists } from './scaffoldFs.ts';
 import { copyScaffoldFiles } from './scaffoldRoot.ts';
 import { copySkillContracts, type SkillContractDeps } from './scaffoldSkillContracts.ts';
-import { protectAfterInit } from './staged-references.ts';
+import { protectInFinalRepository } from './staged-references.ts';
 
 export type { SkillContractDeps } from './scaffoldSkillContracts.ts';
 
@@ -59,8 +59,9 @@ export function scaffoldOptionsFor(
 }
 
 /**
- * Git-init a fresh project when the plan asks for it (never for an audit), then protect any skill
- * references staged before it had a repository, so the run never dispatches with them unprotected.
+ * Git-init a fresh project when the plan asks for it (never for an audit), then bind the staged
+ * skill references to the repository the run commits into, so the run never dispatches with them
+ * unprotected.
  */
 export async function initGitAndProtectStaged(
 	plan: RunPlan,
@@ -69,7 +70,7 @@ export async function initGitAndProtectStaged(
 	if (plan.initGitAfterScaffold && plan.mode !== 'audit') {
 		await initGitAfterScaffold(plan.projectDir, plan.writeAllowlist);
 	}
-	return await protectAfterInit(plan.projectDir, staged);
+	return await protectInFinalRepository(plan.projectDir, staged);
 }
 
 export async function scaffoldProjectAssets(

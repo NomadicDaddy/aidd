@@ -141,12 +141,12 @@ describe('the guard reads every commit the run could land', () => {
 	test('in a worktree, a commit that also touches an unselected record is still read', async () => {
 		const store = await makeStore('worktree-unattributed');
 		await initializeGitProject(store.projectDir);
+		const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
 		const hash = await commitWithOtherRecord(store.projectDir);
 		const acc = createRunAccumulator('guard_test', Date.now());
-		acc.commitsCreated.push({ hash, subject: 'mixed' });
 		const worktreePlan = {
 			...plan(store.projectDir),
-			worktree: { baseSha: 'base', branch: 'aidd/guard', dir: store.projectDir },
+			worktree: { baseSha, branch: 'aidd/guard', dir: store.projectDir },
 		};
 
 		await checkStagedReferences(acc, worktreePlan, { stagedReferences });
@@ -173,5 +173,64 @@ describe('the guard reads every commit the run could land', () => {
 		expect(acc.stagedReferenceGuard?.violations).toEqual([
 			{ commit: hash, path: staged, status: 'A' },
 		]);
+	});
+
+	// The worktree merge takes everything from its base, so the guard reads that whole range there,
+	// with none of the in-place timestamp cutoff that hides a commit with an old committer date.
+	test('in a worktree, a commit with an old committer date is still read', async () => {
+		const store = await makeStore('worktree-old-date');
+		await initializeGitProject(store.projectDir);
+		const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
+		await mkdir(join(store.projectDir, '.aidd', 'docs', 'reference'), { recursive: true });
+		await writeFile(join(store.projectDir, staged), '# ref\n');
+		await runGit(store.projectDir, ['add', '-f', staged]);
+		const old = '2001-01-01T00:00:00Z';
+		const commit = Bun.spawn(['git', '-C', store.projectDir, 'commit', '-q', '-m', 'old'], {
+			env: { ...process.env, GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old },
+			windowsHide: true,
+		});
+		expect(await commit.exited).toBe(0);
+		const hash = await git(store.projectDir, ['rev-parse', 'HEAD']);
+		const acc = createRunAccumulator('guard_test', Date.now());
+		const worktreePlan = {
+			...plan(store.projectDir),
+			worktree: { baseSha, branch: 'aidd/guard', dir: store.projectDir },
+		};
+
+		await checkStagedReferences(
+			acc,
+			worktreePlan,
+			{ stagedReferences },
+			{ after: hash, before: baseSha, notBeforeMs: Date.now() },
+		);
+
+		expect(acc.stagedReferenceGuard?.violations).toEqual([
+			{ commit: hash, path: staged, status: 'A' },
+		]);
+	});
+
+	// An unresolved HEAD is either a repository with no commit yet, which has nothing to read, or a
+	// read that failed, which the guard can't treat as empty.
+	test('an unborn HEAD reads as no commits, and a HEAD git cannot read fails closed', async () => {
+		const unborn = await makeStore('head-unborn');
+		await runGit(unborn.projectDir, ['init', '-q']);
+		const unbornAcc = createRunAccumulator('guard_test', Date.now());
+		await checkStagedReferences(
+			unbornAcc,
+			plan(unborn.projectDir),
+			{ stagedReferences },
+			{ after: undefined, before: undefined },
+		);
+		expect(unbornAcc.stagedReferenceGuard?.violations).toEqual([]);
+
+		const missing = await makeStore('head-missing');
+		const missingAcc = createRunAccumulator('guard_test', Date.now());
+		await checkStagedReferences(
+			missingAcc,
+			plan(missing.projectDir),
+			{ stagedReferences },
+			{ after: undefined, before: undefined },
+		);
+		expect(missingAcc.stagedReferenceGuard?.violations).toEqual([{ commit: 'root..HEAD' }]);
 	});
 });

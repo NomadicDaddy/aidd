@@ -6,7 +6,8 @@ import { runRepoDir } from 'aidd-shared/plan/types';
 import type { GitCommitSummary, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { gitCommitPathChangesStrict } from './git-file-changes.ts';
-import { filterRunAttributedCommits, listGitCommitsStrict } from './git.ts';
+import { filterRunAttributedCommits } from './git.ts';
+import { type CommitRange, guardCommits } from './staged-reference-range.ts';
 
 // Layer 2 of runs-never-commit-staged-skill-references: a run whose own commits add, change or
 // delete a path aidd staged as a reference is never accepted. It ends non-success naming each path
@@ -24,13 +25,6 @@ export interface StagedReferenceViolation {
 export interface StagedReferenceGuardState {
 	checked: Set<string>;
 	violations: StagedReferenceViolation[];
-}
-
-/** An iteration's commits, as finalize sees them: listed fresh so a failed list is caught. */
-export interface CommitRange {
-	after: string | undefined;
-	before: string | undefined;
-	notBeforeMs?: number;
 }
 
 /**
@@ -51,12 +45,15 @@ export async function checkStagedReferences(
 	if (guarded.size === 0) return;
 	const state = guardState(acc);
 	const checkoutDir = runRepoDir(plan);
-	const commits = await guardCommits(acc, checkoutDir, range);
-	if (commits === undefined) {
-		state.violations.push({ commit: rangeLabel(range) });
+	const listed = await guardCommits(acc, plan, checkoutDir, range);
+	if ('unreadable' in listed) {
+		// Keyed in `checked` like a commit, so each pass that can't list the range names it once.
+		if (!state.checked.has(listed.unreadable))
+			state.violations.push({ commit: listed.unreadable });
+		state.checked.add(listed.unreadable);
 		return;
 	}
-	const fresh = commits.filter((commit) => !state.checked.has(commit.hash));
+	const fresh = listed.commits.filter((commit) => !state.checked.has(commit.hash));
 	for (const commit of await ownedCommits(acc, plan, checkoutDir, fresh)) {
 		state.checked.add(commit.hash);
 		state.violations.push(...(await commitViolations(checkoutDir, commit.hash, guarded)));
@@ -66,21 +63,6 @@ export async function checkStagedReferences(
 function guardState(acc: RunAccumulator): StagedReferenceGuardState {
 	acc.stagedReferenceGuard ??= { checked: new Set(), violations: [] };
 	return acc.stagedReferenceGuard;
-}
-
-/** The commits to read: the range listed fresh, or what the run accumulated; undefined when git
- * couldn't list the range, which is not the same as an empty one. */
-async function guardCommits(
-	acc: RunAccumulator,
-	checkoutDir: string,
-	range: CommitRange | undefined,
-): Promise<readonly GitCommitSummary[] | undefined> {
-	if (range === undefined) return acc.commitsCreated;
-	return await listGitCommitsStrict(checkoutDir, range.before, range.after, range.notBeforeMs);
-}
-
-function rangeLabel(range: CommitRange | undefined): string {
-	return `${range?.before ?? 'root'}..${range?.after ?? 'HEAD'}`;
 }
 
 /** Every commit in a worktree run, whose merge takes them all; the attributed ones in place. */

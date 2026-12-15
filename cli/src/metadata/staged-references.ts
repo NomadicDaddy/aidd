@@ -23,63 +23,87 @@ export interface StagedReferences {
 	/** Repository-relative paths a run's commits must not add, change or delete: every copy aidd
 	 * wrote, plus each tracked reference with an edit pending in the working tree or index. */
 	guarded: string[];
+	/** The repository these paths belong to, or undefined when the project had none when staged. */
+	root: string | undefined;
 	/** Repository-relative paths aidd wrote this staging. */
 	staged: string[];
-	/** The project had no repository when it was staged, so nothing excluded these yet; once one
-	 * exists (initGitAfterScaffold), protectAfterInit protects them before dispatch. */
-	unprotected?: true;
+	/** Every reference target, project-relative, so they can be protected again in another
+	 * repository (protectInFinalRepository). */
+	targets: string[];
 }
 
 /**
  * Copies `copies` into the project, keeping each one aidd writes out of the repository's commits.
- * In a project with no repository yet, it copies them and returns them unprotected, project-relative.
+ * In a project with no repository yet, it copies them all and nothing excludes them until
+ * protectInFinalRepository runs.
  * @throws {Error} When the project's ignore rules would still show a copy to `git add`.
  */
 export async function stageCopies(
 	projectDir: string,
 	copies: StagedCopy[],
 ): Promise<StagedReferences> {
+	const targets = copies.map((copy) => projectRelative(projectDir, copy.target));
 	const layout = await repoLayout(projectDir);
 	if (layout === undefined) {
 		for (const copy of copies) await copyOne(copy);
-		const staged = copies.map((copy) => projectRelative(projectDir, copy.target)).sort();
-		return { guarded: staged, staged, unprotected: true };
+		const sorted = [...targets].sort();
+		return { guarded: sorted, root: undefined, staged: sorted, targets };
 	}
-	const located = copies.map((copy) => ({
-		copy,
-		repoPath: `${layout.prefix}${projectRelative(projectDir, copy.target)}`,
-	}));
-	const tracked = await trackedPaths(
+	const { references, tracked } = await protectTargets(layout, targets);
+	for (const copy of copies) {
+		if (!tracked.has(projectRelative(projectDir, copy.target))) await copyOne(copy);
+	}
+	return references;
+}
+
+/**
+ * Binds staged references to the repository the run will commit into. Git init after scaffolding
+ * can create one where there was none, or a new root inside an enclosing checkout, so whenever the
+ * project's repository root is not the one the references were staged against, they are excluded,
+ * checked and guarded again there before dispatch.
+ * @throws {Error} When that repository's ignore rules would still show a copy to `git add`.
+ */
+export async function protectInFinalRepository(
+	projectDir: string,
+	references: StagedReferences | undefined,
+): Promise<StagedReferences | undefined> {
+	if (references === undefined) return undefined;
+	const layout = await repoLayout(projectDir);
+	if (layout === undefined || layout.root === references.root) return references;
+	return (await protectTargets(layout, references.targets)).references;
+}
+
+/**
+ * Excludes every target the repository doesn't track, refuses if its ignore rules would still show
+ * one, and returns the guarded paths with the project-relative targets the repository tracks.
+ */
+async function protectTargets(
+	layout: RepoLayout,
+	targets: string[],
+): Promise<{ references: StagedReferences; tracked: Set<string> }> {
+	const located = targets.map((target) => ({ repoPath: `${layout.prefix}${target}`, target }));
+	const trackedRepoPaths = await trackedPaths(
 		layout.root,
 		located.map(({ repoPath }) => repoPath),
 	);
-	const untracked = located.filter(({ repoPath }) => !tracked.has(repoPath));
-	const staged = untracked.map(({ repoPath }) => repoPath);
+	const staged = located
+		.filter(({ repoPath }) => !trackedRepoPaths.has(repoPath))
+		.map(({ repoPath }) => repoPath)
+		.sort();
 	await protectStaged(layout, staged);
-	for (const { copy } of untracked) await copyOne(copy);
-	for (const path of tracked) {
+	for (const path of trackedRepoPaths) {
 		console.log(
 			`[staged-references] ${path} is tracked by the repository; its copy is used as is`,
 		);
 	}
-	const pending = await pendingPaths(layout.root, [...tracked]);
-	return { guarded: [...new Set([...staged, ...pending])].sort(), staged: [...staged].sort() };
-}
-
-/**
- * Protects references staged before the project had a repository, now that it has one: the same
- * exclusion and visibility check as staging, run before dispatch.
- * @throws {Error} When the new repository's ignore rules would still show a copy to `git add`.
- */
-export async function protectAfterInit(
-	projectDir: string,
-	references: StagedReferences | undefined,
-): Promise<StagedReferences | undefined> {
-	if (references?.unprotected !== true) return references;
-	const layout = await repoLayout(projectDir);
-	if (layout === undefined) return references;
-	await protectStaged(layout, references.staged);
-	return { guarded: references.guarded, staged: references.staged };
+	const pending = await pendingPaths(layout.root, [...trackedRepoPaths]);
+	const tracked = new Set(
+		located
+			.filter(({ repoPath }) => trackedRepoPaths.has(repoPath))
+			.map(({ target }) => target),
+	);
+	const guarded = [...new Set([...staged, ...pending])].sort();
+	return { references: { guarded, root: layout.root, staged, targets }, tracked };
 }
 
 /** Exclude the staged paths, then refuse if the repository's ignore rules would still show one. */

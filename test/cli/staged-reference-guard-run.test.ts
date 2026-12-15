@@ -70,6 +70,7 @@ describe('the staged-reference guard through a real run', () => {
 		async () => {
 			const store = await makeStore('run-violation');
 			await initializeGitProject(store.projectDir);
+			const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
 			let finalizedWith: number | undefined;
 			const backend = new SequencedBackend(
 				[completesWith(['src/feature.ts', staged])],
@@ -87,7 +88,7 @@ describe('the staged-reference guard through a real run', () => {
 			const exitCode = await runOrchestrator(
 				{
 					...plan(store.projectDir),
-					worktree: { baseSha: 'base', branch: 'aidd/guard', dir: store.projectDir },
+					worktree: { baseSha, branch: 'aidd/guard', dir: store.projectDir },
 				},
 				{
 					backend,
@@ -141,6 +142,7 @@ describe('the staged-reference guard through a real run', () => {
 		async () => {
 			const store = await makeStore('run-interrupted');
 			await initializeGitProject(store.projectDir);
+			const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
 			let iteration = 0;
 			const backend = new SequencedBackend(
 				[[{ reason: 'idle', type: 'error' }], completesWith(['src/feature.ts'])],
@@ -160,7 +162,7 @@ describe('the staged-reference guard through a real run', () => {
 			const exitCode = await runOrchestrator(
 				{
 					...plan(store.projectDir),
-					worktree: { baseSha: 'base', branch: 'aidd/guard', dir: store.projectDir },
+					worktree: { baseSha, branch: 'aidd/guard', dir: store.projectDir },
 				},
 				{
 					backend,
@@ -187,6 +189,7 @@ describe('the staged-reference guard through a real run', () => {
 		async () => {
 			const store = await makeStore('run-triumvirate-interrupted');
 			await initializeGitProject(store.projectDir);
+			const baseSha = await git(store.projectDir, ['rev-parse', 'HEAD']);
 			let finalizedWith: number | undefined;
 			const backend = new SequencedBackend(
 				[
@@ -224,7 +227,7 @@ describe('the staged-reference guard through a real run', () => {
 			const exitCode = await runOrchestrator(
 				{
 					...triumviratePlan,
-					worktree: { baseSha: 'base', branch: 'aidd/guard', dir: store.projectDir },
+					worktree: { baseSha, branch: 'aidd/guard', dir: store.projectDir },
 				},
 				{
 					backend,

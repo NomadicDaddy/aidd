@@ -3,7 +3,7 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 
 import { runRepoDir } from 'aidd-shared/plan/types';
 
-import type { CommitRange } from './staged-reference-guard.ts';
+import type { CommitRange } from './staged-reference-range.ts';
 import type { OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { settleConsolidationOutcome } from './consolidation-guard-outcome.ts';

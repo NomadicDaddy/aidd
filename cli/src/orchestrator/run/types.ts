@@ -59,8 +59,8 @@ export interface OrchestratorDeps {
 	runId?: string;
 	scoringRoots?: readonly string[];
 	source?: CliActiveRunSource;
-	/** What staging wrote and must stay out of the run's commits (staged-reference-guard.ts). */
-	stagedReferences?: StagedReferences;
+	/** The paths staging guards: the run's commits must not touch them (staged-reference-guard.ts). */
+	stagedReferences?: Pick<StagedReferences, 'guarded'>;
 	store: AiddStore;
 }
 

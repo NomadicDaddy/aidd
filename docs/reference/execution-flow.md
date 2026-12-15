@@ -167,6 +167,7 @@ attributed to the run; unknown ownership or a missing or failing gate prevents r
 | `77`  | Merge conflict parked.                                                                                                                          |
 | `78`  | Provider flagged (content-policy refusal; the provider error text mentions "flagged").                                                          |
 | `79`  | Consolidation guard (a consolidate-features run removed, broke or completed a finding that was not completed and passing when the run started). |
+| `80`  | Staged-reference guard (the run's own commits added, changed or deleted a skill reference aidd staged, or a commit couldn't be read).           |
 | `124` | Aborted.                                                                                                                                        |
 
 ## Validation Commands

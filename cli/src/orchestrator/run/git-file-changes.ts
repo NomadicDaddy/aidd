@@ -18,6 +18,15 @@ export async function gitCommitPathChanges(
 	checkoutDir: string,
 	hash: string,
 ): Promise<CommitPathChange[]> {
+	return (await gitCommitPathChangesStrict(checkoutDir, hash)) ?? [];
+}
+
+/** gitCommitPathChanges that tells a failed read (undefined) from a commit that changed nothing
+ * ([]), for a guard that must fail closed when it cannot see a commit. */
+export async function gitCommitPathChangesStrict(
+	checkoutDir: string,
+	hash: string,
+): Promise<CommitPathChange[] | undefined> {
 	const output = await gitOutput(checkoutDir, [
 		'show',
 		'-z',
@@ -26,7 +35,7 @@ export async function gitCommitPathChanges(
 		'--no-renames',
 		hash,
 	]);
-	if (!output) return [];
+	if (output === undefined) return undefined;
 	const fields = output.split('\0');
 	const changes: CommitPathChange[] = [];
 	for (let index = 0; index + 1 < fields.length; index += 2) {

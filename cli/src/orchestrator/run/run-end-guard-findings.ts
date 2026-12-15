@@ -4,6 +4,7 @@ import type { RunAccumulator } from './types.ts';
 
 import { consolidationGuardFindings } from './consolidation-guard-outcome.ts';
 import { scenarioCatalogSummaryParts } from './scenario-catalog-guard.ts';
+import { stagedReferenceFindings } from './staged-reference-guard.ts';
 
 /**
  * The run-summary parts for damage a post-iteration guard found. The offending run is usually a
@@ -25,5 +26,6 @@ export function runEndGuardFindings(acc: RunAccumulator): string[] {
 	}
 	parts.push(...scenarioCatalogSummaryParts(acc));
 	parts.push(...consolidationGuardFindings(acc));
+	parts.push(...stagedReferenceFindings(acc));
 	return parts;
 }

@@ -143,14 +143,12 @@ export async function run(argv: string[]): Promise<number> {
 				return 2;
 			}
 		}
-		// Validate / check-only runs (--check-features, --check-artifacts, --validate) are
-		// metadata operations per assertion BEH-006: they read feature.json and roadmap and
-		// must not mutate the working tree. scaffoldProjectAssets force-overwrites scaffolded
-		// assets (prompts, shared files, templates) and ensureProjectGitRepo can git-init, so
-		// both are skipped in validate mode. This keeps `--check-features` safe to run against
-		// a live checkout (e.g. dogfooding aidd on its own repo); only execution modes scaffold.
+		// Validate / check-only runs (--check-features, --check-artifacts, --validate) only read
+		// records (BEH-006), so they skip scaffoldProjectAssets (which force-overwrites prompts,
+		// shared files and templates) and the git-init, staying safe on a live checkout.
+		let stagedReferences: Awaited<ReturnType<typeof scaffoldProjectAssets>>;
 		if (plan.mode !== 'validate') {
-			await scaffoldProjectAssets(
+			stagedReferences = await scaffoldProjectAssets(
 				plan.mode === 'audit' ? { ...plan, writeAllowlist: ['.aidd'] } : plan,
 				rootDir,
 				scaffoldOptionsFor(config, preparedSkill?.contracts),
@@ -249,6 +247,7 @@ export async function run(argv: string[]): Promise<number> {
 				aiddProvenance,
 				...(aiSummarizer ? { aiSummarizer } : {}),
 				backend,
+				...(stagedReferences ? { stagedReferences } : {}),
 				dataDir: config.web.dataDir,
 				...(featureLeases ? { featureLeases } : {}),
 				...(worktreeRun

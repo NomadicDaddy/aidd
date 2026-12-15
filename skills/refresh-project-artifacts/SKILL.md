@@ -116,6 +116,9 @@ Generated means reproducible, not disposable.
   recapture or overwrite browser evidence merely to make the artifact catalog look current.
 - `_common/`, `audits/`, `skills/`, and `docs/` are refreshed by aidd's normal staging for this
   run. Verify what was staged rather than hand-editing copied files.
+- The staged `.aidd/docs/` and `.aidd/skills/` copies are read-only inputs for this run. Never
+  stage, commit or delete them: aidd keeps them out of `git add`, and a run whose commits add,
+  change or delete one is not accepted.
 - Leave `.artifacts-check.json` for the canonical `check-artifacts` validation step. A standalone
   skill run must report that recalculation as still required.
 

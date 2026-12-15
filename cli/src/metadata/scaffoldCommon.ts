@@ -20,7 +20,7 @@ export async function copyCommonModules(rootDir: string, aiddDir: string): Promi
 // destination for write while a concurrent run held it open for read, share-violating on
 // Windows (EBUSY/EPERM). Copy only files that are missing or differ, and tolerate the rare
 // transient lock on a genuinely changed file with a bounded retry.
-export async function copyTreeIfChanged(sourceDir: string, targetDir: string): Promise<void> {
+async function copyTreeIfChanged(sourceDir: string, targetDir: string): Promise<void> {
 	const entries = await readdir(sourceDir, { withFileTypes: true });
 	for (const entry of entries) {
 		const source = join(sourceDir, entry.name);

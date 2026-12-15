@@ -1,7 +1,8 @@
 import { resolveRealRoot, verifyRealPathWithinRoot } from 'aidd-shared/agent/tools/constants';
+import { pathIsInside } from 'aidd-shared/git/owned-git-file';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
-import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { basename, join, parse, resolve, sep } from 'node:path';
 
 import { HttpError } from './services/errors.ts';
 
@@ -129,18 +130,7 @@ export function decodeProjectId(id: string): string {
 	return Buffer.from(id, 'base64url').toString('utf8');
 }
 
-export function pathIsInside(parent: string, candidate: string): boolean {
-	const resolvedParent = resolve(parent);
-	const resolvedCandidate = resolve(candidate);
-	const relation = relative(resolvedParent, resolvedCandidate);
-	if (relation === '') return true;
-	// On Windows, path.relative() returns an absolute path when parent and candidate are on
-	// different drives (e.g. relative('C:\\foo','D:\\bar') === 'D:\\bar'). An absolute result
-	// means the candidate is NOT inside the parent, so reject it here. Without this guard the
-	// cross-drive result slipped past the ".." prefix checks below.
-	if (isAbsolute(relation)) return false;
-	return !relation.startsWith('..') && !relation.startsWith('..\\');
-}
+export { pathIsInside };
 
 /**
  * Accept a path only when it lies inside an allowed root both as spelled and where the

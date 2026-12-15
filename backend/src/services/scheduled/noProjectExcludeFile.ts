@@ -1,30 +1,18 @@
-import { existsSync, lstatSync, realpathSync, type Stats } from 'node:fs';
+import { entryAt, ownRegularFile, pathIsInside, physical } from 'aidd-shared/git/owned-git-file';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
-import { pathIsInside } from '../../paths.ts';
 
 // The no-project repository's own info/exclude, which keeps .aidd out of its Git
 // (noProjectRepository.ts). Every path here is checked before it is created, read or written: a
 // link, an entry that cannot be inspected, or one that leads outside the repository's own .git is
-// refused with nothing changed on disk.
+// refused with nothing changed on disk. The checks themselves are shared with the cli's staged
+// skill references (aidd-shared/git/owned-git-file).
+
+export { physical } from 'aidd-shared/git/owned-git-file';
 
 /** The pattern that keeps .aidd out of Git here, as everywhere (docs/reference/artifacts.md). */
 const AIDD_EXCLUDE = '/.aidd/';
-
-/**
- * Where a path physically is, every link and junction resolved; null when it does not exist.
- * canonicalProjectPath fixes only the spelling, so ownership is judged on this instead.
- * @param path The path to resolve.
- * @returns Its physical path, or null.
- */
-export function physical(path: string): null | string {
-	try {
-		return realpathSync.native(path);
-	} catch {
-		return null;
-	}
-}
 
 /**
  * Refuses the directory for the reason given.
@@ -51,23 +39,6 @@ export async function placeExclusion(dir: string): Promise<void> {
 }
 
 /**
- * What lies at `path` itself, no link followed. Only a confirmed ENOENT counts as absent: any other
- * failure to inspect it (EACCES, EPERM, ELOOP, ENOTDIR) leaves it unknown, and an unknown entry is
- * never created, read or written.
- * @param path The path to inspect.
- * @returns Its lstat, 'absent', or 'unknown'.
- */
-function entryAt(path: string): 'absent' | 'unknown' | Stats {
-	try {
-		return lstatSync(path);
-	} catch (err) {
-		return err instanceof Error && 'code' in err && err.code === 'ENOENT'
-			? 'absent'
-			: 'unknown';
-	}
-}
-
-/**
  * The repository's info folder, checked before anything is made: it is created only when lstat
  * confirms nothing is there, so a link left at that path, dangling or not, is refused without its
  * target ever being created, and it must then lie physically inside the repository's own .git.
@@ -86,26 +57,6 @@ async function ownInfoFolder(dir: string, realGit: string): Promise<string> {
 		refuse(dir, 'keeps its Git exclude file outside its own .git');
 	}
 	return info;
-}
-
-/**
- * Whether the exclude file may be read and written: confirmed absent, or a regular file (not a
- * link) that physically lies inside the repository's own .git. Anything else, including an entry
- * that cannot be inspected, is refused before it is opened, so a link placed there can never make
- * this write a file outside the repository.
- * @param file The repository's info/exclude.
- * @param realGit The repository's own .git, physically.
- * @returns True when the file is absent or is the repository's own regular file.
- */
-function ownRegularFile(file: string, realGit: string): boolean {
-	const entry = entryAt(file);
-	if (entry === 'absent') return true;
-	if (entry === 'unknown') return false;
-	// A hard link is a regular file whose path stays inside .git while its content is shared with a
-	// file elsewhere, so a second link is refused too.
-	if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink > 1) return false;
-	const real = physical(file);
-	return real !== null && pathIsInside(realGit, real);
 }
 
 /**

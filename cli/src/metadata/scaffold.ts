@@ -6,6 +6,8 @@ import { isPathAllowlisted } from 'aidd-shared/pipeline/writeAllowlist';
 import { cp, mkdir, readdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 
+import type { StagedReferences } from './staged-references.ts';
+
 import { copyCommonModules } from './scaffoldCommon.ts';
 import { pathExists } from './scaffoldFs.ts';
 import { copyScaffoldFiles } from './scaffoldRoot.ts';
@@ -58,7 +60,7 @@ export async function scaffoldProjectAssets(
 	plan: RunPlan,
 	rootDir: string,
 	options: ScaffoldOptions = {},
-): Promise<void> {
+): Promise<StagedReferences | undefined> {
 	const projectDir = plan.projectDir;
 	const aiddDir = metadataPath(projectDir);
 	// The Bun/Node root contract (package.json, eslint.config.js, frontend/, shared AGENTS.md)
@@ -79,7 +81,7 @@ export async function scaffoldProjectAssets(
 	}
 	await copyCommonModules(rootDir, aiddDir);
 	await copyAuditFiles(plan, rootDir, aiddDir);
-	await copySkillContracts(
+	const stagedReferences = await copySkillContracts(
 		options.skillContracts,
 		rootDir,
 		aiddDir,
@@ -89,6 +91,7 @@ export async function scaffoldProjectAssets(
 	await copySpecFile(plan, aiddDir);
 	await copySharedDirs(options.sharedDirs ?? [], projectDir, allowsTarget, isInitializer);
 	await copySharedFiles(options.sharedFiles ?? [], projectDir, allowsTarget);
+	return stagedReferences;
 }
 
 async function copySpecFile(plan: RunPlan, aiddDir: string): Promise<void> {

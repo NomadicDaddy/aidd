@@ -29,6 +29,7 @@ const terminalExitCodes: ReadonlySet<number> = new Set([
 	orchestratorExitCodes.noAssistant,
 	orchestratorExitCodes.providerFlagged,
 	orchestratorExitCodes.rateLimited,
+	orchestratorExitCodes.stagedReferenceCommitted,
 	orchestratorExitCodes.validationError,
 	orchestratorExitCodes.writeAllowlistViolation,
 ]);

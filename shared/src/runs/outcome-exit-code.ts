@@ -78,6 +78,12 @@ export function decodeExitCode(exitCode: null | number | undefined): null | WebR
 				title: 'Run stopped after hitting provider rate limits.',
 				tone: 'amber',
 			};
+		case orchestratorExitCodes.stagedReferenceCommitted:
+			return {
+				label: 'Staged-reference guard',
+				title: "The run's own commits touched a skill reference aidd staged for it, so the run wasn't accepted: nothing was awarded or merged, and aidd didn't rewrite those commits. The run summary names each path and commit.",
+				tone: 'red',
+			};
 		case orchestratorExitCodes.validationError:
 			return {
 				label: 'Validation failed',

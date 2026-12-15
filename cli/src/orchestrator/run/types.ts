@@ -9,6 +9,7 @@ import type { AiddRunDriver, AiddRunProvenance } from 'aidd-shared/run-provenanc
 
 import { aiddExecutionModes } from 'aidd-shared/execution-mode';
 
+import type { StagedReferences } from '../../metadata/staged-references.ts';
 import type { createModeHandler } from '../../modes/factory.ts';
 import type { CompiledPrompt } from '../../prompts/types.ts';
 import type { IterationDetails } from '../details.ts';
@@ -22,6 +23,7 @@ import type { DoctorProber } from './doctor.ts';
 import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
 import type { RunCloseEvidence } from './run-close-evidence.ts';
 import type { ScenarioCatalogFinding } from './scenario-catalog-guard.ts';
+import type { StagedReferenceGuardState } from './staged-reference-guard.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
 export interface OrchestratorDeps {
@@ -57,6 +59,8 @@ export interface OrchestratorDeps {
 	runId?: string;
 	scoringRoots?: readonly string[];
 	source?: CliActiveRunSource;
+	/** What staging wrote and must stay out of the run's commits (staged-reference-guard.ts). */
+	stagedReferences?: StagedReferences;
 	store: AiddStore;
 }
 
@@ -200,6 +204,7 @@ export interface RunAccumulator {
 	 * in-flight; a repeat means the boundary is not being respected and ends the run. */
 	scopeOverrunIterations: number;
 	selectedFeatures: Set<string>;
+	stagedReferenceGuard?: StagedReferenceGuardState;
 	toolBreakdownTotals: Record<string, number>;
 	/** When the current unbroken run of Zhipu weekly-limit (code 1310) iterations began. Any other
 	 * result, including a different rate limit, clears it; an hour of nothing else ends the run. */

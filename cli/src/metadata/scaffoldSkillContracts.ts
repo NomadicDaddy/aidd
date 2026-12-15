@@ -1,10 +1,10 @@
 import type { SkillDefinition } from 'aidd-shared/skills/catalog';
 
-import { mkdir, readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { copyFileWithRetry, copyTreeIfChanged } from './scaffoldCommon.ts';
 import { pathExists } from './scaffoldFs.ts';
+import { stageCopies, type StagedCopy, type StagedReferences } from './staged-references.ts';
 
 // Contracts a skill run reads at runtime, resolved from the invoked skill's frontmatter (plus the
 // invoked skill's own directory when it carries support files). Staged into the project `.aidd/`
@@ -46,14 +46,16 @@ export function skillContractDeps(skill: SkillDefinition): SkillContractDeps | u
 // under `.aidd/`, which is inside the write-allowlist for metadata-only runs, so no allowsTarget
 // gate is needed here (mirrors copyCommonModules/copyAuditFiles). Declared sources are required:
 // reject missing or unreadable contracts before launching an agent that would have to guess.
+// What staging writes and which of it the run's commits must leave alone: see staged-references.ts.
 export async function copySkillContracts(
 	deps: SkillContractDeps | undefined,
 	rootDir: string,
 	aiddDir: string,
 	spernakitRoot: string | undefined,
 	dataDir: string | undefined,
-): Promise<void> {
-	if (!deps) return;
+): Promise<StagedReferences | undefined> {
+	if (!deps) return undefined;
+	const copies: StagedCopy[] = [];
 	for (const id of deps.contracts) {
 		const source = await resolveSkillDir(rootDir, dataDir, id);
 		if (!source) {
@@ -63,18 +65,25 @@ export async function copySkillContracts(
 		}
 		const definition = await readFile(join(source, 'SKILL.md'), 'utf8');
 		if (!definition.trim()) throw new Error(`Required skill contract '${id}' is empty`);
-		const target = join(aiddDir, 'skills', id);
-		await mkdir(target, { recursive: true });
-		await copyTreeIfChanged(source, target);
+		copies.push(...(await treeCopies(source, join(aiddDir, 'skills', id))));
 	}
-	await copyReferenceFiles('aidd', rootDir, aiddDir, deps.references);
+	copies.push(...(await referenceCopies('aidd', rootDir, aiddDir, deps.references)));
 	// Spernakit-root refs (e.g. docs/template/STACK.md) only stage when a spernakit root is
 	// configured; a project's spernakit init script is the marker (its parent dir is the root).
 	// Without a configured root there is nothing to copy and the skill's `<spernakit-root>`
 	// fallback applies, so the missing-source warning is suppressed in that case.
 	if (spernakitRoot) {
-		await copyReferenceFiles('spernakit', spernakitRoot, aiddDir, deps.spernakitReferences);
+		copies.push(
+			...(await referenceCopies(
+				'spernakit',
+				spernakitRoot,
+				aiddDir,
+				deps.spernakitReferences,
+			)),
+		);
 	}
+	// aiddDir is always the project's own .aidd (metadataPath), so its parent is the project.
+	return await stageCopies(dirname(aiddDir), copies);
 }
 
 // A contract skill id may resolve to a bundled skill (`<rootDir>/skills/<id>`) or an imported one
@@ -93,12 +102,24 @@ async function resolveSkillDir(
 	return undefined;
 }
 
-async function copyReferenceFiles(
+async function treeCopies(sourceDir: string, targetDir: string): Promise<StagedCopy[]> {
+	const copies: StagedCopy[] = [];
+	for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
+		const source = join(sourceDir, entry.name);
+		const target = join(targetDir, entry.name);
+		if (entry.isDirectory()) copies.push(...(await treeCopies(source, target)));
+		else if (entry.isFile()) copies.push({ source, target });
+	}
+	return copies;
+}
+
+async function referenceCopies(
 	kind: 'aidd' | 'spernakit',
 	sourceRoot: string,
 	aiddDir: string,
 	references: string[],
-): Promise<void> {
+): Promise<StagedCopy[]> {
+	const copies: StagedCopy[] = [];
 	for (const ref of references) {
 		const source = join(sourceRoot, ref);
 		if (!(await pathExists(source))) {
@@ -108,8 +129,7 @@ async function copyReferenceFiles(
 		}
 		// Check readability even when an old staged copy exists; never silently reuse that copy.
 		await readFile(source);
-		const target = join(aiddDir, ref);
-		await mkdir(dirname(target), { recursive: true });
-		await copyFileWithRetry(source, target);
+		copies.push({ source, target: join(aiddDir, ref) });
 	}
+	return copies;
 }

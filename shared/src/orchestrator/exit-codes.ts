@@ -10,6 +10,7 @@ export const orchestratorExitCodes = {
 	providerError: 72,
 	providerFlagged: 78,
 	rateLimited: 74,
+	stagedReferenceCommitted: 80,
 	success: 0,
 	validationError: 7,
 	writeAllowlistViolation: 76,
@@ -28,6 +29,8 @@ const exitCodeLabels: Record<number, string> = {
 	[orchestratorExitCodes.providerError]: 'provider error',
 	[orchestratorExitCodes.providerFlagged]: 'provider flagged (content-policy refusal)',
 	[orchestratorExitCodes.rateLimited]: 'rate limited',
+	[orchestratorExitCodes.stagedReferenceCommitted]:
+		'staged-reference guard: the run committed a skill reference aidd staged',
 	[orchestratorExitCodes.validationError]: 'validation gate failed',
 	[orchestratorExitCodes.writeAllowlistViolation]: 'write allowlist violated',
 };

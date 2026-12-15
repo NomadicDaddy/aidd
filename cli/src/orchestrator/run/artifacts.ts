@@ -9,11 +9,7 @@ import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
 import { auditIntegritySummary, liveAuditWarnings } from './audit-worktree.ts';
-import {
-	consolidationGuardLedgerFields,
-	settleConsolidationOutcome,
-} from './consolidation-guard-outcome.ts';
-import { checkConsolidation, consolidationViolated } from './consolidation-guard.ts';
+import { consolidationGuardLedgerFields } from './consolidation-guard-outcome.ts';
 import { classifyResidualDirtySourcePaths } from './dirty-source-attribution.ts';
 import { returnGateParkedRecords } from './gate-park-return.ts';
 import {
@@ -28,6 +24,8 @@ import { reconcileRunMetadata } from './metadata-reconcile.ts';
 import { preExistingChangeSummary } from './pre-existing-paths.ts';
 import { stampRunClose } from './run-close-stamp.ts';
 import { runEndGuardFindings } from './run-end-guard-findings.ts';
+import { checkRunGuards, settleRunGuardOutcomes } from './run-guards.ts';
+import { stagedReferenceLedgerFields } from './staged-reference-guard.ts';
 import { type OrchestratorDeps, type RunAccumulator, runRuntimeFields } from './types.ts';
 
 // Iteration-level artifact writers live in ./iteration-artifacts.ts; this module owns the
@@ -44,9 +42,8 @@ export async function writeRunSummary(
 	finalSummary: string,
 ): Promise<number> {
 	const endedAtMs = Date.now();
-	await checkConsolidation(acc, plan, deps.store);
-	const guardStopped = consolidationViolated(acc);
-	const { exitCode: finalExitCode, stopReason } = settleConsolidationOutcome(
+	const guardStopped = await checkRunGuards(acc, plan, deps);
+	const { exitCode: finalExitCode, stopReason } = settleRunGuardOutcomes(
 		acc,
 		requestedExitCode,
 		requestedStopReason,
@@ -252,6 +249,7 @@ export async function writeRunSummary(
 		stopReason: effectiveStopReason,
 		summary: effectiveSummary,
 		...consolidationGuardLedgerFields(acc),
+		...stagedReferenceLedgerFields(acc),
 		...(artifactWarnings.length > 0 ? { artifactWarnings } : {}),
 		...(residualUntrackedFeatureDirs.length > 0 ? { residualUntrackedFeatureDirs } : {}),
 		...(residualDirtySourceFiles.length > 0 ? { residualDirtySourceFiles } : {}),

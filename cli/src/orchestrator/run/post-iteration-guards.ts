@@ -18,11 +18,11 @@ import {
 	scopeOverrunNote,
 } from './carryover-notes.ts';
 import { attemptCompletionMarkerRecovery } from './completion-recovery.ts';
-import { endRunOnConsolidationViolation } from './consolidation-guard-stop.ts';
 import { pushDeferredRestorations } from './deferred-guard.ts';
 import { pushRejectedAuditReports } from './rejected-audit-reports.ts';
 import { recordFeatureCommits, runCloseEvidence } from './run-close-evidence.ts';
 import { buildWallClockTimeoutSummary } from './run-ending.ts';
+import { endRunOnGuardViolation } from './run-guard-stop.ts';
 
 // The post-iteration checks that run before the continuation state machine gets a say: wall-clock
 // exhaustion, invalid feature metadata, scope overrun, and an unaccepted completion marker. The
@@ -131,12 +131,13 @@ export async function endRunIfIterationGuardTripped(input: {
 	// editing records, and a deferral it changed must not outlive the run unrestored.
 	await pushDeferredRestorations(acc, deps, featureSnapshotBefore);
 
-	// Then a consolidation-guard violation ends the run, before any recovery or further dispatch.
+	// Then a run-guard violation (consolidation or staged reference) ends the run, before any
+	// recovery or further dispatch.
 	// A timeout keeps its own code and diagnosis, and the guard's finding is added beside it.
 	const timeoutSummary = wallClockTimedOut
 		? buildWallClockTimeoutSummary(finalize.displayedSummary, plan)
 		: undefined;
-	const guardStop = await endRunOnConsolidationViolation({
+	const guardStop = await endRunOnGuardViolation({
 		acc,
 		deps,
 		exitCode: timeoutSummary ? orchestratorExitCodes.aborted : finalize.recordedExitCode,

@@ -17,7 +17,6 @@ import {
 	applySimulatedFeatureCompletion,
 	completionRequiresCommit,
 } from './completion-persistence.ts';
-import { checkConsolidation, consolidationViolated } from './consolidation-guard.ts';
 import { runEvidence } from './dirty-source-attribution.ts';
 import {
 	appendInvalidFeatureMetadata,
@@ -38,6 +37,7 @@ import {
 	accumulateIterationEvidence,
 	accumulateIterationMetrics,
 } from './run-accumulator.ts';
+import { checkRunGuards } from './run-guards.ts';
 
 export async function finalizeIteration(
 	input: FinalizeIterationInput,
@@ -148,10 +148,9 @@ export async function finalizeIteration(
 		residualDirtyFilesCount,
 	});
 	for (const featureId of featureScope.selectedFeatures) acc.selectedFeatures.add(featureId);
-	// The consolidation guard's first check point: after a violation nothing this iteration
-	// completed is awarded, parked or stamped, the recovery below is skipped, and the run ends.
-	await checkConsolidation(acc, plan, deps.store);
-	const guardStopped = consolidationViolated(acc);
+	// The run guards' first check point: after a violation nothing this iteration completed is
+	// awarded, parked or stamped, the recovery below is skipped, and the run ends.
+	const guardStopped = await checkRunGuards(acc, plan, deps, iterationCommits);
 	if (!guardStopped) {
 		await awardIterationCompletions({
 			acc,

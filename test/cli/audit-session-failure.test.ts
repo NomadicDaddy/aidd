@@ -92,6 +92,7 @@ describe('auditSessionFailureKind', () => {
 		providerError: 'ordinary',
 		providerFlagged: 'terminal',
 		rateLimited: 'terminal',
+		stagedReferenceCommitted: 'terminal',
 		success: 'ordinary',
 		validationError: 'terminal',
 		writeAllowlistViolation: 'terminal',

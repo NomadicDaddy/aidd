@@ -5,8 +5,7 @@ import { runRepoDir } from 'aidd-shared/plan/types';
 
 import { writeIterationStart } from './formatters.ts';
 import { writeStartedIterationArtifact } from './run/artifacts.ts';
-import { endRunOnConsolidationViolation } from './run/consolidation-guard-stop.ts';
-import { captureConsolidationSnapshot, checkConsolidation } from './run/consolidation-guard.ts';
+import { captureConsolidationSnapshot } from './run/consolidation-guard.ts';
 import { executeIteration } from './run/execute-iteration.ts';
 import { captureFeatureCompletionSnapshot } from './run/feature-scope.ts';
 import { finalizeIteration } from './run/finalize.ts';
@@ -25,6 +24,8 @@ import {
 } from './run/prompt-context.ts';
 import { warnIfBudgetExceeded } from './run/run-accumulator.ts';
 import { endRunIfOutOfTime, finalizeMaxIterationsRun } from './run/run-ending.ts';
+import { endRunOnGuardViolation } from './run/run-guard-stop.ts';
+import { checkRunGuards } from './run/run-guards.ts';
 import { initializeOrchestratorRun } from './run/startup.ts';
 import { createStateMove } from './run/state-move.ts';
 import { type OrchestratorDeps } from './run/types.ts';
@@ -149,8 +150,8 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 		if (iterationRun.kind === 'return') return iterationRun.exitCode;
 		if (iterationRun.kind === 'continue') {
 			// An interrupted iteration never reaches finalize, so the guard checks it here.
-			await checkConsolidation(acc, plan, deps.store);
-			const guardExit = await endRunOnConsolidationViolation({
+			await checkRunGuards(acc, plan, deps);
+			const guardExit = await endRunOnGuardViolation({
 				acc,
 				deps,
 				exitCode: iterationRun.exitCode,

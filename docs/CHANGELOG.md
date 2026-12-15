@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.7] - 2026-12-14
+
+### Fixed
+
+- The feature-review sweep no longer mistakes a failed `git log` for a file with no history. Before, a git error while reading one of a record's own files looked the same as a file nobody had committed, so the sweep could judge the record on its other files alone and call it current. Now a record with any own file git couldn't read is listed as not checked, and the reason names the file and git's exit, such as "git exited 128" with the first line of its error. A failed read is asked again on the next lookup rather than remembered, and a file with no commits is still reported as before.
+
 ## [3.11.6] - 2026-12-14
 
 ### Fixed

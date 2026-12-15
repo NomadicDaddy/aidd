@@ -1,10 +1,14 @@
 import type { StopReason } from 'aidd-shared/orchestrator/result';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
-import type { GitCommitSummary, OrchestratorDeps, RunAccumulator } from './types.ts';
+import { runRepoDir } from 'aidd-shared/plan/types';
+
+import type { CommitRange } from './staged-reference-guard.ts';
+import type { OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { settleConsolidationOutcome } from './consolidation-guard-outcome.ts';
 import { checkConsolidation, consolidationViolated } from './consolidation-guard.ts';
+import { readGitHead } from './git.ts';
 import {
 	checkStagedReferences,
 	settleStagedReferenceOutcome,
@@ -20,11 +24,24 @@ export async function checkRunGuards(
 	acc: RunAccumulator,
 	plan: RunPlan,
 	deps: Pick<OrchestratorDeps, 'stagedReferences' | 'store'>,
-	commits?: readonly GitCommitSummary[],
+	range?: CommitRange,
 ): Promise<boolean> {
 	await checkConsolidation(acc, plan, deps.store);
-	await checkStagedReferences(acc, plan, deps, commits);
+	await checkStagedReferences(acc, plan, deps, range);
 	return runGuardStopped(acc);
+}
+
+/** Run both guards over an iteration that never reached finalize: its commits are the ones from
+ * `before` to the checkout's HEAD now, since the run never recorded them. */
+export async function checkInterruptedIterationGuards(
+	acc: RunAccumulator,
+	plan: RunPlan,
+	deps: Pick<OrchestratorDeps, 'stagedReferences' | 'store'>,
+	before: string | undefined,
+	notBeforeMs: number,
+): Promise<boolean> {
+	const after = await readGitHead(runRepoDir(plan));
+	return await checkRunGuards(acc, plan, deps, { after, before, notBeforeMs });
 }
 
 export function runGuardStopped(acc: RunAccumulator): boolean {

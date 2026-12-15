@@ -39,6 +39,16 @@ export async function listGitCommits(
 	after: string | undefined,
 	notBeforeMs?: number,
 ): Promise<GitCommitSummary[]> {
+	return (await listGitCommitsStrict(projectDir, before, after, notBeforeMs)) ?? [];
+}
+
+/** listGitCommits that tells a failed `git log` (undefined) from an empty range ([]). */
+export async function listGitCommitsStrict(
+	projectDir: string,
+	before: string | undefined,
+	after: string | undefined,
+	notBeforeMs?: number,
+): Promise<GitCommitSummary[] | undefined> {
 	if (after === undefined || before === after) return [];
 	// `before === undefined` means the project HEAD did not resolve at iteration start — a fresh
 	// `git init` with no initial commit, which is the initializer phase's starting point. Every
@@ -52,7 +62,7 @@ export async function listGitCommits(
 		'--format=%H%x09%ct%x09%s',
 		range,
 	]);
-	if (!output) return [];
+	if (output === undefined) return undefined;
 	return output
 		.split(/\r?\n/)
 		.map((line): GitCommitSummary | undefined => {

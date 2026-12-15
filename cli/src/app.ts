@@ -15,10 +15,13 @@ import { dirname, join, resolve } from 'node:path';
 import { beginRunCheckout, type RunCheckout } from './checkout-lease.ts';
 import { formatConfigMatrix } from './config-matrix.ts';
 import { printHelp } from './help.ts';
-import { initGitAfterScaffold } from './metadata/git.ts';
 import { ensureMetadata } from './metadata/init.ts';
 import { extractAllIterations, extractLatestIteration } from './metadata/log-extract.ts';
-import { scaffoldOptionsFor, scaffoldProjectAssets } from './metadata/scaffold.ts';
+import {
+	initGitAndProtectStaged,
+	scaffoldOptionsFor,
+	scaffoldProjectAssets,
+} from './metadata/scaffold.ts';
 import { buildActiveRunCommandArgs } from './orchestrator/active-run-command.ts';
 import { resolveExternalRunContext } from './orchestrator/active-run-heartbeat-support.ts';
 import { CliActiveRunHeartbeat } from './orchestrator/active-run-heartbeat.ts';
@@ -153,9 +156,7 @@ export async function run(argv: string[]): Promise<number> {
 				rootDir,
 				scaffoldOptionsFor(config, preparedSkill?.contracts),
 			);
-			if (plan.initGitAfterScaffold && plan.mode !== 'audit') {
-				await initGitAfterScaffold(plan.projectDir, plan.writeAllowlist);
-			}
+			stagedReferences = await initGitAndProtectStaged(plan, stagedReferences);
 		}
 		await clearUnclaimedProjectStopFile(plan.projectDir, plan.stopPolicy.stopFile);
 		installStopSignalHandler(plan.stopPolicy.stopFile);

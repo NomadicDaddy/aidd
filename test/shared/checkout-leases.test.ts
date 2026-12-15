@@ -207,7 +207,7 @@ describe('checkout leases', () => {
 		for (const write of [
 			'await ensureMetadata(',
 			'await scaffoldProjectAssets(',
-			'await initGitAfterScaffold(',
+			'await initGitAndProtectStaged(',
 			'await clearUnclaimedProjectStopFile(',
 			'await prepareWorktreeRun(',
 		]) {

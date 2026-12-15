@@ -6,7 +6,7 @@ import { runRepoDir } from 'aidd-shared/plan/types';
 import type { GitCommitSummary, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { gitCommitPathChangesStrict } from './git-file-changes.ts';
-import { filterRunAttributedCommits } from './git.ts';
+import { filterRunAttributedCommits, listGitCommitsStrict } from './git.ts';
 
 // Layer 2 of runs-never-commit-staged-skill-references: a run whose own commits add, change or
 // delete a path aidd staged as a reference is never accepted. It ends non-success naming each path
@@ -14,8 +14,9 @@ import { filterRunAttributedCommits } from './git.ts';
 // whose changes can't be read fails the guard too, since a commit it can't see might hold one.
 
 export interface StagedReferenceViolation {
+	/** The commit, or the commit range that couldn't be listed. */
 	commit: string;
-	/** The repository path, or undefined when the commit itself couldn't be read. */
+	/** The repository path, or undefined when the commit or range itself couldn't be read. */
 	path?: string;
 	status?: string;
 }
@@ -25,22 +26,39 @@ export interface StagedReferenceGuardState {
 	violations: StagedReferenceViolation[];
 }
 
-/** Read every attributed commit not checked yet and record each one that touches a guarded path.
- * Finalize passes the iteration's own commits before it awards anything; the run-end check reads
- * everything the run accumulated. */
+/** An iteration's commits, as finalize sees them: listed fresh so a failed list is caught. */
+export interface CommitRange {
+	after: string | undefined;
+	before: string | undefined;
+	notBeforeMs?: number;
+}
+
+/**
+ * Read the run's commits not checked yet and record each one that touches a guarded path. Finalize
+ * passes the iteration's range before it awards anything; the run-end check reads everything the
+ * run accumulated. In a worktree run every commit counts, because the checkout is private and the
+ * merge takes all of them. In place only the run's attributed commits count, and a commit that
+ * attribution leaves out stays unchecked, so the run-end pass reads it again against the final
+ * feature set.
+ */
 export async function checkStagedReferences(
 	acc: RunAccumulator,
 	plan: RunPlan,
 	deps: Pick<OrchestratorDeps, 'stagedReferences'>,
-	commits: readonly GitCommitSummary[] = acc.commitsCreated,
+	range?: CommitRange,
 ): Promise<void> {
 	const guarded = new Set(deps.stagedReferences?.guarded ?? []);
 	if (guarded.size === 0) return;
 	const state = guardState(acc);
-	const fresh = commits.filter((commit) => !state.checked.has(commit.hash));
-	for (const commit of fresh) state.checked.add(commit.hash);
 	const checkoutDir = runRepoDir(plan);
-	for (const commit of await attributedCommits(acc, checkoutDir, fresh)) {
+	const commits = await guardCommits(acc, checkoutDir, range);
+	if (commits === undefined) {
+		state.violations.push({ commit: rangeLabel(range) });
+		return;
+	}
+	const fresh = commits.filter((commit) => !state.checked.has(commit.hash));
+	for (const commit of await ownedCommits(acc, plan, checkoutDir, fresh)) {
+		state.checked.add(commit.hash);
 		state.violations.push(...(await commitViolations(checkoutDir, commit.hash, guarded)));
 	}
 }
@@ -48,6 +66,32 @@ export async function checkStagedReferences(
 function guardState(acc: RunAccumulator): StagedReferenceGuardState {
 	acc.stagedReferenceGuard ??= { checked: new Set(), violations: [] };
 	return acc.stagedReferenceGuard;
+}
+
+/** The commits to read: the range listed fresh, or what the run accumulated; undefined when git
+ * couldn't list the range, which is not the same as an empty one. */
+async function guardCommits(
+	acc: RunAccumulator,
+	checkoutDir: string,
+	range: CommitRange | undefined,
+): Promise<readonly GitCommitSummary[] | undefined> {
+	if (range === undefined) return acc.commitsCreated;
+	return await listGitCommitsStrict(checkoutDir, range.before, range.after, range.notBeforeMs);
+}
+
+function rangeLabel(range: CommitRange | undefined): string {
+	return `${range?.before ?? 'root'}..${range?.after ?? 'HEAD'}`;
+}
+
+/** Every commit in a worktree run, whose merge takes them all; the attributed ones in place. */
+async function ownedCommits(
+	acc: RunAccumulator,
+	plan: RunPlan,
+	checkoutDir: string,
+	commits: readonly GitCommitSummary[],
+): Promise<readonly GitCommitSummary[]> {
+	if (plan.worktree !== undefined) return commits;
+	return await attributedCommits(acc, checkoutDir, commits);
 }
 
 /** The run's own commits among these, the same attribution the run-close stamp reads. */
@@ -65,13 +109,14 @@ async function attributedCommits(
 	);
 }
 
-/** One commit's touches of guarded paths, or one violation with no path when it can't be read. */
+/** One commit's touches of guarded paths, a merge read against its first parent, or one violation
+ * with no path when the commit can't be read. */
 async function commitViolations(
 	checkoutDir: string,
 	hash: string,
 	guarded: ReadonlySet<string>,
 ): Promise<StagedReferenceViolation[]> {
-	const changes = await gitCommitPathChangesStrict(checkoutDir, hash);
+	const changes = await gitCommitPathChangesStrict(checkoutDir, hash, { firstParent: true });
 	if (changes === undefined) return [{ commit: hash }];
 	return changes
 		.filter(({ path }) => guarded.has(path))
@@ -102,7 +147,7 @@ export function stagedReferenceFindings(acc: RunAccumulator): string[] {
 	const named = violations
 		.map(({ commit, path, status }) =>
 			path === undefined
-				? `${commit.slice(0, 8)} (its changes could not be read)`
+				? `${commit} (could not be read)`
 				: `${path} (${status ?? '?'} in ${commit.slice(0, 8)})`,
 		)
 		.join(', ');

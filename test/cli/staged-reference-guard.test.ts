@@ -1,13 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-
-import type { AgentEvent } from 'aidd-shared/backends/types';
-import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
-import { runOrchestrator } from '../../cli/src/orchestrator/orchestrator.ts';
 import { createRunAccumulator } from '../../cli/src/orchestrator/run/run-accumulator.ts';
 import {
 	checkStagedReferences,
@@ -18,10 +14,7 @@ import {
 	createOrchestratorTestContext,
 	initializeGitProject,
 	plan,
-	rootDir,
 	runGit,
-	SequencedBackend,
-	slowOrchestratorTestTimeoutMs,
 } from './_helpers/orchestrator-fixture.ts';
 import { git } from './_helpers/run-close-fixture.ts';
 
@@ -86,105 +79,99 @@ describe('checkStagedReferences', () => {
 		await checkStagedReferences(acc, plan(store.projectDir), { stagedReferences });
 
 		expect(acc.stagedReferenceGuard?.violations).toEqual([{ commit: missing }]);
-		expect(stagedReferenceFindings(acc)[0]).toContain('its changes could not be read');
+		expect(stagedReferenceFindings(acc)[0]).toContain(`${missing} (could not be read)`);
 	});
 });
 
-function completesWith(paths: string[]): AgentEvent[] {
-	return [
-		...paths.map(
-			(path) =>
-				({ args: { file_path: path }, tool: 'edit', type: 'tool_call' }) as AgentEvent,
-		),
-		{
-			chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
-			type: 'assistant_text',
-		},
-		{ exitCode: 0, filesModified: [], type: 'done' },
-	];
-}
+describe('the guard reads every commit the run could land', () => {
+	// A merge's default (combined) diff omits a path that only one parent brought in; the guard
+	// reads a merge against its first parent, the branch the run landed it on.
+	test('a merge that brings in a staged copy is caught through its first parent', async () => {
+		const store = await makeStore('merge-first-parent');
+		await initializeGitProject(store.projectDir);
+		const base = await git(store.projectDir, ['rev-parse', '--abbrev-ref', 'HEAD']);
+		await git(store.projectDir, ['checkout', '-q', '-b', 'side']);
+		await commitFile(store.projectDir, staged, '# ref\n');
+		await git(store.projectDir, ['checkout', '-q', base]);
+		await git(store.projectDir, ['merge', '-q', '--no-ff', '-m', 'merge side', 'side']);
+		const merge = await git(store.projectDir, ['rev-parse', 'HEAD']);
+		const acc = createRunAccumulator('guard_test', Date.now());
+		acc.commitsCreated.push({ hash: merge, subject: 'merge side' });
 
-async function lastRun(store: FileAiddStore): Promise<{ exitCode: number; summary: string }> {
-	const lines = (await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8'))
-		.trim()
-		.split('\n');
-	return JSON.parse(lines.at(-1) ?? '{}') as { exitCode: number; summary: string };
-}
+		await checkStagedReferences(acc, plan(store.projectDir), { stagedReferences });
 
-describe('the staged-reference guard through a real run', () => {
-	// The agent adds a .gitignore negation mid-run and commits a staged copy with its own work.
-	// The run isn't accepted: it ends with exit 80, names the path and commit, awards nothing, and
-	// the worktree finalizer is handed exit 80, which discards the worktree instead of merging it.
-	test(
-		'a run that commits a staged copy ends with exit 80 and its worktree is not merged',
-		async () => {
-			const store = await makeStore('run-violation');
-			await initializeGitProject(store.projectDir);
-			let finalizedWith: number | undefined;
-			const backend = new SequencedBackend(
-				[completesWith(['src/feature.ts', staged])],
-				async () => {
-					await writeFile(join(store.projectDir, '.gitignore'), '!*.md\n');
-					await commitFile(
-						store.projectDir,
-						'src/feature.ts',
-						'export const feature = 1;\n',
-					);
-					await commitFile(store.projectDir, staged, '# ref\n');
-				},
-			);
+		expect(acc.stagedReferenceGuard?.violations).toEqual([
+			{ commit: merge, path: staged, status: 'A' },
+		]);
+	});
 
-			const exitCode = await runOrchestrator(
-				{
-					...plan(store.projectDir),
-					worktree: { baseSha: 'base', branch: 'aidd/guard', dir: store.projectDir },
-				},
-				{
-					backend,
-					finalizeWorktree: async (code) => {
-						finalizedWith = code;
-						return { evidenceFiles: 0, mergeStatus: 'discarded' };
-					},
-					rootDir,
-					stagedReferences,
-					store,
-				},
-			);
+	test('a commit range git cannot list fails closed instead of reading as empty', async () => {
+		const store = await makeStore('range-unreadable');
+		await initializeGitProject(store.projectDir);
+		const acc = createRunAccumulator('guard_test', Date.now());
+		const before = await git(store.projectDir, ['rev-parse', 'HEAD']);
 
-			expect(exitCode).toBe(orchestratorExitCodes.stagedReferenceCommitted);
-			expect(finalizedWith).toBe(orchestratorExitCodes.stagedReferenceCommitted);
-			const run = await lastRun(store);
-			expect(run.summary).toContain('staged_reference_committed');
-			expect(run.summary).toContain(staged);
-			expect((await store.readFeature('feature-core')).status).not.toBe('completed');
-		},
-		slowOrchestratorTestTimeoutMs,
-	);
+		await checkStagedReferences(
+			acc,
+			plan(store.projectDir),
+			{ stagedReferences },
+			{
+				after: 'e'.repeat(40),
+				before,
+			},
+		);
 
-	test(
-		'the same run without the staged copy completes',
-		async () => {
-			const store = await makeStore('run-clean');
-			await initializeGitProject(store.projectDir);
-			let iteration = 0;
-			const backend = new SequencedBackend([completesWith(['src/feature.ts'])], async () => {
-				iteration += 1;
-				await commitFile(
-					store.projectDir,
-					'src/feature.ts',
-					`export const feature = ${iteration};\n`,
-				);
-			});
+		expect(acc.stagedReferenceGuard?.violations).toEqual([
+			{ commit: `${before}..${'e'.repeat(40)}` },
+		]);
+	});
 
-			const exitCode = await runOrchestrator(plan(store.projectDir), {
-				backend,
-				rootDir,
-				stagedReferences,
-				store,
-			});
+	async function commitWithOtherRecord(projectDir: string): Promise<string> {
+		await mkdir(join(projectDir, '.aidd', 'features', 'feature-other'), { recursive: true });
+		await writeFile(
+			join(projectDir, '.aidd', 'features', 'feature-other', 'feature.json'),
+			'{}\n',
+		);
+		await runGit(projectDir, ['add', '-f', '.aidd/features/feature-other/feature.json']);
+		return await commitFile(projectDir, staged, '# ref\n');
+	}
 
-			expect(exitCode).toBe(orchestratorExitCodes.success);
-		},
-		slowOrchestratorTestTimeoutMs,
-	);
+	// Attribution drops a commit that touches a feature folder outside the run's set; in a private
+	// worktree the merge would still take it, so every commit counts there.
+	test('in a worktree, a commit that also touches an unselected record is still read', async () => {
+		const store = await makeStore('worktree-unattributed');
+		await initializeGitProject(store.projectDir);
+		const hash = await commitWithOtherRecord(store.projectDir);
+		const acc = createRunAccumulator('guard_test', Date.now());
+		acc.commitsCreated.push({ hash, subject: 'mixed' });
+		const worktreePlan = {
+			...plan(store.projectDir),
+			worktree: { baseSha: 'base', branch: 'aidd/guard', dir: store.projectDir },
+		};
+
+		await checkStagedReferences(acc, worktreePlan, { stagedReferences });
+
+		expect(acc.stagedReferenceGuard?.violations).toEqual([
+			{ commit: hash, path: staged, status: 'A' },
+		]);
+	});
+
+	// In place, a commit attributed only once its feature completes is left unchecked, so the
+	// run-end pass reads it against the final feature set.
+	test('in place, a commit attribution skips is read again once its feature is the run’s', async () => {
+		const store = await makeStore('in-place-late-attribution');
+		await initializeGitProject(store.projectDir);
+		const hash = await commitWithOtherRecord(store.projectDir);
+		const acc = createRunAccumulator('guard_test', Date.now());
+		acc.commitsCreated.push({ hash, subject: 'mixed' });
+
+		await checkStagedReferences(acc, plan(store.projectDir), { stagedReferences });
+		expect(acc.stagedReferenceGuard?.violations).toEqual([]);
+
+		acc.completedFeatures.add('feature-other');
+		await checkStagedReferences(acc, plan(store.projectDir), { stagedReferences });
+		expect(acc.stagedReferenceGuard?.violations).toEqual([
+			{ commit: hash, path: staged, status: 'A' },
+		]);
+	});
 });

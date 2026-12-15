@@ -25,7 +25,7 @@ import {
 import { warnIfBudgetExceeded } from './run/run-accumulator.ts';
 import { endRunIfOutOfTime, finalizeMaxIterationsRun } from './run/run-ending.ts';
 import { endRunOnGuardViolation } from './run/run-guard-stop.ts';
-import { checkRunGuards } from './run/run-guards.ts';
+import { checkInterruptedIterationGuards } from './run/run-guards.ts';
 import { initializeOrchestratorRun } from './run/startup.ts';
 import { createStateMove } from './run/state-move.ts';
 import { type OrchestratorDeps } from './run/types.ts';
@@ -149,8 +149,8 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 		});
 		if (iterationRun.kind === 'return') return iterationRun.exitCode;
 		if (iterationRun.kind === 'continue') {
-			// An interrupted iteration never reaches finalize, so the guard checks it here.
-			await checkRunGuards(acc, plan, deps);
+			// An interrupted iteration never reaches finalize, so the guards read its commits here.
+			await checkInterruptedIterationGuards(acc, plan, deps, gitHeadBefore, startedAtMs);
 			const guardExit = await endRunOnGuardViolation({
 				acc,
 				deps,

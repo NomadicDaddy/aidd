@@ -22,10 +22,14 @@ export async function gitCommitPathChanges(
 }
 
 /** gitCommitPathChanges that tells a failed read (undefined) from a commit that changed nothing
- * ([]), for a guard that must fail closed when it cannot see a commit. */
+ * ([]), for a guard that must fail closed when it cannot see a commit. With `firstParent`, a merge
+ * reports what it changed against its first parent, the branch it landed on: git's default
+ * combined diff lists only paths that differ from every parent, so it can omit what a merge
+ * brought in. */
 export async function gitCommitPathChangesStrict(
 	checkoutDir: string,
 	hash: string,
+	options: { firstParent?: boolean } = {},
 ): Promise<CommitPathChange[] | undefined> {
 	const output = await gitOutput(checkoutDir, [
 		'show',
@@ -33,6 +37,7 @@ export async function gitCommitPathChangesStrict(
 		'--name-status',
 		'--format=',
 		'--no-renames',
+		...(options.firstParent === true ? ['--diff-merges=first-parent'] : []),
 		hash,
 	]);
 	if (output === undefined) return undefined;

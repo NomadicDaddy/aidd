@@ -139,9 +139,38 @@ export async function publishManifest(projectDir: string, manifest: string): Pro
 	const staged = join(projectDir, `${STAGE_PREFIX}${randomUUID()}`);
 	try {
 		await writeFile(staged, manifest, { flag: 'wx' });
-		await link(staged, target);
+		await linkOrExplainRefusal(staged, target, projectDir);
 	} finally {
 		await rm(staged, { force: true });
+	}
+}
+
+// The error codes with which a file system refuses a hard link outright: FAT and exFAT, a network
+// share that doesn't support links, or a stage on another device. EEXIST is not among them: it means
+// a package.json is already there, which keeps its own handling.
+const LINK_REFUSED = new Set(['ENOTSUP', 'EPERM', 'EXDEV']);
+
+/**
+ * Link the stage to package.json, turning a file system's refusal into an error that says what
+ * happened and what is left. The metadata scaffold is copied after this, so it isn't there either.
+ * @param staged The private stage file.
+ * @param target The project's package.json.
+ * @param projectDir The project folder, named in the error.
+ */
+async function linkOrExplainRefusal(
+	staged: string,
+	target: string,
+	projectDir: string,
+): Promise<void> {
+	try {
+		await link(staged, target);
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException).code;
+		if (code === undefined || !LINK_REFUSED.has(code)) throw err;
+		throw new Error(
+			`Could not add package.json to ${projectDir}: its file system refused the hard link aidd uses to publish package.json without ever replacing one (${code}). The root scaffold files are in place; package.json and aidd's metadata files were not written. Run it again after moving the project to a file system that supports hard links.`,
+			{ cause: err },
+		);
 	}
 }
 

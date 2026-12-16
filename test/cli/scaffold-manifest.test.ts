@@ -161,7 +161,10 @@ describe('the scaffold names each fresh project after its folder', () => {
 		const competing = '{"name":"theirs"}\n';
 		await writeFile(join(projectDir, 'package.json'), competing);
 
-		await expect(publishManifest(projectDir, '{"name":"ours"}\n')).rejects.toThrow();
+		// The original EEXIST, not a reworded refusal: a package.json already there keeps its handling.
+		await expect(publishManifest(projectDir, '{"name":"ours"}\n')).rejects.toMatchObject({
+			code: 'EEXIST',
+		});
 
 		expect(await readFile(join(projectDir, 'package.json'), 'utf8')).toBe(competing);
 		expect(await stagesIn(projectDir)).toEqual([]);

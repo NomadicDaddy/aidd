@@ -43,7 +43,7 @@ The script always reads that file, whatever project it targets, so a hold applie
 `--skip` is passed, and a project's own config can't lift it. Before running, also pass `--skip`
 for every hold the target project's own instructions name that the config doesn't already carry.
 
-A configured hold names the version the package is held at. When the project resolves a
+A configured hold names the exact version the package is held at (`6.0.3`, not a range). When the project resolves a
 different version (someone already ran `bun update --latest`, say), the report lists it under
 **Hold mismatches** in a dry run and an apply alike, and an apply refuses with nothing written
 until that is settled. A `--skip` hold has no version: it keeps whatever is resolved now.
@@ -114,10 +114,11 @@ derived from it) gets exact versions. Every other project keeps each spec's own 
    package must have resolved to its target, and every held package must have kept its version.
 5. It runs every check, and records each command and its result in the report.
 6. **It commits only when all of these hold:**
-    - the tree was clean before the apply;
+    - the tree was clean before the apply, with nothing staged;
     - the install succeeded;
     - every resolution matched;
     - every check passed;
+    - no check rewrote a manifest or the lockfile after its resolutions were verified;
     - nothing outside the update changed while the install and checks ran (a formatter or snapshot
       rewrite, say), apart from this skill's own reports.
 

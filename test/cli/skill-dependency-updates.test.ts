@@ -214,7 +214,12 @@ describe('dependency-updates: holds', () => {
 			path,
 			JSON.stringify({ dependencyHolds: { typescript: { version: '6.0.3' } } }),
 		);
-		expect(() => readInstallationConfig(path)).toThrow(/needs a version and a reason/);
+		expect(() => readInstallationConfig(path)).toThrow(/needs an exact version/);
+		writeFileSync(
+			path,
+			JSON.stringify({ dependencyHolds: { typescript: { reason: 'r', version: '^6.0.3' } } }),
+		);
+		expect(() => readInstallationConfig(path)).toThrow(/needs an exact version/);
 		writeFileSync(path, '{ not json');
 		expect(() => readInstallationConfig(path)).toThrow(/Can't read aidd config/);
 	});

@@ -156,3 +156,39 @@ export function verifyResolutions(dir: string, updates: Candidate[], held: Resol
 	}
 	return mismatches;
 }
+
+/**
+ * The paths staged in the index. Anything staged means the tree was not clean before the apply.
+ * @param run The command runner.
+ * @param dir The project root.
+ * @returns The staged paths.
+ */
+export function stagedPaths(run: Runner, dir: string): string[] {
+	const result = run(['git', 'diff', '--cached', '--name-only'], dir);
+	if (result.code !== 0)
+		throw new Error(`git diff --cached failed in ${dir}: ${result.stderr.trim()}`);
+	return result.stdout.split(/\r?\n/).filter((line) => line !== '');
+}
+
+/**
+ * Record the exact bytes of the files about to be committed, once they have been verified.
+ * @param dir The project root.
+ * @param files The files, relative to the root.
+ * @returns Each file's contents.
+ */
+export function snapshotFiles(dir: string, files: string[]): Map<string, string> {
+	return new Map(files.map((file) => [file, readFileSync(join(dir, file), 'utf8')]));
+}
+
+/**
+ * The files whose bytes changed since they were snapshotted, so a check that rewrites a verified
+ * manifest or lockfile can't have its rewrite committed.
+ * @param dir The project root.
+ * @param snapshot The verified contents.
+ * @returns The files that changed.
+ */
+export function changedSince(dir: string, snapshot: Map<string, string>): string[] {
+	return [...snapshot]
+		.filter(([file, text]) => readFileSync(join(dir, file), 'utf8') !== text)
+		.map(([file]) => file);
+}

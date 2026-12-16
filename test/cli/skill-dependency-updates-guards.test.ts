@@ -40,19 +40,31 @@ describe('dependency-updates: guards', () => {
 		);
 	});
 
-	test('a staged report is not swept into the dependency commit', () => {
+	test('a staged report counts as a tree that was not clean, so nothing is committed', () => {
 		const { config, dir } = fixture();
 		mkdirSync(join(dir, '.aidd', 'reports'), { recursive: true });
 		writeFileSync(join(dir, '.aidd', 'reports', 'old.md'), 'old\n');
 		git(dir, 'add', '.aidd/reports/old.md');
-		const { ok } = run(dir, config, fakeRunner(), true);
-		expect(ok).toBe(true);
-		expect(git(dir, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort()).toEqual([
-			'bun.lock',
-			'package.json',
-		]);
-		expect(git(dir, 'diff', '--cached', '--name-only')).toBe('.aidd/reports/old.md');
+		const { ok, report } = run(dir, config, fakeRunner(), true);
+		expect(ok).toBe(false);
+		expect(git(dir, 'log', '-1', '--format=%s')).toBe('init');
+		expect(report).toContain('**Not committed:** the tree had other changes before the apply.');
 	});
+
+	for (const file of ['bun.lock', 'package.json']) {
+		test(`a passing check that rewrites the verified ${file} blocks the commit`, () => {
+			const { config, dir } = fixture();
+			const duringFastGate = (cwd: string): void => {
+				writeFileSync(join(cwd, file), `${read(cwd, file)}\n`);
+			};
+			const { ok, report } = run(dir, config, fakeRunner({ duringFastGate }), true);
+			expect(ok).toBe(false);
+			expect(git(dir, 'log', '-1', '--format=%s')).toBe('init');
+			expect(report).toContain(
+				`**Not committed:** the checks rewrote ${file} after it was verified.`,
+			);
+		});
+	}
 
 	test('a file a check changes or stages blocks the commit and is named', () => {
 		const { config, dir } = fixture();

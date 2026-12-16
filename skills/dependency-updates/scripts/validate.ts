@@ -108,6 +108,8 @@ export interface CommitInput {
 	installCode: number;
 	message: string;
 	mismatches: string[];
+	/** Committable files the checks rewrote after their resolutions were verified. */
+	rewritten: string[];
 	/** Paths the install or checks changed outside the update. */
 	stray: string[];
 	wasClean: boolean;
@@ -117,6 +119,8 @@ function blocker(input: CommitInput): string | undefined {
 	if (!input.wasClean) return 'the tree had other changes before the apply';
 	if (input.installCode !== 0) return `bun install exited ${input.installCode}`;
 	if (input.mismatches.length > 0) return 'a resolution did not match its target or hold';
+	if (input.rewritten.length > 0)
+		return `the checks rewrote ${input.rewritten.join(', ')} after it was verified`;
 	if (input.stray.length > 0)
 		return `the checks changed files outside the update: ${input.stray.join(', ')}`;
 	const bad = input.checks.find((check) => check.outcome !== 'passed');

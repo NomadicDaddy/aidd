@@ -13,9 +13,12 @@ import { parseArgs } from 'node:util';
 
 import {
 	changedPaths,
+	changedSince,
 	heldResolutions,
 	holdMismatches,
 	type Resolution,
+	snapshotFiles,
+	stagedPaths,
 	verifyResolutions,
 	writeSet,
 	writeSpecs,
@@ -151,12 +154,15 @@ function applyUpdates(
 	const collision = changedPaths(run, dir, files);
 	if (collision.length > 0)
 		return { checks: [], collision, message, mismatches: [], written: [] };
-	const wasClean = changedPaths(run, dir).every((path) => path.startsWith('.aidd/reports/'));
+	const wasClean =
+		changedPaths(run, dir).every((path) => path.startsWith('.aidd/reports/')) &&
+		stagedPaths(run, dir).length === 0;
 	const written = writeSpecs(dir, updates);
 	const installCode = run(['bun', 'install'], dir).code;
 	const mismatches = installCode === 0 ? verifyResolutions(dir, updates, held) : [];
-	const results = installCode === 0 ? runChecks(run, dir, checks) : [];
 	const committable = [...written, 'bun.lock'];
+	const verified = snapshotFiles(dir, committable);
+	const results = installCode === 0 ? runChecks(run, dir, checks) : [];
 	// Anything the install or the checks changed outside the update blocks the commit.
 	const stray = changedPaths(run, dir).filter(
 		(path) => !committable.includes(path) && !path.startsWith('.aidd/reports/'),
@@ -167,6 +173,7 @@ function applyUpdates(
 		installCode,
 		message,
 		mismatches,
+		rewritten: changedSince(dir, verified),
 		stray,
 		wasClean,
 	});

@@ -26,6 +26,8 @@ export function userConfigPath(): string {
 	return join(homedir(), '.aidd', 'config.json');
 }
 
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
 function readHolds(value: unknown, path: string): Map<string, Hold> {
 	const holds = new Map<string, Hold>();
 	if (value === undefined) return holds;
@@ -36,11 +38,13 @@ function readHolds(value: unknown, path: string): Map<string, Hold> {
 		const { reason, version } = (entry ?? {}) as Record<string, unknown>;
 		if (
 			typeof version !== 'string' ||
-			version === '' ||
+			!EXACT_VERSION.test(version) ||
 			typeof reason !== 'string' ||
 			!reason
 		) {
-			throw new Error(`dependencyHolds.${pkg} in ${path} needs a version and a reason.`);
+			throw new Error(
+				`dependencyHolds.${pkg} in ${path} needs an exact version (such as 6.0.3) and a reason.`,
+			);
 		}
 		holds.set(pkg, { reason, version });
 	}

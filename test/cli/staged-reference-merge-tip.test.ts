@@ -231,7 +231,10 @@ describe('the landing after a resolved conflict', () => {
 					});
 
 					if (addStagedCopy) {
-						expect(finalization.mergeStatus).toBe('blocked');
+						expect(finalization.mergeStatus).toBe('refused');
+						expect(
+							finalization.landingRefusal?.refused.map(({ origin }) => origin),
+						).toEqual(['conflict-resolution']);
 						expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(live);
 					} else {
 						expect(finalization.mergeStatus).toBe('merged');

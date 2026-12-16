@@ -120,6 +120,16 @@ export function hasParkedWorkMarker(summary: null | string | undefined): boolean
 	return (summary ?? '').includes(parkedWorkMarker);
 }
 
+/** The stop reasons of a run whose merge-back parked (exit 77): its work waits for a person in a
+ * preserved worktree, so it isn't a failure. One list for the heartbeat and the history view. */
+export function isParkedStopReason(reason: null | string | undefined): boolean {
+	return (
+		reason === 'merge_conflict_parked' ||
+		reason === 'metadata_conflict_parked' ||
+		reason === 'staged_reference_landing_refused'
+	);
+}
+
 const completedWithParkedWork: WebRunOutcome = {
 	label: 'Completed · work parked',
 	title: 'The run finished cleanly but parked the feature it selected rather than completing it; the work still needs a human.',
@@ -199,6 +209,15 @@ export function classifyWebRun(run: WebRunOutcomeInput): WebRunOutcome {
 		return {
 			label: 'Parked: metadata conflict',
 			title: 'A .aidd metadata file the run changed also changed canonically mid-run; the metadata delta was withheld and the worktree preserved for manual reconciliation.',
+			tone: 'amber',
+		};
+	}
+	// Merge-back refused commits that touch staged-reference paths: canonical is untouched and the
+	// summary names each commit and whether it came from the run branch or the conflict resolver.
+	if (run.stopReason === 'staged_reference_landing_refused') {
+		return {
+			label: 'Parked: staged reference',
+			title: 'Merge-back refused commits that touch skill references aidd staged; canonical was left untouched and the worktree preserved. The summary names each commit and where it came from.',
 			tone: 'amber',
 		};
 	}

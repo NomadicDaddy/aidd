@@ -14,7 +14,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { MergeConflictResolver } from './merge-resolver.ts';
-import type { MergeCheck } from './staged-reference-landing.ts';
+import type { MergeCheck, RefusedLanding } from './staged-reference-landing.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
 import { type MergeBackStatus, mergeRunBack, removeRunWorktree } from './worktree-manager.ts';
@@ -35,6 +35,10 @@ export interface WorktreeFinalization {
 	 * the only copy of the run's iteration logs) is preserved instead of removed, whatever the
 	 * merge outcome, so the logs can be recovered manually. */
 	evidencePersistFailed?: true;
+	/** Present when merge-back refused commits that touch staged-reference paths: every one, with its
+	 * origin. The worktree is preserved, metadata withheld and the run parks (exit 77) as for any
+	 * blocked merge; this says why. */
+	landingRefusal?: { branch: string; dir: string; refused: RefusedLanding[] };
 	/** How the run branch resolved; 'discarded' = non-success run rolled back unmerged,
 	 * 'withheld' = success run whose merge was never attempted because a metadata conflict
 	 * parked it first (run branch intact in the preserved worktree). */
@@ -255,6 +259,15 @@ export async function finalizeRunWorktree(input: {
 	return {
 		...evidenceFlag,
 		evidenceFiles,
+		...(merge.refused === undefined
+			? {}
+			: {
+					landingRefusal: {
+						branch: worktree.branch,
+						dir: worktree.dir,
+						refused: merge.refused,
+					},
+				}),
 		mergeStatus: merge.status,
 		overrideExitCode: orchestratorExitCodes.mergeConflictParked,
 	};

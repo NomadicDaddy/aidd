@@ -1,6 +1,7 @@
 import {
 	classifyWebRun,
 	executionStatusPresentation,
+	isParkedStopReason,
 	type WebRunOutcome,
 	type WebRunOutcomeStatus,
 } from 'aidd-shared/runs/outcome';
@@ -81,9 +82,7 @@ function webStatusForLocalRun(reason: string, exitCode: null | number): WebRunOu
 	if (reason === 'completed') return (exitCode ?? 0) === 0 ? 'completed' : 'failed';
 	if (reason === 'no_work') return 'completed';
 	if (reason === 'killed') return 'killed';
-	if (reason === 'merge_conflict_parked' || reason === 'metadata_conflict_parked') {
-		return 'waiting_approval';
-	}
+	if (isParkedStopReason(reason)) return 'waiting_approval';
 	if (reason === 'stop_requested') return 'stopped';
 	return (exitCode ?? 0) === 0 ? 'completed' : 'failed';
 }

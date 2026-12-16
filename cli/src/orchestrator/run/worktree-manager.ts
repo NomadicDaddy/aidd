@@ -16,7 +16,14 @@ import { join } from 'node:path';
 import type { MergeConflictResolver } from './merge-resolver.ts';
 
 import { gitOutput, gitSuccess, readGitHead } from './git-exec.ts';
-import { landingRefusal, type MergeCheck } from './staged-reference-landing.ts';
+import {
+	describeRefusal,
+	labelRefusedLanding,
+	landingRefusal,
+	type LandingTouch,
+	type MergeCheck,
+	type RefusedLanding,
+} from './staged-reference-landing.ts';
 
 // Per-iteration restore points live under a run-scoped ref namespace in the shared object store
 // (not the worktree's index), so they survive worktree removal until explicitly pruned.
@@ -112,9 +119,11 @@ export async function removeRunWorktree(projectDir: string, worktree: WorktreePl
 	await gitSuccess(projectDir, ['worktree', 'prune']);
 }
 
-export type MergeBackStatus = 'blocked' | 'conflict' | 'merged' | 'noop';
+export type MergeBackStatus = 'blocked' | 'conflict' | 'merged' | 'noop' | 'refused';
 
 export interface MergeBackResult {
+	/** Present when status is 'refused': every offending commit and path. */
+	refused?: RefusedLanding[];
 	status: MergeBackStatus;
 }
 
@@ -177,37 +186,58 @@ async function mergeSource(
 /**
  * Fast-forward canonical from `live` onto `destination`. With a merge check, every commit that
  * would newly reach canonical is read first, and canonical moves only if none touches a guarded
- * path and its tip is still `live`: 'refused' leaves it untouched. 'not-fast-forward' is git's
- * own refusal, which the caller answers with a scratch merge.
+ * path and its tip is still `live`. Commits that touch guarded paths come back as the list of every
+ * offending path; a landing that couldn't be checked, or a branch that moved during the check, is
+ * 'blocked'. Either way canonical is untouched. 'not-fast-forward' is git's own refusal, which the
+ * caller answers with a scratch merge.
  */
 async function fastForwardChecked(
 	projectDir: string,
 	live: string | undefined,
 	destination: string,
 	check: MergeCheck | undefined,
-): Promise<'landed' | 'not-fast-forward' | 'refused'> {
+): Promise<'blocked' | 'landed' | 'not-fast-forward' | LandingTouch[]> {
 	if (check !== undefined) {
-		const refusal =
-			live === undefined
-				? 'the project branch tip could not be read'
-				: await landingRefusal(projectDir, live, destination, check.guarded);
-		if (refusal !== undefined || (await readGitHead(projectDir)) !== live) {
-			console.warn(
-				`[worktree] merge-back refused: ${refusal ?? 'the project branch moved during the check'}; canonical left untouched.`,
+		if (live === undefined)
+			return refuse('the project branch tip could not be read', 'blocked');
+		const refusal = await landingRefusal(projectDir, live, destination, check.guarded);
+		if ((await readGitHead(projectDir)) !== live)
+			return refuse('the project branch moved during the check', 'blocked');
+		if (refusal !== undefined)
+			return refuse(
+				describeRefusal(refusal),
+				'reason' in refusal ? 'blocked' : refusal.touched,
 			);
-			return 'refused';
-		}
 	}
 	const landed = await gitSuccess(projectDir, ['merge', '--ff-only', destination]);
 	return landed ? 'landed' : 'not-fast-forward';
+}
+
+function refuse<T>(why: string, outcome: T): T {
+	console.warn(`[worktree] merge-back refused: ${why}; canonical left untouched.`);
+	return outcome;
+}
+
+// A refused landing labelled by origin; without the tips to label it, it stays 'blocked'.
+async function refusedLanding(
+	projectDir: string,
+	live: string | undefined,
+	tip: string | undefined,
+	touched: LandingTouch[],
+): Promise<MergeBackResult> {
+	if (live === undefined || tip === undefined) return { status: 'blocked' };
+	const refused = await labelRefusedLanding(projectDir, live, tip, touched);
+	return refused === undefined ? { status: 'blocked' } : { refused, status: 'refused' };
 }
 
 /** Merge a run's worktree branch back into the project branch.
  *
  * - `noop`     — the branch never advanced past its base (nothing to merge).
  * - `blocked`  — the live project tree is dirty, the run branch is unreadable or has moved past
- *                the checked tip, or a commit the landing would bring fails the merge check;
- *                canonical is left untouched.
+ *                the checked tip, the landing couldn't be checked, or canonical moved during the
+ *                check; canonical is left untouched.
+ * - `refused`  — commits the landing would bring touch staged-reference paths: every one is in
+ *                `refused`, labelled run branch or conflict resolution; canonical is untouched.
  * - `merged`   — fast-forwarded, a clean `--no-ff` merge, or an AI-resolved conflict.
  * - `conflict` — a real merge conflict that wasn't resolved; the branch is left intact for
  *                manual resolution (the caller parks the run, exit 77).
@@ -244,6 +274,7 @@ export async function mergeRunBack(
 
 	const liveHead = await readGitHead(projectDir);
 	const direct = await fastForwardChecked(projectDir, liveHead, source.merge, check);
+	if (Array.isArray(direct)) return refusedLanding(projectDir, liveHead, check?.tip, direct);
 	if (direct !== 'not-fast-forward')
 		return { status: direct === 'landed' ? 'merged' : 'blocked' };
 	if (liveHead === undefined) return { status: 'conflict' };
@@ -256,6 +287,7 @@ export async function mergeRunBack(
 	);
 	if (mergeCommit === undefined) return { status: 'conflict' };
 	const merged = await fastForwardChecked(projectDir, liveHead, mergeCommit, check);
-	if (merged === 'refused') return { status: 'blocked' };
+	if (Array.isArray(merged)) return refusedLanding(projectDir, liveHead, check?.tip, merged);
+	if (merged === 'blocked') return { status: 'blocked' };
 	return { status: merged === 'landed' ? 'merged' : 'conflict' };
 }

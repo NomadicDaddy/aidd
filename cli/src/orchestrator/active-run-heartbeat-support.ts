@@ -13,6 +13,7 @@ import {
 	type RunInitiator,
 } from 'aidd-shared/metadata/active-runs';
 import { metadataPath } from 'aidd-shared/metadata/paths';
+import { isParkedStopReason } from 'aidd-shared/runs/outcome';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -75,9 +76,7 @@ export function terminalStateFromStopReason(stopReason: string): string {
 	)
 		return 'completed';
 	if (stopReason === 'stop_requested') return 'stopped';
-	if (stopReason === 'merge_conflict_parked' || stopReason === 'metadata_conflict_parked') {
-		return 'waiting_approval';
-	}
+	if (isParkedStopReason(stopReason)) return 'waiting_approval';
 	return 'failed';
 }
 

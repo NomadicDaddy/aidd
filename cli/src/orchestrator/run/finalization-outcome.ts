@@ -1,0 +1,77 @@
+import type { StopReason } from 'aidd-shared/orchestrator/result';
+
+import type { RefusedLanding } from './staged-reference-landing.ts';
+import type { WorktreeFinalization } from './worktree-evidence.ts';
+
+import { auditIntegritySummary } from './audit-worktree.ts';
+
+/** What a worktree finalization's exit-code override makes of the run's stop reason and summary. */
+export interface FinalizationOutcome {
+	stopReason: StopReason;
+	summary: string;
+}
+
+/**
+ * The stop reason and summary a run ends with when worktree finalization overrides its exit code:
+ * an audit integrity failure, a `.aidd` metadata conflict, merge-back refusing commits that touch
+ * staged references, or any other parked merge. Each says what happened and what to do, so a
+ * refused landing never gets a conflict's "resolve the run branch" advice.
+ * @param summary The run's summary before finalization.
+ * @param finalization The finalization, whose `overrideExitCode` is set.
+ * @param exitCode That override.
+ */
+export function finalizationOutcome(
+	summary: string,
+	finalization: WorktreeFinalization,
+	exitCode: number,
+): FinalizationOutcome {
+	if (finalization.auditIntegrity !== undefined) {
+		return {
+			stopReason: 'exit_error',
+			summary: auditIntegritySummary(summary, exitCode, finalization.auditIntegrity),
+		};
+	}
+	if (finalization.metadataConflict !== undefined) {
+		// A `.aidd` metadata conflict parked the run (not a git merge conflict): a dedicated stop
+		// reason keeps the two machine-distinguishable, and the summary surfaces the conflicting
+		// paths so the operator knows which metadata diverged.
+		const paths = finalization.metadataConflict.join(', ');
+		return {
+			stopReason: 'metadata_conflict_parked',
+			summary: `${summary}; worktree metadata conflict — concurrent canonical change to: ${paths} (exit ${exitCode}).`,
+		};
+	}
+	if (finalization.landingRefusal !== undefined) {
+		const { branch, dir, refused } = finalization.landingRefusal;
+		return {
+			stopReason: 'staged_reference_landing_refused',
+			summary: `${summary}; ${landingRefusalSummary(refused)} Canonical was left untouched; run branch ${branch} is preserved at ${dir} (exit ${exitCode}).`,
+		};
+	}
+	return {
+		stopReason: 'merge_conflict_parked',
+		summary: `${summary}; worktree merge parked — resolve the run branch manually (exit ${exitCode}).`,
+	};
+}
+
+// Each offending commit with where it came from, then the advice that fits where they came from.
+function landingRefusalSummary(refused: readonly RefusedLanding[]): string {
+	const named = refused
+		.map(
+			({ commit, origin, path, status }) =>
+				`${commit} (${origin === 'run-branch' ? 'run branch' : "conflict resolver's merge"}) touches ${path} (${status})`,
+		)
+		.join(', ');
+	const advice: string[] = [];
+	if (refused.some(({ origin }) => origin === 'run-branch')) {
+		advice.push(
+			'drop the staged copy from each run-branch commit named, then merge the run branch by hand',
+		);
+	}
+	if (refused.some(({ origin }) => origin === 'conflict-resolution')) {
+		advice.push(
+			"the conflict resolver's merge commit was discarded with its scratch worktree, so merge the run branch by hand and keep the staged copy out of the merge",
+		);
+	}
+	return `staged_reference_landing_refused: merge-back refused commits that touch skill references aidd staged: ${named}. To land the work, ${advice.join('; and ')}.`;
+}

@@ -7,10 +7,13 @@ import { fileChangePathLimit } from 'aidd-shared/runs/file-changes';
 import { unattributedSourceMarker, uncommittedSourceMarker } from 'aidd-shared/runs/outcome';
 import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 
+import type { RefusedLanding } from './staged-reference-landing.ts';
+
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
-import { auditIntegritySummary, liveAuditWarnings } from './audit-worktree.ts';
+import { liveAuditWarnings } from './audit-worktree.ts';
 import { consolidationGuardLedgerFields } from './consolidation-guard-outcome.ts';
 import { classifyResidualDirtySourcePaths } from './dirty-source-attribution.ts';
+import { finalizationOutcome } from './finalization-outcome.ts';
 import { returnGateParkedRecords } from './gate-park-return.ts';
 import {
 	filterRunAttributedCommits,
@@ -196,30 +199,21 @@ export async function writeRunSummary(
 	let effectiveStopReason: StopReason = stopReason;
 	let effectiveSummary = summaryWithRunEndChecks;
 	let checkoutUnheld = false;
+	let landingRefusal: RefusedLanding[] | undefined;
 	if (deps.finalizeWorktree) {
 		const mergeCheck = stagedReferenceMergeCheck(acc, deps);
 		const finalization = await deps.finalizeWorktree(finalExitCode, mergeCheck);
 		checkoutUnheld = finalization.checkoutUnheld === true;
+		landingRefusal = finalization.landingRefusal?.refused;
 		if (finalization.overrideExitCode !== undefined) {
 			effectiveExitCode = finalization.overrideExitCode;
-			if (finalization.auditIntegrity !== undefined) {
-				effectiveStopReason = 'exit_error';
-				effectiveSummary = auditIntegritySummary(
-					summaryWithRunEndChecks,
-					effectiveExitCode,
-					finalization.auditIntegrity,
-				);
-			} else if (finalization.metadataConflict !== undefined) {
-				// A `.aidd` metadata conflict parked the run (not a git merge conflict): a
-				// dedicated stop reason keeps the two machine-distinguishable, and the summary
-				// surfaces the conflicting paths so the operator knows which metadata diverged.
-				const paths = finalization.metadataConflict.join(', ');
-				effectiveStopReason = 'metadata_conflict_parked';
-				effectiveSummary = `${summaryWithRunEndChecks}; worktree metadata conflict — concurrent canonical change to: ${paths} (exit ${finalization.overrideExitCode}).`;
-			} else {
-				effectiveStopReason = 'merge_conflict_parked';
-				effectiveSummary = `${summaryWithRunEndChecks}; worktree merge parked — resolve the run branch manually (exit ${finalization.overrideExitCode}).`;
-			}
+			const outcome = finalizationOutcome(
+				summaryWithRunEndChecks,
+				finalization,
+				effectiveExitCode,
+			);
+			effectiveStopReason = outcome.stopReason;
+			effectiveSummary = outcome.summary;
 		}
 	}
 	// One canonical ledger line per run (a worktree store dies with its checkout). The one write a
@@ -254,6 +248,7 @@ export async function writeRunSummary(
 		summary: effectiveSummary,
 		...consolidationGuardLedgerFields(acc),
 		...stagedReferenceLedgerFields(acc),
+		...(landingRefusal === undefined ? {} : { stagedReferenceLandingRefusal: landingRefusal }),
 		...(artifactWarnings.length > 0 ? { artifactWarnings } : {}),
 		...(residualUntrackedFeatureDirs.length > 0 ? { residualUntrackedFeatureDirs } : {}),
 		...(residualDirtySourceFiles.length > 0 ? { residualDirtySourceFiles } : {}),

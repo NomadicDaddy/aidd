@@ -122,6 +122,7 @@ export type StopReason =
 	| 'metadata_conflict_parked'
 	| 'no_work'
 	| 'partial_success_blocked'
+	| 'staged_reference_landing_refused'
 	| 'stop_requested'
 	| 'wall_clock_budget'
 	| `interview_question_${number}_${'missing_answer' | `agent_exit_${number}`}`;

@@ -68,7 +68,7 @@ export function renderReport(rows: readonly InventoryRow[], meta: ReportMeta): s
 		'',
 		`This inventories ${recipes.length} bundled recipes and ${skills.length} bundled skills. It reports idle items and retires nothing: it deletes, renames and disables no catalog entry.`,
 		'',
-		`- **Window:** the last ${meta.window.days} days. ${meta.window.note}`,
+		`- **Launch coverage:** ${meta.window.note}`,
 		'- **Panel launches** counts launches the aidd panel recorded, including recipe steps. Use inside a run or directly in an agent session is never recorded, so a zero is a zero of panel launches.',
 		'- **Last invoked** is the newest recorded launch, or `unknown`. `never` is not reported, because no source proves when an id first became launchable.',
 		'- **Retirement** is suggested only for an item nothing references, with a known zero in a covered window. Anything `unknown` keeps it.',

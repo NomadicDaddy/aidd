@@ -37,10 +37,11 @@ deploying. It polls an optional health URL, then attempts a local deploy tag on 
 optional local deploy tag records the clean HEAD at the tagging step. Review the step results and
 verify the published artifact or served revision.
 
-To see which recipes and skills are idle, run the `catalog-usage` skill. It reports idle items and
-does not retire them: it writes `.aidd/reports/catalog-usage-YYYY-MM-DD.md`, marking each recipe
-and skill `keep`, `document-as-specialist`, or `candidate-for-retirement` from its references and
-the panel's launch telemetry, and it deletes, renames and disables nothing.
+To see which recipes and skills are referenced and which are idle, run the `catalog-usage` skill.
+It writes `.aidd/reports/catalog-usage-YYYY-MM-DD.md`, marking each recipe and skill `keep` or
+`document-as-specialist` from its references, and it deletes, renames and disables nothing. Until
+the panel can prove its launch history is complete, launch counts read `unknown` and no item is
+marked a candidate for retirement.
 
 ## Recipe Index
 

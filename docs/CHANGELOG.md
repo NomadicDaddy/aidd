@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.16] - 2026-12-15
+
+### Changed
+
+- The feature-review sweep no longer adds or asks for a `verificationEvidence` field on audit findings. aidd's finding contract has no such field: a finding's evidence goes in its description, as a `Verified:` line. Before, the sweep copied the text after "Verified:" into a new field on open findings and listed every completed finding without one as a manual follow-up. Its report also loses the "Backlog semantic fixes" count, which only ever counted that copy. A record that already carries the field is left exactly as it is. The feature-review-all skill now says the same.
+
 ## [3.11.15] - 2026-12-15
 
 ### Fixed

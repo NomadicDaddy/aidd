@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { resolveApp } from '../../skills/dependency-updates/scripts/holds.ts';
+import { resolveChecks } from '../../skills/dependency-updates/scripts/validate.ts';
 import {
 	fakeRunner,
 	fixture,
@@ -93,5 +94,22 @@ describe('dependency-updates: guards', () => {
 		]) {
 			expect(resolveApp(raw, cwd, root)).toBe(resolveProjectDirInput(raw, root) ?? '');
 		}
+	});
+
+	test('lint, typecheck and format-check scripts together stand in for a missing fast gate', () => {
+		const scripts = { 'check:types': 'x', 'format:check': 'x', lint: 'x', test: 'x' };
+		expect(resolveChecks(scripts).map((check) => check.cmd?.join(' '))).toEqual([
+			'bun run lint',
+			'bun run check:types',
+			'bun run format:check',
+			'bun run test',
+		]);
+		expect(resolveChecks({ lint: 'x', test: 'x' })[0]).toEqual({
+			missing: 'no smoke:qc:fast, and no typecheck or format script to stand in for it',
+			name: 'fast gate',
+		});
+		expect(
+			resolveChecks({ ...scripts, 'smoke:qc:fast': 'x' }).map((check) => check.name),
+		).toEqual(['fast gate', 'tests']);
 	});
 });

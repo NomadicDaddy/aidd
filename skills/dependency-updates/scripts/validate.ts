@@ -18,11 +18,33 @@ export interface CheckResult {
 	outcome: 'failed' | 'missing' | 'passed';
 }
 
+// Script names that stand in for a fast gate when a project has no smoke:qc:fast (Alice #100484).
+const EQUIVALENTS: { name: string; scripts: string[] }[] = [
+	{ name: 'lint', scripts: ['lint'] },
+	{ name: 'typecheck', scripts: ['typecheck', 'type-check', 'check:types'] },
+	{ name: 'format', scripts: ['format:check', 'check:format', 'format-check'] },
+];
+
+function fastGate(has: (name: string) => boolean): Check[] {
+	if (has('smoke:qc:fast')) return [{ cmd: ['bun', 'run', 'smoke:qc:fast'], name: 'fast gate' }];
+	const found = EQUIVALENTS.map((check) => ({ ...check, script: check.scripts.find(has) }));
+	if (found.every((check) => check.script !== undefined)) {
+		return found.map((check) => ({
+			cmd: ['bun', 'run', check.script ?? ''],
+			name: check.name,
+		}));
+	}
+	const absent = found.filter((check) => check.script === undefined).map((check) => check.name);
+	const missing = `no smoke:qc:fast, and no ${absent.join(' or ')} script to stand in for it`;
+	return [{ missing, name: 'fast gate' }];
+}
+
 /**
  * Resolve the checks from the project's own scripts, before anything is applied: `check-deps`
- * when present, then the fast gate (`smoke:qc:fast`) and the test script (`test`), both required.
- * The script can't tell whether a fast gate runs unit tests, so it always runs the test script, and
- * it can't read a test command from prose instructions, so a project without one is unresolved.
+ * when present, then the fast gate (`smoke:qc:fast`, or lint, typecheck and format-check scripts
+ * together) and the test script (`test`), both required. The script can't tell whether a fast gate
+ * runs unit tests, so it always runs the test script, and it doesn't read prose instructions, so a
+ * project without these scripts is unresolved and its bump is left uncommitted.
  * @param scripts The project's package.json scripts.
  * @returns The checks, in the order they run.
  */
@@ -30,14 +52,7 @@ export function resolveChecks(scripts: Record<string, unknown>): Check[] {
 	const has = (name: string): boolean => typeof scripts[name] === 'string';
 	const checks: Check[] = [];
 	if (has('check-deps')) checks.push({ cmd: ['bun', 'run', 'check-deps'], name: 'check-deps' });
-	checks.push(
-		has('smoke:qc:fast')
-			? { cmd: ['bun', 'run', 'smoke:qc:fast'], name: 'fast gate' }
-			: {
-					missing: 'no smoke:qc:fast script; run its documented equivalent',
-					name: 'fast gate',
-				},
-	);
+	checks.push(...fastGate(has));
 	checks.push(
 		has('test')
 			? { cmd: ['bun', 'run', 'test'], name: 'tests' }

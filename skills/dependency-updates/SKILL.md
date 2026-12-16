@@ -66,8 +66,12 @@ until that is settled. A `--skip` hold has no version: it keeps whatever is reso
    first.
 
 4. After an apply, report the commit, or why there was none, with the report's check table. When
-   the bump was left uncommitted, leave it in the tree for the user: do not revert it unless they
-   ask, never run `git stash`, and never fold it into another commit.
+   the report says a check is `missing`, the project's lane is unresolved: read its AGENTS.md
+   Validation-by-Task section (or its documented equivalent), run what it requires for an
+   ordinary change, and commit with the recommended message only if all of that passes.
+
+5. When the bump was left uncommitted for any other reason, leave it in the tree for the user: do
+   not revert it unless they ask, never run `git stash`, and never fold it into another commit.
 
 ## How targets are chosen
 
@@ -93,7 +97,9 @@ derived from it) gets exact versions. Every other project keeps each spec's own 
 
 1. It resolves the project's checks before changing anything:
     - `check-deps`, when the project has it;
-    - the fast gate, `smoke:qc:fast`, which is required;
+    - the fast gate, `smoke:qc:fast`, which is required. A project without one can stand in its
+      `lint`, typecheck (`typecheck`, `type-check` or `check:types`) and format-check
+      (`format:check`, `check:format` or `format-check`) scripts, all three together;
     - the `test` script, which is also required.
 
     The script can't tell whether a fast gate already runs unit tests, so it always runs the

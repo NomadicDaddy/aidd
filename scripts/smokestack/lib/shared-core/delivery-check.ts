@@ -198,7 +198,9 @@ export function heldToRecord(
  * The recorded repositories this group did not reach on this run: gone, renamed, moved, or no
  * longer taking the group. `reached` is the group's report so far, and `skipReasons` the reason
  * for each skipped directory, keyed exactly: matching a formatted "<directory> (" prefix let a
- * sibling named "<directory> (old)" lend its reason to the wrong repository.
+ * sibling named "<directory> (old)" lend its reason to the wrong repository. A repository whose
+ * membership is unknown, such as one whose lock cannot be read, is not inferred to have departed:
+ * its unreadable-membership finding already fails the run, by path (Roger #99438).
  */
 export function departedFindings(
 	group: SharedCoreGroup,
@@ -207,11 +209,13 @@ export function departedFindings(
 	reached: string[],
 	skipReasons: Map<string, string>,
 	only?: Set<string>,
+	membershipUnknown?: (directory: string) => boolean,
 ): Finding[] {
 	const findings: Finding[] = [];
 	for (const [directory, entry] of Object.entries(deliveries)) {
 		if (entry.groups[group.name] === undefined || reached.includes(directory)) continue;
 		if (only !== undefined && !only.has(directory)) continue;
+		if (membershipUnknown?.(directory) === true) continue;
 
 		const skip = skipReasons.get(directory);
 		let now = 'this group no longer reaches it';

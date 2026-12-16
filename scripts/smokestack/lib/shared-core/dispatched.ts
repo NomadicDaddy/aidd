@@ -18,7 +18,7 @@
  * smokestack; every repository that takes it holds a byte-identical copy.
  */
 import { createHash } from 'node:crypto';
-import { accessSync, constants, lstatSync, readFileSync, statSync } from 'node:fs';
+import { accessSync, constants, lstatSync, readFileSync, type Stats, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /** sha256 of a file's raw bytes. */
@@ -92,16 +92,15 @@ function entryAt(path: string): null | string {
 }
 
 /**
- * `read(path)`, or null only when nothing is there (ENOENT). Anything else that is not a readable
- * regular file throws a ReadError naming the path and its code: a stat or read error, a folder or
- * other non-regular file at the path, a symbolic link whose target is missing, or a file where one
- * of its folders should be. An unreadable file is never taken for a missing one
- * (dispatch-record-unreadable-is-not-absent, Roger #93727).
+ * What is at `path`, of any kind, or null only when nothing is there (ENOENT). A stat error other
+ * than ENOENT, a symbolic link whose target is missing, or a file where one of its folders should
+ * be throws a ReadError naming the path and its code, so an entry that cannot be read is never
+ * taken for a missing one. A caller that needs a regular file uses readUnlessMissing; one that
+ * needs only presence checks this for null (scope-snapshot-unreadable-is-not-absent).
  */
-export function readUnlessMissing<T>(path: string, read: (path: string) => T): null | T {
-	let stat;
+export function entryUnlessMissing(path: string): null | Stats {
 	try {
-		stat = statSync(path);
+		return statSync(path);
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw failedRead(path, err);
 		const entry = entryAt(path);
@@ -110,6 +109,18 @@ export function readUnlessMissing<T>(path: string, read: (path: string) => T): n
 		if (file === null) return null;
 		throw failedRead(path, `ENOTDIR: ${file} is a file, not a folder`);
 	}
+}
+
+/**
+ * `read(path)`, or null only when nothing is there (entryUnlessMissing). Anything else that is not
+ * a readable regular file throws a ReadError naming the path and its code: a stat or read error, a
+ * folder or other non-regular file at the path, a symbolic link whose target is missing, or a file
+ * where one of its folders should be. An unreadable file is never taken for a missing one
+ * (dispatch-record-unreadable-is-not-absent, Roger #93727).
+ */
+export function readUnlessMissing<T>(path: string, read: (path: string) => T): null | T {
+	const stat = entryUnlessMissing(path);
+	if (stat === null) return null;
 	if (!stat.isFile()) {
 		const kind = stat.isDirectory() ? 'a folder' : 'another kind of entry';
 		throw failedRead(path, `not a regular file (${kind})`);

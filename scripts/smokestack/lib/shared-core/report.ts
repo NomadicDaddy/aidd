@@ -11,8 +11,10 @@
  * smokestack owns this file and delivers it with `bun run shared-core:write`. Change it in
  * smokestack; every repository that takes it holds a byte-identical copy.
  */
-import { type Finding, type GroupReport, isFatal } from './check.ts';
+import type { Finding, GroupReport } from './check.ts';
+
 import { noRecord } from './deliveries.ts';
+import { isFatal } from './fatal.ts';
 import { LOCK_FILE } from './lock.ts';
 import { reportClean } from './vacuity.ts';
 
@@ -40,6 +42,7 @@ function order(findings: Finding[]): Finding[] {
 		'unmanaged-dispatch': 7,
 		unnamed: 2,
 		'unreadable-membership': 2,
+		'unreadable-remote': 2,
 		unwired: 4,
 	};
 	return [...findings].sort((a, b) => rank[a.kind] - rank[b.kind]);

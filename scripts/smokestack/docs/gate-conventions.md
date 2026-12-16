@@ -397,11 +397,10 @@ the **same commit** as the change.
    that repository runs the same command, argument for argument. So a step missing from
    `fast.steps` fails, and so does a `fast.replace` that runs something else or passes other
    arguments, such as `--root` naming another tree. A qc step that `onlyIn` skips in that
-   repository is exempt. In aidd
-   the equivalent is `scripts/lib/smoke-qc/steps.ts`, plus
-   `FAST_QC_STEP_NAMES` in `fast-subset.ts` if the step belongs to the fast subset; the same
-   `bun run smoke:docs` regenerates `scripts/smoke-qc.md` from it, and `check:smoke-docs` fails when
-   the two drift. Where a repository also keeps `scripts/smoke.json` and its generated
+   repository is exempt. aidd is configured the same way: its steps, cache inputs and fast subset
+   are in `scripts/smokestack/smokestack.json`. Its `bun run smoke:docs` regenerates the step lists
+   in `scripts/smoke-qc.md` from that config, and `check:smoke-docs` fails when the two drift.
+   Where a repository also keeps `scripts/smoke.json` and its generated
    `scripts/smoke.md` runbook, update those and run its `smoke:docs`; they do not replace the
    smokestack runner's config. smokestack itself has no `smoke:docs` task.
 6. **Update template ownership where applicable.** Repositories with

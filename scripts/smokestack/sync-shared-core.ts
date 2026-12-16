@@ -173,14 +173,17 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 		for (const line of unmatched) console.error(line);
 		if (unmatched.length > 0) return 1;
 	}
+	const membership = membershipFindings(manifest, fleetRoot, read, options.only);
+	const unreadable = membership.filter((finding) => finding.kind === 'unreadable-membership');
+	const unknown = new Set(unreadable.map((finding) => finding.target));
 	const reports = groups.map((group) =>
-		checkGroup(group, fleetRoot, root, options.only, deliveries, lockless, read),
+		checkGroup(group, fleetRoot, root, options.only, deliveries, lockless, read, unknown),
 	);
 
 	if (options.check) {
 		const scope = [
 			...scopeFindings(reports, manifest, deliveries ?? {}, fleetRoot, read, options.only),
-			...membershipFindings(manifest, fleetRoot, read, options.only),
+			...membership,
 		];
 		// Rows already known (an end date) and repositories that keep their own gate (a decision),
 		// from lib/shared-core/known-drift.ts. Untracked, so a branch worktree reads the main
@@ -214,9 +217,6 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 	}
 	// A repository whose membership cannot be read may take a declared group the write cannot see,
 	// so nothing is written while one is in scope (membership-check.ts); a dry run names the rest.
-	const unreadable = membershipFindings(manifest, fleetRoot, read, options.only).filter(
-		(finding) => finding.kind === 'unreadable-membership',
-	);
 	const meanwhile =
 		'To write the other targets meanwhile, narrow with --only to leave this one out.';
 	for (const f of unreadable)

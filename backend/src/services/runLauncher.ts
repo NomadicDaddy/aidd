@@ -194,7 +194,7 @@ export async function buildLaunchCommand(
 	if (input.stopBeforeImplementation) args.push('--stop-before-implementation');
 	if (input.simulation) args.push('--simulation');
 	if (input.worktree) args.push('--worktree');
-	if (workspaceRoot !== undefined) args.push('--workspace-root', workspaceRoot);
+	if (workspaceRoot !== undefined) args.push('--tools-root', workspaceRoot);
 	// Appended last so user-supplied flags override the defaults assembled above
 	// (the CLI arg parser is last-wins for repeated flags).
 	if (input.extraArgs) {

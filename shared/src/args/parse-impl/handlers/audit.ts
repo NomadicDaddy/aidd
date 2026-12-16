@@ -52,7 +52,7 @@ export function applyAuditFlags(
 		case '--simulation':
 			args.simulation = true;
 			return i + 1;
-		case '--workspace-root':
+		case '--tools-root':
 			args.workspaceRoot = ctx.requireValue(i, flag);
 			return i + 2;
 		case '--worktree':

@@ -131,7 +131,7 @@ function workspaceRootFor(raw: string, projectDir: string): string {
 	const rel = relative(root, resolve(projectDir));
 	if (rel.startsWith('..') || isAbsolute(rel)) {
 		throw new Error(
-			`--workspace-root ${root} does not contain the project directory ${projectDir}`,
+			`--tools-root ${root} does not contain the project directory ${projectDir}`,
 		);
 	}
 	return root;

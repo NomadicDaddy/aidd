@@ -34,12 +34,12 @@ const PROTECTED_EXTRA_ARG_FLAGS: ReadonlySet<string> = new Set([
 	'--stop-before-implementation',
 	'--suggestion-schema',
 	'--todo',
+	// A no-project scheduled run's wider tool boundary is the server's alone (run/launch.ts).
+	'--tools-root',
 	'--triumvirate',
 	'--validate',
 	// Alternate entrypoints / server modes.
 	'--web',
-	// A no-project scheduled run's wider tool boundary is the server's alone (run/launch.ts).
-	'--workspace-root',
 	// Worktree isolation is gated by web.useWorktrees and the launcher records the run's
 	// worktree path/branch on the row up front; letting extra args flip it on would create a
 	// worktree the row knows nothing about, breaking orphan cleanup and parked-run tracking.

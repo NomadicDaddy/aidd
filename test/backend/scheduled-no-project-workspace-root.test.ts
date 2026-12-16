@@ -58,7 +58,7 @@ async function launchedArgv(h: NoProjectHarness, scope: 'explicit' | 'none'): Pr
 }
 
 function workspaceRootOf(argv: string[]): string | undefined {
-	const at = argv.indexOf('--workspace-root');
+	const at = argv.indexOf('--tools-root');
 	return at === -1 ? undefined : argv[at + 1];
 }
 
@@ -87,8 +87,8 @@ describe('the workspace root a scheduled launch passes', () => {
 
 describe('nothing else can set it', () => {
 	test('a launch request cannot pass it in extra args', () => {
-		expect(() => tokenizeExtraArgs('--workspace-root D:/applications')).toThrow();
-		expect(() => tokenizeExtraArgs('--workspace-root=D:/applications')).toThrow();
+		expect(() => tokenizeExtraArgs('--tools-root D:/applications')).toThrow();
+		expect(() => tokenizeExtraArgs('--tools-root=D:/applications')).toThrow();
 	});
 
 	test('the decision needs the no-project folder', () => {
@@ -128,7 +128,7 @@ describe('the CLI', () => {
 			'/apps/aidd/data/x',
 			'--cli',
 			'native',
-			'--workspace-root',
+			'--tools-root',
 			'/other',
 		];
 		expect(() => resolveRunPlan(parseArgs(argv), config)).toThrow(/does not contain/);
@@ -140,7 +140,7 @@ describe('the CLI', () => {
 			'/apps/aidd/data/x',
 			'--cli',
 			'native',
-			'--workspace-root',
+			'--tools-root',
 			'/apps',
 		];
 		const plan = resolveRunPlan(parseArgs(wide), config);

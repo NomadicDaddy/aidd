@@ -9,6 +9,7 @@ import {
 	stripSurroundingQuotes,
 } from './shell-policy-dest.ts';
 import { dumpsEnvironment } from './shell-policy-env.ts';
+import { gitDirectoryWriteError } from './shell-policy-git-dir.ts';
 import { checkGitElsewhere } from './shell-policy-git-elsewhere.ts';
 import { usesDestructiveGit } from './shell-policy-git.ts';
 import { expandsAtRuntime, isPathWithinWorkspaceRoot } from './shell-policy-paths.ts';
@@ -171,6 +172,8 @@ function evaluateBashWorkspacePolicy(
 	if (ENCODING_UTILITY_PATTERN.test(command) && EVAL_CONSTRUCT_PATTERN.test(command)) {
 		return 'ERROR: bash command combines an encoding utility with an eval construct, which bypasses static safety checks';
 	}
+	const gitDirError = gitDirectoryWriteError(command, { cwd, root });
+	if (gitDirError !== null) return gitDirError;
 
 	// --- Home directory references ---
 	// Check single-quote-stripped text: `$HOME` is literal inside single quotes

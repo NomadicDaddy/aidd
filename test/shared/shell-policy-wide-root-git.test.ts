@@ -6,8 +6,9 @@ import { checkBashWorkspacePolicy } from '../../shared/src/agent/tools/shell-pol
 // fleet, criterion 4): git writes only in the run's own repository; elsewhere it may only read.
 const root = '/apps';
 const cwd = '/apps/aidd/data/scheduled-no-project';
-// The new check, or the destructive-git check that already refused the command before it.
-const refusal = /outside the run's own repository|destructive git/;
+// The new check, or a check that refuses the command before it: destructive git, or a write into
+// a .git folder (shell-policy-git-dir.ts).
+const refusal = /outside the run's own repository|destructive git|\.git directory/;
 
 describe('shell workspace policy: git under a root wider than the working directory', () => {
 	test('git in the run directory works as before', () => {

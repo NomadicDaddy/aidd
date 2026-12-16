@@ -43,6 +43,8 @@ It writes `.aidd/reports/catalog-usage-YYYY-MM-DD.md`, marking each recipe and s
 the panel can prove its launch history is complete, launch counts read `unknown` and no item is
 marked a candidate for retirement.
 
+To review a project's dependency updates, run the `dependency-updates` skill. It reviews the available updates and audit findings and writes `.aidd/reports/dependency-updates-YYYY-MM-DD.md`; with `--apply` it also takes the patch and minor updates the project's pin policy allows, never a held package, runs the project's own checks, and commits a dedicated `chore(deps):` commit only when every check passes. It does not replace the `dependencies` skill, which documents why each dependency is there.
+
 ## Recipe Index
 
 | Recipe ID                                   | Name                                                                         | Steps | Parameters                            |

@@ -9,9 +9,9 @@ import { withSqliteRetry } from '../../db/retry.ts';
 import { runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { readHeartbeatRecord, type SweptRunInfo } from './activeRunHeartbeatFile.ts';
+import { reapDeadRunWorktree } from './deadRunWorktree.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
 import { NON_TERMINAL_RUN_STATUSES, RECONCILED_EXIT_CODE } from './types.ts';
-import { reapRunWorktree } from './worktreeReap.ts';
 
 export type MissingHeartbeatVerdict = 'alive' | 'dead' | 'starting' | 'unknown';
 
@@ -100,19 +100,17 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 			continue;
 		}
 		if (outcome.kind !== 'updated') continue;
-		// The dead CLI never cleaned up its worktree; reap it so an orphaned run leaves no
-		// branch + checkout behind. Gracefully parked runs aren't orphans (they wrote a
-		// terminal heartbeat), so this never touches a deliberately-preserved worktree.
-		if (run.worktreePath) {
-			await reapRunWorktree(run.projectPath, run.worktreePath, run.worktreeBranch);
-		}
+		// The dead CLI never cleaned up its worktree; reap it unless it holds work that would be
+		// lost. Gracefully parked runs aren't orphans (they wrote a terminal heartbeat), so this
+		// never touches a deliberately-preserved worktree.
+		const savedError = await reapDeadRunWorktree(ctx, run, errorMessage);
 		// The dead process never released its cross-run feature leases (a hard death skips
 		// in-process release). The lease module removes only claims whose holder is gone.
 		await reapAndLogRunLeases(run.projectPath, run.id, 'dead run');
 		if (run.mode === 'audit') ctx.onProjectChanged?.(run.projectPath);
 		ctx.hub.broadcast({
 			payload: {
-				error: errorMessage,
+				error: savedError,
 				exitCode: RECONCILED_EXIT_CODE,
 				status: 'failed',
 				stopReason: 'process_exit',
@@ -123,7 +121,7 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 		swept.push({
 			completedAt: now,
 			durationMs: now - run.startedAt,
-			errorMessage,
+			errorMessage: savedError,
 			runId: run.id,
 			source: run.source,
 		});

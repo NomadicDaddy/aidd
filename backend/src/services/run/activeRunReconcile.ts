@@ -18,13 +18,17 @@ import {
 	terminalStatusFromHeartbeat,
 } from './activeRunHeartbeatFile.ts';
 import { missingHeartbeatVerdict, reportLiveWithoutHeartbeat } from './activeRunSweep.ts';
+import { reapDeadRunWorktree } from './deadRunWorktree.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
 import {
 	NON_TERMINAL_RUN_STATUSES,
 	RECONCILED_EXIT_CODE,
 	withoutUnconfirmedPidNote,
 } from './types.ts';
-import { reapRunWorktree } from './worktreeReap.ts';
+
+const MISSING_HEARTBEAT_ERROR =
+	'Run was active during web startup and cannot be resumed; reconciled to failed.';
+const STALE_HEARTBEAT_ERROR = 'Heartbeat stale at web startup; process presumed dead.';
 
 function commandArgsJson(commandArgs: null | string[] | undefined): null | string {
 	return commandArgs && commandArgs.length > 0 ? JSON.stringify(commandArgs) : null;
@@ -67,8 +71,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 						.set({
 							completedAt: now,
 							durationMs: run.startedAt ? now - run.startedAt : null,
-							errorMessage:
-								'Run was active during web startup and cannot be resumed; reconciled to failed.',
+							errorMessage: MISSING_HEARTBEAT_ERROR,
 							exitCode: RECONCILED_EXIT_CODE,
 							status: 'failed',
 							stopReason: 'heartbeat_missing',
@@ -76,10 +79,13 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 						.where(eq(runs.id, run.id)),
 				{ label: 'run.reconcileStale.missingHeartbeat' },
 			);
+			// Run died with the web offline and never cleaned up its worktree — reap it, unless it
+			// holds work that would be lost.
+			const missingError = await reapDeadRunWorktree(ctx, run, MISSING_HEARTBEAT_ERROR);
 			if (isAuditMode) ctx.onProjectChanged?.(run.projectPath);
 			ctx.hub.broadcast({
 				payload: {
-					error: 'Run was active during web startup and cannot be resumed.',
+					error: missingError,
 					exitCode: RECONCILED_EXIT_CODE,
 					status: 'failed',
 					stopReason: 'heartbeat_missing',
@@ -87,10 +93,6 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 				runId: run.id,
 				type: 'run_status',
 			});
-			// Run died with the web offline and never cleaned up its worktree — reap it.
-			if (run.worktreePath) {
-				await reapRunWorktree(run.projectPath, run.worktreePath, run.worktreeBranch);
-			}
 			await reapAndLogRunLeases(run.projectPath, run.id, 'dead run');
 			failedCount++;
 			continue;
@@ -164,7 +166,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 						.set({
 							completedAt: now,
 							durationMs: run.startedAt ? now - run.startedAt : null,
-							errorMessage: 'Heartbeat stale at web startup; process presumed dead.',
+							errorMessage: STALE_HEARTBEAT_ERROR,
 							exitCode: RECONCILED_EXIT_CODE,
 							status: 'failed',
 							stopReason: 'heartbeat_stale',
@@ -172,10 +174,12 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 						.where(eq(runs.id, run.id)),
 				{ label: 'run.reconcileStale.staleHeartbeat' },
 			);
+			// Stale + dead process: reap the worktree it left behind, unless it holds work.
+			const staleError = await reapDeadRunWorktree(ctx, run, STALE_HEARTBEAT_ERROR);
 			if (isAuditMode) ctx.onProjectChanged?.(run.projectPath);
 			ctx.hub.broadcast({
 				payload: {
-					error: 'Heartbeat stale at web startup; process presumed dead.',
+					error: staleError,
 					exitCode: RECONCILED_EXIT_CODE,
 					status: 'failed',
 					stopReason: 'heartbeat_stale',
@@ -184,10 +188,6 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 				type: 'run_status',
 			});
 			await rm(activeRunFilePath(run.projectPath, run.id), { force: true }).catch(() => {});
-			// Stale + dead process: reap the worktree it left behind.
-			if (run.worktreePath) {
-				await reapRunWorktree(run.projectPath, run.worktreePath, run.worktreeBranch);
-			}
 			await reapAndLogRunLeases(run.projectPath, run.id, 'dead run');
 			failedCount++;
 			continue;

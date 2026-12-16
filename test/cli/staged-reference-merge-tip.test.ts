@@ -10,6 +10,7 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
 import { createRunAccumulator } from '../../cli/src/orchestrator/run/run-accumulator.ts';
 import { checkStagedReferences } from '../../cli/src/orchestrator/run/staged-reference-guard.ts';
+import { finalizationOutcome } from '../../cli/src/orchestrator/run/finalization-outcome.ts';
 import { finalizeRunWorktree } from '../../cli/src/orchestrator/run/worktree-evidence.ts';
 import { createRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
 import { seedWorktreeMetadata } from '../../cli/src/orchestrator/run/worktree-metadata-session.ts';
@@ -247,4 +248,49 @@ describe('the landing after a resolved conflict', () => {
 			},
 		);
 	}
+
+	// Roger #100138: git's own clean merge can bring a guarded path, here by moving a file the run
+	// added into a folder canonical renamed. It's the scratch merge's, not a resolver's.
+	test('a guarded path from a clean scratch merge is credited to it, not a resolver', async () => {
+		const root = await testTempDir('staged-merge-dir-rename');
+		try {
+			const { projectDir, worktree } = await projectWithRunWorktree(root);
+			await git(projectDir, ['config', 'merge.directoryRenames', 'true']);
+			await mkdir(join(projectDir, 'stage'), { recursive: true });
+			await commitIn(projectDir, 'stage/a.md');
+			await commitIn(projectDir, 'stage/b.md');
+			await git(worktree.dir, ['merge', '-q', '--ff-only', 'main']);
+			await mkdir(join(projectDir, '.aidd', 'docs'), { recursive: true });
+			await git(projectDir, ['mv', 'stage', '.aidd/docs/reference']);
+			await git(projectDir, ['commit', '-q', '-m', 'move stage under the staged references']);
+			const live = await git(projectDir, ['rev-parse', 'HEAD']);
+			await mkdir(join(worktree.dir, 'stage'), { recursive: true });
+			const tip = await commitIn(worktree.dir, 'stage/ref.md');
+			const session = await seedWorktreeMetadata(projectDir, worktree.dir);
+
+			const finalization = await finalizeRunWorktree({
+				exitCode: orchestratorExitCodes.success,
+				mergeCheck: mergeCheck(tip),
+				projectDir,
+				resolveConflict: async () => {
+					throw new Error('a clean merge never calls the resolver');
+				},
+				session,
+				worktree,
+			});
+
+			expect(finalization.mergeStatus).toBe('refused');
+			expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(live);
+			const refused = finalization.landingRefusal?.refused ?? [];
+			expect(refused.map(({ origin, path }) => ({ origin, path }))).toEqual([
+				{ origin: 'scratch-merge', path: '.aidd/docs/reference/ref.md' },
+			]);
+			const { summary } = finalizationOutcome('run', finalization, 77);
+			expect(summary).toContain('(scratch merge) touches .aidd/docs/reference/ref.md');
+			expect(summary).toContain('the scratch merge commit was discarded');
+			expect(summary).not.toContain('resolver');
+		} finally {
+			await removeTempTree(root);
+		}
+	});
 });

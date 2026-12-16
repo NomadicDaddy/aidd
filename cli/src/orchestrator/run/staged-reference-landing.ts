@@ -51,9 +51,10 @@ export async function landingRefusal(
 }
 
 /** A guarded path a landing commit touches, and where that commit came from: the run branch (a
- * commit that escaped the in-run guard) or the conflict resolver's scratch merge. */
+ * commit that escaped the in-run guard), or the scratch merge, which the conflict resolver made
+ * when it ran ('conflict-resolution') and git made on its own otherwise ('scratch-merge'). */
 export interface RefusedLanding extends LandingTouch {
-	origin: 'conflict-resolution' | 'run-branch';
+	origin: 'conflict-resolution' | 'run-branch' | 'scratch-merge';
 }
 
 /** The refusal in one line, for the merge-back log. */
@@ -66,22 +67,25 @@ export function describeRefusal(refusal: LandingRefusal): string {
 
 /**
  * Each offending commit labelled by origin: on the run branch when the strict listing of the
- * checked tip's new commits holds it, otherwise from the conflict resolver's scratch merge. Undefined
- * when git can't produce that listing, which the caller treats as blocked, never as a guess (Roger
- * #100114).
+ * checked tip's new commits holds it, otherwise from the scratch merge, credited to the conflict
+ * resolver only when it ran (Roger #100138). Undefined when git can't produce that listing, which
+ * the caller treats as blocked, never as a guess (Roger #100114).
+ * @param resolved Whether the conflict resolver made the scratch merge.
  */
 export async function labelRefusedLanding(
 	projectDir: string,
 	live: string,
 	tip: string,
 	touched: readonly LandingTouch[],
+	resolved: boolean,
 ): Promise<RefusedLanding[] | undefined> {
 	const onBranch = await listNewCommits(projectDir, live, tip);
 	if (onBranch === undefined) return undefined;
 	const branchCommits = new Set(onBranch);
+	const mergeOrigin = resolved ? 'conflict-resolution' : 'scratch-merge';
 	return touched.map((touch) => ({
 		...touch,
-		origin: branchCommits.has(touch.commit) ? 'run-branch' : 'conflict-resolution',
+		origin: branchCommits.has(touch.commit) ? 'run-branch' : mergeOrigin,
 	}));
 }
 

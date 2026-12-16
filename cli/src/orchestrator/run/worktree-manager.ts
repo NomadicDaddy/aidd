@@ -128,15 +128,15 @@ export interface MergeBackResult {
 }
 
 // Build the merge commit in a scratch worktree pinned to the live tip, so a conflict and any
-// agent resolving it never touch the operator's checkout. Returns the merge commit's SHA, or
-// undefined when the merge conflicted and was not resolved.
+// agent resolving it never touch the operator's checkout. Returns the merge commit's SHA and whether
+// the resolver made it, or undefined when the merge conflicted and was not resolved.
 async function buildMergeCommit(
 	projectDir: string,
 	worktree: WorktreePlan,
 	liveHead: string,
 	source: string,
 	resolveConflict: MergeConflictResolver | undefined,
-): Promise<string | undefined> {
+): Promise<{ commit: string; resolved: boolean } | undefined> {
 	const scratch = `${worktree.dir}-merge`;
 	if (!(await gitSuccess(projectDir, ['worktree', 'add', '--detach', scratch, liveHead]))) {
 		return undefined;
@@ -146,7 +146,8 @@ async function buildMergeCommit(
 		if (!clean && !(resolveConflict && (await resolveConflict(scratch, worktree.branch)))) {
 			return undefined;
 		}
-		return (await gitOutput(scratch, ['rev-parse', '--verify', 'HEAD']))?.trim() || undefined;
+		const commit = (await gitOutput(scratch, ['rev-parse', '--verify', 'HEAD']))?.trim();
+		return commit ? { commit, resolved: !clean } : undefined;
 	} finally {
 		await gitSuccess(projectDir, ['worktree', 'remove', '--force', scratch]);
 		await removeTempTree(scratch).catch(() => {});
@@ -224,9 +225,10 @@ async function refusedLanding(
 	live: string | undefined,
 	tip: string | undefined,
 	touched: LandingTouch[],
+	resolved = false,
 ): Promise<MergeBackResult> {
 	if (live === undefined || tip === undefined) return { status: 'blocked' };
-	const refused = await labelRefusedLanding(projectDir, live, tip, touched);
+	const refused = await labelRefusedLanding(projectDir, live, tip, touched, resolved);
 	return refused === undefined ? { status: 'blocked' } : { refused, status: 'refused' };
 }
 
@@ -237,7 +239,8 @@ async function refusedLanding(
  *                the checked tip, the landing couldn't be checked, or canonical moved during the
  *                check; canonical is left untouched.
  * - `refused`  — commits the landing would bring touch staged-reference paths: every one is in
- *                `refused`, labelled run branch or conflict resolution; canonical is untouched.
+ *                `refused`, labelled run branch, conflict resolution or scratch merge; canonical
+ *                is untouched.
  * - `merged`   — fast-forwarded, a clean `--no-ff` merge, or an AI-resolved conflict.
  * - `conflict` — a real merge conflict that wasn't resolved; the branch is left intact for
  *                manual resolution (the caller parks the run, exit 77).
@@ -278,16 +281,17 @@ export async function mergeRunBack(
 	if (direct !== 'not-fast-forward')
 		return { status: direct === 'landed' ? 'merged' : 'blocked' };
 	if (liveHead === undefined) return { status: 'conflict' };
-	const mergeCommit = await buildMergeCommit(
+	const scratchMerge = await buildMergeCommit(
 		projectDir,
 		worktree,
 		liveHead,
 		source.merge,
 		resolveConflict,
 	);
-	if (mergeCommit === undefined) return { status: 'conflict' };
-	const merged = await fastForwardChecked(projectDir, liveHead, mergeCommit, check);
-	if (Array.isArray(merged)) return refusedLanding(projectDir, liveHead, check?.tip, merged);
+	if (scratchMerge === undefined) return { status: 'conflict' };
+	const merged = await fastForwardChecked(projectDir, liveHead, scratchMerge.commit, check);
+	if (Array.isArray(merged))
+		return refusedLanding(projectDir, liveHead, check?.tip, merged, scratchMerge.resolved);
 	if (merged === 'blocked') return { status: 'blocked' };
 	return { status: merged === 'landed' ? 'merged' : 'conflict' };
 }

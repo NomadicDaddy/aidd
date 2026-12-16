@@ -54,12 +54,19 @@ export function finalizationOutcome(
 	};
 }
 
+// The resolver is named only when it made the merge; git's own merge is the scratch merge.
+const originNames: Readonly<Record<RefusedLanding['origin'], string>> = {
+	'conflict-resolution': "conflict resolver's merge",
+	'run-branch': 'run branch',
+	'scratch-merge': 'scratch merge',
+};
+
 // Each offending commit with where it came from, then the advice that fits where they came from.
 function landingRefusalSummary(refused: readonly RefusedLanding[]): string {
 	const named = refused
 		.map(
 			({ commit, origin, path, status }) =>
-				`${commit} (${origin === 'run-branch' ? 'run branch' : "conflict resolver's merge"}) touches ${path} (${status})`,
+				`${commit} (${originNames[origin]}) touches ${path} (${status})`,
 		)
 		.join(', ');
 	const advice: string[] = [];
@@ -68,9 +75,10 @@ function landingRefusalSummary(refused: readonly RefusedLanding[]): string {
 			'drop the staged copy from each run-branch commit named, then merge the run branch by hand',
 		);
 	}
-	if (refused.some(({ origin }) => origin === 'conflict-resolution')) {
+	const merge = refused.find(({ origin }) => origin !== 'run-branch');
+	if (merge !== undefined) {
 		advice.push(
-			"the conflict resolver's merge commit was discarded with its scratch worktree, so merge the run branch by hand and keep the staged copy out of the merge",
+			`the ${originNames[merge.origin]} commit was discarded with its scratch worktree, so merge the run branch by hand and keep the staged copy out of the merge`,
 		);
 	}
 	return `staged_reference_landing_refused: merge-back refused commits that touch skill references aidd staged: ${named}. To land the work, ${advice.join('; and ')}.`;

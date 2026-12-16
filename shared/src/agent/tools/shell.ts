@@ -15,6 +15,7 @@ import {
 } from './constants.ts';
 import { SEARCH_DEADLINE_MS, searchStop, type SearchStop } from './search-bounds.ts';
 import { checkBashWorkspacePolicy } from './shell-policy.ts';
+import { wideRootGitEnv } from './shell-wide-root-env.ts';
 
 // Default raised from 120s: completion-gate commands (test suites, bun run smoke:qc,
 // migrations) routinely exceed two minutes and were dying mid-gate; the idle-kill watchdog
@@ -123,11 +124,7 @@ export async function runBash(
 			env: augmentEnvPathForGitBash(bash.path, {
 				...buildToolSubprocessEnv(),
 				...agentMarkerEnv(),
-				// A wider root lets git read other repositories; this keeps `status` and `diff` there
-				// from refreshing their index (shell-policy-git-elsewhere.ts).
-				...(root === undefined || resolve(root) === resolve(cwd)
-					? {}
-					: { GIT_OPTIONAL_LOCKS: '0' }),
+				...wideRootGitEnv(cwd, root),
 			}),
 			stderr: 'pipe',
 			stdout: 'pipe',

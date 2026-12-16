@@ -9,13 +9,18 @@
  * may not be named at all.
  *
  * "Elsewhere" is `-C`, `--git-dir` or `--work-tree` naming another folder, a `GIT_DIR`-family
- * variable, a `-c` key that moves the work tree or pulls in other config, or any `cd`/`pushd` in the
- * command that leaves the working directory. A word the check cannot read (a variable, an option
- * whose value it can't place) counts against the command. Each bash call starts afresh in the
- * working directory, so nothing carries from one call to the next.
+ * variable, a `-c` key that moves the work tree or pulls in other config, any `cd`/`pushd` in the
+ * command that leaves the working directory, or a wrapper before `git` that may run it elsewhere
+ * (`env -C`, `find -execdir`; shell-policy-git-wrappers.ts). A word the check cannot read (a
+ * variable, an option whose value it can't place) counts against the command. Each bash call starts
+ * afresh in the working directory, so nothing carries from one call to the next.
+ *
+ * This judges only the command as given. Git that a program started by the command runs is stopped
+ * at the ref update instead, by the hook shell-wide-root-env.ts installs.
  */
 
 import { gitReadings } from './shell-policy-git-input.ts';
+import { envLeaves, type Inside, prefixLeaves } from './shell-policy-git-wrappers.ts';
 import { isGitBinary, QUOTES_ARE_TEXT, simpleCommands } from './shell-policy-git.ts';
 import { expandsAtRuntime, isPathWithinWorkspaceRoot } from './shell-policy-paths.ts';
 import { commandPositions, commandWord } from './shell-policy-shells.ts';
@@ -73,10 +78,9 @@ export function checkGitElsewhere(command: string, cwd: string): null | string {
 	return null;
 }
 
-type Inside = (target: string) => boolean;
-
-function readingWritesElsewhere(reading: string, inside: Inside): boolean {
-	const leaves = leavesWorkingDirectory(reading, inside) || pointsGitElsewhere(reading, inside);
+function readingWritesElsewhere(reading: string, inside: Inside, inherited = false): boolean {
+	const leaves =
+		inherited || leavesWorkingDirectory(reading, inside) || pointsGitElsewhere(reading, inside);
 	for (const honourQuotes of [true, false]) {
 		for (const segment of simpleCommands(reading, honourQuotes)) {
 			if (segmentWritesElsewhere(segment, leaves, inside)) return true;
@@ -91,11 +95,14 @@ function segmentWritesElsewhere(segment: string, leaves: boolean, inside: Inside
 	if (wordsWriteElsewhere(words, leaves, inside)) return true;
 	// A quoted git command handed to something that runs it (`pwsh -c "git -C ..."`).
 	if (QUOTES_ARE_TEXT.has(commandWord(words))) return false;
+	// `env -C .. sh -c "git commit"`: the quoted command runs where env moved to.
+	const moved =
+		leaves || words.some((word, at) => word === 'env' && envLeaves(words, at, inside));
 	return tokens.some(
 		(token) =>
 			token.unquoted.includes(QUOTED_SPAN) &&
 			/\s/.test(token.text) &&
-			readingWritesElsewhere(token.text.replace(/["'()]/g, ' '), inside),
+			readingWritesElsewhere(token.text.replace(/["'()]/g, ' '), inside, moved),
 	);
 }
 
@@ -104,7 +111,9 @@ function wordsWriteElsewhere(words: string[], leaves: boolean, inside: Inside): 
 	return words.some((word, index) => {
 		// A variable in command position may hold `git`.
 		const mayBeGit = isGitBinary(word) || (word.startsWith('$') && positions.has(index));
-		return mayBeGit && invocationWritesElsewhere(words.slice(index + 1), leaves, inside);
+		if (!mayBeGit) return false;
+		const moved = leaves || prefixLeaves(words.slice(0, index), inside);
+		return invocationWritesElsewhere(words.slice(index + 1), moved, inside);
 	});
 }
 

@@ -78,6 +78,34 @@ describe('shell workspace policy: git under a root wider than the working direct
 		}
 	});
 
+	test('a wrapper that runs git somewhere else is read as leaving (#100847)', () => {
+		for (const command of [
+			'env -C ../.. git commit -am x',
+			'env -C/apps/aidd git commit -am x',
+			'env --chdir=/apps/aidd git commit -am x',
+			'env --chdir /apps/lockstep git reset HEAD~1',
+			'env -i -C ../.. git commit -am x',
+			'env -C /apps/aidd watch -n1 "git commit -am x"',
+			'find /apps/aidd -maxdepth 0 -execdir git commit -am x \\;',
+			'sudo git -C . commit -m x',
+		]) {
+			expect(checkBashWorkspacePolicy(command, cwd, root), command).toMatch(refusal);
+		}
+		// `env -S` splits a string into a command line; the shell-construct rule refuses it first.
+		expect(
+			checkBashWorkspacePolicy('env -S "git -C ../.. commit" true', cwd, root),
+		).not.toBeNull();
+		for (const command of [
+			'env -C ../.. git log --oneline -5',
+			'env -C notes git commit -m x',
+			'env -u PAGER git commit -m x',
+			'command git commit -m x',
+			'nice git add notes.md',
+		]) {
+			expect(checkBashWorkspacePolicy(command, cwd, root), command).toBeNull();
+		}
+	});
+
 	test('git elsewhere that the check cannot read is refused', () => {
 		for (const command of [
 			'git -C /apps/aidd $SUB -m x',

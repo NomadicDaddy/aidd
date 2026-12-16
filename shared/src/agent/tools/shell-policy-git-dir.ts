@@ -135,12 +135,12 @@ function wordsWriteGitDirectory(words: readonly string[], names: Names): boolean
 function writeTargets(tool: string, args: readonly string[]): string[] {
 	if (tool === 'dd')
 		return args.filter((arg) => arg.startsWith('of=')).map((arg) => arg.slice(3));
+	if (!ALL_OPERANDS.has(tool) && !TARGET_WRITERS.has(tool)) return [];
 	const parsed = parseArgs(tool, args);
 	const everything = [...parsed.operands, ...parsed.targets];
 	if (ALL_OPERANDS.has(tool)) return everything;
 	if (tool === 'install' && parsed.flags.has('d')) return everything;
-	if (TARGET_WRITERS.has(tool)) return destinations(parsed, tool === 'ln');
-	return [];
+	return destinations(parsed, tool === 'ln');
 }
 
 /**

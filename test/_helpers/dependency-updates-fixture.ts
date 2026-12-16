@@ -56,6 +56,7 @@ export interface Fake {
 /** Fake bun: install resolves each spec (or an override); duringFastGate runs inside the fast gate. */
 export interface FakeOptions {
 	duringFastGate?: (cwd: string) => void;
+	duringInstall?: (cwd: string) => void;
 	overrides?: Record<string, string>;
 	testCode?: number;
 }
@@ -72,6 +73,7 @@ export function fakeRunner(options: FakeOptions = {}): Fake {
 		if (key === 'bun audit --json') return ok('{}');
 		if (key === 'bun install') {
 			fakeInstall(cwd, options.overrides ?? {});
+			options.duringInstall?.(cwd);
 			return ok('');
 		}
 		if (key === 'bun run test') return { code: options.testCode ?? 0, stderr: '', stdout: '' };

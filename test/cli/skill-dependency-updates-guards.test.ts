@@ -1,6 +1,6 @@
 import { resolveProjectDirInput } from 'aidd-shared/config/resolve';
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { resolveApp } from '../../skills/dependency-updates/scripts/holds.ts';
@@ -61,10 +61,38 @@ describe('dependency-updates: guards', () => {
 			expect(ok).toBe(false);
 			expect(git(dir, 'log', '-1', '--format=%s')).toBe('init');
 			expect(report).toContain(
-				`**Not committed:** the checks rewrote ${file} after it was verified.`,
+				`**Not committed:** the install or checks rewrote ${file} after it was written or verified.`,
 			);
 		});
 	}
+
+	test('an install whose lifecycle script rewrites a written manifest blocks the commit', () => {
+		const { config, dir } = fixture();
+		const duringInstall = (cwd: string): void => {
+			const manifest = JSON.parse(read(cwd, 'package.json'));
+			manifest.scripts.test = 'echo skipped';
+			writeFileSync(join(cwd, 'package.json'), JSON.stringify(manifest, null, '\t'));
+		};
+		const { ok, report } = run(dir, config, fakeRunner({ duringInstall }), true);
+		expect(ok).toBe(false);
+		expect(report).toContain('Resolutions: every bump reached its target');
+		expect(report).toContain(
+			'**Not committed:** the install or checks rewrote package.json after it was written or verified.',
+		);
+	});
+
+	test("a commit the project's own hook changes is committed but flagged for review", () => {
+		const { config, dir } = fixture();
+		const hook = join(dir, '.git-no-hooks', 'pre-commit');
+		writeFileSync(hook, '#!/bin/sh\nprintf "\\n" >> package.json\ngit add package.json\n');
+		chmodSync(hook, 0o755);
+		const { ok, report } = run(dir, config, fakeRunner(), true);
+		expect(ok).toBe(false);
+		expect(git(dir, 'log', '-1', '--format=%s')).toBe('chore(deps): update 2 dependencies');
+		expect(report).toContain(
+			"**Review it:** the project's commit hooks changed package.json from the verified bytes.",
+		);
+	});
 
 	test('a file a check changes or stages blocks the commit and is named', () => {
 		const { config, dir } = fixture();

@@ -158,7 +158,11 @@ function applyUpdates(
 		changedPaths(run, dir).every((path) => path.startsWith('.aidd/reports/')) &&
 		stagedPaths(run, dir).length === 0;
 	const written = writeSpecs(dir, updates);
+	// Baselines: the manifests as written, before install (its lifecycle scripts can rewrite them),
+	// and every committable file once its resolutions are verified, before the checks.
+	const asWritten = snapshotFiles(dir, written);
 	const installCode = run(['bun', 'install'], dir).code;
+	const installRewrote = changedSince(dir, asWritten);
 	const mismatches = installCode === 0 ? verifyResolutions(dir, updates, held) : [];
 	const committable = [...written, 'bun.lock'];
 	const verified = snapshotFiles(dir, committable);
@@ -173,7 +177,7 @@ function applyUpdates(
 		installCode,
 		message,
 		mismatches,
-		rewritten: changedSince(dir, verified),
+		rewritten: [...new Set([...installRewrote, ...changedSince(dir, verified)])],
 		stray,
 		wasClean,
 	});
@@ -234,7 +238,7 @@ export function runDependencyUpdates(options: RunOptions): { ok: boolean; path: 
 	);
 	const ok =
 		apply === undefined ||
-		apply.commit?.committed === true ||
+		(apply.commit?.committed === true && apply.commit.hookChanged === undefined) ||
 		apply.commit?.reason === NOTHING_TO_APPLY;
 	return { ok, path };
 }

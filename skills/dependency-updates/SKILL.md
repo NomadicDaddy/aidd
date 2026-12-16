@@ -118,13 +118,15 @@ derived from it) gets exact versions. Every other project keeps each spec's own 
     - the install succeeded;
     - every resolution matched;
     - every check passed;
+    - the install (whose lifecycle scripts run) left each manifest exactly as the apply wrote it;
     - no check rewrote a manifest or the lockfile after its resolutions were verified;
     - nothing outside the update changed while the install and checks ran (a formatter or snapshot
       rewrite, say), apart from this skill's own reports.
 
     The commit is one `chore(deps):` commit limited, by pathspec, to exactly the files the apply
     wrote, so nothing else that happens to be staged goes with it. It is made through the
-    project's own hooks. Otherwise the bump stays in the tree, uncommitted, and the report names
+    project's own hooks; if those hooks change a committed file from the verified bytes, the
+    commit stands but the report flags it for review and the run exits non-zero. Otherwise the bump stays in the tree, uncommitted, and the report names
     what stopped the commit and gives the recommended message.
 
 The script never edits a gate, `check-deps`, a lint or audit configuration, or

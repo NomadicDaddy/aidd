@@ -116,8 +116,12 @@ function applySection(apply: ApplyReport): string[] {
 		]);
 	}
 	const commit = apply.commit;
+	const review =
+		commit?.hookChanged === undefined
+			? ''
+			: ` **Review it:** the project's commit hooks changed ${commit.hookChanged.join(', ')} from the verified bytes.`;
 	const outcome = commit?.committed
-		? `**Committed** as ${commit.sha ?? 'HEAD'}.`
+		? `**Committed** as ${commit.sha ?? 'HEAD'}.${review}`
 		: `**Not committed:** ${commit?.reason ?? 'nothing to commit'}. The bump stays in the tree; nothing was reverted. Recommended message:`;
 	return section('Apply', [
 		`- Written: ${apply.written.join(', ') || 'nothing'}`,

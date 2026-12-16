@@ -97,6 +97,8 @@ export function commitMessage(updates: Candidate[]): string {
 /** Why the apply did or didn't commit. */
 export interface CommitOutcome {
 	committed: boolean;
+	/** Committed files the project's own commit hooks changed from what was verified. */
+	hookChanged?: string[];
 	reason?: string;
 	sha?: string;
 }
@@ -120,7 +122,7 @@ function blocker(input: CommitInput): string | undefined {
 	if (input.installCode !== 0) return `bun install exited ${input.installCode}`;
 	if (input.mismatches.length > 0) return 'a resolution did not match its target or hold';
 	if (input.rewritten.length > 0)
-		return `the checks rewrote ${input.rewritten.join(', ')} after it was verified`;
+		return `the install or checks rewrote ${input.rewritten.join(', ')} after it was written or verified`;
 	if (input.stray.length > 0)
 		return `the checks changed files outside the update: ${input.stray.join(', ')}`;
 	const bad = input.checks.find((check) => check.outcome !== 'passed');
@@ -138,6 +140,10 @@ function blocker(input: CommitInput): string | undefined {
 export function commitIfAllowed(run: Runner, dir: string, input: CommitInput): CommitOutcome {
 	const reason = blocker(input);
 	if (reason !== undefined) return { committed: false, reason };
+	// The blob each file should commit as, with the repository's own filters applied.
+	const expected = input.files.map((file) =>
+		run(['git', 'hash-object', '--', file], dir).stdout.trim(),
+	);
 	const add = run(['git', 'add', '--', ...input.files], dir);
 	if (add.code !== 0) return { committed: false, reason: `git add failed: ${add.stderr.trim()}` };
 	// The pathspec limits the commit to these files, whatever else is staged.
@@ -147,5 +153,12 @@ export function commitIfAllowed(run: Runner, dir: string, input: CommitInput): C
 		return { committed: false, reason: `git commit failed: ${detail}` };
 	}
 	const sha = run(['git', 'rev-parse', '--short', 'HEAD'], dir).stdout.trim();
-	return { committed: true, sha };
+	// The project's own commit hooks run after the snapshot; report anything they changed.
+	const hookChanged = input.files.filter(
+		(file, index) =>
+			run(['git', 'rev-parse', `HEAD:${file}`], dir).stdout.trim() !== expected[index],
+	);
+	return hookChanged.length === 0
+		? { committed: true, sha }
+		: { committed: true, hookChanged, sha };
 }

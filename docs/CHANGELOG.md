@@ -8,6 +8,13 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.25] - 2026-12-16
+
+### Fixed
+
+- A native run that the scheduler starts for an occurrence with no project, such as the daily log review or news digest, can now read and write across the applications root instead of only its own `data/scheduled-no-project` folder. Only the server grants this wider boundary, and only for that launch: the new `--tools-root` flag is refused in a run's extra arguments, and a run started any other way keeps its project as its boundary. Every other shell-policy refusal still applies.
+- Under that wider boundary, git outside the run's own repository may only read. The run's shell commands are refused before they start when they would write another repository's history, however git is pointed there (`-C`, `--git-dir`, the `GIT_DIR` variables, `cd`, or a wrapper such as `env -C`). Every git process the run starts also carries a reference-transaction hook that refuses a branch, tag or HEAD update anywhere but the run's own repository; that repository's own hooks still run. The guard stops accidental updates, not a program set on getting past it. Such a run needs Git 2.54 or later, which supports config-defined hooks. If the git its bash runs can't confirm the guard within 10 seconds, the command is refused and does not run.
+
 ## [3.11.24] - 2026-12-16
 
 ### Fixed

@@ -47,9 +47,13 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		'install -dv .git/hooks build',
 		'install -vd .git/x',
 		'install --dir .git/x',
+		'install --directory .git/hooks build',
 		'cp --target .git/hooks evil',
 		'cp --target=.git/hooks evil',
 		'ln --t=.git/hooks evil',
+		// -t's folder is a target for mv, whose operands are all written.
+		'mv -t .git/x a',
+		'mv --target-directory=.git a',
 		// A quoted target after a real redirection is still the target.
 		'echo x > ".git/config"',
 	])('denies a write to or deletion of a .git directory: %j', (command) => {
@@ -92,6 +96,13 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		// A value-taking letter ends the cluster: -m's value holds the d and t.
 		'install -mdt .git/config backup',
 		'cp --target=backup .git/config',
+		// One parse: a d inside -t's folder is not directory mode (Roger #101500, Morticia #101503).
+		'install -tbuild .git/config',
+		'install -tdist .git/config',
+		'install -t build .git/config',
+		'install --target=dist .git/config',
+		// -S takes the next word, so it is not an operand.
+		'cp -S t .git/config backup',
 		// A > inside quotes is text, not a redirection.
 		'echo "x > .git/config"',
 		"grep '>> .git/config' notes.txt",
@@ -106,6 +117,8 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		const inHooks = (command: string) => checkBashWorkspacePolicy(command, hooks, cwd);
 		expect(inHooks('ln -s ../../evil.sh')).toContain(GIT_DIRECTORY);
 		expect(inHooks('ln ../../evil.sh')).toContain(GIT_DIRECTORY);
+		// -S's value is not a second operand, so the link is still made in place.
+		expect(inHooks('ln -S bak -s ../../evil.sh')).toContain(GIT_DIRECTORY);
 		expect(verdict('cd .git/hooks && ln -s evil.sh')).toContain(GIT_DIRECTORY);
 		expect(verdict('ln -s .git/config')).toBeNull();
 	});

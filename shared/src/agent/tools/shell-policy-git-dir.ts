@@ -15,7 +15,8 @@
  * - the destination of `cp`, `install` and `ln`: the `-t` folder (grouped, attached, or as a
  *   `--target-directory` prefix GNU accepts), or else the last operand, and for a lone
  *   `ln TARGET` the link it makes in the folder it runs in; every operand of `install -d`
- *   (grouped, or `--directory` and its prefixes). Options are read only before `--`;
+ *   (grouped, or `--directory` and its prefixes). Options are read only before `--`, and each
+ *   word takes one role (shell-policy-git-dir-args.ts);
  * - `dd of=`;
  * - the start paths of a `find` that deletes or runs one of these commands, its `-exec` command's
  *   own operands, and the file of `-fprint`, `-fprint0`, `-fprintf` or `-fls`
@@ -37,6 +38,7 @@ import { relative, resolve } from 'node:path';
 import { relative as win32Relative, resolve as win32Resolve } from 'node:path/win32';
 
 import { cdFolders } from './shell-policy-cd-folders.ts';
+import { parseArgs, type ParsedArgs } from './shell-policy-git-dir-args.ts';
 import { baseName, findWriteTargets } from './shell-policy-git-dir-find.ts';
 import { gitReadings, liftRedirections } from './shell-policy-git-input.ts';
 import { simpleCommands } from './shell-policy-git.ts';
@@ -55,8 +57,6 @@ const TARGET_WRITERS = new Set(['cp', 'install', 'ln']);
 /** An output redirection and its target word; `>&` duplicates a descriptor and is not a file. */
 const OUTPUT_REDIRECTION = /\d*(?:&>>?|>>|>\||>(?!&))[ \t]*("[^"]*"|'[^']*'|[^\s;|&()<>]+)/g;
 const GLOB_CHARACTER = /[*?[]/;
-/** Short options of `cp`, `install` and `ln` that take a value (`-t` is read on its own). */
-const SHORT_TAKES_VALUE = new Set(['g', 'm', 'o', 'S']);
 
 type Names = (paths: readonly string[]) => boolean;
 
@@ -133,80 +133,27 @@ function wordsWriteGitDirectory(words: readonly string[], names: Names): boolean
 
 /** What the tool writes or removes, from its arguments; empty for any tool this doesn't judge. */
 function writeTargets(tool: string, args: readonly string[]): string[] {
-	if (ALL_OPERANDS.has(tool)) return operands(args);
-	if (tool === 'install' && options(args).some(makesDirectories)) return operands(args);
-	if (TARGET_WRITERS.has(tool)) return destinations(args, tool === 'ln');
 	if (tool === 'dd')
 		return args.filter((arg) => arg.startsWith('of=')).map((arg) => arg.slice(3));
+	const parsed = parseArgs(tool, args);
+	const everything = [...parsed.operands, ...parsed.targets];
+	if (ALL_OPERANDS.has(tool)) return everything;
+	if (tool === 'install' && parsed.flags.has('d')) return everything;
+	if (TARGET_WRITERS.has(tool)) return destinations(parsed, tool === 'ln');
 	return [];
 }
 
-/** The non-option arguments; after `--` every argument is one. */
-function operands(args: readonly string[]): string[] {
-	const end = args.indexOf('--');
-	const before = options(args).filter((arg) => !arg.startsWith('-'));
-	const after = end === -1 ? [] : args.slice(end + 1);
-	return [...before, ...after].filter((arg) => arg !== '');
-}
-
-/** The arguments before `--`; after it, an option-shaped word is a literal operand. */
-function options(args: readonly string[]): readonly string[] {
-	const end = args.indexOf('--');
-	return end === -1 ? args : args.slice(0, end);
-}
-
 /**
- * The `-t`/`--target-directory` folder when one is named, attached or not; else, for a lone
- * `ln TARGET`, the link it makes; otherwise the last operand.
+ * The folders `-t` names, when it names one; else, for a lone `ln TARGET`, the link it makes in the
+ * folder it runs in; otherwise the last operand.
  */
-function destinations(args: readonly string[], linkInPlace: boolean): string[] {
-	const named = options(args).flatMap((arg, at) => targetFolder(arg, args[at + 1] ?? ''));
-	if (named.length > 0) return named;
-	const found = operands(args);
+function destinations({ operands, targets }: ParsedArgs, linkInPlace: boolean): string[] {
+	if (targets.length > 0) return targets;
 	// `ln TARGET` alone makes its link, named after the target, in the folder it runs in.
-	if (linkInPlace && found.length === 1)
-		return [found[0]?.split(/[\\/]/).filter(Boolean).at(-1) ?? ''];
-	const last = found.at(-1);
+	if (linkInPlace && operands.length === 1)
+		return [operands[0]?.split(/[\\/]/).filter(Boolean).at(-1) ?? ''];
+	const last = operands.at(-1);
 	return last === undefined ? [] : [last];
-}
-
-/** `install -d`, `-vd` or `--directory` (or a prefix GNU accepts, `--dir`) makes every operand a folder. */
-function makesDirectories(arg: string): boolean {
-	return clusterIndex(arg, 'd') !== -1 || longOption(arg, 'directory', 2) !== null;
-}
-
-/**
- * The folder a `-t` names: alone (`-t DIR`), at the end of a cluster (`-vt DIR`), with the folder
- * attached (`-t.git`, `-vt.git`), or as `--target-directory` or a prefix GNU accepts (`--target`).
- */
-function targetFolder(arg: string, next: string): string[] {
-	const long = longOption(arg, 'target-directory', 1);
-	if (long !== null) return [long.value ?? next];
-	const at = clusterIndex(arg, 't');
-	if (at === -1) return [];
-	return [arg.slice(at + 1) || next];
-}
-
-/**
- * Where `flag` sits in a short-option cluster such as `-vt`, or -1. A letter that takes a value ends
- * the cluster, because the rest of the word is that value (`-m755`, `-Sbak`).
- */
-function clusterIndex(arg: string, flag: string): number {
-	if (!/^-[^-]/.test(arg)) return -1;
-	for (let at = 1; at < arg.length; at += 1) {
-		if (arg[at] === flag) return at;
-		if (SHORT_TAKES_VALUE.has(arg[at] ?? '')) return -1;
-	}
-	return -1;
-}
-
-/** A long option written as `full` or a prefix of it at least `shortest` letters long, and its `=` value. */
-function longOption(arg: string, full: string, shortest: number): { value?: string } | null {
-	if (!arg.startsWith('--')) return null;
-	const equals = arg.indexOf('=');
-	const name = equals === -1 ? arg.slice(2) : arg.slice(2, equals);
-	if (name.length < shortest || !full.startsWith(name)) return null;
-	return equals === -1 ? {} : { value: arg.slice(equals + 1) };
 }
 
 /** Whether the path, resolved from the base and taken relative to the root, has a `.git` segment. */

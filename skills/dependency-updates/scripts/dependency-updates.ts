@@ -11,7 +11,15 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { changedPaths, heldResolutions, verifyResolutions, writeSet, writeSpecs } from './apply.ts';
+import {
+	changedPaths,
+	heldResolutions,
+	holdMismatches,
+	type Resolution,
+	verifyResolutions,
+	writeSet,
+	writeSpecs,
+} from './apply.ts';
 import { runAudit } from './audit.ts';
 import { type Candidate, classifyRow } from './classify.ts';
 import {
@@ -121,7 +129,7 @@ function applyUpdates(
 	run: Runner,
 	dir: string,
 	candidates: Candidate[],
-	holds: Map<string, Hold>,
+	held: Resolution[],
 	scripts: Record<string, unknown>,
 ): ApplyReport {
 	const updates = candidates.filter((candidate) => candidate.status === 'update');
@@ -136,22 +144,30 @@ function applyUpdates(
 			written: [],
 		};
 	}
+	if (holdMismatches(held).length > 0) {
+		return { checks: [], heldDrift: true, message, mismatches: [], written: [] };
+	}
 	const files = writeSet(updates);
 	const collision = changedPaths(run, dir, files);
 	if (collision.length > 0)
 		return { checks: [], collision, message, mismatches: [], written: [] };
 	const wasClean = changedPaths(run, dir).every((path) => path.startsWith('.aidd/reports/'));
-	const heldBefore = heldResolutions(dir, holds.keys());
 	const written = writeSpecs(dir, updates);
 	const installCode = run(['bun', 'install'], dir).code;
-	const mismatches = installCode === 0 ? verifyResolutions(dir, updates, heldBefore) : [];
+	const mismatches = installCode === 0 ? verifyResolutions(dir, updates, held) : [];
 	const results = installCode === 0 ? runChecks(run, dir, checks) : [];
+	const committable = [...written, 'bun.lock'];
+	// Anything the install or the checks changed outside the update blocks the commit.
+	const stray = changedPaths(run, dir).filter(
+		(path) => !committable.includes(path) && !path.startsWith('.aidd/reports/'),
+	);
 	const commit = commitIfAllowed(run, dir, {
 		checks: results,
-		files: [...written, 'bun.lock'],
+		files: committable,
 		installCode,
 		message,
 		mismatches,
+		stray,
 		wasClean,
 	});
 	return { checks: results, commit, installCode, message, mismatches, written };
@@ -186,8 +202,9 @@ export function runDependencyUpdates(options: RunOptions): { ok: boolean; path: 
 	};
 	const candidates = parseOutdatedTable(outdated.stdout).map((row) => planRow(row, ctx));
 	const audit = runAudit(options.run, dir, scripts);
+	const held = heldResolutions(dir, holds);
 	const apply = options.apply
-		? applyUpdates(options.run, dir, candidates, holds, scripts)
+		? applyUpdates(options.run, dir, candidates, held, scripts)
 		: undefined;
 	const date = localDate(options.now);
 	const reports = join(dir, '.aidd', 'reports');
@@ -203,6 +220,7 @@ export function runDependencyUpdates(options: RunOptions): { ok: boolean; path: 
 			configPath: options.configPath,
 			date,
 			exactPins,
+			holdMismatches: holdMismatches(held),
 			includeMajor: options.includeMajor,
 			project,
 		}),

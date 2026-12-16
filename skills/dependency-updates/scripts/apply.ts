@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Candidate } from './classify.ts';
+import type { Hold } from './holds.ts';
 
 import { declaredSpec, readLockfile, resolvedVersion, type Runner } from './outdated.ts';
 
@@ -79,8 +80,10 @@ export function writeSpecs(dir: string, updates: Candidate[]): string[] {
 	return edited.map(({ path }) => path);
 }
 
-/** A package's resolution in one workspace. */
+/** A held package's resolution in one workspace, and the version it must stay at. */
 export interface Resolution {
+	/** The configured hold's version, or for a --skip hold the version resolved before the run. */
+	heldAt: string | undefined;
 	name: string;
 	version: string | undefined;
 	workspace: string;
@@ -89,36 +92,50 @@ export interface Resolution {
 /**
  * Snapshot every held package's resolution in each workspace that declares it.
  * @param dir The project root.
- * @param held The held package names.
- * @returns Their current resolutions.
+ * @param holds The run's holds.
+ * @returns Their current resolutions, each with the version it is held at.
  */
-export function heldResolutions(dir: string, held: Iterable<string>): Resolution[] {
+export function heldResolutions(dir: string, holds: Map<string, Hold>): Resolution[] {
 	const lock = readLockfile(dir);
-	const names = [...held];
 	return lock.workspaces.flatMap((workspace) =>
-		names
-			.filter((name) => declaredSpec(workspace.manifest, name) !== undefined)
-			.map((name) => ({
-				name,
-				version: resolvedVersion(lock, workspace.name, name),
-				workspace: workspace.name,
-			})),
+		[...holds]
+			.filter(([name]) => declaredSpec(workspace.manifest, name) !== undefined)
+			.map(([name, hold]) => {
+				const version = resolvedVersion(lock, workspace.name, name);
+				return {
+					heldAt: hold.version ?? version,
+					name,
+					version,
+					workspace: workspace.name,
+				};
+			}),
 	);
 }
 
 /**
- * After install, check every bumped package resolved to its target and every held package kept
- * its resolution.
+ * Held packages that don't resolve the version they are held at, such as a TypeScript hold at
+ * 6.0.3 in a project that already resolves 7.x. An apply refuses while any is listed.
+ * @param resolutions The held resolutions.
+ * @returns One line per mismatch.
+ */
+export function holdMismatches(resolutions: Resolution[]): string[] {
+	return resolutions
+		.filter((held) => held.version !== held.heldAt)
+		.map(
+			(held) =>
+				`${held.name} in ${held.workspace} is held at ${held.heldAt} but resolves ${held.version ?? 'nothing'}`,
+		);
+}
+
+/**
+ * After install, check every bumped package resolved to its target and every held package still
+ * resolves the version it is held at.
  * @param dir The project root.
  * @param updates The candidates applied.
- * @param heldBefore The held resolutions from before the install.
+ * @param held The held resolutions from before the install.
  * @returns One line per mismatch; empty when everything resolved as planned.
  */
-export function verifyResolutions(
-	dir: string,
-	updates: Candidate[],
-	heldBefore: Resolution[],
-): string[] {
+export function verifyResolutions(dir: string, updates: Candidate[], held: Resolution[]): string[] {
 	const lock = readLockfile(dir);
 	const mismatches: string[] = [];
 	for (const update of updates) {
@@ -129,11 +146,11 @@ export function verifyResolutions(
 			);
 		}
 	}
-	for (const held of heldBefore) {
-		const now = resolvedVersion(lock, held.workspace, held.name);
-		if (now !== held.version) {
+	for (const entry of held) {
+		const now = resolvedVersion(lock, entry.workspace, entry.name);
+		if (now !== entry.heldAt) {
 			mismatches.push(
-				`held ${held.name} in ${held.workspace} moved from ${held.version} to ${now ?? 'nothing'}`,
+				`held ${entry.name} in ${entry.workspace} moved from ${entry.heldAt} to ${now ?? 'nothing'}`,
 			);
 		}
 	}

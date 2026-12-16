@@ -9,6 +9,8 @@ export interface ApplyReport {
 	checks: CheckResult[];
 	collision?: string[];
 	commit?: CommitOutcome;
+	/** True when the apply refused because a held package does not resolve its held version. */
+	heldDrift?: boolean;
 	installCode?: number;
 	message: string;
 	mismatches: string[];
@@ -23,6 +25,7 @@ export interface ReportInput {
 	configPath: string;
 	date: string;
 	exactPins: boolean;
+	holdMismatches: string[];
 	includeMajor: boolean;
 	project: string;
 }
@@ -102,6 +105,11 @@ function auditLine(audit: AuditResult): string {
 }
 
 function applySection(apply: ApplyReport): string[] {
+	if (apply.heldDrift === true) {
+		return section('Apply', [
+			'**Refused, nothing written:** a held package does not resolve the version it is held at (see Hold mismatches). Settle that first.',
+		]);
+	}
 	if (apply.collision !== undefined) {
 		return section('Apply', [
 			`**Refused, nothing written:** these files the apply would write were already modified: ${apply.collision.join(', ')}.`,
@@ -144,6 +152,12 @@ export function renderReport(input: ReportInput): string {
 		`- **Majors:** ${input.includeMajor ? 'included (`--include-major`)' : 'listed and skipped'}`,
 		`- **Holds from:** \`${input.configPath}\` and this run's \`--skip\``,
 		...candidateSections(input.candidates),
+		...section(
+			'Hold mismatches',
+			input.holdMismatches.length === 0
+				? ['None: every held package resolves the version it is held at.']
+				: input.holdMismatches.map((line) => `- **${line}.**`),
+		),
 		...section('Audit', [
 			auditLine(input.audit),
 			...(input.audit.findings.length === 0

@@ -43,6 +43,11 @@ The script always reads that file, whatever project it targets, so a hold applie
 `--skip` is passed, and a project's own config can't lift it. Before running, also pass `--skip`
 for every hold the target project's own instructions name that the config doesn't already carry.
 
+A configured hold names the version the package is held at. When the project resolves a
+different version (someone already ran `bun update --latest`, say), the report lists it under
+**Hold mismatches** in a dry run and an apply alike, and an apply refuses with nothing written
+until that is settled. A `--skip` hold has no version: it keeps whatever is resolved now.
+
 ## Instructions
 
 1. Run the dry run from the aidd checkout, or from `.aidd/skills/` where the skill is staged:
@@ -89,13 +94,15 @@ derived from it) gets exact versions. Every other project keeps each spec's own 
 1. It resolves the project's checks before changing anything:
     - `check-deps`, when the project has it;
     - the fast gate, `smoke:qc:fast`, which is required;
-    - the `test` script, when the project has one.
+    - the `test` script, which is also required.
 
     The script can't tell whether a fast gate already runs unit tests, so it always runs the
-    test script.
+    test script. It can't read a test command from a project's prose instructions either, so a
+    project without a `smoke:qc:fast` or `test` script is unresolved: the apply goes ahead, but
+    the bump is left uncommitted for you to run the documented checks and commit by hand.
 
 2. It refuses, with nothing written, when a manifest it would edit or the lockfile is already
-   modified.
+   modified, or when a held package doesn't resolve the version it is held at.
 3. It edits only the specs being bumped. If any edit can't be made cleanly, nothing is written.
 4. It runs `bun install`, never `bun update --latest`, then re-reads the lockfile. Every bumped
    package must have resolved to its target, and every held package must have kept its version.
@@ -104,9 +111,12 @@ derived from it) gets exact versions. Every other project keeps each spec's own 
     - the tree was clean before the apply;
     - the install succeeded;
     - every resolution matched;
-    - every check passed.
+    - every check passed;
+    - nothing outside the update changed while the install and checks ran (a formatter or snapshot
+      rewrite, say), apart from this skill's own reports.
 
-    The commit is one `chore(deps):` commit of exactly the files the apply wrote, made through the
+    The commit is one `chore(deps):` commit limited, by pathspec, to exactly the files the apply
+    wrote, so nothing else that happens to be staged goes with it. It is made through the
     project's own hooks. Otherwise the bump stays in the tree, uncommitted, and the report names
     what stopped the commit and gives the recommended message.
 

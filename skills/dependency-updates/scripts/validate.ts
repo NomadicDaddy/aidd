@@ -20,8 +20,9 @@ export interface CheckResult {
 
 /**
  * Resolve the checks from the project's own scripts, before anything is applied: `check-deps`
- * when present, the fast gate (`smoke:qc:fast`, required), and the test script when present. The
- * script can't tell whether a fast gate runs unit tests, so it always runs the test script.
+ * when present, then the fast gate (`smoke:qc:fast`) and the test script (`test`), both required.
+ * The script can't tell whether a fast gate runs unit tests, so it always runs the test script, and
+ * it can't read a test command from prose instructions, so a project without one is unresolved.
  * @param scripts The project's package.json scripts.
  * @returns The checks, in the order they run.
  */
@@ -37,7 +38,11 @@ export function resolveChecks(scripts: Record<string, unknown>): Check[] {
 					name: 'fast gate',
 				},
 	);
-	if (has('test')) checks.push({ cmd: ['bun', 'run', 'test'], name: 'tests' });
+	checks.push(
+		has('test')
+			? { cmd: ['bun', 'run', 'test'], name: 'tests' }
+			: { missing: 'no test script; run its documented tests by hand', name: 'tests' },
+	);
 	return checks;
 }
 
@@ -88,6 +93,8 @@ export interface CommitInput {
 	installCode: number;
 	message: string;
 	mismatches: string[];
+	/** Paths the install or checks changed outside the update. */
+	stray: string[];
 	wasClean: boolean;
 }
 
@@ -95,6 +102,8 @@ function blocker(input: CommitInput): string | undefined {
 	if (!input.wasClean) return 'the tree had other changes before the apply';
 	if (input.installCode !== 0) return `bun install exited ${input.installCode}`;
 	if (input.mismatches.length > 0) return 'a resolution did not match its target or hold';
+	if (input.stray.length > 0)
+		return `the checks changed files outside the update: ${input.stray.join(', ')}`;
 	const bad = input.checks.find((check) => check.outcome !== 'passed');
 	return bad === undefined ? undefined : `${bad.name} ${bad.outcome}`;
 }
@@ -112,7 +121,8 @@ export function commitIfAllowed(run: Runner, dir: string, input: CommitInput): C
 	if (reason !== undefined) return { committed: false, reason };
 	const add = run(['git', 'add', '--', ...input.files], dir);
 	if (add.code !== 0) return { committed: false, reason: `git add failed: ${add.stderr.trim()}` };
-	const commit = run(['git', 'commit', '-q', '-m', input.message], dir);
+	// The pathspec limits the commit to these files, whatever else is staged.
+	const commit = run(['git', 'commit', '-q', '-m', input.message, '--', ...input.files], dir);
 	if (commit.code !== 0) {
 		const detail = `${commit.stdout}\n${commit.stderr}`.trim().split('\n').slice(-3).join(' ');
 		return { committed: false, reason: `git commit failed: ${detail}` };

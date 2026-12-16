@@ -115,6 +115,27 @@ describe('version headings whose label has a link definition', () => {
 		);
 	});
 
+	// Roger #100222: the winning [docs] sits above the notes and a shadowed one inside them, with a
+	// later section after it so it is not part of the footer.
+	test('a copied definition still wins over a later one inside the notes', async () => {
+		const unreleased = ['## [Unreleased]', '', '[docs]: https://example.com/winner', ''];
+		const body = [
+			'## [3.1.0] - 2026-12-01',
+			'',
+			'- see [the docs][docs]',
+			'',
+			'[docs]: https://example.com/shadowed',
+			'',
+		];
+		const rendered = await notes(changelog([unreleased, body, V300], true));
+		const definitions = fromMarkdown(rendered).children.filter(
+			(node) => node.type === 'definition',
+		);
+		expect(definitions.map(({ url }) => url)).toEqual(['https://example.com/winner']);
+		expect(rendered).not.toContain('shadowed');
+		expect(rendered).toContain('- see [the docs][docs]');
+	});
+
 	test('a linked [Unreleased] out of place is still refused', async () => {
 		const text = changelog([V310, UNRELEASED, V300], true);
 		const root = await project('3.1.0', text);

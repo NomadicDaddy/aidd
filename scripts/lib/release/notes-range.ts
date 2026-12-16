@@ -27,7 +27,8 @@ export function changelogBodyEnd(tree: Root, text: string): number {
 /**
  * The notes between `start` and `end`, trimmed, followed by each definition they use that sits
  * outside them, copied by its source span. For a label defined twice, the first definition is the
- * one Markdown uses, so it is the one copied. A version heading's own bracket isn't a use.
+ * one Markdown uses, so it is the one copied, and a later definition of it inside the notes is cut
+ * so the link still resolves to it there. A version heading's own bracket isn't a use.
  * @param tree The parsed changelog.
  * @param text Its source.
  * @param headings The changelog's version headings.
@@ -39,18 +40,42 @@ export function notesBetween(
 	end: number,
 	headings: readonly VersionHeading[],
 ): string {
-	const notes = text.slice(start, end).trim();
 	const used = new Set<string>();
 	collectUses(tree, start, end, new Set(headings.map(({ offset }) => offset)), used);
-	const first = new Map<string, Definition>();
-	collectDefinitions(tree, first);
+	const definitions: Definition[] = [];
+	collectDefinitions(tree, definitions);
+	const winners = new Map<string, Definition>();
+	for (const definition of definitions) {
+		if (!winners.has(definition.identifier)) winners.set(definition.identifier, definition);
+	}
 	const copied: string[] = [];
-	for (const { identifier, position } of first.values()) {
+	const imported = new Set<string>();
+	for (const { identifier, position } of winners.values()) {
 		if (!used.has(identifier) || position === undefined) continue;
 		if (within(position.start.offset, start, end)) continue;
 		copied.push(text.slice(position.start.offset, position.end.offset));
+		imported.add(identifier);
 	}
+	// A later definition of a copied label inside the notes is inert in the changelog, but placed
+	// before the copy it would win there, so it is cut (Roger #100222).
+	const cuts = definitions.filter(
+		({ identifier, position }) =>
+			imported.has(identifier) && within(position?.start.offset, start, end),
+	);
+	const notes = withoutSpans(text, start, end, cuts).trim();
 	return copied.length === 0 ? notes : `${notes}\n\n${copied.join('\n')}`;
+}
+
+// The text in [start, end) with each node's source span removed; the nodes are in document order.
+function withoutSpans(text: string, start: number, end: number, nodes: Definition[]): string {
+	let kept = '';
+	let at = start;
+	for (const { position } of nodes) {
+		if (position?.start.offset === undefined || position.end.offset === undefined) continue;
+		kept += text.slice(at, position.start.offset);
+		at = position.end.offset;
+	}
+	return kept + text.slice(at, end);
 }
 
 function within(offset: number | undefined, start: number, end: number): boolean {
@@ -79,10 +104,10 @@ function collectUses(
 	}
 }
 
-// The first definition of each label, in document order.
-function collectDefinitions(node: Nodes, first: Map<string, Definition>): void {
-	if (node.type === 'definition' && !first.has(node.identifier)) first.set(node.identifier, node);
+// Every definition, in document order.
+function collectDefinitions(node: Nodes, definitions: Definition[]): void {
+	if (node.type === 'definition') definitions.push(node);
 	if ('children' in node) {
-		for (const child of node.children) collectDefinitions(child, first);
+		for (const child of node.children) collectDefinitions(child, definitions);
 	}
 }

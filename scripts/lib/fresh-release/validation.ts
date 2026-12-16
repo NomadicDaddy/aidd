@@ -1,7 +1,9 @@
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readVersionInfo } from '../release/common.ts';
+import { versionHeadings } from '../release/headings.ts';
 
 const BASELINE_VERSION = '3.0.0';
 const UNRELEASED = 'Unreleased';
@@ -113,7 +115,7 @@ export async function validateFreshRelease(rootDir: string): Promise<string[]> {
 			if (pattern.test(text)) issues.push(`${path}: references retired binary distribution`);
 		}
 	}
-	issues.push(...(await validateChangelog(rootDir, info.packageVersion)));
+	issues.push(...validateChangelog(info.changelogText, info.packageVersion));
 	return [...new Set(issues)].sort();
 }
 
@@ -127,9 +129,10 @@ function isRetiredDistributionArtifact(path: string): boolean {
 	);
 }
 
-async function validateChangelog(rootDir: string, currentVersion: string): Promise<string[]> {
-	const text = await readFile(join(rootDir, 'docs', 'CHANGELOG.md'), 'utf8');
-	const all = [...text.matchAll(/^## \[([^\]]+)\]/gmu)].map((match) => match[1]);
+// The same snapshot and the same parsed headings readVersionInfo uses, so a heading-shaped line in a
+// code block is no release entry here either (Morticia #100054, Roger #100055).
+function validateChangelog(changelogText: string, currentVersion: string): string[] {
+	const all = versionHeadings(fromMarkdown(changelogText)).map((heading) => heading.label);
 	const issues: string[] = [];
 	// `[Unreleased]` may lead the file and is not a release; anywhere else it is out of place.
 	const headings = all[0] === UNRELEASED ? all.slice(1) : all;
@@ -141,7 +144,7 @@ async function validateChangelog(rootDir: string, currentVersion: string): Promi
 	}
 	let previousVersion: string | undefined;
 	for (const version of headings) {
-		if (version === undefined || version === UNRELEASED) continue;
+		if (version === UNRELEASED) continue;
 		if (previousVersion !== undefined && compareVersions(version, previousVersion) >= 0) {
 			issues.push('docs/CHANGELOG.md: release entries must be unique and newest first');
 		}

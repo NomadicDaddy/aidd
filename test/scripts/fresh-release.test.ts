@@ -97,6 +97,18 @@ describe('fresh release baseline validation', () => {
 		expect(await validateFreshRelease(root)).toEqual([]);
 	});
 
+	test('a heading-shaped line in a fence is not a release entry', async () => {
+		// Morticia #100054, Roger #100055: fresh-release reads the same parsed headings as parity,
+		// so a fenced quote of the newest heading is neither a duplicate nor out of order.
+		const fenced = '## [Unreleased]\n\n```\n## [3.1.0] - fake\n## [9.9.9] - fake\n```\n\n';
+		const root = await seedRoot({
+			'package.json': '{"version":"3.1.0"}\n',
+			VERSION: '3.1.0\n',
+			'docs/CHANGELOG.md': `# Changelog\n\n${fenced}## [3.1.0]\n\n## [3.0.0]\n`,
+		});
+		expect(await validateFreshRelease(root)).toEqual([]);
+	});
+
 	test('passes over a leading [Unreleased] section, and rejects one anywhere else', async () => {
 		const unreleased = '## [Unreleased]\n\n### Fixed\n\n- Not stamped yet.\n\n';
 		const leading = await seedRoot({

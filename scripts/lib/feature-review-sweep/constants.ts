@@ -28,7 +28,6 @@ export const VALID_STATUSES = new Set<string>([
 	'verified',
 ]);
 export const BACKLOG_STATUSES = new Set(['backlog', 'failed', 'in_progress', 'pending', 'running']);
-export const COMPLETED_STATUSES = new Set(['completed', 'verified']);
 
 export const REQUIRED_FIELDS = [
 	'id',

@@ -73,4 +73,43 @@ describe('DiaryReconciler', () => {
 		expect(reconciler.skipped().map(({ project }) => project)).toEqual(['fine']);
 		expect(reconciler.skipped('d:/roots/broken')).toHaveLength(1);
 	});
+
+	// Roger 3bb9e208 (3.11.15): a project's snapshot and its reconciledAt stay together, so its own
+	// Diary tab keeps its diagnostic inside the TTL after an all-projects pass that left it out.
+	test('a project tab keeps its diagnostic inside the TTL after a fleet pass that omits it', async () => {
+		const calls: Record<string, number> = {};
+		const reconciler = new DiaryReconciler(countingScan(calls));
+		setSystemTime(Date.now());
+		await reconciler.project('d:/roots/fine', 'fine');
+
+		await reconciler.all(async () => projects.filter(({ name }) => name === 'broken'));
+		expect(reconciler.skipped().map(({ project }) => project)).toEqual(['broken']);
+
+		await reconciler.project('d:/roots/fine', 'fine');
+		expect(reconciler.skipped('d:/roots/fine')).toHaveLength(1);
+		expect(calls['d:/roots/fine']).toBe(1);
+	});
+
+	test('a project that rejoins the listing inside the TTL shows again without a rescan', async () => {
+		const calls: Record<string, number> = {};
+		const reconciler = new DiaryReconciler(countingScan(calls));
+		const start = Date.now();
+		setSystemTime(start);
+		await reconciler.all(async () => projects);
+		// After the TTL the omitting pass really scans, which is where a prune would drop 'fine'.
+		setSystemTime(start + RECONCILE_TTL_MS + 1);
+		await reconciler.all(async () => projects.filter(({ name }) => name === 'broken'));
+		expect(reconciler.skipped().map(({ project }) => project)).toEqual(['broken']);
+		const scansBeforeRejoin = { ...calls };
+
+		await reconciler.all(async () => projects);
+
+		expect(
+			reconciler
+				.skipped()
+				.map(({ project }) => project)
+				.sort(),
+		).toEqual(['broken', 'fine']);
+		expect(calls).toEqual(scansBeforeRejoin);
+	});
 });

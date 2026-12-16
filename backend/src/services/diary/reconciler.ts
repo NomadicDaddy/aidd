@@ -128,12 +128,11 @@ export class DiaryReconciler {
 		}
 	}
 
+	// A project missing from this listing keeps its snapshot, because its reconciledAt stays too:
+	// dropping one without the other would leave its own Diary tab inside the TTL with nothing to
+	// show (Roger, 3bb9e208). The all-projects view already hides it through `listed`.
 	private async scanAll(projects: DiaryProject[]): Promise<void> {
 		for (const { name, path } of projects) await this.project(path, name);
-		const listed = new Set(projects.map(({ path }) => projectKey(path)));
-		for (const key of [...this.skippedByProject.keys()]) {
-			if (!listed.has(key)) this.skippedByProject.delete(key);
-		}
 		this.allReconciledAt = Date.now();
 	}
 }

@@ -16,6 +16,7 @@ import type { ExecutionContext, StepDispatchResult } from './types.ts';
 import { stringifyError } from './helpers.ts';
 
 const METADATA_ALLOWLIST = ['.aidd'];
+const UNCHECKABLE = 'Metadata-only session could not be checked against the .aidd/ write boundary';
 
 /** The failure_kind a step row carries when it failed at the metadata-only write boundary. */
 export const WRITE_BOUNDARY: StepFailureKind = 'write-boundary';
@@ -57,6 +58,18 @@ export async function writeBoundaryError(
 	projectDir: string,
 	baseline: WriteGuardSnapshot,
 ): Promise<null | string> {
+	// A check that throws is an unavailable check, which fails the same way as a violation.
+	try {
+		return await boundaryViolation(projectDir, baseline);
+	} catch (err) {
+		return `${UNCHECKABLE}: ${stringifyError(err)}`;
+	}
+}
+
+async function boundaryViolation(
+	projectDir: string,
+	baseline: WriteGuardSnapshot,
+): Promise<null | string> {
 	const violations = await diffWriteViolations(projectDir, METADATA_ALLOWLIST, baseline);
 	// An unreadable worktree is not a clean one.
 	if (violations === null)
@@ -94,6 +107,16 @@ export function stepGuard(
  * @returns The snapshot, or the refusal message for a tree the boundary can't be enforced on.
  */
 export async function openBoundary(
+	projectDir: string,
+): Promise<{ refusal: string } | { snapshot: WriteGuardSnapshot }> {
+	try {
+		return await snapshotOrRefusal(projectDir);
+	} catch (err) {
+		return { refusal: `${UNCHECKABLE}: ${stringifyError(err)}` };
+	}
+}
+
+async function snapshotOrRefusal(
 	projectDir: string,
 ): Promise<{ refusal: string } | { snapshot: WriteGuardSnapshot }> {
 	// A link under .aidd/ that leads out of the repository would carry writes git can't see.

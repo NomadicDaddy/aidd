@@ -13,12 +13,13 @@ import type { RecipeConfigValue } from '../../backend/src/types.ts';
 
 import { wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
-import { pipelineStepResults } from '../../backend/src/db/schema.ts';
+import { pipelineStepResults, type StepFailureKind } from '../../backend/src/db/schema.ts';
 import { ShellCommandRunner } from '../../backend/src/services/pipeline/shellCommandRunner.ts';
 import { ShellStepHandler } from '../../backend/src/services/pipeline/shellStepHandler.ts';
 import {
 	insertStepResult,
 	markStepRowRunning,
+	setStepRowFailureKind,
 } from '../../backend/src/services/pipeline/stepRowWriter.ts';
 import { executeStep } from '../../backend/src/services/pipeline/stepRunner.ts';
 import { isProcessAlive, killProcessTree } from '../../shared/src/lib/processTree.ts';
@@ -67,6 +68,11 @@ function lifecycle(db: ReturnType<typeof wrapWebDatabase>['db']): SessionLifecyc
 		markStepRunning: async (resultId: string, startedAt: number) =>
 			markStepRowRunning(db, resultId, startedAt),
 		progress: { publishActive: async () => {} },
+		setStepFailureKind: async (
+			resultId: string,
+			failureKind: null | StepFailureKind,
+			errorMessage?: string,
+		) => setStepRowFailureKind(db, resultId, failureKind, errorMessage),
 		setStepRunId: async () => {},
 	} as unknown as SessionLifecycle;
 }

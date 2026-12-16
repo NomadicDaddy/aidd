@@ -9,6 +9,7 @@ import type { StepRunnerDeps } from './stepRunner.ts';
 
 import { stringifyError } from './helpers.ts';
 import {
+	BOUNDARY_PENDING,
 	HookBoundaryError,
 	withBoundaryError,
 	WRITE_BOUNDARY,
@@ -130,15 +131,48 @@ async function stopAttempt(
 	return { kind: 'stopped', result: { ok: false, stopped: true } };
 }
 
-// The boundary is checked after the last attempt, whether or not it succeeded: a step that wrote
-// outside .aidd/ and then failed leaves the same foreign files as one that succeeded.
-async function checkedDispatch(
-	input: AttemptsInput,
+// A known boundary failure is written to the in-flight row with its message as soon as it is
+// known, so no restart before the terminal write, and no passing post-hook, can lose it.
+async function recordKnown(
+	deps: StepRunnerDeps,
+	row: PipelineStepResultRecord,
 	dispatch: StepDispatchResult,
 ): Promise<StepDispatchResult> {
-	if (!input.baseline) return dispatch;
+	if (dispatch.boundaryFailed === true) {
+		await deps.lifecycle.setStepFailureKind(row.id, WRITE_BOUNDARY, dispatch.errorMessage);
+	}
+	return dispatch;
+}
+
+// A guarded shell dispatch can't be re-attached after a restart, so its row is marked as owing its
+// check for the whole dispatch. A managed run is marked only from its return (treeChecked), so a
+// restart during a long run still re-attaches to it, and its own CLI guards the run meanwhile.
+async function markShellDispatch(
+	deps: StepRunnerDeps,
+	input: AttemptsInput,
+	row: PipelineStepResultRecord,
+): Promise<void> {
+	if (input.baseline && input.step.stepType === 'shell') {
+		await deps.lifecycle.setStepFailureKind(row.id, BOUNDARY_PENDING);
+	}
+}
+
+// The dispatch's tree check, with the row marked as owing it until its result is on record. It runs
+// after the last attempt, whether or not it succeeded: a step that wrote outside .aidd/ and then
+// failed leaves the same foreign files as one that succeeded.
+async function treeChecked(
+	deps: StepRunnerDeps,
+	input: AttemptsInput,
+	row: PipelineStepResultRecord,
+	dispatch: StepDispatchResult,
+): Promise<StepDispatchResult> {
+	if (!input.baseline) return recordKnown(deps, row, dispatch);
+	await deps.lifecycle.setStepFailureKind(row.id, BOUNDARY_PENDING);
 	const boundaryError = await writeBoundaryError(input.context.projectDir, input.baseline);
-	return boundaryError === null ? dispatch : withBoundaryError(dispatch, boundaryError);
+	const checked = boundaryError === null ? dispatch : withBoundaryError(dispatch, boundaryError);
+	if (checked.boundaryFailed === true) return recordKnown(deps, row, checked);
+	await deps.lifecycle.setStepFailureKind(row.id, null);
+	return checked;
 }
 
 // Null when the failed attempt is to be retried; otherwise the checked result to end on. A run that
@@ -153,17 +187,12 @@ async function afterFailedAttempt(
 	attemptNumber: number,
 	dispatch: StepDispatchResult,
 ): Promise<null | StepDispatchResult> {
-	if (dispatch.needsPerson === true || dispatch.boundaryFailed === true) {
-		return checkedDispatch(input, dispatch);
-	}
-	if (input.baseline) {
-		const boundaryError = await writeBoundaryError(input.context.projectDir, input.baseline);
-		if (boundaryError !== null) return withBoundaryError(dispatch, boundaryError);
-	}
+	const checked = await treeChecked(deps, input, attempt.row, dispatch);
+	if (checked.needsPerson === true || checked.boundaryFailed === true) return checked;
 	if (input.step.onFailure !== 'auto-fix') return null;
 	const fixed = await autoFixed(deps, input, attempt, attemptNumber, dispatch);
 	// An unfixed failure ends the attempts, left open for the caller to terminalize.
-	return fixed ? null : checkedDispatch(input, dispatch);
+	return fixed ? null : treeChecked(deps, input, attempt.row, dispatch);
 }
 
 // One attempt, plus the step's retries; an auto-fix step with no retry count gets one.
@@ -187,13 +216,14 @@ export async function runAttempts(
 	await deps.lifecycle.markStepRunning(attempt.row.id, attempt.startedAt);
 	for (let attemptNumber = 1; ; attemptNumber += 1) {
 		if (deps.stopFlags.has(input.context.sessionId)) return stopAttempt(deps, input, attempt);
+		await markShellDispatch(deps, input, attempt.row);
 		const dispatch = await dispatchOnce(deps, input, attempt.row);
 		if (deps.stopFlags.has(input.context.sessionId)) {
 			return stopAttempt(deps, input, attempt, dispatch);
 		}
 		const ended =
 			dispatch.ok || attemptNumber >= attempts
-				? await checkedDispatch(input, dispatch)
+				? await treeChecked(deps, input, attempt.row, dispatch)
 				: await afterFailedAttempt(deps, input, attempt, attemptNumber, dispatch);
 		if (ended !== null) return { ...attempt, dispatch: ended, kind: 'ran' };
 		attempt = await openRetry(deps, input, attemptNumber + 1, { attempt, dispatch });

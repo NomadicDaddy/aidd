@@ -226,6 +226,33 @@ describe('a write-boundary failure survives a restart', () => {
 		});
 	}
 
+	test('a shell step whose dispatch violation was known before the restart is not continued past', async () => {
+		const projectDir = await gitProject();
+		const h = boundaryHarness(projectDir);
+		try {
+			await seedSession(h.db, projectDir, 2);
+			await seedRow(h.db, {
+				errorMessage: 'Metadata-only session wrote outside .aidd/: from-dispatch.txt',
+				failureKind: 'write-boundary',
+				id: 'one',
+				sequenceNumber: 1,
+				status: 'running',
+				stepType: 'shell',
+			});
+			await restart(h, TOP, projectDir);
+			expect(h.launched).toEqual([]);
+			const step = (await h.db.select().from(pipelineStepResults)).find(
+				(r) => r.id === 'one',
+			);
+			expect(step?.status).toBe('failed');
+			expect(step?.failureKind).toBe('write-boundary');
+			expect(step?.errorMessage).toContain('from-dispatch.txt');
+		} finally {
+			h.sqlite.close();
+			await removeTempTree(projectDir);
+		}
+	});
+
 	test('a second restart after the stranded rows were swept still finds the owed check', async () => {
 		const h = boundaryHarness(PROJECT);
 		try {

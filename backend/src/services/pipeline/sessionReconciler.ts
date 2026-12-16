@@ -10,7 +10,7 @@ import { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
 import { activeSessionStatuses, isManagedStepType } from './helpers.ts';
 import { findOrphanedRunForStep } from './orphanedRunResolver.ts';
 import { countCompletedTopLevelSteps } from './progressService.ts';
-import { lastTopLevelBoundaryFailure, owedHookCheck } from './resumeBoundary.ts';
+import { inFlightBoundaryFailure, lastTopLevelBoundaryFailure } from './resumeBoundary.ts';
 import { failUnresumableSession } from './sessionFailure.ts';
 import {
 	sweepStrandedStepRows,
@@ -150,7 +150,7 @@ async function resolveInFlightStepTree(
 	row: typeof pipelineStepResults.$inferSelect,
 	stepRows: (typeof pipelineStepResults.$inferSelect)[],
 ): Promise<ResumeInFlightStep> {
-	const owed = await owedHookCheck(deps.db, row, stepRows);
+	const owed = await inFlightBoundaryFailure(deps.db, row, stepRows);
 	if (owed) return owed;
 	const stepIndex = row.sequenceNumber - 1;
 	if (row.stepType === 'recipe-ref') {

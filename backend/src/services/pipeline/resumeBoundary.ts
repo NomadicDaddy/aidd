@@ -28,6 +28,11 @@ export function lastTopLevelBoundaryFailure(
 	return last.errorMessage === null ? {} : { errorMessage: last.errorMessage };
 }
 
+function inFlightFailReason(row: StepRow): string {
+	if (row.failureKind === WRITE_BOUNDARY && row.errorMessage !== null) return row.errorMessage;
+	return 'The web app stopped while this step was owed its .aidd/ write-boundary check, so the check never completed; the worktree is unverified.';
+}
+
 // Every attempt row of the step: hooks parent to its first attempt row, while the marker sits on
 // the attempt in flight.
 function attemptRowIds(row: StepRow, stepRows: readonly StepRow[]): string[] {
@@ -42,29 +47,30 @@ function attemptRowIds(row: StepRow, stepRows: readonly StepRow[]): string[] {
 }
 
 /**
- * An in-flight step still marked 'boundary-pending' stopped while a hook's .aidd/ boundary check was
- * owed: during the hook, or after its row finished and before its check. It is failed as a boundary
- * failure instead of being resumed or re-attached. Its stranded rows are terminalized first; the
- * marker on the step row itself stays until that row's failure is written, so a second restart in
- * between still finds it.
+ * An in-flight step still marked 'boundary-pending' stopped while one of its .aidd/ boundary checks
+ * was owed: during a hook or a guarded shell dispatch, or after either finished and before its check
+ * was recorded. One marked 'write-boundary' had already failed at the boundary before its terminal
+ * result was written. Either way it is failed as a boundary failure instead of being resumed or
+ * re-attached. Its stranded rows are terminalized first; the marker on the step row itself stays
+ * until that row's failure is written, so a second restart in between still finds it.
  * @param db - The web database.
  * @param row - The in-flight step row.
  * @param stepRows - The session's step rows.
  * @returns The failing resume frame, or undefined when no hook check is owed.
  */
-export async function owedHookCheck(
+export async function inFlightBoundaryFailure(
 	db: WebDatabase,
 	row: StepRow,
 	stepRows: readonly StepRow[],
 ): Promise<ResumeLeafStep | undefined> {
-	if (row.failureKind !== BOUNDARY_PENDING) return undefined;
+	if (row.failureKind !== BOUNDARY_PENDING && row.failureKind !== WRITE_BOUNDARY)
+		return undefined;
 	for (const id of attemptRowIds(row, stepRows)) {
 		await terminalizeStrandedDescendants(db, id, stepRows);
 	}
 	return {
 		action: 'fail',
-		failReason:
-			'The web app stopped while a hook of this step was owed its .aidd/ write-boundary check, so the check never completed; the worktree is unverified.',
+		failReason: inFlightFailReason(row),
 		failureKind: WRITE_BOUNDARY,
 		resultId: row.id,
 		runId: row.runId,

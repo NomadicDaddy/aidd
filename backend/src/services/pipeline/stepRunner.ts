@@ -58,19 +58,20 @@ function hookInput(
 
 // A guarded hook marks its step row 'boundary-pending' until its check has passed, so a restart
 // anywhere in between, even after the hook's own row has finished, fails the step as unverified. A
-// failed check is recorded with the step's terminal result instead.
+// failed check is recorded with the step's terminal result instead. With no row to mark, the row
+// already carries a known failure, which the hook must neither replace nor clear.
 async function checkedHook(
 	frame: StepFrame,
-	rowId: string,
+	markRowId: string | undefined,
 	input: Parameters<HookRunner['run']>[0],
 	guard: 'fresh' | undefined | WriteGuardSnapshot,
 ): Promise<HookBoundaryOutcome> {
 	const { lifecycle } = frame.deps;
-	if (guard !== undefined) await lifecycle.setStepFailureKind(rowId, BOUNDARY_PENDING);
+	const marks = guard !== undefined && markRowId !== undefined;
+	if (marks) await lifecycle.setStepFailureKind(markRowId, BOUNDARY_PENDING);
 	const outcome = await runGuardedHook(frame.deps.hooks, input, guard);
-	if (guard !== undefined && outcome.boundaryError === null) {
-		await lifecycle.setStepFailureKind(rowId, null);
-	}
+	if (marks && outcome.boundaryError === null)
+		await lifecycle.setStepFailureKind(markRowId, null);
 	return outcome;
 }
 
@@ -141,7 +142,7 @@ async function finishStep(
 	const post: HookBoundaryOutcome = postHookJson
 		? await checkedHook(
 				frame,
-				ran.row.id,
+				ran.dispatch.boundaryFailed === true ? undefined : ran.row.id,
 				hookInput(frame, 'post-hook', postHookJson),
 				guard === 'none' ? undefined : 'fresh',
 			)

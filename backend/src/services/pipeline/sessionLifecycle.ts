@@ -264,8 +264,12 @@ export class SessionLifecycle {
 		await completeStepRow(this.db, input);
 	}
 
-	async setStepFailureKind(resultId: string, failureKind: null | StepFailureKind): Promise<void> {
-		await setStepRowFailureKind(this.db, resultId, failureKind);
+	async setStepFailureKind(
+		resultId: string,
+		failureKind: null | StepFailureKind,
+		errorMessage?: string,
+	): Promise<void> {
+		await setStepRowFailureKind(this.db, resultId, failureKind, errorMessage);
 	}
 
 	async setStepRunId(resultId: string, runId: string): Promise<void> {

@@ -53,6 +53,7 @@ async function runRecipe(firstStepConfig: Record<string, RecipeConfigValue>) {
 		},
 		markStepRunning: async () => {},
 		progress: { publishActive: async () => {}, refreshCompleted: async () => {} },
+		setStepFailureKind: async () => {},
 		setStepRunId: async () => {},
 	} as unknown as SessionLifecycle;
 	const runService = {

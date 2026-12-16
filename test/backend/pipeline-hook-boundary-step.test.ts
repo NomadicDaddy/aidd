@@ -105,12 +105,12 @@ describe('each hook of a metadata-only step is checked on its own', () => {
 		}
 	});
 
-	test('a passing pre-hook clears the mark before the dispatch, so a restart mid-run re-attaches', async () => {
+	test('a passing pre-hook clears the mark before a managed dispatch, so a restart mid-run re-attaches', async () => {
 		const projectDir = await gitProject();
 		let markDuringDispatch: null | string | undefined = 'unread';
 		const { h, run } = await runStep(
 			projectDir,
-			{ ...STEP, preHookJson: { command: 'x' } },
+			{ ...STEP, preHookJson: { command: 'x' }, stepType: 'aidd-cli' },
 			async () => {
 				markDuringDispatch = (await sessionRows(h.db))[0]?.failureKind;
 				return { ok: true };
@@ -125,6 +125,54 @@ describe('each hook of a metadata-only step is checked on its own', () => {
 			await removeTempTree(projectDir);
 		}
 	});
+
+	test('a known dispatch violation is on the row before the post-hook, and a passing post-hook keeps it', async () => {
+		const projectDir = await gitProject();
+		let duringHook: { errorMessage: null | string; failureKind: null | string } | undefined;
+		const { h, run } = await runStep(
+			projectDir,
+			{ ...STEP, onFailure: 'continue', postHookJson: { command: 'x' } },
+			async () => {
+				await Bun.write(join(projectDir, 'from-dispatch.txt'), 'x');
+				return { ok: true };
+			},
+			async () => {
+				duringHook = (await sessionRows(h.db))[0];
+				await Bun.write(join(projectDir, '.aidd', 'hook.txt'), 'x');
+			},
+		);
+		try {
+			expect(await run).toMatchObject({ boundaryFailed: true, ok: false });
+			expect(duringHook?.failureKind).toBe('write-boundary');
+			expect(duringHook?.errorMessage).toContain('from-dispatch.txt');
+			expect((await sessionRows(h.db))[0]?.failureKind).toBe('write-boundary');
+		} finally {
+			h.sqlite.close();
+			await removeTempTree(projectDir);
+		}
+	});
+
+	for (const [stepType, expected] of [
+		['shell', 'boundary-pending'],
+		['aidd-cli', null],
+	] as const) {
+		test(`a guarded ${stepType} dispatch is ${expected ? '' : 'not '}marked as owing its check while it runs`, async () => {
+			const projectDir = await gitProject();
+			const seen: { mark?: null | string } = {};
+			const { h, run } = await runStep(projectDir, { ...STEP, stepType }, async () => {
+				seen.mark = (await sessionRows(h.db))[0]?.failureKind ?? null;
+				return { ok: true };
+			});
+			try {
+				expect(await run).toMatchObject({ ok: true });
+				expect(seen.mark).toEqual(expected);
+				expect((await sessionRows(h.db))[0]?.failureKind).toBeNull();
+			} finally {
+				h.sqlite.close();
+				await removeTempTree(projectDir);
+			}
+		});
+	}
 
 	test('a pre-hook that writes outside .aidd/ stops the step before its dispatch', async () => {
 		const projectDir = await gitProject();

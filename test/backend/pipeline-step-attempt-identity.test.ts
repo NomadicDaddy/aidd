@@ -18,13 +18,14 @@ import type {
 import { wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import { migrations } from '../../backend/src/db/migrations/registry.ts';
-import { pipelineStepResults } from '../../backend/src/db/schema.ts';
+import { pipelineStepResults, type StepFailureKind } from '../../backend/src/db/schema.ts';
 import { toStepResultRecord } from '../../backend/src/services/pipeline/recordMappers.ts';
 import { deriveResumeResolution } from '../../backend/src/services/pipeline/sessionReconciler.ts';
 import {
 	completeStepRow,
 	insertStepResult,
 	markStepRowRunning,
+	setStepRowFailureKind,
 } from '../../backend/src/services/pipeline/stepRowWriter.ts';
 import { executeStep } from '../../backend/src/services/pipeline/stepRunner.ts';
 
@@ -94,6 +95,11 @@ function stubLifecycle(db: ReturnType<typeof wrapWebDatabase>['db']): SessionLif
 		markStepRunning: async (resultId: string, startedAt: number) =>
 			markStepRowRunning(db, resultId, startedAt),
 		progress: { publishActive: async () => {} },
+		setStepFailureKind: async (
+			resultId: string,
+			failureKind: null | StepFailureKind,
+			errorMessage?: string,
+		) => setStepRowFailureKind(db, resultId, failureKind, errorMessage),
 		setStepRunId: async () => {},
 	} as unknown as SessionLifecycle;
 }

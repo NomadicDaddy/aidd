@@ -143,19 +143,22 @@ export async function completeStepRow(db: WebDatabase, input: CompleteStepRowInp
 
 /**
  * Set or clear an in-flight row's failure_kind. Used for 'boundary-pending', which records that a
- * hook's boundary check is owed until the check has passed.
+ * boundary check is owed until the check has passed; and 'write-boundary' with its message on an
+ * in-flight row whose failure is known before its terminal result is written.
  * @param db - The web database.
  * @param resultId - The step row.
  * @param failureKind - The kind to record, or null to clear it.
+ * @param errorMessage - The failure's message, kept with a known boundary failure.
  */
 export async function setStepRowFailureKind(
 	db: WebDatabase,
 	resultId: string,
 	failureKind: null | StepFailureKind,
+	errorMessage?: string,
 ): Promise<void> {
 	await db
 		.update(pipelineStepResults)
-		.set({ failureKind })
+		.set(errorMessage === undefined ? { failureKind } : { errorMessage, failureKind })
 		.where(eq(pipelineStepResults.id, resultId));
 	recordDataMovement({
 		category: 'database',

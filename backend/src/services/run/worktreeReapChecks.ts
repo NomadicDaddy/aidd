@@ -15,11 +15,31 @@ export const KEPT_UNCHECKED = 'its work could not be checked';
 
 /** Where a dead run's checkout stands, from `git worktree list --porcelain` in the project. */
 export type LinkedWorktree =
-	{ head: null | string; kind: 'linked' } | { kind: 'absent' } | { kind: 'kept'; reason: string };
+	{ head: string; kind: 'linked' } | { kind: 'absent' } | { kind: 'kept'; reason: string };
 
 function normalPath(path: string): string {
 	const slashed = resolve(path).replaceAll('\\', '/').replace(/\/+$/, '');
 	return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
+}
+
+/**
+ * The project's worktrees from `git worktree list --porcelain`, one array of lines each, its main
+ * worktree first.
+ * @param projectPath - The project's canonical checkout.
+ * @param timeoutMs - The probe's deadline.
+ * @returns The entries, or null when git can't list them.
+ */
+async function worktreeEntries(projectPath: string, timeoutMs: number): Promise<null | string[][]> {
+	const listed = await boundedGitProbe(
+		['worktree', 'list', '--porcelain'],
+		projectPath,
+		timeoutMs,
+	);
+	if (listed.exitCode !== 0) return null;
+	return listed.stdout
+		.split(/\r?\n\r?\n/)
+		.map((block) => block.split(/\r?\n/))
+		.filter((lines) => lines[0]?.startsWith('worktree '));
 }
 
 /**
@@ -28,34 +48,40 @@ function normalPath(path: string): string {
  * @param projectPath - The project's canonical checkout.
  * @param worktreePath - The run's worktree.
  * @param timeoutMs - The probe's deadline.
- * @returns Linked with its HEAD, absent when there is nothing there, or kept with the reason.
+ * @returns Linked with its HEAD, absent when there is nothing there, or kept with the reason (a
+ *   linked entry whose HEAD git doesn't give is kept: what it holds can't be checked).
  */
 export async function linkedWorktree(
 	projectPath: string,
 	worktreePath: string,
 	timeoutMs: number,
 ): Promise<LinkedWorktree> {
-	const listed = await boundedGitProbe(
-		['worktree', 'list', '--porcelain'],
-		projectPath,
-		timeoutMs,
-	);
-	if (listed.exitCode !== 0) return { kind: 'kept', reason: KEPT_UNCHECKED };
-	const wanted = `worktree ${normalPath(worktreePath)}`;
-	const entry = listed.stdout
-		.split(/\r?\n\r?\n/)
-		.slice(1)
-		.map((block) => block.split(/\r?\n/))
-		.find((lines) =>
-			lines.some(
-				(l) => l.startsWith('worktree ') && `worktree ${normalPath(l.slice(9))}` === wanted,
-			),
-		);
+	const entries = await worktreeEntries(projectPath, timeoutMs);
+	if (entries === null) return { kind: 'kept', reason: KEPT_UNCHECKED };
+	const wanted = normalPath(worktreePath);
+	const entry = entries.slice(1).find((lines) => normalPath(lines[0]?.slice(9) ?? '') === wanted);
 	if (entry) {
-		const head = entry.find((l) => l.startsWith('HEAD '))?.slice(5) ?? null;
-		return { head, kind: 'linked' };
+		const head = entry.find((l) => l.startsWith('HEAD '))?.slice(5);
+		return head ? { head, kind: 'linked' } : { kind: 'kept', reason: KEPT_UNCHECKED };
 	}
 	return existsSync(worktreePath) ? { kind: 'kept', reason: KEPT_FOREIGN } : { kind: 'absent' };
+}
+
+/**
+ * Whether any of the project's worktrees, its main one included, has `branch` checked out.
+ * @param projectPath - The project's canonical checkout.
+ * @param branch - The branch, without refs/heads/.
+ * @param timeoutMs - The probe's deadline.
+ * @returns True or false, or undefined when git can't list the worktrees.
+ */
+export async function branchCheckedOut(
+	projectPath: string,
+	branch: string,
+	timeoutMs: number,
+): Promise<boolean | undefined> {
+	const entries = await worktreeEntries(projectPath, timeoutMs);
+	if (entries === null) return undefined;
+	return entries.some((lines) => lines.includes(`branch refs/heads/${branch}`));
 }
 
 /**

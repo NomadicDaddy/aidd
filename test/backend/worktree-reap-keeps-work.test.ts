@@ -3,12 +3,13 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { planReap, reapRunWorktree } from '../../backend/src/services/run/worktreeReap.ts';
 import {
 	carryOutReap,
+	KEPT_BRANCH_IN_USE,
 	KEPT_BRANCH_MOVED,
-	planReap,
-	reapRunWorktree,
-} from '../../backend/src/services/run/worktreeReap.ts';
+	KEPT_CHANGED,
+} from '../../backend/src/services/run/worktreeReapRemoval.ts';
 import {
 	KEPT_FOREIGN,
 	KEPT_UNCHECKED,
@@ -133,38 +134,68 @@ describe('the orphan reaper keeps a dead run’s worktree and branch when deleti
 });
 
 describe('deleting leaves git’s own refusals in force', () => {
-	const late: [string, Arrange, 'kept' | 'partial', boolean][] = [
+	const REFUSED = expect.stringMatching(/^git refused to remove it/);
+	const detach: Arrange = (_p, w) => git(w, 'checkout', '-q', '--detach');
+	const late: [string, Arrange | null, Arrange, 'kept' | 'partial', unknown, boolean][] = [
 		[
 			'an edit made after the checks',
+			null,
 			(_p, w) => writeFile(join(w, 'late.txt'), 'late\n'),
 			'kept',
+			REFUSED,
 			true,
 		],
-		['a locked worktree', (p, w) => git(p, 'worktree', 'lock', w), 'kept', true],
+		['a locked worktree', null, (p, w) => git(p, 'worktree', 'lock', w), 'kept', REFUSED, true],
 		[
-			'a branch moved after the checks',
+			'a clean commit on its branch after the checks',
+			null,
 			(_p, w) => git(w, 'commit', '-q', '--allow-empty', '-m', 'late'),
+			'kept',
+			KEPT_CHANGED,
+			true,
+		],
+		[
+			'a clean detached commit after the checks, its branch unchanged',
+			detach,
+			(_p, w) => git(w, 'commit', '-q', '--allow-empty', '-m', 'late'),
+			'kept',
+			KEPT_CHANGED,
+			true,
+		],
+		[
+			'a branch moved after the checks, its detached checkout unchanged',
+			detach,
+			(p) =>
+				git(
+					p,
+					'update-ref',
+					`refs/heads/${BRANCH}`,
+					git(p, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'late'),
+				),
 			'partial',
+			KEPT_BRANCH_MOVED,
+			false,
+		],
+		[
+			'its branch checked out in another worktree at the same commit',
+			detach,
+			(p, w) => git(p, 'worktree', 'add', '-q', join(w, '..', 'other'), BRANCH),
+			'partial',
+			KEPT_BRANCH_IN_USE,
 			false,
 		],
 	];
 	test.each(late)(
 		'%s',
-		async (_name, arrange, kind, worktreeStays) => {
+		async (_name, before, arrange, kind, reason, worktreeStays) => {
 			const { project, root, worktree } = await deadRun();
 			try {
+				await before?.(project, worktree);
 				const plan = await planReap(project, worktree, BRANCH);
 				expect(plan.kind).toBe('plan');
 				if (plan.kind !== 'plan') return;
 				await arrange(project, worktree);
-				const outcome = await carryOutReap(project, plan);
-				expect(outcome.kind).toBe(kind);
-				if (kind === 'partial')
-					expect(outcome).toMatchObject({ reason: KEPT_BRANCH_MOVED });
-				else
-					expect(outcome).toMatchObject({
-						reason: expect.stringMatching(/^git refused to remove it/),
-					});
+				expect(await carryOutReap(project, plan)).toMatchObject({ kind, reason });
 				expect(existsSync(worktree)).toBe(worktreeStays);
 				expect(branchExists(project)).toBe(true);
 			} finally {
@@ -173,6 +204,35 @@ describe('deleting leaves git’s own refusals in force', () => {
 		},
 		30_000,
 	);
+
+	test('a removal that misses its deadline keeps everything', async () => {
+		const { project, root, worktree } = await deadRun();
+		try {
+			const plan = await planReap(project, worktree, BRANCH);
+			if (plan.kind !== 'plan') throw new Error('expected a plan');
+			expect(await carryOutReap(project, plan, 1)).toMatchObject({
+				kind: 'kept',
+				reason: KEPT_UNCHECKED,
+			});
+			expect(existsSync(worktree)).toBe(true);
+			expect(branchExists(project)).toBe(true);
+		} finally {
+			await removeTempTree(root);
+		}
+	}, 30_000);
+
+	test('another worktree’s stale registration is left alone', async () => {
+		const { project, root, worktree } = await deadRun();
+		try {
+			const other = join(root, 'wt', 'other');
+			git(project, 'worktree', 'add', '-q', '--detach', other);
+			await removeTempTree(other);
+			expect(await reapRunWorktree(project, worktree, BRANCH)).toEqual({ kind: 'removed' });
+			expect(git(project, 'worktree', 'list', '--porcelain')).toContain('prunable');
+		} finally {
+			await removeTempTree(root);
+		}
+	}, 30_000);
 
 	test('a merged run whose evidence pairs already have copies is removed with its branch', async () => {
 		const { project, root, worktree } = await deadRun();

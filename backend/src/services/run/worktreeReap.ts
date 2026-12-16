@@ -1,8 +1,5 @@
-import { gitExecutable } from 'aidd-shared/lib/executables';
 import { auditSetupNeedsRetention } from 'aidd-shared/metadata/audit-setup';
 import { PROVENANCE_PROBE_TIMEOUT_MS } from 'aidd-shared/run-provenance-resolve';
-import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
-import { existsSync } from 'node:fs';
 
 import { webLogger } from '../../logger.ts';
 import {
@@ -13,28 +10,16 @@ import {
 	unmergedTip,
 } from './worktreeReapChecks.ts';
 import { unpersistedEvidence } from './worktreeReapEvidence.ts';
+import {
+	carryOutReap,
+	type ReapOutcome,
+	type ReapPlan,
+	STOPPED_PART_WAY,
+} from './worktreeReapRemoval.ts';
 
-/**
- * What the reaper did with a dead run's worktree and branch. `partial`: cleanup started and did not
- * finish, its reason saying what is left (the branch, when git would not delete it at the checked commit).
- */
-export type ReapOutcome =
-	| { branch: null | string; kind: 'kept' | 'partial'; reason: string; worktreePath: string }
-	| { kind: 'removed' };
-
-/** What the checks found safe to delete: the linked checkout, and the branch at `branchTip`. */
-export interface ReapPlan {
-	branch: null | string;
-	branchTip: null | string;
-	kind: 'plan';
-	linked: boolean;
-	worktreePath: string;
-}
+export type { ReapOutcome } from './worktreeReapRemoval.ts';
 
 export const KEPT_AUDIT_SETUP = "its audit setup's cleanup is unconfirmed";
-export const KEPT_BRANCH_MOVED =
-	'its worktree was removed, but git would not delete the branch at the commit that was checked';
-export const STOPPED_PART_WAY = 'cleanup stopped with an error part way, so check both';
 
 interface Target {
 	branch: null | string;
@@ -109,10 +94,11 @@ async function checkTarget(target: Target, timeoutMs: number): Promise<ReapOutco
 	if (checkout.kind === 'kept') return kept(checkout.reason);
 	const tip = branch ? await branchTip(projectPath, branch, timeoutMs) : null;
 	if (tip === undefined) return kept(KEPT_UNCHECKED);
-	const linked = checkout.kind === 'linked';
-	const reason = await workToKeep(target, linked ? checkout.head : null, tip, timeoutMs);
+	const head = checkout.kind === 'linked' ? checkout.head : null;
+	const reason = await workToKeep(target, head, tip, timeoutMs);
 	if (reason !== null) return kept(reason);
-	return { branch, branchTip: tip, kind: 'plan', linked, worktreePath };
+	const linked = checkout.kind === 'linked';
+	return { branch, branchTip: tip, head, kind: 'plan', linked, worktreePath };
 }
 
 /**
@@ -137,57 +123,6 @@ export async function planReap(
 	} catch {
 		return { branch, kind: 'kept', reason: KEPT_UNCHECKED, worktreePath };
 	}
-}
-
-async function git(cwd: string, args: string[]): Promise<{ code: number; stderr: string }> {
-	const proc = Bun.spawn([gitExecutable(), '-C', cwd, ...args], {
-		env: buildProjectCommandEnv(),
-		stderr: 'pipe',
-		stdout: 'ignore',
-		windowsHide: true,
-	});
-	const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-	return { code, stderr };
-}
-
-/**
- * Remove the run's checkout without --force, so git refuses one changed after the checks.
- * @param projectPath - The project's canonical checkout.
- * @param plan - From {@link planReap}.
- * @returns Null when it was removed or was already gone, else git's refusal.
- */
-async function removeCheckout(projectPath: string, plan: ReapPlan): Promise<null | string> {
-	if (!plan.linked || !existsSync(plan.worktreePath)) return null;
-	const removed = await git(projectPath, ['worktree', 'remove', plan.worktreePath]);
-	if (removed.code === 0) return null;
-	const said = removed.stderr.trim().split(/\r?\n/)[0] ?? '';
-	return said ? `git refused to remove it (${said})` : 'git refused to remove it';
-}
-
-/**
- * Delete what the plan found safe, with git's own refusals left in force: the worktree is removed
- * without --force, so a change made after the checks stops it, and the branch is deleted only at
- * the commit that was checked. Nothing falls back to deleting files directly.
- * @param projectPath - The project's canonical checkout.
- * @param plan - From {@link planReap}.
- * @returns Removed; kept, when git refused the worktree; partial, when it refused the branch.
- */
-export async function carryOutReap(projectPath: string, plan: ReapPlan): Promise<ReapOutcome> {
-	const { branch, worktreePath } = plan;
-	const refused = await removeCheckout(projectPath, plan);
-	if (refused !== null) return { branch, kind: 'kept', reason: refused, worktreePath };
-	await git(projectPath, ['worktree', 'prune']);
-	if (branch && plan.branchTip) {
-		const deleted = await git(projectPath, [
-			'update-ref',
-			'-d',
-			`refs/heads/${branch}`,
-			plan.branchTip,
-		]);
-		if (deleted.code !== 0)
-			return { branch, kind: 'partial', reason: KEPT_BRANCH_MOVED, worktreePath };
-	}
-	return { kind: 'removed' };
 }
 
 /**

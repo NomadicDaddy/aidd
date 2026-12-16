@@ -124,7 +124,10 @@ async function stopAttempt(
 	await deps.lifecycle.completeStep({
 		...stoppedStepOutcome(dispatch, boundaryError),
 		completedAt: Date.now(),
-		...(boundaryError === null ? {} : { failureKind: WRITE_BOUNDARY }),
+		// A failure already known from the dispatch (exit 76) keeps its kind through the stop.
+		...(boundaryError !== null || dispatch?.boundaryFailed === true
+			? { failureKind: WRITE_BOUNDARY }
+			: {}),
 		resultId: attempt.row.id,
 		startedAt: attempt.startedAt,
 	});

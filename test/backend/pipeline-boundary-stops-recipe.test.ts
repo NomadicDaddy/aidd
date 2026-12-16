@@ -195,6 +195,32 @@ describe('a write-boundary failure stops the recipe', () => {
 		}
 	});
 
+	test('a stop that lands after a managed run exited 76 keeps the boundary kind on the row', async () => {
+		const projectDir = await gitProject();
+		const h = boundaryHarness(projectDir, {}, { one: 76 });
+		const context = metadataContext(projectDir);
+		const setRunId = h.lifecycle.setStepRunId.bind(h.lifecycle);
+		// The operator's stop arrives while the run is in flight; the tree itself stays clean.
+		h.lifecycle.setStepRunId = async (resultId, runId) => {
+			h.stopFlags.add(context.sessionId);
+			return setRunId(resultId, runId);
+		};
+		try {
+			await seedSession(h.db, projectDir, 2);
+			await h.executor.executeRecipeSteps(
+				recipe('recipe', [managed('one'), managed('two')]),
+				context,
+			);
+			expect(h.launched).toEqual(['one']);
+			const step = (await sessionRows(h.db)).find((row) => row.stepName === 'one');
+			expect(step?.failureKind).toBe('write-boundary');
+			expect(step?.exitCode).toBe(76);
+		} finally {
+			h.sqlite.close();
+			await removeTempTree(projectDir);
+		}
+	});
+
 	test('a managed run whose own CLI exited 76 is not retried, and continue does not pass it', async () => {
 		const projectDir = await gitProject();
 		const h = boundaryHarness(projectDir, {}, { one: 76 });

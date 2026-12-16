@@ -85,6 +85,7 @@ export function boundaryHarness(
 	migrateWebDatabase(sqlite);
 	const { db } = wrapWebDatabase(sqlite);
 	const launched: string[] = [];
+	const stopFlags = new Set<string>();
 	const runService = {
 		getRun: async (id: string) =>
 			(await db.select().from(runs).where(eq(runs.id, id)).limit(1))[0],
@@ -117,10 +118,10 @@ export function boundaryHarness(
 		} as unknown as RecipeService,
 		runService,
 		skillService: {} as SkillService,
-		stopFlags: new Set(),
+		stopFlags,
 		telemetryService: { recordStart: async () => undefined } as unknown as TelemetryService,
 	});
-	return { db, executor, launched, lifecycle, sqlite };
+	return { db, executor, launched, lifecycle, sqlite, stopFlags };
 }
 
 /**

@@ -8,6 +8,13 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.23] - 2026-12-16
+
+### Added
+
+- A new bundled skill, `dependency-updates`, reviews the dependency updates a project can take. It writes `.aidd/reports/dependency-updates-YYYY-MM-DD.md` with each proposed update (patch, minor or major), the packages held, the newer majors it skipped, and the project audit's findings, saying whether the audit completed or could not run. A range moves to the newest version it allows and an exact pin to the newest stable release in its major; `--include-major` takes the newest stable release for both, and a prerelease is never chosen. With `--apply` it edits only those specs, refusing if a manifest or the lockfile already has changes, runs `bun install`, and checks every package resolved as planned. It then runs the project's `check-deps`, fast gate and test script, and makes one `chore(deps):` commit only when the tree was clean beforehand and everything passed; otherwise the update stays in the tree, uncommitted. Spernakit-derived projects keep exact versions, and other projects keep each spec's own style. It does not replace the `dependencies` skill.
+- A new setting, `dependencyHolds`, names packages `dependency-updates` never bumps at any level, each with the version it is held at and a reason. The skill reads it from the user-level config whatever project it targets, and `--skip <package>` adds a hold for one run.
+
 ## [3.11.22] - 2026-12-16
 
 ### Added

@@ -250,10 +250,11 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
 - The native agent's shell policy rejects recognized destructive git commands (`git reset --hard`,
   `git checkout .`, `git clean -fdx`, `git push --force`). It also rejects a command that writes
   to or deletes a `.git` directory through a redirection, `rm`, `rmdir`, `unlink`, `mv`, `tee`,
-  `cp`, `install`, `ln`, `dd` or a `find` that deletes, so `rm -rf .git` and
+  `cp`, `install`, `ln`, `dd` or a `find` that deletes from a start path under `.git`, so `rm -rf .git` and
   `printf … >> .git/config` are refused before they run, while reads such as `cat .git/config`
   are not. In-place editors (`sed -i`, `perl -i`), `truncate`, `touch`, `mkdir`, `chmod` and
-  `chown` on `.git/` are not covered. This command-text check is not a guarantee against every
+  `chown` on `.git/` are not covered, nor is a `find` that only reaches `.git` through its
+  predicates or by descending into it (`find . -path '*/.git/*' -delete`, `find . -delete`). This command-text check is not a guarantee against every
   way executable code can discard work; see the shell boundary below.
   External backend CLIs apply their own permission controls.
 - The panel's two operator-only actions, **discarding working-tree changes and the terminal**,

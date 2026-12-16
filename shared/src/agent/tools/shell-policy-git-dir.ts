@@ -10,13 +10,15 @@
  * (`cat .git/config`, `cp .git/config backup`) stay allowed.
  *
  * The supported command classes are the whole scope (Roger #101478):
- * - output redirections;
+ * - output redirections outside quotes;
  * - every operand of `rm`, `rmdir`, `unlink`, `mv` and `tee`, honouring `--`;
- * - the destination of `cp`, `install` and `ln` (the `-t` folder, or else the last operand), and
- *   every operand of `install -d`;
+ * - the destination of `cp`, `install` and `ln`: the `-t` folder (attached or not), or else the
+ *   last operand, and for a lone `ln TARGET` the link it makes in the folder it runs in; every
+ *   operand of `install -d`. Options are read only before `--`;
  * - `dd of=`;
  * - the start paths of a `find` that deletes or runs one of these commands, its `-exec` command's
- *   own operands, and the file of `-fprint`, `-fprint0`, `-fprintf` or `-fls`.
+ *   own operands, and the file of `-fprint`, `-fprint0`, `-fprintf` or `-fls`
+ *   (shell-policy-git-dir-find.ts).
  *
  * A relative target is resolved from the command's directory and from every folder a `cd` or
  * `pushd` in it can reach, and judged relative to the workspace root, so another repository's
@@ -25,19 +27,21 @@
  *
  * This is a preflight check on statically readable commands, not filesystem write isolation. Not
  * covered: in-place editors (`sed -i`, `perl -i`), `truncate`, `touch`, `mkdir`, `chmod` and
- * `chown` on `.git/`, any other program these lists don't name, and paths produced at runtime
- * (`ls -d .git | xargs rm -rf`).
+ * `chown` on `.git/`; a `find` whose predicates, not its start paths, reach into `.git`
+ * (`find . -name index.lock -delete`, and `find . -delete`, which descends into it); any other
+ * program these lists don't name; and paths produced at runtime (`ls -d .git | xargs rm -rf`).
  */
 
 import { relative, resolve } from 'node:path';
 import { relative as win32Relative, resolve as win32Resolve } from 'node:path/win32';
 
 import { cdFolders } from './shell-policy-cd-folders.ts';
+import { baseName, findWriteTargets } from './shell-policy-git-dir-find.ts';
 import { gitReadings, liftRedirections } from './shell-policy-git-input.ts';
 import { simpleCommands } from './shell-policy-git.ts';
 import { normalizePosixDrivePath } from './shell-policy-paths.ts';
 import { commandPositions } from './shell-policy-shells.ts';
-import { tokenizeShell } from './shell-policy-tokens.ts';
+import { scanShell, tokenizeShell } from './shell-policy-tokens.ts';
 
 const GIT_DIRECTORY_ERROR =
 	"ERROR: bash command writes to or deletes a repository's .git directory, which holds all local history and configuration; change repository state with git commands instead";
@@ -46,12 +50,6 @@ const GIT_DIRECTORY_ERROR =
 const ALL_OPERANDS = new Set(['mv', 'rm', 'rmdir', 'tee', 'unlink']);
 /** The `-t` folder, or else the last operand, is written; the other operands are only read. */
 const TARGET_WRITERS = new Set(['cp', 'install', 'ln']);
-/** What `find -exec` can run that this check judges. */
-const FIND_RUNS = new Set([...ALL_OPERANDS, ...TARGET_WRITERS, 'dd']);
-const FIND_EXEC = new Set(['-exec', '-execdir', '-ok', '-okdir']);
-const FIND_WRITES_FILE = new Set(['-fls', '-fprint', '-fprint0', '-fprintf']);
-/** Options `find` takes before its start paths; `-D` takes a value. */
-const FIND_LEADING = /^-(?:[HLP]|O\d*)$/;
 
 /** An output redirection and its target word; `>&` duplicates a descriptor and is not a file. */
 const OUTPUT_REDIRECTION = /\d*(?:&>>?|>>|>\||>(?!&))[ \t]*("[^"]*"|'[^']*'|[^\s;|&()<>]+)/g;
@@ -80,7 +78,7 @@ function readingWritesGitDirectory(reading: string, cwd: string, root: string): 
 	const bases = baseFolders(reading, cwd);
 	const names: Names = (paths) =>
 		paths.some((path) => bases.some((base) => namesGitDirectory(path, base, root)));
-	for (const match of reading.matchAll(OUTPUT_REDIRECTION)) {
+	for (const match of unquotedOperators(reading).matchAll(OUTPUT_REDIRECTION)) {
 		const target = match[1] ?? '';
 		if (names([unquoted(target), target.split('\\').join('')])) return true;
 	}
@@ -89,6 +87,18 @@ function readingWritesGitDirectory(reading: string, cwd: string, root: string): 
 			segmentWritesGitDirectory(segment, names),
 		),
 	);
+}
+
+/**
+ * The reading with each `>` inside quotes replaced, so only redirections bash would perform are
+ * matched; a quoted target after a real one (`> ".git/config"`) is kept.
+ */
+function unquotedOperators(reading: string): string {
+	const { chars, quoted } = scanShell(reading);
+	for (const { end, start } of quoted) {
+		for (let at = start; at < end; at += 1) if (chars[at] === '>') chars[at] = '_';
+	}
+	return chars.join('');
 }
 
 /**
@@ -114,68 +124,51 @@ function wordsWriteGitDirectory(words: readonly string[], names: Names): boolean
 	return commandPositions([...words]).some((index) => {
 		const args = words.slice(index + 1);
 		const tool = baseName(words[index] ?? '');
-		if (tool === 'find') return findWritesGitDirectory(args, names);
-		return names(writeTargets(tool, args));
+		return names(tool === 'find' ? findWriteTargets(args) : writeTargets(tool, args));
 	});
 }
 
 /** What the tool writes or removes, from its arguments; empty for any tool this doesn't judge. */
 function writeTargets(tool: string, args: readonly string[]): string[] {
 	if (ALL_OPERANDS.has(tool)) return operands(args);
-	if (tool === 'install' && args.includes('-d')) return operands(args);
-	if (TARGET_WRITERS.has(tool)) return destinations(args);
+	if (tool === 'install' && options(args).includes('-d')) return operands(args);
+	if (TARGET_WRITERS.has(tool)) return destinations(args, tool === 'ln');
 	if (tool === 'dd')
 		return args.filter((arg) => arg.startsWith('of=')).map((arg) => arg.slice(3));
 	return [];
 }
 
-/**
- * A `find` is judged by its parts: its start paths when it deletes what it finds or hands it to a
- * judged command, and the file a `-fprint`-style action writes. Predicate values such as
- * `-name .git` are never targets. The command an `-exec` runs is judged on its own, with its own
- * operands, because commandPositions reads the word after `-exec` as a command.
- */
-function findWritesGitDirectory(args: readonly string[], names: Names): boolean {
-	const { actions, starts } = findParts(args);
-	const changes =
-		actions.includes('-delete') ||
-		actions.some(
-			(arg, at) => FIND_EXEC.has(arg) && FIND_RUNS.has(baseName(actions[at + 1] ?? '')),
-		);
-	if (changes && names(starts)) return true;
-	const written = actions.flatMap((arg, at) =>
-		FIND_WRITES_FILE.has(arg) ? [actions[at + 1] ?? ''] : [],
-	);
-	return names(written);
-}
-
-/** The start paths (after any leading options) and the expression that follows them. */
-function findParts(args: readonly string[]): { actions: string[]; starts: string[] } {
-	let at = 0;
-	while (FIND_LEADING.test(args[at] ?? '') || args[at] === '-D') at += args[at] === '-D' ? 2 : 1;
-	const rest = args.slice(at);
-	const end = rest.findIndex((arg) => arg.startsWith('-') || arg === '(' || arg === '!');
-	const split = end === -1 ? rest.length : end;
-	return { actions: rest.slice(split), starts: rest.slice(0, split) };
-}
-
 /** The non-option arguments; after `--` every argument is one. */
 function operands(args: readonly string[]): string[] {
 	const end = args.indexOf('--');
-	const before = (end === -1 ? args : args.slice(0, end)).filter((arg) => !arg.startsWith('-'));
+	const before = options(args).filter((arg) => !arg.startsWith('-'));
 	const after = end === -1 ? [] : args.slice(end + 1);
 	return [...before, ...after].filter((arg) => arg !== '');
 }
 
-/** The `-t`/`--target-directory` folder when one is named, otherwise the last operand. */
-function destinations(args: readonly string[]): string[] {
-	const named = args.flatMap((arg, at) => {
+/** The arguments before `--`; after it, an option-shaped word is a literal operand. */
+function options(args: readonly string[]): readonly string[] {
+	const end = args.indexOf('--');
+	return end === -1 ? args : args.slice(0, end);
+}
+
+/**
+ * The `-t`/`--target-directory` folder when one is named, attached or not; else, for a lone
+ * `ln TARGET`, the link it makes; otherwise the last operand.
+ */
+function destinations(args: readonly string[], linkInPlace: boolean): string[] {
+	const named = options(args).flatMap((arg, at) => {
 		if (arg === '--target-directory' || /^-[A-Za-z]*t$/.test(arg)) return [args[at + 1] ?? ''];
 		if (arg.startsWith('--target-directory=')) return [arg.slice('--target-directory='.length)];
-		return /^-t./.test(arg) ? [arg.slice(2)] : [];
+		const attached = /^-[A-Za-z]*t(.+)$/.exec(arg);
+		return attached === null ? [] : [attached[1] ?? ''];
 	});
 	if (named.length > 0) return named;
-	const last = operands(args).at(-1);
+	const found = operands(args);
+	// `ln TARGET` alone makes its link, named after the target, in the folder it runs in.
+	if (linkInPlace && found.length === 1)
+		return [found[0]?.split(/[\\/]/).filter(Boolean).at(-1) ?? ''];
+	const last = found.at(-1);
 	return last === undefined ? [] : [last];
 }
 
@@ -224,10 +217,6 @@ function globCharacter(ch: string): string {
 	if (ch === '*') return '.*';
 	if (ch === '?') return '.';
 	return ch.replace(/[.+^${}()|[\\\]]/g, '\\$&');
-}
-
-function baseName(word: string): string {
-	return (word.split(/[\\/]/).pop() ?? word).toLowerCase().replace(/\.exe$/, '');
 }
 
 function unquoted(word: string): string {

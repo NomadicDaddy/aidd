@@ -38,6 +38,13 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		"rm -rf '.git'",
 		String.raw`rm -rf .g\it`,
 		'x=.git; rm -rf $x',
+		// A -t clustered with other options, its folder attached (Morticia #101488).
+		'cp -vt.git/hooks evil',
+		'cp -rt.git/hooks evil',
+		'install -Dt.git/hooks evil',
+		'ln -svt.git/hooks evil',
+		// A quoted target after a real redirection is still the target.
+		'echo x > ".git/config"',
 	])('denies a write to or deletion of a .git directory: %j', (command) => {
 		expect(verdict(command)).toContain(GIT_DIRECTORY);
 	});
@@ -68,8 +75,29 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		'echo x >> .gitattributes',
 		'git status > .git-status.txt',
 		'rm -rf *',
+		// A predicate consumes its value, so these name files and change nothing (Roger #101487).
+		'find .git -name -delete',
+		'find .git -name -fprint -print',
+		'find .git -path -exec -print',
+		// After --, an option-shaped word is a literal operand, here only read.
+		'cp -- -t .git/config backup',
+		'install -- -d .git/config backup',
+		// A > inside quotes is text, not a redirection.
+		'echo "x > .git/config"',
+		"grep '>> .git/config' notes.txt",
+		"printf '%s\\n' 'a > .git/HEAD'",
 	])('allows a command that leaves the .git directory alone: %j', (command) => {
 		expect(verdict(command)).toBeNull();
+	});
+
+	// A lone `ln TARGET` makes its link, named after the target, in the folder it runs in.
+	test('a single-operand ln is judged where it makes its link', () => {
+		const hooks = '/workspace/project/.git/hooks';
+		const inHooks = (command: string) => checkBashWorkspacePolicy(command, hooks, cwd);
+		expect(inHooks('ln -s ../../evil.sh')).toContain(GIT_DIRECTORY);
+		expect(inHooks('ln ../../evil.sh')).toContain(GIT_DIRECTORY);
+		expect(verdict('cd .git/hooks && ln -s evil.sh')).toContain(GIT_DIRECTORY);
+		expect(verdict('ln -s .git/config')).toBeNull();
 	});
 
 	// A relative target is resolved where the command runs, and after each cd it makes.

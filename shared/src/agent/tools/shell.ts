@@ -14,8 +14,7 @@ import {
 	truncate,
 } from './constants.ts';
 import { SEARCH_DEADLINE_MS, searchStop, type SearchStop } from './search-bounds.ts';
-import { checkBashWorkspacePolicy } from './shell-policy.ts';
-import { wideRootGitEnv } from './shell-wide-root-env.ts';
+import { bashPreflight } from './shell-wide-root-env.ts';
 
 // Default raised from 120s: completion-gate commands (test suites, bun run smoke:qc,
 // migrations) routinely exceed two minutes and were dying mid-gate; the idle-kill watchdog
@@ -109,8 +108,8 @@ export async function runBash(
 	const command = args.command;
 	const bash = resolvedBash();
 	if ('error' in bash) return `ERROR: ${bash.error}`;
-	const policyError = checkBashWorkspacePolicy(command, cwd, root);
-	if (policyError) return policyError;
+	const wideRoot = await bashPreflight(command, cwd, root);
+	if ('error' in wideRoot) return wideRoot.error;
 	if (signal?.aborted) return `ERROR: Command aborted before it started: ${abortReason(signal)}`;
 	const abort = onAbort(signal);
 	try {
@@ -124,7 +123,7 @@ export async function runBash(
 			env: augmentEnvPathForGitBash(bash.path, {
 				...buildToolSubprocessEnv(),
 				...agentMarkerEnv(),
-				...wideRootGitEnv(cwd, root),
+				...wideRoot.env,
 			}),
 			stderr: 'pipe',
 			stdout: 'pipe',

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { executeTool } from 'aidd-shared/agent/tools/index';
@@ -22,7 +23,10 @@ async function fleet(): Promise<Fleet> {
 	const run = join(aidd, 'data', 'scheduled-no-project');
 	const app = join(root, 'lockstep');
 	for (const dir of [run, app]) await mkdir(dir, { recursive: true });
-	for (const repo of [aidd, run, app]) {
+	// The run's own repository is real: bash under a wider root refuses to start until git confirms
+	// it (shell-wide-root-env.ts). The others only need a .git folder to be refused.
+	spawnSync('git', ['init', '-q', run], { windowsHide: true });
+	for (const repo of [aidd, app]) {
 		await mkdir(join(repo, '.git'), { recursive: true });
 		await writeFile(join(repo, '.git', 'HEAD'), 'ref: refs/heads/main\n');
 	}

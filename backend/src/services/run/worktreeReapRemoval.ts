@@ -36,6 +36,26 @@ export const KEPT_BRANCH_IN_USE =
 	'its worktree was removed, but another worktree has the branch checked out';
 export const STOPPED_PART_WAY = 'cleanup stopped with an error part way, so check both';
 
+/** Part of the checkout may be gone; said after git's message when it didn't refuse up front. */
+export const PART_MAY_BE_DELETED = 'part of it may already be deleted, so check both';
+
+/** What `git worktree remove` says when it refuses before deleting anything (builtin/worktree.c). */
+const REFUSALS = [
+	/cannot remove a locked working tree/,
+	/contains modified or untracked files, use --force to delete it/,
+	/validation failed, cannot remove working tree/,
+	/is a main working tree/,
+];
+
+/**
+ * Whether git's message is one it gives before it deletes anything.
+ * @param stderr - What git wrote to stderr.
+ * @returns True for a refusal before deletion.
+ */
+export function refusedBeforeDeleting(stderr: string): boolean {
+	return REFUSALS.some((refusal) => refusal.test(stderr));
+}
+
 /** How long one removal step may take: longer than a check, since it deletes the checkout. */
 export const REMOVAL_TIMEOUT_MS = 60_000;
 
@@ -47,7 +67,8 @@ interface GitResult {
 
 async function git(cwd: string, args: string[], timeoutMs: number): Promise<GitResult> {
 	const proc = Bun.spawn([gitExecutable(), '-C', cwd, ...args], {
-		env: buildProjectCommandEnv(),
+		// English messages, so a refusal can be told from a failure part way through deleting.
+		env: { ...buildProjectCommandEnv(), LANG: 'C', LC_ALL: 'C' },
 		stderr: 'pipe',
 		stdout: 'ignore',
 		windowsHide: true,
@@ -111,11 +132,33 @@ async function removeCheckout(
 	const removed = await git(projectPath, ['worktree', 'remove', plan.worktreePath], timeoutMs);
 	if (removed.code === null) return partial(plan, STOPPED_PART_WAY);
 	if (removed.code === 0) return null;
-	const said = removed.stderr.trim().split(/\r?\n/)[0] ?? '';
-	return outcome(
+	return removalFailed(projectPath, plan, removed.stderr, timeoutMs);
+}
+
+/**
+ * What git said when `worktree remove` exited non-zero: a refusal only when its message is one git
+ * gives before it deletes anything and the checkout is still linked at the checked HEAD. Anything
+ * else may have deleted part of the checkout or its registration, so it is partial.
+ * @param projectPath - The project's canonical checkout.
+ * @param plan - From planReap.
+ * @param stderr - Everything git wrote to stderr.
+ * @param timeoutMs - The probe's deadline.
+ * @returns Kept for a refusal, else partial, either way carrying git's message.
+ */
+async function removalFailed(
+	projectPath: string,
+	plan: ReapPlan,
+	stderr: string,
+	timeoutMs: number,
+): Promise<ReapOutcome> {
+	const said = stderr.trim().replace(/\s+/g, ' ').slice(0, 400);
+	const intact =
+		refusedBeforeDeleting(stderr) &&
+		(await checkoutChanged(projectPath, plan, timeoutMs)) === null;
+	if (intact) return outcome(plan, 'kept', `git refused to remove it (${said})`);
+	return partial(
 		plan,
-		'kept',
-		said ? `git refused to remove it (${said})` : 'git refused to remove it',
+		`git stopped while removing it (${said || 'no message'}); ${PART_MAY_BE_DELETED}`,
 	);
 }
 

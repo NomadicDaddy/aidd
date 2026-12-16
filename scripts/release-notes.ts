@@ -9,6 +9,9 @@
  * Release workflow attaches to the GitHub release. aidd ships as source, so this is the whole of
  * release packaging: GitHub generates the source archives from the tag itself.
  *
+ * Before writing, the whole changelog is checked for bare @mentions, which GitHub would render as
+ * mentions of real accounts; any refuses the notes (exit 1).
+ *
  * `--since <version>` names the last published release (the Release workflow passes the tag
  * `releases/latest` resolves to, with or without its `v`). The notes then hold every changelog
  * section above that release's heading, not only the newest one.
@@ -24,6 +27,7 @@ import {
 	formatReleaseNotes,
 	readVersionInfo,
 } from './lib/release/common.ts';
+import { findBareMentions } from './lib/release/mentions.ts';
 
 const OUTPUT_DIR = 'dist/release';
 const OUTPUT_FILE = 'release-notes.md';
@@ -51,18 +55,39 @@ export async function runReleaseNotes(
 			);
 			return 0;
 		}
+		// The whole retained changelog, not just this release's range: older entries reach a
+		// release body too, and --check stays parity-only (#75689).
+		if (reportBareMentions(info.changelogText)) return 1;
 		const outputDir = join(rootDir, OUTPUT_DIR);
 		await mkdir(outputDir, { recursive: true });
 		const target = join(outputDir, OUTPUT_FILE);
 		await Bun.write(target, formatReleaseNotes(info));
 		const scope =
 			sinceVersion === undefined ? '' : `, covering everything since v${sinceVersion}`;
-		console.log(`[OK] Wrote ${OUTPUT_DIR}/${OUTPUT_FILE} for v${info.packageVersion}${scope}`);
+		const scanned = info.changelogText.split('\n').length;
+		console.log(
+			`[OK] Wrote ${OUTPUT_DIR}/${OUTPUT_FILE} for v${info.packageVersion}${scope}; ${scanned} changelog lines had no bare @mention`,
+		);
 		return 0;
 	} catch (err) {
 		console.error(`[FAIL] ${errorMessage(err)}`);
 		return 2;
 	}
+}
+
+/**
+ * Print each bare @mention in the changelog with its version heading and line.
+ * @param changelogText The whole changelog the notes are cut from.
+ * @returns Whether any was found, which refuses the notes.
+ */
+function reportBareMentions(changelogText: string): boolean {
+	const mentions = findBareMentions(changelogText);
+	if (mentions.length === 0) return false;
+	console.error('[FAIL] release notes carry bare @mentions; put each in a code span:');
+	for (const { heading, line, mention } of mentions) {
+		console.error(`- ${mention} under ${heading ?? 'no version heading'} (line ${line})`);
+	}
+	return true;
 }
 
 if (import.meta.main) {

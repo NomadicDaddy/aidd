@@ -7,6 +7,8 @@ export interface PackageJsonShape {
 
 export interface VersionInfo {
 	changelogEntry: string;
+	// The whole changelog as read, so a check of the notes reads the same snapshot they are cut from.
+	changelogText: string;
 	changelogVersion: string;
 	packageVersion: string;
 	versionFile: string;
@@ -72,6 +74,7 @@ export async function readVersionInfo(
 			sinceVersion === undefined
 				? extractChangelogEntry(changelogText, start)
 				: extractChangelogRange(changelogText, start, changelogVersion, sinceVersion),
+		changelogText,
 		changelogVersion,
 		packageVersion: packageJson.version,
 		versionFile,

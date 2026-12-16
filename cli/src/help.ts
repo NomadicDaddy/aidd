@@ -93,7 +93,8 @@ Key options:
                              paths its tool calls named, or its destructive git commands
                              discarded, count, and other changes are kept and reported
   --workspace-root DIR       bound a native run's tools by DIR rather than the project directory;
-                             set by aidd's scheduler for a run with no project, never by hand
+                             set by aidd's scheduler for a run with no project, never by hand;
+                             its bash needs a git with config-defined hooks (Git 2.54 or later)
   --worktree                 run execution in an isolated git worktree (branch aidd/run-<id>);
                              coding merges on success; audits isolate by default and never merge
   --stop

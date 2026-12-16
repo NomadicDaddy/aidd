@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { boundedGitProbe } from '../../run-provenance-resolve.ts';
+import { boundedCommand } from '../../run-provenance-resolve.ts';
 import { checkBashWorkspacePolicy } from './shell-policy.ts';
 
 /** How long each git probe behind the guard may take before the bash call is refused. */
@@ -22,7 +22,13 @@ const GUARD_CONFIG: readonly (readonly [string, string])[] = [
 ];
 
 export const WIDE_ROOT_GUARD_UNAVAILABLE =
-	"ERROR: this run's git guard could not be set up: git did not confirm the run's own repository or the guard's hook in time, so the command was not run";
+	"ERROR: this run's git guard could not be set up, so the command was not run. A run with no project needs the git its bash runs to confirm the run's own repository and to list a config-defined reference-transaction hook (hook.<name>.command, Git 2.54 or later), each within 10 seconds";
+
+/** The bash a command runs under and the environment it starts with, before the guard's. */
+export interface BashLaunch {
+	bash: string;
+	env: Record<string, string>;
+}
 
 /**
  * The environment a bash call adds when its root is wider than its working directory (a no-project
@@ -33,39 +39,59 @@ export const WIDE_ROOT_GUARD_UNAVAILABLE =
  *   beside the repository's own hooks, so their checks still apply (#100903, #100904).
  * - GIT_OPTIONAL_LOCKS=0 keeps `status` and `diff` in other repositories from refreshing their index.
  *
+ * Both probes run `git` through the command's own bash and environment, so the git that confirms
+ * the guard is the one the command's `git` resolves to, whichever installation that bash is from
+ * (#100936). The second probe runs under the guard's environment itself.
+ *
  * It guards against accidental updates by git that honours the inherited configuration. It does not
  * stop a child's `reset --hard` or `checkout` changing another checkout's files before the update is
  * refused, index writes, a child that drops this environment or overrides it with its own
- * `-c hook.aiddguard.command=…`, or a program that writes `.git` without git.
+ * `-c hook.aiddguard.command=…`, a different git a child names by its full path, or a program that
+ * writes `.git` without git.
  * @returns Nothing for any other run; for a wide-root run, the environment, or an error when git
  * cannot confirm the run's own repository and the guard within the deadline (the call is refused).
  */
 export async function wideRootGitEnv(
 	cwd: string,
 	root: string | undefined,
+	launch: BashLaunch,
 	timeoutMs = WIDE_ROOT_PROBE_TIMEOUT_MS,
 ): Promise<{ env: Record<string, string> } | { error: string }> {
 	if (root === undefined || resolve(root) === resolve(cwd)) return { env: {} };
-	const own = await boundedGitProbe(['rev-parse', '--absolute-git-dir'], cwd, timeoutMs);
+	const own = await gitThroughBash(['rev-parse', '--absolute-git-dir'], cwd, launch, timeoutMs);
 	const ownGitDir = own.stdout.trim();
 	if (own.exitCode !== 0 || ownGitDir === '') return { error: WIDE_ROOT_GUARD_UNAVAILABLE };
-	if (!(await guardListed(cwd, timeoutMs))) return { error: WIDE_ROOT_GUARD_UNAVAILABLE };
-	return { env: guardEnv(ownGitDir) };
+	const env = guardEnv(ownGitDir);
+	const guarded = { bash: launch.bash, env: { ...launch.env, ...env } };
+	return (await guardListed(cwd, guarded, timeoutMs))
+		? { env }
+		: { error: WIDE_ROOT_GUARD_UNAVAILABLE };
 }
 
-/** Whether this git runs config-defined hooks and lists the guard among reference-transaction's. */
-async function guardListed(cwd: string, timeoutMs: number): Promise<boolean> {
-	const listed = await boundedGitProbe(
-		[
-			...GUARD_CONFIG.flatMap(([key, value]) => ['-c', `${key}=${value}`]),
-			'hook',
-			'list',
-			'reference-transaction',
-		],
+/** Whether git, under the guard's environment, lists the guard among reference-transaction's hooks. */
+async function guardListed(cwd: string, guarded: BashLaunch, timeoutMs: number): Promise<boolean> {
+	const listed = await gitThroughBash(
+		['hook', 'list', 'reference-transaction'],
 		cwd,
+		guarded,
 		timeoutMs,
 	);
 	return listed.exitCode === 0 && listed.stdout.split(/\r?\n/).includes(GUARD_NAME);
+}
+
+/** `git <args>` as the command's bash runs it, its arguments passed through untouched. */
+function gitThroughBash(
+	args: readonly string[],
+	cwd: string,
+	launch: BashLaunch,
+	timeoutMs: number,
+): ReturnType<typeof boundedCommand> {
+	return boundedCommand(
+		[launch.bash, '-c', 'exec git "$@"', 'git', ...args],
+		cwd,
+		timeoutMs,
+		launch.env,
+	);
 }
 
 /**
@@ -77,9 +103,10 @@ export async function bashPreflight(
 	command: string,
 	cwd: string,
 	root: string | undefined,
+	launch: BashLaunch,
 ): Promise<{ env: Record<string, string> } | { error: string }> {
 	const policyError = checkBashWorkspacePolicy(command, cwd, root);
-	return policyError ? { error: policyError } : await wideRootGitEnv(cwd, root);
+	return policyError ? { error: policyError } : await wideRootGitEnv(cwd, root, launch);
 }
 
 function guardEnv(ownGitDir: string): Record<string, string> {

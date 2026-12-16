@@ -108,23 +108,23 @@ export async function runBash(
 	const command = args.command;
 	const bash = resolvedBash();
 	if ('error' in bash) return `ERROR: ${bash.error}`;
-	const wideRoot = await bashPreflight(command, cwd, root);
+	// PATH is augmented with Git's toolchain dirs: a non-login `bash.exe -c` never
+	// self-prepends /usr/bin, so on a stock Windows PATH (Git\cmd only) every coreutil
+	// would otherwise exit 127 "command not found".
+	// The agent marker is what the repository's pre-push force-push guard reads; the
+	// policy denies the spellings it knows, the hook judges the ref update itself.
+	const env = augmentEnvPathForGitBash(bash.path, {
+		...buildToolSubprocessEnv(),
+		...agentMarkerEnv(),
+	});
+	const wideRoot = await bashPreflight(command, cwd, root, { bash: bash.path, env });
 	if ('error' in wideRoot) return wideRoot.error;
 	if (signal?.aborted) return `ERROR: Command aborted before it started: ${abortReason(signal)}`;
 	const abort = onAbort(signal);
 	try {
 		const proc = Bun.spawn([bash.path, '-c', command], {
 			cwd,
-			// PATH is augmented with Git's toolchain dirs: a non-login `bash.exe -c` never
-			// self-prepends /usr/bin, so on a stock Windows PATH (Git\cmd only) every coreutil
-			// would otherwise exit 127 "command not found".
-			// The agent marker is what the repository's pre-push force-push guard reads; the
-			// policy above denies the spellings it knows, the hook judges the ref update itself.
-			env: augmentEnvPathForGitBash(bash.path, {
-				...buildToolSubprocessEnv(),
-				...agentMarkerEnv(),
-				...wideRoot.env,
-			}),
+			env: { ...env, ...wideRoot.env },
 			stderr: 'pipe',
 			stdout: 'pipe',
 			windowsHide: true,

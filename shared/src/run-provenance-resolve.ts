@@ -69,21 +69,24 @@ export async function boundedGitProbe(
  * together: a process the command started can keep its stdout open after the command itself has
  * exited (Roger #55676), and waiting on that would be the unbounded wait the deadline is for.
  * @param command - The command line, its program already resolved: gitExecutable() for a
- *   probe, process.execPath in the retained-pipe test.
+ *   provenance probe, resolvedBash() for the wide-root guard probe (shell-wide-root-env.ts),
+ *   process.execPath in the retained-pipe test.
  * @param cwd - Where it runs.
  * @param timeoutMs - The deadline.
+ * @param env - Its environment; the project-command environment unless the caller gives its own.
  * @returns Its exit and stdout, or a failed probe when it can't start or overruns.
  */
 export async function boundedCommand(
 	command: readonly string[],
 	cwd: string,
 	timeoutMs: number,
+	env: Record<string, string> = buildProjectCommandEnv(),
 ): Promise<AiddGitProbeResult> {
 	let proc: ReturnType<typeof Bun.spawn>;
 	try {
 		proc = Bun.spawn([...command], {
 			cwd,
-			env: buildProjectCommandEnv(),
+			env,
 			stderr: 'ignore',
 			stdin: 'ignore',
 			stdout: 'pipe',

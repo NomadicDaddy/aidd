@@ -60,7 +60,7 @@ const RESOLVED_ELSEWHERE: Record<string, { from: string; sites: number }> = {
 		sites: 1,
 	},
 	'shared/src/run-provenance-resolve.ts#boundedCommand': {
-		from: 'command, headed by gitExecutable() in boundedGitProbe, its only caller in source',
+		from: "command, headed by gitExecutable() in boundedGitProbe or resolvedBash()'s absolute path in shell-wide-root-env.ts gitThroughBash",
 		sites: 1,
 	},
 };

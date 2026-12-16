@@ -4,6 +4,7 @@ import type { WebDatabase } from '../../db/client.ts';
 import type { DirectorSuggestionLaunch } from './suggestionService.ts';
 
 import { suggestions } from '../../db/schema.ts';
+import { MANUAL_ONLY_RECIPES, manualOnlyRecipeReason } from './recipeLaunchPolicy.ts';
 import { SuggestionClaimLostError } from './suggestionService.ts';
 
 /**
@@ -61,6 +62,30 @@ export async function launchSuggestionForOperator(
 		if (!row || (row.status !== 'launched' && row.status !== 'launching')) throw err;
 		return { claimedElsewhere: true, launch: inFlightLaunch(row) };
 	}
+}
+
+/**
+ * Refuses a Director chat launch of a manual-only recipe. It reads the stored suggestion and throws
+ * before anything claims the row, so the suggestion stays pending and a person can still start it
+ * with Launch. The web route, and the MCP tool that calls it, act on the operator's own credentials
+ * and do not come through here.
+ *
+ * @param db Used to read the suggestion's recipe.
+ * @param id The suggestion the chat agent asked to launch.
+ */
+export async function refuseManualOnlyChatLaunch(db: WebDatabase, id: string): Promise<void> {
+	const row = (
+		await db
+			.select({ suggestedRecipe: suggestions.suggestedRecipe })
+			.from(suggestions)
+			.where(eq(suggestions.id, id))
+	)[0];
+	const recipe = row?.suggestedRecipe;
+	if (!recipe || !MANUAL_ONLY_RECIPES.includes(recipe)) return;
+	throw new Error(
+		`${manualOnlyRecipeReason(recipe)} Director chat does not start it: ask the operator to ` +
+			`press Launch on suggestion ${id}.`,
+	);
 }
 
 function inFlightLaunch(row: {

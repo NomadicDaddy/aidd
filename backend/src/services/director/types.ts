@@ -49,6 +49,8 @@ export interface FleetSummaryProject {
 	dependencyBlockedCount: number;
 	featureCompletion: number;
 	featureCount: number;
+	/** Whole days since the newest feature coverage report, or null when the project has none. */
+	featureCoverageAuditAgeDays: null | number;
 	lastRunResult: {
 		completedAt: null | string;
 		status: null | string;

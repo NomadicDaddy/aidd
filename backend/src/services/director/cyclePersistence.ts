@@ -29,6 +29,7 @@ import { runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { buildAutoLaunchDecision } from './autoLaunchDecision.ts';
 import { type DirectorChatService } from './chatService.ts';
+import { dropFreshCoverageSuggestions } from './fleetSummaryService.ts';
 import { isDirectorOutput, SUGGESTION_DEDUP_WINDOW_MS } from './helpers.ts';
 import { capSuggestions, stampSuggestionRanks } from './suggestionRank.ts';
 
@@ -217,12 +218,11 @@ export async function persistCycleResult(
 	// JSON artifact (see readFleetSummary), and one that omits the list has no
 	// such field. No list means no ancestors, which is already the null-rank case; it must not be
 	// a reason to lose the cycle's suggestions.
-	const ranked =
+	const kept =
 		cycleFailed || !output
 			? []
-			: capSuggestions(
-					stampSuggestionRanks(output.suggestions, fleetSummary.prioritizedWork ?? []),
-				);
+			: dropFreshCoverageSuggestions(output.suggestions, fleetSummary.projects ?? []);
+	const ranked = capSuggestions(stampSuggestionRanks(kept, fleetSummary.prioritizedWork ?? []));
 	const status: DirectorCycleRecord['status'] = cycleFailed ? 'failed' : 'completed';
 	const totalSuggestions = cycleFailed ? 0 : (output?.suggestions.length ?? 0);
 	const resolvedReason = cycleFailed

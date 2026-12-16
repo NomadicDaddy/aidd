@@ -1,0 +1,21 @@
+{
+	"description": "Audit whether implemented features have natural documentation and complete .aidd feature metadata, and fix the high-confidence gaps. It writes a dated report under .aidd/reports/ and changes feature records, so a person launches it: the Director recommends it when a project's coverage report is missing or 30 days old, and never starts it on its own.",
+	"name": "feature-coverage-audit",
+	"parameters": [
+		{
+			"description": "Target application name",
+			"name": "application"
+		}
+	],
+	"steps": [
+		{
+			"configJson": {
+				"args": "{application} --apply",
+				"executionIntent": "apply-changes",
+				"skillId": "feature-coverage-audit"
+			},
+			"name": "Audit feature coverage",
+			"stepType": "skill"
+		}
+	]
+}

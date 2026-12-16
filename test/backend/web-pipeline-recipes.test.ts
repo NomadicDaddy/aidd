@@ -271,7 +271,7 @@ describe('file-backed pipeline recipes', () => {
 			'validate-tests',
 		];
 
-		expect(recipes).toHaveLength(34);
+		expect(recipes).toHaveLength(35);
 		expect(recipeIds.has('frontend-polish')).toBe(true);
 		expect(recipeIds.has('interview-postq')).toBe(false);
 		expect(recipeIds.has('reconcile-project-artifacts')).toBe(true);

@@ -7,6 +7,8 @@ import type { ResolvedDirectorSuggestionsAutoLaunchConfig } from 'aidd-shared/co
 
 import { directorRiskLevels } from 'aidd-shared';
 
+import { recipeRefusalReason } from './recipeLaunchPolicy.ts';
+
 /**
  * The bounds that decide whether the Director may start one of its own suggestions.
  *
@@ -97,25 +99,10 @@ export function intrinsicRefusal(
 	candidate: AutoLaunchCandidate,
 	config: ResolvedDirectorSuggestionsAutoLaunchConfig,
 ): DirectorAutoLaunchSkipped | null {
-	// A recipe-backed suggestion starts a pipeline session rather than a single run: several steps,
-	// remediation of its own, and as many runs as the recipe has stages. Every other bound in this
-	// file is written against one run in one project and none of them can express that difference,
-	// so the allow-list is where it is held.
-	//
-	// It is an allow-list rather than a block-list on purpose. The recipes prioritized work names
-	// differ by an order of magnitude in what they set off — `coding` is four flat steps against one
-	// named feature, `project-intake` is nine steps wrapping five nested recipes — and refusing on
-	// absence is also what makes a recipe name the model invented safe without a lookup: it simply
-	// is not in the list. The bound this replaced refused every recipe, which read as a narrow
-	// exception and was in fact the whole population: 3,152 of 3,161 real suggestions name one.
-	if (candidate.suggestedRecipe && !config.allowedRecipes.includes(candidate.suggestedRecipe)) {
-		return skip(
-			candidate,
-			'recipe_backed',
-			`Recipe ${candidate.suggestedRecipe} is not one the Director may start on its own; ` +
-				'a person launches this one.',
-		);
-	}
+	// The recipe rules, and why they are an allow-list outranked by a manual-only list, live in
+	// recipeLaunchPolicy.ts beside MANUAL_ONLY_RECIPES.
+	const recipeReason = recipeRefusalReason(candidate.suggestedRecipe, config.allowedRecipes);
+	if (recipeReason) return skip(candidate, 'recipe_backed', recipeReason);
 	if (candidate.projectId === null) {
 		return skip(
 			candidate,

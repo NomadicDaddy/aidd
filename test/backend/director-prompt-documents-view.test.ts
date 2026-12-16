@@ -33,6 +33,7 @@ const PROJECT_KEYS = [
 	'dependencyBlockedCount',
 	'featureCompletion',
 	'featureCount',
+	'featureCoverageAuditAgeDays',
 	'lastRunResult',
 	'phase',
 	'priorityHealth',

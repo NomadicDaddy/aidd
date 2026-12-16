@@ -31,7 +31,10 @@ import { DirectorChatAgent } from './director/chatAgent.ts';
 import { DirectorChatService } from './director/chatService.ts';
 import { DirectorCycleService } from './director/cycleService.ts';
 import { DirectorFleetSummaryService } from './director/fleetSummaryService.ts';
-import { launchSuggestionForOperator } from './director/operatorLaunch.ts';
+import {
+	launchSuggestionForOperator,
+	refuseManualOnlyChatLaunch,
+} from './director/operatorLaunch.ts';
 import { DirectorProfileService } from './director/profileService.ts';
 import { runCycleAutoLaunch } from './director/suggestionAutoLaunch.ts';
 import { DirectorSuggestionService } from './director/suggestionService.ts';
@@ -95,6 +98,8 @@ export class DirectorService {
 				return { id: run.id, mode: run.mode, projectName: run.projectName };
 			},
 			launchSuggestion: async (id) => {
+				// A manual-only recipe is refused here, before the claim; the web route is not.
+				await refuseManualOnlyChatLaunch(db, id);
 				// Same absorption a person gets on the web route: the agent is asking on somebody's
 				// behalf, so losing the race to the Director's own launcher is not a failure to
 				// report — but it is also not a launch to take credit for, hence alreadyRunning.

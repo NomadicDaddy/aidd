@@ -53,6 +53,7 @@ verify the published artifact or served revision.
 | `coding-spirit-coderabbit-document-changes` | coding, spirit and CodeRabbit reviews, remediation, and change documentation | 6     | application, feature                  |
 | `deploy`                                    | deploy                                                                       | 8     | application, deployCommand, healthUrl |
 | `feature-consolidation-document-changes`    | feature consolidation and document changes                                   | 3     | application                           |
+| `feature-coverage-audit`                    | feature-coverage-audit                                                       | 1     | application                           |
 | `frontend-polish`                           | frontend polish                                                              | 12    | application, filterBy, filterValue    |
 | `generate-application-features`             | generate application features                                                | 2     | application                           |
 | `generate-testing-scenarios`                | generate testing scenarios                                                   | 1     | application                           |
@@ -253,6 +254,18 @@ Consolidate completed feature findings, review feature metadata, then document a
 1. `skill` - Consolidate features (args: {application}; skillId: consolidate-features)
 2. `skill` - Review features (args: {application}; skillId: feature-review)
 3. `skill` - Document changes (args: {application}; skillId: document-changes)
+
+### feature-coverage-audit
+
+Audit whether implemented features have natural documentation and complete .aidd feature metadata, and fix the high-confidence gaps. It writes a dated report under .aidd/reports/ and changes feature records, so a person launches it: the Director recommends it when a project's coverage report is missing or 30 days old, and never starts it on its own.
+
+- **Name:** feature-coverage-audit
+- **Parameters:** application
+- **Steps:** 1
+
+1. `skill` - Audit feature coverage (args: {application} --apply; skillId: feature-coverage-audit)
+
+The Director's cycle auto-launch and its chat `launch_suggestion` tool both refuse this recipe, whatever `director.suggestions.autoLaunch.allowedRecipes` lists, because a run rewrites feature records that reach main only through a reviewed change. The suggestion's Launch button is the way to start it.
 
 ### frontend-polish
 

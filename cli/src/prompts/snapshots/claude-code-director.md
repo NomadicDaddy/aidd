@@ -562,6 +562,7 @@ The fleet summary is a JSON object with this shape:
 			"dependencyBlockedCount": 1,
 			"featureCompletion": 0.9756,
 			"featureCount": 82,
+			"featureCoverageAuditAgeDays": 12,
 			"lastRunResult": {
 				"completedAt": "2026-04-15T18:00:00.000Z",
 				"durationSeconds": 123,
@@ -628,6 +629,7 @@ The fleet summary is a JSON object with this shape:
 | `projects[].backlog`                       | Open backlog breakdown split into audit, remediation, and regular feature buckets.                                                               |
 | `projects[].auditHealth`                   | Audit report existence/freshness against configured audit definitions.                                                                           |
 | `projects[].featureCompletion`             | 0.0-1.0 fraction (multiply by 100 for percentage).                                                                                               |
+| `projects[].featureCoverageAuditAgeDays`   | Whole days since the newest feature coverage report, or null when the project has none. See the coverage-audit rule in STEP 2.                   |
 | `projects[].dependencyBlockedCount`        | Otherwise-eligible unfinished work blocked solely by unsatisfied dependencies; excludes items awaiting approval — see the dependency rule below. |
 | `projects[].phase`                         | Current project lifecycle phase (e.g. "MVP", "v1.0").                                                                                            |
 | `projects[].profile`                       | Project assurance profile. Use it to judge whether hardening, audits, and release gates are applicable to this project.                          |
@@ -671,6 +673,8 @@ Project profiles are applicability context:
 - A low `featureCompletion` next to a high `dependencyBlockedCount` is an ordering problem, not neglect. Do not escalate `feature_completion` risk on staleness alone when the work is dependency-blocked.
 - `dependencyBlockedCount` far above zero while `prioritizedWork[]` is empty is a metadata smell worth naming in reasoning: either the prerequisites genuinely are not done, or the dependency lists are stale.
 
+`projects[].featureCoverageAuditAgeDays` sets a coverage-audit cadence. When it is null (the project has no feature coverage report) or 30 or more, emit one project-scoped suggestion for that project with `taskType: 'artifact_maintenance'`, `suggestedRecipe: 'feature-coverage-audit'`, `suggestedArgs: null` and risk LOW, and give the age, or "no report", as its evidence. Emit at most one per project per cycle, and none when the age is below 30. This suggestion is only a recommendation: the Director never launches it, in a cycle or from chat, because the audit rewrites feature records. A person starts it with the suggestion's Launch button.
+
 For signals not represented in `prioritizedWork[]` (external ones included), use the selection matrix below.
 
 ### Task Type Selection Matrix
@@ -684,6 +688,7 @@ For signals not represented in `prioritizedWork[]` (external ones included), use
 | `prioritizedWork[].taskType === 'audit_maintenance'`                        | `audit_maintenance`     | LOW / MEDIUM   |
 | `prioritizedWork[].taskType === 'feature_completion'`                       | `feature_completion`    | LOW / MEDIUM   |
 | `prioritizedWork[].taskType === 'project_intake'`                           | `project_intake`        | LOW            |
+| `featureCoverageAuditAgeDays` null or `>= 30`                               | `artifact_maintenance`  | LOW            |
 | `signals[]` entry with `type: 'dependency_hygiene'`                         | `dependency_hygiene`    | LOW / MEDIUM   |
 | `signals[]` entry with `type: 'unused_code'`                                | `unused_code`           | LOW / MEDIUM   |
 | `auditFindings.bySeverity.critical > 0`                                     | `audit_remediation`     | HIGH           |

@@ -132,6 +132,7 @@
 			"recipes/coding.json",
 			"recipes/deploy.json",
 			"recipes/feature-consolidation-document-changes.json",
+			"recipes/feature-coverage-audit.json",
 			"recipes/frontend-polish.json",
 			"recipes/generate-application-features.json",
 			"recipes/generate-testing-scenarios.json",

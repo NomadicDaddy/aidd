@@ -335,6 +335,12 @@ The `director.schedule` values are read only on the first start that finds no bu
 task. The task owns its schedule afterwards; edit it through Scheduled rather than changing these
 seed values.
 
+Listing `feature-coverage-audit` in `director.suggestions.autoLaunch.allowedRecipes` has no effect.
+The Director recommends that audit when a project's newest feature coverage report is missing or
+30 or more days old, but never launches it, in a cycle or from chat: a person starts it with
+**Launch**. The operator-credentialed launch route, and the MCP `launch_suggestion` tool that calls
+it, are outside this guarantee.
+
 ## Channels
 
 `channels` configures external messaging integrations. Currently only the Telegram bridge is

@@ -34,11 +34,11 @@ const real = { ...(await import('node:fs/promises')) };
 await mock.module('node:fs/promises', () => ({
 	...real,
 	link: async () => {
-		throw Object.assign(new Error('${code}: link refused'), { code: '${code}' });
+		throw Object.assign(new Error(${JSON.stringify(`${code}: link refused`)}), { code: ${JSON.stringify(code)} });
 	},
 }));
-const { scaffoldProjectAssets } = await import('${REPO}/cli/src/metadata/scaffold.ts');
-const { STAGE_PREFIX } = await import('${REPO}/cli/src/metadata/scaffoldRoot.ts');
+const { scaffoldProjectAssets } = await import(${JSON.stringify(`${REPO}/cli/src/metadata/scaffold.ts`)});
+const { STAGE_PREFIX } = await import(${JSON.stringify(`${REPO}/cli/src/metadata/scaffoldRoot.ts`)});
 
 test('probe', async () => {
 	const root = process.cwd();
@@ -54,7 +54,7 @@ test('probe', async () => {
 		(err) => err,
 	);
 	expect(error).toBeInstanceOf(Error);
-	await writeFile('${out}', JSON.stringify({
+	await writeFile(${JSON.stringify(out)}, JSON.stringify({
 		aiddFile: existsSync(join(projectDir, '.aidd', 'CHANGELOG.md')),
 		causeCode: error.cause?.code,
 		manifest: existsSync(join(projectDir, 'package.json')),
@@ -67,7 +67,8 @@ test('probe', async () => {
 }
 
 async function refusedWith(code: string): Promise<Observed> {
-	const root = await testTempDir(`aidd-link-refused-${code}-`);
+	// An apostrophe in the folder: every path the probe embeds must be serialized (Roger #99900).
+	const root = await testTempDir(`aidd-link-refused-${code}-o'brien-`);
 	try {
 		const out = join(root, 'observed.json').replaceAll('\\', '/');
 		await writeFile(join(root, 'probe.test.ts'), probe(code, out));

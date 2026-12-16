@@ -217,4 +217,48 @@ describe('a refused landing is reported in the summary and the ledger', () => {
 		},
 		slowOrchestratorTestTimeoutMs,
 	);
+
+	// Morticia #100136: with canonical diverged, the escaped commit is still read in the direct check,
+	// before any fast-forward is tried, so no scratch merge is built to report it a second time.
+	test(
+		'with canonical diverged, an escaped commit is refused once, as the run branch, before any scratch merge',
+		async () => {
+			const root = await testTempDir('staged-landing-clean-merge');
+			try {
+				const { projectDir, worktree } = await projectWithRunWorktree(root);
+				const escaped = await commitStagedCopy(worktree.dir, REF);
+				await writeFile(join(projectDir, 'other.txt'), 'from canonical\n');
+				await git(projectDir, ['add', 'other.txt']);
+				await git(projectDir, ['commit', '-q', '-m', 'canonical edit']);
+				const live = await git(projectDir, ['rev-parse', 'HEAD']);
+				const session = await seedWorktreeMetadata(projectDir, worktree.dir);
+
+				const finalization = await finalizeRunWorktree({
+					exitCode: orchestratorExitCodes.success,
+					mergeCheck: { guarded, tip: escaped },
+					projectDir,
+					resolveConflict: async () => {
+						throw new Error('the refusal comes before any scratch merge');
+					},
+					session,
+					worktree,
+				});
+
+				expect(finalization.mergeStatus).toBe('refused');
+				expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(live);
+				expect(existsSync(worktree.dir)).toBe(true);
+				expect(finalization.landingRefusal?.refused).toEqual([
+					{ commit: escaped, origin: 'run-branch', path: REF, status: 'A' },
+				]);
+				const { ledger } = await ledgerFor(finalization, 'landing-clean-merge');
+				const summary = String(ledger.summary);
+				expect(summary).toContain(`${escaped} (run branch) touches ${REF} (A)`);
+				expect(summary).not.toContain('resolver');
+				expect(summary).not.toContain('scratch merge');
+			} finally {
+				await removeTempTree(root);
+			}
+		},
+		slowOrchestratorTestTimeoutMs,
+	);
 });

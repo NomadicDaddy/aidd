@@ -12,7 +12,8 @@ export { invocationEvents } from './schema/invocationTables.ts';
 // re-exported here unchanged so `import * as schema from './schema.ts'` and every direct
 // named import keep resolving from this path. Cross-module foreign keys live in Drizzle's lazy
 // table-extras callbacks, so this sorted export order does not create an evaluation-order contract.
-export { pipelineSessions, pipelineStepResults, runs } from './schema/runsTables.ts';
+export { pipelineStepResults, type StepFailureKind } from './schema/pipelineStepTables.ts';
+export { pipelineSessions, runs } from './schema/runsTables.ts';
 export {
 	scheduledTaskExecutions,
 	scheduledTaskProjects,

@@ -1,0 +1,153 @@
+import { orchestratorExitCodes } from 'aidd-shared/orchestrator/exit-codes';
+import {
+	allowlistLinkEscape,
+	captureWriteGuardSnapshot,
+	describeWriteGuardRevert,
+	diffWriteViolations,
+	revertWriteViolations,
+	type WriteGuardSnapshot,
+} from 'aidd-shared/pipeline/writeAllowlist';
+
+import type { StepFailureKind } from '../../db/schema.ts';
+import type { RecipeStepDefinition } from '../../types.ts';
+import type { HookRunner } from './hookRunner.ts';
+import type { ExecutionContext, StepDispatchResult } from './types.ts';
+
+const METADATA_ALLOWLIST = ['.aidd'];
+
+/** The failure_kind a step row carries when it failed at the metadata-only write boundary. */
+export const WRITE_BOUNDARY: StepFailureKind = 'write-boundary';
+
+// A pipeline step runs in the live project tree, which is shared, so a violation is reported and
+// fails the step; nothing is reverted (see WriteGuardCheckout). Null means the boundary held.
+export async function writeBoundaryError(
+	projectDir: string,
+	baseline: WriteGuardSnapshot,
+): Promise<null | string> {
+	const violations = await diffWriteViolations(projectDir, METADATA_ALLOWLIST, baseline);
+	// An unreadable worktree is not a clean one.
+	if (violations === null)
+		return 'Metadata-only session could not be checked against the .aidd/ write boundary (git status failed, or a link under .aidd/ now leads out of the repository); the worktree is unverified';
+	if (violations.length === 0) return null;
+	const revertFailed = await revertWriteViolations(projectDir, baseline, violations, 'shared');
+	const verb = violations.some((v) => v.destructivelyDiscarded)
+		? 'destructively modified'
+		: 'wrote';
+	return `Metadata-only session ${verb} outside .aidd/: ${violations
+		.map((v) => v.path)
+		.join(', ')} - ${describeWriteGuardRevert(violations, revertFailed, 'shared')}`;
+}
+
+/**
+ * What a step in this session has checked against the .aidd/ boundary. Every phase of an ordinary
+ * step is. A recipe-ref wrapper's dispatch is not, because its leaf steps each guard themselves,
+ * but its own hooks are; a wrapper with no hooks takes no snapshot at all.
+ * @param context - The step's execution context.
+ * @param step - The step definition.
+ * @returns 'dispatch' (every phase), 'hooks' (hooks only) or 'none'.
+ */
+export function stepGuard(
+	context: ExecutionContext,
+	step: RecipeStepDefinition,
+): 'dispatch' | 'hooks' | 'none' {
+	if (context.metadataOnly !== true) return 'none';
+	if (step.stepType !== 'recipe-ref') return 'dispatch';
+	return step.preHookJson || step.postHookJson ? 'hooks' : 'none';
+}
+
+/**
+ * Snapshot the tree ahead of one guarded phase, or say why it can't be guarded.
+ * @param projectDir - The session's project tree.
+ * @returns The snapshot, or the refusal message for a tree the boundary can't be enforced on.
+ */
+export async function openBoundary(
+	projectDir: string,
+): Promise<{ refusal: string } | { snapshot: WriteGuardSnapshot }> {
+	// A link under .aidd/ that leads out of the repository would carry writes git can't see.
+	const escape = allowlistLinkEscape(projectDir, METADATA_ALLOWLIST);
+	const snapshot = escape === null ? await captureWriteGuardSnapshot(projectDir) : null;
+	if (snapshot !== null) return { snapshot };
+	return {
+		refusal:
+			escape === null
+				? 'Metadata-only session cannot enforce the .aidd/ write boundary on a non-git project; refusing to run unguarded.'
+				: `Metadata-only session cannot enforce the .aidd/ write boundary: ${escape} is a link that leads out of the repository, so a write through it would not be seen; refusing to run.`,
+	};
+}
+
+/** A hook's boundary result, and the error it threw, if it threw. */
+export interface HookBoundaryOutcome {
+	boundaryError: null | string;
+	thrown?: { error: unknown };
+}
+
+/**
+ * Run one hook, checked against a snapshot taken just before it, so that it is never blamed for
+ * what the dispatch wrote. A throwing hook is still checked; its error comes back for the caller
+ * to record the result and rethrow.
+ * @param hooks - The hook runner.
+ * @param input - The hook to run.
+ * @param guard - A snapshot to measure against, 'fresh' to take one now, or undefined when unguarded.
+ * @returns The boundary error (or null) and any error the hook threw.
+ */
+export async function runGuardedHook(
+	hooks: HookRunner,
+	input: Parameters<HookRunner['run']>[0],
+	guard: 'fresh' | undefined | WriteGuardSnapshot,
+): Promise<HookBoundaryOutcome> {
+	const projectDir = input.context.projectDir;
+	const opened = guard === 'fresh' ? await openBoundary(projectDir) : { snapshot: guard };
+	if ('refusal' in opened) return { boundaryError: hookMessage(input.phase, opened.refusal) };
+	let thrown: { error: unknown } | undefined;
+	try {
+		await hooks.run(input);
+	} catch (err) {
+		thrown = { error: err };
+	}
+	const violation = opened.snapshot
+		? await writeBoundaryError(projectDir, opened.snapshot)
+		: null;
+	const boundaryError = hookMessage(input.phase, violation);
+	return thrown ? { boundaryError, thrown } : { boundaryError };
+}
+
+function hookMessage(phase: 'post-hook' | 'pre-hook', message: null | string): null | string {
+	if (message === null) return null;
+	return `${phase === 'pre-hook' ? 'Pre-hook' : 'Post-hook'}: ${message}`;
+}
+
+/**
+ * Fold a boundary error into a dispatch result, after any dispatch error.
+ * @param dispatch - The dispatch result so far.
+ * @param boundaryError - The boundary violation or refusal.
+ * @returns A failed, boundary-marked result.
+ */
+export function withBoundaryError(
+	dispatch: StepDispatchResult,
+	boundaryError: string,
+): StepDispatchResult {
+	const dispatchError = dispatch.ok ? undefined : dispatch.errorMessage;
+	return {
+		...dispatch,
+		boundaryFailed: true,
+		errorMessage: dispatchError ? `${dispatchError}; ${boundaryError}` : boundaryError,
+		ok: false,
+	};
+}
+
+/**
+ * Whether a managed run's own CLI stopped at its write allowlist. Only the exit code of the run a
+ * managed step launched is trusted for this: a shell step or hook may exit 76 for any reason.
+ * @param run - The managed run's terminal status and exit code.
+ * @param run.exitCode - The run's exit code.
+ * @param run.status - The run's terminal status.
+ * @returns True when the run failed with writeAllowlistViolation.
+ */
+export function managedRunCrossedBoundary(run: {
+	exitCode: null | number | undefined;
+	status: string;
+}): boolean {
+	return (
+		run.status !== 'completed' && run.exitCode === orchestratorExitCodes.writeAllowlistViolation
+	);
+}

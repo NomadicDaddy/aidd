@@ -6,6 +6,7 @@ import type { RecipeService } from '../recipeService.ts';
 import type { TelemetryService } from '../telemetryService.ts';
 
 import { configString, configStringRecord, resolveParameters } from './helpers.ts';
+import { WRITE_BOUNDARY } from './stepBoundary.ts';
 import {
 	type ExecutionContext,
 	maxRecipeDepth,
@@ -21,7 +22,7 @@ export type RecipeStepsRunner = (
 	recipe: RecipeDefinition,
 	context: ExecutionContext,
 	parentStepResultId?: string,
-) => Promise<{ errorMessage?: string | undefined; ok: boolean; stopped: boolean }>;
+) => Promise<StepExecutionResult>;
 
 export type ResumeRecipeStepsRunner = (
 	recipe: RecipeDefinition,
@@ -30,6 +31,17 @@ export type ResumeRecipeStepsRunner = (
 	parentStepResultId: string,
 	startSequenceNumber: number,
 ) => Promise<StepExecutionResult>;
+
+function failedChildResult(
+	previous: NonNullable<ResumeRecipeRefStep['previousChildResult']>,
+): StepExecutionResult {
+	return {
+		...(previous.failureKind === WRITE_BOUNDARY ? { boundaryFailed: true as const } : {}),
+		errorMessage: previous.errorMessage ?? 'Nested recipe step failed before web restart.',
+		ok: false,
+		stopped: false,
+	};
+}
 
 export class RecipeRefHandler {
 	private readonly recipeService: RecipeService;
@@ -94,7 +106,10 @@ export class RecipeRefHandler {
 				status: childResult.stopped ? 'stopped' : childResult.ok ? 'completed' : 'failed',
 			});
 		}
+		// A boundary failure inside the child recipe stops this level too, whatever the wrapper's own
+		// onFailure says.
 		return {
+			...(childResult.boundaryFailed === true ? { boundaryFailed: true as const } : {}),
 			errorMessage: childResult.errorMessage,
 			ok: childResult.ok,
 		};
@@ -142,12 +157,11 @@ export class RecipeRefHandler {
 		if (previous.status === 'stopped') return { ok: false, stopped: true };
 		if (previous.status !== 'failed') return undefined;
 		const childStep = recipe.steps[previous.sequenceNumber - 1];
-		if (childStep?.onFailure === 'continue') return undefined;
-		return {
-			errorMessage: previous.errorMessage ?? 'Nested recipe step failed before web restart.',
-			ok: false,
-			stopped: false,
-		};
+		// A child that failed at the write boundary is never continued past.
+		if (childStep?.onFailure === 'continue' && previous.failureKind !== WRITE_BOUNDARY) {
+			return undefined;
+		}
+		return failedChildResult(previous);
 	}
 
 	private async resolveReference(

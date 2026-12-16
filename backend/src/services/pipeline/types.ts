@@ -3,7 +3,7 @@ import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
 import { isStopNarrative } from 'aidd-shared/pipeline/stepStop';
 
-import type { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
+import type { pipelineSessions, pipelineStepResults, StepFailureKind } from '../../db/schema.ts';
 import type { PipelineActiveTopLevelStep, PipelineStepStatus, WebRunStatus } from '../../types.ts';
 import type { RunService } from '../runService.ts';
 import type { TelemetryInvocationSource } from '../telemetry/types.ts';
@@ -63,6 +63,11 @@ export interface StepDispatchResult {
 	 * next step is meant to act on, so it is what gets forwarded into a downstream prompt.
 	 */
 	agentMessage?: string | undefined;
+	/**
+	 * The step crossed the metadata-only .aidd/ write boundary, or the boundary could not be checked
+	 * (stepBoundary.ts). No retry, auto-fix or onFailure: continue moves past it, at any recipe depth.
+	 */
+	boundaryFailed?: true | undefined;
 	errorMessage?: string | undefined;
 	exitCode?: number | undefined;
 	/**
@@ -84,6 +89,8 @@ export interface StepDispatchResult {
 
 export interface StepExecutionResult {
 	agentMessage?: string | undefined;
+	/** As on StepDispatchResult: a boundary failure, which no onFailure policy continues past. */
+	boundaryFailed?: true | undefined;
 	errorMessage?: string | undefined;
 	noWork?: boolean | undefined;
 	ok: boolean;
@@ -234,6 +241,8 @@ export interface ResumeLeafStep extends ResumeStepBase {
 	// step's onFailure policy.
 	action: 'fail' | 're-attach';
 	failReason?: string;
+	/** A 'fail' that is a write-boundary failure, persisted with the row's failure_kind. */
+	failureKind?: StepFailureKind;
 }
 
 export interface ResumeRecipeRefStep extends ResumeStepBase {
@@ -245,6 +254,7 @@ export interface ResumeRecipeRefStep extends ResumeStepBase {
 	childStartSequenceNumber: number;
 	previousChildResult?: {
 		errorMessage?: string;
+		failureKind?: StepFailureKind;
 		sequenceNumber: number;
 		status: PipelineStepStatus;
 	};
@@ -253,6 +263,11 @@ export interface ResumeRecipeRefStep extends ResumeStepBase {
 export type ResumeInFlightStep = ResumeLeafStep | ResumeRecipeRefStep;
 
 export interface ResumeResolution {
+	/**
+	 * The last terminal top-level step failed at the write boundary, and the session was interrupted
+	 * before it ended. Resume ends the session failed instead of starting the next step.
+	 */
+	boundaryFailure?: { errorMessage?: string };
 	displayOrder: number;
 	inFlightStep?: ResumeInFlightStep;
 	// 1-based sequence number to begin/continue executeRecipeSteps from. If an

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
+import type { StepFailureKind } from '../../db/schema.ts';
 import type {
 	PipelineStepAttemptKind,
 	PipelineStepPhase,
@@ -48,6 +49,8 @@ export interface CompleteStepRowInput {
 	completedAt: number;
 	errorMessage?: string | undefined;
 	exitCode?: number | undefined;
+	/** Why a failed step failed, where that changes what may run next; NULL otherwise. */
+	failureKind?: StepFailureKind | undefined;
 	outputSummary?: string | undefined;
 	resultId: string;
 	startedAt: number;
@@ -124,6 +127,7 @@ export async function completeStepRow(db: WebDatabase, input: CompleteStepRowInp
 			durationMs: input.completedAt - input.startedAt,
 			errorMessage: input.errorMessage ?? null,
 			exitCode: input.exitCode ?? null,
+			failureKind: input.failureKind ?? null,
 			outputSummary: input.outputSummary ?? null,
 			status: input.status,
 		})

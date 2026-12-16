@@ -4,6 +4,7 @@ import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { ExecutionContext, ResumeRecipeRefStep, StepExecutionResult } from './types.ts';
 
 import { substituteConfig } from './helpers.ts';
+import { WRITE_BOUNDARY } from './stepBoundary.ts';
 import { stepParameters } from './stepParameters.ts';
 
 /**
@@ -44,9 +45,12 @@ export async function resumeRecipeRefStep(
 	let status: PipelineStepStatus = 'failed';
 	if (result.stopped) status = 'stopped';
 	else if (result.ok) status = 'completed';
+	// The wrapper keeps the marker its child recipe failed with, so a later restart still stops on it.
+	// A resumed wrapper does not run its post-hook, as before.
 	await deps.lifecycle.completeStep({
 		completedAt: Date.now(),
 		errorMessage: result.errorMessage,
+		...(result.boundaryFailed === true ? { failureKind: WRITE_BOUNDARY } : {}),
 		resultId: inFlightStep.resultId,
 		startedAt,
 		status,

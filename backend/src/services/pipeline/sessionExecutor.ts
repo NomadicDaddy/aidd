@@ -6,7 +6,7 @@ import type { BroadcastService } from './broadcastService.ts';
 import type { ReportBuilder } from './reportBuilder.ts';
 import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { StepExecutor } from './stepExecutor.ts';
-import type { ExecutionContext, ResumeResolution } from './types.ts';
+import type { ExecutionContext, ResumeResolution, StepExecutionResult } from './types.ts';
 
 import { pipelineSessions } from '../../db/schema.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
@@ -50,24 +50,43 @@ export class PipelineSessionExecutor {
 	): Promise<void> {
 		await this.markRunning(context.sessionId, 'pipeline.session.resume');
 		try {
-			const result = resolution.inFlightStep
-				? await this.input.stepExecutor.resumeRecipeSteps(
-						recipe,
-						context,
-						resolution.inFlightStep,
-					)
-				: await this.input.stepExecutor.executeRecipeSteps(
-						recipe,
-						context,
-						undefined,
-						resolution.startSequenceNumber,
-					);
+			const result = await this.resumedResult(recipe, context, resolution);
 			await this.finishResult(context, result);
 		} catch (err) {
 			await this.finalize(context, 'failed', Date.now(), stringifyError(err));
 		} finally {
 			this.clearStopFlags(context.sessionId);
 		}
+	}
+
+	// Where a restarted session picks up. A step that failed at the write boundary just before the
+	// restart ends the session there.
+	private async resumedResult(
+		recipe: RecipeDefinition,
+		context: ExecutionContext,
+		resolution: ResumeResolution,
+	): Promise<StepExecutionResult> {
+		if (resolution.boundaryFailure) {
+			return {
+				...resolution.boundaryFailure,
+				boundaryFailed: true,
+				ok: false,
+				stopped: false,
+			};
+		}
+		if (resolution.inFlightStep) {
+			return this.input.stepExecutor.resumeRecipeSteps(
+				recipe,
+				context,
+				resolution.inFlightStep,
+			);
+		}
+		return this.input.stepExecutor.executeRecipeSteps(
+			recipe,
+			context,
+			undefined,
+			resolution.startSequenceNumber,
+		);
 	}
 
 	private clearStopFlags(sessionId: string): void {

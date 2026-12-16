@@ -106,6 +106,7 @@ const EXPECTED_MIGRATION_VERSIONS = [
 	'0014_suggestions_finding_consolidation',
 	'0015_director_cycle_coverage',
 	'0016_runs_pid_start_id',
+	'0017_pipeline_step_failure_kind',
 ];
 
 describe('web database and project APIs', () => {

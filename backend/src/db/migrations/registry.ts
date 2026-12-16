@@ -16,6 +16,7 @@ import init0013 from './0013_pipeline_session_stopping.sql' with { type: 'text' 
 import init0014 from './0014_suggestions_finding_consolidation.sql' with { type: 'text' };
 import init0015 from './0015_director_cycle_coverage.sql' with { type: 'text' };
 import init0016 from './0016_runs_pid_start_id.sql' with { type: 'text' };
+import init0017 from './0017_pipeline_step_failure_kind.sql' with { type: 'text' };
 
 /**
  * Migration definitions bundled at module load time.
@@ -101,5 +102,9 @@ export const migrations: MigrationDefinition[] = [
 	{
 		sql: init0016,
 		version: '0016_runs_pid_start_id',
+	},
+	{
+		sql: init0017,
+		version: '0017_pipeline_step_failure_kind',
 	},
 ];

@@ -18,6 +18,7 @@ import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { configString, requestFromAiddCliStep, runFailureNarrative } from './helpers.ts';
 import { noWorkSummary } from './noWork.ts';
 import { consolidationGuardStopped, stoppedForPerson } from './personNeeded.ts';
+import { managedRunCrossedBoundary } from './stepBoundary.ts';
 
 interface NestedRecord {
 	resourceId: string;
@@ -176,6 +177,7 @@ export class ManagedStepHandler {
 			errorMessage:
 				completed.status === 'completed' ? undefined : runFailureNarrative(completed),
 			exitCode: completed.exitCode ?? undefined,
+			...(managedRunCrossedBoundary(completed) ? { boundaryFailed: true as const } : {}),
 			...(stoppedForPerson(completed, guardStopped) ? { needsPerson: true } : {}),
 			...(noWork === undefined ? {} : { noWork: true }),
 			ok: completed.status === 'completed',

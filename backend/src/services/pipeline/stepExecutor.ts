@@ -191,7 +191,7 @@ export class StepExecutor {
 			if (context.depth === 0 && this.afterTopLevelStep) {
 				await this.afterTopLevelStep(context.sessionId, context.projectDir);
 			}
-			if (result.stopped) return result;
+			if (result.stopped || result.boundaryFailed === true) return result;
 			if (!result.ok && (step.onFailure ?? 'stop') !== 'continue') return result;
 			if (endsRecipeOnNoWork(step, result)) {
 				return await skipRemainingSteps(
@@ -266,7 +266,7 @@ export class StepExecutor {
 		if (context.depth === 0) {
 			await this.lifecycle.progress.refreshCompleted(context.sessionId);
 		}
-		if (inFlightResult.stopped) return inFlightResult;
+		if (inFlightResult.stopped || inFlightResult.boundaryFailed === true) return inFlightResult;
 		if (!inFlightResult.ok && (step.onFailure ?? 'stop') !== 'continue') return inFlightResult;
 		if (endsRecipeOnNoWork(step, inFlightResult)) {
 			return await skipRemainingSteps(this.skipDeps(), recipe, context, parentStepResultId, {

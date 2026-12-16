@@ -10,6 +10,7 @@ import { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
 import { activeSessionStatuses, isManagedStepType } from './helpers.ts';
 import { findOrphanedRunForStep } from './orphanedRunResolver.ts';
 import { countCompletedTopLevelSteps } from './progressService.ts';
+import { lastTopLevelBoundaryFailure, owedHookCheck } from './resumeBoundary.ts';
 import { failUnresumableSession } from './sessionFailure.ts';
 import {
 	sweepStrandedStepRows,
@@ -129,12 +130,19 @@ export async function deriveResumeResolution(
 		inFlightRows.slice(1).map((row) => row.id),
 	);
 	if (!inFlightRow) {
+		const boundaryFailure = lastTopLevelBoundaryFailure(stepRows);
 		return {
+			...(boundaryFailure ? { boundaryFailure } : {}),
 			displayOrder,
 			startSequenceNumber: lastTerminalTopLevelSequence + 1,
 		};
 	}
-	const inFlightStep = await resolveInFlightStepTree(deps, inFlightRow, stepRows);
+	const inFlightStep = await resolveInFlightStepTree(
+		deps,
+		inFlightRow,
+		stepRows,
+		session.metadataOnly === 1,
+	);
 	return {
 		displayOrder,
 		inFlightStep,
@@ -146,7 +154,10 @@ async function resolveInFlightStepTree(
 	deps: ReconcilerDeps,
 	row: typeof pipelineStepResults.$inferSelect,
 	stepRows: (typeof pipelineStepResults.$inferSelect)[],
+	metadataOnly: boolean,
 ): Promise<ResumeInFlightStep> {
+	const owed = metadataOnly ? await owedHookCheck(deps.db, row, stepRows) : undefined;
+	if (owed) return owed;
 	const stepIndex = row.sequenceNumber - 1;
 	if (row.stepType === 'recipe-ref') {
 		const directStepRows = stepRows.filter(
@@ -167,7 +178,7 @@ async function resolveInFlightStepTree(
 			activeChildren.slice(1).map((candidate) => candidate.id),
 		);
 		const child = activeChild
-			? await resolveInFlightStepTree(deps, activeChild, stepRows)
+			? await resolveInFlightStepTree(deps, activeChild, stepRows, metadataOnly)
 			: undefined;
 		return {
 			action: 'resume-recipe',
@@ -180,6 +191,9 @@ async function resolveInFlightStepTree(
 						previousChildResult: {
 							...(previousChild.errorMessage
 								? { errorMessage: previousChild.errorMessage }
+								: {}),
+							...(previousChild.failureKind
+								? { failureKind: previousChild.failureKind }
 								: {}),
 							sequenceNumber: previousChild.sequenceNumber,
 							status: previousChild.status as PipelineStepStatus,

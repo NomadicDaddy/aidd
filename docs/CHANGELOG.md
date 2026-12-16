@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.19] - 2026-12-16
+
+### Fixed
+
+- When merge-back refuses to land a run because commits would bring staged skill references into the project, the run now says so and says why. Before, it parked as an ordinary merge conflict, and its summary told you to resolve the run branch by hand, when there was nothing to resolve. It now stops with its own reason, `staged_reference_landing_refused`, shown in the run history as "Parked: staged reference". Its summary and its line in the run ledger name every offending commit and path, and say whether the commit is on the run branch or came from the conflict resolver's merge. The advice fits each case. For a run-branch commit, drop the staged copy from that commit and then merge by hand. For a resolver commit, which was discarded with its scratch worktree, merge the run branch by hand and keep the staged copy out. The summary also says the project branch was left untouched and gives the preserved worktree's branch and folder. As before, the run exits 77, its metadata isn't written back and the worktree is kept. If git can't list the run branch's commits to tell where a commit came from, the run is blocked rather than guessing.
+
 ## [3.11.18] - 2026-12-15
 
 ### Fixed

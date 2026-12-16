@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.26] - 2026-12-16
+
+### Fixed
+
+- When a run's process has died and the panel cleans up the worktree it left behind, at startup or in its sweep, the cleanup no longer deletes work. It keeps the worktree and its branch when the worktree has uncommitted changes, when its checked-out commit or its branch has commits that are not in the project's HEAD, when an iteration log has no identical copy in the project's `.aidd/iterations`, or when the folder is not one of the project's linked worktrees. It keeps them too when any of these can't be checked within 10 seconds. Removal goes through git without forcing it, and only while the worktree is still at the commit that was checked. The branch is deleted only at the commit that was checked, and only when no worktree lists it as checked out. Other worktrees' registrations are left alone. The failed run's error message, as saved and as shown live, says where a kept worktree is, on which branch and why. When cleanup stopped part way, the message says so, with git's own message, and says that part of it may already be gone.
+
 ## [3.11.25] - 2026-12-16
 
 ### Fixed

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { type VersionHeading, versionHeadings } from './headings.ts';
+import { changelogBodyEnd, notesBetween } from './notes-range.ts';
 
 export interface PackageJsonShape {
 	version?: unknown;
@@ -60,7 +61,8 @@ export async function readVersionInfo(
 	// boundary. A leading `## [Unreleased]` holds changes no cut has stamped yet (fleet versioning
 	// rule, #38767): it is not a version, so it is passed over. Anywhere else it is out of order,
 	// and parity refuses it on its own (Roger #38866).
-	const headings = versionHeadings(fromMarkdown(changelogText));
+	const tree = fromMarkdown(changelogText);
+	const headings = versionHeadings(tree);
 	const versions = headings[0]?.label === 'Unreleased' ? headings.slice(1) : headings;
 	if (versions.some((heading) => heading.label === 'Unreleased')) {
 		throw new Error('docs/CHANGELOG.md: [Unreleased] must be the first section, if present');
@@ -70,10 +72,15 @@ export async function readVersionInfo(
 		throw new Error('docs/CHANGELOG.md must start with a version heading');
 	}
 	return {
-		changelogEntry:
+		changelogEntry: notesBetween(
+			tree,
+			changelogText,
+			newest.offset,
 			sinceVersion === undefined
-				? changelogText.slice(newest.offset, versions[1]?.offset).trim()
-				: extractChangelogRange(changelogText, versions, sinceVersion),
+				? (versions[1]?.offset ?? changelogBodyEnd(tree, changelogText))
+				: sinceRangeEnd(versions, sinceVersion),
+			headings,
+		),
 		changelogText,
 		changelogVersion: newest.label,
 		packageVersion: packageJson.version,
@@ -100,15 +107,11 @@ export function formatReleaseNotes(info: VersionInfo): string {
 	return [`# aidd v${info.packageVersion}`, '', info.changelogEntry.trim(), ''].join('\n');
 }
 
-// Every section from the newest version's heading (`versions[0]`) down to the previous release's
+// Where the notes from the newest version's heading (`versions[0]`) end: the previous release's
 // parsed heading. The previous release must have a heading below the newest one: a since-version
 // the changelog doesn't name, or the newest version itself, is refused rather than rendering an
 // empty or partial range.
-function extractChangelogRange(
-	changelogText: string,
-	versions: VersionHeading[],
-	since: string,
-): string {
+function sinceRangeEnd(versions: VersionHeading[], since: string): number {
 	const [newest] = versions;
 	if (newest === undefined)
 		throw new Error('docs/CHANGELOG.md must start with a version heading');
@@ -121,5 +124,5 @@ function extractChangelogRange(
 	if (end === undefined) {
 		throw new Error(`docs/CHANGELOG.md has no [${since}] heading below [${newest.label}]`);
 	}
-	return changelogText.slice(newest.offset, end.offset).trim();
+	return end.offset;
 }

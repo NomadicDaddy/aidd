@@ -4,7 +4,7 @@
  * block is never a boundary and the notes are cut from the document the check reads (Roger
  * #100038).
  */
-import type { Heading, Root } from 'mdast';
+import type { Heading, PhrasingContent, Root } from 'mdast';
 
 export interface VersionHeading {
 	/** The bracketed label: a version such as `3.9.1`, or `Unreleased`. */
@@ -34,5 +34,17 @@ export function versionHeadings(tree: Root): VersionHeading[] {
 }
 
 function headingText(heading: Heading): string {
-	return heading.children.map((child) => ('value' in child ? child.value : '')).join('');
+	return phrasingText(heading.children);
+}
+
+// A heading's visible text. A bracket whose label the changelog defines, as Keep a Changelog does
+// with `[3.1.0]: https://…` at the foot, parses as a linkReference, shortcut, collapsed or full,
+// and reads back as `[` its text `]`, the same as an undefined one.
+function phrasingText(nodes: readonly PhrasingContent[]): string {
+	return nodes
+		.map((node) => {
+			if (node.type === 'linkReference') return `[${phrasingText(node.children)}]`;
+			return 'value' in node ? node.value : '';
+		})
+		.join('');
 }

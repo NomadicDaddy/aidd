@@ -22,6 +22,8 @@ const JSON_ONLY: Record<string, string> = {
 	channels: 'Edited through the dedicated telegram key on the settings payload.',
 	complexityTieredPlanning: 'Planner-internal tier switch; power-user knob, JSON only.',
 	consistencyGateEnabled: 'Orchestrator gate toggle; power-user knob, JSON only.',
+	dependencyHolds:
+		'Read only by the dependency-updates skill, from the user-level file; a hold is an owner policy edited in JSON.',
 	director:
 		'Edited through the flattened directorChat*/directorSuggestion* keys. The deprecated schedule block is read once to seed the built-in Director scheduled task, then owned by that task.',
 	preflightDoctor: 'Defaults on; disabling it is a debugging escape hatch, JSON only.',

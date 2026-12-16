@@ -117,6 +117,7 @@ function expectedDocumentedDefaults(): Record<string, string> {
 		complexityTieredPlanning: code(false),
 		consistencyGateEnabled: code(false),
 		defaultProvider: code('zhipu'),
+		dependencyHolds: 'none',
 		directAi: 'disabled',
 		director: 'none',
 		dirtyTreeThreshold: code(defaults.dirtyTreeThreshold),

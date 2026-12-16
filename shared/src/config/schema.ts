@@ -152,6 +152,13 @@ export const configSchema = z
 		complexityTieredPlanning: z.boolean().optional(),
 		consistencyGateEnabled: z.boolean().optional(),
 		defaultProvider: z.string().optional(),
+		// Packages the dependency-updates skill never bumps, at any level. Read from the user config.
+		dependencyHolds: z
+			.record(
+				z.string().min(1),
+				z.object({ reason: z.string().min(1), version: z.string().min(1) }).strict(),
+			)
+			.optional(),
 		directAi: directAiSchema.optional(),
 		director: directorSchema.optional(),
 		dirtyTreeThreshold: z.number().int().nonnegative().optional(),

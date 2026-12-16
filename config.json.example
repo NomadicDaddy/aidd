@@ -85,6 +85,7 @@
 	"complexityTieredPlanning": false,
 	"consistencyGateEnabled": false,
 	"defaultProvider": "zhipu",
+	"dependencyHolds": {},
 	"directAi": {
 		"baseUrl": "https://api.z.ai/api/paas/v4",
 		"enabled": false,

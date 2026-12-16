@@ -62,4 +62,12 @@ describe('feature review sweep validator detail', () => {
 		const report = await reportWith({ ok: false, skipped: false, status: 1 });
 		expect(report).toContain('- Detail: no validator output captured');
 	});
+
+	// The backlog-semantic-fixes count only ever counted the verificationEvidence backfill, which the
+	// sweep no longer does, so the report has no such line.
+	test('has no backlog semantic fixes line', async () => {
+		const report = await reportWith({ ok: true, skipped: false, status: 0, stdout: '' });
+		expect(report).toContain('- Compliance/schema fixes:');
+		expect(report.toLowerCase()).not.toContain('semantic fixes');
+	});
 });

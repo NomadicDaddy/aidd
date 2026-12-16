@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { BACKLOG_STATUSES, TODAY } from './constants.ts';
+import { TODAY } from './constants.ts';
 import { getGitStatusPaths, isAllowedAppMutation, runValidator } from './git-guard.ts';
 import { buildAfterSummary, buildInventorySummary, collectDuplicateHints } from './inventory.ts';
 import { detectIndent, detectNewline, parseJsonWithRepair, stringifyJson } from './json-repair.ts';
@@ -92,7 +92,6 @@ function buildResolutionMaps(features: FeatureRecord[]): ResolutionMaps {
 }
 
 interface NormalizeAllResult {
-	backlogSemanticFixes: number;
 	complianceFixes: number;
 	invalidJsonRepairs: number;
 	manualFollowUps: string[];
@@ -106,7 +105,6 @@ function normalizeAll(
 ): NormalizeAllResult {
 	let invalidJsonRepairs = 0;
 	let complianceFixes = 0;
-	let backlogSemanticFixes = 0;
 	let touchedFeatureFiles = 0;
 	const manualFollowUps: string[] = [];
 
@@ -129,16 +127,7 @@ function normalizeAll(
 		feature.manualFollowUps = normalized.manualFollowUps;
 		manualFollowUps.push(...normalized.manualFollowUps);
 
-		const complianceActionCount = normalized.actions.filter(
-			(action) => !action.startsWith('backfilled verificationEvidence'),
-		).length;
-		const semanticActionCount = BACKLOG_STATUSES.has(String(normalized.json['status']))
-			? normalized.actions.filter((action) =>
-					action.startsWith('backfilled verificationEvidence'),
-				).length
-			: 0;
-		complianceFixes += complianceActionCount;
-		backlogSemanticFixes += semanticActionCount;
+		complianceFixes += normalized.actions.length;
 		if (feature.wasRepaired) {
 			invalidJsonRepairs += 1;
 		}
@@ -153,7 +142,6 @@ function normalizeAll(
 	}
 
 	return {
-		backlogSemanticFixes,
 		complianceFixes,
 		invalidJsonRepairs,
 		manualFollowUps,
@@ -199,7 +187,6 @@ export function scanApp(app: DiscoveredApp, options: SweepOptions): AppSummary {
 		after,
 		app,
 		autoClosedRedundant: 0,
-		backlogSemanticFixes: fixes.backlogSemanticFixes,
 		before,
 		complianceFixes: fixes.complianceFixes,
 		duplicateHints,

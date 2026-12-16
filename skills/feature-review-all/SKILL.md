@@ -78,9 +78,7 @@ feature-review-all [--apps <app,...>] [--dry-run] [--report-only]
 - Canonical schema is `spec` plus `affectedFiles`
 - Alias fields (`acceptance_criteria`, `file_locations`) must be rewritten to the canonical fields
 - Audit features should keep `auditSource`, `auditSeverity`, and `affectedFiles`
-- `verificationEvidence` is a current standard for audit findings, but it must never be fabricated
-- For backlog audit findings, only backfill `verificationEvidence` when the evidence is already concrete in the feature content
-- For completed historical audit findings, report missing `verificationEvidence` but do not invent it
+- Audit findings keep their evidence in `description`, as a `Verified:` line (`audits/SEVERITY_CLASSIFICATION.md`); there is no separate evidence field, and the sweep adds none
 
 ## Outputs
 

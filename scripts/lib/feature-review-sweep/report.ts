@@ -122,7 +122,6 @@ export function buildPerAppReport(summary: AppSummary): string {
 	lines.push('');
 	lines.push(`- Invalid JSON repairs: ${summary.invalidJsonRepairs}`);
 	lines.push(`- Compliance/schema fixes: ${summary.complianceFixes}`);
-	lines.push(`- Backlog semantic fixes: ${summary.backlogSemanticFixes}`);
 	lines.push(`- Auto-closed redundant features: ${summary.autoClosedRedundant}`);
 	lines.push(`- Touched feature files: ${summary.touchedFeatureFiles}`);
 	lines.push(`- Orphan feature dirs removed: ${summary.removedOrphanDirs}`);
@@ -169,7 +168,6 @@ export function buildAggregateReport(runSummary: RunSummary): string {
 	lines.push(`- Total features discovered: ${runSummary.totals.totalFeatures}`);
 	lines.push(`- Invalid JSON repaired: ${runSummary.totals.invalidJsonRepairs}`);
 	lines.push(`- Compliance/schema fixes: ${runSummary.totals.complianceFixes}`);
-	lines.push(`- Backlog semantic fixes: ${runSummary.totals.backlogSemanticFixes}`);
 	lines.push(`- Auto-closed redundant features: ${runSummary.totals.autoClosedRedundant}`);
 	lines.push(`- Manual follow-ups: ${runSummary.totals.manualFollowUps}`);
 	lines.push(`- Unsafe out-of-scope diffs: ${runSummary.totals.unsafeDiffs}`);
@@ -183,7 +181,7 @@ export function buildAggregateReport(runSummary: RunSummary): string {
 				? 'PASS'
 				: 'FAIL';
 		lines.push(
-			`- ${app.app.name}: total ${app.before.total}, repaired ${app.invalidJsonRepairs}, compliance fixes ${app.complianceFixes}, backlog semantic fixes ${app.backlogSemanticFixes}, manual follow-ups ${app.manualFollowUps.length}, validator ${validatorState}`,
+			`- ${app.app.name}: total ${app.before.total}, repaired ${app.invalidJsonRepairs}, compliance fixes ${app.complianceFixes}, manual follow-ups ${app.manualFollowUps.length}, validator ${validatorState}`,
 		);
 	}
 	lines.push('');

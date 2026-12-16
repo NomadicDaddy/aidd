@@ -1,9 +1,4 @@
-import {
-	CANONICAL_KEY_ORDER,
-	COMPLETED_STATUSES,
-	REQUIRED_FIELDS,
-	VALID_STATUSES,
-} from './constants.ts';
+import { CANONICAL_KEY_ORDER, REQUIRED_FIELDS, VALID_STATUSES } from './constants.ts';
 import {
 	type FeatureJson,
 	type NormalizeContext,
@@ -22,7 +17,6 @@ function trimStringFields(feature: FeatureJson): void {
 		'spec',
 		'auditSource',
 		'auditSeverity',
-		'verificationEvidence',
 	];
 
 	for (const key of keys) {
@@ -48,43 +42,6 @@ function canonicalizeDependencies(rawDependencies: unknown): unknown[] {
 
 function normalizeDependency(dep: unknown): string {
 	return typeof dep === 'string' ? dep.trim() : '';
-}
-
-function maybeBackfillVerificationEvidence(
-	feature: FeatureJson,
-	context: NormalizeContext,
-	manualFollowUps: string[],
-	actions: string[],
-): void {
-	if (!feature['auditSource'] || feature['verificationEvidence']) {
-		return;
-	}
-
-	const isCompleted = COMPLETED_STATUSES.has(String(feature['status']));
-	const description = feature['description'];
-	const evidenceMatch =
-		typeof description === 'string'
-			? description.match(/(?:Verified|Confirmed):\s*([\s\S]+)$/)
-			: null;
-
-	if (!evidenceMatch?.[1]) {
-		if (isCompleted) {
-			manualFollowUps.push(
-				`${context.id}: missing verificationEvidence on completed audit feature; reported only`,
-			);
-		}
-		return;
-	}
-
-	if (isCompleted) {
-		manualFollowUps.push(
-			`${context.id}: concrete verification evidence exists in description but was not backfilled because the feature is historical/completed`,
-		);
-		return;
-	}
-
-	feature['verificationEvidence'] = evidenceMatch[1].trim();
-	actions.push('backfilled verificationEvidence from description evidence');
 }
 
 function orderFeatureKeys(feature: FeatureJson): FeatureJson {
@@ -248,8 +205,6 @@ export function normalizeFeature(json: FeatureJson, context: NormalizeContext): 
 			manualFollowUps.push(`${next['id'] || context.dir}: missing required field "${field}"`);
 		}
 	}
-
-	maybeBackfillVerificationEvidence(next, context, manualFollowUps, actions);
 
 	return {
 		actions,

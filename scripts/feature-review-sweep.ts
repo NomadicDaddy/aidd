@@ -36,10 +36,6 @@ function main(): void {
 	const appSummaries = apps.map((app) => scanApp(app, options));
 	const totals: RunTotals = {
 		autoClosedRedundant: appSummaries.reduce((sum, item) => sum + item.autoClosedRedundant, 0),
-		backlogSemanticFixes: appSummaries.reduce(
-			(sum, item) => sum + item.backlogSemanticFixes,
-			0,
-		),
 		complianceFixes: appSummaries.reduce((sum, item) => sum + item.complianceFixes, 0),
 		invalidJsonRepairs: appSummaries.reduce((sum, item) => sum + item.invalidJsonRepairs, 0),
 		manualFollowUps: appSummaries.reduce((sum, item) => sum + item.manualFollowUps.length, 0),

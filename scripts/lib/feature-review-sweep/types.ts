@@ -124,7 +124,6 @@ export interface AppSummary {
 	after: InventorySummary;
 	app: DiscoveredApp;
 	autoClosedRedundant: number;
-	backlogSemanticFixes: number;
 	before: InventorySummary;
 	complianceFixes: number;
 	duplicateHints: string[][];
@@ -142,7 +141,6 @@ export interface AppSummary {
 
 export interface RunTotals {
 	autoClosedRedundant: number;
-	backlogSemanticFixes: number;
 	complianceFixes: number;
 	invalidJsonRepairs: number;
 	manualFollowUps: number;

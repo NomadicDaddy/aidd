@@ -56,6 +56,9 @@ export const CANONICAL_KEY_ORDER = [
 	'justFinishedAt',
 	'auditSource',
 	'auditSeverity',
+	// Ordering only: a record that already carries this key keeps its place, so the sweep leaves it
+	// byte-identical. The sweep never adds, trims or reports the field; audit evidence lives in
+	// description (audits/SEVERITY_CLASSIFICATION.md).
 	'verificationEvidence',
 	'affectedFiles',
 ];

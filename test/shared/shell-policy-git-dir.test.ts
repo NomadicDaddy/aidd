@@ -110,6 +110,25 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		expect(verdict('ln -s .git/config')).toBeNull();
 	});
 
+	// The first `t` in a cluster takes the rest of the word, even when the folder holds a `t`
+	// (Roger #101497, Morticia #101498). Reading to the last `t` would judge only a suffix.
+	test('a clustered -t keeps its whole attached folder', () => {
+		const inGit = (command: string) =>
+			checkBashWorkspacePolicy(command, '/workspace/project/.git', cwd);
+		expect(inGit('cp -vtattic evil')).toContain(GIT_DIRECTORY);
+		expect(verdict('cp -vtattic .git/config')).toBeNull();
+		// `t.git` is not `.git`; a suffix read would see `.git/hooks` and refuse.
+		expect(verdict('cp -vtt.git/hooks .git/config')).toBeNull();
+		expect(verdict('install -Dtt.git evil')).toBeNull();
+		for (const command of [
+			'cp -vt.git/hooks evil',
+			'install -Dt.git/hooks evil',
+			'ln -st.git/x a',
+		]) {
+			expect(verdict(command)).toContain(GIT_DIRECTORY);
+		}
+	});
+
 	// A relative target is resolved where the command runs, and after each cd it makes.
 	test('a target after cd is judged from the folder it runs in', () => {
 		expect(verdict('cd .git && rm index')).toContain(GIT_DIRECTORY);

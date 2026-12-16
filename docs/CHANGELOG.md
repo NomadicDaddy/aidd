@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.22] - 2026-12-16
+
+### Added
+
+- A new bundled skill, `catalog-usage`, lists every bundled recipe and skill with whether anything in the repository references it, and whether only one recipe or only the docs use it. Each item gets a suggestion, keep or document as a specialist, with a one-line reason. The report goes to `.aidd/reports/catalog-usage-YYYY-MM-DD.md`, and the skill retires, renames and disables nothing. The panel cannot yet prove that its launch history is complete, so the report's launch counts and last-launched dates read `unknown`, its header says why, and it marks no item a candidate for retirement.
+
 ## [3.11.21] - 2026-12-16
 
 ### Added

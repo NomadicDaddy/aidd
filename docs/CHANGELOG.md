@@ -12,7 +12,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
-- The feature-review sweep no longer adds or asks for a `verificationEvidence` field on audit findings. aidd's finding contract has no such field: a finding's evidence goes in its description, as a `Verified:` line. Before, the sweep copied the text after "Verified:" into a new field on open findings and listed every completed finding without one as a manual follow-up. Its report also loses the "Backlog semantic fixes" count, which only ever counted that copy. A record that already carries the field is left exactly as it is. The feature-review-all skill now says the same.
+- The feature-review sweep no longer adds or asks for a `verificationEvidence` field on audit findings. aidd's finding contract has no such field: a finding's evidence goes in its description, as a `Verified:` line. Before, the sweep copied the text after "Verified:" into a new field on open findings and listed every completed finding without one as a manual follow-up. Its report also loses the "Backlog semantic fixes" count, which only ever counted that copy. A record that already carries the field keeps that field's value and place; the sweep can still tidy the record's other fields as before. The feature-review-all skill now says evidence goes in the description.
 
 ## [3.11.15] - 2026-12-15
 

@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.20] - 2026-12-16
+
+### Fixed
+
+- aidd's release checks now read a changelog version heading whose label has a link defined for it, as Keep a Changelog writes with lines such as `[3.1.0]: https://…` at the foot of the file. Before, such a heading, `[Unreleased]` included, was skipped. The version check then read an older version and blamed VERSION and package.json, though nothing wrong could ship. Version parity, the release notes, the fresh-release check and the mention check all read the heading as they do one without a link. The release notes also stop where those link definitions begin, so they no longer pull them in when the changelog has only one version. A definition that the notes' own text uses is copied after them.
+
 ## [3.11.19] - 2026-12-16
 
 ### Fixed

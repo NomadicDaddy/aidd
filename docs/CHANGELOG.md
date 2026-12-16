@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.17] - 2026-12-15
+
+### Fixed
+
+- Setting up a new project on a drive that can't make hard links, such as one formatted FAT or exFAT or a network share that refuses them, now explains what went wrong. aidd adds the project's package.json with a hard link so that it never replaces one already there. When the drive refused that link, aidd stopped with only the raw system error. Now it names the project folder, says the drive refused the link, and says what is left: the root scaffold files are in place, but package.json and aidd's metadata files were not written. Run it again after moving the project to a drive that supports hard links. A package.json that already exists is handled as before.
+
 ## [3.11.16] - 2026-12-15
 
 ### Changed

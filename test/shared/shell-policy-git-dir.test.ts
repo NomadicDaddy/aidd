@@ -43,6 +43,13 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		'cp -rt.git/hooks evil',
 		'install -Dt.git/hooks evil',
 		'ln -svt.git/hooks evil',
+		// Grouped and abbreviated options GNU accepts (Roger #101489).
+		'install -dv .git/hooks build',
+		'install -vd .git/x',
+		'install --dir .git/x',
+		'cp --target .git/hooks evil',
+		'cp --target=.git/hooks evil',
+		'ln --t=.git/hooks evil',
 		// A quoted target after a real redirection is still the target.
 		'echo x > ".git/config"',
 	])('denies a write to or deletion of a .git directory: %j', (command) => {
@@ -82,6 +89,9 @@ describe('shell workspace policy - writes to a .git directory', () => {
 		// After --, an option-shaped word is a literal operand, here only read.
 		'cp -- -t .git/config backup',
 		'install -- -d .git/config backup',
+		// A value-taking letter ends the cluster: -m's value holds the d and t.
+		'install -mdt .git/config backup',
+		'cp --target=backup .git/config',
 		// A > inside quotes is text, not a redirection.
 		'echo "x > .git/config"',
 		"grep '>> .git/config' notes.txt",

@@ -81,6 +81,60 @@ describe('a write-boundary failure stops the recipe', () => {
 		}
 	});
 
+	test('a nested hook that crosses the boundary and then throws still stops the wrapper, with no retry', async () => {
+		const projectDir = await gitProject();
+		const child = recipe('child', [
+			managed('inner', { postHookJson: WRITES_OUTSIDE }),
+			managed('inner-two'),
+		]);
+		const h = boundaryHarness(projectDir, { child });
+		// The hook's own row write fails after its command has written outside.txt, so HookRunner
+		// throws after the violation, as any hook failure past its command would.
+		const hookRows = new Set<string>();
+		const create = h.lifecycle.createStepResult.bind(h.lifecycle);
+		const complete = h.lifecycle.completeStep.bind(h.lifecycle);
+		h.lifecycle.createStepResult = async (input) => {
+			const row = await create(input);
+			if (input.stepType === 'hook') hookRows.add(row.id);
+			return row;
+		};
+		h.lifecycle.completeStep = async (input) => {
+			if (hookRows.has(input.resultId)) throw new Error('hook row write failed');
+			return complete(input);
+		};
+		try {
+			await seedSession(h.db, projectDir, 2);
+			const result = await h.executor.executeRecipeSteps(
+				recipe('recipe', [
+					{
+						configJson: { recipeName: 'child' },
+						id: 'wrap',
+						name: 'wrap',
+						onFailure: 'continue',
+						retryCount: 2,
+						stepType: 'recipe-ref',
+					},
+					managed('after'),
+				]),
+				metadataContext(projectDir),
+			);
+			expect(result).toMatchObject({ boundaryFailed: true, ok: false });
+			expect(h.launched).toEqual(['inner']);
+			const rows = await sessionRows(h.db);
+			expect(rows.filter((row) => row.stepName === 'wrap')).toHaveLength(1);
+			const wrapper = rows.find((row) => row.stepName === 'wrap');
+			expect(wrapper?.failureKind).toBe('write-boundary');
+			expect(wrapper?.errorMessage).toContain('outside.txt');
+			expect(wrapper?.errorMessage).toContain('the hook then threw: hook row write failed');
+			expect(rows.find((row) => row.stepName === 'inner')?.failureKind).toBe(
+				'write-boundary',
+			);
+		} finally {
+			h.sqlite.close();
+			await removeTempTree(projectDir);
+		}
+	});
+
 	test("a recipe-ref wrapper's own pre-hook is checked, and its child recipe never starts", async () => {
 		const projectDir = await gitProject();
 		const h = boundaryHarness(projectDir, { child: recipe('child', [managed('inner')]) });

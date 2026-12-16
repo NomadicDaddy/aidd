@@ -8,7 +8,12 @@ import type {
 import type { StepRunnerDeps } from './stepRunner.ts';
 
 import { stringifyError } from './helpers.ts';
-import { withBoundaryError, WRITE_BOUNDARY, writeBoundaryError } from './stepBoundary.ts';
+import {
+	HookBoundaryError,
+	withBoundaryError,
+	WRITE_BOUNDARY,
+	writeBoundaryError,
+} from './stepBoundary.ts';
 import {
 	type ExecutionContext,
 	type StepDispatchResult,
@@ -96,6 +101,10 @@ async function dispatchOnce(
 			async (runId) => deps.lifecycle.setStepRunId(row.id, runId),
 		);
 	} catch (err) {
+		// A nested step's hook that crossed the boundary and threw still stops this wrapper.
+		if (err instanceof HookBoundaryError) {
+			return { boundaryFailed: true, errorMessage: err.message, ok: false };
+		}
 		return { errorMessage: stringifyError(err), ok: false };
 	}
 }

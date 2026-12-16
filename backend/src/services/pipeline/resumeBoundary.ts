@@ -2,7 +2,7 @@ import type { WebDatabase } from '../../db/client.ts';
 import type { pipelineStepResults } from '../../db/schema.ts';
 import type { ResumeLeafStep, ResumeResolution } from './types.ts';
 
-import { WRITE_BOUNDARY } from './stepBoundary.ts';
+import { BOUNDARY_PENDING, WRITE_BOUNDARY } from './stepBoundary.ts';
 import { terminalizeStrandedDescendants } from './stepRowSweeps.ts';
 
 type StepRow = typeof pipelineStepResults.$inferSelect;
@@ -28,31 +28,25 @@ export function lastTopLevelBoundaryFailure(
 	return last.errorMessage === null ? {} : { errorMessage: last.errorMessage };
 }
 
-// A hook of the in-flight step that was itself still running when the web app stopped. Hooks
-// parent to the step's first attempt row, so every attempt row of the step is looked under.
-function owedHook(row: StepRow, stepRows: readonly StepRow[]): StepRow | undefined {
-	const attemptIds = new Set(
-		stepRows
-			.filter(
-				(candidate) =>
-					candidate.phase === 'step' &&
-					candidate.parentStepResultId === row.parentStepResultId &&
-					candidate.sequenceNumber === row.sequenceNumber,
-			)
-			.map((candidate) => candidate.id),
-	);
-	return stepRows.find(
-		(candidate) =>
-			candidate.phase !== 'step' &&
-			inFlight(candidate) &&
-			attemptIds.has(candidate.parentStepResultId ?? ''),
-	);
+// Every attempt row of the step: hooks parent to its first attempt row, while the marker sits on
+// the attempt in flight.
+function attemptRowIds(row: StepRow, stepRows: readonly StepRow[]): string[] {
+	return stepRows
+		.filter(
+			(candidate) =>
+				candidate.phase === 'step' &&
+				candidate.parentStepResultId === row.parentStepResultId &&
+				candidate.sequenceNumber === row.sequenceNumber,
+		)
+		.map((candidate) => candidate.id);
 }
 
 /**
- * In a metadata-only session, an in-flight step whose hook was still running when the web app
- * stopped never had that hook checked against the .aidd/ boundary. It is failed as a boundary
- * failure, with its stranded rows terminalized, instead of being resumed or re-attached.
+ * An in-flight step still marked 'boundary-pending' stopped while a hook's .aidd/ boundary check was
+ * owed: during the hook, or after its row finished and before its check. It is failed as a boundary
+ * failure instead of being resumed or re-attached. Its stranded rows are terminalized first; the
+ * marker on the step row itself stays until that row's failure is written, so a second restart in
+ * between still finds it.
  * @param db - The web database.
  * @param row - The in-flight step row.
  * @param stepRows - The session's step rows.
@@ -63,15 +57,14 @@ export async function owedHookCheck(
 	row: StepRow,
 	stepRows: readonly StepRow[],
 ): Promise<ResumeLeafStep | undefined> {
-	const hook = owedHook(row, stepRows);
-	if (!hook) return undefined;
-	await terminalizeStrandedDescendants(db, row.id, stepRows);
-	if (hook.parentStepResultId !== null && hook.parentStepResultId !== row.id) {
-		await terminalizeStrandedDescendants(db, hook.parentStepResultId, stepRows);
+	if (row.failureKind !== BOUNDARY_PENDING) return undefined;
+	for (const id of attemptRowIds(row, stepRows)) {
+		await terminalizeStrandedDescendants(db, id, stepRows);
 	}
 	return {
 		action: 'fail',
-		failReason: `The web app stopped during this step's ${hook.phase}, so its .aidd/ write-boundary check never ran; the worktree is unverified.`,
+		failReason:
+			'The web app stopped while a hook of this step was owed its .aidd/ write-boundary check, so the check never completed; the worktree is unverified.',
 		failureKind: WRITE_BOUNDARY,
 		resultId: row.id,
 		runId: row.runId,

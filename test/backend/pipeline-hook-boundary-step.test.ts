@@ -81,6 +81,51 @@ describe('each hook of a metadata-only step is checked on its own', () => {
 		}
 	});
 
+	test('the step row is marked as owing the check while a guarded hook runs, and cleared when it passes', async () => {
+		const projectDir = await gitProject();
+		let markDuringHook: null | string | undefined;
+		const { h, run } = await runStep(
+			projectDir,
+			{ ...STEP, postHookJson: { command: 'x' } },
+			OK,
+			async () => {
+				markDuringHook = (await sessionRows(h.db))[0]?.failureKind;
+				await Bun.write(join(projectDir, '.aidd', 'hook.txt'), 'x');
+			},
+		);
+		try {
+			expect(await run).toMatchObject({ ok: true });
+			expect(markDuringHook).toBe('boundary-pending');
+			const row = (await sessionRows(h.db))[0];
+			expect(row?.status).toBe('completed');
+			expect(row?.failureKind).toBeNull();
+		} finally {
+			h.sqlite.close();
+			await removeTempTree(projectDir);
+		}
+	});
+
+	test('a passing pre-hook clears the mark before the dispatch, so a restart mid-run re-attaches', async () => {
+		const projectDir = await gitProject();
+		let markDuringDispatch: null | string | undefined = 'unread';
+		const { h, run } = await runStep(
+			projectDir,
+			{ ...STEP, preHookJson: { command: 'x' } },
+			async () => {
+				markDuringDispatch = (await sessionRows(h.db))[0]?.failureKind;
+				return { ok: true };
+			},
+			async () => Bun.write(join(projectDir, '.aidd', 'hook.txt'), 'x').then(() => {}),
+		);
+		try {
+			expect(await run).toMatchObject({ ok: true });
+			expect(markDuringDispatch).toBeNull();
+		} finally {
+			h.sqlite.close();
+			await removeTempTree(projectDir);
+		}
+	});
+
 	test('a pre-hook that writes outside .aidd/ stops the step before its dispatch', async () => {
 		const projectDir = await gitProject();
 		const { dispatched, h, run } = await runStep(

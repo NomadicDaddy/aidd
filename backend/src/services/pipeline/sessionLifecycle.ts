@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
+import type { StepFailureKind } from '../../db/schema.ts';
 import type { PipelineSessionStatus, PipelineStepResultRecord } from '../../types.ts';
 import type { TelemetryService } from '../telemetryService.ts';
 import type { BroadcastService } from './broadcastService.ts';
@@ -25,6 +26,7 @@ import {
 	insertStepResult,
 	linkStepRowRun,
 	markStepRowRunning,
+	setStepRowFailureKind,
 } from './stepRowWriter.ts';
 
 export type { ReconcileResult } from './sessionReconciler.ts';
@@ -260,6 +262,10 @@ export class SessionLifecycle {
 
 	async completeStep(input: CompleteStepRowInput): Promise<void> {
 		await completeStepRow(this.db, input);
+	}
+
+	async setStepFailureKind(resultId: string, failureKind: null | StepFailureKind): Promise<void> {
+		await setStepRowFailureKind(this.db, resultId, failureKind);
 	}
 
 	async setStepRunId(resultId: string, runId: string): Promise<void> {

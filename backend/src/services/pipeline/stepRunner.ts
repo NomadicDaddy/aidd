@@ -10,8 +10,10 @@ import type { ExecutionContext, StepDispatchResult, StepExecutionResult } from '
 import { substituteConfig } from './helpers.ts';
 import { runAttempts } from './stepAttempts.ts';
 import {
+	BOUNDARY_PENDING,
 	type HookBoundaryOutcome,
 	openBoundary,
+	rethrowHook,
 	runGuardedHook,
 	stepGuard,
 	withBoundaryError,
@@ -54,6 +56,24 @@ function hookInput(
 	};
 }
 
+// A guarded hook marks its step row 'boundary-pending' until its check has passed, so a restart
+// anywhere in between, even after the hook's own row has finished, fails the step as unverified. A
+// failed check is recorded with the step's terminal result instead.
+async function checkedHook(
+	frame: StepFrame,
+	rowId: string,
+	input: Parameters<HookRunner['run']>[0],
+	guard: 'fresh' | undefined | WriteGuardSnapshot,
+): Promise<HookBoundaryOutcome> {
+	const { lifecycle } = frame.deps;
+	if (guard !== undefined) await lifecycle.setStepFailureKind(rowId, BOUNDARY_PENDING);
+	const outcome = await runGuardedHook(frame.deps.hooks, input, guard);
+	if (guard !== undefined && outcome.boundaryError === null) {
+		await lifecycle.setStepFailureKind(rowId, null);
+	}
+	return outcome;
+}
+
 // A boundary failure before the dispatch: the step row is failed with the boundary marker and
 // nothing is dispatched, whatever onFailure says.
 async function failBeforeDispatch(
@@ -82,7 +102,7 @@ async function settlePreHook(
 		outcome.boundaryError === null
 			? null
 			: await failBeforeDispatch(frame, outcome.boundaryError);
-	if (outcome.thrown) throw outcome.thrown.error;
+	rethrowHook(outcome);
 	return failed;
 }
 
@@ -119,8 +139,9 @@ async function finishStep(
 ): Promise<StepExecutionResult> {
 	const { postHookJson } = frame.step;
 	const post: HookBoundaryOutcome = postHookJson
-		? await runGuardedHook(
-				frame.deps.hooks,
+		? await checkedHook(
+				frame,
+				ran.row.id,
 				hookInput(frame, 'post-hook', postHookJson),
 				guard === 'none' ? undefined : 'fresh',
 			)
@@ -139,7 +160,7 @@ async function finishStep(
 		startedAt: ran.startedAt,
 		status: dispatch.ok ? 'completed' : 'failed',
 	});
-	if (post.thrown) throw post.thrown.error;
+	rethrowHook(post);
 	return stepResult(frame.step, dispatch);
 }
 
@@ -184,8 +205,9 @@ export async function executeStep(
 	const preFailed = preHook
 		? await settlePreHook(
 				frame,
-				await runGuardedHook(
-					deps.hooks,
+				await checkedHook(
+					frame,
+					row.id,
 					hookInput(frame, 'pre-hook', preHook),
 					opened?.snapshot,
 				),

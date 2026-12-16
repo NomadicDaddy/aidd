@@ -141,6 +141,31 @@ export async function completeStepRow(db: WebDatabase, input: CompleteStepRowInp
 	});
 }
 
+/**
+ * Set or clear an in-flight row's failure_kind. Used for 'boundary-pending', which records that a
+ * hook's boundary check is owed until the check has passed.
+ * @param db - The web database.
+ * @param resultId - The step row.
+ * @param failureKind - The kind to record, or null to clear it.
+ */
+export async function setStepRowFailureKind(
+	db: WebDatabase,
+	resultId: string,
+	failureKind: null | StepFailureKind,
+): Promise<void> {
+	await db
+		.update(pipelineStepResults)
+		.set({ failureKind })
+		.where(eq(pipelineStepResults.id, resultId));
+	recordDataMovement({
+		category: 'database',
+		operation: 'pipeline.step.failure-kind',
+		status: 'success',
+		summary: { failureKind, resultId },
+		target: 'pipelineStepResults',
+	});
+}
+
 export async function linkStepRowRun(
 	db: WebDatabase,
 	resultId: string,

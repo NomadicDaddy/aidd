@@ -11,8 +11,8 @@ import {
 
 import { pipelineSessions, runs } from './runsTables.ts';
 
-/** The persisted reasons a failed pipeline step may carry; see failureKind below. */
-export type StepFailureKind = 'write-boundary';
+/** The persisted boundary states a pipeline step row may carry; see failureKind below. */
+export type StepFailureKind = 'boundary-pending' | 'write-boundary';
 
 export const pipelineStepResults = sqliteTable(
 	'pipeline_step_results',
@@ -34,6 +34,8 @@ export const pipelineStepResults = sqliteTable(
 		// step, a hook or its managed CLI run crossed the metadata-only .aidd/ write boundary, so no
 		// retry, auto-fix or onFailure: continue may move past it, live or after a restart. NULL for
 		// every other failure and every other status (audit-git-destructive-safety-1793521887).
+		// 'boundary-pending' is set on an in-flight row while one of its hooks' boundary checks is owed,
+		// and cleared once the check passes, so a restart in between fails the step as unverified.
 		failureKind: text('failure_kind').$type<StepFailureKind>(),
 		id: text('id').primaryKey(),
 		outputSummary: text('output_summary'),

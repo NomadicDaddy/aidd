@@ -13,13 +13,46 @@ import type { RecipeStepDefinition } from '../../types.ts';
 import type { HookRunner } from './hookRunner.ts';
 import type { ExecutionContext, StepDispatchResult } from './types.ts';
 
+import { stringifyError } from './helpers.ts';
+
 const METADATA_ALLOWLIST = ['.aidd'];
 
 /** The failure_kind a step row carries when it failed at the metadata-only write boundary. */
 export const WRITE_BOUNDARY: StepFailureKind = 'write-boundary';
+/** The failure_kind an in-flight row carries while one of its hooks' boundary checks is owed. */
+export const BOUNDARY_PENDING: StepFailureKind = 'boundary-pending';
+
+/**
+ * A hook that threw after crossing the boundary. The boundary result travels with the error, so a
+ * recipe-ref wrapper whose dispatch catches it still stops, rather than retrying or continuing past
+ * what reads as an ordinary failure.
+ */
+export class HookBoundaryError extends Error {
+	readonly boundaryError: string;
+
+	constructor(boundaryError: string, cause: unknown) {
+		super(`${boundaryError}; the hook then threw: ${stringifyError(cause)}`, { cause });
+		this.name = 'HookBoundaryError';
+		this.boundaryError = boundaryError;
+	}
+}
+
+/**
+ * Rethrow what a hook threw, once its result is on record: as a HookBoundaryError when the hook also
+ * crossed the boundary, otherwise unchanged.
+ * @param outcome - The hook's boundary outcome.
+ */
+export function rethrowHook(outcome: HookBoundaryOutcome): void {
+	if (!outcome.thrown) return;
+	if (outcome.boundaryError !== null) {
+		throw new HookBoundaryError(outcome.boundaryError, outcome.thrown.error);
+	}
+	throw outcome.thrown.error;
+}
 
 // A pipeline step runs in the live project tree, which is shared, so a violation is reported and
-// fails the step; nothing is reverted (see WriteGuardCheckout). Null means the boundary held.
+// fails the step; nothing is reverted. revertWriteViolations in 'shared' mode reverts nothing and
+// returns every path as not reverted, which the message then says. Null means the boundary held.
 export async function writeBoundaryError(
 	projectDir: string,
 	baseline: WriteGuardSnapshot,

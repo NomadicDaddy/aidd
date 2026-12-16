@@ -137,12 +137,7 @@ export async function deriveResumeResolution(
 			startSequenceNumber: lastTerminalTopLevelSequence + 1,
 		};
 	}
-	const inFlightStep = await resolveInFlightStepTree(
-		deps,
-		inFlightRow,
-		stepRows,
-		session.metadataOnly === 1,
-	);
+	const inFlightStep = await resolveInFlightStepTree(deps, inFlightRow, stepRows);
 	return {
 		displayOrder,
 		inFlightStep,
@@ -154,9 +149,8 @@ async function resolveInFlightStepTree(
 	deps: ReconcilerDeps,
 	row: typeof pipelineStepResults.$inferSelect,
 	stepRows: (typeof pipelineStepResults.$inferSelect)[],
-	metadataOnly: boolean,
 ): Promise<ResumeInFlightStep> {
-	const owed = metadataOnly ? await owedHookCheck(deps.db, row, stepRows) : undefined;
+	const owed = await owedHookCheck(deps.db, row, stepRows);
 	if (owed) return owed;
 	const stepIndex = row.sequenceNumber - 1;
 	if (row.stepType === 'recipe-ref') {
@@ -178,7 +172,7 @@ async function resolveInFlightStepTree(
 			activeChildren.slice(1).map((candidate) => candidate.id),
 		);
 		const child = activeChild
-			? await resolveInFlightStepTree(deps, activeChild, stepRows, metadataOnly)
+			? await resolveInFlightStepTree(deps, activeChild, stepRows)
 			: undefined;
 		return {
 			action: 'resume-recipe',

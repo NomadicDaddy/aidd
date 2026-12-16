@@ -8,6 +8,15 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.27] - 2026-12-16
+
+### Fixed
+
+- In a metadata-only pipeline session, every hook of a step is now checked against the `.aidd/` write boundary on its own, not just the step's dispatch. A pre-hook that writes outside `.aidd/` stops the step before it dispatches, and a post-hook that does stops it before the step is recorded as passed. Hooks on a `recipe-ref` step are checked too. A hook that writes outside and then fails still counts as a boundary failure, including when it runs inside a nested recipe.
+- A boundary failure now stops the whole session. Neither `onFailure: continue`, a retry, nor auto-fix runs past it, at any depth of nested recipes, and a session restarted afterwards stops at the same place instead of carrying on. Before, `continue` or a retry could run the next step after a write outside `.aidd/`.
+- A boundary failure is recorded on the step as soon as it is known, so a restart of the web app before the step finishes can't lose it. A step that was still owed its boundary check when the web app stopped, during a hook or a `shell` dispatch or just after one, is failed as unverified on restart rather than resumed. A check that cannot run at all fails the step the same way.
+- In any pipeline session, a managed step whose own CLI stopped at its write allowlist (exit code 76) is now treated as a boundary failure: it is not retried, auto-fix does not run, and `continue` does not pass it, so the session stops there. This includes a run the panel re-attaches to after a restart.
+
 ## [3.11.26] - 2026-12-16
 
 ### Fixed

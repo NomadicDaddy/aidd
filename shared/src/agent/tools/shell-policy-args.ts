@@ -49,13 +49,14 @@ export function usesCommandSubstitution(command: string): boolean {
  * against the realpath of that root, because the root itself is frequently a symlink (temp dirs
  * on CI and macOS) and a realpath-vs-lexical comparison would then reject everything.
  */
-export function checkArgumentContainment(command: string, root: string): null | string {
+export function checkArgumentContainment(command: string, root: string, cwd = root): null | string {
 	const scan = scanShell(command);
 	const words = scan.tokens;
 	if (words.some(({ text }) => CDPATH_ASSIGNMENT.test(text.split('\\').join('')))) {
 		return "ERROR: bash command assigns CDPATH, which changes where 'cd' resolves and cannot be bounded to the workspace";
 	}
 	const realRoot = resolveRealRoot(root);
+	const realCwd = resolveRealRoot(cwd);
 	// The realpath walk climbs ancestors until it finds one that exists. If the root itself does
 	// not exist on disk (unit tests use notional roots like `/projects/app`) the walk sails past
 	// it and reports the root's own parent as an escape, failing every command. Symlink
@@ -65,23 +66,24 @@ export function checkArgumentContainment(command: string, root: string): null | 
 	// `$a$a` or `$PWD/../x` is checked as the `..` that bash will actually hand to the program.
 	const expansion = expandShellTokens(words, shellStructure(words, scan.gap));
 	if ('error' in expansion) return expansion.error;
-	const cdBases = canResolveLinks ? cdFolders(expansion.tokens, realRoot) : [];
+	const cdBases = canResolveLinks ? cdFolders(expansion.tokens, realCwd) : [];
 	if (cdBases === null) {
 		return `ERROR: bash command's cd targets can be read more than ${String(MAX_CD_BRANCHES)} ways, too many to bound to the workspace; spell each folder without a backslash`;
 	}
-	const folders = canResolveLinks ? [realRoot, ...cdBases] : [];
+	const bounds: Bounds = { canResolveLinks, cwd, realCwd, realRoot, root };
+	const folders = canResolveLinks ? [realCwd, ...cdBases] : [];
 	// Expansion has removed the quoting, so a backslash may have been dropped by bash (`h\op` is
 	// `hop`) or kept (`'h\op'`); each reading is judged, or `cat sub/h\op/x` passed the link check.
 	for (const token of expansion.tokens.flatMap(backslashReadings)) {
 		for (const candidate of pathCandidates(token)) {
 			const violation =
-				checkCandidate(candidate, root, realRoot, canResolveLinks) ??
+				checkCandidate(candidate, bounds) ??
 				checkFromFolders(candidate, folders, realRoot, true);
 			if (violation !== null) return violation;
 		}
 		for (const candidate of attachedOptionValues(token)) {
 			const violation =
-				checkCandidate(candidate, root, realRoot, canResolveLinks) ??
+				checkCandidate(candidate, bounds) ??
 				checkFromFolders(candidate, folders, realRoot, false);
 			if (violation !== null) return `${violation} (in ${token}; ${ATTACHED_VALUE_HINT})`;
 		}
@@ -191,17 +193,22 @@ function isUrlScheme(part: string, next: string): boolean {
 	return /^[A-Za-z][A-Za-z0-9+.-]*$/.test(part) && next.startsWith('//');
 }
 
-function checkCandidate(
-	candidate: string,
-	root: string,
-	realRoot: string,
-	canResolveLinks: boolean,
-): null | string {
+/** The boundary (root), where relative paths start (cwd), and each one's real path. */
+interface Bounds {
+	canResolveLinks: boolean;
+	cwd: string;
+	realCwd: string;
+	realRoot: string;
+	root: string;
+}
+
+function checkCandidate(candidate: string, bounds: Bounds): null | string {
 	if (candidate === '' || candidate === '.' || candidate === './') return null;
-	if (!isPathWithinWorkspaceRoot(candidate, root)) {
+	const { canResolveLinks, cwd, realCwd, realRoot, root } = bounds;
+	if (!isPathWithinWorkspaceRoot(candidate, root, process.platform, cwd)) {
 		return `ERROR: bash command references path outside workspace (${root}): ${candidate}`;
 	}
-	return canResolveLinks ? checkSymlinkContainment(candidate, realRoot) : null;
+	return canResolveLinks ? checkSymlinkContainment(candidate, realRoot, realCwd) : null;
 }
 
 /**

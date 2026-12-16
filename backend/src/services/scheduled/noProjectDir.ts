@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import type { WebDatabase } from '../../db/client.ts';
 
@@ -64,4 +64,24 @@ export async function scheduledNoProjectDirFor(
 	const own = canonicalProjectPath(assertAllowedPath([dataDir], dir));
 	await ensureOwnRepository(own);
 	return own;
+}
+
+/**
+ * The boundary a native no-project run's tools work within: the applications root, which the run
+ * reads and writes across by design (remediation-20261216-native-no-project-run-reaches-fleet).
+ * Its working directory stays the no-project folder, and git outside that folder's own repository
+ * may only read (shared shell-policy-git-elsewhere.ts), so #65722 stays closed.
+ * @param noProjectDir The launch's no-project directory, or null for every other launch.
+ * @param applicationsRoot The configured applications root, when there is one.
+ * @returns The root, or undefined when this is not such a launch, no root is configured, or the
+ * root does not contain the folder; the run's own directory then stays its boundary.
+ */
+export function scheduledNoProjectWorkspaceRoot(
+	noProjectDir: null | string,
+	applicationsRoot: string | undefined,
+): string | undefined {
+	if (noProjectDir === null || !applicationsRoot) return undefined;
+	const root = canonicalProjectPath(applicationsRoot);
+	const rel = relative(root, noProjectDir);
+	return rel.startsWith('..') || isAbsolute(rel) ? undefined : root;
 }

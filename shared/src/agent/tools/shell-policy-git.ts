@@ -55,7 +55,7 @@ const RUNS_A_COMMAND = new Set(['bisect', 'filter-branch', 'rebase', 'submodule'
  * other command given a quoted string that spells a destructive git command (`pwsh -c "..."`,
  * `node -e '...'`, `awk 'BEGIN{system("...")}'`) is taken to run it.
  */
-const QUOTES_ARE_TEXT = new Set([
+export const QUOTES_ARE_TEXT = new Set([
 	'ag',
 	'echo',
 	'egrep',
@@ -96,7 +96,7 @@ function fileName(word: string): string {
 	return (word.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 }
 
-function isGitBinary(word: string): boolean {
+export function isGitBinary(word: string): boolean {
 	return (
 		fileName(word) === 'git' ||
 		unescaped(word)

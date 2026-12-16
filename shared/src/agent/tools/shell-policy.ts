@@ -9,6 +9,7 @@ import {
 	stripSurroundingQuotes,
 } from './shell-policy-dest.ts';
 import { dumpsEnvironment } from './shell-policy-env.ts';
+import { checkGitElsewhere } from './shell-policy-git-elsewhere.ts';
 import { usesDestructiveGit } from './shell-policy-git.ts';
 import { expandsAtRuntime, isPathWithinWorkspaceRoot } from './shell-policy-paths.ts';
 import { invokedLauncher, invokesWindowsPowerShell } from './shell-policy-programs.ts';
@@ -109,12 +110,20 @@ const ENCODING_UTILITY_PATTERN = /\b(?:base64|base32|xxd|od)\b/;
 const EVAL_CONSTRUCT_PATTERN =
 	/\beval\b|\b(?:bash|sh|dash|zsh|ksh)\s+-c\b|\|\s*(?:bash|sh|dash|zsh|ksh)\b/;
 
-export function checkBashWorkspacePolicy(command: string, cwd: string): null | string {
+/**
+ * @param cwd Where the command runs.
+ * @param root The boundary its paths must stay inside: the working directory itself, except for a
+ * no-project scheduled run, which the server gives the applications root (run/launch.ts).
+ */
+export function checkBashWorkspacePolicy(command: string, cwd: string, root = cwd): null | string {
 	// Policy sees literal >/dev/null output sinks blanked; runBash still executes `command`.
 	// Bash deletes a backslash-newline pair before it reads words, so `.\` then a newline then
 	// `./x` is the single word `../x`; the policy reads the joined text the same way.
 	const joined = command.replace(/\\\r?\n/g, '');
-	const violation = evaluateBashWorkspacePolicy(maskNullOutputRedirects(joined), cwd);
+	const violation = evaluateBashWorkspacePolicy(maskNullOutputRedirects(joined), {
+		cwd: resolve(cwd),
+		root: resolve(root),
+	});
 	return violation === null ? null : denialMessage(violation);
 }
 
@@ -124,15 +133,17 @@ export function checkBashWorkspacePolicy(command: string, cwd: string): null | s
  * survives; the general containment sweep runs last as the catch-all for every argument the
  * named checks do not cover.
  */
-function evaluateBashWorkspacePolicy(command: string, cwd: string): null | string {
-	const root = resolve(cwd);
+function evaluateBashWorkspacePolicy(
+	command: string,
+	{ cwd, root }: { cwd: string; root: string },
+): null | string {
 	const stripped = stripQuotedSpans(command);
 
 	// --- Destructive git command deny-list (Critical: silent worktree destruction) ---
 	// These discard uncommitted work without naming a path, so the write-allowlist guard's
 	// dirty-path diff cannot detect them; a forced push or a remote deletion leaves the tree
 	// untouched and rewrites the remote instead. See shell-policy-git.ts for the forms recognised.
-	if (usesDestructiveGit(command, root)) {
+	if (usesDestructiveGit(command, cwd)) {
 		return 'ERROR: bash command uses a destructive git operation (e.g. git reset --hard, git checkout ., git clean, git push --force) that can silently discard uncommitted work outside the write-allowlist boundary or rewrite remote history';
 	}
 
@@ -178,7 +189,13 @@ function evaluateBashWorkspacePolicy(command: string, cwd: string): null | strin
 		}
 	}
 
-	const positional = checkPositionalTargets(command, root);
+	// --- Git outside the run's own repository (#65722), only for a root wider than the cwd ---
+	if (root !== cwd) {
+		const elsewhere = checkGitElsewhere(command, cwd);
+		if (elsewhere !== null) return elsewhere;
+	}
+
+	const positional = checkPositionalTargets(command, root, cwd);
 	if (positional !== null) return positional;
 
 	// --- Command substitution (the generic form of the `cd "$(...)"` hole) ---
@@ -196,7 +213,7 @@ function evaluateBashWorkspacePolicy(command: string, cwd: string): null | strin
 	}
 
 	// --- General argument containment (relative escapes, quoted absolutes, symlinks) ---
-	return checkArgumentContainment(command, root);
+	return checkArgumentContainment(command, root, cwd);
 }
 
 function checkHomeReferences(command: string, singleQuoteStripped: string): null | string {
@@ -219,7 +236,9 @@ function checkHomeReferences(command: string, singleQuoteStripped: string): null
 }
 
 /** The position-aware checks: `cd`/`pushd` destinations, redirects, and write destinations. */
-function checkPositionalTargets(command: string, root: string): null | string {
+function checkPositionalTargets(command: string, root: string, cwd: string): null | string {
+	const within = (target: string): boolean =>
+		isPathWithinWorkspaceRoot(target, root, process.platform, cwd);
 	// --- cd/pushd destination check ---
 	if (leavesForHome(command)) {
 		return "ERROR: bash command uses 'cd' with no target, which leaves the workspace for the home directory";
@@ -237,7 +256,7 @@ function checkPositionalTargets(command: string, root: string): null | string {
 		if (!raw.startsWith("'") && expandsAtRuntime(target)) {
 			return `ERROR: bash command 'cd' target is expanded at runtime and cannot be bounded to the workspace: ${target}`;
 		}
-		if (!isPathWithinWorkspaceRoot(target, root)) {
+		if (!within(target)) {
 			return `ERROR: bash command 'cd' would escape workspace: ${target}`;
 		}
 	}
@@ -248,7 +267,7 @@ function checkPositionalTargets(command: string, root: string): null | string {
 		if (match[1] === undefined) continue;
 		const target = stripSurroundingQuotes(match[1]);
 		if (target.startsWith('&')) continue;
-		if (!isPathWithinWorkspaceRoot(target, root)) {
+		if (!within(target)) {
 			return `ERROR: bash command writes outside workspace: ${target}`;
 		}
 	}
@@ -256,7 +275,7 @@ function checkPositionalTargets(command: string, root: string): null | string {
 	// --- File-destination command check (cp/mv/install/ln/tee/dd) ---
 	// These commands accept a destination path as their last argument, so validate it separately
 	// from redirects to block writes such as `cp file.txt ../outside.txt`.
-	const fileDestError = checkFileDestCommands(command, root);
+	const fileDestError = checkFileDestCommands(command, root, cwd);
 	if (fileDestError) return fileDestError;
 
 	// --- tee destination check ---
@@ -267,7 +286,7 @@ function checkPositionalTargets(command: string, root: string): null | string {
 		const teeArgs = teeMatch[1];
 		if (teeArgs !== undefined) {
 			const teeDest = parseTeeDestination(teeArgs);
-			if (teeDest !== null && !isPathWithinWorkspaceRoot(teeDest, root)) {
+			if (teeDest !== null && !within(teeDest)) {
 				return `ERROR: bash command writes outside workspace: ${teeDest}`;
 			}
 		}

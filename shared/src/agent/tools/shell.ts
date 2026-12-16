@@ -98,6 +98,7 @@ export async function runBash(
 	args: Record<string, unknown>,
 	cwd: string,
 	signal?: AbortSignal,
+	root?: string,
 ): Promise<string> {
 	if (typeof args.command !== 'string' || args.command.trim() === '') {
 		return 'ERROR: command must be a non-empty string';
@@ -107,7 +108,7 @@ export async function runBash(
 	const command = args.command;
 	const bash = resolvedBash();
 	if ('error' in bash) return `ERROR: ${bash.error}`;
-	const policyError = checkBashWorkspacePolicy(command, cwd);
+	const policyError = checkBashWorkspacePolicy(command, cwd, root);
 	if (policyError) return policyError;
 	if (signal?.aborted) return `ERROR: Command aborted before it started: ${abortReason(signal)}`;
 	const abort = onAbort(signal);
@@ -122,6 +123,11 @@ export async function runBash(
 			env: augmentEnvPathForGitBash(bash.path, {
 				...buildToolSubprocessEnv(),
 				...agentMarkerEnv(),
+				// A wider root lets git read other repositories; this keeps `status` and `diff` there
+				// from refreshing their index (shell-policy-git-elsewhere.ts).
+				...(root === undefined || resolve(root) === resolve(cwd)
+					? {}
+					: { GIT_OPTIONAL_LOCKS: '0' }),
 			}),
 			stderr: 'pipe',
 			stdout: 'pipe',
@@ -253,11 +259,12 @@ export async function grepWorkspace(
 	cwd: string,
 	signal?: AbortSignal,
 	deadlineMs = SEARCH_DEADLINE_MS,
+	root?: string,
 ): Promise<string> {
 	if (typeof args.pattern !== 'string' || args.pattern.trim() === '') {
 		return 'ERROR: pattern must be a non-empty string';
 	}
-	const resolved = resolveWorkspacePath(args.path ?? '.', cwd);
+	const resolved = resolveWorkspacePath(args.path ?? '.', cwd, root);
 	if ('error' in resolved) return resolved.error;
 	const store = credentialStoreAt(resolved.path);
 	if (store !== undefined) return credentialStoreRefusal(resolved.path, store);

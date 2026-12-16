@@ -21,14 +21,14 @@ const FILE_DEST_COMMANDS = ['cp', 'mv', 'install', 'ln', 'dd'] as const;
  * For cp/mv/install, the last non-flag argument is the destination.
  * For ln, the optional second argument is the link destination.
  */
-export function checkFileDestCommands(command: string, root: string): null | string {
+export function checkFileDestCommands(command: string, root: string, cwd = root): null | string {
 	for (const cmd of FILE_DEST_COMMANDS) {
 		// Match the command at word boundary, possibly after pipe/semicolon/background
 		const cmdPattern = new RegExp(`(?:^|[;|&\`\\(]|\\s)${cmd}\\s+((?:\\S+\\s+)*\\S+)`, 'g');
 		for (const match of command.matchAll(cmdPattern)) {
 			if (match[1] === undefined) continue;
 			const dest = parseLastDestArg(match[1]);
-			if (dest !== null && !isPathWithinWorkspaceRoot(dest, root)) {
+			if (dest !== null && !isPathWithinWorkspaceRoot(dest, root, process.platform, cwd)) {
 				return `ERROR: bash command writes outside workspace: ${dest}`;
 			}
 		}

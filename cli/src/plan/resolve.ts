@@ -10,7 +10,7 @@ import type {
 } from 'aidd-shared/plan/types';
 
 import { resolveRunRuntimeMetadata } from 'aidd-shared/plan/runtime-metadata';
-import { resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 
 function selectMode(args: ParsedArgs): AiddMode {
 	if (args.directorMode) return 'director';
@@ -125,6 +125,18 @@ function resolveTriumviratePlan(
 	return { execution, overseer, primary, secondary };
 }
 
+/** A wider boundary must contain the run's own directory, or it would not be wider. */
+function workspaceRootFor(raw: string, projectDir: string): string {
+	const root = resolve(raw);
+	const rel = relative(root, resolve(projectDir));
+	if (rel.startsWith('..') || isAbsolute(rel)) {
+		throw new Error(
+			`--workspace-root ${root} does not contain the project directory ${projectDir}`,
+		);
+	}
+	return root;
+}
+
 export function resolveRunPlan(args: ParsedArgs, config: ResolvedConfig): RunPlan {
 	const projectDir = config.projectDir ?? resolve(args.projectDir ?? process.cwd());
 	const filters: FeatureFilter[] = [];
@@ -232,6 +244,8 @@ export function resolveRunPlan(args: ParsedArgs, config: ResolvedConfig): RunPla
 	const triumvirate = resolveTriumviratePlan(args, config, config.cli, runtimeMetadata.model);
 	if (triumvirate !== undefined) plan.triumvirate = triumvirate;
 	if (args.writeAllowlist.length > 0) plan.writeAllowlist = args.writeAllowlist;
+	if (args.workspaceRoot !== undefined)
+		plan.workspaceRoot = workspaceRootFor(args.workspaceRoot, projectDir);
 
 	if (filters[0]) plan.featureFilter = filters[0];
 	if (args.auditMode) {

@@ -215,6 +215,10 @@ export interface RunPlan {
 	thinking?: boolean;
 	thinkingLevel?: string;
 	triumvirate?: TriumviratePlan;
+	/** The boundary a native run's tools stay inside when it is wider than the run's directory: the
+	 * applications root, for a no-project scheduled run (--workspace-root). Unset, the boundary is
+	 * the run's directory. */
+	workspaceRoot?: string;
 	/** When set, the run's working tree (execution + `.aidd/` metadata writes) is an
 	 * isolated git worktree rather than `projectDir`. `projectDir` stays the merge target
 	 * and planning-mirror source. */

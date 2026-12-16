@@ -9,6 +9,9 @@ export interface PromptInput {
 	text: string;
 	thinking?: boolean;
 	thinkingLevel?: string;
+	/** The boundary the native tools stay inside, when wider than `cwd` (RunPlan.workspaceRoot).
+	 * Other backends have their own sandbox and do not read it. */
+	workspaceRoot?: string;
 }
 
 export type AgentErrorReason =

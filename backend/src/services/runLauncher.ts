@@ -96,6 +96,8 @@ export async function buildLaunchCommand(
 	rootDir: string,
 	input: RunLaunchRequest,
 	defaults: BackendName | LaunchDefaults,
+	// Not a request field: only the server's own no-project launch sets it (run/launch.ts).
+	workspaceRoot?: string,
 ): Promise<LaunchCommand> {
 	// aidd ships as source, so a launch is always `bun <checkout>/cli/src/index.ts`.
 	const entrypoint = join(rootDir, 'cli', 'src', 'index.ts');
@@ -192,6 +194,7 @@ export async function buildLaunchCommand(
 	if (input.stopBeforeImplementation) args.push('--stop-before-implementation');
 	if (input.simulation) args.push('--simulation');
 	if (input.worktree) args.push('--worktree');
+	if (workspaceRoot !== undefined) args.push('--workspace-root', workspaceRoot);
 	// Appended last so user-supplied flags override the defaults assembled above
 	// (the CLI arg parser is last-wins for repeated flags).
 	if (input.extraArgs) {

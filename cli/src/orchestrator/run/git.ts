@@ -292,5 +292,6 @@ export function buildPromptInput(plan: RunPlan, text: string): PromptInput {
 	if (plan.model !== undefined) input.model = plan.model;
 	if (plan.thinking !== undefined) input.thinking = plan.thinking;
 	if (plan.thinkingLevel !== undefined) input.thinkingLevel = plan.thinkingLevel;
+	if (plan.workspaceRoot !== undefined) input.workspaceRoot = plan.workspaceRoot;
 	return input;
 }

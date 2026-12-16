@@ -82,6 +82,9 @@ export interface ParsedArgs {
 	version: boolean;
 	webMode?: boolean;
 	webPort?: number;
+	/** The boundary a native run's tools stay inside, wider than its working directory. Set only by
+	 * the server, for a no-project scheduled run (backend run/launch.ts). */
+	workspaceRoot?: string;
 	/** Run execution + `.aidd/` writes in an isolated git worktree instead of the live tree. */
 	worktree: boolean;
 	writeAllowlist: string[];

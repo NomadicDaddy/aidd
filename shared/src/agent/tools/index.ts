@@ -6,16 +6,23 @@ import {
 	writeWorkspaceFile,
 } from './filesystem.ts';
 import { globWorkspace } from './glob-search.ts';
+import { SEARCH_DEADLINE_MS } from './search-bounds.ts';
 import { grepWorkspace, runBash } from './shell.ts';
 
 export { toolDefinitions } from './definitions.ts';
 
+/**
+ * @param cwd Where the tool works.
+ * @param root The boundary its paths must stay inside: the working directory itself, except for a
+ * no-project scheduled run, which the server gives the applications root (run/launch.ts).
+ */
 export async function executeTool(
 	name: string,
 	rawArgs: string,
 	cwd: string,
 	simulation = false,
 	signal?: AbortSignal,
+	root = cwd,
 ): Promise<string> {
 	let args: Record<string, unknown>;
 	try {
@@ -31,7 +38,7 @@ export async function executeTool(
 
 	let result: string;
 	try {
-		result = await runTool(name, args, cwd, signal);
+		result = await runTool(name, args, { cwd, root }, signal);
 	} catch (error) {
 		result = `ERROR: ${name} threw: ${error instanceof Error ? error.message : String(error)}`;
 	}
@@ -45,24 +52,24 @@ export async function executeTool(
 async function runTool(
 	name: string,
 	args: Record<string, unknown>,
-	cwd: string,
+	{ cwd, root }: { cwd: string; root: string },
 	signal: AbortSignal | undefined,
 ): Promise<string> {
 	switch (name) {
 		case 'bash':
-			return await runBash(args, cwd, signal);
+			return await runBash(args, cwd, signal, root);
 		case 'edit_file':
-			return editWorkspaceFile(args, cwd);
+			return editWorkspaceFile(args, cwd, root);
 		case 'glob':
-			return await globWorkspace(args, cwd, signal);
+			return await globWorkspace(args, cwd, signal, SEARCH_DEADLINE_MS, root);
 		case 'grep':
-			return await grepWorkspace(args, cwd, signal);
+			return await grepWorkspace(args, cwd, signal, SEARCH_DEADLINE_MS, root);
 		case 'list_directory':
-			return listWorkspaceDirectory(args, cwd);
+			return listWorkspaceDirectory(args, cwd, root);
 		case 'read_file':
-			return readWorkspaceFile(args, cwd);
+			return readWorkspaceFile(args, cwd, root);
 		case 'write_file':
-			return writeWorkspaceFile(args, cwd);
+			return writeWorkspaceFile(args, cwd, root);
 		default:
 			return `ERROR: Unknown tool: ${name}`;
 	}

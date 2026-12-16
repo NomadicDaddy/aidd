@@ -126,6 +126,8 @@ export async function noProjectHarness(cliBody?: string, afterFinished = '') {
 	};
 	const own = canonicalProjectPath(scheduledNoProjectPath(dataDir));
 	return {
+		/** The server's live config; a test may set applicationsRoot on it before it dispatches. */
+		config,
 		dataDir,
 		db: database.db,
 		dispatcher,

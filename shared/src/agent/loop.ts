@@ -173,6 +173,7 @@ export async function* runAgentLoop(
 					input.cwd,
 					options.simulation,
 					signal,
+					input.workspaceRoot ?? input.cwd,
 				);
 				trackModifiedFile(filesModified, toolCall.name, args);
 				yield { result, tool: toolCall.name, type: 'tool_result' };

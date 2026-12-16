@@ -110,19 +110,28 @@ function verifyDanglingLink(
 	return verifyRealPathWithinRoot(target, realRoot, hops + 1);
 }
 
+/**
+ * @param cwd Where a relative path starts.
+ * @param root The boundary: the working directory itself, except for a no-project scheduled run,
+ * which the server gives the applications root and which may then name paths absolutely.
+ */
 export function resolveWorkspacePath(
 	userPath: unknown,
 	cwd: string,
+	root = cwd,
 ): { error: string } | { path: string } {
 	if (typeof userPath !== 'string' || userPath.trim() === '') {
 		return { error: 'ERROR: path must be a non-empty string' };
 	}
-	if (isAbsolute(userPath) || /^[A-Za-z]:/.test(userPath)) {
+	const absolute = isAbsolute(userPath) || /^[A-Za-z]:/.test(userPath);
+	const wide = resolve(root) !== resolve(cwd);
+	if (absolute && !wide) {
 		return { error: `ERROR: Absolute paths are not allowed: ${userPath}` };
 	}
-	const realRoot = resolveRealRoot(cwd);
-	const target = resolve(realRoot, userPath);
-	const rel = relative(realRoot, target);
+	const realRoot = resolveRealRoot(root);
+	const target = resolve(resolveRealRoot(cwd), userPath);
+	// An absolute path is spelled against the root as configured, which may itself be a link.
+	const rel = relative(absolute ? resolve(root) : realRoot, target);
 	if (rel.startsWith('..') || isAbsolute(rel)) {
 		return { error: `ERROR: Path escapes working directory: ${userPath}` };
 	}

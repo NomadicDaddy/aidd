@@ -35,19 +35,24 @@ export function globPatternRefusal(pattern: string): null | string {
 	return null;
 }
 
-function globPlan(args: Record<string, unknown>, cwd: string): { error: string } | GlobWalkPlan {
+function globPlan(
+	args: Record<string, unknown>,
+	cwd: string,
+	root: string | undefined,
+): { error: string } | GlobWalkPlan {
 	if (typeof args.pattern !== 'string' || args.pattern.trim() === '') {
 		return { error: 'ERROR: pattern must be a non-empty string' };
 	}
 	const refusal = globPatternRefusal(args.pattern);
 	if (refusal !== null) return { error: refusal };
 	const searchRel = args.path ?? '.';
-	const resolved = resolveWorkspacePath(searchRel, cwd);
+	const resolved = resolveWorkspacePath(searchRel, cwd, root);
 	if ('error' in resolved) return resolved;
 	return {
 		cap: RESULT_CAP,
 		dir: resolved.path,
 		pattern: args.pattern,
+		...(root === undefined ? {} : { root }),
 		searchRel: String(searchRel),
 		workspace: cwd,
 	};
@@ -86,6 +91,7 @@ function globResult(walk: GlobWalk, signal: AbortSignal | undefined, deadlineMs:
  * @param cwd - The workspace root.
  * @param signal - The caller's cancellation, when there is one.
  * @param deadlineMs - The search's deadline; tests shorten it.
+ * @param root - The boundary, when wider than `cwd` (a no-project scheduled run).
  * @returns The matching files, a refusal, or the stop that ended the search.
  */
 export async function globWorkspace(
@@ -93,8 +99,9 @@ export async function globWorkspace(
 	cwd: string,
 	signal?: AbortSignal,
 	deadlineMs = SEARCH_DEADLINE_MS,
+	root?: string,
 ): Promise<string> {
-	const plan = globPlan(args, cwd);
+	const plan = globPlan(args, cwd, root);
 	if ('error' in plan) return plan.error;
 	if (signal?.aborted) return 'ERROR: glob aborted before it started';
 	const stop = searchStop(signal, deadlineMs);

@@ -52,14 +52,20 @@ function bashParentReading(target: string, platform: NodeJS.Platform): null | st
 	return reading.split(separators).includes('..') ? reading : null;
 }
 
+/**
+ * @param root The boundary.
+ * @param base Where a relative path starts: the run's working directory, which is the root
+ * itself except for a no-project scheduled run, whose root is wider.
+ */
 export function isPathWithinWorkspaceRoot(
 	target: string,
 	root: string,
 	platform: NodeJS.Platform = process.platform,
+	base = root,
 ): boolean {
 	if (target === '') return true;
 	const bashReading = bashParentReading(target, platform);
-	if (bashReading !== null && !isPathWithinWorkspaceRoot(bashReading, root, platform))
+	if (bashReading !== null && !isPathWithinWorkspaceRoot(bashReading, root, platform, base))
 		return false;
 	const normalized = normalizePosixDrivePath(target, platform);
 	// A `$` that reaches here is literal: the containment sweep expands every reference the
@@ -70,7 +76,7 @@ export function isPathWithinWorkspaceRoot(
 	const resolveFn = useWin32 ? win32Resolve : resolve;
 	const relativeFn = useWin32 ? win32Relative : relative;
 	const isAbs = isAbsoluteFn(normalized) || /^[A-Za-z]:[\\/]/.test(normalized);
-	const resolvedTarget = isAbs ? resolveFn(normalized) : resolveFn(root, normalized);
+	const resolvedTarget = isAbs ? resolveFn(normalized) : resolveFn(base, normalized);
 	const rel = relativeFn(root, resolvedTarget);
 	if (rel === '') return true;
 	return !rel.startsWith('..') && !isAbsoluteFn(rel);

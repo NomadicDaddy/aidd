@@ -37,6 +37,8 @@ export interface GlobWalkPlan {
 	/** The resolved folder the pattern is relative to. */
 	dir: string;
 	pattern: string;
+	/** The boundary, when it is wider than the workspace (a no-project scheduled run). */
+	root?: string;
 	/** That folder as the caller spelled it, relative to the workspace. */
 	searchRel: string;
 	workspace: string;
@@ -148,7 +150,11 @@ async function mayEnter(state: WalkState, path: string): Promise<boolean> {
 
 /** A matching file is kept only when every link on its way stays in the workspace. */
 function keepMatch(state: WalkState, rel: string[]): void {
-	const inside = resolveWorkspacePath(join(state.plan.searchRel, ...rel), state.plan.workspace);
+	const inside = resolveWorkspacePath(
+		join(state.plan.searchRel, ...rel),
+		state.plan.workspace,
+		state.plan.root,
+	);
 	if ('error' in inside) state.result.withheld += 1;
 	else state.result.matches.push(`${state.lead}${join(...rel)}`);
 }
@@ -212,7 +218,7 @@ function walkState(
 		lead: /^\.[\\/]/.exec(plan.pattern)?.[0] ?? '',
 		maxDepth,
 		plan,
-		realRoot: resolveRealRoot(plan.workspace),
+		realRoot: resolveRealRoot(plan.root ?? plan.workspace),
 		result: { matches: [], stopped: false, unreadable: 0, withheld: 0 },
 		seen: new Set(),
 		stopped,

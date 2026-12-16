@@ -18,7 +18,10 @@ import { webLogger } from '../../logger.ts';
 import { canonicalProjectPath } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { buildLaunchCommand } from '../runLauncher.ts';
-import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
+import {
+	scheduledNoProjectDirFor,
+	scheduledNoProjectWorkspaceRoot,
+} from '../scheduled/noProjectDir.ts';
 import { ensureDirectorRepository } from '../scheduled/noProjectRepository.ts';
 import { admitQueuedRuns } from './admission.ts';
 import { type HeartbeatWatcher } from './heartbeatWatcher.ts';
@@ -156,6 +159,8 @@ export async function launchRun(
 			reasoningEffort: effectiveReasoningEffort,
 			triumvirate: launchConfig.triumvirate,
 		},
+		// Decided, like the directory, from the server-set execution id alone.
+		scheduledNoProjectWorkspaceRoot(noProjectDir, ctx.config.applicationsRoot),
 	);
 	const aiddProvenance = await resolveAiddRunProvenance(ctx.rootDir);
 	const runId = createRunId();

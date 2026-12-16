@@ -15,7 +15,7 @@ import type {
 } from './telemetry/types.ts';
 
 import { aggregateResourceUsage, getTimeseries, getTopUsed } from './telemetry/aggregation.ts';
-import { TelemetryCoverage } from './telemetry/coverage.ts';
+import { type SealConditions, TelemetryCoverage } from './telemetry/coverage.ts';
 import { getOutputTimeseries } from './telemetry/outputTimeseries.ts';
 import {
 	reconcileInvocationFromRun,
@@ -61,10 +61,10 @@ export class TelemetryService {
 
 	/**
 	 * At shutdown, after the listener stop: drain recording and seal the session.
-	 * @param listenerStopped Whether the listener stop resolved, rather than timing out or failing.
+	 * @param conditions What the shutdown knows about quiescence.
 	 */
-	async sealCoverage(listenerStopped: boolean): Promise<void> {
-		await this.coverage.sealAtShutdown(listenerStopped);
+	async sealCoverage(conditions: SealConditions): Promise<void> {
+		await this.coverage.sealAtShutdown(conditions);
 	}
 
 	async recordStart(input: RecordStartInput): Promise<string | undefined> {

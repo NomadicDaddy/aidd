@@ -16,6 +16,9 @@ import {
 	setting,
 } from './_helpers/telemetry-coverage-fixture.ts';
 
+/** A shutdown that knows no producer can still record. */
+const quiet = { listenerStopped: true, producersIdle: (): boolean => true };
+
 /** A promise and the function that settles it, for holding a command open mid-test. */
 function gate(): { open: () => void; wait: Promise<void> } {
 	let open: () => void = () => undefined;
@@ -120,7 +123,7 @@ describe('telemetry coverage at shutdown', () => {
 		// Not persisted, but the running panel reports coverage only after the gap.
 		expect(coveredSince(sqlite)).toBe(50_000);
 		expect(coverage.coveredSince(50_000, coverage.beginRead(), 50_000)).toBe(60_001);
-		await coverage.sealAtShutdown(true);
+		await coverage.sealAtShutdown(quiet);
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
 		// Restart: the open session moves the boundary, so the window is still not covered.
 		const restarted = await commands.recoverTelemetryCoverage({ now: 70_000 });
@@ -147,7 +150,7 @@ describe('telemetry coverage at shutdown', () => {
 		await coverage.noteGap(200);
 		first.open();
 		await older;
-		await coverage.sealAtShutdown(true);
+		await coverage.sealAtShutdown(quiet);
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
 	});
 
@@ -157,7 +160,7 @@ describe('telemetry coverage at shutdown', () => {
 		await coverage.recoverAtBoot();
 		const settles = gate();
 		const recording = coverage.track(settles.wait);
-		const sealed = coverage.sealAtShutdown(true);
+		const sealed = coverage.sealAtShutdown(quiet);
 		await Bun.sleep(5);
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
 		settles.open();
@@ -169,8 +172,31 @@ describe('telemetry coverage at shutdown', () => {
 		const { commands, sqlite } = database();
 		const coverage = new TelemetryCoverage(commands, () => 1_000);
 		await coverage.recoverAtBoot();
-		await coverage.sealAtShutdown(false);
+		await coverage.sealAtShutdown({ listenerStopped: false, producersIdle: () => true });
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
+	});
+
+	test('a pipeline still running at the seal keeps the session open past a late lost row', async () => {
+		const { commands, sqlite } = database();
+		let advanceFails = false;
+		const closing: DbCommands = {
+			...commands,
+			advanceTelemetryCoverage: async (args) => {
+				if (advanceFails) throw new Error('database is closing');
+				return commands.advanceTelemetryCoverage(args);
+			},
+		};
+		const coverage = new TelemetryCoverage(closing, () => 1_000);
+		await coverage.recoverAtBoot();
+		await coverage.sealAtShutdown({ listenerStopped: true, producersIdle: () => false });
+		// After the seal returns, the pipeline launches a step whose row and marker both fail.
+		advanceFails = true;
+		await coverage.track(coverage.noteGap(40_000));
+		expect(coveredSince(sqlite)).toBe(1_000);
+		// The durable state at the next boot: the open session moves the boundary past the loss.
+		const next = await commands.recoverTelemetryCoverage({ now: 50_000 });
+		expect(next).toBe(50_000);
+		expect(retiresWhen({ coveredSince: next, windowStart: 30_000 })).toBe(false);
 	});
 
 	test('a recording that arrives while sealing keeps the session open', async () => {
@@ -179,7 +205,7 @@ describe('telemetry coverage at shutdown', () => {
 		await coverage.recoverAtBoot();
 		const settles = gate();
 		const first = coverage.track(settles.wait);
-		const sealed = coverage.sealAtShutdown(true);
+		const sealed = coverage.sealAtShutdown(quiet);
 		// Arrives during the drain.
 		const late = coverage.track(Promise.resolve());
 		settles.open();
@@ -204,7 +230,7 @@ describe('telemetry coverage at shutdown', () => {
 		};
 		const coverage = new TelemetryCoverage(slowClose, () => 1_000);
 		await coverage.recoverAtBoot();
-		const sealed = coverage.sealAtShutdown(true);
+		const sealed = coverage.sealAtShutdown(quiet);
 		await started;
 		await coverage.track(Promise.resolve());
 		closing.open();

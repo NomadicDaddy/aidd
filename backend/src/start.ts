@@ -213,9 +213,9 @@ export async function startWebServer(
 		} catch (err) {
 			webLogger.warn({ err }, 'app.stop() failed during shutdown; continuing teardown');
 		}
-		// Seal telemetry coverage: the session closes only after a clean listener stop, with
-		// recording drained, no gap pending and nothing arriving while sealing.
-		await telemetryService.sealCoverage(listenerStopped);
+		// Pipeline executions outlive the listener and can still record, so the session stays open.
+		const producersIdle = (): boolean => !pipelineService.hasActiveExecutions();
+		await telemetryService.sealCoverage({ listenerStopped, producersIdle });
 		// Checkpoints the WAL, closes the connection, releases the writer lock, and
 		// terminates the DB worker.
 		await database.close();

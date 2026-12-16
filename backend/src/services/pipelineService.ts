@@ -180,6 +180,15 @@ export class PipelineService {
 		return this.lifecycle.stopSession(id, options);
 	}
 
+	/**
+	 * Whether any pipeline execution is still running in this process; one can launch steps,
+	 * and record them, after the web listener has stopped.
+	 * @returns True while an execution is active.
+	 */
+	hasActiveExecutions(): boolean {
+		return this.activeExecutions.size > 0;
+	}
+
 	// Mark every in-flight session for stop and synchronously kill any tracked shell
 	// processes. Does not await execution promises or process exits — those are owned by
 	// background catches in LaunchService.launchRecipe and StepExecutor, which swallow any

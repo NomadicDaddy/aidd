@@ -3,6 +3,14 @@ import type { DbCommands } from '../../db/commands.ts';
 import { webLogger } from '../../logger.ts';
 
 /** What a coverage read saw of recording when it began, so its answer can account for overlap. */
+/** What a shutdown knows about quiescence when it seals. */
+export interface SealConditions {
+	/** Whether the listener stop resolved, rather than timing out or failing. */
+	listenerStopped: boolean;
+	/** Whether every producer that outlives the listener (pipeline executions) is idle. */
+	producersIdle: () => boolean;
+}
+
 export interface CoverageReadMark {
 	inFlight: number;
 	recordingsStarted: number;
@@ -12,9 +20,10 @@ export interface CoverageReadMark {
 // boundary). A launch whose invocation row failed to record is a gap: the process remembers the
 // latest gap for its whole life, so a read never trusts a stored boundary older than one it has
 // seen, however its snapshot interleaves with the gap's write. A read that overlapped a recording
-// still settling reports coverage from its own read time. A graceful shutdown closes the session
-// only when the listener stopped cleanly, every recording drained, no gap is left unpersisted,
-// and nothing arrived once sealing began; otherwise the next boot moves the boundary.
+// still settling reports coverage from its own read time. A shutdown closes the session only when
+// no producer can still record: the listener stopped cleanly, every producer that outlives it is
+// idle, every recording drained, no gap is left unpersisted, and nothing arrived once sealing
+// began. Otherwise the sentinel stays open and the next boot moves the boundary.
 export class TelemetryCoverage {
 	private arrivedWhileSealing = false;
 	private readonly commands: DbCommands;
@@ -89,15 +98,15 @@ export class TelemetryCoverage {
 
 	/**
 	 * At shutdown, after the listener stop: drain recordings, persist any gap, and close the
-	 * session only when quiescence is certain. A recording that arrives while the close is being
-	 * written reopens the session.
-	 * @param listenerStopped Whether the listener stop resolved, rather than timing out or failing.
+	 * session only when no producer can still record. A recording that arrives while the close is
+	 * written anyway (a producer the conditions missed) reopens the session as a backstop.
+	 * @param conditions What the shutdown knows about quiescence.
 	 */
-	async sealAtShutdown(listenerStopped: boolean): Promise<void> {
+	async sealAtShutdown(conditions: SealConditions): Promise<void> {
 		this.sealing = true;
 		while (this.inFlight.size > 0) await Promise.allSettled([...this.inFlight]);
 		await this.flushPending();
-		if (!this.mayClose(listenerStopped)) return;
+		if (!this.mayClose(conditions)) return;
 		try {
 			await this.commands.closeTelemetrySession({});
 		} catch (err) {
@@ -123,12 +132,14 @@ export class TelemetryCoverage {
 		}
 	}
 
-	private mayClose(listenerStopped: boolean): boolean {
-		if (listenerStopped && !this.arrivedWhileSealing) {
+	private mayClose(conditions: SealConditions): boolean {
+		const producersIdle = conditions.producersIdle();
+		const { listenerStopped } = conditions;
+		if (listenerStopped && producersIdle && !this.arrivedWhileSealing) {
 			return this.pendingGapAt === null && !this.unknown;
 		}
 		webLogger.warn(
-			{ arrivedWhileSealing: this.arrivedWhileSealing, listenerStopped },
+			{ arrivedWhileSealing: this.arrivedWhileSealing, listenerStopped, producersIdle },
 			'shutdown not quiescent; the telemetry session stays open, so the next boot moves coverage',
 		);
 		return false;

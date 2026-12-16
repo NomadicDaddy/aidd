@@ -33,6 +33,18 @@ describe('dependency-updates: guards', () => {
 		expect(report).toContain('**Refused, nothing written:** a held package does not resolve');
 	});
 
+	test('hold drift refuses an apply that has no eligible update', () => {
+		const { config, dir } = fixture(MANIFEST, { ...RESOLVED, typescript: '7.0.0' });
+		const before = [read(dir, 'package.json'), read(dir, 'bun.lock')];
+		const fake = fakeRunner();
+		const { ok, report } = run(dir, config, fake, true, ['caret-pkg', 'left-pad']);
+		expect(ok).toBe(false);
+		expect([read(dir, 'package.json'), read(dir, 'bun.lock')]).toEqual(before);
+		expect(fake.calls).not.toContain('bun install');
+		expect(report).toContain('**Refused, nothing written:** a held package does not resolve');
+		expect(report).not.toContain('no update to apply');
+	});
+
 	test('a matching hold reads as none', () => {
 		const { config, dir } = fixture();
 		expect(run(dir, config, fakeRunner(), false).report).toContain(

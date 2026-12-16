@@ -138,6 +138,10 @@ function applyUpdates(
 	const updates = candidates.filter((candidate) => candidate.status === 'update');
 	const message = commitMessage(updates);
 	const checks = resolveChecks(scripts);
+	// Drift refuses an apply before anything else, an empty plan included.
+	if (holdMismatches(held).length > 0) {
+		return { checks: [], heldDrift: true, message, mismatches: [], written: [] };
+	}
 	if (updates.length === 0) {
 		return {
 			checks: [],
@@ -146,9 +150,6 @@ function applyUpdates(
 			mismatches: [],
 			written: [],
 		};
-	}
-	if (holdMismatches(held).length > 0) {
-		return { checks: [], heldDrift: true, message, mismatches: [], written: [] };
 	}
 	const files = writeSet(updates);
 	const collision = changedPaths(run, dir, files);

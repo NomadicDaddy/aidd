@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.24] - 2026-12-16
+
+### Fixed
+
+- `dependency-updates --apply` now refuses while a held package resolves a version other than the one it is held at, even when there is nothing to update. Before, a run with no eligible update reported "no update to apply" and exited 0 without checking the holds, so the drift went unnoticed. It now exits non-zero, writes nothing, and the report says why.
+
 ## [3.11.23] - 2026-12-16
 
 ### Added

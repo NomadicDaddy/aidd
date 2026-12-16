@@ -114,12 +114,72 @@ describe('the release step refuses notes that would mention someone', () => {
 			const printed = errors.mock.calls.map((call) => String(call[0]));
 			expect(printed).toEqual([
 				'[FAIL] release notes carry bare @mentions; put each in a code span:',
-				'- @tanstack under [8.9.0] (line 13)',
+				'- @tanstack under [8.9.0] (docs/CHANGELOG.md line 13)',
 			]);
 		} finally {
 			errors.mockRestore();
 		}
 		expect(existsSync(join(dir, 'dist', 'release', 'release-notes.md'))).toBe(false);
+	});
+
+	test('a heading-shaped line in a fence is not a boundary, so the notes stay as written', async () => {
+		// Roger #100038: with raw-line boundaries the notes started inside this fence, dropped its
+		// opener and turned the fenced @inside into prose that the whole-changelog check never saw.
+		const fenced = [
+			'# Changelog',
+			'',
+			'## [Unreleased]',
+			'',
+			'- an example of the heading format:',
+			'',
+			'```',
+			'## [9.1.0] - fake',
+			'thanks @inside',
+			'```',
+			'',
+			CHANGELOG.slice(CHANGELOG.indexOf('## [9.1.0]')).replace(
+				'- bumped @tanstack',
+				'- bumped',
+			),
+		].join('\n');
+		const dir = await project();
+		await Bun.write(join(dir, 'docs', 'CHANGELOG.md'), fenced);
+		const logs = spyOn(console, 'log').mockImplementation(() => undefined);
+		try {
+			expect(await runReleaseNotes(dir)).toBe(0);
+			expect(await runReleaseNotes(dir, true)).toBe(0);
+		} finally {
+			logs.mockRestore();
+		}
+		const notes = await readFile(join(dir, 'dist', 'release', 'release-notes.md'), 'utf8');
+		expect(notes).toBe('# aidd v9.1.0\n\n## [9.1.0] - 2026-12-01\n\n- clean fix\n');
+	});
+
+	test('--check reads the newest version from parsed headings, not a fenced newer one', async () => {
+		// Morticia #100043: parity now shares the parsed boundaries, so a fence quoting a newer
+		// heading above the real one no longer makes VERSION and package.json look stale.
+		const fenced = [
+			'# Changelog',
+			'',
+			'## [Unreleased]',
+			'',
+			'```',
+			'## [9.9.9] - a newer heading, quoted',
+			'```',
+			'',
+			CHANGELOG.slice(CHANGELOG.indexOf('## [9.1.0]')),
+		].join('\n');
+		const dir = await project();
+		await Bun.write(join(dir, 'docs', 'CHANGELOG.md'), fenced);
+		const logs = spyOn(console, 'log').mockImplementation(() => undefined);
+		try {
+			expect(await runReleaseNotes(dir, true)).toBe(0);
+			expect(logs.mock.calls.map((call) => String(call[0]))).toEqual([
+				'[OK] release version parity -- VERSION, package.json, and CHANGELOG agree on 9.1.0',
+			]);
+		} finally {
+			logs.mockRestore();
+		}
 	});
 
 	test('--check stays parity-only (#75689)', async () => {

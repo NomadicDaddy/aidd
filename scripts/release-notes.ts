@@ -55,13 +55,16 @@ export async function runReleaseNotes(
 			);
 			return 0;
 		}
-		// The whole retained changelog, not just this release's range: older entries reach a
-		// release body too, and --check stays parity-only (#75689).
-		if (reportBareMentions(info.changelogText)) return 1;
+		// First the whole retained changelog, not just this release's range: older entries reach a
+		// release body too. Then the exact notes, parsed on their own, in case a fragment reads
+		// differently from the whole file (Morticia #100043). --check stays parity-only (#75689).
+		const notes = formatReleaseNotes(info);
+		if (reportBareMentions(info.changelogText, 'docs/CHANGELOG.md')) return 1;
+		if (reportBareMentions(notes, 'the release notes')) return 1;
 		const outputDir = join(rootDir, OUTPUT_DIR);
 		await mkdir(outputDir, { recursive: true });
 		const target = join(outputDir, OUTPUT_FILE);
-		await Bun.write(target, formatReleaseNotes(info));
+		await Bun.write(target, notes);
 		const scope =
 			sinceVersion === undefined ? '' : `, covering everything since v${sinceVersion}`;
 		const scanned = info.changelogText.split('\n').length;
@@ -76,16 +79,19 @@ export async function runReleaseNotes(
 }
 
 /**
- * Print each bare @mention in the changelog with its version heading and line.
- * @param changelogText The whole changelog the notes are cut from.
+ * Print each bare @mention in a document with its version heading and line.
+ * @param markdown The whole changelog the notes are cut from, or the notes themselves.
+ * @param source What the line numbers count in.
  * @returns Whether any was found, which refuses the notes.
  */
-function reportBareMentions(changelogText: string): boolean {
-	const mentions = findBareMentions(changelogText);
+function reportBareMentions(markdown: string, source: string): boolean {
+	const mentions = findBareMentions(markdown);
 	if (mentions.length === 0) return false;
 	console.error('[FAIL] release notes carry bare @mentions; put each in a code span:');
 	for (const { heading, line, mention } of mentions) {
-		console.error(`- ${mention} under ${heading ?? 'no version heading'} (line ${line})`);
+		console.error(
+			`- ${mention} under ${heading ?? 'no version heading'} (${source} line ${line})`,
+		);
 	}
 	return true;
 }

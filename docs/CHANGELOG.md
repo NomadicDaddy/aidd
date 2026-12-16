@@ -12,8 +12,9 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- aidd's release step now refuses release notes that would mention someone on GitHub. GitHub turns a bare `@name` in a release description into a mention of that account: it links it, notifies it and lists it among the release's contributors. Before the notes are written, the whole changelog is checked, older entries and link text included, and each bare `@name` is reported with the version it sits under and its line. Nothing is written, and the Release workflow stops before it creates the GitHub Release. The tag itself already exists by then. Code spans, code blocks, email addresses and paths are left alone, matching the rule Summon uses. `--check` still checks version parity only.
+- aidd's release step now refuses release notes that would mention someone on GitHub. GitHub turns a bare `@name` in a release description into a mention of that account: it links it, notifies it and lists it among the release's contributors. Before the notes are written, the whole changelog is checked, older entries and link text included, and then the notes themselves. Each bare `@name` is reported with the version it sits under and its line. Nothing is written, and the Release workflow stops before it creates the GitHub Release. The tag itself already exists by then. Code spans, code blocks, email addresses and paths are left alone, matching the rule Summon uses. `--check` still checks version parity only.
 - Nine scoped package names in older changelog entries, such as `@tanstack/react-query`, are now in code spans, so they no longer read as mentions.
+- The version check and the release notes now find the changelog's version headings the way Markdown reads them. A line shaped like a version heading inside a code block, such as an example under Unreleased, no longer counts as one. It used to be able to make the version check read the wrong version, or start the release notes partway through that example.
 
 ### Changed
 

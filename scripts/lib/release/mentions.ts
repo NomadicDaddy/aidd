@@ -8,9 +8,11 @@
  * character reference such as `&#64;foo` reaches the text as `@foo`, and a fence inside a list or
  * blockquote is code. The pattern leaves email addresses and path-like text (`/@x`) alone.
  */
-import type { Heading, Nodes } from 'mdast';
+import type { Nodes } from 'mdast';
 
 import { fromMarkdown } from 'mdast-util-from-markdown';
+
+import { type VersionHeading, versionHeadings } from './headings.ts';
 
 export interface BareMention {
 	/** The version heading the mention sits under, such as `[3.9.1]`, or undefined above them. */
@@ -19,13 +21,7 @@ export interface BareMention {
 	mention: string;
 }
 
-interface VersionHeading {
-	line: number;
-	text: string;
-}
-
 const MENTION = /(?<![\w./@+-])@[a-z\d][a-z\d-]*/giu;
-const VERSION_HEADING = /^\[[^\]]+\]/u;
 
 /**
  * Every bare @mention in a Markdown document's prose, in document order.
@@ -33,7 +29,9 @@ const VERSION_HEADING = /^\[[^\]]+\]/u;
  */
 export function findBareMentions(markdown: string): BareMention[] {
 	const tree = fromMarkdown(markdown);
-	const headings = versionHeadings(tree.children);
+	// Only parsed headings own a finding, so a heading-shaped line inside a code block cannot
+	// claim a later one (Roger #99974).
+	const headings = versionHeadings(tree);
 	const found: BareMention[] = [];
 	const pending: Nodes[] = [tree];
 	while (pending.length > 0) {
@@ -52,28 +50,11 @@ export function findBareMentions(markdown: string): BareMention[] {
 	return found;
 }
 
-// The top-level `## [x.y.z]` headings with their lines. Only the parsed headings count, so a
-// heading-shaped line inside a code block cannot claim a later finding (Roger #99974).
-function versionHeadings(children: Nodes[]): VersionHeading[] {
-	const headings: VersionHeading[] = [];
-	for (const child of children) {
-		if (child.type !== 'heading' || child.depth !== 2) continue;
-		const text = headingText(child).match(VERSION_HEADING)?.[0];
-		const line = child.position?.start.line;
-		if (text !== undefined && line !== undefined) headings.push({ line, text });
-	}
-	return headings;
-}
-
-function headingText(heading: Heading): string {
-	return heading.children.map((child) => ('value' in child ? child.value : '')).join('');
-}
-
 function headingAbove(headings: VersionHeading[], line: number): string | undefined {
 	let owner: string | undefined;
 	for (const heading of headings) {
 		if (heading.line > line) break;
-		owner = heading.text;
+		owner = `[${heading.label}]`;
 	}
 	return owner;
 }

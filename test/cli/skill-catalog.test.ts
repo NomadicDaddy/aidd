@@ -14,6 +14,7 @@ import {
 
 import { MATURITY_SKILL_IDS, RECIPE_SKILL_IDS } from '../../frontend/src/lib/catalogCuration.ts';
 import { skillContractDeps } from '../../cli/src/metadata/scaffoldSkillContracts.ts';
+import { directorRecipeIds } from '../../skills/catalog-usage/scripts/sources.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
@@ -32,6 +33,7 @@ const EXPECTED_BUNDLED_SKILL_CATEGORIES = {
 	'audit-finding-review': 'audit-remediation',
 	'audit-review': 'metadata',
 	bug2feature: 'audit-remediation',
+	'catalog-usage': 'metadata',
 	'changelog-rewrite': 'metadata',
 	'check-settings': 'audit-remediation',
 	'codebase-analysis': 'runtime',
@@ -102,6 +104,7 @@ const ARGUMENT_ACCEPTING_SKILL_IDS = new Set([
 	'audit-finding-review',
 	'audit-review',
 	'bug2feature',
+	'catalog-usage',
 	'changelog-rewrite',
 	'check-settings',
 	'codebase-analysis',
@@ -600,13 +603,12 @@ describe('skill catalog', () => {
 			target: 'CONTEXT.md',
 		});
 
-		const directorSource = await readFile(
-			join(rootDir, 'backend', 'src', 'services', 'directorPriority.ts'),
-			'utf8',
-		);
-		for (const match of directorSource.matchAll(/suggestedRecipe:\s*'([^']+)'/g)) {
-			const recipeName = match[1];
-			if (recipeName && !recipeIds.has(recipeName) && !recipeNames.has(recipeName)) {
+		// The Director's work suggestions live in its priority builders. At least one must be found,
+		// so a move of that code can't leave this check passing on nothing.
+		const directorIds = await directorRecipeIds(rootDir);
+		expect(directorIds.length).toBeGreaterThan(1);
+		for (const recipeName of directorIds) {
+			if (!recipeIds.has(recipeName) && !recipeNames.has(recipeName)) {
 				errors.push(`director suggestion references missing recipe ${recipeName}`);
 			}
 		}

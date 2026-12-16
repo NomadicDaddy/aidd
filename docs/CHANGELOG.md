@@ -8,6 +8,17 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.18] - 2026-12-15
+
+### Fixed
+
+- aidd's release step now refuses release notes that would mention someone on GitHub. GitHub turns a bare `@name` in a release description into a mention of that account: it links it, notifies it and lists it among the release's contributors. Before the notes are written, the whole changelog is checked, older entries and link text included, and each bare `@name` is reported with the version it sits under and its line. Nothing is written, and the Release workflow stops before it creates the GitHub Release. The tag itself already exists by then. Code spans, code blocks, email addresses and paths are left alone, matching the rule Summon uses. `--check` still checks version parity only.
+- Nine scoped package names in older changelog entries, such as `@tanstack/react-query`, are now in code spans, so they no longer read as mentions.
+
+### Changed
+
+- Release tooling has two new development dependencies, `mdast-util-from-markdown` 2.1.0 and `@types/mdast` 4.0.4, the same versions Summon uses. Neither ships with aidd.
+
 ## [3.11.17] - 2026-12-15
 
 ### Fixed

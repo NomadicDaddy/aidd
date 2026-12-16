@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.21] - 2026-12-16
+
+### Added
+
+- The Director now recommends a feature coverage audit for each project that has no feature coverage report, or whose newest one (`.aidd/reports/feature-coverage-audit-YYYY-MM-DD.md`) is 30 or more days old. The fleet summary gives each project's report age in days, and the suggestion names the new `feature-coverage-audit` recipe, which runs the audit with `--apply`. A project audited in the last 30 days never gets the suggestion, even when the model proposes one. The audit rewrites feature records, so the Director never launches it, in a cycle or from chat. Cycle auto-launch refuses it even when `director.suggestions.autoLaunch.allowedRecipes` names it. Director chat refuses it before claiming the suggestion, so it stays pending and a person starts it with **Launch**. Launch, and the API route behind it, are unchanged. A client that calls that route with your own credentials, such as the MCP `launch_suggestion` tool, is outside this guarantee.
+
 ## [3.11.20] - 2026-12-16
 
 ### Fixed

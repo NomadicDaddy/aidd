@@ -8,6 +8,14 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.35] - 2026-12-17
+
+### Fixed
+
+- A full test run can no longer lose its fixtures to one of its own workers. The run's lock was a file that `bun run test` rewrote just after starting `bun test`. A worker that read it mid-rewrite found it unreadable, treated it as a crashed run's lock, deleted it, took the lock and cleared the live suite's temp tree. Every later worker then stopped with "Another bun test for this repository is already running". In one full run, 612 workers stopped and only 4203 of 9410 tests ran. The lock is now held by the operating system rather than a file: a named pipe on Windows, or an abstract socket on Linux. The OS frees it when the run exits or is killed, so a crashed run's lock goes with it and nothing is deleted by path. On macOS the lock is a socket file in `/tmp/aidd-tr`. A leftover one stops the next run, naming the file and how to remove it, and is never deleted automatically.
+- Each test process now shows it belongs to the run before it touches the suite's temp tree. A worker is admitted only when the OS lists its run's lock holder and its own test phase. One that can't show this exits 1 before touching anything and says why, as does one whose run has lost its holder. A `bun test` started from inside a test is refused and names the run it was started in, even when it is given its own temp folder or the test that started it has already exited.
+- A test phase that fails to register now stops the `bun test` it started, and waits for it to exit, before the run clears its fixtures or releases the lock. The sweep that removes leftover temp trees from other checkouts takes a tree only when it holds that checkout's lock and no process of that run is still alive.
+
 ## [3.11.34] - 2026-12-17
 
 ### Added

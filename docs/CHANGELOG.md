@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.28] - 2026-12-16
+
+### Fixed
+
+- The native agent's bash tool now refuses, before the command starts, a command that writes to or deletes a `.git` directory. That covers a path with `.git` as a whole segment, in any letter case or through a glob that matches it, written to by an output redirection (`>`, `>>`, `>|`, `&>`, `<>`, or `>&` to a file), removed or written by `rm`, `rmdir`, `unlink`, `mv` or `tee`, the destination of `cp`, `install` or `ln` (and every operand of `install -d`), `dd of=`, or the start path of a `find` that deletes or runs one of these. So `rm -rf .git`, `rm .git/index` and an append to `.git/config` are refused. Options are read as GNU coreutils reads them, with grouped short options, long options and their unique prefixes, and `--`. Relative paths are judged from the command's folder and from each folder a `cd` in it reaches, so another repository's `.git` under a wider root is covered too. Reading `.git` (`cat .git/config`, `cp .git/config backup`) and names that only start with `.git` (`.gitignore`, `.github`) stay allowed. This is a check on the command's text, not write isolation: in-place editors (`sed -i`, `perl -i`), `truncate`, `touch`, `mkdir`, `chmod` and `chown` on `.git/`, any other program, paths produced at runtime, and a `find` that reaches `.git` only through its predicates or by descending into it (`find . -delete` at the top of a repository) are not covered.
+
 ## [3.11.27] - 2026-12-16
 
 ### Fixed

@@ -48,6 +48,8 @@ export interface ExecutionContext {
 	launchTarget?: LaunchTargetOverrides | undefined;
 	lineage: string[];
 	metadataOnly?: boolean | undefined;
+	/** A recipe-ref this step is nested in runs only when the session has held something. */
+	onlyHeld?: boolean | undefined;
 	parameters: Record<string, string>;
 	// Output summary of the step that ran immediately before this one, at the same recipe level.
 	// Recipes chain review -> remediate: the remediation step is a fresh CLI run with no memory of

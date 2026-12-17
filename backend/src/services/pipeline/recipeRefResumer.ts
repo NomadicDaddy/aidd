@@ -41,6 +41,7 @@ export async function resumeRecipeRefStep(
 		context,
 		inFlightStep.resultId,
 		inFlightStep,
+		step.whenHeld,
 	);
 	let status: PipelineStepStatus = 'failed';
 	if (result.stopped) status = 'stopped';

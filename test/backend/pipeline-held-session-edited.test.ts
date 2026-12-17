@@ -37,6 +37,21 @@ const writeInner = (h: HeldPipeline, step: RecipeStepDefinition) =>
 const EDITS: [string, RecipeStepDefinition, string][] = [
 	['a shell step', { ...leaks('bad'), onFailure: 'continue' }, '“bad” is a shell step'],
 	['a hook', coding('bad', { preHookJson: { command: 'touch ../leaked' } }), '“bad” has a hook'],
+	// The rule launch applies to {heldBase} holds as each step starts (Roger on 76a14a2e).
+	[
+		'{heldBase} in an ordinary step',
+		coding('bad', { configJson: { prompt: 'since {heldBase}' }, onFailure: 'continue' }),
+		'“bad” uses {heldBase}, so it needs whenHeld: "only"',
+	],
+	[
+		'{heldBase} passed on to another recipe',
+		{
+			...call,
+			configJson: { params: { since: '{heldBase}' }, recipeName: 'other' },
+			name: 'bad',
+		},
+		'“bad” passes {heldBase} to another recipe',
+	],
 ];
 
 describe('a recipe edited while its session is going', () => {

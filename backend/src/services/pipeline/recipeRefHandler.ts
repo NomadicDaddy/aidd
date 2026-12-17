@@ -1,7 +1,7 @@
 import { sha256Json } from 'aidd-shared/content-hash';
 import { basename } from 'node:path';
 
-import type { RecipeConfigValue, RecipeDefinition } from '../../types.ts';
+import type { RecipeConfigValue, RecipeDefinition, RecipeStepDefinition } from '../../types.ts';
 import type { RecipeService } from '../recipeService.ts';
 import type { TelemetryService } from '../telemetryService.ts';
 
@@ -65,6 +65,7 @@ export class RecipeRefHandler {
 		config: Record<string, RecipeConfigValue>,
 		context: ExecutionContext,
 		parentStepResultId: string,
+		whenHeld?: RecipeStepDefinition['whenHeld'],
 	): Promise<StepDispatchResult> {
 		const resolved = await this.resolveReference(config, context);
 		if ('errorMessage' in resolved) return { errorMessage: resolved.errorMessage, ok: false };
@@ -89,6 +90,7 @@ export class RecipeRefHandler {
 			depth: context.depth + 1,
 			invocationId: childInvocationId,
 			lineage: [...context.lineage, resolved.recipe.id],
+			onlyHeld: context.onlyHeld === true || whenHeld === 'only',
 			parameters: resolved.parameters,
 		};
 		const childResult = await this.runRecipeSteps(
@@ -120,6 +122,7 @@ export class RecipeRefHandler {
 		context: ExecutionContext,
 		parentStepResultId: string,
 		resumeStep: ResumeRecipeRefStep,
+		whenHeld?: RecipeStepDefinition['whenHeld'],
 	): Promise<StepExecutionResult> {
 		const resolved = await this.resolveReference(config, context);
 		if ('errorMessage' in resolved) {
@@ -135,6 +138,7 @@ export class RecipeRefHandler {
 			...context,
 			depth: context.depth + 1,
 			lineage: [...context.lineage, resolved.recipe.id],
+			onlyHeld: context.onlyHeld === true || whenHeld === 'only',
 			parameters: resolved.parameters,
 		};
 		const result = await this.resumeRecipeSteps(

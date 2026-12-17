@@ -32,7 +32,7 @@ export class StepDispatcher {
 	): Promise<StepDispatchResult> {
 		if (step.stepType === 'shell') return await this.shellStepHandler.handle(config, context);
 		if (step.stepType === 'recipe-ref') {
-			return await this.recipeRefHandler.handle(config, context, resultId);
+			return await this.recipeRefHandler.handle(config, context, resultId, step.whenHeld);
 		}
 		if (isManagedStepType(step.stepType)) {
 			return await this.managedStepHandler.handle(step, config, context, linkRun);

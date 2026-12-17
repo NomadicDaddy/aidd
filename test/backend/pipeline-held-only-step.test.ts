@@ -106,6 +106,30 @@ describe('a step that runs only when something is held', () => {
 		});
 	}, 60_000);
 
+	test('gives the base to a step nested in a recipe that runs only when held', async () => {
+		await withHeldPipeline(async (h) => {
+			const steps = [
+				coding('document', { configJson: { prompt: 'document --since {heldBase}' } }),
+			];
+			await h.recipeService.writeRecipe({ id: 'docs', name: 'docs', parameters: [], steps });
+			const docs = coding('docs', {
+				configJson: { recipeName: 'docs' },
+				stepType: 'recipe-ref',
+			});
+			const session = await h.launch(
+				{ ...RECIPE, steps: [coding('fix'), { ...docs, whenHeld: 'only' as const }] },
+				true,
+			);
+			await launched(h, 1);
+			await holdWork(h, 1, FIX);
+			await launched(h, 2);
+			const { base } = await pinOf(h);
+			expect(h.runs.requests[1]?.prompt).toContain(`document --since ${base}`);
+			await holdWork(h, 2, NOTES);
+			await ended(h, session.id, 'completed');
+		});
+	}, 60_000);
+
 	test('leaves the fix held and ready to land when it fails', async () => {
 		await withHeldPipeline(async (h) => {
 			const session = await h.launch(RECIPE, true);

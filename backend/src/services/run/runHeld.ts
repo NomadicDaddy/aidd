@@ -55,7 +55,8 @@ async function pinOfRun(
 /**
  * Where a finished run's work is held for review, as a held pin names it: by the run's id when it
  * made the hold, or by its branch and worktree when it joined a session's. A landed hold, a running
- * run and a pin that can't be read show nothing.
+ * run show nothing, and so does every run in a project where any held pin can't be read, since its
+ * runs can't then be told apart.
  * @param db The database.
  * @param run The run.
  * @returns `held`, or nothing to add.
@@ -79,7 +80,10 @@ export async function runHeldWork(db: WebDatabase, run: HeldRun): Promise<{ held
 			},
 		};
 	} catch (err) {
-		webLogger.warn({ err, runId: run.id }, 'runHeldWork: held branches could not be read');
+		webLogger.warn(
+			{ err, runId: run.id },
+			'runHeldWork: held branches could not be read, so no run in this project shows its held work',
+		);
 		return {};
 	}
 }

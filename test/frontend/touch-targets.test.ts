@@ -172,13 +172,14 @@ describe('what the scale cannot reach grows its hit area instead', () => {
 				compactUsers.push(file.replaceAll('\\', '/'));
 		}
 
-		// The audit checkbox starts at 16px; the identity badge starts at 24px. Each gets an unpainted
+		// The audit and milestone-row checkboxes start at 16px; the identity badge starts at 24px. Each gets an unpainted
 		// wrapper calibrated to 44px, and neither expansion leaks onto another control. Sort both
 		// sides: the claim is which files use each idiom, and Bun.Glob yields directory order,
 		// which is not the same on every filesystem.
 		expect([...checkboxUsers].sort()).toEqual([
 			'pages/audits/tabs/CatalogCards.tsx',
 			'pages/projects/detail/AuditCompactRow.tsx',
+			'pages/projects/detail/MilestoneSelection.tsx',
 		]);
 		expect([...compactUsers].sort()).toEqual([
 			'components/shared/ExecutionIdentityBadges.tsx',

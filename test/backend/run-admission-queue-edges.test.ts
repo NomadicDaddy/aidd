@@ -3,17 +3,21 @@ import { eq } from 'drizzle-orm';
 import { join } from 'node:path';
 import { runs } from '../../backend/src/db/schema.ts';
 import {
+	heldRun,
 	makeLauncherRoot,
 	makeProject,
 	makeService,
-	spawnWitness,
-	spawnWitnessCount,
-	waitForWitnessCount,
+	releaseHeldRuns,
+	spawnedRunIds,
+	waitForSpawnedRuns,
 } from './_helpers/admission-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 const TWO_DAYS_MS = 2 * 86_400_000;
+
+allowLoadedMachine();
 
 describe('run admission queue edges', () => {
 	test('a queued row older than the recent-run lookback is still listed', async () => {
@@ -50,9 +54,7 @@ describe('run admission queue edges', () => {
 	test('a background-admitted run that cannot spawn is kept as failed, not deleted', async () => {
 		const workspace = await testTempDir('aidd-admit-spawnfail-');
 		const witnessDir = join(workspace, 'spawn-witness');
-		const rootDir = await makeLauncherRoot(
-			`${spawnWitness(witnessDir)}\nawait Bun.sleep(1500);\n`,
-		);
+		const rootDir = await makeLauncherRoot(heldRun(witnessDir));
 		try {
 			const projectDir = await makeProject(workspace);
 			const { db, service, sqlite } = makeService({
@@ -65,7 +67,7 @@ describe('run admission queue edges', () => {
 				const first = await service.launchRun({ projectDir }, { initiator: 'operator' });
 				const broken = await service.launchRun({ projectDir }, { initiator: 'operator' });
 				const next = await service.launchRun({ projectDir }, { initiator: 'operator' });
-				await waitForWitnessCount(witnessDir, 1);
+				await waitForSpawnedRuns(witnessDir, 1);
 				// Valid JSON (the CHECK allows it) that is not an argv array: promotion succeeds and
 				// the spawn step refuses it, which is the background spawn-failure path.
 				await db
@@ -81,14 +83,15 @@ describe('run admission queue edges', () => {
 				expect(brokenRow?.status).toBe('failed');
 				expect(brokenRow?.errorMessage).toContain('Queued run could not be started');
 				// The failure frees the slot, so the same pass admits the next queued run.
-				await waitForWitnessCount(witnessDir, 2);
+				await waitForSpawnedRuns(witnessDir, 2);
 				expect((await service.getRun(next.id))?.status).toBe('running');
-				expect(await spawnWitnessCount(witnessDir)).toBe(2);
+				expect(await spawnedRunIds(witnessDir)).toEqual([first.id, next.id].sort());
 			} finally {
 				service.markDisposed();
 				sqlite.close();
 			}
 		} finally {
+			await releaseHeldRuns(witnessDir);
 			await removeTempTree(workspace);
 			await removeTempTree(rootDir);
 		}

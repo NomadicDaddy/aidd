@@ -7,13 +7,15 @@ import { runs } from '../../backend/src/db/schema.ts';
 import { ProviderRestingError } from '../../backend/src/services/errors.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import {
+	heldRun,
 	makeLauncherRoot,
 	makeProject,
 	makeService,
-	spawnWitness,
-	waitForWitnessCount,
+	releaseHeldRuns,
+	waitForSpawnedRuns,
 } from './_helpers/admission-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
 
 // The harness config's default backend is native; resting it is what every case here turns on.
 async function withRestingNative(
@@ -26,7 +28,7 @@ async function withRestingNative(
 ): Promise<void> {
 	const workspace = await testTempDir('aidd-launch-rest-');
 	const witnessDir = join(workspace, 'spawn-witness');
-	const rootDir = await makeLauncherRoot(`${spawnWitness(witnessDir)}\nawait Bun.sleep(200);\n`);
+	const rootDir = await makeLauncherRoot(heldRun(witnessDir));
 	const dataDir = join(workspace, 'data');
 	try {
 		const now = Date.now();
@@ -46,16 +48,19 @@ async function withRestingNative(
 			sqlite.close();
 		}
 	} finally {
+		await releaseHeldRuns(witnessDir);
 		await removeTempTree(workspace);
 		await removeTempTree(rootDir);
 	}
 }
 
+allowLoadedMachine();
+
 describe('web launch under provider rest', () => {
 	test('a standing launch substitutes, records why, and tells the CLI not to decide again', async () => {
 		await withRestingNative(async ({ db, projectDir, service, witnessDir }) => {
 			const run = await service.launchRun({ projectDir }, { initiator: 'automatic' });
-			await waitForWitnessCount(witnessDir, 1);
+			await waitForSpawnedRuns(witnessDir, 1);
 			const row = await db.select().from(runs).where(eq(runs.id, run.id)).get();
 			expect(row?.backend).toBe('codex');
 			expect(row?.backendSubstitution).toStartWith(
@@ -93,7 +98,7 @@ describe('web launch under provider rest', () => {
 				{ backend: 'native', ignoreRest: true, projectDir },
 				{ backendChoice: 'person', initiator: 'operator' },
 			);
-			await waitForWitnessCount(witnessDir, 1);
+			await waitForSpawnedRuns(witnessDir, 1);
 			const row = await db.select().from(runs).where(eq(runs.id, run.id)).get();
 			expect(row?.backend).toBe('native');
 			expect(row?.backendSubstitution).toBeNull();

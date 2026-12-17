@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '../../../components/ui/button.tsx';
 import { Checkbox } from '../../../components/ui/checkbox.tsx';
 import { selectClass } from '../../../lib/formStyles.ts';
+import { touchTargetBoxClass, touchTargetRowClass } from '../../../lib/touchTarget.ts';
 import { defaultMergeTarget, type MilestoneSelection } from './milestoneSelectionState.ts';
 
 export function MilestoneSelectAll({
@@ -27,26 +28,31 @@ export function MilestoneSelectAll({
 	);
 }
 
+/**
+ * A row's checkbox. `touch` wraps it in a label carrying the 44px box idiom for the phone cards;
+ * the padding has to sit on the label, since Chrome drops a native checkbox's own padding.
+ */
 export function MilestoneRowCheckbox({
 	busy,
-	className,
 	name,
 	selection,
+	touch = false,
 }: {
 	busy: boolean;
-	className?: string;
 	name: string;
 	selection: MilestoneSelection;
+	touch?: boolean;
 }) {
-	return (
+	const box = (
 		<Checkbox
 			aria-label={`Select ${name}`}
 			checked={selection.selected.includes(name)}
-			className={className}
 			disabled={busy}
 			onChange={() => selection.toggle(name)}
 		/>
 	);
+	if (!touch) return box;
+	return <label className={`mr-2 align-middle ${touchTargetBoxClass}`}>{box}</label>;
 }
 
 /** The target picker: only milestones outside the selection, or the reason there is none. */
@@ -146,7 +152,8 @@ export function MilestoneMergeBar({
 	const { selected } = selection;
 	return (
 		<div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-3 text-sm">
-			<label className="flex items-center gap-2 text-muted-foreground lg:hidden">
+			<label
+				className={`flex items-center gap-2 text-muted-foreground lg:hidden ${touchTargetRowClass}`}>
 				<MilestoneSelectAll busy={busy} names={names} selection={selection} />
 				Select all
 			</label>

@@ -12,7 +12,7 @@ import {
 	groupMovesByTarget,
 	type MilestoneRequest,
 	milestoneRequestTitle,
-	moveReasonLabel,
+	moveReasonText,
 	warningLabel,
 } from './milestonesUtils.ts';
 
@@ -92,7 +92,7 @@ export function MilestonePlanDialog({
 											<ArrowRight className="h-3 w-3 text-muted-foreground" />
 											<span className="text-muted-foreground">{move.to}</span>
 											<span className="text-muted-foreground">
-												({moveReasonLabel(move.reason)})
+												({moveReasonText(move, request)})
 											</span>
 										</li>
 									))}

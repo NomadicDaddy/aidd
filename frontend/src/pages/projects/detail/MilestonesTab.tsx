@@ -9,7 +9,6 @@ import type {
 	ProjectMilestonePlan,
 } from '../../../api/types.ts';
 
-import { ApiError } from '../../../api/client.ts';
 import { EmptyState } from '../../../components/shared/EmptyState.tsx';
 import { ErrorState } from '../../../components/shared/ErrorState.tsx';
 import { LoadingState } from '../../../components/shared/LoadingState.tsx';
@@ -34,6 +33,7 @@ import { useMilestoneSelection } from './milestoneSelectionState.ts';
 import { MilestonesGateCallout } from './MilestonesGateCallout.tsx';
 import { MilestonesTable } from './MilestonesTable.tsx';
 import {
+	isStaleMergePreview,
 	milestonePlanNeedsReview,
 	type MilestoneRequest,
 	milestoneRequestVerb,
@@ -41,10 +41,6 @@ import {
 
 const AUTO_PLACE_HELP =
 	'Repair placement: push features after their dependencies, and pull completed features back to the milestone matching the shippedVersion their release stamped';
-
-function isRefusedMerge(request: MilestoneRequest, error: unknown): boolean {
-	return request.kind === 'merge' && error instanceof ApiError && error.status === 409;
-}
 
 export function MilestonesTab({ projectId }: { projectId: string }) {
 	const milestones = useProjectMilestones(projectId);
@@ -143,9 +139,10 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 			setForm(null);
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : 'Milestone change failed');
-			// A refused merge (a stale preview, a run in flight, a held checkout) reopens on a fresh
-			// preview rather than leaving the old one to be applied again; the toast says why.
-			if (isRefusedMerge(pending.request, error)) {
+			// A stale merge preview closes and reopens on a fresh one, which may itself be refused if
+			// its milestones are gone. A held checkout or a run in flight keeps the dialog: applying
+			// again later is the right move there, and a new preview would show the same plan.
+			if (isStaleMergePreview(pending.request, error)) {
 				setPending(null);
 				void start(pending.request);
 			}

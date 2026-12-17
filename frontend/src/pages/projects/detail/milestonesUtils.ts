@@ -8,6 +8,8 @@ import type {
 	ProjectMilestonePlan,
 } from '../../../api/types.ts';
 
+import { ApiError } from '../../../api/client.ts';
+
 /**
  * A milestone mutation described independently of whether it is being previewed or applied. The
  * confirm step re-issues the very same request with `dryRun` cleared, so what the operator approved
@@ -86,6 +88,38 @@ const moveReasonLabels: Record<MilestoneMoveReason, string> = {
 
 export function moveReasonLabel(reason: MilestoneMoveReason): string {
 	return moveReasonLabels[reason];
+}
+
+/**
+ * Whether an apply was refused because its preview went stale (the roadmap, plan or a selected
+ * milestone changed): the server marks that refusal `code: 'stale_preview'`, apart from a held
+ * checkout or a run in flight, which share its 409.
+ * @param request The request that was applied.
+ * @param error What the apply threw.
+ * @returns True when a fresh preview should replace the old one.
+ */
+function hasStalePreviewCode(body: unknown): boolean {
+	return (
+		typeof body === 'object' && body !== null && 'code' in body && body.code === 'stale_preview'
+	);
+}
+
+export function isStaleMergePreview(request: MilestoneRequest, error: unknown): boolean {
+	if (request.kind !== 'merge' || !(error instanceof ApiError)) return false;
+	return error.status === 409 && hasStalePreviewCode(error.body);
+}
+
+/**
+ * A move's reason as the plan dialog words it. A merge removes milestones through the same cascade
+ * as a delete, so its moves say where they merged to rather than that a milestone was deleted.
+ * @param move The planned move.
+ * @param request The request the plan previews.
+ * @returns The reason text.
+ */
+export function moveReasonText(move: MilestoneMove, request: MilestoneRequest): string {
+	if (request.kind === 'merge' && move.reason === 'delete-cascade')
+		return `merged into ${move.to}`;
+	return moveReasonLabel(move.reason);
 }
 
 const warningLabels: Record<MilestoneWarningCode, string> = {

@@ -112,9 +112,9 @@ function MilestonesList({
 						<div className="min-w-0">
 							<MilestoneRowCheckbox
 								busy={busy}
-								className="mr-2 align-middle"
 								name={milestone.name}
 								selection={selection}
+								touch
 							/>
 							<Link
 								className={`font-medium text-foreground ${toneTextHover.teal} ${touchTargetTextClass}`}

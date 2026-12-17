@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
 import type { WebSocketEvent } from 'aidd-shared/contracts/websocket';
 
@@ -29,12 +29,12 @@ import { TerminalSessionManager } from '../../backend/src/services/terminal/sess
 import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
 import { toDrafts } from '../../frontend/src/pages/recipes/recipe-steps.ts';
 import { heartbeatTerminator, writeFakeCliEntrypoint } from './_helpers/heartbeat-stub.ts';
+import { heldStep, releaseStep, startedStep, waitForStepStart } from './_helpers/held-step.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { allowLoadedMachine, waitForState } from './_helpers/wait-for-state.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
-function wait(ms: number): Promise<void> {
-	return Bun.sleep(ms);
-}
+allowLoadedMachine();
 
 function makeConfig(web: ResolvedWebConfig): { web: ResolvedWebConfig } & ResolvedConfig {
 	return {
@@ -229,22 +229,39 @@ function makeServerHarness(rootDir: string, workspace: string) {
 	return { app, pipelineService, recipeService, runService, sqlite };
 }
 
+type PipelineReport = NonNullable<Awaited<ReturnType<PipelineService['getReport']>>>;
+
 async function waitForReport(
 	service: PipelineService,
 	id: string,
 	statuses = new Set(['completed', 'completed_with_failures', 'failed', 'stopped']),
-) {
-	const startedAt = Date.now();
-	for (;;) {
-		const report = await service.getReport(id);
-		if (report && statuses.has(report.session.status)) return report;
-		// Eight parallel workers each spawn their own children, so a pipeline that finishes in
-		// well under a second alone can take several seconds under a saturated suite. The bound
-		// stays below Bun's 15s parallel-run ceiling so a genuinely stuck pipeline still reports
-		// this message rather than an anonymous harness timeout.
-		if (Date.now() - startedAt > 12_000) throw new Error('Timed out waiting for pipeline');
-		await wait(25);
-	}
+): Promise<PipelineReport> {
+	return waitForReportWhere(service, id, `pipeline ${id} to settle`, (report) =>
+		statuses.has(report.session.status),
+	);
+}
+
+async function waitForReportWhere(
+	service: PipelineService,
+	id: string,
+	awaiting: string,
+	done: (report: PipelineReport) => boolean,
+): Promise<PipelineReport> {
+	const report = await waitForState({
+		awaiting,
+		describe: (state) =>
+			state === undefined
+				? 'no such session'
+				: `${state.session.status}, steps: ${
+						state.stepResults
+							.map((step) => `${step.stepName} ${step.status}`)
+							.join(', ') || 'none'
+					}`,
+		done: (state) => state !== undefined && done(state),
+		read: () => service.getReport(id),
+	});
+	if (report === undefined) throw new Error(`Pipeline session ${id} has no report`);
+	return report;
 }
 
 describe('file-backed pipeline recipes', () => {
@@ -1209,7 +1226,7 @@ ${heartbeatTerminator()}
 					parameters: [],
 					steps: [
 						{
-							configJson: { command: 'sleep 2' },
+							configJson: { command: heldStep('slow_shell') },
 							id: 'slow_shell_step_1',
 							name: 'Wait',
 							stepType: 'shell',
@@ -1230,6 +1247,7 @@ ${heartbeatTerminator()}
 					}),
 				).rejects.toBeInstanceOf(ProjectBusyError);
 
+				await releaseStep(workspace, 'slow_shell');
 				const report = await waitForReport(pipelineService, first.id);
 				expect(report.session.status).toBe('completed');
 				const again = await pipelineService.launchRecipe({
@@ -1245,7 +1263,7 @@ ${heartbeatTerminator()}
 			await removeTempTree(workspace);
 			await removeTempTree(rootDir);
 		}
-	}, 30_000);
+	});
 
 	test('links aidd CLI steps to managed runs', async () => {
 		const workspace = await testTempDir('aidd-pipeline-aidd-step-');
@@ -1632,7 +1650,7 @@ ${heartbeatTerminator()}
 					parameters: [],
 					steps: [
 						{
-							configJson: { command: 'sleep 5' },
+							configJson: { command: startedStep('long_shell') },
 							id: 'long_shell_step_1',
 							name: 'Sleep',
 							stepType: 'shell',
@@ -1645,7 +1663,7 @@ ${heartbeatTerminator()}
 					projectDir,
 					recipeId: 'long_shell',
 				});
-				await wait(100);
+				await waitForStepStart(workspace, 'long_shell');
 				await pipelineService.stopSession(session.id);
 				const report = await waitForReport(pipelineService, session.id);
 
@@ -1677,13 +1695,13 @@ ${heartbeatTerminator()}
 					parameters: [],
 					steps: [
 						{
-							configJson: { command: 'sleep 0.4' },
+							configJson: { command: heldStep('live_1') },
 							id: 'live_progress_step_1',
 							name: 'First active step',
 							stepType: 'shell',
 						},
 						{
-							configJson: { command: 'sleep 0.4' },
+							configJson: { command: heldStep('live_2') },
 							id: 'live_progress_step_2',
 							name: 'Second active step',
 							stepType: 'shell',
@@ -1696,29 +1714,23 @@ ${heartbeatTerminator()}
 					projectDir,
 					recipeId: 'live_progress_recipe',
 				});
-				const deadline = Date.now() + 8_000;
-				let duringFirst = await pipelineService.getReport(session.id);
-				while (
-					Date.now() < deadline &&
-					duringFirst?.session.activeTopLevelStep?.sequenceNumber !== 1
-				) {
-					await wait(20);
-					duringFirst = await pipelineService.getReport(session.id);
-				}
-				expect(duringFirst?.session).toMatchObject({
+				const activeStep = (sequenceNumber: number) =>
+					waitForReportWhere(
+						pipelineService,
+						session.id,
+						`step ${sequenceNumber} to be active`,
+						(report) =>
+							report.session.activeTopLevelStep?.sequenceNumber === sequenceNumber,
+					);
+				const duringFirst = await activeStep(1);
+				expect(duringFirst.session).toMatchObject({
 					activeTopLevelStep: { sequenceNumber: 1, stepName: 'First active step' },
 					completedTopLevelSteps: 0,
 				});
 
-				let duringSecond = duringFirst;
-				while (
-					Date.now() < deadline &&
-					duringSecond?.session.activeTopLevelStep?.sequenceNumber !== 2
-				) {
-					await wait(20);
-					duringSecond = await pipelineService.getReport(session.id);
-				}
-				expect(duringSecond?.session).toMatchObject({
+				await releaseStep(workspace, 'live_1');
+				const duringSecond = await activeStep(2);
+				expect(duringSecond.session).toMatchObject({
 					activeTopLevelStep: { sequenceNumber: 2, stepName: 'Second active step' },
 					completedTopLevelSteps: 1,
 				});
@@ -1730,6 +1742,7 @@ ${heartbeatTerminator()}
 					completedTopLevelSteps: 1,
 				});
 
+				await releaseStep(workspace, 'live_2');
 				const completed = await waitForReport(pipelineService, session.id);
 				expect(completed.session).toMatchObject({
 					activeTopLevelStep: null,
@@ -1768,7 +1781,7 @@ ${heartbeatTerminator()}
 			await removeTempTree(workspace);
 			await removeTempTree(rootDir);
 		}
-	}, 15_000);
+	});
 
 	test('derives historical API progress from successful top-level results', async () => {
 		const workspace = await testTempDir('aidd-pipeline-historical-progress-');
@@ -1912,20 +1925,9 @@ INSERT INTO pipeline_step_results (
 `);
 				await pipelineService.resumeStaleSessions();
 				// Wait for the resumed background execution to finish step 2.
-				const deadline = Date.now() + 7000;
-				let report = await pipelineService.getReport('pipe_resume_shell');
-				while (
-					Date.now() < deadline &&
-					report?.session.status !== 'completed' &&
-					report?.session.status !== 'failed'
-				) {
-					await wait(50);
-					report = await pipelineService.getReport('pipe_resume_shell');
-				}
-				expect(report?.session.status).toBe('completed');
-				const sequences = (report?.stepResults ?? [])
-					.map((step) => step.sequenceNumber)
-					.sort();
+				const report = await waitForReport(pipelineService, 'pipe_resume_shell');
+				expect(report.session.status).toBe('completed');
+				const sequences = report.stepResults.map((step) => step.sequenceNumber).sort();
 				expect(sequences).toEqual([1, 2]);
 			} finally {
 				await disposeHarness(pipelineService, runService, sqlite);
@@ -2031,8 +2033,19 @@ INSERT INTO pipeline_step_results (
 		'step', 'Surviving managed child', 'aidd-cli', 'running', 2, 'run_nested_child');
 `);
 
+				const getRun = spyOn(runService, 'getRun');
+				const childReads = () =>
+					getRun.mock.calls.filter(([id]) => id === 'run_nested_child').length;
 				await pipelineService.resumeStaleSessions();
-				await wait(300);
+				// Resuming reads the child once to classify its step. Two further reads are the
+				// resumed wait polling it, so the session has had its chance to advance wrongly.
+				const readsAtResume = childReads();
+				await waitForState({
+					awaiting: 'two polls of the surviving child',
+					describe: (reads) => `${reads - readsAtResume} since the resume`,
+					done: (reads) => reads >= readsAtResume + 2,
+					read: childReads,
+				});
 				const stillWaiting = await pipelineService.getReport('pipe_resume_nested');
 				expect(stillWaiting?.session.status).toBe('running');
 				expect(stillWaiting?.stepResults).toHaveLength(3);
@@ -2046,23 +2059,11 @@ UPDATE runs
 SET status = 'completed', completed_at = 3, duration_ms = 1, exit_code = 0
 WHERE id = 'run_nested_child';
 `);
-				// The nested recovery launches three shell remainders in sequence. Under coverage
-				// instrumentation, process startup can consume a seven-second polling window
-				// even though recovery is still advancing normally.
-				const deadline = Date.now() + 12_000;
-				let report = await pipelineService.getReport('pipe_resume_nested');
-				while (
-					Date.now() < deadline &&
-					report?.session.status !== 'completed' &&
-					report?.session.status !== 'failed'
-				) {
-					await wait(50);
-					report = await pipelineService.getReport('pipe_resume_nested');
-				}
+				const report = await waitForReport(pipelineService, 'pipe_resume_nested');
 
-				expect(report?.session.status).toBe('completed');
+				expect(report.session.status).toBe('completed');
 				expect(
-					(report?.stepResults ?? []).map((step) => ({
+					report.stepResults.map((step) => ({
 						name: step.stepName,
 						parent: step.parentStepResultId,
 						status: step.status,
@@ -2170,17 +2171,8 @@ INSERT INTO pipeline_step_results (
 `);
 
 				await pipelineService.resumeStaleSessions();
-				const deadline = Date.now() + 12_000;
-				let report = await pipelineService.getReport('pipe_resume_telemetry');
-				while (
-					Date.now() < deadline &&
-					report?.session.status !== 'completed' &&
-					report?.session.status !== 'failed'
-				) {
-					await wait(50);
-					report = await pipelineService.getReport('pipe_resume_telemetry');
-				}
-				expect(report?.session.status).toBe('completed');
+				const report = await waitForReport(pipelineService, 'pipe_resume_telemetry');
+				expect(report.session.status).toBe('completed');
 
 				const invocations = sqlite
 					.query<
@@ -2218,9 +2210,7 @@ INSERT INTO pipeline_step_results (
 			await removeTempTree(workspace);
 			await removeTempTree(rootDir);
 		}
-		// The resumed child launches a managed skill run; the default 5s budget expires while it
-		// is still legitimately in flight.
-	}, 20_000);
+	});
 
 	test('resume recovers the root invocation from the session index without a new column', async () => {
 		const queries = await readFile(
@@ -2300,21 +2290,10 @@ INSERT INTO pipeline_step_results (
 );
 `);
 				await pipelineService.resumeStaleSessions();
-				const deadline = Date.now() + 7000;
-				let report = await pipelineService.getReport('pipe_resume_inflight');
-				while (
-					Date.now() < deadline &&
-					report?.session.status !== 'completed' &&
-					report?.session.status !== 'failed'
-				) {
-					await wait(50);
-					report = await pipelineService.getReport('pipe_resume_inflight');
-				}
-				expect(report?.session.status).toBe('failed');
-				expect(report?.session.completedTopLevelSteps).toBe(0);
-				const stepResult = (report?.stepResults ?? []).find(
-					(step) => step.id === 'rir_result_1',
-				);
+				const report = await waitForReport(pipelineService, 'pipe_resume_inflight');
+				expect(report.session.status).toBe('failed');
+				expect(report.session.completedTopLevelSteps).toBe(0);
+				const stepResult = report.stepResults.find((step) => step.id === 'rir_result_1');
 				expect(stepResult?.status).toBe('failed');
 				expect(stepResult?.errorMessage).toContain('did not survive');
 			} finally {
@@ -2434,11 +2413,9 @@ INSERT INTO pipeline_step_results (
 		}
 	});
 
-	// The explicit timeout is because the stop leg is the slow one and it is slow for a real reason:
-	// the route does not return until the spawned step process is actually gone. Measured at 4.16s
-	// for that one request under full-suite load on Windows, against a 5s default the other five
-	// legs of this test also have to fit inside. Alone it finishes comfortably; the failure this
-	// prevents is a timeout that reads as a broken stop route and is really process teardown.
+	// The stop leg is the slow one, for a real reason: the route does not return until the spawned
+	// step process is actually gone. Measured at 4.16s for that one request under full-suite load
+	// on Windows.
 	test('recipe and pipeline routes list, read, launch, report, and stop sessions', async () => {
 		const workspace = await testTempDir('aidd-pipeline-routes-');
 		const rootDir = await makeRoot();
@@ -2527,7 +2504,7 @@ INSERT INTO pipeline_step_results (
 					parameters: [],
 					steps: [
 						{
-							configJson: { command: 'sleep 5' },
+							configJson: { command: startedStep('route_stop') },
 							id: 'route_stop_step_1',
 							name: 'Sleep',
 							stepType: 'shell',
@@ -2542,7 +2519,7 @@ INSERT INTO pipeline_step_results (
 					}),
 				);
 				const stopLaunch = (await stopLaunchResponse.json()) as { session: { id: string } };
-				await wait(100);
+				await waitForStepStart(workspace, 'route_stop');
 				const stopResponse = await app.handle(
 					new Request(
 						`http://localhost/api/v1/pipeline-sessions/${stopLaunch.session.id}/stop`,
@@ -2559,7 +2536,7 @@ INSERT INTO pipeline_step_results (
 			await removeTempTree(workspace);
 			await removeTempTree(rootDir);
 		}
-	}, 30_000);
+	});
 
 	test('report includes the full recipe step plan, including steps not yet executed', async () => {
 		const workspace = await testTempDir('aidd-pipeline-report-plan-');
@@ -2583,7 +2560,7 @@ INSERT INTO pipeline_step_results (
 							stepType: 'shell',
 						},
 						{
-							configJson: { command: 'sleep 3' },
+							configJson: { command: heldStep('three_step') },
 							id: 'three_step_step_2',
 							name: 'Second',
 							stepType: 'shell',
@@ -2604,28 +2581,23 @@ INSERT INTO pipeline_step_results (
 				});
 				// Poll until at least the first step has a result row but before the
 				// whole session completes, so we can observe the not-yet-run steps.
-				const deadline = Date.now() + 7000;
-				let report = await pipelineService.getReport(session.id);
-				while (
-					report !== undefined &&
-					Date.now() < deadline &&
-					(report.stepResults.length < 1 || report.session.status === 'queued')
-				) {
-					await wait(25);
-					report = await pipelineService.getReport(session.id);
-				}
+				const report = await waitForReportWhere(
+					pipelineService,
+					session.id,
+					'the first step result',
+					({ session: { status }, stepResults }) =>
+						stepResults.length > 0 && status !== 'queued',
+				);
+				expect(report.session.status).toBe('running');
 
 				// The report carries the full recipe plan — all 3 steps — even while
 				// only a subset has executed. This is the data the UI needs to show
 				// "how many steps are left / what step are we on."
-				expect(report?.recipeSteps.map((s) => s.name)).toEqual([
-					'First',
-					'Second',
-					'Third',
-				]);
-				expect(report?.recipeSteps.length).toBe(3);
+				expect(report.recipeSteps.map((s) => s.name)).toEqual(['First', 'Second', 'Third']);
+				expect(report.recipeSteps.length).toBe(3);
 
 				// Wait for completion to let the background execution settle.
+				await releaseStep(workspace, 'three_step');
 				const finalReport = await waitForReport(pipelineService, session.id);
 				expect(finalReport.session.status).toBe('completed');
 				// The plan is still present after completion.
@@ -2776,18 +2748,15 @@ INSERT INTO pipeline_step_results (
 	('dupe_row_b', 'pipe_dupes', 1, 2, 0, 'step', 'Only', 'shell', 'running', 2);
 `);
 				await pipelineService.resumeStaleSessions();
-				const deadline = Date.now() + 7000;
-				let report = await pipelineService.getReport('pipe_dupes');
-				while (
-					Date.now() < deadline &&
-					(report?.stepResults ?? []).some(
-						(step) => step.status === 'running' || step.status === 'queued',
-					)
-				) {
-					await wait(50);
-					report = await pipelineService.getReport('pipe_dupes');
-				}
-				const rows = report?.stepResults ?? [];
+				const { stepResults: rows } = await waitForReportWhere(
+					pipelineService,
+					'pipe_dupes',
+					'no step row left in flight',
+					({ stepResults }) =>
+						stepResults.every(
+							(step) => step.status !== 'running' && step.status !== 'queued',
+						),
+				);
 				const duplicate = rows.find((row) => row.id === 'dupe_row_a');
 				expect(duplicate?.status).toBe('failed');
 				expect(duplicate?.errorMessage).toContain('Duplicate in-flight step row');

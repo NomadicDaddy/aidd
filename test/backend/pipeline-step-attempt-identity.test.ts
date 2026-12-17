@@ -253,6 +253,7 @@ describe('pipeline step attempt identity', () => {
 			const outcome = await executeStep(
 				{
 					autoFix: {} as AutoFixRunner,
+					catalog: { findSkill: async () => undefined },
 					dispatcher: {
 						dispatch: async () => dispatches[dispatched++]!,
 					} as unknown as StepDispatcher,
@@ -310,6 +311,7 @@ describe('pipeline step attempt identity', () => {
 
 			await executeStep(
 				{
+					catalog: { findSkill: async () => undefined },
 					autoFix: {
 						run: async (input: {
 							attemptNumber: number;
@@ -420,6 +422,7 @@ describe('pipeline step attempt identity across a restart', () => {
 			await expect(
 				executeStep(
 					{
+						catalog: { findSkill: async () => undefined },
 						autoFix: {
 							run: async (input: {
 								attemptNumber: number;
@@ -506,6 +509,7 @@ describe('pipeline step attempt identity across a restart', () => {
 			const outcome = await executeStep(
 				{
 					autoFix: {} as AutoFixRunner,
+					catalog: { findSkill: async () => undefined },
 					dispatcher: {
 						dispatch: async () => {
 							observed.push(topLevelInFlight(sqlite));

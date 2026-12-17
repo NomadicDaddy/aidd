@@ -114,6 +114,7 @@ async function withPipeline(
 			return executeStep(
 				{
 					autoFix: {} as AutoFixRunner,
+					catalog: { findSkill: async () => undefined },
 					dispatcher: {
 						dispatch: (_step: unknown, given: typeof config, context: never) =>
 							handler.handle(given, context),

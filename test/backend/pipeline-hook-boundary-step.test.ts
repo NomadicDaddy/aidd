@@ -33,6 +33,7 @@ async function runStep(
 	const run = executeStep(
 		{
 			autoFix: { run: async () => true } as unknown as AutoFixRunner,
+			catalog: { findSkill: async () => undefined },
 			dispatcher: {
 				dispatch: async () => {
 					dispatched += 1;

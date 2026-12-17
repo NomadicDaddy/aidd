@@ -15,6 +15,7 @@ import {
 	type HeldPipeline,
 	holdWork,
 	landFixture,
+	landLine,
 	launched,
 	metrics,
 	pinOf,
@@ -76,7 +77,13 @@ describe('a session that holds its work', () => {
 			// The session has ended, so the pin is closed and one landing takes both steps.
 			expect(pin.session).toBeUndefined();
 			expect((await h.session(session.id))?.hold).toBe('closed');
+			const report = () => h.pipelineService.getReport(session.id);
+			expect((await report())?.held).toEqual({
+				branch: pin.branch,
+				command: landLine(h),
+			});
 			await land(landFixture(h, pin), second);
+			expect(await report()).not.toHaveProperty('held');
 			expect(await mainHead(h)).toBe(second);
 			// Both records wait for a person, and name the head the session ended at.
 			for (const id of ['one', 'two'])
@@ -110,7 +117,7 @@ describe('a session that holds its work', () => {
 			const skipped = (await h.steps(session.id)).find((row) => row.stepName === 'tidy');
 			expect(skipped?.status).toBe('skipped');
 			expect(skipped?.outputSummary ?? skipped?.errorMessage).toContain(
-				'"tidy" after aidd land --run run_1',
+				`${landLine(h)}, run`,
 			);
 			expect(h.runs.options).toHaveLength(1);
 		});
@@ -177,7 +184,7 @@ describe('a failed step of a session that holds', () => {
 			const { errorMessage, hold } = (await h.session(session.id))!;
 			expect(hold).toBe('closed');
 			expect(errorMessage).toContain(`held on ${pin.branch} at ${head}`);
-			expect(errorMessage).toContain('aidd land --run run_1 lands it');
+			expect(errorMessage).toContain(`${landLine(h)} lands it`);
 			await land(landFixture(h, pin), head);
 			expect(await mainHead(h)).toBe(head);
 		});

@@ -114,6 +114,7 @@ describe('metadata-only guard on a step that fails', () => {
 			const outcome = await executeStep(
 				{
 					autoFix: {} as AutoFixRunner,
+					catalog: { findSkill: async () => undefined },
 					dispatcher: {
 						dispatch: async () => {
 							await Bun.write(outside, 'export const leaked = true;\n');
@@ -169,6 +170,7 @@ describe('metadata-only guard on a step that is stopped', () => {
 			const outcome = await executeStep(
 				{
 					autoFix: {} as AutoFixRunner,
+					catalog: { findSkill: async () => undefined },
 					dispatcher: {
 						dispatch: async () => {
 							await git(projectDir, 'checkout', '--', 'README.md');
@@ -227,6 +229,7 @@ describe('metadata-only guard on a step that is stopped', () => {
 			await executeStep(
 				{
 					autoFix: {} as AutoFixRunner,
+					catalog: { findSkill: async () => undefined },
 					dispatcher: {
 						dispatch: async () => {
 							await Bun.write(join(projectDir, '.aidd', 'note.md'), 'metadata\n');

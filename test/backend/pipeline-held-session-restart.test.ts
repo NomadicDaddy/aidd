@@ -84,6 +84,31 @@ describe('a web restart in a session that holds', () => {
 		});
 	}, 60_000);
 
+	test('counts a completed run whose work was withheld as failed', async () => {
+		await withHeldPipeline(async (h) => {
+			await interrupted(h, 'open');
+			await h.pipelineService.resumeStaleSessions();
+			const outcome = { exitCode: 0, status: 'completed', worktreeMergeStatus: 'withheld' };
+			await endRun(h, 'run_1', SESSION, outcome);
+			await ended(h, SESSION, 'failed');
+			expect(h.runs.options).toHaveLength(1);
+			expect(await rowsOf(h, SESSION)).toEqual([['first', 'failed']]);
+		});
+	}, 60_000);
+
+	test('refuses a step that was changed to one it can’t hold', async () => {
+		await withHeldPipeline(async (h) => {
+			await interrupted(h, 'open');
+			const shell = coding('second', { configJson: { command: 'true' }, stepType: 'shell' });
+			const steps = [coding('first'), shell];
+			await h.recipeService.writeRecipe({ ...TWO_STEPS, parameters: [], steps });
+			await h.pipelineService.resumeStaleSessions();
+			await holdWork(h, 1, ONE);
+			await ended(h, SESSION, 'completed_with_failures');
+			expect((await h.session(SESSION))?.errorMessage).toContain('“second” is a shell step');
+		});
+	}, 60_000);
+
 	test('ends it when the surviving run failed with its work kept', async () => {
 		await withHeldPipeline(async (h) => {
 			await interrupted(h, 'open');

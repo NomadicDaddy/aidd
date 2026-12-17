@@ -9,6 +9,7 @@ import type { RecipeStepDefinition } from '../../../backend/src/types.ts';
 import type { HeldRunPin } from '../../../shared/src/runs/held-pin.ts';
 
 import { runs as runsTable } from '../../../backend/src/db/schema.ts';
+import { canonicalProjectPath } from '../../../backend/src/paths.ts';
 import { readHeldPinFile } from '../../../shared/src/runs/held-pin-file.ts';
 import { commitFile, initProject } from '../../cli/_helpers/held-run-fixture.ts';
 import {
@@ -127,6 +128,11 @@ export async function metrics(
 ): Promise<Record<string, unknown>> {
 	const path = join(h.projectDir, '.aidd/runtime/pipeline-sessions', sessionId, 'metrics.json');
 	return JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+}
+
+/** The command a session prints for the hold `run_1` made, with the path as its row spells it. */
+export function landLine(h: HeldPipeline): string {
+	return `aidd land --project-dir ${canonicalProjectPath(h.projectDir)} --run run_1`;
 }
 
 export function landFixture(h: HeldPipeline, pin: HeldRunPin) {

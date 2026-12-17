@@ -12,6 +12,7 @@ import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import { directorCycles, suggestions } from '../../backend/src/db/schema.ts';
 import { createDirectorRoutes } from '../../backend/src/routes/director.ts';
 import { createRecipesRoutes } from '../../backend/src/routes/recipes.ts';
+import { suggestionsWithHoldOptions } from '../../backend/src/services/pipeline/holdOptions.ts';
 import { DirectorSuggestionService } from '../../backend/src/services/director/suggestionService.ts';
 import { normalizeRecipe, recipeFilePayload } from '../../backend/src/services/recipeNormalize.ts';
 import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
@@ -123,6 +124,45 @@ describe('asking a recipe launch to hold', () => {
 		for (const body of [{ hold: true, projectDir: 'D:/p' }, { projectDir: 'D:/p' }])
 			expect((await app.handle(post('/recipes/coding/launch', body))).status).toBe(200);
 		expect(seen).toEqual([true, undefined]);
+	});
+});
+
+describe('what a suggestion row can offer', () => {
+	test('follows the recipe with its arguments, and the run when there is no recipe', async () => {
+		const { service, sqlite } = await directorHarness();
+		const [plain] = await service.listSuggestions();
+		const shell: RecipeDefinition = {
+			id: 'shell',
+			name: 'shell',
+			parameters: [{ defaultValue: 'x', name: 'what' }],
+			steps: [{ configJson: {}, id: 's', name: 'build', stepType: 'shell' }],
+		};
+		const catalog = {
+			findRecipeByName: async () => undefined,
+			findSkill: async () => undefined,
+			listRecipes: async () => [shell],
+		};
+		const rows = [
+			{ ...plain!, suggestedRecipe: null },
+			{ ...plain!, suggestedRecipe: null, suggestedArgs: '{"auditAll":"true"}' },
+			{ ...plain!, suggestedRecipe: 'shell' },
+			{ ...plain!, projectId: null },
+			{ ...plain!, status: 'launched' as const },
+		];
+		const options = (await suggestionsWithHoldOptions(catalog, rows)).map(
+			(row) => row.holdOption,
+		);
+		expect(options).toEqual([
+			{ required: false },
+			{ required: false, unavailable: 'it is an audit' },
+			{
+				required: false,
+				unavailable: 'step “build” is a shell step, which runs in the live checkout',
+			},
+			undefined,
+			undefined,
+		]);
+		sqlite.close();
 	});
 });
 

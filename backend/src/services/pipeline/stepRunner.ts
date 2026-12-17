@@ -8,8 +8,9 @@ import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { StepDispatcher } from './stepDispatcher.ts';
 import type { ExecutionContext, StepDispatchResult, StepExecutionResult } from './types.ts';
 
+import { heldBaseParameter } from './heldBase.ts';
 import { holdMismatch } from './heldStep.ts';
-import { substituteConfig } from './helpers.ts';
+import { stringifyError, substituteConfig } from './helpers.ts';
 import { settleFailure } from './sessionHold.ts';
 import { runAttempts } from './stepAttempts.ts';
 import {
@@ -98,16 +99,27 @@ async function failBeforeDispatch(
 	return { boundaryFailed: true, errorMessage, ok: false, stopped: false };
 }
 
-// Null when the step may start in this session. Otherwise the step fails before its hooks and its
-// dispatch, and the session ends there whatever onFailure says.
-async function refuseByHold(frame: StepFrame): Promise<null | StepExecutionResult> {
+type StepStart = { config: Record<string, RecipeConfigValue> } | { refused: StepExecutionResult };
+
+// The step's config, when it may start in this session. Otherwise the step fails before its hooks
+// and its dispatch, and the session ends there whatever onFailure says.
+async function startStep(frame: StepFrame): Promise<StepStart> {
 	const { context, deps, step } = frame;
-	const config = substituteConfig(step.configJson, stepParameters(context));
-	const reason = await holdMismatch(context.hold === true, step, config, deps.catalog);
-	if (reason === undefined) return null;
+	let reason: string | undefined;
+	try {
+		const parameters = {
+			...stepParameters(context),
+			...(await heldBaseParameter(context, step)),
+		};
+		const config = substituteConfig(step.configJson, parameters);
+		reason = await holdMismatch(context.hold === true, step, config, deps.catalog);
+		if (reason === undefined) return { config };
+	} catch (err) {
+		reason = stringifyError(err);
+	}
 	const failure = { errorMessage: reason, ok: false };
 	const settled = await settleFailure(deps.lifecycle, context, failure);
-	return failBeforeDispatch(frame, settled.errorMessage);
+	return { refused: await failBeforeDispatch(frame, settled.errorMessage) };
 }
 
 // Null when the pre-hook passed. A hook that threw is rethrown, as before, once any boundary
@@ -214,8 +226,8 @@ export async function executeStep(
 	});
 	await deps.lifecycle.progress.publishActive(row.id);
 	const frame: StepFrame = { context, deps, resultId: row.id, sequenceNumber, step };
-	const refused = await refuseByHold(frame);
-	if (refused) return refused;
+	const start = await startStep(frame);
+	if ('refused' in start) return start.refused;
 	const guard = stepGuard(context, step);
 	// A tree that can't be snapshotted (not git, or a link out of .aidd/) is refused before anything
 	// runs, rather than running unguarded.
@@ -236,10 +248,9 @@ export async function executeStep(
 	if (preFailed) return preFailed;
 	const baseline = await dispatchBaseline(frame, guard, preHook ? undefined : opened?.snapshot);
 	if ('refusal' in baseline) return failBeforeDispatch(frame, baseline.refusal);
-	const config = substituteConfig(step.configJson, stepParameters(context));
 	const outcome = await runAttempts(deps, {
 		baseline: baseline.snapshot,
-		config,
+		config: start.config,
 		context,
 		firstRow: row,
 		parentStepResultId,

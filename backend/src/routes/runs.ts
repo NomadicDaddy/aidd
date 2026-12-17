@@ -195,7 +195,8 @@ export function createRunsRoutes(context: WebContext) {
 			'/:id/commits',
 			async ({ params }) => {
 				const run = await context.runService.getRunRecord(params.id);
-				return await readRunCommits(run, params.id);
+				const held = run ? await context.runService.heldWork(run) : {};
+				return { ...(await readRunCommits(run, params.id)), ...held };
 			},
 			{ params: t.Object({ id: t.String() }) },
 		)

@@ -174,7 +174,7 @@ export class SessionHolds {
 	}
 
 	/**
-	 * Why a held session skips this step, which the recipe marks `whenHeld: skip`.
+	 * Why this session leaves out a step that the recipe marks `whenHeld`.
 	 * @param context The step's context.
 	 * @param step The recipe step.
 	 * @returns The reason to record, or undefined when the step runs.
@@ -183,6 +183,7 @@ export class SessionHolds {
 		context: HeldContext,
 		step: RecipeStepDefinition,
 	): Promise<string | undefined> {
+		if (step.whenHeld === 'only') return this.onlyHeldSkipReason(context);
 		if (context.hold !== true || step.whenHeld !== 'skip') return undefined;
 		const pin = await sessionPin(context.projectDir, context.sessionId);
 		const skill = configString(step.configJson, 'skillId');
@@ -190,6 +191,14 @@ export class SessionHolds {
 		if (pin === undefined)
 			return `Skipped: this session holds its work for review. It has held nothing so far; run ${what} yourself if it is still needed.`;
 		return `Skipped: this session holds its work for review. After landing it with ${landCommand(context.projectDir, pin.runId)}, run ${what}.`;
+	}
+
+	// A hold that was closed, or can't be read, is left to the step: it fails there, on its own row.
+	private async onlyHeldSkipReason(context: HeldContext): Promise<string | undefined> {
+		if (context.hold !== true)
+			return 'Skipped: only a session that holds its work runs this step.';
+		const hold = await readSessionHold(context.projectDir, context.sessionId).catch(() => null);
+		return hold?.kind === 'none' ? 'Skipped: this session held nothing.' : undefined;
 	}
 
 	// Where the session's kept work is, or undefined when the failed step left nothing behind.

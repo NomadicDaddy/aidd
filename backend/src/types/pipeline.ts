@@ -61,8 +61,9 @@ export interface RecipeStepDefinition {
 	stepType: RecipeStepType;
 	/** Run this step only when the resolved string parameter exactly matches `equals`. */
 	when?: { equals: string; parameter: string };
-	/** Leave this step out of a session that holds its work for review, saying so in its report. */
-	whenHeld?: 'skip';
+	/** What a session that holds its work for review does with this step: `skip` leaves it out, and
+	 * `only` leaves it out of every other session, and of one that has held nothing yet. */
+	whenHeld?: 'only' | 'skip';
 }
 
 export interface RecipeDefinition {
@@ -155,6 +156,18 @@ export interface PipelineHeldWork {
 	branch: string;
 	/** The `aidd land` command for it. */
 	command: string;
+}
+
+/** Where a finished run's work waits on a held branch, as its details show it. */
+export interface RunHeldWork {
+	branch: string;
+	/** The `aidd land` command, for a run outside a session; a session's report shows its own. */
+	command?: string;
+	/** The branch's head now, which later steps of a session may have moved. */
+	head: string;
+	/** Whether this run's own work is on the branch, rather than only earlier steps'. */
+	includesThisRun: boolean;
+	worktree: string;
 }
 
 export interface PipelineSessionReport {

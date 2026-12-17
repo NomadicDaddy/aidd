@@ -18,6 +18,7 @@ function stubRunsApp(record: RunRecord | undefined) {
 	return createRunsRoutes({
 		runService: {
 			getRunRecord: async () => record,
+			heldWork: async () => ({}),
 		},
 	} as unknown as WebContext);
 }

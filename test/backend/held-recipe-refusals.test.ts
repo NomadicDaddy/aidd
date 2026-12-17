@@ -133,6 +133,45 @@ describe('launching a recipe that holds its work', () => {
 	});
 });
 
+describe('a step that runs only when something is held', () => {
+	const only = { whenHeld: 'only' as const };
+	const call = {
+		...config('call', { recipeName: 'inner' }),
+		stepType: 'recipe-ref' as const,
+	};
+
+	test('is checked by a launch that holds and ignored by one that doesn’t', async () => {
+		const shell = coding('bad', { stepType: 'shell', ...only });
+		await expect(decide([coding('good'), shell])).rejects.toThrow('step “bad”');
+		expect(await decide([shell], { hold: false })).toBe(false);
+	});
+
+	test('never makes a session hold, or refuses one that doesn’t, by what it calls', async () => {
+		const inner = recipe([coding('must', { hold: true })], 'inner');
+		const steps = [coding('first'), { ...call, ...only }];
+		expect(await decide(steps, { hold: false }, inner)).toBe(false);
+		expect(await decide(steps, {}, inner)).toBe(true);
+	});
+
+	test('is the only kind that may use {heldBase}, itself or in what it calls', async () => {
+		const uses = config('doc', { prompt: 'since {heldBase}' });
+		const inner = recipe([uses], 'inner');
+		for (const hold of [true, false]) {
+			await expect(decide([uses], { hold })).rejects.toThrow('step “doc” uses {heldBase}');
+			const skipped = { ...uses, whenHeld: 'skip' as const };
+			await expect(decide([skipped], { hold })).rejects.toThrow('uses {heldBase}');
+			await expect(decide([call], { hold }, inner)).rejects.toThrow('“call > doc” uses');
+			expect(await decide([{ ...uses, ...only }], { hold })).toBe(hold);
+			expect(await decide([{ ...call, ...only }], { hold }, inner)).toBe(hold);
+		}
+		const passed = { recipeName: 'inner', params: { since: '{heldBase}' } };
+		const passing = { ...call, configJson: passed, ...only };
+		await expect(decide([passing], {}, inner)).rejects.toThrow('passes {heldBase}');
+		const hooked = coding('hook', { postHookJson: { command: '{heldBase}' }, ...only });
+		await expect(decide([hooked], { hold: false })).rejects.toThrow('in a hook');
+	});
+});
+
 describe('a launch that does not hold', () => {
 	test('is refused when a step must hold and only a held session leaves it out', async () => {
 		const call = {

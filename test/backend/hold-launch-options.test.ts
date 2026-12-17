@@ -174,7 +174,7 @@ describe("a recipe step's own hold settings", () => {
 		);
 
 	test('survive being read and written back', () => {
-		for (const fields of [{ hold: true }, { whenHeld: 'skip' }]) {
+		for (const fields of [{ hold: true }, { whenHeld: 'skip' }, { whenHeld: 'only' }]) {
 			const recipe = read(fields);
 			expect(recipe.steps[0]).toMatchObject(fields);
 			expect(recipeFilePayload(recipe).steps[0]).toMatchObject(fields);
@@ -190,8 +190,9 @@ describe("a recipe step's own hold settings", () => {
 		);
 		expect(() => read({ hold: 'yes' })).toThrow('hold can only be true');
 		expect(() => read({ hold: false })).toThrow('hold can only be true');
-		expect(() => read({ whenHeld: 'only' })).toThrow('whenHeld can only be "skip"');
-		expect(() => read({ hold: true, whenHeld: 'skip' })).toThrow("can't both");
+		expect(() => read({ whenHeld: 'never' })).toThrow('whenHeld can only be "skip" or "only"');
+		for (const whenHeld of ['only', 'skip'])
+			expect(() => read({ hold: true, whenHeld })).toThrow("can't both");
 	});
 
 	test('leave the consolidation out of a held remediation', async () => {

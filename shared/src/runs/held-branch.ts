@@ -1,5 +1,6 @@
 // What state a held branch is in, in the words a lead needs before landing it.
 
+import type { HeldRunPin } from './held-pin.ts';
 import type { OpenHold } from './held-session.ts';
 
 import { gitOutput } from '../lib/gitOutput.ts';
@@ -12,6 +13,24 @@ export function sourceChanges(porcelain: string): string[] {
 		.split(/\r?\n/)
 		.filter((line) => line.trim() !== '')
 		.filter((line) => !line.slice(3).replace(/^"/, '').startsWith('.aidd/'));
+}
+
+/**
+ * Why the commits after a hold's base aren't exactly the branch's own work, checked in its worktree.
+ * @param pin - The hold's pin.
+ * @returns Words that follow "but", or undefined when they are.
+ */
+export async function heldBaseProblem(
+	pin: Pick<HeldRunPin, 'base' | 'dir'>,
+): Promise<string | undefined> {
+	const { base, dir } = pin;
+	const found = await gitOutput(dir, ['rev-parse', '--verify', `${base}^{commit}`]);
+	if (found === undefined) return `commit ${base} can't be found in ${dir}`;
+	const ancestor = await gitOutput(dir, ['merge-base', '--is-ancestor', base, 'HEAD']);
+	if (ancestor === undefined) return `the branch in ${dir} no longer starts from ${base}`;
+	const status = await gitOutput(dir, ['status', '--porcelain=v1', '--untracked-files=normal']);
+	if (status === undefined) return `${dir} could not be read`;
+	return sourceChanges(status).length > 0 ? `${dir} has uncommitted changes` : undefined;
 }
 
 function whereHeld({ pin, unpublished }: OpenHold, land: string): string {

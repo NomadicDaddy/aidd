@@ -38,6 +38,7 @@ import {
 	sweepOrphanedRuns as sweepOrphanedRunsInternal,
 } from './run/queries.ts';
 import { RunQueryService } from './run/queryService.ts';
+import { runHeldWork } from './run/runHeld.ts';
 import { disposeRunRuntime, ensureRunHeartbeatWatcher } from './run/serviceRuntime.ts';
 import { closeEndedSessionHolds } from './run/sessionHoldClose.ts';
 import { applySweptRunSideEffects } from './run/sweepSideEffects.ts';
@@ -186,6 +187,15 @@ export class RunService extends RunQueryService {
 	async stopRun(id: string): Promise<void> {
 		await stopRunInternal(this.controlContext(), id);
 		await this.admitQueuedRuns();
+	}
+
+	/**
+	 * Where a finished run's work is held for review, for its details.
+	 * @param run The run.
+	 * @returns `held`, or nothing to add.
+	 */
+	heldWork(run: Parameters<typeof runHeldWork>[1]): ReturnType<typeof runHeldWork> {
+		return runHeldWork(this.db, run);
 	}
 
 	async readOutput(id: string, window?: RunOutputWindowRequest): Promise<RunOutputResult> {

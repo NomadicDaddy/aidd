@@ -8,6 +8,7 @@ import type {
 } from '../../types.ts';
 
 import { HttpError } from '../errors.ts';
+import { heldBaseMisuse } from './heldBase.ts';
 import { type HoldCatalog, stepRefusal } from './heldStep.ts';
 import { configString, configStringRecord, substituteConfig } from './helpers.ts';
 import { maxRecipeDepth } from './types.ts';
@@ -17,6 +18,8 @@ interface RecipeStep {
 	config: Record<string, RecipeConfigValue>;
 	/** The step, with the recipes it is nested in. */
 	label: string;
+	/** Only a session that has held something runs it, by the same two ways. */
+	onlyHeld: boolean;
 	/** A session that holds leaves it out, by its own setting or that of a step it is nested in. */
 	skipped: boolean;
 	step: RecipeStepDefinition;
@@ -24,6 +27,7 @@ interface RecipeStep {
 
 interface Frame {
 	depth: number;
+	onlyHeld: boolean;
 	parameters: Record<string, string>;
 	path: string;
 	recipe: RecipeDefinition;
@@ -32,7 +36,7 @@ interface Frame {
 
 async function nestedSteps(
 	frame: Frame,
-	{ config, label, skipped }: RecipeStep,
+	{ config, label, onlyHeld, skipped }: RecipeStep,
 	catalog: HoldCatalog,
 ): Promise<RecipeStep[]> {
 	const name = configString(config, 'recipeName') ?? '';
@@ -45,7 +49,8 @@ async function nestedSteps(
 	const passed = { ...frame.parameters, ...configStringRecord(config, 'params') };
 	const parameters = { ...defaults, ...passed };
 	const path = `${label} > `;
-	return allSteps({ depth: frame.depth + 1, parameters, path, recipe, skipped }, catalog);
+	const depth = frame.depth + 1;
+	return allSteps({ depth, onlyHeld, parameters, path, recipe, skipped }, catalog);
 }
 
 // Every step of the recipe, nested recipes included. One behind a `when` counts, since a refusal has
@@ -55,7 +60,8 @@ async function allSteps(frame: Frame, catalog: HoldCatalog): Promise<RecipeStep[
 	for (const step of frame.recipe.steps) {
 		const config = substituteConfig(step.configJson, frame.parameters);
 		const skipped = frame.skipped || step.whenHeld === 'skip';
-		const one = { config, label: `${frame.path}${step.name}`, skipped, step };
+		const onlyHeld = frame.onlyHeld || step.whenHeld === 'only';
+		const one = { config, label: `${frame.path}${step.name}`, onlyHeld, skipped, step };
 		steps.push(one);
 		if (step.stepType === 'recipe-ref') steps.push(...(await nestedSteps(frame, one, catalog)));
 	}
@@ -67,11 +73,23 @@ function stepsOf(
 	parameters: Record<string, string>,
 	catalog: HoldCatalog,
 ): Promise<RecipeStep[]> {
-	return allSteps({ depth: 0, parameters, path: '', recipe, skipped: false }, catalog);
+	const frame = { depth: 0, onlyHeld: false, parameters, path: '', recipe, skipped: false };
+	return allSteps(frame, catalog);
 }
 
+// A step that only a session with held work runs can't be what makes it hold.
+const mustHold = ({ onlyHeld, step }: RecipeStep): boolean => step.hold === true && !onlyHeld;
+
 const requiresHold = (steps: RecipeStep[]): boolean =>
-	steps.some(({ skipped, step }) => step.hold === true && !skipped);
+	steps.some((one) => mustHold(one) && !one.skipped);
+
+function refuseMisusedBase(recipe: RecipeDefinition, steps: RecipeStep[]): void {
+	for (const { label, onlyHeld, step } of steps) {
+		const misuse = heldBaseMisuse(step, onlyHeld);
+		if (misuse !== undefined)
+			throw new HttpError(`“${recipe.name}” can't start: step “${label}” ${misuse}.`, 400);
+	}
+}
 
 // Why a session of these steps can't hold its work, from the first step that would get out.
 async function holdRefusal(
@@ -130,8 +148,9 @@ export async function recipeHolds(launch: {
 }): Promise<boolean> {
 	const { catalog, parameters, projectDir, recipe } = launch;
 	const steps = await stepsOf(recipe, parameters, catalog);
+	refuseMisusedBase(recipe, steps);
 	if (!launch.hold && !requiresHold(steps)) {
-		const unmet = steps.find(({ step }) => step.hold === true);
+		const unmet = steps.find(mustHold);
 		if (unmet === undefined) return false;
 		throw new HttpError(
 			`“${recipe.name}” can't start without holding its work: step “${unmet.label}” must hold, and only a session that holds leaves it out.`,

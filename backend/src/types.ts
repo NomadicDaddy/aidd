@@ -28,6 +28,7 @@ export type {
 	RecipeStepDefinition,
 	RecipeStepOnFailure,
 	RecipeStepType,
+	RunHeldWork,
 } from './types/pipeline.ts';
 export type {
 	ProjectReportEntryDto,

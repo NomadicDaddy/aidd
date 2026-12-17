@@ -45,6 +45,7 @@ export function fakeRunService(db: WebDatabase) {
 	const runs = new Map<string, { exited: boolean; row: FakeRunRow; stopRequested: boolean }>();
 	const calls: string[] = [];
 	const options: LaunchRunOptions[] = [];
+	const requests: Parameters<RunService['launchRun']>[0][] = [];
 	// A held launch stays in flight, the way a slow spawn does, so its step has no run linked yet.
 	const launches = { entered: 0, gate: undefined as Promise<void> | undefined };
 	const live = (id: string) => {
@@ -68,7 +69,11 @@ export function fakeRunService(db: WebDatabase) {
 				stopReason: 'killed',
 			});
 		},
-		launchRun: async (_request: unknown, launchOptions: LaunchRunOptions) => {
+		launchRun: async (
+			request: Parameters<RunService['launchRun']>[0],
+			launchOptions: LaunchRunOptions,
+		) => {
+			requests.push(request);
 			options.push(launchOptions);
 			launches.entered += 1;
 			await launches.gate;
@@ -141,6 +146,7 @@ export function fakeRunService(db: WebDatabase) {
 		holdLaunches,
 		launchesEntered: () => launches.entered,
 		options,
+		requests,
 		runs,
 		service: service as unknown as RunService,
 	};

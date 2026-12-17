@@ -199,7 +199,7 @@ export function classifyWebRun(run: WebRunOutcomeInput): WebRunOutcome {
 	if (run.stopReason === 'held_for_review') {
 		return {
 			label: 'Held for review',
-			title: 'The run kept its commits on a locked branch for review; main is unchanged until a lead lands it with aidd land.',
+			title: 'The run kept its commits on a branch for review instead of merging them.',
 			tone: 'amber',
 		};
 	}

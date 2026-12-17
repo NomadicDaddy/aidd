@@ -36,7 +36,7 @@ const recipeStepBody = t.Object({
 			parameter: t.String({ minLength: 1 }),
 		}),
 	),
-	whenHeld: t.Optional(t.Literal('skip')),
+	whenHeld: t.Optional(t.Union([t.Literal('only'), t.Literal('skip')])),
 });
 
 const recipeBody = t.Object({

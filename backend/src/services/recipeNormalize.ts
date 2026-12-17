@@ -83,8 +83,9 @@ function toParameters(value: unknown): RecipeParameterDefinition[] {
 function holdProblem({ hold, stepType, whenHeld }: Record<string, unknown>): string | undefined {
 	if (![true, undefined].includes(hold as true) || (hold && stepType !== 'aidd-cli'))
 		return 'hold can only be true, on an aidd-cli step';
-	if (!['skip', undefined].includes(whenHeld as 'skip')) return 'whenHeld can only be "skip"';
-	return hold && whenHeld ? "it can't both require a hold and be skipped in one" : undefined;
+	if (!['only', 'skip', undefined].includes(whenHeld as 'skip'))
+		return 'whenHeld can only be "skip" or "only"';
+	return hold && whenHeld ? "it can't both require a hold and depend on one" : undefined;
 }
 
 // What a step says about holding a session's work for review. A wrong value is refused rather than
@@ -96,7 +97,7 @@ function holdFields(
 	if (problem !== undefined) throw new Error(`Step "${String(entry.name)}": ${problem}`);
 	return {
 		...(entry.hold ? { hold: true } : {}),
-		...(entry.whenHeld ? { whenHeld: 'skip' } : {}),
+		...(entry.whenHeld ? { whenHeld: entry.whenHeld as 'only' | 'skip' } : {}),
 	};
 }
 

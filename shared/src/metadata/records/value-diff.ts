@@ -49,10 +49,12 @@ function fieldLines(before: JsonObject, after: JsonObject, parent = ''): string[
 
 /** One key present after the change: nothing if unchanged, its paths if an object on both sides. */
 function keyLines(before: JsonObject, after: JsonObject, key: string, path: string): string[] {
-	const [old, next] = [before[key], after[key]];
+	const next = after[key];
+	// A key new to this change prints whole, even where an inherited property shares its name.
+	if (!Object.hasOwn(before, key)) return [`${path} = ${JSON.stringify(next)}`];
+	const old = before[key];
 	if (isObject(old) && isObject(next)) return fieldLines(old, next, path);
-	if (Object.hasOwn(before, key) && isDeepStrictEqual(old, next)) return [];
-	return [`${path} = ${JSON.stringify(next)}`];
+	return isDeepStrictEqual(old, next) ? [] : [`${path} = ${JSON.stringify(next)}`];
 }
 
 function nonEmptyLines(text: string): string[] {

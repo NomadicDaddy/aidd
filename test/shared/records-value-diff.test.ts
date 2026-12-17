@@ -79,6 +79,14 @@ describe('describeChange', () => {
 		expect(describeChange(change)).toEqual(['removed constructor', 'removed toString']);
 	});
 
+	test('an added key that shares an inherited name prints whole, an empty object included', () => {
+		const before = Buffer.from('{"id":"a"}\n');
+		const added = { after: '{"constructor":{},"id":"a"}\n', before, path: 'f.json' };
+		expect(describeChange(added)).toEqual(['constructor = {}']);
+		const proto = { after: '{"__proto__":{"a":1},"id":"a"}\n', before, path: 'f.json' };
+		expect(describeChange(proto)).toEqual(['__proto__ = {"a":1}']);
+	});
+
 	test('a dotted key and a nested path print as different paths', () => {
 		const before = { m: { '3': { '11': 'old' }, '3.11': 'old' } };
 		const after = { m: { '3': { '11': 'new' }, '3.11': 'new' } };

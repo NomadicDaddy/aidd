@@ -4,6 +4,7 @@
 
 import { type HeldRunPin, readHeldRuns, readLandings } from 'aidd-shared/runs/held-runs';
 
+import { readHeldPinFile } from '../run/held-pin-file.ts';
 import { describeRefusal, landingRefusal } from '../run/staged-reference-landing.ts';
 import { checkedOutRef, commitOf, isAncestor, probeGit } from './land-git.ts';
 
@@ -12,13 +13,14 @@ export interface Destination {
 	tip: string;
 }
 
-/** The latest held pin for a run, or undefined when the run ledger holds none. */
+/** The latest held pin for a run: its run ledger line, or the held pin file written before the
+ * held write-back when that line was never written; undefined when there is neither. */
 export async function findHeldPin(
 	projectDir: string,
 	runId: string,
 ): Promise<HeldRunPin | undefined> {
 	const pins = await readHeldRuns(projectDir);
-	return pins.filter((pin) => pin.runId === runId).at(-1);
+	return pins.filter((pin) => pin.runId === runId).at(-1) ?? readHeldPinFile(projectDir, runId);
 }
 
 /** Whether this pin's head was already landed through aidd land. */

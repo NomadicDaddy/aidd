@@ -3,7 +3,7 @@
 // keeps and `aidd land` lands. Landings are recorded in their own ledger, `.aidd/landings.jsonl`,
 // so the run ledger's readers only ever see run summaries.
 
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { type FileHandle, mkdir, open, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { metadataPath } from '../metadata/paths.ts';
@@ -33,15 +33,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
 }
 
-function heldPinOf(entry: unknown): HeldRunPin | undefined {
-	if (!isRecord(entry)) return undefined;
-	const pin = entry['worktree'];
-	if (!isRecord(pin)) return undefined;
-	if (pin['mergeStatus'] !== 'held' || !isStringArray(pin['guarded'])) return undefined;
+/** A whole held pin, or undefined when any field is missing or of the wrong type. */
+export function parseHeldPin(pin: unknown): HeldRunPin | undefined {
+	if (!isRecord(pin) || !isStringArray(pin['guarded'])) return undefined;
 	const fields = ['base', 'branch', 'dir', 'head', 'runId'] as const;
 	if (!fields.every((field) => typeof pin[field] === 'string')) return undefined;
 	const { base, branch, dir, guarded, head, runId } = pin as unknown as HeldRunPin;
 	return { base, branch, dir, guarded, head, runId };
+}
+
+function heldPinOf(entry: unknown): HeldRunPin | undefined {
+	if (!isRecord(entry)) return undefined;
+	const pin = entry['worktree'];
+	return isRecord(pin) && pin['mergeStatus'] === 'held' ? parseHeldPin(pin) : undefined;
 }
 
 async function readJsonLines(path: string): Promise<unknown[]> {
@@ -85,9 +89,29 @@ export async function readLandings(projectDir: string): Promise<LandingEvent[]> 
 	return entries.map(landingOf).filter((event): event is LandingEvent => event !== undefined);
 }
 
-/** Append one landing as a single whole line. */
+// A torn last line (a write cut short) is finished with a newline first, so the new line never
+// joins it and stays readable on its own.
+async function tornTail(handle: FileHandle): Promise<string> {
+	const { size } = await handle.stat();
+	if (size === 0) return '';
+	const last = Buffer.alloc(1);
+	await handle.read(last, 0, 1, size - 1);
+	return last[0] === 0x0a ? '' : '\n';
+}
+
+/** Append one landing as a whole, flushed line, then read it back: it throws unless a reader
+ * now sees the landing, so a caller never cleans up after a landing nobody can find. */
 export async function appendLanding(projectDir: string, event: LandingEvent): Promise<void> {
 	const path = metadataPath(projectDir, 'landings.jsonl');
 	await mkdir(dirname(path), { recursive: true });
-	await appendFile(path, `${JSON.stringify(event)}\n`);
+	const handle = await open(path, 'a+');
+	try {
+		await handle.write(`${await tornTail(handle)}${JSON.stringify(event)}\n`);
+		await handle.sync();
+	} finally {
+		await handle.close();
+	}
+	const landings = await readLandings(projectDir);
+	if (!landings.some((seen) => seen.runId === event.runId && seen.head === event.head))
+		throw new Error(`the landing line for ${event.runId} is not readable after writing it`);
 }

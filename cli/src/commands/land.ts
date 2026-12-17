@@ -18,9 +18,9 @@ function print(report: LandReport): number {
 async function loadPin(projectDir: string, runId: string): Promise<HeldRunPin | string> {
 	try {
 		const pin = await findHeldPin(projectDir, runId);
-		return pin ?? `no held run ${runId} in ${projectDir}'s run ledger`;
+		return pin ?? `no held run ${runId} in ${projectDir}'s run ledger or held pin files`;
 	} catch (err) {
-		return `the run ledger could not be read: ${err instanceof Error ? err.message : String(err)}`;
+		return `the held pin could not be read: ${err instanceof Error ? err.message : String(err)}`;
 	}
 }
 

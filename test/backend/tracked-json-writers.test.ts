@@ -189,12 +189,13 @@ const nonRepositoryPrettyJsonWriters = [
 	'backend/src/services/skillImports.ts',
 	'cli/src/metadata/log-cleaner.ts',
 	'cli/src/modes/director.ts',
-	// The `aidd land` journal, under the Git common directory, outside every working tree.
-	'cli/src/orchestrator/land/land-journal.ts',
 	// Runtime setup evidence under canonical gitignored .aidd/reports/, never a source definition.
 	'cli/src/orchestrator/run/audit-dependencies-evidence.ts',
 	// Consolidation-guard recovery evidence under gitignored .aidd/reports/consolidation-guard/.
 	'cli/src/orchestrator/run/consolidation-guard-evidence.ts',
+	// The held pin file and the `aidd land` journal, under the Git common directory, outside every
+	// working tree.
+	'cli/src/orchestrator/run/held-pin-file.ts',
 	'cli/src/prompts/compile.ts',
 	'shared/src/agent/client/simulation.ts',
 	'shared/src/metadata/active-runs.ts',

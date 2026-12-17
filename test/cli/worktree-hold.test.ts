@@ -9,6 +9,7 @@ import {
 	finalizeHeldWorktree,
 	type HoldInput,
 } from '../../cli/src/orchestrator/run/worktree-hold.ts';
+import { readHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
 import * as manager from '../../cli/src/orchestrator/run/worktree-manager.ts';
 import { seedWorktreeMetadata } from '../../cli/src/orchestrator/run/worktree-metadata-session.ts';
 import { worktreeOrchestratorDeps } from '../../cli/src/orchestrator/run/worktree-run-setup.ts';
@@ -88,6 +89,8 @@ describe('finalizeHeldWorktree', () => {
 		expect(await git(canonical.projectDir, ['rev-parse', 'HEAD'])).toBe(base);
 		expect(existsSync(join(canonical.projectDir, 'src', 'a.ts'))).toBe(false);
 		expect(await locked(canonical.projectDir, worktree.dir)).toBe(true);
+		// The durable pin, written before the record was published as held.
+		expect(await readHeldPinFile(canonical.projectDir, 'run1')).toEqual(result.held);
 		const record = await canonicalRecord(canonical.projectDir);
 		expect(record).toMatchObject({ passes: false, status: 'waiting_approval' });
 		expect(record['completedAt']).toBeUndefined();
@@ -171,6 +174,9 @@ describe('finalizeHeldWorktree', () => {
 		expect(result.withheldReason).toBe('a metadata conflict');
 		expect(result.metadataConflict).toEqual([`features/${featureId}/feature.json`]);
 		expect(existsSync(conflict.worktree.dir)).toBe(true);
+		// A hold that failed after its lock is released: unlocked, and no pin file left behind.
+		expect(await locked(conflict.canonical.projectDir, conflict.worktree.dir)).toBe(false);
+		expect(await readHeldPinFile(conflict.canonical.projectDir, 'run1')).toBeUndefined();
 	});
 });
 

@@ -1,0 +1,70 @@
+// A held run's pin, kept at `<git common dir>/aidd/held/<runId>.json` from before the held
+// write-back until the run lands. The run ledger line carries the same pin, but it is written last,
+// with the run summary; this file keeps a held record landable if that write never happens. It is
+// written whole (a flushed temp file, renamed) inside the git directory, outside every working tree.
+
+import { type HeldRunPin, parseHeldPin } from 'aidd-shared/runs/held-runs';
+import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+
+import { gitOutput } from './git-exec.ts';
+
+/** `<git common dir>/aidd`, shared by every worktree of the repository, or undefined when git
+ * can't name it. */
+export async function aiddGitDir(projectDir: string): Promise<string | undefined> {
+	const common = (await gitOutput(projectDir, ['rev-parse', '--git-common-dir']))?.trim();
+	if (common === undefined || common === '') return undefined;
+	return join(isAbsolute(common) ? common : resolve(projectDir, common), 'aidd');
+}
+
+/** Write a JSON file whole: a flushed temp file renamed over the old one. */
+export async function writeJsonWhole(path: string, value: unknown): Promise<void> {
+	await mkdir(dirname(path), { recursive: true });
+	const temp = `${path}.${process.pid}.tmp`;
+	const handle = await open(temp, 'w');
+	try {
+		await handle.writeFile(`${JSON.stringify(value, null, '\t')}\n`);
+		await handle.sync();
+	} finally {
+		await handle.close();
+	}
+	await rename(temp, path);
+}
+
+async function heldPinPath(projectDir: string, runId: string): Promise<string | undefined> {
+	const dir = await aiddGitDir(projectDir);
+	return dir === undefined ? undefined : join(dir, 'held', `${runId}.json`);
+}
+
+/** Pin a held run durably; throws when it can't, so the hold is withheld rather than published. */
+export async function writeHeldPinFile(projectDir: string, pin: HeldRunPin): Promise<void> {
+	const path = await heldPinPath(projectDir, pin.runId);
+	if (path === undefined) throw new Error('the git directory could not be found');
+	await writeJsonWhole(path, pin);
+}
+
+/** The run's pin file, or undefined when there is none. Throws when one exists but can't be read
+ * or isn't a whole pin for this run, so a caller never mistakes it for absent. */
+export async function readHeldPinFile(
+	projectDir: string,
+	runId: string,
+): Promise<HeldRunPin | undefined> {
+	const path = await heldPinPath(projectDir, runId);
+	if (path === undefined) return undefined;
+	let text: string;
+	try {
+		text = await readFile(path, 'utf8');
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+		throw err;
+	}
+	const pin = parseHeldPin(JSON.parse(text));
+	if (pin?.runId !== runId)
+		throw new Error(`the held pin file ${path} is not a pin for ${runId}`);
+	return pin;
+}
+
+export async function removeHeldPinFile(projectDir: string, runId: string): Promise<void> {
+	const path = await heldPinPath(projectDir, runId);
+	if (path !== undefined) await rm(path, { force: true });
+}

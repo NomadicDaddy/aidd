@@ -1,7 +1,7 @@
 // `aidd land --apply`: one checked transaction under the checkout lease (plan r4 section 2, r5).
-// Recheck, journal `prepared`, `read-tree -m -u <tip> <head>`, journal `tree-updated`, ref-checked
-// `update-ref`, journal `ref-updated`, one landing line, journal `landed`, clean-only cleanup,
-// then the journal is removed. A journal found at the start is recovered only from the three
+// Recheck, journal `prepared`, `read-tree -m -u <tip> <head>`, journal `tree-updated`, a tip-checked
+// `update-ref HEAD` that counts only if the journal's branch moved, journal `ref-updated`, one
+// readable landing line, journal `landed`, clean-only cleanup, then the journal and pin file go. A journal found at the start is recovered only from the three
 // known states (land-state.ts); anything else is refused with the journal kept.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-runs';
@@ -13,8 +13,9 @@ import { appendLanding } from 'aidd-shared/runs/held-runs';
 import type { LandReport } from './land-check.ts';
 import type { Destination } from './land-preconditions.ts';
 
+import { removeHeldPinFile } from '../run/held-pin-file.ts';
 import { cleanUpLanding } from './land-cleanup.ts';
-import { changeGit, statusLines, treeOf } from './land-git.ts';
+import { changeGit, commitOf, statusLines, treeOf } from './land-git.ts';
 import {
 	advanceJournal,
 	journalPath,
@@ -81,10 +82,18 @@ async function applyLeased(input: LandApplyInput): Promise<LandReport> {
 	return journal === 'absent' ? landFresh(input, path) : recover({ input, journal, path });
 }
 
-// Already recorded: main is left alone, and only cleanup of what's still provably its own runs.
-async function finishLanded(input: LandApplyInput, path: string): Promise<LandReport> {
+// Cleanup, then the journal and the held pin file go: the landing is recorded, so nothing is left
+// that a later land could misread.
+async function finishCleanup(input: LandApplyInput, path: string): Promise<string[]> {
 	const cleanup = await cleanUpLanding(input.projectDir, input.pin);
 	await removeJournal(path);
+	await removeHeldPinFile(input.projectDir, input.pin.runId);
+	return cleanup;
+}
+
+// Already recorded: main is left alone, and only cleanup of what's still provably its own runs.
+async function finishLanded(input: LandApplyInput, path: string): Promise<LandReport> {
+	const cleanup = await finishCleanup(input, path);
 	return {
 		lines: [`run ${input.pin.runId} was already landed at ${input.pin.head}`, ...cleanup],
 		ok: true,
@@ -140,45 +149,78 @@ async function updateTree(landing: Landing): Promise<LandReport> {
 	return updateRef(landing);
 }
 
+// Whether git is in the state read-tree leaves: the journal's ref checked out at the previous tip,
+// with the head tree in a clean index and work tree. With equal trees that reads as nothing changed.
+async function readyForRef(landing: Landing): Promise<boolean> {
+	const { input, journal } = landing;
+	const state = classifyLandState(journal, await readLandFacts(input.projectDir, journal));
+	if (state === 'after-read-tree') return true;
+	return state === 'nothing-changed' && journal.previousTree === journal.headTree;
+}
+
+// The ref moves through HEAD, so only the branch checked out at that instant can move, and only
+// from the checked tip. Git can't verify HEAD and update its branch in one transaction, so the
+// state is checked first and the journal's ref after: the landing counts only if that ref moved.
 async function updateRef(landing: Landing): Promise<LandReport> {
 	const { input, journal, path } = landing;
+	if (!(await readyForRef(landing)))
+		return keepJournal(landing, 'the checkout is no longer in the state read-tree left');
 	const result = await changeGit(input.projectDir, [
 		'update-ref',
 		'-m',
 		`aidd land ${journal.runId}`,
-		journal.ref,
+		'HEAD',
 		journal.head,
 		journal.previousTip,
 	]);
-	if (result.code !== 0) {
-		const back = await readTree(input.projectDir, journal.head, journal.previousTip);
-		const tree =
-			back.code === 0
-				? 'the tree was put back'
-				: `putting the tree back failed (${back.stderr})`;
-		return afterFailedStep(landing, `git update-ref failed (${result.stderr}); ${tree}`);
-	}
+	if (result.code !== 0) return afterFailedRef(landing, result.stderr);
+	if ((await commitOf(input.projectDir, journal.ref)) !== journal.head)
+		return keepJournal(landing, `the branch HEAD moved was not ${journal.ref}`);
 	await advanceJournal(path, journal, 'ref-updated');
 	input.seam?.('ref-updated');
 	return recordLanding(landing);
 }
 
+// The tree goes back only while git is provably in the state read-tree left; otherwise someone
+// changed the checkout, and putting a tree back over it would be a guess.
+async function afterFailedRef(landing: Landing, stderr: string): Promise<LandReport> {
+	const { input, journal } = landing;
+	const failed = `git update-ref failed (${stderr})`;
+	if (!(await readyForRef(landing)))
+		return keepJournal(
+			landing,
+			`${failed}; the checkout changed, so the tree was not put back`,
+		);
+	const back = await readTree(input.projectDir, journal.head, journal.previousTip);
+	const tree =
+		back.code === 0 ? 'the tree was put back' : `putting the tree back failed (${back.stderr})`;
+	return afterFailedStep(landing, `${failed}; ${tree}`);
+}
+
+// One durable, readable landing line, once; why not, when it couldn't be written. The journal stays
+// until it is, so the next apply records it before anything is cleaned up.
+async function writeLandingLine(landing: Landing): Promise<string | undefined> {
+	const { input, journal } = landing;
+	try {
+		if (await alreadyLanded(input.projectDir, input.pin)) return undefined;
+		const { head, previousTip, ref, runId } = journal;
+		const event = { at: new Date().toISOString(), head, previousTip, ref, runId };
+		await appendLanding(input.projectDir, event);
+		return undefined;
+	} catch (err) {
+		return err instanceof Error ? err.message : String(err);
+	}
+}
+
 async function recordLanding(landing: Landing): Promise<LandReport> {
 	const { input, journal, path } = landing;
-	const { head, previousTip, ref, runId } = journal;
-	if (!(await alreadyLanded(input.projectDir, input.pin))) {
-		await appendLanding(input.projectDir, {
-			at: new Date().toISOString(),
-			head,
-			previousTip,
-			ref,
-			runId,
-		});
-	}
+	const { head, previousTip, ref } = journal;
+	const unrecorded = await writeLandingLine(landing);
+	if (unrecorded !== undefined)
+		return keepJournal(landing, `the landing could not be recorded (${unrecorded})`);
 	await advanceJournal(path, journal, 'landed');
 	input.seam?.('landed');
-	const cleanup = await cleanUpLanding(input.projectDir, input.pin);
-	await removeJournal(path);
+	const cleanup = await finishCleanup(input, path);
 	const landed = `landed ${input.pin.branch} at ${head} on ${ref} (was ${previousTip})`;
 	const next = 'next: complete the record with a pinned aidd records change';
 	return { lines: [landed, ...cleanup, next], ok: true };
@@ -192,6 +234,12 @@ async function afterFailedStep(landing: Landing, reason: string): Promise<LandRe
 		await removeJournal(path);
 		return refuse(reason, 'nothing changed');
 	}
+	return keepJournal(landing, reason);
+}
+
+async function keepJournal(landing: Landing, reason: string): Promise<LandReport> {
+	const { input, journal, path } = landing;
+	const facts = await readLandFacts(input.projectDir, journal);
 	return refuse(
 		reason,
 		`the journal ${path} is kept; the state against it:`,

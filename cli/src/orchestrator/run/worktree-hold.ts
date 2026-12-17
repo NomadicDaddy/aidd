@@ -11,6 +11,7 @@ import type { HeldPin, WorktreeFinalization } from './worktree-evidence.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
 import { gitOutput, gitSuccess, readGitHead } from './git-exec.ts';
+import { removeHeldPinFile, writeHeldPinFile } from './held-pin-file.ts';
 import { heldRecordTransform } from './held-record.ts';
 import { labelRefusedLanding, landingRefusal } from './staged-reference-landing.ts';
 import { persistRunEvidence } from './worktree-evidence.ts';
@@ -19,7 +20,7 @@ import {
 	detectWorktreeMetadataConflicts,
 	writeBackWorktreeMetadata,
 } from './worktree-metadata-session.ts';
-import { HOLD_LOCK_REASON_PREFIX, removeRunWorktree } from './worktree-removal.ts';
+import { holdLockReason, removeRunWorktree } from './worktree-removal.ts';
 
 export interface HoldInput {
 	exitCode: number;
@@ -214,11 +215,39 @@ async function holdBranch(input: HoldInput, head: string): Promise<WorktreeFinal
 		head,
 		runId: runIdOfBranch(worktree.branch),
 	};
-	const reason = `${HOLD_LOCK_REASON_PREFIX} (run ${pin.runId}, ${pin.branch})`;
+	const reason = holdLockReason(pin.runId, pin.branch);
 	if (!(await gitSuccess(projectDir, ['worktree', 'lock', '--reason', reason, worktree.dir])))
 		return withhold(input, 'git worktree lock failed', true);
+	const result = await publishHold(input, pin);
+	if (result.mergeStatus !== 'held') await releaseHold(input, pin);
+	return result;
+}
+
+// A hold that failed after its lock unlocks again and drops its pin file, so no worktree says
+// "held for review" when aidd land can't find it.
+async function releaseHold(input: HoldInput, pin: HeldPin): Promise<void> {
+	await gitSuccess(input.projectDir, ['worktree', 'unlock', input.worktree.dir]);
+	await removeHeldPinFile(input.projectDir, pin.runId);
+}
+
+async function pinDurably(projectDir: string, pin: HeldPin): Promise<string | undefined> {
+	try {
+		await writeHeldPinFile(projectDir, pin);
+		return undefined;
+	} catch (err) {
+		return err instanceof Error ? err.message : String(err);
+	}
+}
+
+// Evidence, then the durable pin, then the held write-back: a record is never held without a pin
+// aidd land can load, even if the run ledger line that also carries it is never written.
+async function publishHold(input: HoldInput, pin: HeldPin): Promise<WorktreeFinalization> {
+	const { head } = pin;
 	const evidence = await copyEvidence(input);
 	if ('failed' in evidence) return withholdFailedEvidence(input, evidence.failed, true);
+	const unpinned = await pinDurably(input.projectDir, pin);
+	if (unpinned !== undefined)
+		return withhold(input, `the held pin could not be written (${unpinned})`, true, evidence);
 	const written = await writeBack(input, pin);
 	if ('metadataConflict' in written)
 		return withhold(input, 'a metadata conflict', true, { ...evidence, ...written });

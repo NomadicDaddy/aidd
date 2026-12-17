@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { HeldRunPin } from '../../../shared/src/runs/held-runs.ts';
 
 import { createRunWorktree } from '../../../cli/src/orchestrator/run/worktree-manager.ts';
-import { HOLD_LOCK_REASON_PREFIX } from '../../../cli/src/orchestrator/run/worktree-removal.ts';
+import { holdLockReason } from '../../../cli/src/orchestrator/run/worktree-removal.ts';
 import { testTempDir } from '../../_helpers/temp.ts';
 
 export async function git(cwd: string, args: string[]): Promise<string> {
@@ -65,7 +65,7 @@ export async function makeHeldRun(
 	const worktree = await createRunWorktree(projectDir, runId, { baseDir: join(root, 'wt') });
 	if (worktree === null) throw new Error('the fixture worktree was not created');
 	const head = await commitFile(worktree.dir, 'held.txt', 'held work\n');
-	const reason = `${HOLD_LOCK_REASON_PREFIX} (run ${runId}, ${worktree.branch})`;
+	const reason = holdLockReason(runId, worktree.branch);
 	await git(projectDir, ['worktree', 'lock', '--reason', reason, worktree.dir]);
 	const pin: HeldRunPin = {
 		base: worktree.baseSha,

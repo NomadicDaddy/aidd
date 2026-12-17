@@ -1,27 +1,55 @@
-// Cleanup after a landing, last and only of what is provably the run's own: the worktree is
-// unlocked and removed only when it is clean and still at the landed head, and the branch is
-// deleted only through a ref-checked delete at that head, once its worktree is gone. Anything else
-// is kept and reported. A kept item never undoes the landing.
+// Cleanup after a landing, last and only of what is provably the run's own. The worktree goes only
+// when git's registration at the pinned path is this held run's: on its branch, at the landed head,
+// locked with its hold reason, and clean. The branch goes only through a ref-checked delete at
+// that head, once no worktree has it checked out, wherever that worktree now is. Anything else is
+// kept and reported. A kept item never undoes the landing.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-runs';
 
 import { existsSync } from 'node:fs';
 
-import { HOLD_LOCK_REASON_PREFIX } from '../run/worktree-removal.ts';
-import { changeGit, commitOf, statusLines } from './land-git.ts';
+import {
+	comparablePath,
+	holdLockReason,
+	parseWorktreeList,
+	type WorktreeEntry,
+} from '../run/worktree-removal.ts';
+import { changeGit, commitOf, probeGit, statusLines } from './land-git.ts';
 
-async function worktreeKeepReason(pin: HeldRunPin): Promise<string | undefined> {
-	const head = await commitOf(pin.dir, 'HEAD');
-	if (head !== pin.head) return `its HEAD is ${head ?? 'unreadable'}, not the landed ${pin.head}`;
-	const status = await statusLines(pin.dir);
+async function registrations(projectDir: string): Promise<undefined | WorktreeEntry[]> {
+	const listing = await probeGit(projectDir, ['worktree', 'list', '--porcelain']);
+	return listing.code === 0 ? parseWorktreeList(listing.stdout) : undefined;
+}
+
+// Why the registration at the pinned path isn't provably this held run's worktree.
+function identityGap(entry: WorktreeEntry, pin: HeldRunPin): string | undefined {
+	if (entry.branch !== `refs/heads/${pin.branch}`)
+		return `it is on ${entry.branch ?? 'a detached HEAD'}, not ${pin.branch}`;
+	if (entry.head !== pin.head)
+		return `its HEAD is ${entry.head ?? 'unreadable'}, not the landed ${pin.head}`;
+	if (entry.lockReason !== holdLockReason(pin.runId, pin.branch))
+		return 'it is not locked as this held run';
+	return undefined;
+}
+
+async function cleanGap(dir: string): Promise<string | undefined> {
+	const status = await statusLines(dir);
 	if (status === undefined) return 'its status could not be read';
 	return status.length > 0 ? `it has ${status.length} uncommitted change(s)` : undefined;
 }
 
 /** Remove the run's worktree when it is provably its own; the line to report and whether it's gone. */
 async function removeWorktree(projectDir: string, pin: HeldRunPin): Promise<[string, boolean]> {
-	if (!existsSync(pin.dir)) return [`worktree ${pin.dir} was already gone`, true];
-	const keep = await worktreeKeepReason(pin);
+	const listed = await registrations(projectDir);
+	if (listed === undefined)
+		return [`kept worktree ${pin.dir}: the worktree list can't be read`, false];
+	const entry = listed.find(({ path }) => path === comparablePath(pin.dir));
+	if (entry === undefined) {
+		return existsSync(pin.dir)
+			? [`kept worktree ${pin.dir}: git does not list it as a worktree`, false]
+			: [`worktree ${pin.dir} was already gone`, true];
+	}
+	const keep = identityGap(entry, pin) ?? (await cleanGap(pin.dir));
 	if (keep !== undefined) return [`kept worktree ${pin.dir}: ${keep}`, false];
 	await changeGit(projectDir, ['worktree', 'unlock', pin.dir]);
 	const removed = await changeGit(projectDir, [
@@ -33,9 +61,17 @@ async function removeWorktree(projectDir: string, pin: HeldRunPin): Promise<[str
 	]);
 	if (removed.code === 0) return [`removed worktree ${pin.dir}`, true];
 	// Put the lock back, so nothing else removes what this couldn't.
-	const reason = `${HOLD_LOCK_REASON_PREFIX} (run ${pin.runId}, ${pin.branch})`;
+	const reason = holdLockReason(pin.runId, pin.branch);
 	await changeGit(projectDir, ['worktree', 'lock', '--reason', reason, pin.dir]);
 	return [`kept worktree ${pin.dir}: git worktree remove failed (${removed.stderr})`, false];
+}
+
+// A branch any worktree still has checked out stays, even when the pinned directory is gone.
+async function checkedOutAt(projectDir: string, branch: string): Promise<string | undefined> {
+	const listed = await registrations(projectDir);
+	if (listed === undefined) return "the worktree list can't be read";
+	const holder = listed.find((entry) => entry.branch === `refs/heads/${branch}`);
+	return holder === undefined ? undefined : `it is checked out in ${holder.path}`;
 }
 
 async function deleteBranch(projectDir: string, pin: HeldRunPin): Promise<string> {
@@ -43,6 +79,8 @@ async function deleteBranch(projectDir: string, pin: HeldRunPin): Promise<string
 	const tip = await commitOf(projectDir, ref);
 	if (tip === undefined) return `branch ${pin.branch} was already gone`;
 	if (tip !== pin.head) return `kept branch ${pin.branch}: it moved to ${tip}`;
+	const held = await checkedOutAt(projectDir, pin.branch);
+	if (held !== undefined) return `kept branch ${pin.branch}: ${held}`;
 	const deleted = await changeGit(projectDir, ['update-ref', '-d', ref, pin.head]);
 	return deleted.code === 0
 		? `deleted branch ${pin.branch}`

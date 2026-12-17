@@ -12,7 +12,12 @@ import { resolve } from 'node:path';
 import { gitOutput, gitSuccess } from './git-exec.ts';
 
 /** The lock reason every held worktree carries, so a person reading `git worktree list` sees why. */
-export const HOLD_LOCK_REASON_PREFIX = 'aidd: held for review';
+const HOLD_LOCK_REASON_PREFIX = 'aidd: held for review';
+
+/** The lock reason a held run's worktree carries; aidd land matches it exactly before cleanup. */
+export function holdLockReason(runId: string, branch: string): string {
+	return `${HOLD_LOCK_REASON_PREFIX} (run ${runId}, ${branch})`;
+}
 
 // Per-iteration restore points live under a run-scoped ref namespace in the shared object store
 // (not the worktree's index), so they survive worktree removal until explicitly pruned.
@@ -23,7 +28,9 @@ export function checkpointNamespace(worktree: WorktreePlan): string {
 	return `refs/aidd-checkpoints/${id}`;
 }
 
-function comparablePath(path: string): string {
+/** A path as git lists it and as it compares: resolved, real where it exists, forward slashes,
+ * and lower-cased on Windows. */
+export function comparablePath(path: string): string {
 	let real = resolve(path);
 	try {
 		real = realpathSync.native(real);
@@ -34,14 +41,29 @@ function comparablePath(path: string): string {
 	return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
 }
 
-/** One `git worktree list --porcelain` entry: its path and whether it is locked. */
-function parseWorktreeList(listing: string): { locked: boolean; path: string }[] {
+/** One `git worktree list --porcelain` entry. `branch` is the full ref, absent when detached;
+ * `lockReason` is empty for a lock with no reason, absent when unlocked. */
+export interface WorktreeEntry {
+	branch: string | undefined;
+	head: string | undefined;
+	lockReason: string | undefined;
+	path: string;
+}
+
+function valueOf(lines: readonly string[], key: string): string | undefined {
+	const line = lines.find((item) => item === key || item.startsWith(`${key} `));
+	return line === undefined ? undefined : line.slice(key.length + 1);
+}
+
+export function parseWorktreeList(listing: string): WorktreeEntry[] {
 	return listing
 		.split(/\r?\n\r?\n/)
 		.map((block) => block.split(/\r?\n/))
 		.filter((lines) => lines[0]?.startsWith('worktree '))
 		.map((lines) => ({
-			locked: lines.some((line) => line === 'locked' || line.startsWith('locked ')),
+			branch: valueOf(lines, 'branch'),
+			head: valueOf(lines, 'HEAD'),
+			lockReason: valueOf(lines, 'locked'),
 			path: comparablePath(lines[0]!.slice('worktree '.length)),
 		}));
 }
@@ -59,7 +81,8 @@ export async function worktreeRemovalBlock(
 	if (listing === undefined) return 'its lock status could not be read';
 	const target = comparablePath(dir);
 	const entry = parseWorktreeList(listing).find(({ path }) => path === target);
-	if (entry?.locked === true) return 'it is locked (a held run keeps its worktree for review)';
+	if (entry?.lockReason !== undefined)
+		return 'it is locked (a held run keeps its worktree for review)';
 	if (entry === undefined && existsSync(dir)) return 'git does not list it as a worktree';
 	return undefined;
 }

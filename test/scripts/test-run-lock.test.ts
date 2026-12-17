@@ -107,6 +107,65 @@ describe('the run lock', () => {
 		if (after.kind === 'held') await after.run.release();
 	});
 
+	// Morticia #102581 (1): a loser never shows a member, so exactly one of two racing runs is held.
+	test('two acquirers racing on one key: exactly one holds it', async () => {
+		for (let round = 0; round < 10; round++) {
+			const key = testKey();
+			const both = await Promise.all([acquireRunLock(key), acquireRunLock(key)]);
+			expect(both.filter((a) => a.kind === 'held')).toHaveLength(1);
+			for (const a of both) if (a.kind === 'held') await a.run.release();
+		}
+	});
+
+	// A takeover's member is up throughout, so a rival is refused whichever of them wins `L`; the
+	// takeover itself retries when it loses `L` (run-ownership.ts).
+	test('a rival never gets in while a takeover holds its member', async () => {
+		const key = testKey();
+		const token = newRunToken();
+		const member = await listenUnique(memberName(key, token, 4401), platform);
+		for (let round = 0; round < 10; round++) {
+			const [takeover, rival] = await Promise.all([
+				acquireRunLock(key, { member, pid: 4401, token }),
+				acquireRunLock(key, { pid: 4402 }),
+			]);
+			expect(rival.kind).toBe('refused');
+			if (takeover.kind === 'held') await takeover.run.release();
+		}
+		expect((await listed()).has(member.name)).toBe(true);
+		await member.close();
+	});
+
+	// Roger #102582 (3): an attempt that fails after winning `L` gives back what it opened.
+	test('a failed holder bind gives the lock back and keeps only a borrowed member', async () => {
+		const key = testKey();
+		const token = newRunToken();
+		const squatter = await listenUnique(holderName(key, token, 4501), platform);
+		await expect(acquireRunLock(key, { pid: 4501, token })).rejects.toThrow();
+		expect((await listed()).has(memberName(key, token, 4501))).toBe(false);
+		const member = await listenUnique(memberName(key, token, 4502), platform);
+		await expect(acquireRunLock(key, { member, pid: 4501, token })).rejects.toThrow();
+		const names = await listed();
+		expect(names.has(lockName(key))).toBe(false);
+		expect(names.has(member.name)).toBe(true);
+		await member.close();
+		await squatter.close();
+		const after = await acquireRunLock(key);
+		expect(after.kind).toBe('held');
+		if (after.kind === 'held') await after.run.release();
+	});
+
+	test('a listing that throws refuses and gives the lock back', async () => {
+		const key = testKey();
+		const refused = await acquireRunLock(key, {
+			list: () => Promise.reject(new Error('listing exploded')),
+		});
+		expect(refused.kind).toBe('refused');
+		if (refused.kind === 'refused') expect(refused.reason).toContain('listing exploded');
+		const after = await acquireRunLock(key);
+		expect(after.kind).toBe('held');
+		if (after.kind === 'held') await after.run.release();
+	});
+
 	test('a live process of another run blocks the lock even when its holder is gone', async () => {
 		const key = testKey();
 		const survivor = await listenUnique(memberName(key, newRunToken(), 4201), platform);

@@ -137,7 +137,9 @@ async function takeOver(
 ): Promise<RunAcquisition> {
 	const deadline = performance.now() + TAKEOVER_WINDOW_MS;
 	for (;;) {
-		const outcome = await deps.acquire(deps.key, token, member);
+		const outcome = await deps
+			.acquire(deps.key, token, member)
+			.catch((err: unknown): RunAcquisition => ({ kind: 'refused', reason: String(err) }));
 		if (outcome.kind === 'held' || performance.now() >= deadline) return outcome;
 		await Bun.sleep(TAKEOVER_RETRY_MS);
 	}

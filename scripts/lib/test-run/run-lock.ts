@@ -9,10 +9,14 @@
  * - `M` = `aidd-test-run-K-m-R-<pid>` is one process of R, opened before it touches anything.
  * - `P` = `aidd-test-run-K-p-R-<G>-<pid>` is phase G's `bun test` process.
  *
- * Order: an acquirer wins `L`, then lists the endpoints and refuses while any endpoint of K with
- * another token is listed (a failed listing refuses too), and only then publishes `T`. Release
- * closes `T` before `L`. A crash frees them in no fixed order, which the listing check covers:
- * names never recur, so a dead holder's `T` is either listed (and refused) or gone for good.
+ * Order: an acquirer wins `L`, then opens its own `M` (a takeover passes the `M` it already holds),
+ * then lists the endpoints and refuses while any endpoint of K with another token is listed (a
+ * failed listing refuses too), and only then publishes `T`. A fresh acquirer opens `M` only after
+ * winning `L`, so the loser of a race, or the orphan sweep probing this key, never shows a member
+ * that would make the winner refuse (Morticia #102581). Release closes `T`, then `L`, then `M`.
+ * Any failure after `L` is won gives back `L` and its own `M`, never a borrowed one. A crash frees
+ * them in no fixed order, which the listing check covers: names never recur, so a dead holder's
+ * `T` is either listed (and refused) or gone for good.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -121,29 +125,47 @@ export async function acquireRunLock(
 	const pid = options.pid ?? process.pid;
 	const token = options.token ?? newRunToken();
 	const list = options.list ?? (() => listEndpoints(platform));
-	const ownMember = options.member === undefined;
-	const member = options.member ?? (await listenUnique(memberName(key, token, pid), platform));
-	const closeMember = (): Promise<void> => (ownMember ? member.close() : Promise.resolve());
-
 	const lock = await listenEndpoint(lockName(key), platform);
 	if (lock === 'in-use') {
-		await closeMember();
 		return { kind: 'refused', reason: await lockInUseReason(key, platform, list) };
 	}
-	await options.hooks?.afterLockWon?.();
-	const foreign = await foreignRunReason(key, token, list);
-	if (foreign !== undefined) {
-		await lock.close();
-		await closeMember();
-		return { kind: 'refused', reason: foreign };
+	let ownMember: Endpoint | undefined;
+	try {
+		if (options.member === undefined) {
+			ownMember = await listenUnique(memberName(key, token, pid), platform);
+		}
+		await options.hooks?.afterLockWon?.();
+		const foreign = await foreignRunReason(key, token, list);
+		if (foreign !== undefined) {
+			await giveBack(lock, ownMember);
+			return { kind: 'refused', reason: foreign };
+		}
+		const holder = await listenUnique(holderName(key, token, pid), platform);
+		const release = async (): Promise<void> => {
+			await holder.close();
+			await giveBack(lock, ownMember);
+		};
+		return { kind: 'held', run: { key, release, token } };
+	} catch (err) {
+		// A failed bind or hook gives back what this attempt opened; a borrowed member stays open.
+		await giveBack(lock, ownMember);
+		throw err;
 	}
-	const holder = await listenUnique(holderName(key, token, pid), platform);
-	const release = async (): Promise<void> => {
-		await holder.close();
-		await lock.close();
-		await closeMember();
-	};
-	return { kind: 'held', run: { key, release, token } };
+}
+
+/** Closes `L`, then the member endpoint when this acquisition opened it. */
+async function giveBack(lock: Endpoint, ownMember: Endpoint | undefined): Promise<void> {
+	await lock.close();
+	await ownMember?.close();
+}
+
+/** A listing that throws counts as held, like one that cannot be read. */
+export async function listOrHeld(list: () => Promise<EndpointListing>): Promise<EndpointListing> {
+	try {
+		return await list();
+	} catch (err) {
+		return { kind: 'held', reason: `endpoint listing failed: ${String(err)}` };
+	}
 }
 
 /** Why a listing forbids run `token` from going ahead, or undefined when nothing does. */
@@ -152,7 +174,7 @@ async function foreignRunReason(
 	token: string,
 	list: () => Promise<EndpointListing>,
 ): Promise<string | undefined> {
-	const listing = await list();
+	const listing = await listOrHeld(list);
 	if (listing.kind === 'held')
 		return `the test-run endpoints could not be read (${listing.reason})`;
 	const other = runEndpointsOf(listing.names, key).find((endpoint) => endpoint.token !== token);

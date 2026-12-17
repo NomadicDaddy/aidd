@@ -12,15 +12,15 @@
  * - Linux: abstract sockets, listed from the `@` entries of `/proc/net/unix`. An abstract socket
  *   belongs to a network namespace, so a container and the host running over one checkout do not
  *   exclude each other.
- * - macOS has no abstract namespace: endpoints are socket files in one directory, which survive a
- *   crash. A uniquely named member, holder or phase file whose connect is refused counts as gone,
- *   because those names never recur. The lock's own file stays fail-closed: a leftover stops the
- *   run, naming the file to delete.
+ * - macOS has no abstract namespace: endpoints are socket files in one short fixed directory (a
+ *   socket path must fit 104 bytes, and macOS's tmpdir alone is about 50), which survive a crash.
+ *   A uniquely named member, holder or phase file whose connect is refused, or that is gone, counts
+ *   as gone, because those names never recur. Any other connect error, or no answer within the
+ *   probe timeout, counts as held (Roger #102582). The lock's own file stays fail-closed: a
+ *   leftover stops the run, naming the file to delete.
  */
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 export type EndpointPlatform = 'linux' | 'mac' | 'windows';
 
@@ -43,15 +43,29 @@ export function currentEndpointPlatform(): EndpointPlatform {
 	return 'linux';
 }
 
-/** The directory macOS endpoint files live in. */
+/** Where macOS endpoint files live: short and fixed, so every address fits `sun_path`. */
 export function macEndpointDir(): string {
-	return join(tmpdir(), 'aidd-test-run-endpoints');
+	return '/tmp/aidd-tr';
+}
+
+/** The longest socket path macOS accepts, in bytes, terminator excluded. */
+export const MAC_SOCKET_PATH_MAX = 103;
+
+const PROBE_TIMEOUT_MS = 1_000;
+/** The connect errors that prove nobody listens on a socket file: refused, or the file is gone. */
+const GONE_CODES = new Set(['ECONNREFUSED', 'ENOENT']);
+
+/** The part of a client socket a probe uses. */
+export interface ProbeSocket {
+	destroy(): void;
+	once(event: 'connect', listener: () => void): unknown;
+	once(event: 'error', listener: (err: NodeJS.ErrnoException) => void): unknown;
 }
 
 export function endpointAddress(name: string, platform: EndpointPlatform): string {
 	if (platform === 'windows') return `${WINDOWS_PIPE_DIR}${name}`;
 	if (platform === 'linux') return `\0${name}`;
-	return join(macEndpointDir(), name);
+	return `${macEndpointDir()}/${name}`;
 }
 
 /**
@@ -80,15 +94,25 @@ export async function listenEndpoint(
 	};
 }
 
-/** True when something accepts a connection on `name`. Used only on macOS. */
+/**
+ * False only when `name` is provably not listened on: the connect is refused or the file is gone.
+ * An answer, any other error, or silence past the timeout is true. Used only on macOS.
+ */
 export function endpointAnswers(name: string, platform: EndpointPlatform): Promise<boolean> {
+	return probeAnswers(() => connect(endpointAddress(name, platform)), PROBE_TIMEOUT_MS);
+}
+
+export function probeAnswers(open: () => ProbeSocket, timeoutMs: number): Promise<boolean> {
 	return new Promise((resolve) => {
-		const socket = connect(endpointAddress(name, platform));
-		socket.once('connect', () => {
+		const socket = open();
+		const settle = (answers: boolean): void => {
+			clearTimeout(timer);
 			socket.destroy();
-			resolve(true);
-		});
-		socket.once('error', () => resolve(false));
+			resolve(answers);
+		};
+		const timer = setTimeout(() => settle(true), timeoutMs);
+		socket.once('connect', () => settle(true));
+		socket.once('error', (err) => settle(!GONE_CODES.has(err.code ?? '')));
 	});
 }
 

@@ -64,6 +64,18 @@ describe('admission', () => {
 		});
 	});
 
+	test('a malformed marker for this checkout refuses instead of starting fresh', async () => {
+		const key = newRunToken();
+		for (const value of [`${key}:`, `${key}:XYZ`, `${key}:abc`, `${key}:${newRunToken()}:x`]) {
+			const admission = await admitToRun(input(key, 'ab', { env: { [RUN_ENV]: value } }));
+			expect(admission.kind).toBe('refused');
+			if (admission.kind === 'refused') expect(admission.reason).toContain('malformed');
+		}
+		const fresh = await acquireRunLock(key);
+		expect(fresh.kind).toBe('held');
+		if (fresh.kind === 'held') await fresh.run.release();
+	});
+
 	test('a delegate is admitted only on its own parent holder', async () => {
 		const key = newRunToken();
 		const token = newRunToken();
@@ -89,6 +101,11 @@ describe('admission', () => {
 		expect(early.kind).toBe('admitted');
 		const serial = await admitToRun(input(key, token, { env, pid: 5000, ppid: 4999 }));
 		expect(serial.kind).toBe('admitted');
+		// Roger #102582 (1): the serial process is a member, so a bun test its body starts (same
+		// nonce, its ppid the phase pid) is refused; only Bun's coordinator, never a member, has workers.
+		const nested = await admitToRun(input(key, token, { env, pid: 5002 }));
+		expect(nested.kind).toBe('refused');
+		if (nested.kind === 'refused') expect(nested.reason).toContain('started inside run');
 		for (const a of [early, serial]) if (a.kind === 'admitted') await a.member.close();
 		await phase.close();
 		await holder.run.release();

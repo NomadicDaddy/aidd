@@ -8,14 +8,22 @@
  * its own member endpoint first, then is admitted only while the OS lists the endpoints that prove
  * its delegation:
  * - a delegate (run-tests under coverage) needs its parent's holder `T-R-<ppid>`;
- * - a worker needs its phase `P-R-G-<ppid>` (or `-<pid>`, the `bun test` process itself, which
- *   also covers a serial phase) and some holder `T-R-*` of the run.
+ * - a worker needs some holder `T-R-*` of the run and its phase: either `P-R-G-<pid>` (it is the
+ *   phase's `bun test` process, as in a serial or one-file phase), or `P-R-G-<ppid>` while its
+ *   parent has no member `M-R-<ppid>`.
+ * That last condition tells Bun's own parallel workers from a `bun test` that a test body starts
+ * (same nonce, its ppid the phase's pid). Bun's coordinator spawns workers and never loads the
+ * preload, so it never opens a member; a phase process that runs tests itself loads the preload,
+ * which opens its member before any test body runs (Roger #102582). An env marker could not carry
+ * this: `Bun.spawn` without `env` passes the env as it was at startup.
  * Unproven, it re-lists until its wait runs out, then refuses. It never falls back to a fresh run
- * (Roger #102547). A token for another checkout is ignored, and that process starts fresh.
+ * (Roger #102547). A token for another checkout is ignored, and that process starts fresh; a marker
+ * for this checkout whose token is malformed refuses (Roger #102582).
  */
 import { type Endpoint, type EndpointListing, type EndpointPlatform } from './endpoints.ts';
 import {
 	listenUnique,
+	listOrHeld,
 	memberName,
 	phaseName,
 	type RunEndpoint,
@@ -53,25 +61,44 @@ export interface AdmissionInput {
 
 const RELIST_INTERVAL_MS = 100;
 
-/** The run token the env carries for checkout `key`, if any. */
-export function runTokenFor(env: NodeJS.ProcessEnv, key: string): string | undefined {
+export type RunMarker =
+	| { readonly kind: 'malformed'; readonly value: string }
+	| { readonly kind: 'none' }
+	| { readonly kind: 'token'; readonly token: string };
+
+/** What the env's run marker says about checkout `key`: nothing, a token, or a malformed value. */
+export function runMarkerFor(env: NodeJS.ProcessEnv, key: string): RunMarker {
 	const value = env[RUN_ENV];
-	if (value === undefined) return undefined;
-	const [envKey, token] = value.split(':');
-	if (envKey !== key || token === undefined || !/^[0-9a-f]+$/.test(token)) return undefined;
-	return token;
+	if (value === undefined) return { kind: 'none' };
+	const separator = value.indexOf(':');
+	if (separator === -1 || value.slice(0, separator) !== key) return { kind: 'none' };
+	const token = value.slice(separator + 1);
+	return /^[0-9a-f]{16}$/.test(token) ? { kind: 'token', token } : { kind: 'malformed', value };
+}
+
+/** The run token the env carries for checkout `key`, if it carries a valid one. */
+export function runTokenFor(env: NodeJS.ProcessEnv, key: string): string | undefined {
+	const marker = runMarkerFor(env, key);
+	return marker.kind === 'token' ? marker.token : undefined;
 }
 
 export async function admitToRun(input: AdmissionInput): Promise<Admission> {
-	const token = runTokenFor(input.env, input.key);
-	if (token === undefined) return { kind: 'fresh' };
+	const marker = runMarkerFor(input.env, input.key);
+	if (marker.kind === 'none') return { kind: 'fresh' };
+	if (marker.kind === 'malformed') {
+		return {
+			kind: 'refused',
+			reason: `the test-run marker ${RUN_ENV}=${marker.value} is malformed`,
+		};
+	}
+	const { token } = marker;
 	const member = await listenUnique(memberName(input.key, token, input.pid), input.platform);
 	await input.hooks?.afterMemberListening?.();
 	const sleep = input.sleep ?? ((ms: number) => Bun.sleep(ms));
 	const deadline = performance.now() + input.waitMs;
 	let last: RunEndpoint[] | undefined;
 	for (;;) {
-		const listing = await input.list();
+		const listing = await listOrHeld(input.list);
 		if (listing.kind === 'listed') {
 			last = runEndpointsOf(listing.names, input.key).filter((e) => e.token === token);
 			const holderPid = proofOf(input, token, last);
@@ -90,12 +117,16 @@ function proofOf(input: AdmissionInput, token: string, ofRun: RunEndpoint[]): nu
 	if (input.role === 'delegate') return holders.find((e) => e.pid === input.ppid)?.pid;
 	const gen = input.env[PHASE_ENV];
 	if (gen === undefined) return undefined;
-	const phases = new Set([
-		phaseName(input.key, token, gen, input.pid),
-		phaseName(input.key, token, gen, input.ppid),
-	]);
-	if (!ofRun.some((e) => e.role === 'phase' && phases.has(e.name))) return undefined;
-	return holders[0]?.pid;
+	const listed = (pid: number): boolean =>
+		ofRun.some((e) => e.role === 'phase' && e.name === phaseName(input.key, token, gen, pid));
+	const ownPhase = listed(input.pid);
+	const workerOfPhase = listed(input.ppid) && !parentIsMember(input, ofRun);
+	return ownPhase || workerOfPhase ? holders[0]?.pid : undefined;
+}
+
+/** Whether this process's parent is a member of the run: a test process, not Bun's coordinator. */
+function parentIsMember(input: AdmissionInput, ofRun: RunEndpoint[]): boolean {
+	return ofRun.some((e) => e.role === 'member' && e.pid === input.ppid);
 }
 
 function refusalReason(

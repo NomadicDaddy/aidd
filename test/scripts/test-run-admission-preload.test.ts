@@ -4,9 +4,9 @@ import { ISOLATED_HOME_ENV } from '../../scripts/lib/test-run/isolated-profile.t
 import { runPreloadChild } from '../_helpers/preload-run.ts';
 
 // remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 5: the real
-// preload, in a real serial `bun test` on a throwaway root. An owned child is admitted even when its
-// phase endpoint comes up late; a child carrying the run's token without proof refuses before any
-// test body, and never takes its root's lock.
+// preload, in a real serial `bun test` on a throwaway root. An owned child is admitted even when
+// its phase endpoint comes up late; a child carrying the run's token without proof refuses before
+// any test body, and never takes its root's lock.
 
 function envWithoutMarker(): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = { ...process.env }; // allow-env-spread-policy
@@ -33,6 +33,19 @@ describe('the preload and its run', () => {
 		expect(run.stderr).toContain('started inside run');
 		expect(run.bodyRan).toBe(false);
 	}, 30_000);
+
+	// Roger #102582 (1): the nested process has the serial phase's pid as its ppid and inherits its
+	// nonce, but it is not that phase, so it is refused while the outer body runs on and its live
+	// fixture survives.
+	test('a bun test started by a serial test body is refused, and the outer run keeps its fixtures', async () => {
+		const run = await runPreloadChild({ env: envWithoutMarker(), mode: 'nested' });
+		expect(run.bodyRan).toBe(true);
+		expect(run.exitCode).toBe(0);
+		expect(run.nested?.exitCode).toBe(1);
+		expect(run.nested?.stderr).toContain('started inside run');
+		expect(run.nested?.innerBodyRan).toBe(false);
+		expect(run.nested?.fixtureKept).toBe(true);
+	}, 60_000);
 
 	test('a child whose run has lost its holder refuses loudly', async () => {
 		const run = await runPreloadChild({ env: envWithoutMarker(), mode: 'lost-holder' });

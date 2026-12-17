@@ -1,6 +1,6 @@
 import { executePlan, type ExecuteResult } from 'aidd-shared/metadata/records/execute';
 import { expectedFlags } from 'aidd-shared/metadata/records/guards';
-import { isConsolidationOperation } from 'aidd-shared/metadata/records/in-run';
+import { isNotesTrim } from 'aidd-shared/metadata/records/in-run';
 import { planChange, planClose } from 'aidd-shared/metadata/records/plan-change';
 import { planIntake } from 'aidd-shared/metadata/records/plan-intake';
 import { planFold, planRemove } from 'aidd-shared/metadata/records/plan-remove';
@@ -182,11 +182,9 @@ interface Archive {
 	pinned: boolean;
 }
 
-/** A pinned change that rewrites only one record's notes: a consolidation notes trim. */
+/** A pinned change that rewrites only one record's notes: a notes trim, in a run or by hand. */
 function isPinnedTrim(args: RecordsArgs, plan: RecordPlan): boolean {
-	return (
-		args.at !== undefined && args.operation === 'change' && isConsolidationOperation(plan, true)
-	);
+	return args.at !== undefined && args.operation === 'change' && isNotesTrim(plan);
 }
 
 /**
@@ -226,7 +224,7 @@ async function runOperation(args: RecordsArgs, clock: Date): Promise<number> {
 		archive: archive.folder,
 		caller: liveProbe(),
 		expect: args.expect,
-		pinned: args.at !== undefined,
+		...(args.at === undefined ? {} : { at: args.at }),
 	});
 	printPlan(plan, result, archive, args.at);
 	return 0;

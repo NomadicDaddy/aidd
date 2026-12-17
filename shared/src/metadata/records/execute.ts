@@ -24,6 +24,8 @@ export interface ExecuteOptions {
 	apply: boolean;
 	/** The archive folder the plan was made for, `.aidd`-relative. */
 	archive: string;
+	/** The `--at` time the operation was pinned to; an in-run notes trim must be, and stamped so. */
+	at?: Date;
 	/** Called after staging and before publishing; a test seam for a run appearing late. */
 	beforePublish?: () => Promise<void>;
 	/**
@@ -34,8 +36,6 @@ export interface ExecuteOptions {
 	/** The sha256 (or `absent`) the caller read for each file, by `.aidd`-relative path. */
 	expect: Map<string, string>;
 	io?: { restore?: RestoreIo; writeStage?: StageWrite } & PublishIo;
-	/** The operation was pinned with `--at`; an in-run notes trim must be. */
-	pinned?: boolean;
 }
 
 /** The run check made before the first write and again before publish. */
@@ -147,7 +147,7 @@ export async function executePlan(
 	if (!options.apply) return { applied: false, validation };
 	const { caller } = options;
 	const run =
-		caller !== undefined && isConsolidationOperation(plan, options.pinned === true)
+		caller !== undefined && isConsolidationOperation(plan, options.at)
 			? await provenCallingRun(snapshot.projectDir, caller)
 			: null;
 	if (caller === undefined || run === null) {

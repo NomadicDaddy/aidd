@@ -17,7 +17,7 @@ import {
 	trimPlan,
 	writeRun,
 } from '../_helpers/in-run-records.ts';
-import { expectAll, projectState, recordsProject } from '../_helpers/records-project.ts';
+import { expectAll, NOW, projectState, recordsProject } from '../_helpers/records-project.ts';
 
 // records-command-in-aidd-runs, with every part of the proof injected: which run a caller names,
 // the lease holders, its ancestry and the hash of the script it started from. The production
@@ -33,16 +33,18 @@ async function setup(
 	return { plan: await make(project), project };
 }
 
+/** Apply the plan, pinned to NOW (the time the fixture plans are stamped with) unless not pinned. */
 async function apply(
 	project: string,
 	plan: RecordPlan,
 	extra: Partial<ExecuteOptions> = {},
+	pinned = true,
 ): Promise<void> {
 	await executePlan(await readProjectSnapshot(project), plan, {
 		apply: true,
 		archive: ARCHIVE,
 		expect: expectAll(plan),
-		pinned: true,
+		...(pinned ? { at: NOW } : {}),
 		...extra,
 	});
 }
@@ -50,7 +52,7 @@ async function apply(
 /** The message the apply gives with no caller proof at all, as it always has. */
 async function ordinaryRefusal(project: string, plan: RecordPlan): Promise<string> {
 	try {
-		await apply(project, plan, { pinned: false });
+		await apply(project, plan, {}, false);
 	} catch (error) {
 		return (error as Error).message;
 	}
@@ -121,9 +123,9 @@ describe('every unproven caller gets the ordinary refusal, byte for byte', () =>
 			const probe = await caller(project);
 			const expected = await ordinaryRefusal(project, plan);
 			const before = await projectState(project);
-			await expect(
-				apply(project, plan, { caller: probe, pinned: pinned ?? true }),
-			).rejects.toThrow(expected);
+			await expect(apply(project, plan, { caller: probe }, pinned ?? true)).rejects.toThrow(
+				expected,
+			);
 			expect(await projectState(project)).toEqual(before);
 		});
 	}
@@ -144,6 +146,35 @@ describe('every unproven caller gets the ordinary refusal, byte for byte', () =>
 		await expect(
 			apply(project, plan, { caller: probeFor(RUN_A.runId, RUN_A) }),
 		).rejects.toThrow(expected);
+	});
+
+	const notTrims: [string, Record<string, unknown>][] = [
+		[
+			'a trim that sets updatedAt to a time other than --at',
+			{ updatedAt: '2026-12-05T00:00:00.000Z' },
+		],
+		['a change that makes notes a string', { notes: 'Trimmed.' }],
+		['a change that puts a non-string in notes', { notes: ['Trimmed.', 7] }],
+	];
+	for (const [name, set] of notTrims) {
+		test(`${name} is refused, and the record and archive are untouched`, async () => {
+			const { plan, project } = await setup((dir) => trimPlan(dir, set));
+			const expected = await ordinaryRefusal(project, plan);
+			const before = await projectState(project);
+			await expect(
+				apply(project, plan, { caller: probeFor(RUN_A.runId, RUN_A) }),
+			).rejects.toThrow(expected);
+			expect(await projectState(project)).toEqual(before);
+		});
+	}
+
+	test('a trim that sets updatedAt to the --at time itself applies', async () => {
+		const { plan, project } = await setup((dir) =>
+			trimPlan(dir, { updatedAt: NOW.toISOString() }),
+		);
+		const before = await projectState(project);
+		await apply(project, plan, { caller: probeFor(RUN_A.runId, RUN_A) });
+		expect(await projectState(project)).not.toEqual(before);
 	});
 });
 
@@ -220,9 +251,9 @@ describe('the apply claim', () => {
 			executePlan(snapshot, plan, {
 				apply: true,
 				archive,
+				at: NOW,
 				caller,
 				expect: expectAll(plan),
-				pinned: true,
 			});
 		const results = await Promise.allSettled([one(`${ARCHIVE}-1`), one(`${ARCHIVE}-2`)]);
 		expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);

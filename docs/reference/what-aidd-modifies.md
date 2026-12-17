@@ -106,8 +106,11 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   validation was made from those.
 - **One run may use it from inside itself.** A consolidate-features run stages the command as
   `.aidd/bin/aidd-records.js`, built from the running aidd's own source, and records the bundle's
-  sha256 in its active-run record. From that bundle, the run may apply a `fold` or a pinned notes
-  trim while it runs. The command proves the caller first: the run named by `AIDD_AGENT_RUN_ID`
+  sha256 in its active-run record. The bundle stays in `.aidd/bin/` after the run, and the next
+  consolidation run builds it again. From that bundle, the run may apply a `fold`, or a pinned
+  notes trim whose `notes` stay a list of strings and whose `updatedAt` is the `--at` time (left
+  out, the command stamps it so). The hash shows the caller runs this aidd's own build of the
+  command; it does not tell runs apart. The command proves the caller: the run named by `AIDD_AGENT_RUN_ID`
   must be a live consolidate-features run, hold the checkout lease under the same run id, pid and
   process start time, and be an ancestor of the calling process with that pid and start time.
   `AIDD_EXT_RUN_ID` is never read for this. The apply then takes a claim of its own beside the

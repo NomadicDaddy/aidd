@@ -128,7 +128,8 @@ export async function provenCallingRun(
 ): Promise<CallingRun | null> {
 	const run = await namedRun(projectDir, probe);
 	if (run === null) return null;
-	// Only the bundle staged for this run claims the exemption; a stale or swapped one does not.
+	// The caller runs this aidd's own build of the command. The same source builds the same
+	// bytes, so this does not tell runs apart; the lease and ancestry below name the run.
 	if ((await probe.entrySha256()) !== run.recordsBundleSha256) return null;
 	if (!(await holdsLease(projectDir, run, probe))) return null;
 	return (await isAncestor(run, probe)) ? run : null;

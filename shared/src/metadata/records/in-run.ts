@@ -25,30 +25,54 @@ function parseObject(text: Buffer | null | string): null | Record<string, unknow
 	}
 }
 
-/** Every field but notes and updatedAt is unchanged, and the notes did change. */
-function onlyNotesChanged(change: RecordPlan['changes'][number]): boolean {
+const isStringArray = (value: unknown): boolean =>
+	Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/**
+ * The record after the change, when the notes became a different list of strings and every field
+ * but notes and updatedAt is unchanged; otherwise null.
+ */
+function notesRewrite(change: RecordPlan['changes'][number]): null | Record<string, unknown> {
 	const before = parseObject(change.before);
 	const after = parseObject(change.after);
-	if (before === null || after === null || isDeepStrictEqual(before.notes, after.notes)) {
-		return false;
-	}
+	if (before === null || after === null || !isStringArray(after.notes)) return null;
+	if (isDeepStrictEqual(before.notes, after.notes)) return null;
 	const { notes: _beforeNotes, updatedAt: _beforeAt, ...beforeRest } = before;
 	const { notes: _afterNotes, updatedAt: _afterAt, ...afterRest } = after;
-	return isDeepStrictEqual(beforeRest, afterRest);
+	return isDeepStrictEqual(beforeRest, afterRest) ? after : null;
+}
+
+/** The record after the plan's one change, when that change rewrites only one record's notes. */
+function trimChange(plan: RecordPlan): null | Record<string, unknown> {
+	if (plan.operation !== 'change' || plan.changes.length !== 1) return null;
+	const [change] = plan.changes;
+	if (change === undefined || !FEATURE_FILE.test(change.path)) return null;
+	return notesRewrite(change);
 }
 
 /**
- * Whether the plan is one a consolidation run may apply from inside itself: a fold, or a pinned
- * change that rewrites exactly one record's notes and nothing else.
+ * Whether the plan is a notes trim: a change to one record that replaces its notes with another
+ * list of strings and changes nothing else but updatedAt. Its archive is named by `--at`.
  * @param plan - The resolved plan.
- * @param pinned - Whether the operation was pinned with `--at`.
+ * @returns True for a notes trim.
+ */
+export function isNotesTrim(plan: RecordPlan): boolean {
+	return trimChange(plan) !== null;
+}
+
+/**
+ * Whether the plan is one a consolidation run may apply from inside itself: a fold, or a notes
+ * trim pinned with `--at` whose updatedAt is that time. The command stamps it so when the patch
+ * leaves it out; a patch that sets another time is refused here, though not outside a run.
+ * @param plan - The resolved plan.
+ * @param at - The `--at` time, when the operation was pinned.
  * @returns True for an allowed operation.
  */
-export function isConsolidationOperation(plan: RecordPlan, pinned: boolean): boolean {
+export function isConsolidationOperation(plan: RecordPlan, at: Date | undefined): boolean {
 	if (plan.operation === 'fold') return true;
-	if (plan.operation !== 'change' || !pinned || plan.changes.length !== 1) return false;
-	const [change] = plan.changes;
-	return change !== undefined && FEATURE_FILE.test(change.path) && onlyNotesChanged(change);
+	if (at === undefined) return false;
+	const trim = trimChange(plan);
+	return trim !== null && trim.updatedAt === at.toISOString();
 }
 
 const sameRun = (a: CallingRun, b: CallingRun | null): boolean =>

@@ -68,6 +68,7 @@ function makeRecord(overrides: Partial<CliActiveRunRecord> = {}): CliActiveRunRe
 		provider: null,
 		reasoningEffort: null,
 		reasoningTokens: null,
+		recordsBundleSha256: null,
 		source: 'web',
 		startedAt: Date.now(),
 		state: 'completed',

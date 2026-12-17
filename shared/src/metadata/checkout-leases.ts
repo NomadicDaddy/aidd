@@ -32,6 +32,8 @@ import { readOwnStartId } from './feature-leases.ts';
 const LEASE_DIR_NAME = 'aidd-checkout-lease';
 /** The feature id every checkout claim carries; the record shape is the feature lease's. */
 export const CHECKOUT_CLAIM_ID = 'checkout';
+/** The feature id an in-run records apply claim carries. */
+const RECORDS_APPLY_CLAIM_ID = 'records-apply';
 
 /**
  * Modes whose child writes to the checkout it runs in. `director` runs in its own data folder, and
@@ -105,6 +107,34 @@ export async function acquireCheckoutLease(input: {
 	runId: string;
 }): Promise<CheckoutLease> {
 	const dir = await resolveCheckoutLeaseDir(input.executionDir);
+	return acquireIn(dir, CHECKOUT_CLAIM_ID, input);
+}
+
+/**
+ * Takes the claim an `aidd records` apply holds inside its own run (records-command-in-aidd-runs).
+ * It sits beside the checkout lease, not in it: the run keeps its lease throughout, and this claim
+ * only keeps a second apply out. A dead holder's claim is removed by the next contender by its own
+ * file name, as a lease claim is, so a replacement claim is never touched.
+ * @param input - The checkout and the apply claiming it.
+ * @param input.executionDir - The directory the run writes in.
+ * @param input.pid - The apply's process id.
+ * @param input.runId - The apply's own id.
+ * @returns The held claim and its release, or the holder (or reason) that kept it.
+ */
+export async function acquireRecordsApplyClaim(input: {
+	executionDir: string;
+	pid: number;
+	runId: string;
+}): Promise<CheckoutLease> {
+	const dir = `${await resolveCheckoutLeaseDir(input.executionDir)}-records-apply`;
+	return acquireIn(dir, RECORDS_APPLY_CLAIM_ID, input);
+}
+
+async function acquireIn(
+	dir: string,
+	featureId: string,
+	input: { pid: number; platform?: NodeJS.Platform; runId: string },
+): Promise<CheckoutLease> {
 	// A project without git may not have its `.aidd` folder yet; locality is judged on a real path.
 	await mkdir(dirname(dir), { recursive: true }).catch(() => {});
 	const refusal = await volumeLocalityRefusal(dirname(dir), input.platform);
@@ -112,13 +142,24 @@ export async function acquireCheckoutLease(input: {
 	const startId = await readOwnStartId(input.pid);
 	const attempt = await acquireClaim(dir, {
 		acquiredAt: new Date().toISOString(),
-		featureId: CHECKOUT_CLAIM_ID,
+		featureId,
 		pid: input.pid,
 		runId: input.runId,
 		...(startId === undefined ? {} : { startId }),
 	});
 	if (!attempt.acquired) return attempt;
 	return { acquired: true, release: () => releaseOwnClaims(dir, input) };
+}
+
+/**
+ * The parsed claims on a checkout's lease. A listing that fails throws, so a caller proving a run
+ * holds the lease can never read an unreadable directory as proof.
+ * @param executionDir - The checkout to ask about.
+ * @returns Every readable claim record.
+ */
+export async function checkoutLeaseHolders(executionDir: string): Promise<FeatureLeaseRecord[]> {
+	const { claims } = await listClaims(await resolveCheckoutLeaseDir(executionDir));
+	return claims.flatMap((claim) => (claim.record === null ? [] : [claim.record]));
 }
 
 async function releaseOwnClaims(dir: string, owner: { pid: number; runId: string }): Promise<void> {

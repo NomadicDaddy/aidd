@@ -63,6 +63,8 @@ export interface CliActiveRunRecord extends AiddRunDriver, AiddRunProvenance {
 	provider: null | string;
 	reasoningEffort: null | string;
 	reasoningTokens: null | number;
+	/** The sha256 of the `aidd records` bundle staged for this run, if one was (consolidation). */
+	recordsBundleSha256: null | string;
 	source: CliActiveRunSource;
 	startedAt: number;
 	state: string;
@@ -152,15 +154,8 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		return undefined;
 	if (typeof projectName !== 'string' || projectName.length === 0) return undefined;
 	if (typeof projectPath !== 'string' || projectPath.length === 0) return undefined;
-	if (!(provider === undefined || provider === null || typeof provider === 'string')) {
-		return undefined;
-	}
-	if (!(
-		reasoningEffort === undefined ||
-		reasoningEffort === null ||
-		typeof reasoningEffort === 'string'
-	)) {
-		return undefined;
+	for (const optional of [provider, reasoningEffort, value.recordsBundleSha256]) {
+		if (!(optional === undefined || isStringOrNull(optional))) return undefined;
 	}
 	if (!isFiniteNumber(startedAt)) return undefined;
 	if (typeof state !== 'string' || state.length === 0) return undefined;
@@ -215,6 +210,9 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		projectPath,
 		provider: provider ?? null,
 		reasoningEffort: reasoningEffort ?? null,
+		recordsBundleSha256: isStringOrNull(value.recordsBundleSha256)
+			? value.recordsBundleSha256
+			: null,
 		source,
 		startedAt,
 		state,
@@ -239,6 +237,7 @@ export function createCliActiveRunRecord(input: {
 	projectDir: string;
 	provider: string | undefined;
 	reasoningEffort: string;
+	recordsBundleSha256?: null | string;
 	runDriver?: AiddRunDriver;
 	source?: CliActiveRunSource;
 }): CliActiveRunRecord {
@@ -281,6 +280,7 @@ export function createCliActiveRunRecord(input: {
 		provider: input.provider ?? null,
 		reasoningEffort: input.reasoningEffort,
 		reasoningTokens: null,
+		recordsBundleSha256: input.recordsBundleSha256 ?? null,
 		source: input.source ?? 'cli',
 		startedAt: now,
 		state: 'starting',

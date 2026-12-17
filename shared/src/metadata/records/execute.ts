@@ -1,6 +1,12 @@
 import { acquireCheckoutLease } from '../checkout-leases.ts';
 import { requireExpectations, requireNoActiveRun, requireUnchangedOnDisk } from './guards.ts';
+import {
+	isConsolidationOperation,
+	requireOnlyCallingRun,
+	withRecordsApplyClaim,
+} from './in-run.ts';
 import { nodePublishIo, publishChanges, type PublishIo, type RestoreIo } from './publish.ts';
+import { type IdentityProbe, provenCallingRun } from './run-identity.ts';
 import { type ProjectSnapshot, requireSnapshotCurrent } from './snapshot.ts';
 import {
 	createArchive,
@@ -20,10 +26,20 @@ export interface ExecuteOptions {
 	archive: string;
 	/** Called after staging and before publishing; a test seam for a run appearing late. */
 	beforePublish?: () => Promise<void>;
+	/**
+	 * How to prove a run calling from inside itself. Without it, or without a proven
+	 * consolidation run, the apply refuses during any run, as it always has.
+	 */
+	caller?: IdentityProbe;
 	/** The sha256 (or `absent`) the caller read for each file, by `.aidd`-relative path. */
 	expect: Map<string, string>;
 	io?: { restore?: RestoreIo; writeStage?: StageWrite } & PublishIo;
+	/** The operation was pinned with `--at`; an in-run notes trim must be. */
+	pinned?: boolean;
 }
+
+/** The run check made before the first write and again before publish. */
+type RunGuard = () => Promise<void>;
 
 export interface ExecuteResult {
 	applied: boolean;
@@ -35,8 +51,12 @@ export interface ExecuteResult {
  * run, the planned files as read, and every other input validation used (all records, the roadmap
  * and the ledger) unchanged since the plan was validated.
  */
-async function preconditions(snapshot: ProjectSnapshot, plan: RecordPlan): Promise<void> {
-	await requireNoActiveRun(snapshot.projectDir);
+async function preconditions(
+	snapshot: ProjectSnapshot,
+	plan: RecordPlan,
+	runGuard: RunGuard,
+): Promise<void> {
+	await runGuard();
 	await requireUnchangedOnDisk(snapshot.metadataDir, plan.changes);
 	await requireSnapshotCurrent(snapshot);
 }
@@ -50,6 +70,7 @@ async function archiveAndStage(
 	snapshot: ProjectSnapshot,
 	plan: RecordPlan,
 	options: ExecuteOptions,
+	runGuard: RunGuard,
 ): Promise<void> {
 	const created = nothingCreated();
 	try {
@@ -57,7 +78,7 @@ async function archiveAndStage(
 		await writeArchive(snapshot.metadataDir, options.archive, plan);
 		await stageChanges(snapshot.metadataDir, plan.changes, created, options.io?.writeStage);
 		await options.beforePublish?.();
-		await preconditions(snapshot, plan);
+		await preconditions(snapshot, plan, runGuard);
 	} catch (error) {
 		const leftovers = await removeCreated(snapshot.metadataDir, options.archive, created);
 		if (leftovers.length > 0) throw new RecordCleanupIncomplete(error, leftovers);
@@ -93,12 +114,13 @@ async function applyUnderLease(
 	snapshot: ProjectSnapshot,
 	plan: RecordPlan,
 	options: ExecuteOptions,
+	runGuard: RunGuard,
 ): Promise<void> {
-	await requireNoActiveRun(snapshot.projectDir);
+	await runGuard();
 	requireExpectations(plan.changes, options.expect);
 	await requireUnchangedOnDisk(snapshot.metadataDir, plan.changes);
 	await requireSnapshotCurrent(snapshot);
-	await archiveAndStage(snapshot, plan, options);
+	await archiveAndStage(snapshot, plan, options, runGuard);
 	await publishChanges(
 		snapshot.metadataDir,
 		options.archive,
@@ -111,7 +133,9 @@ async function applyUnderLease(
  * Check a plan and, with `apply`, carry it out. The whole after-state is validated, and the layout
  * of every file proven, before anything is written. Then, under the checkout lease, it refuses
  * during a run or when any file differs from what the caller read, archives every touched file,
- * stages the new contents, checks once more, and publishes all or none.
+ * stages the new contents, checks once more, and publishes all or none. A consolidation run's own
+ * fold or notes trim, proven by `options.caller`, takes the in-run apply claim instead of the lease
+ * (which its run holds), and is checked against that run in place of the no-run check.
  */
 export async function executePlan(
 	snapshot: ProjectSnapshot,
@@ -121,6 +145,22 @@ export async function executePlan(
 	const validation = await validatePlan(snapshot, plan.changes);
 	requireValid(validation);
 	if (!options.apply) return { applied: false, validation };
-	await withCheckoutLease(snapshot.projectDir, () => applyUnderLease(snapshot, plan, options));
+	const { caller } = options;
+	const run =
+		caller !== undefined && isConsolidationOperation(plan, options.pinned === true)
+			? await provenCallingRun(snapshot.projectDir, caller)
+			: null;
+	if (caller === undefined || run === null) {
+		const noRun = (): Promise<void> => requireNoActiveRun(snapshot.projectDir);
+		await withCheckoutLease(snapshot.projectDir, () =>
+			applyUnderLease(snapshot, plan, options, noRun),
+		);
+	} else {
+		const onlyRun = (): Promise<void> =>
+			requireOnlyCallingRun(snapshot.projectDir, run, caller);
+		await withRecordsApplyClaim(snapshot.projectDir, () =>
+			applyUnderLease(snapshot, plan, options, onlyRun),
+		);
+	}
 	return { applied: true, validation };
 }

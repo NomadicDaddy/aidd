@@ -5,9 +5,11 @@ import { microLabelClass } from '../../../lib/typography.ts';
 import { HeldWorkNote } from '../HeldWorkNote.tsx';
 import { MetadataItem } from './runDetailParts.tsx';
 
-/** The sentence for a step that joined a session's hold without adding to it. */
-export const NOTHING_HELD_FROM_STEP =
+// For a step, or a run on its own, that joined a hold without adding to it.
+const NOTHING_HELD_FROM_STEP =
 	"This branch holds earlier steps' work. Nothing from this step is held for review.";
+const NOTHING_HELD_FROM_RUN =
+	"This branch holds earlier runs' work. Nothing from this run is held for review.";
 
 /**
  * Where a finished run's work is held for review. A run on its own says how to land it; a step of a
@@ -23,6 +25,17 @@ export function RunHeldLines({ held }: { held: RunHeldWork }) {
 	const worktree = (
 		<MetadataItem className="col-span-full" label="Worktree" mono value={held.worktree} />
 	);
+	if (!held.includesThisRun)
+		return (
+			<section className="space-y-2">
+				<dl className="grid grid-cols-1 gap-2">
+					<MetadataItem label="Branch" mono value={held.branch} />
+				</dl>
+				<p className="text-xs text-muted-foreground">
+					{held.command === undefined ? NOTHING_HELD_FROM_STEP : NOTHING_HELD_FROM_RUN}
+				</p>
+			</section>
+		);
 	if (held.command !== undefined)
 		return (
 			<section className="space-y-2">
@@ -33,18 +46,9 @@ export function RunHeldLines({ held }: { held: RunHeldWork }) {
 				</dl>
 			</section>
 		);
-	if (!held.includesThisRun)
-		return (
-			<section className="space-y-2">
-				<dl className="grid grid-cols-1 gap-2">
-					<MetadataItem label="Branch" mono value={held.branch} />
-				</dl>
-				<p className="text-xs text-muted-foreground">{NOTHING_HELD_FROM_STEP}</p>
-			</section>
-		);
 	return (
 		<section className="space-y-2">
-			<h4 className={`${microLabelClass} text-muted-foreground`}>Held for review</h4>
+			<div className={`${microLabelClass} text-muted-foreground`}>Held for review</div>
 			<dl className="grid grid-cols-1 gap-2">
 				<MetadataItem label="Branch" mono value={held.branch} />
 				<MetadataItem label="Branch head now" mono value={held.head} />

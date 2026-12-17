@@ -44,6 +44,7 @@ console.log(JSON.stringify({
 	alone: lines({ command }),
 	inSession: lines({}),
 	joined: lines({ includesThisRun: false }),
+	joinedAlone: lines({ command, includesThisRun: false }),
 	only: step('only'),
 	skip: step('skip'),
 	plain: step(undefined),
@@ -95,6 +96,21 @@ describe('a held run’s details', () => {
 		expect(joined).toContain(`This branch holds earlier steps&#x27; work. ${NOTHING}`);
 		expect(joined).not.toContain('Held for review<');
 		expect(joined).not.toContain('aidd land');
+	});
+
+	// Jimmy on 76a14a2e: a run outside a session that joined a hold isn't shown as the held work.
+	test('say so for a run on its own that added nothing, without offering the hold as its own', () => {
+		const joinedAlone = shown['joinedAlone'] ?? '';
+		expect(joinedAlone).toContain(HELD.branch);
+		expect(joinedAlone).toContain(
+			'This branch holds earlier runs&#x27; work. Nothing from this run is held for review.',
+		);
+		expect(joinedAlone).not.toContain('Held for review on');
+		expect(joinedAlone).not.toContain('aidd land');
+	});
+
+	test('mark the held lines with a label like Commits, not a heading', () => {
+		expect(shown['inSession']).not.toContain('<h4');
 	});
 });
 

@@ -177,7 +177,13 @@ export function DirectorSuggestionRow({
 						) : null}
 					</div>
 					{launchable ? (
-						<HoldForReviewField checked={hold} className="mt-3" onChange={setHold} />
+						<HoldForReviewField
+							checked={hold}
+							className="mt-3"
+							onChange={setHold}
+							option={suggestion.holdOption}
+							subject={suggestion.suggestedRecipe === null ? 'suggestion' : 'recipe'}
+						/>
 					) : null}
 					<div className="mt-3 flex flex-wrap justify-start gap-2 border-t border-border pt-3">
 						{launchHref ? (

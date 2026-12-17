@@ -43,8 +43,7 @@ interface RecipeHoldFieldProps {
 /** Offered unless the recipe only writes .aidd, which leaves nothing to hold. */
 function RecipeHoldField({ hold, onChange, recipe }: RecipeHoldFieldProps) {
 	if (recipe.metadataOnly === true) return null;
-	const required = recipe.steps.some((step) => step.hold === true);
-	return <HoldForReviewField checked={hold} onChange={onChange} required={required} />;
+	return <HoldForReviewField checked={hold} onChange={onChange} option={recipe.holdOption} />;
 }
 
 /**

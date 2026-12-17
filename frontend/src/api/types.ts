@@ -58,6 +58,7 @@ export type {
 	SuggestionRecord,
 } from './types/director.ts';
 export type { FleetSummary } from './types/fleet.ts';
+export type { HoldOption, PipelineHeldWork } from './types/holds.ts';
 export type {
 	MaturityArtifact,
 	MaturityAuditEntry,

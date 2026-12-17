@@ -21,7 +21,7 @@ Errors
 
 ## Holding the work for review
 
-Tick **Hold for review** when you launch a recipe or a Director suggestion to keep its commits off the checked-out branch. Every step works on one separate branch, and the session ends with that branch waiting for someone to land it with `aidd land`. A failed step ends the session and leaves the earlier commits on the branch. Recipes with shell, audit, interview or triumvirate steps, or with hooks, can't be launched this way.
+Tick **Hold for review** when you launch a recipe or a Director suggestion to keep its commits off the checked-out branch. Every step works on one separate branch, and the session ends with that branch waiting for someone to land it with `aidd land`. A failed step ends the session and leaves the earlier commits on the branch. Until you land it, the session's report shows the branch and the command to run. Some recipes can't be launched this way: those with shell, audit, interview or triumvirate steps or with hooks, and those that publish the work or change other projects. The checkbox is off for them and says which step is the reason.
 
 ## Starting a session
 

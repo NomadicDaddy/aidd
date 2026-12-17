@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 
 import type { PipelineSessionRecord } from '../../api/types.ts';
 
+import { HeldWorkNote } from '../../components/shared/HeldWorkNote.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { buttonClassName } from '../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
@@ -71,6 +72,7 @@ export function PipelineConsoleSummary({ session }: { session: PipelineSessionRe
 				{displayedSession.errorMessage && (
 					<p className={`text-sm ${toneText.red}`}>{displayedSession.errorMessage}</p>
 				)}
+				{report.data?.held ? <HeldWorkNote held={report.data.held} /> : null}
 				{/* The console below is streaming only while the session is. On a finished session
 				    this line still read 'Streaming step 1' — the present progressive asserting live
 				    output over a transcript that stopped moving hours ago. */}

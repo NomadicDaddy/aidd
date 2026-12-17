@@ -273,7 +273,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   or the branch moved. A withheld run's line records why, and a hold that published nothing unlocks
   the worktree again. One that stopped partway through publishing is withheld too, but its worktree
   stays locked: `aidd land` finishes it. The reaper keeps
-  any worktree a ledger line names, and keeps every worktree when it can't read the ledger.
+  any worktree named by a ledger line, a held pin or an unfinished publication journal, and keeps
+  every worktree when it can't read one of them.
 - **A hold several steps share:** `--hold-session ID` names the pipeline session a hold stays open
   to, and `--hold-run ID` makes a later run of that session join the hold instead of making a
   worktree. A pipeline session launched with **Hold for review** sets both, and closes the hold when it ends

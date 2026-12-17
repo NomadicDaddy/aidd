@@ -1,3 +1,4 @@
+import type { HoldOption } from './holds.ts';
 import type { ReasoningEffort } from './settings.ts';
 import type { BackendInputName, BackendName } from './skills.ts';
 
@@ -36,6 +37,8 @@ export interface DirectorSuggestionRecord {
 	cycleInputCoverage?: 'inline' | 'pages_complete' | 'pages_partial' | null;
 	description: string;
 	evidence: null | string;
+	/** Present while it can be launched. */
+	holdOption?: HoldOption;
 	id: string;
 	launchedPipelineSessionId: null | string;
 	launchedRunId: null | string;

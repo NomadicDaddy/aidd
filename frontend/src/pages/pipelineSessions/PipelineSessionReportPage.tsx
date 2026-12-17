@@ -9,6 +9,7 @@ import type { PipelineSessionReport } from '../../api/types.ts';
 import { ApiError } from '../../api/client.ts';
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog.tsx';
 import { ErrorState } from '../../components/shared/ErrorState.tsx';
+import { HeldWorkNote } from '../../components/shared/HeldWorkNote.tsx';
 import { LoadingState } from '../../components/shared/LoadingState.tsx';
 import { PageHeader } from '../../components/shared/PageHeader.tsx';
 import { PageRail } from '../../components/shared/PageRail.tsx';
@@ -157,6 +158,8 @@ export function PipelineSessionReportPage() {
 			{report && (
 				<>
 					<SessionSummaryCard now={now} report={report} />
+
+					{report.held ? <HeldWorkNote held={report.held} /> : null}
 
 					<StepsCard now={now} report={report} />
 				</>

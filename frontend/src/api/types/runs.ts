@@ -2,6 +2,7 @@ import type { RunInitiator } from 'aidd-shared/metadata/active-runs/provenance';
 import type { AiddRunDriverKind } from 'aidd-shared/run-provenance';
 import type { SkillExecutionIntent } from 'aidd-shared/skill-execution-intent';
 
+import type { HoldOption, PipelineHeldWork } from './holds.ts';
 import type { LaunchTargetValue } from './launchDefaults.ts';
 import type { BackendInputName, BackendName } from './skills.ts';
 
@@ -217,6 +218,7 @@ export interface RecipeStepDefinition {
 
 export interface RecipeDefinition {
 	description?: string;
+	holdOption?: HoldOption;
 	id: string;
 	metadataOnly?: boolean;
 	name: string;
@@ -291,6 +293,7 @@ export interface PipelineStepResultRecord {
 }
 
 export interface PipelineSessionReport {
+	held?: PipelineHeldWork;
 	recipeSteps: RecipeStepDefinition[];
 	session: PipelineSessionRecord;
 	stepResults: PipelineStepResultRecord[];

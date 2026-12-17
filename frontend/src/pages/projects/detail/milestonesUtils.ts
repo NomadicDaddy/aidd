@@ -90,6 +90,12 @@ export function moveReasonLabel(reason: MilestoneMoveReason): string {
 	return moveReasonLabels[reason];
 }
 
+function hasStalePreviewCode(body: unknown): boolean {
+	return (
+		typeof body === 'object' && body !== null && 'code' in body && body.code === 'stale_preview'
+	);
+}
+
 /**
  * Whether an apply was refused because its preview went stale (the roadmap, plan or a selected
  * milestone changed): the server marks that refusal `code: 'stale_preview'`, apart from a held
@@ -98,12 +104,6 @@ export function moveReasonLabel(reason: MilestoneMoveReason): string {
  * @param error What the apply threw.
  * @returns True when a fresh preview should replace the old one.
  */
-function hasStalePreviewCode(body: unknown): boolean {
-	return (
-		typeof body === 'object' && body !== null && 'code' in body && body.code === 'stale_preview'
-	);
-}
-
 export function isStaleMergePreview(request: MilestoneRequest, error: unknown): boolean {
 	if (request.kind !== 'merge' || !(error instanceof ApiError)) return false;
 	return error.status === 409 && hasStalePreviewCode(error.body);

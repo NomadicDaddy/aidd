@@ -104,16 +104,6 @@ function result(loaded: LoadedMerge, applied: boolean): ProjectMilestoneMergePla
 }
 
 /**
- * Hold the project's checkout lease across the fresh read, the run check, the token check and the
- * write. The lease keeps out run start, finalize, other lease holders and an `aidd records` apply. A
- * worktree run past setup has released it, so the active-run check under it is what keeps that run
- * out. A process that doesn't take the lease (a hand edit) is outside this boundary.
- * @param projectDir The project's directory.
- * @param options Test seams.
- * @param work What runs while the lease is held.
- * @returns What `work` returns.
- */
-/**
  * Why the lease was refused: another holder has the checkout, or (every macOS volume) the volume's
  * locality can't be proven, so a merge can't take it at all while previews still work.
  * @param lease The refused lease.
@@ -127,6 +117,16 @@ function leaseRefusal(lease: Extract<CheckoutLease, { acquired: false }>): strin
 	return `The project's checkout is in use${holder}`;
 }
 
+/**
+ * Hold the project's checkout lease across the fresh read, the run check, the token check and the
+ * write. The lease keeps out run start, finalize, other lease holders and an `aidd records` apply. A
+ * worktree run past setup has released it, so the active-run check under it is what keeps that run
+ * out. A process that doesn't take the lease (a hand edit) is outside this boundary.
+ * @param projectDir The project's directory.
+ * @param options Test seams.
+ * @param work What runs while the lease is held.
+ * @returns What `work` returns.
+ */
 async function withMergeLease<T>(
 	projectDir: string,
 	options: MergeOptions,

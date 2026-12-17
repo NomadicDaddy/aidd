@@ -7,6 +7,12 @@ import type { FileChange } from './types.ts';
 
 type JsonObject = Record<string, unknown>;
 
+/** A key that prints bare in a path; any other is quoted, so no two paths print alike. */
+const PLAIN_SEGMENT = /^[A-Za-z0-9_-]+$/u;
+
+/** Printed when the bytes change but no value does, so a new hash never goes unexplained. */
+const FORMAT_ONLY = 'no value changed; formatting or key order differs';
+
 function isObject(value: unknown): value is JsonObject {
 	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -19,25 +25,33 @@ function parseJson(text: string): unknown {
 	}
 }
 
+/** `parent.key` for a plain key, `parent["key"]` for any other (a dot, a control character). */
+function childPath(parent: string, key: string): string {
+	if (!PLAIN_SEGMENT.test(key)) return `${parent}[${JSON.stringify(key)}]`;
+	return parent === '' ? key : `${parent}.${key}`;
+}
+
 /**
- * The changed paths between two objects. An object on both sides is compared key by key, so one
- * roadmap mapping prints as `features.<id>`, not the whole map; any other changed value prints
- * whole, a record's full `notes` array included.
+ * The changed paths between two objects, by their own keys only. An object on both sides is
+ * compared key by key, so one roadmap mapping prints as `features.<id>`, not the whole map; any
+ * other changed value prints whole, a record's full `notes` array included.
  */
-function fieldLines(before: JsonObject, after: JsonObject, prefix = ''): string[] {
+function fieldLines(before: JsonObject, after: JsonObject, parent = ''): string[] {
 	const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
 	const changed = keys
-		.filter((key) => key in after)
-		.flatMap((key) => keyLines(before, after, key, `${prefix}${key}`));
-	const removed = keys.filter((key) => !(key in after)).map((key) => `removed ${prefix}${key}`);
+		.filter((key) => Object.hasOwn(after, key))
+		.flatMap((key) => keyLines(before, after, key, childPath(parent, key)));
+	const removed = keys
+		.filter((key) => !Object.hasOwn(after, key))
+		.map((key) => `removed ${childPath(parent, key)}`);
 	return [...changed, ...removed];
 }
 
 /** One key present after the change: nothing if unchanged, its paths if an object on both sides. */
 function keyLines(before: JsonObject, after: JsonObject, key: string, path: string): string[] {
 	const [old, next] = [before[key], after[key]];
-	if (isObject(old) && isObject(next)) return fieldLines(old, next, `${path}.`);
-	if (key in before && isDeepStrictEqual(old, next)) return [];
+	if (isObject(old) && isObject(next)) return fieldLines(old, next, path);
+	if (Object.hasOwn(before, key) && isDeepStrictEqual(old, next)) return [];
 	return [`${path} = ${JSON.stringify(next)}`];
 }
 
@@ -45,25 +59,35 @@ function nonEmptyLines(text: string): string[] {
 	return text.split('\n').filter((line) => line !== '');
 }
 
-/** A ledger change: the appended lines when the old bytes are an unchanged prefix, else all. */
+/** An append: the old bytes end a line (or are empty) and the new bytes start with them. */
+function isAppend(before: Buffer, next: Buffer): boolean {
+	const endsLine = before.length === 0 || before[before.length - 1] === 0x0a;
+	return (
+		endsLine && next.length >= before.length && next.subarray(0, before.length).equals(before)
+	);
+}
+
+/** A ledger change: the appended lines when it is an append, else its whole new content. */
 function ledgerLines(before: Buffer | null, after: string): string[] {
 	const appended = (text: string): string[] => nonEmptyLines(text).map((line) => `+ ${line}`);
 	if (before === null) return ['created', ...appended(after)];
 	const next = Buffer.from(after, 'utf8');
-	if (next.length >= before.length && next.subarray(0, before.length).equals(before)) {
-		return appended(next.subarray(before.length).toString('utf8'));
-	}
+	if (isAppend(before, next)) return appended(next.subarray(before.length).toString('utf8'));
 	return ['changed, whole new content:', ...nonEmptyLines(after)];
+}
+
+function jsonLines(before: Buffer | null, after: string): string[] {
+	const next = parseJson(after);
+	const old = before === null ? {} : parseJson(before.toString('utf8'));
+	if (!isObject(next) || !isObject(old)) return [`whole new content = ${JSON.stringify(after)}`];
+	if (before === null) return ['created', ...fieldLines({}, next)];
+	const lines = fieldLines(old, next);
+	return lines.length > 0 ? lines : [FORMAT_ONLY];
 }
 
 /** The lines that show exactly what one planned file change writes. */
 export function describeChange(change: FileChange): string[] {
 	if (change.after === null) return ['removed'];
 	if (change.path.endsWith('.jsonl')) return ledgerLines(change.before, change.after);
-	const next = parseJson(change.after);
-	const old = change.before === null ? {} : parseJson(change.before.toString('utf8'));
-	if (!isObject(next) || !isObject(old)) {
-		return [`whole new content = ${JSON.stringify(change.after)}`];
-	}
-	return [...(change.before === null ? ['created'] : []), ...fieldLines(old, next)];
+	return jsonLines(change.before, change.after);
 }

@@ -63,4 +63,50 @@ describe('describeChange', () => {
 			'{"b":2}',
 		]);
 	});
+
+	test('a ledger with no final newline is not an append: the joined line would hide', () => {
+		const change = {
+			after: '{"id":1}{"id":2}\n',
+			before: Buffer.from('{"id":1}'),
+			path: 'findings-ledger.jsonl',
+		};
+		expect(describeChange(change)).toEqual(['changed, whole new content:', '{"id":1}{"id":2}']);
+	});
+
+	test('a removed own key named like an Object.prototype member is still listed', () => {
+		const before = { constructor: 'x', id: 'a', toString: 'y' };
+		const change = { after: text({ id: 'a' }), before: json(before), path: 'f.json' };
+		expect(describeChange(change)).toEqual(['removed constructor', 'removed toString']);
+	});
+
+	test('a dotted key and a nested path print as different paths', () => {
+		const before = { m: { '3': { '11': 'old' }, '3.11': 'old' } };
+		const after = { m: { '3': { '11': 'new' }, '3.11': 'new' } };
+		const change = { after: text(after), before: json(before), path: 'roadmap.json' };
+		expect(describeChange(change)).toEqual(['m.3.11 = "new"', 'm["3.11"] = "new"']);
+	});
+
+	test('a key with a control character prints quoted and escaped in its path', () => {
+		const change = { after: text({ 'a\u001bb': 1 }), before: json({}), path: 'f.json' };
+		expect(describeChange(change)).toEqual(['["a\\u001bb"] = 1']);
+	});
+
+	test('a change to key order or formatting only says so instead of printing nothing', () => {
+		const reordered = {
+			after: '{"b":2,"a":1}\n',
+			before: Buffer.from('{"a":1,"b":2}\n'),
+			path: 'f.json',
+		};
+		expect(describeChange(reordered)).toEqual([
+			'no value changed; formatting or key order differs',
+		]);
+		const respaced = {
+			after: '{ "a": 1 }\n',
+			before: Buffer.from('{"a":1}\n'),
+			path: 'f.json',
+		};
+		expect(describeChange(respaced)).toEqual([
+			'no value changed; formatting or key order differs',
+		]);
+	});
 });

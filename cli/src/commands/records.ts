@@ -157,12 +157,13 @@ function printPlan(plan: RecordPlan, result: ExecuteResult, archive: string, at?
 		for (const line of describeChange(change)) console.log(`      ${line}`);
 	}
 	console.log(`  check-features: ${featureValidationSummary(result.validation.after)}`);
-	if (result.applied) console.log(`  archive: .aidd/${archive}`);
-	else {
-		const pin = at === undefined ? [] : [`--at ${at.toISOString()}`];
-		console.log(
-			`  to apply, add: ${['--apply', ...pin, ...expectedFlags(plan.changes)].join(' ')}`,
-		);
+	if (result.applied) {
+		console.log(`  archive: .aidd/${archive}`);
+		return;
+	}
+	console.log(`  to apply, add: ${['--apply', ...expectedFlags(plan.changes)].join(' ')}`);
+	if (at !== undefined) {
+		console.log(`  and keep --at ${at.toISOString()}, the time these hashes were stamped with`);
 	}
 }
 

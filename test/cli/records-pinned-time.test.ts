@@ -46,15 +46,13 @@ function applyFlags(out: string): string[] {
 async function checkThenApply(
 	argv: string[],
 	clocks: [string, string],
-): Promise<{ applied: string[]; apply: string; checked: string[] }> {
+): Promise<{ applied: string[]; checked: string[]; out: string }> {
 	const check = await run(argv, clocks[0]);
 	expect(check.code).toBe(0);
-	const flags = applyFlags(check.out);
-	// argv already carries any --at, so the apply adds the suggested flags without that pair.
-	const extra = flags.filter((flag, index) => flag !== '--at' && flags[index - 1] !== '--at');
-	const apply = await run([...argv, ...extra], clocks[1]);
+	// As the check says: the same command, keeping any --at, plus the flags it names.
+	const apply = await run([...argv, ...applyFlags(check.out)], clocks[1]);
 	expect(apply.code).toBe(0);
-	return { applied: afters(apply.out), apply: flags.join(' '), checked: afters(check.out) };
+	return { applied: afters(apply.out), checked: afters(check.out), out: check.out };
 }
 
 async function operations(): Promise<Record<'change' | 'close' | 'fold', string[]>> {
@@ -101,7 +99,10 @@ describe('aidd records --at', () => {
 			]);
 			expect(run1.checked.length).toBeGreaterThan(0);
 			expect(run1.applied).toEqual(run1.checked);
-			expect(run1.apply).toContain(`--at ${at}`);
+			expect(applyFlags(run1.out)).not.toContain('--at');
+			expect(run1.out).toContain(
+				`and keep --at ${at}, the time these hashes were stamped with`,
+			);
 		});
 
 		test(`${operation}: without --at the same pair gives different after hashes`, async () => {

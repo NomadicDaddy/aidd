@@ -96,6 +96,10 @@ const REGISTRY: Record<string, { category: Category; why: string }> = {
 		category: 'build',
 		why: 'Vite `import.meta.env.DEV`, substituted at build time rather than read at runtime',
 	},
+	GIT_OPTIONAL_LOCKS: {
+		category: 'toggle',
+		why: "set to 0 on `aidd land`'s read-only git probes so a check never refreshes the index",
+	},
 	MODE: {
 		category: 'build',
 		why: 'Vite `import.meta.env.MODE`, substituted at build time; names the bundle mode in the published build identity',

@@ -39,6 +39,10 @@ if (argv[0] === 'records') {
 	const { runRecordsCommand } = await import('./commands/records.ts');
 	process.exit(await runRecordsCommand(argv.slice(1)));
 }
+if (argv[0] === 'land') {
+	const { runLandCommand } = await import('./commands/land.ts');
+	process.exit(await runLandCommand(argv.slice(1)));
+}
 if (argv[0] === 'leases') {
 	const { runLeasesCommand } = await import('./commands/leases.ts');
 	process.exit(await runLeasesCommand(argv.slice(1)));

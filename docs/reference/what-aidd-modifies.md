@@ -72,7 +72,8 @@ never passed: the run summary says it was not checked.
 
 ### Changing records by hand: `aidd records`
 
-`aidd records` is the one command for changing a project's records outside a run. It files a
+`aidd records` is the one command for changing a project's records by hand, and the one a
+consolidate-features run uses for its folds and notes trims. It files a
 record with its roadmap mapping (`intake`), edits one (`change`), closes one after its merge
 (`close`), folds a completed finding into the record that owns it (`fold`), or removes one with its
 mapping (`remove`). `aidd records --help` lists each operation's options.
@@ -92,8 +93,10 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   after hashes, and a review can bind to the exact bytes written. Under the flags to add, the check
   names the `--at` to keep. A malformed time, a rolled-over date such as `02-30`, or a time later than
   the clock is refused. A pinned `fold` archives under `.aidd/reports/records/<time>-fold-<id>/`,
-  because its note cites that path, and refuses that folder if it already exists; other
-  operations keep the dated archive folder.
+  because its note cites that path, and so does a pinned notes trim (a `change` that rewrites one
+  record's `notes` and nothing else) under `<time>-change-<id>/`, because its new notes cite the
+  archived original. Both refuse that folder if it already exists, and the check prints it, so the
+  note can be written before the apply. Other operations keep the dated archive folder.
 - **It refuses with `--apply`** while any aidd run is active in the project, including one whose
   heartbeat has gone stale. It also refuses unless every file it writes is named with
   `--expect <path>=<sha256>` (or `=absent` for a new file) and still has that hash. It holds the
@@ -101,6 +104,18 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   apply refuses. Under the lease it also refuses if any record, the roadmap, the findings ledger
   or the app version changed after it read them, such as a hand edit to another record, since its
   validation was made from those.
+- **One run may use it from inside itself.** A consolidate-features run stages the command as
+  `.aidd/bin/aidd-records.js`, built from the running aidd's own source, and records the bundle's
+  sha256 in its active-run record. From that bundle, the run may apply a `fold` or a pinned notes
+  trim while it runs. The command proves the caller first: the run named by `AIDD_AGENT_RUN_ID`
+  must be a live consolidate-features run, hold the checkout lease under the same run id, pid and
+  process start time, and be an ancestor of the calling process with that pid and start time.
+  `AIDD_EXT_RUN_ID` is never read for this. The apply then takes a claim of its own beside the
+  run's lease, so a second apply refuses. It checks the proof again, and that no other run is
+  active, after taking the claim and once more just before it publishes. Any other caller,
+  operation or extra active run gets the same refusal as before. The run's agent can write the
+  project's `.aidd` folder, so this proof keeps out stray and forged callers but is not a
+  security boundary; the run's consolidation guard still checks what the run changed.
 - **It writes only the named change.** It keeps each file's layout, and refuses a file it can't
   reprint byte for byte. It also stamps `updatedAt` unless you set it yourself, and follows the
   store's own rules: `completedAt` on completion, the findings-ledger event when a finding first

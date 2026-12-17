@@ -1,8 +1,10 @@
 import { executePlan, type ExecuteResult } from 'aidd-shared/metadata/records/execute';
 import { expectedFlags } from 'aidd-shared/metadata/records/guards';
+import { isConsolidationOperation } from 'aidd-shared/metadata/records/in-run';
 import { planChange, planClose } from 'aidd-shared/metadata/records/plan-change';
 import { planIntake } from 'aidd-shared/metadata/records/plan-intake';
 import { planFold, planRemove } from 'aidd-shared/metadata/records/plan-remove';
+import { liveProbe } from 'aidd-shared/metadata/records/run-identity';
 import {
 	type ProjectSnapshot,
 	readProjectSnapshot,
@@ -146,7 +148,7 @@ async function buildPlan(
 	}
 }
 
-function printPlan(plan: RecordPlan, result: ExecuteResult, archive: string, at?: Date): void {
+function printPlan(plan: RecordPlan, result: ExecuteResult, archive: Archive, at?: Date): void {
 	const state = result.applied ? 'APPLIED' : 'CHECK ONLY, nothing written';
 	console.log(`records ${plan.operation} ${plan.id}: ${state}`);
 	for (const line of plan.summary) console.log(`  ${line}`);
@@ -158,35 +160,73 @@ function printPlan(plan: RecordPlan, result: ExecuteResult, archive: string, at?
 	}
 	console.log(`  check-features: ${featureValidationSummary(result.validation.after)}`);
 	if (result.applied) {
-		console.log(`  archive: .aidd/${archive}`);
+		console.log(`  archive: .aidd/${archive.folder}`);
 		return;
 	}
+	printNextStep(plan, archive, at);
+}
+
+/** After a check: the archive a pinned operation will use, and how to apply. */
+function printNextStep(plan: RecordPlan, archive: Archive, at?: Date): void {
+	// A name fixed by --at is known before the apply, so a note can cite it (a notes trim does).
+	if (archive.pinned) console.log(`  archive, named by --at: .aidd/${archive.folder}`);
 	console.log(`  to apply, add: ${['--apply', ...expectedFlags(plan.changes)].join(' ')}`);
 	if (at !== undefined) {
 		console.log(`  and keep --at ${at.toISOString()}, the time these hashes were stamped with`);
 	}
 }
 
-/** Only a pinned fold names its archive by the --at time: its note cites the path. */
-function archiveFor(snapshot: ProjectSnapshot, args: RecordsArgs, clock: Date): Promise<string> {
+/** The archive folder, `.aidd`-relative, and whether --at fixed its name. */
+interface Archive {
+	folder: string;
+	pinned: boolean;
+}
+
+/** A pinned change that rewrites only one record's notes: a consolidation notes trim. */
+function isPinnedTrim(args: RecordsArgs, plan: RecordPlan): boolean {
+	return (
+		args.at !== undefined && args.operation === 'change' && isConsolidationOperation(plan, true)
+	);
+}
+
+/**
+ * The plan and its archive folder. A pinned fold and a pinned notes trim are named by the --at
+ * time, since the note each writes cites the path; every other archive keeps the day's name. A
+ * change's plan doesn't depend on its archive, so the trim is recognised from the plan itself.
+ */
+async function planWithArchive(
+	snapshot: ProjectSnapshot,
+	args: RecordsArgs,
+	clock: Date,
+): Promise<{ archive: Archive; plan: RecordPlan }> {
+	const now = args.at ?? clock;
+	const id = subject(args);
 	if (args.at !== undefined && args.operation === 'fold') {
-		return pinnedArchiveFolder(snapshot.metadataDir, 'fold', subject(args), args.at);
+		const folder = await pinnedArchiveFolder(snapshot.metadataDir, 'fold', id, args.at);
+		const plan = await buildPlan(snapshot, args, { archive: folder, now });
+		return { archive: { folder, pinned: true }, plan };
 	}
-	return archiveFolder(snapshot.metadataDir, args.operation, subject(args), clock);
+	const folder = await archiveFolder(snapshot.metadataDir, args.operation, id, clock);
+	const plan = await buildPlan(snapshot, args, { archive: folder, now });
+	if (args.at === undefined || !isPinnedTrim(args, plan)) {
+		return { archive: { folder, pinned: false }, plan };
+	}
+	const pinned = await pinnedArchiveFolder(snapshot.metadataDir, 'change', id, args.at);
+	return { archive: { folder: pinned, pinned: true }, plan };
 }
 
 async function runOperation(args: RecordsArgs, clock: Date): Promise<number> {
 	if (args.at !== undefined && args.at > clock) {
 		throw new RecordsUsageError(`--at ${args.at.toISOString()} is later than the clock`);
 	}
-	const now = args.at ?? clock;
 	const snapshot = await readProjectSnapshot(resolve(args.projectDir));
-	const archive = await archiveFor(snapshot, args, clock);
-	const plan = await buildPlan(snapshot, args, { archive, now });
+	const { archive, plan } = await planWithArchive(snapshot, args, clock);
 	const result = await executePlan(snapshot, plan, {
 		apply: args.apply,
-		archive,
+		archive: archive.folder,
+		caller: liveProbe(),
 		expect: args.expect,
+		pinned: args.at !== undefined,
 	});
 	printPlan(plan, result, archive, args.at);
 	return 0;

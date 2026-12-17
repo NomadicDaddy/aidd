@@ -6,6 +6,8 @@ export const RECORDS_USAGE = `Usage: aidd records <operation> --project-dir <dir
 Change a project's .aidd records through one audited command. Without --apply it checks the
 change and prints it, and writes nothing. With --apply it refuses while an aidd run is active
 in the project, and unless every file it writes is named with --expect and still has that hash.
+The one exception is a consolidate-features run's own fold or notes trim, made through the
+bundle that run staged at .aidd/bin/aidd-records.js and proven to come from that run.
 Every touched file is archived under .aidd/reports/records/<date>-<operation>-<id>/ first; the
 files publish all or none.
 
@@ -16,7 +18,9 @@ appends, so a reviewer reads exactly what --apply will write.
 a note's date, a ledger event) with that UTC time instead of the clock, so the check and the
 --apply given the same inputs and --at print the same after hashes. A malformed, rolled-over or
 future time is refused. A pinned fold archives under .aidd/reports/records/<time>-fold-<id>/,
-which its note cites, and refuses a folder of that name that already exists.
+which its note cites, and a pinned notes trim (a change to one record's notes alone) under
+<time>-change-<id>/, which its new notes cite. Both refuse a folder of that name that already
+exists, and the check prints it.
 
 Operations:
   intake --from <record.json> --milestone <name>

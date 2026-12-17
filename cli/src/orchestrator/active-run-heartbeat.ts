@@ -15,6 +15,7 @@ import { existsSync } from 'node:fs';
 import type { RunFinalSummary, RunIterationArtifact, RunObserver } from './orchestrator.ts';
 import type { OrchestratorState } from './state.ts';
 
+import { isConsolidationRun, stageRecordsBundle } from '../metadata/records-bundle.ts';
 import {
 	appendFallbackRunSummary,
 	type CliActiveRunHeartbeatOptions,
@@ -77,6 +78,10 @@ export class CliActiveRunHeartbeat {
 		// Recorded beside the pid so the web side can tell this run's process from one that later
 		// receives the same pid (runProcessLiveness), and never signal the wrong one.
 		const pidStartId = await ownProcessStartId().catch(() => null);
+		// Built before the first record write, so the record names the bundle from its start.
+		const recordsBundleSha256 = isConsolidationRun(plan)
+			? await stageRecordsBundle(plan.projectDir)
+			: null;
 		const heartbeat = new CliActiveRunHeartbeat(
 			createCliActiveRunRecord({
 				pidStartId,
@@ -94,6 +99,7 @@ export class CliActiveRunHeartbeat {
 				projectDir: plan.projectDir,
 				provider: plan.provider,
 				reasoningEffort: plan.reasoningEffort,
+				recordsBundleSha256,
 				...(plan.driver ? { runDriver: plan.driver } : {}),
 				...(options.externalSource ? { source: options.externalSource } : {}),
 			}),

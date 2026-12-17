@@ -79,7 +79,19 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
 
 - **It writes nothing unless you pass `--apply`.** Without it, it prints each file it would write
   with the file's sha256 before and after, and the check-features result for the project as the
-  change would leave it. It also prints the `--expect` flags that `--apply` needs.
+  change would leave it. Under each file it prints what it writes: every changed field with its
+  whole new value, as JSON, so a record's full `notes` array and any control character show
+  exactly; removed fields by name; a roadmap mapping by its own path, such as `features.<id>`;
+  and, for the findings ledger, the appended lines, or its whole new content if an earlier line
+  changed. It also prints the `--expect` flags that `--apply` needs.
+- **`--at <YYYY-MM-DDTHH:MM:SS[.sss]Z>` pins the time it stamps.** Every time the operation
+  writes (`updatedAt`, `completedAt`, a note's date, a ledger event) takes that UTC time instead
+  of the clock, so a check and a later `--apply` with the same inputs and `--at` print the same
+  after hashes, and a review can bind to the exact bytes written. The suggested apply line
+  repeats the `--at`. A malformed time, a rolled-over date such as `02-30`, or a time later than
+  the clock is refused. A pinned `fold` archives under `.aidd/reports/records/<time>-fold-<id>/`,
+  because its note cites that path, and refuses that folder if it already exists; other
+  operations keep the dated archive folder.
 - **It refuses with `--apply`** while any aidd run is active in the project, including one whose
   heartbeat has gone stale. It also refuses unless every file it writes is named with
   `--expect <path>=<sha256>` (or `=absent` for a new file) and still has that hash. It holds the

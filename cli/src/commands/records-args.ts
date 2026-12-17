@@ -1,12 +1,22 @@
 import type { RecordOperation } from 'aidd-shared/metadata/records/types';
 
-export const RECORDS_USAGE = `Usage: aidd records <operation> --project-dir <dir> [--apply] [--expect <path>=<sha256|absent>]...
+export const RECORDS_USAGE = `Usage: aidd records <operation> --project-dir <dir> [--apply] [--at <time>]
+       [--expect <path>=<sha256|absent>]...
 
 Change a project's .aidd records through one audited command. Without --apply it checks the
 change and prints it, and writes nothing. With --apply it refuses while an aidd run is active
 in the project, and unless every file it writes is named with --expect and still has that hash.
 Every touched file is archived under .aidd/reports/records/<date>-<operation>-<id>/ first; the
 files publish all or none.
+
+The check prints every changed field with its whole new value, and the lines a ledger change
+appends, so a reviewer reads exactly what --apply will write.
+
+--at <YYYY-MM-DDTHH:MM:SS[.sss]Z> stamps every time the operation writes (updatedAt, completedAt,
+a note's date, a ledger event) with that UTC time instead of the clock, so the check and the
+--apply given the same inputs and --at print the same after hashes. A malformed, rolled-over or
+future time is refused. A pinned fold archives under .aidd/reports/records/<time>-fold-<id>/,
+which its note cites, and refuses a folder of that name that already exists.
 
 Operations:
   intake --from <record.json> --milestone <name>
@@ -43,6 +53,8 @@ const REQUIRED: Record<RecordOperation, string[]> = {
 
 export interface RecordsArgs {
 	apply: boolean;
+	/** The time to stamp instead of the clock, from --at. */
+	at?: Date;
 	expect: Map<string, string>;
 	flags: Map<string, string[]>;
 	operation: RecordOperation;
@@ -61,6 +73,21 @@ function addExpect(expect: Map<string, string>, value: string): void {
 		throw new RecordsUsageError(`--expect takes <path>=<sha256|absent>, not ${value}`);
 	}
 	expect.set(match[1].replaceAll('\\', '/'), match[2].toLowerCase());
+}
+
+const AT_FORM = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+
+/** An --at time: the toISOString form only, so a rolled-over date such as 02-30 is refused. */
+function parseAt(args: RecordsArgs, value: string): void {
+	if (args.at !== undefined) throw new RecordsUsageError('--at is given twice');
+	const at = new Date(value);
+	const normalized = value.length === 20 ? `${value.slice(0, 19)}.000Z` : value;
+	if (!AT_FORM.test(value) || Number.isNaN(at.getTime()) || at.toISOString() !== normalized) {
+		throw new RecordsUsageError(
+			`--at takes a UTC time as YYYY-MM-DDTHH:MM:SS[.sss]Z, not ${value}`,
+		);
+	}
+	args.at = at;
 }
 
 function addFlag(args: RecordsArgs, name: string, value: string): void {
@@ -82,6 +109,14 @@ function takeValue(argv: string[], index: number): string {
 	return value;
 }
 
+/** A value flag every operation takes, or one of the operation's own. */
+function readValueFlag(args: RecordsArgs, arg: string, value: string): void {
+	if (arg === '--project-dir') args.projectDir = value;
+	else if (arg === '--expect') addExpect(args.expect, value);
+	else if (arg === '--at') parseAt(args, value);
+	else addFlag(args, arg.slice(2), value);
+}
+
 function readFlags(args: RecordsArgs, argv: string[]): RecordsArgs {
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index] ?? '';
@@ -90,10 +125,7 @@ function readFlags(args: RecordsArgs, argv: string[]): RecordsArgs {
 			continue;
 		}
 		if (!arg.startsWith('--')) throw new RecordsUsageError(`unexpected argument ${arg}`);
-		const value = takeValue(argv, index++);
-		if (arg === '--project-dir') args.projectDir = value;
-		else if (arg === '--expect') addExpect(args.expect, value);
-		else addFlag(args, arg.slice(2), value);
+		readValueFlag(args, arg, takeValue(argv, index++));
 	}
 	return args;
 }

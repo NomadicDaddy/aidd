@@ -63,6 +63,26 @@ export async function archiveFolder(
 	}
 }
 
+/**
+ * A pinned fold's archive folder, named by its whole `--at` time: the target's note cites this
+ * path, so the planned hash must not depend on the day or on which suffix is free. A taken name
+ * is refused, since only a reused exact time can collide.
+ */
+export async function pinnedArchiveFolder(
+	metadataDir: string,
+	operation: RecordPlan['operation'],
+	id: string,
+	at: Date,
+): Promise<string> {
+	const folder = `reports/records/${at.toISOString().replace(/[:.]/gu, '')}-${operation}-${id}`;
+	if ((await readOptionalDir(join(metadataDir, folder))) !== null) {
+		throw new RecordRefusal(
+			`.aidd/${folder} already exists; pin --at to a time not used before`,
+		);
+	}
+	return folder;
+}
+
 /** Create the archive folder. One that already exists belongs to another operation: refuse. */
 export async function createArchive(
 	metadataDir: string,

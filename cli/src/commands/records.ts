@@ -8,7 +8,7 @@ import {
 	readProjectSnapshot,
 	sha256OrAbsent,
 } from 'aidd-shared/metadata/records/snapshot';
-import { archiveFolder } from 'aidd-shared/metadata/records/staging';
+import { archiveFolder, pinnedArchiveFolder } from 'aidd-shared/metadata/records/staging';
 import {
 	type RawRecord,
 	RecordCleanupIncomplete,
@@ -17,6 +17,7 @@ import {
 	RecordRefusal,
 	RecordRestoreFailure,
 } from 'aidd-shared/metadata/records/types';
+import { describeChange } from 'aidd-shared/metadata/records/value-diff';
 import { featureValidationSummary } from 'aidd-shared/metadata/store/validation';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -145,7 +146,7 @@ async function buildPlan(
 	}
 }
 
-function printPlan(plan: RecordPlan, result: ExecuteResult, archive: string): void {
+function printPlan(plan: RecordPlan, result: ExecuteResult, archive: string, at?: Date): void {
 	const state = result.applied ? 'APPLIED' : 'CHECK ONLY, nothing written';
 	console.log(`records ${plan.operation} ${plan.id}: ${state}`);
 	for (const line of plan.summary) console.log(`  ${line}`);
@@ -153,23 +154,40 @@ function printPlan(plan: RecordPlan, result: ExecuteResult, archive: string): vo
 		console.log(`  ${change.path}`);
 		console.log(`    before ${sha256OrAbsent(change.before)}`);
 		console.log(`    after  ${sha256OrAbsent(change.after)}`);
+		for (const line of describeChange(change)) console.log(`      ${line}`);
 	}
 	console.log(`  check-features: ${featureValidationSummary(result.validation.after)}`);
 	if (result.applied) console.log(`  archive: .aidd/${archive}`);
-	else console.log(`  to apply, add: --apply ${expectedFlags(plan.changes).join(' ')}`);
+	else {
+		const pin = at === undefined ? [] : [`--at ${at.toISOString()}`];
+		console.log(
+			`  to apply, add: ${['--apply', ...pin, ...expectedFlags(plan.changes)].join(' ')}`,
+		);
+	}
 }
 
-async function runOperation(args: RecordsArgs): Promise<number> {
-	const now = new Date();
+/** Only a pinned fold names its archive by the --at time: its note cites the path. */
+function archiveFor(snapshot: ProjectSnapshot, args: RecordsArgs, clock: Date): Promise<string> {
+	if (args.at !== undefined && args.operation === 'fold') {
+		return pinnedArchiveFolder(snapshot.metadataDir, 'fold', subject(args), args.at);
+	}
+	return archiveFolder(snapshot.metadataDir, args.operation, subject(args), clock);
+}
+
+async function runOperation(args: RecordsArgs, clock: Date): Promise<number> {
+	if (args.at !== undefined && args.at > clock) {
+		throw new RecordsUsageError(`--at ${args.at.toISOString()} is later than the clock`);
+	}
+	const now = args.at ?? clock;
 	const snapshot = await readProjectSnapshot(resolve(args.projectDir));
-	const archive = await archiveFolder(snapshot.metadataDir, args.operation, subject(args), now);
+	const archive = await archiveFor(snapshot, args, clock);
 	const plan = await buildPlan(snapshot, args, { archive, now });
 	const result = await executePlan(snapshot, plan, {
 		apply: args.apply,
 		archive,
 		expect: args.expect,
 	});
-	printPlan(plan, result, archive);
+	printPlan(plan, result, archive, args.at);
 	return 0;
 }
 
@@ -206,14 +224,17 @@ function reportFailure(err: unknown): number {
 	throw err;
 }
 
-/** `aidd records <operation>`. Returns the process exit code. */
-export async function runRecordsCommand(argv: string[]): Promise<number> {
+/** `aidd records <operation>`. Returns the process exit code. `clock` is the time it runs at. */
+export async function runRecordsCommand(
+	argv: string[],
+	clock: () => Date = () => new Date(),
+): Promise<number> {
 	if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') {
 		console.log(RECORDS_USAGE);
 		return argv.length === 0 ? 2 : 0;
 	}
 	try {
-		return await runOperation(parseRecordsArgs(argv));
+		return await runOperation(parseRecordsArgs(argv), clock());
 	} catch (err) {
 		return reportFailure(err);
 	}

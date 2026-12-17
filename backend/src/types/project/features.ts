@@ -25,6 +25,8 @@ export type WebFeatureStatusType = 'audit' | 'feature' | 'remediation';
 export interface WebFeatureStatusEntryDto {
 	completed: boolean;
 	directory: string;
+	/** The branch a record held for review waits on; absent for every other record. */
+	heldBranch?: string;
 	id: string;
 	priority: null | number | string;
 	status: null | string;

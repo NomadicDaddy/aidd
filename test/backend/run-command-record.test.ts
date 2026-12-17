@@ -55,6 +55,7 @@ function makeRow(overrides: Partial<RunRow> = {}): RunRow {
 		stopReason: null,
 		summary: null,
 		worktreeBranch: null,
+		worktreeMergeStatus: null,
 		worktreePath: null,
 		...overrides,
 	};

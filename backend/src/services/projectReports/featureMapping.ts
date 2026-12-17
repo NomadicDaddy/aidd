@@ -1,5 +1,4 @@
-import type { Feature } from 'aidd-shared/metadata/features';
-
+import { type Feature, heldForReview } from 'aidd-shared/metadata/features';
 import { type FileAiddStore } from 'aidd-shared/metadata/store';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -40,7 +39,8 @@ export async function uniqueFeatureId(store: FileAiddStore, baseId: string): Pro
 function reportStatusFromFeature(feature: Feature): ProjectReportStatus {
 	if (feature.status === 'completed' || feature.passes === true) return 'resolved';
 	if (feature.status === 'in_progress') return 'in_progress';
-	if (feature.status === 'waiting_approval') return 'open';
+	// Its fix waits on a held branch for review: not open work, and not resolved until it lands.
+	if (heldForReview(feature) !== undefined) return 'held';
 	return 'open';
 }
 

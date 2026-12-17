@@ -107,6 +107,7 @@ const EXPECTED_MIGRATION_VERSIONS = [
 	'0015_director_cycle_coverage',
 	'0016_runs_pid_start_id',
 	'0017_pipeline_step_failure_kind',
+	'0018_runs_worktree_merge_status',
 ];
 
 describe('web database and project APIs', () => {
@@ -157,6 +158,7 @@ describe('web database and project APIs', () => {
 			expect(runColumns).toContain('driver_sha256');
 			expect(runColumns).toContain('cost_usd');
 			expect(runColumns).toContain('reverted_commits');
+			expect(runColumns).toContain('worktree_merge_status');
 			expect(runColumns).not.toContain('auto_chain_blocked_reason');
 			const scheduledExecutionColumns = sqlite
 				.query<{ name: string }, []>('PRAGMA table_info(scheduled_task_executions)')
@@ -194,6 +196,12 @@ describe('web database and project APIs', () => {
 					"INSERT INTO runs (id,project_name,project_path,source,status,mode,backend,started_at,driver_kind) VALUES ('invalid-driver','demo','D:/demo','web','running','coding','native',1,'recipe')",
 				),
 			).toThrow(/ck_runs_driver_kind/);
+			expect(runsSql).toContain('ck_runs_worktree_merge_status');
+			expect(() =>
+				sqlite.run(
+					"INSERT INTO runs (id,project_name,project_path,source,status,mode,backend,started_at,worktree_merge_status) VALUES ('invalid-merge','demo','D:/demo','web','running','coding','native',1,'landed')",
+				),
+			).toThrow(/ck_runs_worktree_merge_status/);
 			const suggestionColumns = sqlite
 				.query<{ name: string }, []>('PRAGMA table_info(suggestions)')
 				.all()

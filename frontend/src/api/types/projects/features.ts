@@ -30,6 +30,8 @@ export type FeatureStatusType = 'audit' | 'feature' | 'remediation';
 export interface FeatureStatusEntry {
 	completed: boolean;
 	directory: string;
+	/** The branch a record held for review waits on; absent for every other record. */
+	heldBranch?: string;
 	id: string;
 	priority: null | number | string;
 	status: null | string;
@@ -51,10 +53,14 @@ export interface ProjectFeatureApproval {
 // Why a feature was parked as waiting_approval — the failing gate command(s), an output excerpt,
 // and the machine reason. Persisted by the orchestrator at parking time (see the CLI
 // buildFeatureBlockingContext helper) so the operator sees what they are approving past.
+/** Why a record is parked. A gate park carries the failing commands and output; a record held for
+ * review ('held-for-review') carries the branch pin instead. */
 export interface ProjectFeatureBlockingContext {
-	commands: string[];
+	commands?: string[];
+	held?: { branch: string; head: string; runId: string; worktree: string };
+	kind?: string;
 	outcomeStatus?: string;
-	outputExcerpt: string;
+	outputExcerpt?: string;
 	parkedAt: string;
 	reason: string;
 }

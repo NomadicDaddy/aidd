@@ -10,6 +10,7 @@ import {
 	unmergedTip,
 } from './worktreeReapChecks.ts';
 import { unpersistedEvidence } from './worktreeReapEvidence.ts';
+import { heldInLedger } from './worktreeReapHeld.ts';
 import {
 	carryOutReap,
 	type ReapOutcome,
@@ -59,6 +60,16 @@ async function unmergedWork(
 }
 
 /**
+ * Keeps that need no look at the work: an audit setup still needing its worktree, or a held run.
+ * @param target - The run's project, worktree and branch.
+ * @returns Why the worktree is kept, or null.
+ */
+async function retainedForPerson(target: Target): Promise<null | string> {
+	if (await auditSetupRetained(target)) return KEPT_AUDIT_SETUP;
+	return heldInLedger(target.projectPath, target.worktreePath, target.branch);
+}
+
+/**
  * The checks on the work itself: uncommitted changes, unmerged tips and unpersisted evidence.
  * @param target - The run's project, worktree and branch.
  * @param head - The commit its checkout has checked out, when it has one.
@@ -89,7 +100,8 @@ async function workToKeep(
 async function checkTarget(target: Target, timeoutMs: number): Promise<ReapOutcome | ReapPlan> {
 	const { branch, projectPath, worktreePath } = target;
 	const kept = (reason: string): ReapOutcome => ({ branch, kind: 'kept', reason, worktreePath });
-	if (await auditSetupRetained(target)) return kept(KEPT_AUDIT_SETUP);
+	const retained = await retainedForPerson(target);
+	if (retained !== null) return kept(retained);
 	const checkout = await linkedWorktree(projectPath, worktreePath, timeoutMs);
 	if (checkout.kind === 'kept') return kept(checkout.reason);
 	const tip = branch ? await branchTip(projectPath, branch, timeoutMs) : null;
@@ -102,10 +114,10 @@ async function checkTarget(target: Target, timeoutMs: number): Promise<ReapOutco
 }
 
 /**
- * Check a dead run's worktree and branch before anything is deleted. The worktree is kept when it
- * is not a linked worktree of the project, has uncommitted changes, has a HEAD or branch whose
- * commits are not in the project's HEAD, or has iteration evidence with no canonical copy, or when
- * any of that can't be checked within the git deadline.
+ * Check a dead run's worktree and branch before anything is deleted. The worktree is kept when the
+ * run ledger holds it for review, when it is not a linked worktree of the project, has uncommitted
+ * changes, has a HEAD or branch whose commits are not in the project's HEAD, or has iteration
+ * evidence with no canonical copy, or when any of that can't be checked within the git deadline.
  * @param projectPath - The project's canonical checkout.
  * @param worktreePath - The run's worktree.
  * @param branch - The run's branch, when one was recorded.

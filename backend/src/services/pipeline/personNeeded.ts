@@ -1,3 +1,5 @@
+import { isParkedStopReason } from 'aidd-shared/runs/outcome';
+
 import { readLedgerTerminalEntries } from '../run/ledgerReconcile.ts';
 
 /**
@@ -9,22 +11,32 @@ import { readLedgerTerminalEntries } from '../run/ledgerReconcile.ts';
  *   reason `blocked_needs_user_input`;
  * - the consolidation guard found a violation: the run removed, broke or completed an open
  *   finding, and only a person can recover the record from the preserved start bytes. A retry
- *   would only repeat it. See consolidationGuardStopped for where that is read from.
+ *   would only repeat it. See consolidationGuardStopped for where that is read from;
+ * - its work is parked for a person (a merge conflict, a refused landing, a metadata conflict or a
+ *   hold), so a rerun from main would duplicate work that already waits in its kept worktree;
+ * - it is held for review ('held' worktree merge status), whatever its stop reason: a held
+ *   flailing run keeps 'flailing', and its commits still wait on the held branch.
  *
  * Only a run that did not complete counts. The CLI's older ask-the-user classification records the
  * same stop reason on a run that completed with exit 0, and that step stays ok as before.
  * @param run The terminal run row.
  * @param run.status Its terminal status.
  * @param run.stopReason Why the orchestrator stopped it.
+ * @param run.worktreeMergeStatus How its worktree resolved, when it had one.
  * @param guardStopped Whether the consolidation guard recorded a violation for the run.
  * @returns True for a failed run stopped for a person.
  */
 export function stoppedForPerson(
-	run: { status: string; stopReason: null | string },
+	run: { status: string; stopReason: null | string; worktreeMergeStatus?: null | string },
 	guardStopped: boolean,
 ): boolean {
+	if (run.worktreeMergeStatus === 'held') return true;
 	if (run.status === 'completed') return false;
-	return run.stopReason === 'blocked_needs_user_input' || guardStopped;
+	return (
+		run.stopReason === 'blocked_needs_user_input' ||
+		isParkedStopReason(run.stopReason) ||
+		guardStopped
+	);
 }
 
 /**

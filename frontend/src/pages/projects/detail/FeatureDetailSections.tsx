@@ -129,6 +129,21 @@ export function FeatureApprovalSection({
 	);
 }
 
+// A record held for review names the branch and commit it waits on, and the worktree they are in.
+function heldRows(held: ProjectFeatureBlockingContext['held']): { key: string; value: string }[] {
+	if (held === undefined) return [];
+	return [
+		{ key: 'branch', value: held.branch },
+		{ key: 'head', value: held.head },
+		{ key: 'worktree', value: held.worktree },
+	];
+}
+
+// A gate park lists the commands that failed; a record held for review has none.
+function gateCommands(blockingContext: ProjectFeatureBlockingContext): string[] {
+	return blockingContext.commands ?? [];
+}
+
 export function FeatureBlockingContextSection({
 	blockingContext,
 }: {
@@ -142,7 +157,9 @@ export function FeatureBlockingContextSection({
 			key: 'parked',
 			value: blockingContext.parkedAt ? formatDate(blockingContext.parkedAt) : '—',
 		},
+		...heldRows(blockingContext.held),
 	];
+	const commands = gateCommands(blockingContext);
 	return (
 		<section>
 			<h3 className={cn(sectionCaptionClass, toneText.amber)}>Blocking context</h3>
@@ -164,9 +181,9 @@ export function FeatureBlockingContextSection({
 					</div>
 				))}
 			</dl>
-			{blockingContext.commands.length > 0 ? (
+			{commands.length > 0 ? (
 				<ul className="mt-2 space-y-1.5">
-					{blockingContext.commands.map((command) => (
+					{commands.map((command) => (
 						<li
 							className="rounded-md border border-border bg-muted px-3 py-2 font-mono text-xs break-all text-foreground"
 							key={command}>

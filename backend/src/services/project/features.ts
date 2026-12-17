@@ -1,6 +1,6 @@
 import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 
-import { type Feature, isValidFeatureStatus } from 'aidd-shared/metadata/features';
+import { type Feature, heldForReview, isValidFeatureStatus } from 'aidd-shared/metadata/features';
 import { type FileAiddStore } from 'aidd-shared/metadata/store';
 import { join } from 'node:path';
 
@@ -111,6 +111,18 @@ export async function readFeature(
 	return { feature, roadmap };
 }
 
+// A record held for review waits on a branch that hasn't reached main. Approving it, or moving its
+// status inline (defer, then back to backlog), would erase the branch pin and put it back into
+// selection while the held work still waits, so only aidd land and aidd records change move it.
+function assertNotHeld(feature: Feature): void {
+	const held = heldForReview(feature)?.held;
+	if (held === undefined) return;
+	throw new HttpError(
+		`Held for review on ${held.branch} at ${held.head}; land it with aidd land, then complete it with aidd records change`,
+		409,
+	);
+}
+
 export async function approveFeature(
 	ctx: FeatureContext,
 	projectId: string,
@@ -120,6 +132,7 @@ export async function approveFeature(
 	const store = await ctx.storeForProject(projectId);
 	const directory = assertFeatureDirectory(featureDirectory);
 	const feature = await readFeatureForMutation(store, directory);
+	assertNotHeld(feature);
 	if (feature.status !== 'waiting_approval') {
 		throw new HttpError('Only waiting_approval features can be approved', 409);
 	}
@@ -162,6 +175,7 @@ export async function updateFeatureStatus(
 	const directory = assertFeatureDirectory(featureDirectory);
 	const feature = await readFeatureForMutation(store, directory);
 	const status = assertProjectFeatureStatus(statusInput);
+	assertNotHeld(feature);
 	assertInlineStatusChange(feature, status);
 	// A run restores any record that moved into or out of `deferred` during its iteration, because
 	// it cannot tell an agent's edit from this one. Refusing here keeps a person's decision from

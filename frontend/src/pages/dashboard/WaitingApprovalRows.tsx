@@ -202,40 +202,47 @@ export function WaitingFeatureRow({
 	const dismissMutation = useUpdateProjectFeatureStatus(projectId);
 	const pending = approveMutation.isPending || dismissMutation.isPending;
 	const title = feature.title ?? feature.id;
+	// A record held for review waits on a branch, not on this queue: approving or dismissing it here
+	// would erase the branch pin (the backend refuses both), so the row says where it waits instead.
+	const held = feature.heldBranch;
 	return (
 		<li className={ROW_CLASS}>
 			<RowHeader
 				action={
-					<>
-						<Button
-							aria-label={`Approve feature: ${title}`}
-							disabled={pending}
-							onClick={() =>
-								approveMutation.mutate(
-									{ decisionRequired: false, featureId: feature.id },
-									{ onError: reportFailure('Approving the feature') },
-								)
-							}
-							size="compact"
-							variant="secondary">
-							<Check className="h-3.5 w-3.5" />
-							Approve
-						</Button>
-						<Button
-							aria-label={`Dismiss feature: ${title}`}
-							disabled={pending}
-							onClick={() =>
-								dismissMutation.mutate(
-									{ featureId: feature.id, status: 'backlog' },
-									{ onError: reportFailure('Dismissing the feature') },
-								)
-							}
-							size="compact"
-							variant="ghost">
-							<X className="h-3.5 w-3.5" />
-							Dismiss
-						</Button>
-					</>
+					held !== undefined ? (
+						<Badge tone="amber">Held for review on {held}</Badge>
+					) : (
+						<>
+							<Button
+								aria-label={`Approve feature: ${title}`}
+								disabled={pending}
+								onClick={() =>
+									approveMutation.mutate(
+										{ decisionRequired: false, featureId: feature.id },
+										{ onError: reportFailure('Approving the feature') },
+									)
+								}
+								size="compact"
+								variant="secondary">
+								<Check className="h-3.5 w-3.5" />
+								Approve
+							</Button>
+							<Button
+								aria-label={`Dismiss feature: ${title}`}
+								disabled={pending}
+								onClick={() =>
+									dismissMutation.mutate(
+										{ featureId: feature.id, status: 'backlog' },
+										{ onError: reportFailure('Dismissing the feature') },
+									)
+								}
+								size="compact"
+								variant="ghost">
+								<X className="h-3.5 w-3.5" />
+								Dismiss
+							</Button>
+						</>
+					)
 				}
 				age={formatRelativeAge(feature.updatedAt)}
 				kind="waiting_feature"

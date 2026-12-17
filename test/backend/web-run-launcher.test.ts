@@ -165,6 +165,7 @@ function makeCliActiveRun(projectDir: string, id: string): CliActiveRunRecord {
 		stopFile: join(projectDir, '.aidd', '.stop'),
 		stopReason: null,
 		summary: null,
+		worktreeMergeStatus: null,
 	};
 }
 
@@ -3266,6 +3267,7 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				stopFile: join(projectDir, '.aidd', '.stop'),
 				stopReason: null,
 				summary: 'done',
+				worktreeMergeStatus: null,
 			});
 			const { service, sqlite } = makeService({
 				allowedRoot: workspace,

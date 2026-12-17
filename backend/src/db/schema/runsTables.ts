@@ -155,6 +155,8 @@ export const runs = sqliteTable(
 		stopReason: text('stop_reason'),
 		summary: text('summary'),
 		worktreeBranch: text('worktree_branch'),
+		/** How a worktree run resolved; 'held' waits for a person, so nothing reruns it. */
+		worktreeMergeStatus: text('worktree_merge_status'),
 		worktreePath: text('worktree_path'),
 	},
 	(table) => [
@@ -200,6 +202,10 @@ export const runs = sqliteTable(
 		check(
 			'ck_runs_backend',
 			sql`${table.backend} IN ('claude-code','cline','codex','grok','kilocode','lmstudio','native','ollama','openai','opencode')`,
+		),
+		check(
+			'ck_runs_worktree_merge_status',
+			sql`${table.worktreeMergeStatus} IS NULL OR ${table.worktreeMergeStatus} IN ('blocked','conflict','discarded','held','merged','noop','refused','withheld')`,
 		),
 		check(
 			'ck_runs_initiator',

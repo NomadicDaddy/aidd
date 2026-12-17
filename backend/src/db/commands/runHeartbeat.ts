@@ -62,6 +62,24 @@ function mergedProvenanceValues(record: CliActiveRunRecord, existing: typeof run
 	};
 }
 
+// The column's CHECK vocabulary: a heartbeat carrying anything else stores NULL rather than fail
+// the terminal write and strand the row.
+const WORKTREE_MERGE_STATUSES: ReadonlySet<string> = new Set([
+	'blocked',
+	'conflict',
+	'discarded',
+	'held',
+	'merged',
+	'noop',
+	'refused',
+	'withheld',
+]);
+
+function worktreeMergeStatus(record: CliActiveRunRecord): null | string {
+	const status = record.worktreeMergeStatus;
+	return status !== null && WORKTREE_MERGE_STATUSES.has(status) ? status : null;
+}
+
 function mergedDriverValues(record: CliActiveRunRecord, existing: typeof runs.$inferSelect) {
 	return {
 		driverId: record.driverId ?? existing.driverId,
@@ -108,6 +126,7 @@ function buildRunInsertValues(
 		status,
 		stopReason,
 		summary: record.summary,
+		worktreeMergeStatus: worktreeMergeStatus(record),
 	};
 }
 
@@ -146,6 +165,7 @@ export function terminalizeRun(
 			status: finalStatus,
 			stopReason: record.stopReason,
 			summary: record.summary,
+			worktreeMergeStatus: worktreeMergeStatus(record),
 			...outputMetricValues(record),
 		})
 		.where(eq(runs.id, record.id))

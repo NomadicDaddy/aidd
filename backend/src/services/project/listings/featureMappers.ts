@@ -1,6 +1,10 @@
 import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 
-import { classifyFeatureStatusType, type Feature } from 'aidd-shared/metadata/features';
+import {
+	classifyFeatureStatusType,
+	type Feature,
+	heldForReview,
+} from 'aidd-shared/metadata/features';
 import { type FileAiddStore } from 'aidd-shared/metadata/store';
 
 import type {
@@ -57,6 +61,12 @@ function featureIsCompletedForStatus(feature: Feature): boolean {
 		: feature.status === 'completed';
 }
 
+// A record held for review names the branch it waits on, so the approval card can say so.
+function heldBranchField(feature: Feature): { heldBranch?: string } {
+	const held = heldForReview(feature)?.held;
+	return held === undefined ? {} : { heldBranch: held.branch };
+}
+
 export function toWebFeatureStatusEntries(features: Feature[]): WebFeatureStatusEntryDto[] {
 	return features
 		.map((feature) => {
@@ -64,6 +74,7 @@ export function toWebFeatureStatusEntries(features: Feature[]): WebFeatureStatus
 			return {
 				completed: featureIsCompletedForStatus(feature),
 				directory,
+				...heldBranchField(feature),
 				id: feature.id,
 				priority: feature.priority ?? null,
 				status: feature.status ?? null,

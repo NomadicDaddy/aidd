@@ -75,6 +75,7 @@ function makeRecord(overrides: Partial<CliActiveRunRecord> = {}): CliActiveRunRe
 		stopFile: 'd:/applications/demo/.aidd/stop',
 		stopReason: null,
 		summary: null,
+		worktreeMergeStatus: null,
 		...overrides,
 	};
 }
@@ -309,6 +310,40 @@ describe('DB worker round-trip', () => {
 		expect(rows).toHaveLength(1);
 		expect(rows[0]?.aiSummary).toBe('AI-generated summary of the run.');
 		expect(rows[0]?.status).toBe('completed');
+	});
+
+	test('terminalizeRun stores how a worktree run resolved, and nothing it does not recognise', async () => {
+		const terminalize = (id: string, worktreeMergeStatus: null | string) =>
+			handle.commands.terminalizeRun({
+				completedAt: Date.now(),
+				continuationValue: 'none',
+				durationMs: 1000,
+				finalStatus: 'waiting_approval',
+				record: makeRecord({
+					exitCode: 77,
+					id,
+					state: 'waiting_approval',
+					worktreeMergeStatus,
+				}),
+			});
+		await terminalize('run_held_insert', 'held');
+		await handle.db.insert(runs).values({
+			backend: 'native',
+			id: 'run_held_update',
+			mode: 'coding',
+			projectName: 'demo',
+			projectPath: 'd:/applications/demo',
+			source: 'web',
+			startedAt: Date.now(),
+			status: 'running',
+		});
+		expect((await terminalize('run_held_update', 'held')).kind).toBe('updated');
+		await terminalize('run_unknown_status', 'landed-somewhere');
+		const status = async (id: string) =>
+			(await handle.db.select().from(runs).where(eq(runs.id, id)))[0]?.worktreeMergeStatus;
+		expect(await status('run_held_insert')).toBe('held');
+		expect(await status('run_held_update')).toBe('held');
+		expect(await status('run_unknown_status')).toBeNull();
 	});
 
 	test('terminalizeRun leaves aiSummary untouched on already-terminal rows', async () => {

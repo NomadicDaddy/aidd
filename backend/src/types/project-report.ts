@@ -2,7 +2,7 @@ export type ProjectReportKind = 'bug' | 'feature';
 
 // Derived from the backing feature record by reportStatusFromFeature; there is no separate
 // close action, so a resolved report is the terminal state and nothing ever produced 'closed'.
-export type ProjectReportStatus = 'in_progress' | 'open' | 'resolved';
+export type ProjectReportStatus = 'held' | 'in_progress' | 'open' | 'resolved';
 
 export interface ProjectReportMetadataDto {
 	pathname?: string;

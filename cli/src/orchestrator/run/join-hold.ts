@@ -13,6 +13,7 @@ import { sourceChanges } from 'aidd-shared/runs/held-branch';
 import { readHeldPinFile, writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { readLandings } from 'aidd-shared/runs/held-runs';
+import { landCommand } from 'aidd-shared/runs/land-command';
 
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
@@ -44,7 +45,7 @@ async function settledPin({ holdRunId, projectDir }: JoinRequest): Promise<HeldR
 	const unfinished = await recoverPublication(projectDir, holdRunId);
 	if (unfinished !== undefined) {
 		const paths = unfinished.stopped.map(({ path }) => path).join(', ');
-		return `publishing it was cut short, and ${paths} changed since; settle it with aidd land --project-dir ${projectDir} --run ${holdRunId}`;
+		return `publishing it was cut short, and ${paths} changed since; settle it with ${landCommand(projectDir, holdRunId)}`;
 	}
 	return (await readHeldPinFile(projectDir, holdRunId)) ?? 'it has no held pin';
 }

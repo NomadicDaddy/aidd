@@ -77,7 +77,9 @@ describe('a held run in the ledger', () => {
 		expect(guardedSeen).toEqual([[]]);
 		expect(line['stopReason']).toBe('held_for_review');
 		expect(line['worktree']).toEqual({ ...pin, mergeStatus: 'held' });
-		expect(String(line['summary'])).toContain('aidd land --run r1');
+		expect(String(line['summary'])).toMatch(
+			/Land it with aidd land --project-dir \S+ --run r1/u,
+		);
 	});
 
 	test('a withheld hold records its reason and parks without a pin', async () => {

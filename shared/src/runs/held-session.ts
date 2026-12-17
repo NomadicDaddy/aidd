@@ -16,11 +16,20 @@ import { readLandings } from './held-runs.ts';
 interface StoredPin {
 	pin: HeldRunPin;
 	project: unknown;
+	/** It is in a journal whose publication never finished, so the pin file is older or missing. */
+	unpublished?: true;
+}
+
+/** The hold's pin. `unpublished` when its last publication was cut short: the pin is then the one
+ * the publication will write, which aidd does before anything joins, lands or closes the hold. */
+export interface OpenHold {
+	pin: HeldRunPin;
+	unpublished?: true;
 }
 
 /** A session's hold. `ended` means no later step may join it, though the session is still going. */
 export type SessionHold =
-	{ kind: 'ended'; reason: string } | { kind: 'none' } | { kind: 'open'; pin: HeldRunPin };
+	{ kind: 'ended'; reason: string } | { kind: 'none' } | ({ kind: 'open' } & OpenHold);
 
 /** What closing a session's hold came to. `busy` and `stopped` are to be tried again: another run
  * has the checkout, or a person has to settle an interrupted publication first. */
@@ -53,17 +62,31 @@ async function readFolder(dir: string): Promise<StoredPin[]> {
 	return stored;
 }
 
-// Every pin of the repository, pin files before journals. The journals are read first: one that
-// finishes in between has written its pin file by then. It throws when anything there can't be
-// read, so no caller takes a hold it couldn't read for one that isn't there.
+// One pin for each held run. A journal that was published but not removed yet says nothing new. One
+// that wasn't replaces the run's pin file, which names the head before it.
+function currentPins(files: StoredPin[], journals: StoredPin[]): StoredPin[] {
+	const published = new Set(files.map(({ pin }) => `${pin.runId} ${pin.publication}`));
+	const unpublished = journals.filter(
+		({ pin }) => !published.has(`${pin.runId} ${pin.publication}`),
+	);
+	const replaced = new Set(unpublished.map(({ pin }) => pin.runId));
+	return [
+		...files.filter(({ pin }) => !replaced.has(pin.runId)),
+		...unpublished.map((stored) => ({ ...stored, unpublished: true as const })),
+	];
+}
+
+// Every pin of the repository. The journals are read first: one that finishes in between has written
+// its pin file by then. It throws when anything there can't be read, so no caller takes a hold it
+// couldn't read for one that isn't there.
 async function storedPins(projectDir: string): Promise<StoredPin[]> {
 	const dir = await aiddGitDir(projectDir);
 	if (dir === undefined) {
 		if (!existsSync(projectDir)) return [];
 		throw new Error(`git could not name the git directory of ${projectDir}`);
 	}
-	const published = await readFolder(join(dir, 'publish'));
-	return [...(await readFolder(join(dir, 'held'))), ...published];
+	const journals = await readFolder(join(dir, 'publish'));
+	return currentPins(await readFolder(join(dir, 'held')), journals);
 }
 
 /** Every held worktree of the repository, whichever of its checkouts made it. */
@@ -71,11 +94,11 @@ export async function heldWorktrees(projectDir: string): Promise<HeldRunPin[]> {
 	return (await storedPins(projectDir)).map(({ pin }) => pin);
 }
 
-async function sessionPins(projectDir: string, sessionId: string): Promise<HeldRunPin[]> {
+async function sessionPins(projectDir: string, sessionId: string): Promise<StoredPin[]> {
 	const project = comparablePath(projectDir);
-	return (await storedPins(projectDir))
-		.filter((stored) => stored.project === project && stored.pin.session === sessionId)
-		.map(({ pin }) => pin);
+	return (await storedPins(projectDir)).filter(
+		(stored) => stored.project === project && stored.pin.session === sessionId,
+	);
 }
 
 /** The pin of the hold this session is working on, or undefined when it has none. */
@@ -83,12 +106,13 @@ export async function sessionPin(
 	projectDir: string,
 	sessionId: string,
 ): Promise<HeldRunPin | undefined> {
-	return (await sessionPins(projectDir, sessionId))[0];
+	return (await sessionPins(projectDir, sessionId))[0]?.pin;
 }
 
 /** The session's hold as it stands now. Nothing is locked: the run that joins checks it again. */
 export async function readSessionHold(projectDir: string, sessionId: string): Promise<SessionHold> {
-	const pin = await sessionPin(projectDir, sessionId);
+	const stored = (await sessionPins(projectDir, sessionId))[0];
+	const pin = stored?.pin;
 	if (pin?.closedBy !== undefined) {
 		const reason = `held run ${pin.runId} was closed by a person: ${pin.closedBy.reason}`;
 		return { kind: 'ended', reason };
@@ -98,7 +122,9 @@ export async function readSessionHold(projectDir: string, sessionId: string): Pr
 	);
 	if (landed !== undefined)
 		return { kind: 'ended', reason: `held run ${landed.runId} has already landed` };
-	return pin === undefined ? { kind: 'none' } : { kind: 'open', pin };
+	if (stored === undefined) return { kind: 'none' };
+	const { unpublished } = stored;
+	return { kind: 'open', pin: stored.pin, ...(unpublished === undefined ? {} : { unpublished }) };
 }
 
 async function closeLeased(
@@ -121,7 +147,7 @@ async function closeLeased(
  * short, then take the session's name off the pin. Call it only once no run of the session is alive.
  */
 export async function closeSessionHold(projectDir: string, sessionId: string): Promise<HoldClose> {
-	const runIds = new Set((await sessionPins(projectDir, sessionId)).map(({ runId }) => runId));
+	const runIds = new Set((await sessionPins(projectDir, sessionId)).map(({ pin }) => pin.runId));
 	if (runIds.size === 0) return 'closed';
 	const lease = await acquireCheckoutLease({
 		executionDir: projectDir,

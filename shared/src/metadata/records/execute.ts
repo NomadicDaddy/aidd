@@ -1,4 +1,5 @@
 import { acquireCheckoutLease } from '../checkout-leases.ts';
+import { MetadataWriteBusyError, withMetadataWriteClaim } from '../metadata-write-claim.ts';
 import { requireExpectations, requireNoActiveRun, requireUnchangedOnDisk } from './guards.ts';
 import {
 	isConsolidationOperation,
@@ -109,6 +110,17 @@ async function withCheckoutLease<T>(projectDir: string, work: () => Promise<T>):
 	}
 }
 
+/** Hold the claim a panel edit and a finishing run also write under, for the checks and the writes
+ * together. The lease doesn't keep out a panel edit. */
+async function withWriteClaim(projectDir: string, work: () => Promise<void>): Promise<void> {
+	try {
+		await withMetadataWriteClaim(projectDir, work);
+	} catch (err) {
+		if (err instanceof MetadataWriteBusyError) throw new RecordRefusal(err.message);
+		throw err;
+	}
+}
+
 /** Under the lease: check again, archive, stage, then publish and verify, all or none. */
 async function applyUnderLease(
 	snapshot: ProjectSnapshot,
@@ -145,6 +157,8 @@ export async function executePlan(
 	const validation = await validatePlan(snapshot, plan.changes);
 	requireValid(validation);
 	if (!options.apply) return { applied: false, validation };
+	const apply = (guard: RunGuard) => (): Promise<void> =>
+		withWriteClaim(snapshot.projectDir, () => applyUnderLease(snapshot, plan, options, guard));
 	const { caller } = options;
 	const run =
 		caller !== undefined && isConsolidationOperation(plan, options.at)
@@ -152,15 +166,11 @@ export async function executePlan(
 			: null;
 	if (caller === undefined || run === null) {
 		const noRun = (): Promise<void> => requireNoActiveRun(snapshot.projectDir);
-		await withCheckoutLease(snapshot.projectDir, () =>
-			applyUnderLease(snapshot, plan, options, noRun),
-		);
+		await withCheckoutLease(snapshot.projectDir, apply(noRun));
 	} else {
 		const onlyRun = (): Promise<void> =>
 			requireOnlyCallingRun(snapshot.projectDir, run, caller);
-		await withRecordsApplyClaim(snapshot.projectDir, () =>
-			applyUnderLease(snapshot, plan, options, onlyRun),
-		);
+		await withRecordsApplyClaim(snapshot.projectDir, apply(onlyRun));
 	}
 	return { applied: true, validation };
 }

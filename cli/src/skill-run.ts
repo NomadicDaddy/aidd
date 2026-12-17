@@ -5,6 +5,7 @@ import type { SkillRootPaths } from 'aidd-shared/skills/catalog';
 import type { SkillDefinition } from 'aidd-shared/skills/definition';
 
 import { compileSkillDirective, readSkillDefinition } from 'aidd-shared/skills/catalog';
+import { runsAsAudit } from 'aidd-shared/skills/skill-reach';
 import { dirname } from 'node:path';
 
 import { skillContractDeps, type SkillContractDeps } from './metadata/scaffoldSkillContracts.ts';
@@ -105,7 +106,7 @@ export async function prepareSkillRun(
 ): Promise<PreparedSkillRun | undefined> {
 	if (!args.skillId) return undefined;
 	const skill = await readSkillDefinition(rootDir, args.skillId, config.web.dataDir);
-	if (skill.metadata['aidd-run'] === 'audit') return runSkillAsAudit(args, skill);
+	if (runsAsAudit(skill)) return runSkillAsAudit(args, skill);
 	const directive = compileSkillDirective(
 		skill,
 		args.skillArgs ?? '',

@@ -285,7 +285,7 @@ describe('the landing after a resolved conflict', () => {
 			expect(refused.map(({ origin, path }) => ({ origin, path }))).toEqual([
 				{ origin: 'scratch-merge', path: '.aidd/docs/reference/ref.md' },
 			]);
-			const { summary } = finalizationOutcome('run', finalization, 77);
+			const { summary } = finalizationOutcome('run', finalization, 77, projectDir);
 			expect(summary).toContain('(scratch merge) touches .aidd/docs/reference/ref.md');
 			expect(summary).toContain('the scratch merge commit was discarded');
 			expect(summary).not.toContain('resolver');

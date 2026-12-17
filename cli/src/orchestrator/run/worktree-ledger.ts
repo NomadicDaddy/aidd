@@ -68,5 +68,6 @@ export async function settleWorktreeOutcome(
 	};
 	const exitCode = finalization.overrideExitCode;
 	if (exitCode === undefined) return { ...run, ...settled };
-	return { ...settled, exitCode, ...finalizationOutcome(run.summary, finalization, exitCode) };
+	const outcome = finalizationOutcome(run.summary, finalization, exitCode, plan.projectDir);
+	return { ...settled, exitCode, ...outcome };
 }

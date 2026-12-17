@@ -71,6 +71,7 @@ describe("a session's hold", () => {
 	test('finishes a first publication that died before its pin', async () => {
 		const { projectDir, runId } = await cutShort();
 		expect(await sessionPin(projectDir, SESSION)).toMatchObject({ runId });
+		expect(await readSessionHold(projectDir, SESSION)).toMatchObject({ unpublished: true });
 		expect(await closeSessionHold(projectDir, SESSION)).toBe('closed');
 		const pin = await readHeldPinFile(projectDir, runId);
 		expect(pin).toMatchObject({ runId });
@@ -89,16 +90,20 @@ describe('what a failed session says about its branch', () => {
 	test('a clean branch can land, and anything past the pin is named', async () => {
 		const { dir, head, projectDir } = await heldFirstStep();
 		const pin = await pinNow(projectDir);
-		expect(await describeHeldBranch(pin)).toContain(`aidd land --run ${HOLD} lands it`);
+		expect(await describeHeldBranch(projectDir, { pin })).toContain(
+			`aidd land --project-dir ${projectDir} --run ${HOLD} lands it`,
+		);
 		await writeFile(join(dir, 'half.txt'), 'half\n');
-		expect(await describeHeldBranch(pin)).toContain('left uncommitted changes.');
+		expect(await describeHeldBranch(projectDir, { pin })).toContain(
+			'left uncommitted changes.',
+		);
 		const tip = await commitFile(dir, 'half.txt', 'half\n');
-		const text = await describeHeldBranch(pin);
+		const text = await describeHeldBranch(projectDir, { pin });
 		expect(text).toContain(`at ${head}`);
 		expect(text).toContain(`left commits past it, up to ${tip}.`);
-		expect(await describeHeldBranch({ ...pin, dir: join(dir, 'gone') })).toContain(
-			'could not be read',
-		);
+		expect(
+			await describeHeldBranch(projectDir, { pin: { ...pin, dir: join(dir, 'gone') } }),
+		).toContain('could not be read');
 	}, 30_000);
 });
 

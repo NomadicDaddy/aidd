@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { type FileHandle, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { type FileHandle, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { withMetadataWriteClaim } from '../../shared/src/metadata/metadata-write-claim.ts';
 import { executePlan } from '../../shared/src/metadata/records/execute.ts';
 import { planChange } from '../../shared/src/metadata/records/plan-change.ts';
 import { planIntake } from '../../shared/src/metadata/records/plan-intake.ts';
@@ -15,6 +16,7 @@ import {
 	RecordRefusal,
 	RecordRestoreFailure,
 } from '../../shared/src/metadata/records/types.ts';
+import { git } from '../cli/_helpers/held-run-fixture.ts';
 import {
 	expectAll,
 	intakeTrash,
@@ -48,6 +50,28 @@ describe('aidd records: the state validation used is rechecked under the lease',
 			/changed after the plan was made \(features\/pin-notes\/feature\.json\)/u,
 		);
 		expect(await projectState(run.project)).toEqual(edited);
+	});
+
+	test('an edit under way when the apply starts is waited for, then refuses it', async () => {
+		const run = await preparedApply(intakeTrash);
+		// Only a git project has runs that publish, so only there do writers take the claim.
+		await git(run.project, ['init', '-q']);
+		const other = join(run.project, '.aidd/features/notes-grid/feature.json');
+		let applying: Promise<unknown> | undefined;
+		await withMetadataWriteClaim(run.project, async () => {
+			const read = JSON.parse(await readFile(other, 'utf8')) as object;
+			applying = executePlan(run.snapshot, run.plan, {
+				apply: true,
+				archive: run.archive,
+				expect: expectAll(run.plan),
+			}).catch((err: unknown) => err);
+			// Long enough for an apply that didn't wait to have written.
+			await Bun.sleep(1000);
+			expect(await projectState(run.project)).toEqual(run.before);
+			await writeFile(other, `${JSON.stringify({ ...read, note: 'mine' }, null, '\t')}\n`);
+		});
+		expect(await applying).toBeInstanceOf(RecordRefusal);
+		expect(await readFile(other, 'utf8')).toContain('mine');
 	});
 
 	test('the same edit landing after staging, before publish, is caught too', async () => {

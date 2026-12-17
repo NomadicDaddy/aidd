@@ -1,5 +1,7 @@
 import type { StopReason } from 'aidd-shared/orchestrator/result';
 
+import { landCommand } from 'aidd-shared/runs/land-command';
+
 import type { RefusedLanding } from './staged-reference-landing.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
@@ -19,11 +21,13 @@ export interface FinalizationOutcome {
  * @param summary The run's summary before finalization.
  * @param finalization The finalization, whose `overrideExitCode` is set.
  * @param exitCode That override.
+ * @param projectDir The project the run worked for.
  */
 export function finalizationOutcome(
 	summary: string,
 	finalization: WorktreeFinalization,
 	exitCode: number,
+	projectDir: string,
 ): FinalizationOutcome {
 	if (finalization.auditIntegrity !== undefined) {
 		return {
@@ -49,7 +53,7 @@ export function finalizationOutcome(
 		};
 	}
 	return (
-		holdOutcome(summary, finalization, exitCode) ?? {
+		holdOutcome(summary, finalization, exitCode, projectDir) ?? {
 			stopReason: 'merge_conflict_parked',
 			summary: `${summary}; worktree merge parked — resolve the run branch manually (exit ${exitCode}).`,
 		}
@@ -62,12 +66,13 @@ function holdOutcome(
 	summary: string,
 	finalization: WorktreeFinalization,
 	exitCode: number,
+	projectDir: string,
 ): FinalizationOutcome | undefined {
 	if (finalization.held !== undefined) {
 		const { branch, dir, head, runId } = finalization.held;
 		return {
 			stopReason: 'held_for_review',
-			summary: `${summary}; held on branch ${branch} at ${head} for review in locked worktree ${dir}; main unchanged. Land it with aidd land --run ${runId} (exit ${exitCode}).`,
+			summary: `${summary}; held on branch ${branch} at ${head} for review in locked worktree ${dir}; main unchanged. Land it with ${landCommand(projectDir, runId)} (exit ${exitCode}).`,
 		};
 	}
 	if (finalization.withheldReason === undefined) return undefined;

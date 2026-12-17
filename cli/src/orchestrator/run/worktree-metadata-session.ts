@@ -21,6 +21,10 @@
 // re-check inside writeBackWorktreeMetadata is a last-resort guard for edits racing in between.
 
 import { pruneEmptyParents } from 'aidd-shared/lib/pruneEmptyParents';
+import {
+	MetadataWriteBusyError,
+	withMetadataWriteClaim,
+} from 'aidd-shared/metadata/metadata-write-claim';
 import { metadataPath, STOP_FILE } from 'aidd-shared/metadata/paths';
 import { readOptional } from 'aidd-shared/metadata/records/snapshot';
 import { createHash } from 'node:crypto';
@@ -241,7 +245,10 @@ export async function readWriteBackFiles(
  * window between that check and this write. When any to-be-applied/deleted file's canonical hash
  * matches neither the seed baseline nor the run's own end state, the whole delta is withheld and
  * the conflicts are returned — the caller parks the run instead of overwriting. Canonical
- * metadata is left completely untouched when conflicts exist. */
+ * metadata is left completely untouched when conflicts exist.
+ *
+ * All of that runs under the project's metadata write claim, which panel edits, `aidd records` and a
+ * hold's publication also take. If it stays taken, every changed path counts as a conflict. */
 export async function writeBackWorktreeMetadata(
 	projectDir: string,
 	worktreeDir: string,
@@ -249,7 +256,27 @@ export async function writeBackWorktreeMetadata(
 ): Promise<WorktreeMetadataConflict | WorktreeMetadataDelta> {
 	const sourceRoot = metadataPath(worktreeDir);
 	const targetRoot = metadataPath(projectDir);
+	// The run has ended, so its own side can be read before anyone has to wait for the claim.
 	const changes = await collectRunChanges(sourceRoot, session);
+	if (changes.changed.size === 0 && changes.deleted.length === 0)
+		return { applied: [], deleted: [] };
+	try {
+		return await withMetadataWriteClaim(projectDir, () =>
+			applyRunChanges(sourceRoot, targetRoot, changes, session),
+		);
+	} catch (err) {
+		if (!(err instanceof MetadataWriteBusyError)) throw err;
+		console.warn(`[worktree] the run's .aidd changes were not written: ${err.message}.`);
+		return { conflicted: [...changes.changed.keys(), ...changes.deleted].sort() };
+	}
+}
+
+async function applyRunChanges(
+	sourceRoot: string,
+	targetRoot: string,
+	changes: WorktreeRunChanges,
+	session: WorktreeMetadataSession,
+): Promise<WorktreeMetadataConflict | WorktreeMetadataDelta> {
 	const conflicted = await findConflicts(targetRoot, changes, session);
 	if (conflicted.length > 0) return { conflicted };
 

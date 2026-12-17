@@ -7,6 +7,7 @@ import type { PublicationSeam } from 'aidd-shared/runs/held-publication';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { sourceChanges } from 'aidd-shared/runs/held-branch';
+import { landCommand } from 'aidd-shared/runs/land-command';
 
 import type { PublishResult, UnpublishedHold } from './held-publish.ts';
 import type { MergeCheck } from './staged-reference-landing.ts';
@@ -172,7 +173,7 @@ async function withholdUnpublished(
 	evidence: { evidenceFiles: number },
 ): Promise<WorktreeFinalization> {
 	if ('pending' in published) {
-		const finish = `aidd land --project-dir ${input.projectDir} --run ${pin.runId}`;
+		const finish = landCommand(input.projectDir, pin.runId);
 		const reason = `publishing the hold stopped (${published.pending}); finish it with ${finish}`;
 		return withhold(input, reason, true, evidence);
 	}

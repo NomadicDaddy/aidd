@@ -8,6 +8,13 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.31] - 2026-12-16
+
+### Added
+
+- `aidd records` now shows exactly what it will write. Under each file's before and after hashes, the check prints every changed field with its whole new value as JSON, so a record's full notes and spec text can be read before they are approved, and a control character shows escaped. Removed fields are listed by name, a roadmap mapping prints by its own path, and a findings-ledger change prints the lines it appends. If an earlier ledger line changed, it prints the ledger's whole new content.
+- `aidd records --at <time>` stamps every time an operation writes (`updatedAt`, `completedAt`, a note's date, a ledger event) with the given UTC time instead of the clock. A reviewed check and its later `--apply` with the same inputs and `--at` then print the same after hashes, so a review can bind to the exact bytes written. The suggested apply line repeats `--at`. A malformed time, a rolled-over date or a time later than the clock is refused. A pinned `fold` archives under a folder named for its `--at` time, because its note cites that path, and refuses that folder if it already exists.
+
 ## [3.11.30] - 2026-12-16
 
 ### Fixed

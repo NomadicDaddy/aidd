@@ -43,6 +43,9 @@ export function applyAuditFlags(
 		case '--filter-by':
 			args.filterBy = ctx.requireValue(i, flag);
 			return i + 2;
+		case '--hold':
+			args.worktreeHold = true;
+			return i + 1;
 		case '--init-git-after-scaffold':
 			args.initGitAfterScaffold = true;
 			return i + 1;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-import type { Feature, FeatureBlockingContext } from 'aidd-shared/metadata/features';
+import type { Feature, GateBlockingContext } from 'aidd-shared/metadata/features';
 
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
@@ -29,8 +29,8 @@ afterEach(async () => {
 	await removeTempTree(dir);
 });
 
-function parked(id: string, context?: Partial<FeatureBlockingContext>): Feature {
-	const blockingContext: FeatureBlockingContext | undefined =
+function parked(id: string, context?: Partial<GateBlockingContext>): Feature {
+	const blockingContext: GateBlockingContext | undefined =
 		context === undefined
 			? undefined
 			: {

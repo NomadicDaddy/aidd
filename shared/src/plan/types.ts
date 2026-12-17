@@ -141,6 +141,9 @@ export interface WorktreePlan {
 	branch: string;
 	/** Absolute path to the git worktree the run's execution + metadata writes land in. */
 	dir: string;
+	/** `--hold`: a run that keeps its work finishes with its commits on `branch` in this locked
+	 * worktree for review, and never merges back. */
+	hold?: true;
 	/** Dependency setup cannot vouch for child cleanup; rollback must retain this checkout. */
 	setupCleanupIncomplete?: true;
 }

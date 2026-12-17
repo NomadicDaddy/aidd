@@ -1149,7 +1149,9 @@ describe('mode handlers', () => {
 		expect(feature.status).toBe('waiting_approval');
 		expect(feature.passes).toBe(false);
 		expect(feature.blockingContext?.reason).toBe('verification_blocked_claimed_complete');
-		expect(feature.blockingContext?.outputExcerpt).toContain('manual browser verification');
+		expect(feature.blockingContext).toMatchObject({
+			outputExcerpt: expect.stringContaining('manual browser verification'),
+		});
 	});
 
 	test('coding mode records an honest self-park when the agent emits no marker', async () => {
@@ -1201,7 +1203,9 @@ describe('mode handlers', () => {
 		// thing that stops the runs row — and any pipeline session built from it — reading green.
 		expect(result.summary).toContain(parkedWorkMarker);
 		expect(feature.blockingContext?.reason).toBe('verification_blocked_self_parked');
-		expect(feature.blockingContext?.outputExcerpt).toContain('remains unavailable');
+		expect(feature.blockingContext).toMatchObject({
+			outputExcerpt: expect.stringContaining('remains unavailable'),
+		});
 	});
 
 	// A re-park must describe itself, not the park before it. A real feature carried
@@ -1248,8 +1252,12 @@ describe('mode handlers', () => {
 
 		const feature = await store.readFeature('feature-live');
 		expect(result.artifacts?.verificationBlockedParked).toBe('feature-live');
-		expect(feature.blockingContext?.outputExcerpt).toContain('no LayoutShift event');
-		expect(feature.blockingContext?.outputExcerpt).not.toContain('STALE');
+		expect(feature.blockingContext).toMatchObject({
+			outputExcerpt: expect.stringContaining('no LayoutShift event'),
+		});
+		expect(feature.blockingContext).not.toMatchObject({
+			outputExcerpt: expect.stringContaining('STALE'),
+		});
 		expect(feature.blockingContext?.parkedAt).not.toBe('2026-07-20T15:44:16.150Z');
 		// Parking the only eligible feature routes through the no-work branch, whose bare text
 		// ("no approved incomplete feature work") reads as if the run found nothing to do.

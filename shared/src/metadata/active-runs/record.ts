@@ -71,6 +71,8 @@ export interface CliActiveRunRecord extends AiddRunDriver, AiddRunProvenance {
 	stopFile: string;
 	stopReason: null | string;
 	summary: null | string;
+	/** How a worktree run's worktree resolved; 'held' keeps it for review and from any retry. */
+	worktreeMergeStatus: null | string;
 }
 
 // Terminal-only output metrics: git diffstat over the run's attributed commits plus the run's
@@ -154,7 +156,8 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		return undefined;
 	if (typeof projectName !== 'string' || projectName.length === 0) return undefined;
 	if (typeof projectPath !== 'string' || projectPath.length === 0) return undefined;
-	for (const optional of [provider, reasoningEffort, value.recordsBundleSha256]) {
+	const { recordsBundleSha256, worktreeMergeStatus } = value;
+	for (const optional of [provider, reasoningEffort, recordsBundleSha256, worktreeMergeStatus]) {
 		if (!(optional === undefined || isStringOrNull(optional))) return undefined;
 	}
 	if (!isFiniteNumber(startedAt)) return undefined;
@@ -210,15 +213,14 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		projectPath,
 		provider: provider ?? null,
 		reasoningEffort: reasoningEffort ?? null,
-		recordsBundleSha256: isStringOrNull(value.recordsBundleSha256)
-			? value.recordsBundleSha256
-			: null,
+		recordsBundleSha256: isStringOrNull(recordsBundleSha256) ? recordsBundleSha256 : null,
 		source,
 		startedAt,
 		state,
 		stopFile,
 		stopReason: stopReason ?? null,
 		summary,
+		worktreeMergeStatus: isStringOrNull(worktreeMergeStatus) ? worktreeMergeStatus : null,
 		...outputMetrics,
 	} as CliActiveRunRecord;
 }
@@ -287,6 +289,7 @@ export function createCliActiveRunRecord(input: {
 		stopFile: runStopFilePath(input.projectDir, id),
 		stopReason: null,
 		summary: null,
+		worktreeMergeStatus: null,
 	};
 }
 

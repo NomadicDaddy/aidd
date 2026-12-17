@@ -52,7 +52,9 @@ describe('claimSelectedFeatureForIteration', () => {
 		});
 		const feature = await store.readFeature('feature-live');
 		expect(feature.status).toBe('waiting_approval');
-		expect(feature.blockingContext?.outputExcerpt).toContain('no LayoutShift event');
+		expect(feature.blockingContext).toMatchObject({
+			outputExcerpt: expect.stringContaining('no LayoutShift event'),
+		});
 	});
 
 	test('leaves a completed passing feature untouched', async () => {

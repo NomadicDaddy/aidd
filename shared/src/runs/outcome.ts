@@ -124,6 +124,7 @@ export function hasParkedWorkMarker(summary: null | string | undefined): boolean
  * preserved worktree, so it isn't a failure. One list for the heartbeat and the history view. */
 export function isParkedStopReason(reason: null | string | undefined): boolean {
 	return (
+		reason === 'held_for_review' ||
 		reason === 'merge_conflict_parked' ||
 		reason === 'metadata_conflict_parked' ||
 		reason === 'staged_reference_landing_refused'
@@ -192,6 +193,13 @@ export function classifyWebRun(run: WebRunOutcomeInput): WebRunOutcome {
 		return {
 			label: 'Partial success',
 			title: 'Work landed, but the run blocked before a clean completion.',
+			tone: 'amber',
+		};
+	}
+	if (run.stopReason === 'held_for_review') {
+		return {
+			label: 'Held for review',
+			title: 'The run kept its commits on a locked branch for review; main is unchanged until a lead lands it with aidd land.',
 			tone: 'amber',
 		};
 	}

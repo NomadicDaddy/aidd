@@ -12,7 +12,12 @@ import { z } from 'zod/v4';
  */
 export const FEATURE_PARK_KINDS = ['blocked-verification', 'failed-gate'] as const;
 
-const featureBlockingContextSchema = z.object({
+/** The park kind of a record whose completing run kept its commits on a held branch for review:
+ * it carries the branch pin instead of gate output, and only a person moves it on (after
+ * `aidd land`, through `aidd records change`). */
+export const HELD_FOR_REVIEW_PARK_KIND = 'held-for-review';
+
+const gateBlockingContextSchema = z.object({
 	commands: z.array(z.string()),
 	kind: z.enum(FEATURE_PARK_KINDS).optional(),
 	outcomeStatus: z.string().optional(),
@@ -21,7 +26,34 @@ const featureBlockingContextSchema = z.object({
 	reason: z.string(),
 });
 
+const heldBlockingContextSchema = z.object({
+	held: z.object({
+		branch: z.string(),
+		head: z.string(),
+		runId: z.string(),
+		worktree: z.string(),
+	}),
+	kind: z.literal(HELD_FOR_REVIEW_PARK_KIND),
+	parkedAt: z.string(),
+	reason: z.string(),
+});
+
+const featureBlockingContextSchema = z.union([
+	heldBlockingContextSchema,
+	gateBlockingContextSchema,
+]);
+
+export type GateBlockingContext = z.infer<typeof gateBlockingContextSchema>;
+export type HeldBlockingContext = z.infer<typeof heldBlockingContextSchema>;
 export type FeatureBlockingContext = z.infer<typeof featureBlockingContextSchema>;
+
+/** The held branch pin of a record parked for review, or undefined for any other record. */
+export function heldForReview(feature: {
+	blockingContext?: unknown;
+}): HeldBlockingContext | undefined {
+	const parsed = heldBlockingContextSchema.safeParse(feature.blockingContext);
+	return parsed.success ? parsed.data : undefined;
+}
 
 export const featureSchema = z
 	.object({

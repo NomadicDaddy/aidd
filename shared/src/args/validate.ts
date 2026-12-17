@@ -16,6 +16,12 @@ export function validateParsedArgs(args: ParsedArgs): void {
 	if (args.auditLiveTree && args.worktree) {
 		throw new ArgsError('--audit-live-tree cannot be combined with --worktree');
 	}
+	if (args.worktreeHold && !args.worktree) {
+		throw new ArgsError('--hold requires --worktree');
+	}
+	if (args.worktreeHold && args.auditMode) {
+		throw new ArgsError('--hold applies only to a coding run, not an audit');
+	}
 	if (args.skillId && args.customPrompt) {
 		throw new ArgsError('--skill cannot be combined with --prompt');
 	}

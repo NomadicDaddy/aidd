@@ -47,6 +47,7 @@ const baseArgs: ParsedArgs = {
 	ignoreRest: false,
 	version: false,
 	worktree: false,
+	worktreeHold: false,
 	writeAllowlist: [],
 };
 

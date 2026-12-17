@@ -1,4 +1,4 @@
-import type { FeatureBlockingContext } from 'aidd-shared/metadata/features';
+import type { GateBlockingContext } from 'aidd-shared/metadata/features';
 
 import type { IterationDetails } from '../details/types.ts';
 
@@ -18,7 +18,7 @@ export function buildFeatureBlockingContext(
 	details: IterationDetails,
 	reason: string,
 	parkedAt: string,
-): FeatureBlockingContext {
+): GateBlockingContext {
 	const recovery = details.outcome.activeVerificationRecovery;
 	const commands = recovery
 		? uniqueOrdered([recovery.timedOutCommand, ...recovery.commands])

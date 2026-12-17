@@ -33,6 +33,10 @@ export {
 	type FeatureSelectionOptions,
 	type FeatureStats,
 	type FeatureValidationResult,
+	type GateBlockingContext,
+	HELD_FOR_REVIEW_PARK_KIND,
+	type HeldBlockingContext,
+	heldForReview,
 } from './features/types.ts';
 export {
 	FEATURE_STATUSES,

@@ -117,6 +117,7 @@ export type StopReason =
 	| 'completed'
 	| 'exit_error'
 	| 'flailing'
+	| 'held_for_review'
 	| 'max_iterations'
 	| 'merge_conflict_parked'
 	| 'metadata_conflict_parked'

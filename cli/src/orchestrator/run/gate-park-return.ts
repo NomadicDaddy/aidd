@@ -60,7 +60,10 @@ function returned(feature: Feature, runId: string, now: string): Feature {
 	const { blockingContext, ...rest } = feature;
 	// The park records a failing gate when one was seen; without one, the work simply never got
 	// committed, and the note says only that (Morticia #47608).
-	const commands = blockingContext?.commands.join(', ');
+	const commands =
+		blockingContext && 'commands' in blockingContext
+			? blockingContext.commands.join(', ')
+			: undefined;
 	const why = commands
 		? `${commands} kept its completion from committing`
 		: 'its completion was never committed';

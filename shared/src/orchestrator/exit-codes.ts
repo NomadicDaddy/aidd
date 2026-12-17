@@ -23,7 +23,8 @@ const exitCodeLabels: Record<number, string> = {
 	[orchestratorExitCodes.flailing]: 'flailing (repeated non-productive iterations)',
 	[orchestratorExitCodes.generalError]: 'general error',
 	[orchestratorExitCodes.idleTimeout]: 'idle timeout',
-	[orchestratorExitCodes.mergeConflictParked]: 'merge conflict parked',
+	[orchestratorExitCodes.mergeConflictParked]:
+		'parked: the run work is kept for a person (merge conflict, refused landing or held for review)',
 	[orchestratorExitCodes.missingResult]: 'no AIDD_RESULT emitted',
 	[orchestratorExitCodes.noAssistant]: 'no assistant output',
 	[orchestratorExitCodes.providerError]: 'provider error',

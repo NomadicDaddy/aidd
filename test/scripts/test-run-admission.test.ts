@@ -12,6 +12,7 @@ import {
 	RUN_ENV,
 } from '../../scripts/lib/test-run/admission.ts';
 import { currentEndpointPlatform, listEndpoints } from '../../scripts/lib/test-run/endpoints.ts';
+import { type PhaseMarks, phaseMarksIn } from '../../scripts/lib/test-run/phase-marks.ts';
 import {
 	acquireRunLock,
 	listenUnique,
@@ -22,6 +23,7 @@ import {
 } from '../../scripts/lib/test-run/run-lock.ts';
 import { sweepOrphanTestTempTrees } from '../../scripts/lib/test-temp-root.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempDirSync } from '../_helpers/temp.ts';
 
 // remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criteria 4-6 (plan r7):
 // a token for this checkout is honoured only while the OS lists the delegation that proves it, it
@@ -30,12 +32,15 @@ import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
 const platform = currentEndpointPlatform();
 const list = () => listEndpoints(platform);
+/** Marks of this file's own, so tests never touch the shared phase marks. */
+const marks = phaseMarksIn(testTempDirSync('phase-marks-'));
 
 function input(key: string, token: string, extra: Partial<AdmissionInput> = {}): AdmissionInput {
 	return {
 		env: { [RUN_ENV]: `${key}:${token}` },
 		key,
 		list,
+		marks,
 		pid: 5001,
 		platform,
 		ppid: 5000,
@@ -66,7 +71,13 @@ describe('admission', () => {
 
 	test('a malformed marker for this checkout refuses instead of starting fresh', async () => {
 		const key = newRunToken();
-		for (const value of [`${key}:`, `${key}:XYZ`, `${key}:abc`, `${key}:${newRunToken()}:x`]) {
+		for (const value of [
+			key,
+			`${key}:`,
+			`${key}:XYZ`,
+			`${key}:abc`,
+			`${key}:${newRunToken()}:x`,
+		]) {
 			const admission = await admitToRun(input(key, 'ab', { env: { [RUN_ENV]: value } }));
 			expect(admission.kind).toBe('refused');
 			if (admission.kind === 'refused') expect(admission.reason).toContain('malformed');
@@ -101,12 +112,43 @@ describe('admission', () => {
 		expect(early.kind).toBe('admitted');
 		const serial = await admitToRun(input(key, token, { env, pid: 5000, ppid: 4999 }));
 		expect(serial.kind).toBe('admitted');
-		// Roger #102582 (1): the serial process is a member, so a bun test its body starts (same
-		// nonce, its ppid the phase pid) is refused; only Bun's coordinator, never a member, has workers.
+		// Roger #102582 (1): the serial process marked its phase, so a bun test its body starts (same
+		// nonce, its ppid the phase pid) is refused; Bun's coordinator never marks, so its workers are not.
 		const nested = await admitToRun(input(key, token, { env, pid: 5002 }));
 		expect(nested.kind).toBe('refused');
 		if (nested.kind === 'refused') expect(nested.reason).toContain('started inside run');
+		// Roger #102595: the serial process dies, so its member goes, while run-tests still lists P
+		// and T. The mark outlives it, so a nested process polling now is still refused.
 		for (const a of [early, serial]) if (a.kind === 'admitted') await a.member.close();
+		const late = await admitToRun(input(key, token, { env, pid: 5003 }));
+		expect(late.kind).toBe('refused');
+		if (late.kind === 'refused') expect(late.reason).toContain('started inside run');
+		await phase.close();
+		await holder.run.release();
+	});
+
+	test('a phase process that cannot mark its phase refuses and gives up its member', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const gen = newRunToken();
+		const holder = await hold(key, token, 4999);
+		const phase = await listenUnique(phaseName(key, token, gen, 5000), platform);
+		const readOnly: PhaseMarks = {
+			clear: () => {},
+			mark: () => {
+				throw new Error('read-only for the test');
+			},
+			marked: () => false,
+		};
+		const env = { [PHASE_ENV]: gen, [RUN_ENV]: `${key}:${token}` };
+		const refused = await admitToRun(
+			input(key, token, { env, marks: readOnly, pid: 5000, ppid: 4999 }),
+		);
+		expect(refused.kind).toBe('refused');
+		if (refused.kind === 'refused') expect(refused.reason).toContain('could not be marked');
+		const names = await listEndpoints(platform);
+		if (names.kind === 'listed')
+			expect(names.names.has(memberName(key, token, 5000))).toBe(false);
 		await phase.close();
 		await holder.run.release();
 	});

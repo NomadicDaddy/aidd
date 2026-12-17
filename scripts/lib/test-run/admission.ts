@@ -9,18 +9,19 @@
  * its delegation:
  * - a delegate (run-tests under coverage) needs its parent's holder `T-R-<ppid>`;
  * - a worker needs some holder `T-R-*` of the run and its phase: either `P-R-G-<pid>` (it is the
- *   phase's `bun test` process, as in a serial or one-file phase), or `P-R-G-<ppid>` while its
- *   parent has no member `M-R-<ppid>`.
- * That last condition tells Bun's own parallel workers from a `bun test` that a test body starts
- * (same nonce, its ppid the phase's pid). Bun's coordinator spawns workers and never loads the
- * preload, so it never opens a member; a phase process that runs tests itself loads the preload,
- * which opens its member before any test body runs (Roger #102582). An env marker could not carry
- * this: `Bun.spawn` without `env` passes the env as it was at startup.
+ *   phase's `bun test` process, as in a serial or one-file phase), or `P-R-G-<ppid>` while that
+ *   phase carries no mark.
+ * A process admitted on its own pid marks its phase before any test body runs (phase-marks.ts), so
+ * a `bun test` a test body starts (same nonce, its ppid the phase's pid) is refused for as long as
+ * the phase lasts, even after the phase process dies (Roger #102582, #102595). Bun's parallel
+ * coordinator never loads the preload, so it never marks, and its workers are admitted. An env
+ * marker could not carry this: `Bun.spawn` without `env` passes the env as it was at startup.
  * Unproven, it re-lists until its wait runs out, then refuses. It never falls back to a fresh run
  * (Roger #102547). A token for another checkout is ignored, and that process starts fresh; a marker
- * for this checkout whose token is malformed refuses (Roger #102582).
+ * for this checkout with a missing or malformed token refuses (Roger #102582, #102595).
  */
 import { type Endpoint, type EndpointListing, type EndpointPlatform } from './endpoints.ts';
+import { defaultPhaseMarks, phaseMarkName, type PhaseMarks } from './phase-marks.ts';
 import {
 	listenUnique,
 	listOrHeld,
@@ -50,6 +51,8 @@ export interface AdmissionInput {
 	readonly hooks?: { readonly afterMemberListening?: () => Promise<void> };
 	readonly key: string;
 	readonly list: () => Promise<EndpointListing>;
+	/** Where phases are marked as running tests in their own process; defaults to the shared marks. */
+	readonly marks?: PhaseMarks;
 	readonly pid: number;
 	readonly platform: EndpointPlatform;
 	readonly ppid: number;
@@ -71,7 +74,8 @@ export function runMarkerFor(env: NodeJS.ProcessEnv, key: string): RunMarker {
 	const value = env[RUN_ENV];
 	if (value === undefined) return { kind: 'none' };
 	const separator = value.indexOf(':');
-	if (separator === -1 || value.slice(0, separator) !== key) return { kind: 'none' };
+	if (separator === -1) return value === key ? { kind: 'malformed', value } : { kind: 'none' };
+	if (value.slice(0, separator) !== key) return { kind: 'none' };
 	const token = value.slice(separator + 1);
 	return /^[0-9a-f]{16}$/.test(token) ? { kind: 'token', token } : { kind: 'malformed', value };
 }
@@ -101,8 +105,8 @@ export async function admitToRun(input: AdmissionInput): Promise<Admission> {
 		const listing = await listOrHeld(input.list);
 		if (listing.kind === 'listed') {
 			last = runEndpointsOf(listing.names, input.key).filter((e) => e.token === token);
-			const holderPid = proofOf(input, token, last);
-			if (holderPid !== undefined) return { holderPid, kind: 'admitted', member, token };
+			const proof = proofOf(input, token, last);
+			if (proof !== undefined) return admit(input, token, member, proof);
 		}
 		if (performance.now() >= deadline) break;
 		await sleep(RELIST_INTERVAL_MS);
@@ -111,22 +115,52 @@ export async function admitToRun(input: AdmissionInput): Promise<Admission> {
 	return { kind: 'refused', reason: refusalReason(input, token, last) };
 }
 
-/** The holder pid that admits this process, or undefined while its delegation is unproven. */
-function proofOf(input: AdmissionInput, token: string, ofRun: RunEndpoint[]): number | undefined {
-	const holders = ofRun.filter((e) => e.role === 'holder');
-	if (input.role === 'delegate') return holders.find((e) => e.pid === input.ppid)?.pid;
-	const gen = input.env[PHASE_ENV];
-	if (gen === undefined) return undefined;
-	const listed = (pid: number): boolean =>
-		ofRun.some((e) => e.role === 'phase' && e.name === phaseName(input.key, token, gen, pid));
-	const ownPhase = listed(input.pid);
-	const workerOfPhase = listed(input.ppid) && !parentIsMember(input, ofRun);
-	return ownPhase || workerOfPhase ? holders[0]?.pid : undefined;
+interface Proof {
+	readonly holderPid: number;
+	/** The phase mark this process must write: it is the phase's own `bun test` process. */
+	readonly ownPhaseMark?: string;
 }
 
-/** Whether this process's parent is a member of the run: a test process, not Bun's coordinator. */
-function parentIsMember(input: AdmissionInput, ofRun: RunEndpoint[]): boolean {
-	return ofRun.some((e) => e.role === 'member' && e.pid === input.ppid);
+/** What admits this process, or undefined while its delegation is unproven. */
+function proofOf(input: AdmissionInput, token: string, ofRun: RunEndpoint[]): Proof | undefined {
+	const holders = ofRun.filter((e) => e.role === 'holder');
+	if (input.role === 'delegate') {
+		const holderPid = holders.find((e) => e.pid === input.ppid)?.pid;
+		return holderPid === undefined ? undefined : { holderPid };
+	}
+	const gen = input.env[PHASE_ENV];
+	const holderPid = holders[0]?.pid;
+	if (gen === undefined || holderPid === undefined) return undefined;
+	const listed = (pid: number): boolean =>
+		ofRun.some((e) => e.role === 'phase' && e.name === phaseName(input.key, token, gen, pid));
+	const mark = phaseMarkName(input.key, token, gen);
+	if (listed(input.pid)) return { holderPid, ownPhaseMark: mark };
+	return listed(input.ppid) && !marksOf(input).marked(mark) ? { holderPid } : undefined;
+}
+
+/** Admits the process; the phase's own process first marks its phase, or refuses when it cannot. */
+async function admit(
+	input: AdmissionInput,
+	token: string,
+	member: Endpoint,
+	proof: Proof,
+): Promise<Admission> {
+	if (proof.ownPhaseMark !== undefined) {
+		try {
+			marksOf(input).mark(proof.ownPhaseMark);
+		} catch (err) {
+			await member.close();
+			return {
+				kind: 'refused',
+				reason: `its test phase could not be marked (${String(err)})`,
+			};
+		}
+	}
+	return { holderPid: proof.holderPid, kind: 'admitted', member, token };
+}
+
+function marksOf(input: AdmissionInput): PhaseMarks {
+	return input.marks ?? defaultPhaseMarks();
 }
 
 function refusalReason(
@@ -137,7 +171,11 @@ function refusalReason(
 	if (ofRun === undefined) {
 		return `the test-run endpoints could not be read, so this process cannot prove it belongs to run ${token}`;
 	}
-	const parentInRun = ofRun.some((e) => e.role !== 'holder' && e.pid === input.ppid);
+	const gen = input.env[PHASE_ENV];
+	const inMarkedPhase =
+		gen !== undefined && marksOf(input).marked(phaseMarkName(input.key, token, gen));
+	const parentInRun =
+		inMarkedPhase || ofRun.some((e) => e.role !== 'holder' && e.pid === input.ppid);
 	if (parentInRun) {
 		return (
 			`this is a test run started inside run ${token} of the same checkout, which already owns ` +

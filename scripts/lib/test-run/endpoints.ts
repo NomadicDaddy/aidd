@@ -43,7 +43,11 @@ export function currentEndpointPlatform(): EndpointPlatform {
 	return 'linux';
 }
 
-/** Where macOS endpoint files live: short and fixed, so every address fits `sun_path`. */
+/**
+ * Where macOS endpoint files live: short and fixed, so every address fits `sun_path`. The first
+ * user to run creates it with their default mode, so on a Mac shared by two users the second one's
+ * bind fails with EACCES and the run refuses: fail closed, never unsafe (Morticia #102593).
+ */
 export function macEndpointDir(): string {
 	return '/tmp/aidd-tr';
 }

@@ -7,6 +7,7 @@ import {
 	isolatedTestEnv,
 	prepareIsolatedProfile,
 } from '../../scripts/lib/test-run/isolated-profile.ts';
+import { defaultPhaseMarks, phaseMarkName } from '../../scripts/lib/test-run/phase-marks.ts';
 import { listenUnique, newRunToken, phaseName } from '../../scripts/lib/test-run/run-lock.ts';
 import { acquireTestRunLock, type HeldRun, runEnvFor } from '../../scripts/lib/test-run-lock.ts';
 import { testTempRootFor } from '../../scripts/lib/test-temp-root.ts';
@@ -85,6 +86,10 @@ export async function runPreloadChild(options: PreloadRunOptions): Promise<Prelo
 		return { bodyRan: existsSync(files.sentinel), exitCode, ...(nested && { nested }), stderr };
 	} finally {
 		await phase?.close();
+		// The child marked its phase when admitted on its own pid; run-tests clears it the same way.
+		if (run?.held !== undefined) {
+			defaultPhaseMarks().clear(phaseMarkName(run.held.key, run.held.token, gen));
+		}
 		await run?.held?.release();
 		if (options.mode === 'nested') await removeTempTree(testTempRootFor(root));
 	}

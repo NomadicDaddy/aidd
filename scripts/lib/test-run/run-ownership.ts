@@ -14,6 +14,7 @@
  */
 import { type Admission, PHASE_ENV, RUN_ENV } from './admission.ts';
 import { currentEndpointPlatform, type Endpoint, listEndpoints } from './endpoints.ts';
+import { defaultPhaseMarks, phaseMarkName } from './phase-marks.ts';
 import {
 	acquireRunLock,
 	type HeldRun,
@@ -91,10 +92,24 @@ function ownership(
 	return {
 		lostHolder,
 		newPhase: newRunToken,
-		openPhase: (gen, pid) =>
-			listenUnique(phaseName(key, token, gen, pid), currentEndpointPlatform()),
+		openPhase: (gen, pid) => openPhase(key, token, gen, pid),
 		phaseEnv: (gen) => ({ [PHASE_ENV]: gen, [RUN_ENV]: `${key}:${token}` }),
 		release,
+	};
+}
+
+/**
+ * Phase `gen`'s endpoint. Closing it closes the endpoint first and only then clears the phase's
+ * mark, so no worker is ever admitted on a marked phase through its ppid (phase-marks.ts).
+ */
+async function openPhase(key: string, token: string, gen: string, pid: number): Promise<Endpoint> {
+	const endpoint = await listenUnique(phaseName(key, token, gen, pid), currentEndpointPlatform());
+	return {
+		close: async () => {
+			await endpoint.close();
+			defaultPhaseMarks().clear(phaseMarkName(key, token, gen));
+		},
+		name: endpoint.name,
 	};
 }
 

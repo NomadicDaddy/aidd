@@ -68,7 +68,8 @@ export interface ShellToken {
 	 * {@link QUOTED_SPAN}. Brace expansion, globbing and `$'...'` quoting all act on this view.
 	 */
 	unquoted: string;
-	/** The word exactly as bash passes it on: {@link text} without its unquoted escapes' backslashes. */
+	/** The scanner's quote and escape reading: {@link text}, but each unquoted escape loses its `\`.
+	 * Quoted text is as the scanner reads it, a protected `$` included. */
 	value: string;
 }
 
@@ -89,8 +90,6 @@ interface Scan {
 	/** Unquoted `((` not yet closed: `<<` inside is a shift, not a heredoc. */
 	arithmetic: number;
 	chars: string[];
-	/** Where in {@link text} each unquoted escape's backslash sits, which bash drops. */
-	escapes: number[];
 	/** The gap since the last word; after the scan, the gap after the last word. */
 	gap: string;
 	index: number;
@@ -100,6 +99,13 @@ interface Scan {
 	text: string;
 	tokens: ShellToken[];
 	unquoted: string;
+	value: string;
+}
+
+/** Adds to the word; only an unquoted escape gives a different {@link ShellToken.value}. */
+function append(scan: Scan, text: string, value = text): void {
+	scan.text += text;
+	scan.value += value;
 }
 
 /**
@@ -121,16 +127,15 @@ function endsBashWord(ch: string): boolean {
 
 function flush(scan: Scan): void {
 	if (scan.text !== '') {
-		const { escapes, gap, text, unquoted } = scan;
-		const value = [...text].filter((_, at) => !escapes.includes(at)).join('');
+		const { gap, text, unquoted, value } = scan;
 		scan.tokens.push({ gap, inert: false, text, unquoted, value });
 		scan.gap = '';
 	} else if (scan.unquoted !== '') {
 		scan.gap += EMPTY_WORD;
 	}
-	scan.escapes = [];
 	scan.text = '';
 	scan.unquoted = '';
+	scan.value = '';
 }
 
 function readSingleQuoted(scan: Scan): void {
@@ -142,7 +147,7 @@ function readSingleQuoted(scan: Scan): void {
 			scan.quoted.push({ end: scan.index + 1, quote: "'", start });
 			return;
 		}
-		scan.text += ch === '$' ? PROTECTED_DOLLAR : ch;
+		append(scan, ch === '$' ? PROTECTED_DOLLAR : ch);
 	}
 	scan.problem = 'an unterminated quote';
 }
@@ -158,10 +163,10 @@ function readDoubleQuoted(scan: Scan): void {
 		}
 		const next = scan.chars[scan.index + 1];
 		if (ch === '\\' && next !== undefined && DOUBLE_QUOTE_ESCAPES.has(next)) {
-			scan.text += next === '$' ? PROTECTED_DOLLAR : next;
+			append(scan, next === '$' ? PROTECTED_DOLLAR : next);
 			scan.index += 1;
 		} else {
-			scan.text += ch;
+			append(scan, ch);
 		}
 	}
 	scan.problem = 'an unterminated quote';
@@ -186,10 +191,8 @@ function readComment(scan: Scan): void {
 /** Text that holds no quotes to bash, read as words so the checks still see all of it. */
 function pushTextWords(scan: Scan, start: number, end: number): void {
 	const words = scan.chars.slice(start, end).join('').replace(/["']/g, '').split(TEXT_WORD_END);
-	for (const text of words) {
-		if (text !== '')
-			scan.tokens.push({ gap: '', inert: true, text, unquoted: text, value: text });
-	}
+	for (const text of words.filter((word) => word !== ''))
+		scan.tokens.push({ gap: '', inert: true, text, unquoted: text, value: text });
 }
 
 /** Called on the first `<` of `<<`. The delimiter word still tokenizes as an ordinary word. */
@@ -233,8 +236,7 @@ function isEscaped(chars: string[], index: number): boolean {
 function scanUnquoted(scan: Scan, ch: string): void {
 	const next = scan.chars[scan.index + 1];
 	if (ch === '\\' && next !== undefined) {
-		scan.escapes.push([...scan.text].length);
-		scan.text += ch + next;
+		append(scan, ch + next, next);
 		scan.unquoted += ch + next;
 		scan.index += 1;
 	} else if (ch === "'") {
@@ -255,7 +257,7 @@ function scanUnquoted(scan: Scan, ch: string): void {
 		if (ch === '\n' && scan.arithmetic > 0) scan.problem = 'a `((` still open across lines';
 		if (ch === '\n' && scan.pending.length > 0) readHeredocs(scan);
 	} else {
-		scan.text += ch;
+		append(scan, ch);
 		scan.unquoted += ch;
 	}
 }
@@ -264,7 +266,6 @@ export function scanShell(command: string): Scan {
 	const scan: Scan = {
 		arithmetic: 0,
 		chars: Array.from(command),
-		escapes: [],
 		gap: '',
 		index: 0,
 		pending: [],
@@ -273,6 +274,7 @@ export function scanShell(command: string): Scan {
 		text: '',
 		tokens: [],
 		unquoted: '',
+		value: '',
 	};
 	for (; scan.index < scan.chars.length; scan.index += 1) {
 		scanUnquoted(scan, scan.chars[scan.index] as string);

@@ -106,10 +106,10 @@ function readingWritesGitDirectory(reading: string, cwd: string, root: string): 
  * The files the command's redirections write, read from the shell scanner's own operators and
  * words: split quoting is one word (`>.g"it"/config`), and an escaped or quoted `>` is a word, not
  * an operator. Comment and heredoc words come with no operator before them, so they redirect
- * nothing. Each target is the path bash opens: an unquoted backslash escape becomes the character it
- * escapes (`a\>b` is `a>b`, `.git\ ` is `.git `), and a quoted backslash stays, where Git for
- * Windows reads it as a separator (`'.git\config'`). The destructive-git check reads words the
- * same way.
+ * nothing. Each target is the token's value, the scanner's quote and escape reading: an unquoted
+ * backslash escape becomes the character it escapes (`a\>b` is `a>b`, `.git\ ` is `.git `), and a
+ * backslash in single quotes stays, where Git for Windows reads it as a separator
+ * (`'.git\config'`). The destructive-git check reads words the same way.
  */
 function redirectTargets(reading: string): string[] {
 	return tokenizeShell(reading)

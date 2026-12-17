@@ -176,11 +176,11 @@ function quotedTextDiscards(segment: string, root: string): boolean {
 }
 
 /**
- * The words of one simple command, three ways. Bash drops an unquoted backslash and keeps a quoted
- * one, which Git for Windows reads as a path separator, so `'src\..'` reaches the repository root
- * and `git re\store 'src\..'` needs both rules at once. The first reading is the words as bash
- * passes them; the others drop or keep every backslash. The destructive-git and .git-directory
- * checks both judge all three, and any reading can deny.
+ * The words of one simple command, three ways. Bash drops an unquoted escape's backslash and keeps
+ * one in single quotes, which Git for Windows reads as a path separator, so `'src\..'` reaches the
+ * repository root and `git re\store 'src\..'` needs both rules at once. The first reading is each
+ * token's value, the scanner's quote and escape reading; the others drop or keep every backslash.
+ * The destructive-git and .git-directory checks both judge all three, and any reading can deny.
  */
 export function wordReadings(segment: string): string[][] {
 	const tokens = tokenizeShell(segment);

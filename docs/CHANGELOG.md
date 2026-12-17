@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.30] - 2026-12-16
+
+### Fixed
+
+- The native agent's bash tool now reads each word's backslashes the way bash does. Bash drops a backslash outside quotes and keeps one inside them, which Git for Windows reads as a path separator, so `git re\store 'src\..'` runs `git restore` on the repository root. The destructive-git check judged the command with every backslash dropped and with every backslash kept, neither of which is that command, and let it run. It now also judges the words exactly as bash passes them, so that command and the same forms of `git checkout --` and `git rm -rf` are refused, while `git restore 'src\x.ts'` stays allowed. The `.git`-directory refusal from 3.11.28 had the same gap (`r\m -rf '.git\index'` was allowed) and now reads words the same way. Its redirection targets are read exactly too, so `> '.git'\x`, which writes the file `.gitx`, is no longer refused.
+
 ## [3.11.29] - 2026-12-16
 
 ### Fixed

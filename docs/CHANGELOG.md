@@ -8,6 +8,13 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.32] - 2026-12-16
+
+### Changed
+
+- A consolidate-features run now folds findings and trims notes through `aidd records`, the same command seats use, instead of its own archive and write steps. The run builds the command from the running aidd's own source into the project's `.aidd/bin/aidd-records.js` and records the bundle's sha256 in its active-run record. From inside the run, the command accepts only a `fold` or a notes trim (an `--at`-pinned `change` that rewrites one record's notes and nothing else), and only after proving the caller is that run. The run named by `AIDD_AGENT_RUN_ID` must hold the checkout lease, and be an ancestor of the calling process, under the same run id, pid and process start time. The proof checks the bundle's hash too. The apply takes its own claim beside the run's lease, so a second apply refuses. It checks the proof again, and that no other run is active, before writing and once more just before publishing. Every other caller, operation or extra run gets the refusal it got before, and `AIDD_EXT_RUN_ID` is never read for this. The run's agent can write `.aidd`, so this proof keeps out stray and forged callers but isn't a security boundary.
+- A pinned notes trim archives the original under a folder named by its `--at` time, as a pinned fold does, because the new notes cite that path. The check now prints a pinned archive's path, so the note can be written before the apply.
+
 ## [3.11.31] - 2026-12-16
 
 ### Added

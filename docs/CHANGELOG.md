@@ -8,6 +8,17 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.34] - 2026-12-17
+
+### Added
+
+- The **Milestones** tab can merge milestones. Tick one or more (or use Select all), pick the milestone to merge them into, and choose **Merge**. The preview lists the milestones that will be removed, each feature that moves (as "merged into <target>"), and any warnings, the same way a delete does, and nothing is written until you apply it. The merge keeps the target's place in the roadmap, moves each selected milestone's features to the target, and corrects a shipped version that no longer fits only on the features it moved. You can't merge every milestone away, or merge into a milestone that is part of the selection.
+- `POST /api/v1/projects/:id/milestones/merge` takes `{milestones, targetMilestone, dryRun?, expectPlanToken?}`. A dry run returns the plan and a `planToken`. An apply must send that token, and is refused with 409 and `code: 'stale_preview'` when the roadmap, the plan or its warnings changed since the preview, or when a selected or target milestone is gone. A run in flight, or another process holding the project's checkout, is refused with a 409 that has no code, and the dialog stays open so you can try again. On a volume aidd can't prove is local, which includes every macOS volume, the apply is refused because it can't take the checkout, while the preview still works.
+
+### Changed
+
+- The control panel's milestone operations (create, edit, delete, reassign and merge, previews included) now run one at a time for each project, so two of them can no longer read the same roadmap and overwrite each other. Operations on different projects still run side by side.
+
 ## [3.11.33] - 2026-12-17
 
 ### Added

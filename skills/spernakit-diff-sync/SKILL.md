@@ -3,6 +3,7 @@ name: spernakit-diff-sync
 description: 'Compare targeted file pairs between Spernakit and a derived application, classify three-way template drift, and apply evidence-backed synchronization in the correct direction. Use for focused drift correction, backporting a proven derived-app fix, or adopting a small set of current template files; use spernakit-template-refactor for whole-application realignment.'
 metadata:
     aidd-category: spernakit-fleet
+    aidd-outside-project: changes other projects too
 ---
 
 # Synchronize Spernakit Drift

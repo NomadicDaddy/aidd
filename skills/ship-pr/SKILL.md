@@ -3,6 +3,7 @@ name: ship-pr
 description: "Publish local work as a GitHub pull request: group changes into commits, create or push a branch, and open a labeled PR. Use for 'ship it', commit-and-PR, or open-PR requests; excludes amend, force-push, and existing-PR workflows."
 metadata:
     aidd-category: runtime
+    aidd-outside-project: publishes the work
 ---
 
 # Ship a Pull Request

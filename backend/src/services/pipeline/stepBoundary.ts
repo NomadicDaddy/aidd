@@ -18,7 +18,8 @@ import { stringifyError } from './helpers.ts';
 const METADATA_ALLOWLIST = ['.aidd'];
 const UNCHECKABLE = 'Metadata-only session could not be checked against the .aidd/ write boundary';
 
-/** The failure_kind a step row carries when it failed at the metadata-only write boundary. */
+/** The failure_kind a step row carries when it failed at the metadata-only write boundary, or was
+ * refused because it doesn't fit the session's hold. Nothing continues past it. */
 export const WRITE_BOUNDARY: StepFailureKind = 'write-boundary';
 /** The failure_kind an in-flight row carries while one of its hooks' boundary checks is owed. */
 export const BOUNDARY_PENDING: StepFailureKind = 'boundary-pending';

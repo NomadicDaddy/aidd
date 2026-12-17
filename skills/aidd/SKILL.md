@@ -3,6 +3,7 @@ name: aidd
 description: Launch aidd to run a named skill against a registered local project, then report the run and outcome. Use for /aidd followed by project, skill and optional skill arguments, or an explicit request to delegate that workflow to aidd.
 metadata:
     aidd-category: runtime
+    aidd-outside-project: starts runs in other projects
 ---
 
 # Launch aidd

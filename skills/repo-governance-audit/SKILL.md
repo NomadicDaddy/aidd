@@ -3,6 +3,7 @@ name: repo-governance-audit
 description: 'Audit and optionally remediate GitHub and local repository governance across configured local roots, including branches, merge and security settings, Actions permissions, remotes, repository discovery, and documented exceptions. Use for repository policy checks.'
 metadata:
     aidd-category: audit-remediation
+    aidd-outside-project: changes other projects too
 ---
 
 # Repository Governance Audit

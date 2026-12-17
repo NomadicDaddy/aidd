@@ -3,6 +3,7 @@ name: spernakit-template-refactor
 description: 'Assess and realign a derived application with the Spernakit template while preserving intentional domain differences and behavior. Use to remediate whole-application template drift or clean up unjustified divergence; use spernakit-diff-sync for a focused file set.'
 metadata:
     aidd-category: spernakit-fleet
+    aidd-outside-project: can change other projects too
     spernakit-references: docs/template/STACK.md, docs/template/DEVELOPMENT.md
 ---
 

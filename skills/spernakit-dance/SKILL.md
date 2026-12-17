@@ -3,6 +3,7 @@ name: spernakit-dance
 description: 'Run The Dance: upgrade Spernakit-derived apps to a released template version, syncing each app via three-way base comparison, then test, remediate, verify, and report with checkpointed resume. The template and each app release through cut-release. Use for The Dance or fleet-wide template propagation.'
 metadata:
     aidd-category: spernakit-fleet
+    aidd-outside-project: changes other projects too
     aidd-contracts: >-
         humanize-docs, spernakit-template-upgrade,
         spernakit-template-refactor, spernakit-diff-sync, spernakit-tester, bug2feature,

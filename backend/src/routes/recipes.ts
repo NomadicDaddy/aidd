@@ -2,8 +2,11 @@ import { SAFE_BACKEND_ARG_PATTERN } from 'aidd-shared/backends/safe-arg';
 import { Elysia, t } from 'elysia';
 
 import type { WebContext } from '../context.ts';
+import type { RecipeDefinition } from '../types.ts';
 
 import { HttpError } from '../services/errors.ts';
+import { recipeHoldOption } from '../services/pipeline/heldRecipe.ts';
+import { withHoldOptions } from '../services/pipeline/holdOptions.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const safeModelArg = t.String({ pattern: SAFE_BACKEND_ARG_PATTERN });
@@ -54,21 +57,22 @@ const recipeBody = t.Object({
 });
 
 export function createRecipesRoutes(context: WebContext) {
+	const all = async (recipes: RecipeDefinition[]) => ({
+		recipes: await withHoldOptions(context.recipeService, recipes),
+	});
+	const one = async (recipe: RecipeDefinition) => ({
+		recipe: { ...recipe, holdOption: await recipeHoldOption(recipe, context.recipeService) },
+	});
 	return new Elysia({ prefix: '/api/v1/recipes' })
-		.get('/', async () => ({ recipes: await context.recipeService.listRecipes() }))
-		.post('/reload', async () => ({ recipes: await context.recipeService.reloadRecipes() }))
-		.get(
-			'/:id',
-			async ({ params }) => ({
-				recipe: await context.recipeService.readRecipe(params.id),
-			}),
-			{ params: t.Object({ id: t.String() }) },
-		)
+		.get('/', async () => all(await context.recipeService.listRecipes()))
+		.post('/reload', async () => all(await context.recipeService.reloadRecipes()))
+		.get('/:id', async ({ params }) => one(await context.recipeService.readRecipe(params.id)), {
+			params: t.Object({ id: t.String() }),
+		})
 		.put(
 			'/:id',
-			async ({ body, params }) => ({
-				recipe: await context.recipeService.writeRecipePayload(params.id, body),
-			}),
+			async ({ body, params }) =>
+				one(await context.recipeService.writeRecipePayload(params.id, body)),
 			{ body: recipeBody, params: t.Object({ id: t.String() }) },
 		)
 		.delete(
@@ -87,9 +91,7 @@ export function createRecipesRoutes(context: WebContext) {
 		)
 		.post(
 			'/:id/reload',
-			async ({ params }) => ({
-				recipe: await context.recipeService.reloadRecipe(params.id),
-			}),
+			async ({ params }) => one(await context.recipeService.reloadRecipe(params.id)),
 			{ params: t.Object({ id: t.String() }) },
 		)
 		.post(

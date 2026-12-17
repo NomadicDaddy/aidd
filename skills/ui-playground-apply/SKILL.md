@@ -3,6 +3,7 @@ name: ui-playground-apply
 description: 'Review, confirm, ingest, and apply UI changes from a provenance-backed *-ui-playground to its source site, excluding fixture-only code and preserving routes, data contracts, behavior, and accessibility. Use when designer changes are ready for production review or when checking what differs; after an approved site commit, chain ui-playground-sync to advance the source baseline and preserve any remaining playground work.'
 metadata:
     aidd-category: runtime
+    aidd-outside-project: changes other projects too
     aidd-contracts: ui-playground-sync
 ---
 

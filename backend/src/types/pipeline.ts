@@ -142,7 +142,24 @@ export interface PipelineStepResultRecord {
 	stepType: 'hook' | RecipeStepType;
 }
 
+/** What a launch form can offer under "Hold for review" (pipeline/heldRecipe.ts). */
+export interface RecipeHoldOption {
+	/** Its sessions always hold, whether or not the person asks. */
+	required: boolean;
+	/** Why it can't hold, in words that follow "Not available for this recipe: ". */
+	unavailable?: string;
+}
+
+/** Work an ended session left on a held branch that nobody has landed. */
+export interface PipelineHeldWork {
+	branch: string;
+	/** The `aidd land` command for it. */
+	command: string;
+}
+
 export interface PipelineSessionReport {
+	/** Present while the held branch waits, unless the session's error already says where it is. */
+	held?: PipelineHeldWork;
 	recipeSteps: RecipeStepDefinition[];
 	session: PipelineSessionRecord;
 	stepResults: PipelineStepResultRecord[];

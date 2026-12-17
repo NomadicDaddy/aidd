@@ -13,6 +13,7 @@ import type { PipelineSessionRow } from './types.ts';
 
 import { pipelineSessions, pipelineStepResults, runs } from '../../db/schema.ts';
 import { clampLimit, type CursorPage, decodeCursor, encodeCursor } from '../pagination.ts';
+import { sessionHeldWork } from './heldWork.ts';
 import { activeSessionStatuses } from './helpers.ts';
 import { loadOwnStepFailures } from './ownStepFailures.ts';
 import { indexParkedWorkRuns } from './parkedWork.ts';
@@ -206,6 +207,7 @@ export class ReportBuilder {
 		const progress = indexTopLevelStepProgress(stepRows);
 		const ownFailures = new Map([[id, countOwnStepFailures(stepRows, row.status)]]);
 		return {
+			...(await sessionHeldWork(this.db, row)),
 			recipeSteps,
 			session: toSessionRecord(
 				row,

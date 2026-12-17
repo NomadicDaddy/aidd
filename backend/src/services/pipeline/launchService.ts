@@ -112,7 +112,7 @@ export class LaunchService {
 			}
 		}
 		const hold = await recipeHolds({
-			findRecipe: (name) => this.recipeService.findRecipeByName(name),
+			catalog: this.recipeService,
 			hold: input.hold === true,
 			metadataOnly,
 			parameters,

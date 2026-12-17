@@ -3,6 +3,7 @@ name: spernakit-update-docs
 description: 'Align the core Spernakit documentation, audit, fleet manifest, and workspace agent rules with the live template. Use to confirm or restore consistency before a template release.'
 metadata:
     aidd-category: spernakit-fleet
+    aidd-outside-project: changes other projects too
     aidd-contracts: humanize-docs
 ---
 

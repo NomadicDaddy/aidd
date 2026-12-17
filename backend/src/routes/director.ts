@@ -3,6 +3,7 @@ import { Elysia, t } from 'elysia';
 import type { WebContext } from '../context.ts';
 
 import { HttpError } from '../services/errors.ts';
+import { suggestionsWithHoldOptions } from '../services/pipeline/holdOptions.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const profileBody = t.Object({
@@ -50,7 +51,10 @@ export function createDirectorRoutes(context: WebContext) {
 			{ body: profileBody },
 		)
 		.get('/suggestions', async () => ({
-			suggestions: await context.directorService.listSuggestions(),
+			suggestions: await suggestionsWithHoldOptions(
+				context.recipeService,
+				await context.directorService.listSuggestions(),
+			),
 		}))
 		.post(
 			'/cycles',

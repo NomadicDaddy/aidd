@@ -3,6 +3,7 @@ name: devdiary-update
 description: 'Review recent activity across application repositories and apply development diary and story updates. Use to update the dev diary or devlog, or capture recent cross-project work.'
 metadata:
     aidd-category: metadata
+    aidd-outside-project: changes other projects too
     aidd-contracts: humanize-docs
 ---
 

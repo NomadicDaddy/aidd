@@ -13,6 +13,7 @@ export type {
 export type {
 	PipelineActiveTopLevelStep,
 	PipelineExecutionIdentity,
+	PipelineHeldWork,
 	PipelineSessionRecord,
 	PipelineSessionReport,
 	PipelineSessionStatus,
@@ -22,6 +23,7 @@ export type {
 	PipelineStepStatus,
 	RecipeConfigValue,
 	RecipeDefinition,
+	RecipeHoldOption,
 	RecipeParameterDefinition,
 	RecipeStepDefinition,
 	RecipeStepOnFailure,

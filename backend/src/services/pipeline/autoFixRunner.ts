@@ -7,7 +7,7 @@ import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { ExecutionContext } from './types.ts';
 
 import { stringifyError } from './helpers.ts';
-import { heldAsAsked, holdForNextRun } from './sessionHold.ts';
+import { holdForNextRun, stepRunError } from './sessionHold.ts';
 
 // Launches a remediation run for a failed step (onFailure: 'auto-fix') and reports
 // whether the fix run completed so the orchestrator can decide to retry.
@@ -92,10 +92,11 @@ export class AutoFixRunner {
 			await this.lifecycle.setStepRunId(fixResult.id, run.id);
 			const completedRun = await this.runWaiter.waitForRun(run.id, input.context.sessionId);
 			const completedAt = Date.now();
-			const done =
-				completedRun.status === 'completed' || heldAsAsked(input.context, completedRun);
+			const errorMessage = stepRunError(input.context, completedRun);
+			const done = errorMessage === undefined;
 			await this.lifecycle.completeStep({
 				completedAt,
+				errorMessage: input.context.hold === true ? errorMessage : undefined,
 				exitCode: completedRun.exitCode ?? undefined,
 				outputSummary: await this.runWaiter.outputForRun(run.id),
 				resultId: fixResult.id,

@@ -1,11 +1,11 @@
-import type { RecipeStepDefinition, WebRunStatus } from '../../types.ts';
+import type { RecipeStepDefinition } from '../../types.ts';
 import type { RunWaiter } from './runWaiter.ts';
 import type { HeldContext } from './sessionHold.ts';
 import type { SessionLifecycle } from './sessionLifecycle.ts';
 
-import { runFailureNarrative, stringifyError } from './helpers.ts';
+import { stringifyError } from './helpers.ts';
 import { noWorkSummary } from './noWork.ts';
-import { heldAsAsked, settleFailure } from './sessionHold.ts';
+import { settleFailure, stepRunError, stepRunStatus } from './sessionHold.ts';
 import { managedRunCrossedBoundary, WRITE_BOUNDARY } from './stepBoundary.ts';
 import { type ResumeLeafStep, type StepExecutionResult, stepStatusForRun } from './types.ts';
 
@@ -58,12 +58,12 @@ export async function resolveInFlightStep(
 		// + the cli heartbeat so the run stays alive across web restarts and we just
 		// wait for its existing terminal-state update to land in the DB.
 		const run = await runWaiter.waitForRun(inFlightStep.runId, context.sessionId);
-		const held = heldAsAsked(context, run);
-		const ok = held || run.status === 'completed';
-		const status = held ? 'completed' : stepStatusForRun(run.status as WebRunStatus);
+		const errorMessage = stepRunError(context, run);
+		const ok = errorMessage === undefined;
+		const status = stepStatusForRun(stepRunStatus(errorMessage, run.status));
 		const noWork = noWorkSummary(run);
 		const outputSummary = noWork ?? (await runWaiter.outputForRun(inFlightStep.runId));
-		const failure = { errorMessage: ok ? undefined : runFailureNarrative(run), ok };
+		const failure = { errorMessage, ok };
 		const { errorMessage: failureNarrative } =
 			status === 'stopped' ? failure : await settleFailure(lifecycle, context, failure);
 		// The run's own CLI stopping at its write allowlist is a boundary failure, live or resumed.

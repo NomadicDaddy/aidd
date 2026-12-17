@@ -2,12 +2,15 @@ import type { WriteGuardSnapshot } from 'aidd-shared/pipeline/writeAllowlist';
 
 import type { RecipeConfigValue, RecipeStepDefinition } from '../../types.ts';
 import type { AutoFixRunner } from './autoFixRunner.ts';
+import type { HoldCatalog } from './heldStep.ts';
 import type { HookRunner } from './hookRunner.ts';
 import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { StepDispatcher } from './stepDispatcher.ts';
 import type { ExecutionContext, StepDispatchResult, StepExecutionResult } from './types.ts';
 
+import { holdMismatch } from './heldStep.ts';
 import { substituteConfig } from './helpers.ts';
+import { settleFailure } from './sessionHold.ts';
 import { runAttempts } from './stepAttempts.ts';
 import {
 	BOUNDARY_PENDING,
@@ -23,6 +26,8 @@ import { stepParameters } from './stepParameters.ts';
 
 export interface StepRunnerDeps {
 	autoFix: AutoFixRunner;
+	/** Where a held session looks up what a step would really run. */
+	catalog: Pick<HoldCatalog, 'findSkill'>;
 	dispatcher: StepDispatcher;
 	hooks: HookRunner;
 	lifecycle: SessionLifecycle;
@@ -75,8 +80,8 @@ async function checkedHook(
 	return outcome;
 }
 
-// A boundary failure before the dispatch: the step row is failed with the boundary marker and
-// nothing is dispatched, whatever onFailure says.
+// A step refused before its dispatch, at the write boundary or by the session's hold: its row is
+// failed with the boundary marker and nothing is dispatched, whatever onFailure says.
 async function failBeforeDispatch(
 	frame: StepFrame,
 	errorMessage: string,
@@ -91,6 +96,18 @@ async function failBeforeDispatch(
 		status: 'failed',
 	});
 	return { boundaryFailed: true, errorMessage, ok: false, stopped: false };
+}
+
+// Null when the step may start in this session. Otherwise the step fails before its hooks and its
+// dispatch, and the session ends there whatever onFailure says.
+async function refuseByHold(frame: StepFrame): Promise<null | StepExecutionResult> {
+	const { context, deps, step } = frame;
+	const config = substituteConfig(step.configJson, stepParameters(context));
+	const reason = await holdMismatch(context.hold === true, step, config, deps.catalog);
+	if (reason === undefined) return null;
+	const failure = { errorMessage: reason, ok: false };
+	const settled = await settleFailure(deps.lifecycle, context, failure);
+	return failBeforeDispatch(frame, settled.errorMessage);
 }
 
 // Null when the pre-hook passed. A hook that threw is rethrown, as before, once any boundary
@@ -197,6 +214,8 @@ export async function executeStep(
 	});
 	await deps.lifecycle.progress.publishActive(row.id);
 	const frame: StepFrame = { context, deps, resultId: row.id, sequenceNumber, step };
+	const refused = await refuseByHold(frame);
+	if (refused) return refused;
 	const guard = stepGuard(context, step);
 	// A tree that can't be snapshotted (not git, or a link out of .aidd/) is refused before anything
 	// runs, rather than running unguarded.

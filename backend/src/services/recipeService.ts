@@ -57,7 +57,7 @@ function referencedRecipeNames(recipe: RecipeDefinition): string[] {
 	return references;
 }
 
-function resolveRecipeReference(
+export function resolveRecipeReference(
 	recipes: RecipeDefinition[],
 	reference: string,
 ): RecipeDefinition | undefined {
@@ -94,6 +94,10 @@ function assertNoRecipeCycle(recipes: RecipeDefinition[], savedRecipeId: string)
 	visit(savedRecipe);
 }
 
+function isMissingSkill(err: unknown): boolean {
+	return isEnoent(err) || (err instanceof Error && err.message.startsWith('Invalid skill id:'));
+}
+
 export class RecipeService {
 	private readonly dataDir: string;
 	private readonly rootDir: string;
@@ -119,6 +123,20 @@ export class RecipeService {
 
 	async findRecipeByName(name: string): Promise<RecipeDefinition | undefined> {
 		return resolveRecipeReference(await this.listRecipes(), name);
+	}
+
+	/**
+	 * A skill a recipe step names.
+	 * @param id The skill id.
+	 * @returns Its definition, or undefined when there is no such skill.
+	 */
+	async findSkill(id: string): Promise<SkillDefinition | undefined> {
+		try {
+			return await readSkillDefinition(this.rootDir, id, this.dataDir);
+		} catch (err) {
+			if (isMissingSkill(err)) return undefined;
+			throw err;
+		}
 	}
 
 	async listRecipes(): Promise<RecipeDefinition[]> {
@@ -166,18 +184,8 @@ export class RecipeService {
 	// Builds the in-memory single-step recipe behind `skill:<id>` so one-shot
 	// skill runs flow through the same pipeline executor as stored recipes.
 	private async syntheticSkillRecipe(skillId: string): Promise<RecipeDefinition> {
-		let skill: SkillDefinition;
-		try {
-			skill = await readSkillDefinition(this.rootDir, skillId, this.dataDir);
-		} catch (err) {
-			if (
-				isEnoent(err) ||
-				(err instanceof Error && err.message.startsWith('Invalid skill id:'))
-			) {
-				throw new RecipeNotFoundError(`Skill not found: ${skillId}`);
-			}
-			throw err;
-		}
+		const skill = await this.findSkill(skillId);
+		if (skill === undefined) throw new RecipeNotFoundError(`Skill not found: ${skillId}`);
 		return {
 			id: `${SKILL_RECIPE_PREFIX}${skillId}`,
 			name: skill.title,

@@ -40,6 +40,7 @@ export class StepExecutor {
 	private readonly hooks: HookRunner;
 	private readonly runWaiter: RunWaiter;
 	private readonly recipeRefHandler: RecipeRefHandler;
+	private readonly recipeService: RecipeService;
 	// Refreshes the session-metrics dump after each top-level step so an in-session report
 	// step (e.g. new-app-from-idea's first-session report) can read prior steps' timings.
 	private readonly afterTopLevelStep:
@@ -69,6 +70,7 @@ export class StepExecutor {
 			stopFlags: input.stopFlags,
 		});
 		this.runWaiter = runWaiter;
+		this.recipeService = input.recipeService;
 		const shell = new ShellCommandRunner({
 			activeShellProcesses: input.activeShellProcesses,
 			getAllowedRoots: input.getAllowedRoots,
@@ -156,6 +158,7 @@ export class StepExecutor {
 			const result = await executeStep(
 				{
 					autoFix: this.autoFix,
+					catalog: this.recipeService,
 					dispatcher: this.dispatcher,
 					hooks: this.hooks,
 					lifecycle: this.lifecycle,

@@ -3,6 +3,7 @@ name: feature-review-all
 description: 'Run the aidd-local feature-review sweep across selected applications with .aidd/features. Use when validating or repairing feature metadata across multiple application repositories.'
 metadata:
     aidd-category: metadata
+    aidd-outside-project: changes other projects too
     aidd-contracts: feature-review, prompt-guidelines
 ---
 

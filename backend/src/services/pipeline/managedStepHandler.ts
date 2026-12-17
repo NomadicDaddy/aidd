@@ -2,12 +2,7 @@ import { sha256Json } from 'aidd-shared/content-hash';
 import { normalizeBackendName } from 'aidd-shared/plan/types';
 import { isSkillExecutionIntent } from 'aidd-shared/skill-execution-intent';
 
-import type {
-	RecipeConfigValue,
-	RecipeStepDefinition,
-	RunLaunchRequest,
-	WebRunStatus,
-} from '../../types.ts';
+import type { RecipeConfigValue, RecipeStepDefinition, RunLaunchRequest } from '../../types.ts';
 import type { RunService } from '../runService.ts';
 import type { SkillService } from '../skillService.ts';
 import type { TelemetryResourceType, TelemetryService } from '../telemetryService.ts';
@@ -15,10 +10,10 @@ import type { RunWaiter } from './runWaiter.ts';
 import type { ExecutionContext, StepDispatchResult } from './types.ts';
 
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
-import { configString, requestFromAiddCliStep, runFailureNarrative } from './helpers.ts';
+import { configString, requestFromAiddCliStep } from './helpers.ts';
 import { noWorkSummary } from './noWork.ts';
 import { consolidationGuardStopped, stoppedForPerson } from './personNeeded.ts';
-import { heldAsAsked, holdForNextRun } from './sessionHold.ts';
+import { heldAsAsked, holdForNextRun, stepRunError, stepRunStatus } from './sessionHold.ts';
 import { managedRunCrossedBoundary } from './stepBoundary.ts';
 
 interface NestedRecord {
@@ -175,17 +170,18 @@ export class ManagedStepHandler {
 		const noWork = noWorkSummary(completed);
 		const guardStopped = await consolidationGuardStopped(completed);
 		const held = heldAsAsked(context, completed);
-		const ok = held || completed.status === 'completed';
+		const errorMessage = stepRunError(context, completed);
+		const ok = errorMessage === undefined;
 		return {
 			agentMessage: await this.runWaiter.agentMessageForRun(run.id),
-			errorMessage: ok ? undefined : runFailureNarrative(completed),
+			errorMessage,
 			exitCode: completed.exitCode ?? undefined,
 			...(managedRunCrossedBoundary(completed) ? { boundaryFailed: true as const } : {}),
 			...(!held && stoppedForPerson(completed, guardStopped) ? { needsPerson: true } : {}),
 			...(noWork === undefined ? {} : { noWork: true }),
 			ok,
 			outputSummary: noWork ?? (await this.runWaiter.outputForRun(run.id)),
-			runStatus: held ? 'completed' : (completed.status as WebRunStatus),
+			runStatus: stepRunStatus(errorMessage, completed.status),
 		};
 	}
 }

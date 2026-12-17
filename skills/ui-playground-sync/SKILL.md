@@ -3,6 +3,7 @@ name: ui-playground-sync
 description: 'Create or safely update a standalone sibling *-ui-playground from a site frontend, with source provenance, fixture-backed APIs, isolated in-memory mutations, and every live development port incremented by 2. Use when creating a designer playground, refreshing one from a newer site commit, reconciling site changes without erasing pending design work, or advancing its recorded source baseline after UI changes return to the site.'
 metadata:
     aidd-category: runtime
+    aidd-outside-project: changes other projects too
 ---
 
 # Synchronize a UI Playground

@@ -3,6 +3,7 @@ name: audit-review
 description: 'Review and refresh an audit definition against current practices, report history, and source-skill changes. Use when audit rules may be stale, incomplete, noisy, or structurally inconsistent.'
 metadata:
     aidd-category: metadata
+    aidd-outside-project: changes aidd's own audit definitions
     spernakit-references: docs/template/STACK.md, docs/template/DEVELOPMENT.md
 ---
 

@@ -3,6 +3,7 @@ name: update-audits
 description: 'Sync aidd audit definitions (COMPOSITION_PATTERNS, REACT_BEST_PRACTICES, WEB_DESIGN_GUIDELINES) after their underlying skills change. Use when a vercel-* or web-design-guidelines skill was updated and the matching audit doc needs realignment.'
 metadata:
     aidd-category: metadata
+    aidd-outside-project: changes aidd's own audit definitions
 ---
 
 # Update Audits

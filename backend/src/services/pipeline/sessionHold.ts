@@ -1,14 +1,15 @@
 import { describeHeldBranch } from 'aidd-shared/runs/held-branch';
 import { readSessionHold, sessionPin } from 'aidd-shared/runs/held-session';
+import { landCommand } from 'aidd-shared/runs/land-command';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
-import type { RecipeStepDefinition } from '../../types.ts';
+import type { RecipeStepDefinition, WebRunStatus } from '../../types.ts';
 import type { RunHold } from '../run/launchHold.ts';
 import type { ExecutionContext, PipelineSessionRow } from './types.ts';
 
 import { pipelineSessions, runs } from '../../db/schema.ts';
-import { configString, stringifyError } from './helpers.ts';
+import { configString, runFailureNarrative, stringifyError } from './helpers.ts';
 
 // A pipeline session launched to hold keeps every step's work on one branch in one locked worktree.
 // `pipeline_sessions.hold` says whether a step may still start: 'open' while the session works,
@@ -23,8 +24,14 @@ interface StepFailure {
 	ok: boolean;
 }
 
-// Worktree outcomes that leave a run's work waiting on its branch.
-const KEPT_WORK = ['blocked', 'conflict', 'held', 'refused', 'withheld'];
+// Worktree outcomes that keep a run's work on its branch with no pin naming it, and every outcome
+// that leaves work waiting there.
+const UNHELD_WORK = ['blocked', 'conflict', 'refused', 'withheld'];
+const KEPT_WORK = ['held', ...UNHELD_WORK];
+
+type EndedRun = { stopReason: null | string; worktreeMergeStatus?: null | string } & Parameters<
+	typeof runFailureNarrative
+>[0];
 
 /** The `hold` a session row takes when it ends. Set in the same write as its terminal status, so no
  * step can start in between. */
@@ -50,6 +57,36 @@ export function heldAsAsked(
 		run.worktreeMergeStatus === 'held' &&
 		run.stopReason === 'held_for_review'
 	);
+}
+
+/**
+ * Why a step's run failed the step. A step that just ended, one re-attached after a restart and an
+ * auto-fix all ask here. In a session that holds, a run that kept work it couldn't hold failed its
+ * step even when the run itself completed: the next step would start without that work.
+ * @param context The step's context.
+ * @param run The terminal run row.
+ * @returns The error, or undefined when the step is done.
+ */
+export function stepRunError(
+	context: Pick<ExecutionContext, 'hold'>,
+	run: EndedRun,
+): string | undefined {
+	if (heldAsAsked(context, run)) return undefined;
+	if (run.status !== 'completed') return runFailureNarrative(run);
+	const outcome = run.worktreeMergeStatus ?? '';
+	if (context.hold !== true || !UNHELD_WORK.includes(outcome)) return undefined;
+	return `The run finished, but aidd could not hold all it left (${outcome}). The run's log says why.`;
+}
+
+/**
+ * The status a step takes from its run, given {@link stepRunError}'s answer.
+ * @param error The step's error, if its run failed it.
+ * @param status The run's own status.
+ * @returns `completed` for a done step, and never for a failed one.
+ */
+export function stepRunStatus(error: string | undefined, status: string): WebRunStatus {
+	if (error === undefined) return 'completed';
+	return status === 'completed' ? 'failed' : (status as WebRunStatus);
 }
 
 /**
@@ -152,14 +189,14 @@ export class SessionHolds {
 		const what = skill === undefined ? `"${step.name}"` : `the ${skill} skill`;
 		if (pin === undefined)
 			return `Skipped: this session holds its work for review. It has held nothing so far; run ${what} yourself if it is still needed.`;
-		return `Skipped: this session holds its work for review. Run ${what} after aidd land --run ${pin.runId}.`;
+		return `Skipped: this session holds its work for review. After landing it with ${landCommand(context.projectDir, pin.runId)}, run ${what}.`;
 	}
 
 	// Where the session's kept work is, or undefined when the failed step left nothing behind.
 	private async keptWork({ projectDir, sessionId }: HeldContext): Promise<string | undefined> {
 		try {
 			const hold = await readSessionHold(projectDir, sessionId);
-			if (hold.kind === 'open') return await describeHeldBranch(hold.pin);
+			if (hold.kind === 'open') return await describeHeldBranch(projectDir, hold);
 			if (hold.kind === 'ended') return `The session's ${hold.reason}.`;
 		} catch (err) {
 			return `The session's held branch could not be read: ${stringifyError(err)}`;

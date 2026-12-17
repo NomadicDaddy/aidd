@@ -3,6 +3,7 @@ name: promote-remediation
 description: 'Convert a misclassified aidd remediation record into net-new feature work while preserving provenance and dependency references. Use when a remediation should be promoted or converted to a feature.'
 metadata:
     aidd-category: audit-remediation
+    aidd-outside-project: can change other projects too
 ---
 
 # Promote Remediation to Feature

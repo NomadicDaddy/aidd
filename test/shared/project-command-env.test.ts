@@ -3,7 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { TELEGRAM_BOT_TOKEN_ENV, WEB_AUTH_TOKEN_ENV } from '../../shared/src/config/env-secrets.ts';
-import { buildProjectCommandEnv } from '../../shared/src/subprocess-env.ts';
+import {
+	buildBackendSubprocessEnv,
+	buildExternalCliEnv,
+	buildProjectCommandEnv,
+} from '../../shared/src/subprocess-env.ts';
 
 const repoRoot = join(import.meta.dir, '..', '..');
 
@@ -21,6 +25,65 @@ describe('the environment given to a project-owned command', () => {
 		});
 
 		expect(env).toEqual({ DATABASE_URL: 'postgres://app', PATH: '/usr/bin' });
+	});
+
+	// The panel holds the selected provider's key in its environment (Phillip #102017), so a project
+	// command must not receive it: a project script, a dependency audit or a git hook could hand it
+	// to the agent's provider.
+	test('leaves out every provider key the native backend reads, in any case', () => {
+		const env = buildProjectCommandEnv({
+			DATABASE_URL: 'postgres://app',
+			native_api_key: 'native',
+			OpenAI_Api_Key: 'openai',
+			PATH: '/usr/bin',
+			XAI_API_KEY: 'xai',
+			Zhipu_Api_Key: 'zhipu',
+			ZHIPU_BASE_URL_NOTE: 'kept',
+		});
+
+		expect(env).toEqual({
+			DATABASE_URL: 'postgres://app',
+			PATH: '/usr/bin',
+			ZHIPU_BASE_URL_NOTE: 'kept',
+		});
+	});
+
+	test('an external coding CLI gets no native-only key, and keeps the keys it uses', () => {
+		const env = buildExternalCliEnv(
+			{ AIDD_AGENT: '1' },
+			{
+				ANTHROPIC_API_KEY: 'anthropic',
+				NATIVE_API_KEY: 'native',
+				OPENAI_API_KEY: 'openai',
+				PATH: '/usr/bin',
+				UNLISTED: 'dropped',
+				XAI_API_KEY: 'xai',
+				ZHIPU_API_KEY: 'zhipu',
+			},
+		);
+
+		expect(env).toEqual({
+			AIDD_AGENT: '1',
+			ANTHROPIC_API_KEY: 'anthropic',
+			OPENAI_API_KEY: 'openai',
+			PATH: '/usr/bin',
+			XAI_API_KEY: 'xai',
+		});
+		expect(buildBackendSubprocessEnv({}, { ZHIPU_API_KEY: 'zhipu' })).toEqual({
+			ZHIPU_API_KEY: 'zhipu',
+		});
+	});
+
+	test("the panel's terminal and every external CLI spawn use those environments", async () => {
+		const terminal = await readFile(
+			join(repoRoot, 'backend/src/services/terminal/sessionManager.ts'),
+			'utf8',
+		);
+		expect(terminal).toContain('env: buildProjectCommandEnv(),');
+		expect(terminal).not.toContain('...process.env');
+		const cli = await readFile(join(repoRoot, 'shared/src/backends/process.ts'), 'utf8');
+		expect(cli).toContain('env: buildExternalCliEnv(');
+		expect(cli).not.toContain('buildBackendSubprocessEnv');
 	});
 
 	test('matches the names without regard to case, as Windows does', () => {

@@ -5,6 +5,7 @@ import type {
 } from 'aidd-shared/contracts/terminal';
 
 import { killProcessTree } from 'aidd-shared/lib/processTree';
+import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { statSync } from 'node:fs';
 
 import type { PtySpawn } from './ptyProvider.ts';
@@ -105,16 +106,16 @@ export class TerminalSessionManager {
 			status: 'running',
 		};
 		try {
-			// Full-environment pass-through is deliberate, unlike aidd-managed tool/CLI
-			// subprocesses (buildBackendSubprocessEnv allowlist): this PTY IS the user's own
-			// interactive shell and must behave exactly like one they opened themselves.
-			// It is also load-bearing: since bun-pty 0.5 `env` is the child's whole environment
-			// and is no longer merged over this process's, so anything narrower than the full
-			// spread starts a shell with no PATH.
+			// The panel's whole environment except aidd's own credentials, unlike aidd-managed
+			// tool/CLI subprocesses (allowlists): this PTY IS the user's own interactive shell and
+			// must behave like one they opened themselves, which never holds the panel's token or
+			// the provider key the panel keeps in its environment. It must stay whole otherwise:
+			// since bun-pty 0.5 `env` is the child's entire environment, not merged over this
+			// process's, so an allowlist would start a shell with no PATH.
 			session.pty = spawnPty(shell.path, shell.args, {
 				cols: session.cols,
 				cwd: session.cwd,
-				env: { ...process.env } as Record<string, string>, // allow-env-spread-policy
+				env: buildProjectCommandEnv(),
 				rows: session.rows,
 			});
 		} catch (err) {

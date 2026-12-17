@@ -163,15 +163,50 @@ export function buildBackendSubprocessEnv(
 	return { ...env, ...overrideEnv };
 }
 
-/** Variables aidd consumes itself and no child process has a use for. Compared in upper case. */
-const AIDD_OWN_SECRET_ENV = new Set([TELEGRAM_BOT_TOKEN_ENV, WEB_AUTH_TOKEN_ENV]);
+/**
+ * Credentials only aidd's own native backend reads. The aidd CLI process that runs a native agent
+ * needs them, and no external coding CLI does: Grok takes `XAI_API_KEY` and Codex `OPENAI_API_KEY`,
+ * so those two stay in that CLI's allowlist.
+ */
+const NATIVE_ONLY_SECRET_ENV = new Set(['NATIVE_API_KEY', 'ZHIPU_API_KEY']);
+
+/**
+ * The environment for an external coding CLI (Claude Code, Codex, Grok and the rest): the backend
+ * allowlist without the native-only credentials. Those CLIs run their agent's shell outside aidd's
+ * policy, so a key there is a key that agent can print.
+ */
+export function buildExternalCliEnv(
+	overrideEnv: Record<string, string> = {},
+	source: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+	const env = pickEnv(
+		backendEnvKeys.filter((key) => !NATIVE_ONLY_SECRET_ENV.has(key)),
+		source,
+	);
+	return { ...env, ...overrideEnv };
+}
+
+/**
+ * Variables no project command has a use for, compared in upper case: aidd's own tokens, and every
+ * credential the native backend reads, since the panel holds the selected provider's key in its
+ * environment (`providerKeys.ts`).
+ */
+const PROJECT_COMMAND_SECRET_ENV = new Set([
+	'NATIVE_API_KEY',
+	'OPENAI_API_KEY',
+	TELEGRAM_BOT_TOKEN_ENV,
+	WEB_AUTH_TOKEN_ENV,
+	'XAI_API_KEY',
+	'ZHIPU_API_KEY',
+]);
 
 /**
  * The environment for a command that is the project's own: its start and stop scripts, a
  * template's init command, its quality gate.
  *
  * These are not aidd's code, and they legitimately need the operator's ordinary environment, so
- * the allowlists above do not fit. What they must not receive is aidd's own credentials. A
+ * the allowlists above do not fit. What they must not receive is aidd's own credentials, the
+ * provider keys included. The panel's terminal takes this environment too. A
  * `Bun.spawn` with no `env` hands the child everything, including `AIDD_WEB_AUTH_TOKEN` and
  * `AIDD_TELEGRAM_BOT_TOKEN`, so a project script that dumps its environment into a file puts the
  * panel's token where the next agent reads it. Windows treats names without regard to case.
@@ -181,7 +216,7 @@ export function buildProjectCommandEnv(
 ): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const [key, value] of Object.entries(source)) {
-		if (value === undefined || AIDD_OWN_SECRET_ENV.has(key.toUpperCase())) continue;
+		if (value === undefined || PROJECT_COMMAND_SECRET_ENV.has(key.toUpperCase())) continue;
 		env[key] = value;
 	}
 	return env;

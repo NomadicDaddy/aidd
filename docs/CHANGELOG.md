@@ -7,6 +7,7 @@ All notable public aidd releases are documented here.
 ### Fixed
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
+- The pipeline-recipe and run-admission tests now wait for the state they check instead of sleeping for a fixed time or giving up after a few seconds. Their fake runs and steps stay up until the test releases them, so a slow machine can't end one before the test has looked. A wait that does run out, after 60 seconds, names what it was waiting for and what it last saw. No product code changed.
 
 ## [3.11.35] - 2026-12-17
 

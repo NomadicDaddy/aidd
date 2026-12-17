@@ -1,0 +1,123 @@
+import { describe, expect, test } from 'bun:test';
+
+import { pipelineSessions, pipelineStepResults } from '../../backend/src/db/schema.ts';
+import {
+	coding,
+	ended,
+	endRun,
+	FAILED,
+	type HeldPipeline,
+	holdWork,
+	launched,
+	withHeldPipeline,
+} from './_helpers/held-pipeline.ts';
+
+// A web restart in the middle of a session that holds its work
+// (worktree-hold-launch-and-recipe-steps). The steps' work, pins and landing here are real.
+
+const TWO_STEPS = {
+	id: 'two_steps',
+	name: 'Two steps',
+	steps: [coding('first'), coding('second')],
+};
+const ONE = { file: 'first.txt', record: 'one' };
+const TWO = { file: 'second.txt', record: 'two' };
+
+async function rowsOf(h: HeldPipeline, sessionId: string) {
+	return (await h.steps(sessionId)).map((row) => [row.stepName, row.status]);
+}
+
+describe('a web restart in a session that holds', () => {
+	const SESSION = 'pipe_restart';
+
+	// The rows a web process leaves when it dies with the session's first run still working.
+	async function interrupted(h: HeldPipeline, hold: 'closing' | 'open'): Promise<void> {
+		await h.recipeService.writeRecipe({ ...TWO_STEPS, parameters: [] });
+		await h.runs.service.launchRun(
+			{ mode: 'coding', projectDir: h.projectDir },
+			{ hold: { sessionId: SESSION }, initiator: 'operator' },
+		);
+		const startedAt = Date.now();
+		await h.db.insert(pipelineSessions).values({
+			currentStepIndex: 0,
+			errorMessage: hold === 'closing' ? 'the step that ended it' : null,
+			hold,
+			id: SESSION,
+			parametersJson: '{}',
+			projectName: 'project',
+			projectPath: h.projectDir,
+			recipeId: TWO_STEPS.id,
+			recipeName: TWO_STEPS.name,
+			startedAt,
+			status: 'running',
+			totalSteps: 2,
+		});
+		await h.db.insert(pipelineStepResults).values({
+			attemptKind: 'ordinary',
+			attemptNumber: 1,
+			displayOrder: 1,
+			id: 'step_restart',
+			runId: 'run_1',
+			sequenceNumber: 1,
+			sessionId: SESSION,
+			startedAt,
+			status: 'running',
+			stepDefinitionId: 'first',
+			stepName: 'first',
+			stepType: 'aidd-cli',
+		});
+	}
+
+	test("counts the surviving run's held ending as done and joins it", async () => {
+		await withHeldPipeline(async (h) => {
+			await interrupted(h, 'open');
+			await h.pipelineService.resumeStaleSessions();
+			const head = await holdWork(h, 1, ONE);
+			await launched(h, 2);
+			expect(h.runs.options[1]?.hold?.pin).toMatchObject({ head, runId: 'run_1' });
+			await holdWork(h, 2, TWO);
+			await ended(h, SESSION, 'completed');
+			expect((await h.steps(SESSION)).map((row) => row.status)).toEqual([
+				'completed',
+				'completed',
+			]);
+		});
+	}, 60_000);
+
+	test('ends it when the surviving run failed with its work kept', async () => {
+		await withHeldPipeline(async (h) => {
+			await interrupted(h, 'open');
+			await h.pipelineService.resumeStaleSessions();
+			await endRun(h, 'run_1', SESSION, { ...FAILED, worktreeMergeStatus: 'withheld' });
+			await ended(h, SESSION, 'failed');
+			expect(h.runs.options).toHaveLength(1);
+			const row = (await h.steps(SESSION))[0];
+			expect(row?.errorMessage).toContain("aidd land can't land it");
+		});
+	}, 60_000);
+
+	test('ends it when its step was cut off at a check and work was kept', async () => {
+		await withHeldPipeline(async (h) => {
+			await interrupted(h, 'open');
+			await endRun(h, 'run_1', SESSION, { ...FAILED, worktreeMergeStatus: 'withheld' });
+			await h.db.update(pipelineStepResults).set({ failureKind: 'boundary-pending' });
+			await h.pipelineService.resumeStaleSessions();
+			await ended(h, SESSION, 'failed');
+			expect(h.runs.options).toHaveLength(1);
+			const row = (await h.steps(SESSION))[0];
+			expect(row?.errorMessage).toContain("aidd land can't land it");
+		});
+	}, 60_000);
+
+	test('finishes one that was already ending, and starts nothing', async () => {
+		await withHeldPipeline(async (h) => {
+			await interrupted(h, 'closing');
+			await endRun(h, 'run_1', SESSION, FAILED);
+			await h.pipelineService.resumeStaleSessions();
+			await ended(h, SESSION, 'failed');
+			expect(h.runs.options).toHaveLength(1);
+			expect((await h.session(SESSION))?.errorMessage).toBe('the step that ended it');
+			expect(await rowsOf(h, SESSION)).toEqual([['first', 'failed']]);
+		});
+	}, 60_000);
+});

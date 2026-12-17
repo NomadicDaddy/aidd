@@ -59,6 +59,30 @@ describe('the orphan reaper and held runs', () => {
 		}
 	}, 30_000);
 
+	test('keeps a worktree that only a pin file names', async () => {
+		const { project, root, worktree } = await deadRun();
+		try {
+			const pins = join(project, '.git', 'aidd', 'held');
+			await mkdir(pins, { recursive: true });
+			const pin = { base: 'b', branch: BRANCH, dir: worktree, guarded: [], head: 'h' };
+			const stored = { pin: { ...pin, runId: 'dead1' }, project };
+			await writeFile(join(pins, 'dead1.json'), JSON.stringify(stored));
+			expect(await reapRunWorktree(project, worktree, BRANCH)).toMatchObject({
+				kind: 'kept',
+				reason: keptHeldReason('dead1'),
+			});
+			// A pin it can't read might name any worktree.
+			await writeFile(join(pins, 'dead1.json'), '{}');
+			expect(await reapRunWorktree(project, worktree, BRANCH)).toMatchObject({
+				kind: 'kept',
+				reason: KEPT_UNCHECKED,
+			});
+			expect(existsSync(worktree)).toBe(true);
+		} finally {
+			await removeTempTree(root);
+		}
+	}, 30_000);
+
 	test('keeps every worktree when the run ledger cannot be read', async () => {
 		const { project, root, worktree } = await deadRun();
 		try {

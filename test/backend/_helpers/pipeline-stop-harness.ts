@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { LaunchRunOptions } from '../../../backend/src/services/run/launch.ts';
 import type { RunService } from '../../../backend/src/services/runService.ts';
 import type { RecipeDefinition } from '../../../backend/src/types.ts';
 
@@ -15,6 +16,7 @@ import {
 import { PipelineService } from '../../../backend/src/services/pipelineService.ts';
 import { ProjectService } from '../../../backend/src/services/projectService.ts';
 import { RecipeService } from '../../../backend/src/services/recipeService.ts';
+import { closeEndedSessionHolds } from '../../../backend/src/services/run/sessionHoldClose.ts';
 import { SkillService } from '../../../backend/src/services/skillService.ts';
 import { TelemetryService } from '../../../backend/src/services/telemetryService.ts';
 import { WebSocketHub } from '../../../backend/src/webSocketHub.ts';
@@ -31,6 +33,7 @@ export interface FakeRunRow {
 	status: string;
 	stopReason: null | string;
 	summary: null | string;
+	worktreeMergeStatus?: string;
 }
 
 /**
@@ -41,6 +44,7 @@ export interface FakeRunRow {
 export function fakeRunService(db: WebDatabase) {
 	const runs = new Map<string, { exited: boolean; row: FakeRunRow; stopRequested: boolean }>();
 	const calls: string[] = [];
+	const options: LaunchRunOptions[] = [];
 	// A held launch stays in flight, the way a slow spawn does, so its step has no run linked yet.
 	const launches = { entered: 0, gate: undefined as Promise<void> | undefined };
 	const live = (id: string) => {
@@ -50,6 +54,8 @@ export function fakeRunService(db: WebDatabase) {
 		return run;
 	};
 	const service = {
+		closeEndedSessionHolds: () =>
+			closeEndedSessionHolds({ cancelRun: async () => undefined, db }),
 		getRun: async (id: string) => runs.get(id)?.row,
 		hasActiveRunForProject: async () => false,
 		killRun: async (id: string) => {
@@ -62,7 +68,8 @@ export function fakeRunService(db: WebDatabase) {
 				stopReason: 'killed',
 			});
 		},
-		launchRun: async () => {
+		launchRun: async (_request: unknown, launchOptions: LaunchRunOptions) => {
+			options.push(launchOptions);
 			launches.entered += 1;
 			await launches.gate;
 			const id = `run_${runs.size + 1}`;
@@ -133,6 +140,7 @@ export function fakeRunService(db: WebDatabase) {
 		finish,
 		holdLaunches,
 		launchesEntered: () => launches.entered,
+		options,
 		runs,
 		service: service as unknown as RunService,
 	};
@@ -180,9 +188,10 @@ export async function makeStopHarness(workspace: string) {
 		skillService: new SkillService({ rootDir }),
 		telemetryService: new TelemetryService({ commands, db }),
 	});
-	const launch = async (recipe: Omit<RecipeDefinition, 'parameters'>) => {
+	const launch = async (recipe: Omit<RecipeDefinition, 'parameters'>, hold?: boolean) => {
 		await recipeService.writeRecipe({ ...recipe, parameters: [] });
 		return pipelineService.launchRecipe({
+			hold,
 			initiator: 'operator',
 			projectDir,
 			recipeId: recipe.id,

@@ -12,6 +12,7 @@ import type { ExecutionContext } from '../../backend/src/services/pipeline/types
 import type { RecipeConfigValue, RecipeDefinition } from '../../backend/src/types.ts';
 
 import { endsRecipeOnNoWork, noWorkSummary } from '../../backend/src/services/pipeline/noWork.ts';
+import { SessionHolds } from '../../backend/src/services/pipeline/sessionHold.ts';
 import { StepExecutor } from '../../backend/src/services/pipeline/stepExecutor.ts';
 
 const NO_WORK_SUMMARY =
@@ -30,6 +31,7 @@ async function runRecipe(firstStepConfig: Record<string, RecipeConfigValue>) {
 	const rows: StepRow[] = [];
 	const launched: string[] = [];
 	const lifecycle = {
+		holds: new SessionHolds({} as WebDatabase),
 		completeStep: async (input: {
 			outputSummary?: string;
 			resultId: string;

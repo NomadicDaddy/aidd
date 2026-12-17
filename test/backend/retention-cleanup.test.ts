@@ -107,6 +107,22 @@ describe('local execution retention', () => {
 		sqlite.close();
 	});
 
+	test('keeps an old session until the hold it ended with is closed', async () => {
+		const { dataDir, db, sqlite } = await fixture();
+		const now = Date.UTC(2026, 8, 10);
+		const old = now - EXECUTION_HISTORY_MAX_AGE_MS - 1;
+		const insert = sqlite.query(
+			"INSERT INTO pipeline_sessions (id, hold, parameters_json, project_name, project_path, recipe_id, recipe_name, started_at, completed_at, status, total_steps, current_step_index) VALUES (?, ?, '{}', 'p', 'p', 'r', 'R', ?, ?, 'completed', 1, 1)",
+		);
+		for (const hold of [null, 'closed', 'closing'])
+			insert.run(`hold-${String(hold)}`, hold, old, old);
+		await sweepRetention(db, dataDir, now);
+		expect(sqlite.query('SELECT id FROM pipeline_sessions').all()).toEqual([
+			{ id: 'hold-closing' },
+		]);
+		sqlite.close();
+	});
+
 	test('evicts the oldest terminal transcript until the byte cap is satisfied', async () => {
 		const { dataDir, db, sqlite } = await fixture();
 		const now = Date.UTC(2026, 8, 10);

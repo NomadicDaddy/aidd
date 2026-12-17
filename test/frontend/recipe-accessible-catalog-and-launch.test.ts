@@ -147,6 +147,28 @@ describe('recipe launch accessibility', () => {
 		expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>.*Start Session/su);
 	});
 
+	test('offers the hold off by default, and shows it fixed on when the recipe requires it', () => {
+		const coding = { configJson: {}, id: 's', name: 'S', stepType: 'aidd-cli' };
+		const panel = (recipe: object, hold = false) =>
+			renderMarkup(
+				"import { RecipeQuickLaunchPanel } from './src/pages/recipes/RecipeQuickLaunchPanel.tsx';",
+				`console.log(render(h(RecipeQuickLaunchPanel, { hold: ${hold}, launchBlockedBy: null, launchPending: false, launchTarget: {}, onClose: () => {}, onHoldChange: () => {}, onLaunch: () => {}, onLaunchTargetChange: () => {}, parameters: {}, panelId: 'p', projectDir: '', projects: [], recipe: ${JSON.stringify({ ...applyUiRecipe, ...recipe })}, setParameters: () => {}, setProjectDir: () => {} })));`,
+			);
+		const checkbox = (markup: string) => /<input[^>]*type="checkbox"[^>]*>/u.exec(markup)?.[0];
+
+		const offered = panel({});
+		expect(offered).toContain('Hold for review');
+		expect(checkbox(offered)).not.toMatch(/(checked|disabled)=""/u);
+		expect(checkbox(panel({}, true))).toContain('checked=""');
+
+		const required = panel({ steps: [{ ...coding, hold: true }] });
+		expect(checkbox(required)).toContain('checked=""');
+		expect(checkbox(required)).toContain('disabled=""');
+		expect(required).toContain('This recipe always keeps its work on its own branch');
+
+		expect(panel({ metadataOnly: true })).not.toContain('Hold for review');
+	});
+
 	test('gives both same-named panels the same target, schedule, and dismiss capabilities', async () => {
 		const [quick, detail, form, page] = await Promise.all([
 			read('pages/recipes/RecipeQuickLaunchPanel.tsx'),
@@ -165,6 +187,8 @@ describe('recipe launch accessibility', () => {
 		expect(form).toContain('Cancel');
 		expect(page).toContain('projectDir: targetProject.path');
 		expect(page).toContain('onLaunchTargetChange={setLaunchTarget}');
+		expect(page).toContain('onHoldChange={setHold}');
+		expect(detail).toContain('onHoldChange={setHold}');
 	});
 
 	test('moves focus into each launch surface and restores it to each trigger', async () => {

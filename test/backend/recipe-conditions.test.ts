@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { shouldRunRecipeStep } from '../../backend/src/services/pipeline/stepExecutor.ts';
+import { shouldRunRecipeStep } from '../../backend/src/services/pipeline/recipeFrame.ts';
 import { normalizeRecipe } from '../../backend/src/services/recipeNormalize.ts';
 
 describe('recipe step conditions', () => {

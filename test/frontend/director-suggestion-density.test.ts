@@ -108,6 +108,17 @@ function renderActiveCycle(): string {
 	]);
 }
 
+describe('holding a suggestion for review', () => {
+	test('is offered, unchecked, only on an open suggestion that can launch', () => {
+		const open = renderRow(true);
+		expect(open).toContain('Hold for review');
+		expect(/<input[^>]*type="checkbox"[^>]*>/u.exec(open)?.[0]).not.toContain('checked=""');
+		expect(renderRow(false)).not.toContain('Hold for review');
+		expect(renderRow(true, { status: 'launched' })).not.toContain('Hold for review');
+		expect(renderRow(true, { projectId: null })).not.toContain('Hold for review');
+	});
+});
+
 describe('Director suggestion batching', () => {
 	test('renders one compact batch on desktop instead of the complete queue', () => {
 		const html = renderQueue(23);

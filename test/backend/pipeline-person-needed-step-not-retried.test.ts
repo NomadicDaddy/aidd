@@ -393,7 +393,10 @@ describe('a resumed person-needed step', () => {
 		};
 		return {
 			completed,
-			result: resolveInFlightStep({ lifecycle, runWaiter }, step, inFlight, 'pipe_resume'),
+			result: resolveInFlightStep({ lifecycle, runWaiter }, step, inFlight, {
+				projectDir: 'd:/applications/example',
+				sessionId: 'pipe_resume',
+			}),
 			waited,
 		};
 	}

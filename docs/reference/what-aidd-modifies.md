@@ -273,10 +273,13 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   ref or tip, a moved branch, a destination that isn't an ancestor of the head, and a landing the
   staged-reference guard refuses. Before the first change it writes a journal to
   `<git common dir>/aidd/land/<run>.json`, outside the working tree. It then updates the tree and,
-  once git is still in that state, moves the checked-out branch through `HEAD` with a
-  compare-and-swap. The landing counts only if the journal's branch is the one that moved;
-  otherwise, or when the checkout changed, it keeps the journal and puts nothing back. It rolls the
-  tree back only when the move failed with the checkout unchanged. It appends one flushed line to
+  once git is still in that state, moves that branch, and only that branch, with a
+  compare-and-swap. The landing counts only if HEAD still names the branch, at the head, with the
+  head tree in a clean index and working tree; otherwise it keeps the journal, records nothing,
+  puts nothing back and prints the branch's old and new tips and what it found. It rolls the tree
+  back only when the move failed with the checkout unchanged. Don't switch branches in the landing
+  checkout while `aidd land --apply` runs; if you do, land stops, records nothing and prints what
+  it saw. It appends one flushed line to
   `.aidd/landings.jsonl` (finishing a torn last line first) and reads it back before cleaning
   up. It unlocks and removes the worktree only when git still registers it at the pinned path on
   the run's branch, at the head, locked as this held run, and clean. It deletes the branch only

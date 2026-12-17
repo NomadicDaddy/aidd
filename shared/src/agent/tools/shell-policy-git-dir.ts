@@ -45,7 +45,7 @@ import { gitReadings, liftRedirections } from './shell-policy-git-input.ts';
 import { simpleCommands } from './shell-policy-git.ts';
 import { normalizePosixDrivePath } from './shell-policy-paths.ts';
 import { commandPositions } from './shell-policy-shells.ts';
-import { tokenizeShell } from './shell-policy-tokens.ts';
+import { QUOTED_SPAN, type ShellToken, tokenizeShell } from './shell-policy-tokens.ts';
 
 const GIT_DIRECTORY_ERROR =
 	"ERROR: bash command writes to or deletes a repository's .git directory, which holds all local history and configuration; change repository state with git commands instead";
@@ -106,12 +106,22 @@ function readingWritesGitDirectory(reading: string, cwd: string, root: string): 
  * The files the command's redirections write, read from the shell scanner's own operators and
  * words: split quoting is one word (`>.g"it"/config`), and an escaped or quoted `>` is a word, not
  * an operator. Comment and heredoc words come with no operator before them, so they redirect
- * nothing. Each target is judged with its backslashes kept and dropped.
+ * nothing.
  */
 function redirectTargets(reading: string): string[] {
 	return tokenizeShell(reading)
 		.filter((token) => OUTPUT_OPERATOR.test(token.gap))
-		.flatMap((token) => [token.text, token.text.split('\\').join('')]);
+		.flatMap(targetSpellings);
+}
+
+/**
+ * The path bash opens for a target word. A word with no quoted part is exact: each backslash escape
+ * becomes the character it escapes (`a\>b` is `a>b`, `.git\ ` is `.git `). A word with a quoted
+ * part, where a kept backslash may be a Windows separator, is judged both ways.
+ */
+function targetSpellings(token: ShellToken): string[] {
+	if (!token.unquoted.includes(QUOTED_SPAN)) return [token.unquoted.replace(/\\([\s\S])/g, '$1')];
+	return [token.text, token.text.split('\\').join('')];
 }
 
 /**

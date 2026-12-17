@@ -40,6 +40,12 @@ describe('shell workspace policy - .git-directory syntax', () => {
 		String.raw`echo x >.git\/config`,
 		// Bash drops the unquoted backslash, so this writes .git/config.
 		String.raw`echo x >.g\it/config`,
+		// A quoted backslash is kept, and Git for Windows reads it as a separator.
+		String.raw`echo x > '.git\config'`,
+		// Part quoted, part escaped: bash drops the unquoted backslash.
+		String.raw`echo x >".g"\it/config`,
+		'echo x 3<> .git/index',
+		'echo x >| .git/config',
 	])('%s is refused', (command) => {
 		expect(verdict(command)).toContain(GIT_DIRECTORY);
 	});
@@ -51,6 +57,8 @@ describe('shell workspace policy - .git-directory syntax', () => {
 		'echo x >&-',
 		'echo x # > .git/config',
 		'cat <<EOF\n> .git/config\nEOF',
+		// Escapes give the literal names `a>.git/x` and `.git /x`, neither a .git folder (Morticia #101540).
+		String.raw`echo x > a\>.git/x`,
 	])('%s is allowed', (command) => {
 		expect(verdict(command)).toBeNull();
 	});
@@ -59,6 +67,11 @@ describe('shell workspace policy - .git-directory syntax', () => {
 	// the word `\>` itself as a path, which predates this check and is not what is pinned here.
 	test('an escaped > is not a redirection', () => {
 		expect(verdict(String.raw`echo x \> .git/config`) ?? '').not.toContain(GIT_DIRECTORY);
+	});
+	// `.git\ /x` is the file `.git /x`, not a .git folder. The workspace path check refuses `/x` as
+	// an absolute path, which also predates this check.
+	test('an escaped space keeps the target one name', () => {
+		expect(verdict(String.raw`echo x > .git\ /x`) ?? '').not.toContain(GIT_DIRECTORY);
 	});
 
 	// Glob segments are matched the way bash matches them, and never throw.

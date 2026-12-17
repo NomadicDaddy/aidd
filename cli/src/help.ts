@@ -99,8 +99,13 @@ Key options:
                              its bash needs a git with config-defined hooks (Git 2.54 or later)
   --worktree                 run execution in an isolated git worktree (branch aidd/run-<id>);
                              coding merges on success; audits isolate by default and never merge
-  --hold                     with --worktree, a coding run keeps its commits on its branch in a
-                             locked worktree for review instead of merging; land it with aidd land
+  --hold                     with --worktree, a coding, validate or directive run keeps its commits
+                             on its branch in a locked worktree for review instead of merging;
+                             land it with aidd land
+  --hold-session ID          with --hold, the pipeline session whose later steps may join the hold;
+                             set by aidd's pipelines, never by hand
+  --hold-run ID              with --hold-session, join the hold that run created: work on its branch
+                             in its worktree, on top of the earlier steps
   --stop
   --version
   --help                     show this help and exit

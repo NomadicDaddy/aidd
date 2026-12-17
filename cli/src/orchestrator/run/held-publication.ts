@@ -11,7 +11,7 @@
 
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { readOptional, sha256OrAbsent } from 'aidd-shared/metadata/records/snapshot';
-import { type HeldRunPin, parseHeldPin } from 'aidd-shared/runs/held-runs';
+import { type HeldRunPin, parseHeldPin } from 'aidd-shared/runs/held-pin';
 import { rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 

@@ -1,14 +1,17 @@
 // Publishing a hold from a finished run: the run's `.aidd` changes, under the held write-back rule,
 // and the pin, through one publication journal (held-publication.ts).
 
-import { sha256OrAbsent } from 'aidd-shared/metadata/records/snapshot';
+import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
-import type { HeldPin } from './worktree-evidence.ts';
+import { metadataPath } from 'aidd-shared/metadata/paths';
+import { readOptional, sha256OrAbsent } from 'aidd-shared/metadata/records/snapshot';
+
 import type {
 	MetadataWriteBackFile,
 	WorktreeMetadataSession,
 } from './worktree-metadata-session.ts';
 
+import { writeHeldPinFile } from './held-pin-file.ts';
 import {
 	finishPublication,
 	type PublicationFile,
@@ -17,7 +20,7 @@ import {
 	removePublication,
 	writePublication,
 } from './held-publication.ts';
-import { heldRecordContent } from './held-record.ts';
+import { heldRecordContent, isParkedByHold, reparkedRecord } from './held-record.ts';
 import { readWriteBackFiles } from './worktree-metadata-session.ts';
 
 /** How publishing stopped. `conflicted` and `failed` changed nothing; `pending` left a journal that
@@ -32,7 +35,7 @@ function messageOf(err: unknown): string {
 
 function publicationFile(
 	{ canonical, content, path }: MetadataWriteBackFile,
-	pin: HeldPin,
+	pin: HeldRunPin,
 	parkedAt: string,
 ): PublicationFile {
 	const before = sha256OrAbsent(canonical);
@@ -61,14 +64,16 @@ async function publishJournal(
 	}
 }
 
-/** Publish a hold: its records and its pin, both or, after a crash, whichever `aidd land` finishes. */
-export async function publishHeldRun(input: {
-	pin: HeldPin;
+interface PublishInput {
+	pin: HeldRunPin;
 	projectDir: string;
 	seam?: PublicationSeam | undefined;
 	session: WorktreeMetadataSession;
 	worktreeDir: string;
-}): Promise<PublishResult> {
+}
+
+/** Publish a hold: its records and its pin, both or, after a crash, whichever `aidd land` finishes. */
+export async function publishHeldRun(input: PublishInput): Promise<PublishResult> {
 	const { pin, projectDir, seam, session, worktreeDir } = input;
 	let journal: PublicationJournal;
 	try {
@@ -77,6 +82,68 @@ export async function publishHeldRun(input: {
 		const parkedAt = new Date().toISOString();
 		const files = delta.files.map((file) => publicationFile(file, pin, parkedAt));
 		journal = { files, pin };
+		await writePublication(projectDir, journal);
+	} catch (err) {
+		return { failed: messageOf(err) };
+	}
+	return publishJournal(projectDir, journal, seam);
+}
+
+// The records earlier steps of the hold parked that this one left alone, naming the new head.
+async function reparkedFiles(
+	{ pin, projectDir, session }: PublishInput,
+	changed: ReadonlySet<string>,
+): Promise<PublicationFile[]> {
+	const files: PublicationFile[] = [];
+	for (const path of session.shown?.keys() ?? []) {
+		if (changed.has(path)) continue;
+		const canonical = await readOptional(metadataPath(projectDir, path));
+		const content = reparkedRecord(path, canonical, pin);
+		if (content === undefined) continue;
+		const [before, after] = [sha256OrAbsent(canonical), sha256OrAbsent(content)];
+		files.push({ after, before, content: content.toString('base64'), path });
+	}
+	return files;
+}
+
+// What a joined step changes, or why it may not be published.
+async function joinedFiles(
+	input: PublishInput,
+	moved: boolean,
+): Promise<{ conflicted: string[] } | { failed: string } | { files: PublicationFile[] }> {
+	const { pin, projectDir, session, worktreeDir } = input;
+	const delta = await readWriteBackFiles(projectDir, worktreeDir, session);
+	if ('conflicted' in delta) return delta;
+	const deleted = delta.files.filter(
+		({ canonical, content, path }) =>
+			content === null && isParkedByHold(path, canonical, pin.runId),
+	);
+	if (deleted.length > 0) {
+		const paths = deleted.map(({ path }) => path).join(', ');
+		return { failed: `the run deleted ${paths}, which this hold parked for review` };
+	}
+	const parkedAt = new Date().toISOString();
+	const files = delta.files.map((file) => publicationFile(file, pin, parkedAt));
+	const changed = new Set(files.map(({ path }) => path));
+	return { files: moved ? [...files, ...(await reparkedFiles(input, changed))] : files };
+}
+
+/** Publish what a joined run added to its hold. With no new commit and no record change there is
+ * nothing to publish: the pin keeps its head and only notes the evidence just copied. */
+export async function publishJoinedRun(
+	input: { previousHead: string } & PublishInput,
+): Promise<'unchanged' | PublishResult> {
+	const { pin, previousHead, projectDir, seam } = input;
+	let journal: PublicationJournal;
+	try {
+		const moved = pin.head !== previousHead;
+		const result = await joinedFiles(input, moved);
+		if (!('files' in result)) return result;
+		if (!moved && result.files.length === 0) {
+			await writeHeldPinFile(projectDir, pin);
+			return 'unchanged';
+		}
+		journal = { files: result.files, pin };
 		await writePublication(projectDir, journal);
 	} catch (err) {
 		return { failed: messageOf(err) };

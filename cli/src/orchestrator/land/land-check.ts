@@ -2,7 +2,7 @@
 // index or the working tree, and never cleans up. With a journal present it reports which state the
 // interrupted landing left and whether --apply will recover it or refuse.
 
-import type { HeldRunPin } from 'aidd-shared/runs/held-runs';
+import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
 import { journalPath, type LandJournal, readJournal } from './land-journal.ts';
 import {

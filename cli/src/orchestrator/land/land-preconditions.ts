@@ -2,14 +2,12 @@
 // and that the reviewed head can land there (branch unmoved, destination an ancestor, no commit
 // touching a staged-reference path).
 
-import {
-	type HeldRunPin,
-	type LandingEvent,
-	readHeldRuns,
-	readLandings,
-} from 'aidd-shared/runs/held-runs';
+import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+
+import { type LandingEvent, readHeldRuns, readLandings } from 'aidd-shared/runs/held-runs';
 
 import { readHeldPinFile } from '../run/held-pin-file.ts';
+import { liveOwner } from '../run/hold-owner.ts';
 import { describeRefusal, landingRefusal } from '../run/staged-reference-landing.ts';
 import { checkedOutRef, commitOf, isAncestor, probeGit } from './land-git.ts';
 
@@ -60,6 +58,20 @@ async function branchMoved(projectDir: string, pin: HeldRunPin): Promise<string 
 	return `the branch moved after the review: ${pin.branch} is at ${tip ?? 'nothing'}, the reviewed head is ${pin.head}`;
 }
 
+/** The run still working in the held worktree, as a refusal. */
+export async function ownerBlock(pin: HeldRunPin): Promise<string | undefined> {
+	const owner = await liveOwner(pin);
+	return owner === undefined ? undefined : `run ${owner.runId} is working in the held worktree`;
+}
+
+// Why the hold may still change, or undefined when nothing more can join it.
+async function openSessionBlock(pin: HeldRunPin): Promise<string | undefined> {
+	const owned = await ownerBlock(pin);
+	if (owned !== undefined) return owned;
+	if (pin.session === undefined || pin.closedBy !== undefined) return undefined;
+	return `pipeline session ${pin.session} may still add to this hold; land it when the session ends, or, if it won't come back, close it with: --close-session ${pin.session} --reason "<why>"`;
+}
+
 /** Why this pin can't land on `dest`, or undefined when it can. The caller has already ruled out
  * a journal and a recorded landing. */
 export async function landingBlock(
@@ -67,6 +79,8 @@ export async function landingBlock(
 	pin: HeldRunPin,
 	dest: Destination,
 ): Promise<string | undefined> {
+	const open = await openSessionBlock(pin);
+	if (open !== undefined) return open;
 	if (dest.tip === pin.head) {
 		return `${dest.ref} is at the held head, but not through aidd land; nothing recorded`;
 	}

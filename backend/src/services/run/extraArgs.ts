@@ -21,6 +21,8 @@ const PROTECTED_EXTRA_ARG_FLAGS: ReadonlySet<string> = new Set([
 	// A held run's branch is pinned for review on the row and in the ledger; only the launch
 	// request may ask for it, as for --worktree.
 	'--hold',
+	'--hold-run',
+	'--hold-session',
 	'--in-progress',
 	'--interview',
 	'--mcp',

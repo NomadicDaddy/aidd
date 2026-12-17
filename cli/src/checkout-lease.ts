@@ -7,14 +7,26 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { refuseNestedAgentRun } from './nested-run.ts';
 
+/** Whether this run promised to leave the project alone, so it takes no checkout lease. A held
+ * read-only directive didn't: it still writes the hold's pin and records. */
+export function leavesProjectAlone(args: {
+	directiveReadonly?: boolean;
+	worktreeHold?: boolean;
+}): boolean {
+	return args.directiveReadonly === true && args.worktreeHold !== true;
+}
+
 /** One run's hold on the project's checkout, from before setup to the end of the run. */
 export interface RunCheckout {
 	/**
-	 * After worktree setup a coding run writes only in its own worktree until it finishes, so it
+	 * After worktree setup a coding or held run writes only in its worktree until it finishes, so it
 	 * gives the checkout back. An audit in a worktree still persists canonically, and a live-tree
 	 * run writes there throughout: both keep it.
 	 */
-	afterWorktreeSetup: (plan: { mode: string; worktree?: unknown }) => Promise<void>;
+	afterWorktreeSetup: (plan: {
+		mode: string;
+		worktree?: { hold?: true } | undefined;
+	}) => Promise<void>;
 	/** Gives the checkout back; the run's outer finally calls it once. */
 	release: () => Promise<void>;
 	/**
@@ -31,7 +43,8 @@ export interface RunCheckout {
  * @param plan - The run's mode and the project's own checkout.
  * @param plan.mode - The run mode.
  * @param plan.projectDir - The project's own checkout.
- * @param directiveReadonly - Whether a directive run promised to leave the project alone.
+ * @param directiveReadonly - Whether a directive run promised to leave the project alone
+ * (`leavesProjectAlone`).
  * @param externalRunId - The id the launcher gave this run, when there is one.
  * @returns The run's hold on the checkout.
  */
@@ -54,7 +67,8 @@ export async function beginRunCheckout(
 	};
 	return {
 		afterWorktreeSetup: async (setup) => {
-			if (setup.mode === 'coding' && setup.worktree !== undefined) await release();
+			const isolated = setup.mode === 'coding' || setup.worktree?.hold === true;
+			if (isolated && setup.worktree !== undefined) await release();
 		},
 		release,
 		retake: async () => {

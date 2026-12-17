@@ -4,7 +4,7 @@
 // that head, once no worktree has it checked out, wherever that worktree now is. Anything else is
 // kept and reported. A kept item never undoes the landing.
 
-import type { HeldRunPin } from 'aidd-shared/runs/held-runs';
+import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
 import { existsSync } from 'node:fs';
 

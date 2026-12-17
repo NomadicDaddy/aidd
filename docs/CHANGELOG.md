@@ -4,6 +4,10 @@ All notable public aidd releases are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- Several runs can now build on one held branch. `--hold-session ID` keeps a held run open to the later steps of one pipeline session, and `--hold-run ID` makes a later run join that hold: it works in the same locked worktree, on top of the earlier commits, and sees the records they completed as completed. The pin moves only when a step succeeds and its work is committed, so a failed step never loses or replaces what was held before it. `--hold` now also takes validate and directive runs. `aidd land` refuses a hold whose session is still open or whose worktree a run is using, and `aidd land --close-session ID --reason TEXT` closes one whose session won't come back.
+
 ### Fixed
 
 - A run held for review can no longer leave its records and its pin naming different commits. Its record changes and the pin are now published from one journal in the git directory, and the pin is written last. If aidd dies partway, the worktree stays locked and `aidd land --apply` finishes the publication before it lands anything. `aidd land` without `--apply` only reports it. If someone has changed one of those records in the meantime, aidd writes nothing and names the file, and `aidd land --settle --keep <path>=<sha256>` keeps that file as it is and finishes the rest. The pin file now decides what is held, ahead of the run ledger, and `--apply` reads it again under the checkout lease, so a pin that moved after the check is refused.

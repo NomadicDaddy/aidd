@@ -12,7 +12,7 @@ import { resolveRootDir } from 'aidd-shared/runtime';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
-import { beginRunCheckout, type RunCheckout } from './checkout-lease.ts';
+import { beginRunCheckout, leavesProjectAlone, type RunCheckout } from './checkout-lease.ts';
 import { formatConfigMatrix } from './config-matrix.ts';
 import { printHelp } from './help.ts';
 import { ensureMetadata } from './metadata/init.ts';
@@ -104,7 +104,7 @@ export async function run(argv: string[]): Promise<number> {
 			return 0;
 		}
 		const external = resolveExternalRunContext();
-		const start = await beginRunCheckout(plan, args.directiveReadonly === true, external.runId);
+		const start = await beginRunCheckout(plan, leavesProjectAlone(args), external.runId);
 		checkout = start;
 		const store = new FileAiddStore(plan.projectDir);
 		// A validate run must not change the project's git state (BEH-006): rootDir installs the history

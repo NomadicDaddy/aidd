@@ -1,6 +1,7 @@
 export const LAND_USAGE = `Usage: aidd land --project-dir <dir> --run <id>
        [--apply --head <sha> --expect-ref <ref>=<sha>]
        [--settle --head <sha> [--keep <path>=<sha256|absent>]...]
+       [--close-session <id> --reason <text>]
 
 Land a run held for review (aidd --worktree --hold) on the project checkout's branch, as a
 fast-forward to exactly the reviewed head. Without --apply it checks and writes nothing: the held
@@ -23,9 +24,14 @@ someone else has changed one of its files since, both refuse and name it. --sett
 publication, keeping each file named by --keep exactly as it is: it needs the hash the check printed,
 and refuses a file that didn't stop it or has changed again. The landing records what was kept.
 
+A hold made by a pipeline session stays open to that session's later steps, and land refuses until
+the session ends. If the session won't come back, --close-session marks the hold closed: it needs the
+session's exact id and refuses while an aidd run is active. Nothing can join the hold afterwards, and
+the landing records the reason.
+
 After landing, complete the feature record with a pinned aidd records change.
 
-Exit codes: 0 checked, landed or settled, 1 refused or failed, 2 usage.`;
+Exit codes: 0 checked, landed, settled or closed, 1 refused or failed, 2 usage.`;
 
 export type LandArgs =
 	| {
@@ -36,6 +42,7 @@ export type LandArgs =
 			runId: string;
 	  }
 	| { action: 'check'; projectDir: string; runId: string }
+	| { action: 'close'; projectDir: string; reason: string; runId: string; sessionId: string }
 	| {
 			action: 'settle';
 			expectHead: string;
@@ -55,7 +62,8 @@ interface Target {
 }
 
 const ACTIONS = new Set(['--apply', '--settle']);
-const VALUE_FLAGS = new Set(['--expect-ref', '--head', '--project-dir', '--run']);
+const CLOSE_FLAGS = ['--close-session', '--reason'];
+const VALUE_FLAGS = new Set([...CLOSE_FLAGS, '--expect-ref', '--head', '--project-dir', '--run']);
 const KEEP = /^(.+)=([0-9a-f]{64}|absent)$/u;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
 // A run id names the journal file, so it is held to the characters run ids use.
@@ -134,7 +142,27 @@ function parseCheck({ keep, values }: Flags, target: Target): LandArgs | string 
 	return { ...target, action: 'check' };
 }
 
+function closeFlagError({ keep, values }: Flags): string | undefined {
+	const sessionId = values.get('--close-session');
+	if (sessionId === undefined) return '--reason goes with --close-session';
+	if (!RUN_ID.test(sessionId)) return `--close-session ${sessionId} is not a session id`;
+	const others = [...ACTIONS, '--expect-ref', '--head'].some((flag) => values.has(flag));
+	return others || keep.size > 0
+		? '--close-session is a separate step; give it alone'
+		: undefined;
+}
+
+function parseClose(flags: Flags, target: Target): LandArgs | string {
+	const wrong = closeFlagError(flags);
+	if (wrong !== undefined) return wrong;
+	const reason = flags.values.get('--reason')?.trim() ?? '';
+	if (reason === '') return '--close-session needs a --reason';
+	const sessionId = flags.values.get('--close-session') ?? '';
+	return { ...target, action: 'close', reason, sessionId };
+}
+
 function parseAction(flags: Flags, target: Target): LandArgs | string {
+	if (CLOSE_FLAGS.some((flag) => flags.values.has(flag))) return parseClose(flags, target);
 	const [apply, settle] = [flags.values.has('--apply'), flags.values.has('--settle')];
 	if (apply && settle) return '--apply and --settle are separate steps; give one';
 	if (apply) return parseApply(flags, target);

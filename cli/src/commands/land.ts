@@ -6,6 +6,7 @@ import { applyLanding } from '../orchestrator/land/land-apply.ts';
 import { checkLanding } from '../orchestrator/land/land-check.ts';
 import { refuse } from '../orchestrator/land/land-lease.ts';
 import { findHeldPin, noHeldRun } from '../orchestrator/land/land-preconditions.ts';
+import { closeSession } from '../orchestrator/land/land-session.ts';
 import { checkPending, settleHold } from '../orchestrator/land/land-settle.ts';
 import { LAND_USAGE, type LandArgs, parseLandArgs } from './land-args.ts';
 
@@ -26,6 +27,8 @@ async function run(args: LandArgs): Promise<LandReport> {
 	switch (input.action) {
 		case 'apply':
 			return applyLanding(input);
+		case 'close':
+			return closeSession(input);
 		case 'settle':
 			return settleHold(input);
 		default:

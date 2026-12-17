@@ -4,7 +4,7 @@
 // file is gone. It is written whole (a flushed temp file, renamed) inside the git directory, outside
 // every working tree.
 
-import { type HeldRunPin, parseHeldPin } from 'aidd-shared/runs/held-runs';
+import { type HeldRunPin, parseHeldPin } from 'aidd-shared/runs/held-pin';
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 

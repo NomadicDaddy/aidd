@@ -4,10 +4,15 @@
 // so nothing may read it as landed, and agents skip `waiting_approval` so nobody re-picks it. A
 // person completes it after `aidd land`, through `aidd records change`.
 
-import { type Feature, HELD_FOR_REVIEW_PARK_KIND } from 'aidd-shared/metadata/features';
-import { serializeFeatureFile } from 'aidd-shared/metadata/store/serialize';
+import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
-import type { HeldPin } from './worktree-evidence.ts';
+import {
+	type Feature,
+	HELD_FOR_REVIEW_PARK_KIND,
+	type HeldBlockingContext,
+	heldForReview,
+} from 'aidd-shared/metadata/features';
+import { serializeFeatureFile } from 'aidd-shared/metadata/store/serialize';
 
 const featureFilePattern = /^features\/[^/]+\/feature\.json$/;
 
@@ -21,20 +26,84 @@ function parseRecord(content: Buffer | null): Feature | undefined {
 	}
 }
 
+function parkReason(pin: HeldRunPin): string {
+	return `held for review on ${pin.branch} at ${pin.head}; land it with aidd land, then complete it with aidd records change`;
+}
+
 /** The record a held run completed, parked for review: never completed, passing or shipped. */
-export function heldRecord(record: Feature, pin: HeldPin, parkedAt: string): Feature {
-	const { completedAt: _completedAt, shippedVersion: _shippedVersion, ...rest } = record;
+export function heldRecord(record: Feature, pin: HeldRunPin, parkedAt: string): Feature {
+	const { completedAt, shippedVersion, ...rest } = record;
 	return {
 		...rest,
 		blockingContext: {
-			held: { branch: pin.branch, head: pin.head, runId: pin.runId, worktree: pin.dir },
+			held: {
+				branch: pin.branch,
+				...(completedAt === undefined ? {} : { completedAt }),
+				head: pin.head,
+				runId: pin.runId,
+				...(shippedVersion === undefined ? {} : { shippedVersion }),
+				worktree: pin.dir,
+			},
 			kind: HELD_FOR_REVIEW_PARK_KIND,
 			parkedAt,
-			reason: `held for review on ${pin.branch} at ${pin.head}; land it with aidd land, then complete it with aidd records change`,
+			reason: parkReason(pin),
 		},
 		passes: false,
 		status: 'waiting_approval',
 	};
+}
+
+/** A canonical feature record this hold parked, or undefined for any other file. */
+function parkedByHold(
+	path: string,
+	content: Buffer | null,
+	holdRunId: string,
+): { context: HeldBlockingContext; record: Feature } | undefined {
+	if (!featureFilePattern.test(path)) return undefined;
+	const record = parseRecord(content);
+	const context = record === undefined ? undefined : heldForReview(record);
+	if (record === undefined || context?.held.runId !== holdRunId) return undefined;
+	return { context, record };
+}
+
+/** Whether a canonical file is a record this hold parked for review. */
+export function isParkedByHold(path: string, content: Buffer | null, holdRunId: string): boolean {
+	return parkedByHold(path, content, holdRunId) !== undefined;
+}
+
+function serialized(record: Feature, previous: Buffer): Buffer {
+	return Buffer.from(serializeFeatureFile(record, previous.toString('utf8')));
+}
+
+/** How a later step of the hold sees a canonical file: a record this hold parked is completed, as
+ * the earlier step left it on the branch. Everything else is seen as it is. */
+export function recordAsHeldStepSees(path: string, content: Buffer, holdRunId: string): Buffer {
+	const parked = parkedByHold(path, content, holdRunId);
+	if (parked === undefined) return content;
+	const { completedAt, shippedVersion } = parked.context.held;
+	const { blockingContext: _blockingContext, ...rest } = parked.record;
+	const seen: Feature = {
+		...rest,
+		...(completedAt === undefined ? {} : { completedAt }),
+		...(shippedVersion === undefined ? {} : { shippedVersion }),
+		passes: true,
+		status: 'completed',
+	};
+	return serialized(seen, content);
+}
+
+/** A record this hold parked earlier, naming the hold's head now; undefined for any other file. */
+export function reparkedRecord(
+	path: string,
+	content: Buffer | null,
+	pin: HeldRunPin,
+): Buffer | undefined {
+	const parked = parkedByHold(path, content, pin.runId);
+	if (parked === undefined || content === null) return undefined;
+	const { context, record } = parked;
+	const held = { ...context.held, head: pin.head };
+	const blockingContext = { ...context, held, reason: parkReason(pin) };
+	return serialized({ ...record, blockingContext }, content);
 }
 
 /** What a held run writes back for one file it left: a feature record it moved to `completed` is
@@ -44,7 +113,7 @@ export function heldRecord(record: Feature, pin: HeldPin, parkedAt: string): Fea
  */
 export function heldRecordContent(
 	file: { canonical: Buffer | null; content: Buffer; path: string },
-	pin: HeldPin,
+	pin: HeldRunPin,
 	parkedAt: string,
 ): Buffer {
 	const { canonical, content, path } = file;
@@ -52,7 +121,5 @@ export function heldRecordContent(
 	const record = parseRecord(content);
 	if (record?.status !== 'completed') return content;
 	if (parseRecord(canonical)?.status === 'completed') return content;
-	return Buffer.from(
-		serializeFeatureFile(heldRecord(record, pin, parkedAt), content.toString('utf8')),
-	);
+	return serialized(heldRecord(record, pin, parkedAt), content);
 }

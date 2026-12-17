@@ -7,16 +7,15 @@
 // delta to the canonical store when the source merge landed (or was a no-op).
 
 import type { WorktreePlan } from 'aidd-shared/plan/types';
+import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
-import { metadataPath } from 'aidd-shared/metadata/paths';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import type { MergeConflictResolver } from './merge-resolver.ts';
 import type { MergeCheck, RefusedLanding } from './staged-reference-landing.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
+import { persistRunEvidence } from './iteration-evidence.ts';
 import { type MergeBackStatus, mergeRunBack } from './worktree-manager.ts';
 import {
 	detectWorktreeMetadataConflicts,
@@ -37,7 +36,7 @@ export interface WorktreeFinalization {
 	 * merge outcome, so the logs can be recovered manually. */
 	evidencePersistFailed?: true;
 	/** Present on a held run: the immutable pin `aidd land` lands, recorded in the ledger. */
-	held?: HeldPin;
+	held?: HeldRunPin;
 	/** Present when merge-back refused commits that touch staged-reference paths: every one, with its
 	 * origin. The worktree is preserved, metadata withheld and the run parks (exit 77) as for any
 	 * blocked merge; this says why. */
@@ -64,100 +63,6 @@ export type FinalizeWorktree = (
 	mergeCheck?: MergeCheck,
 	guarded?: readonly string[],
 ) => Promise<WorktreeFinalization>;
-
-/** What a held run pins for review: `aidd land` lands exactly `head`, rechecking every commit it
- * brings to the destination against `guarded`, the run's staged-reference paths. */
-export interface HeldPin {
-	base: string;
-	branch: string;
-	dir: string;
-	guarded: string[];
-	head: string;
-	runId: string;
-}
-
-const iterationFilePattern = /^(\d+)\.(json|log)$/;
-
-function iterationStem(index: number): string {
-	return String(index).padStart(3, '0');
-}
-
-async function nextCanonicalIndex(iterationsDir: string): Promise<number> {
-	let entries: string[];
-	try {
-		entries = await readdir(iterationsDir);
-	} catch {
-		return 1;
-	}
-	const indexes = entries
-		.map((entry) => entry.match(/^(\d+)\.log$/)?.[1])
-		.filter((value): value is string => value !== undefined)
-		.map(Number)
-		.filter(Number.isInteger);
-	return indexes.length === 0 ? 1 : Math.max(...indexes) + 1;
-}
-
-// Exclusive-create (`wx`) makes index allocation atomic across concurrent runs finalizing into
-// the same canonical store: the loser of a stem race just advances to the next free slot.
-async function allocateIterationSlot(
-	iterationsDir: string,
-	startIndex: number,
-	log: Uint8Array,
-): Promise<number> {
-	for (let index = startIndex; ; index++) {
-		try {
-			await writeFile(join(iterationsDir, `${iterationStem(index)}.log`), log, {
-				flag: 'wx',
-			});
-			return index;
-		} catch (err) {
-			if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-		}
-	}
-}
-
-/** Copy the worktree's run-local iteration files (001.log/json, 002.…) into the canonical
- * `.aidd/iterations`, renumbering onto fresh canonical indices so the `NNN.log` naming contract
- * holds. The structured records keep their run-local `iteration` ordinal and `runId`, which tie
- * each file back to its run regardless of the canonical filename. Returns files copied. */
-export async function persistRunEvidence(projectDir: string, worktreeDir: string): Promise<number> {
-	const sourceDir = metadataPath(worktreeDir, 'iterations');
-	let entries: string[];
-	try {
-		entries = await readdir(sourceDir);
-	} catch {
-		return 0;
-	}
-	const stems = new Map<number, { json?: string; log?: string }>();
-	for (const entry of entries) {
-		const match = entry.match(iterationFilePattern);
-		if (!match) continue;
-		const slot = stems.get(Number(match[1])) ?? {};
-		slot[match[2] as 'json' | 'log'] = entry;
-		stems.set(Number(match[1]), slot);
-	}
-	if (stems.size === 0) return 0;
-	const targetDir = metadataPath(projectDir, 'iterations');
-	await mkdir(targetDir, { recursive: true });
-	let nextIndex = await nextCanonicalIndex(targetDir);
-	let copied = 0;
-	for (const stem of [...stems.keys()].sort((a, b) => a - b)) {
-		const slot = stems.get(stem);
-		if (slot?.log === undefined) continue;
-		const log = await readFile(join(sourceDir, slot.log));
-		nextIndex = await allocateIterationSlot(targetDir, nextIndex, log);
-		copied++;
-		if (slot.json !== undefined) {
-			await writeFile(
-				join(targetDir, `${iterationStem(nextIndex)}.json`),
-				await readFile(join(sourceDir, slot.json)),
-			);
-			copied++;
-		}
-		nextIndex++;
-	}
-	return copied;
-}
 
 /** Decide a finished worktree run's fate:
  *

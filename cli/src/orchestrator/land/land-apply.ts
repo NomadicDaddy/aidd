@@ -5,7 +5,7 @@
 // `landed`, clean-only cleanup, then the journal and pin file go. A journal found at the start is
 // recovered only from the three known states (land-state.ts); anything else is refused and kept.
 
-import type { HeldRunPin } from 'aidd-shared/runs/held-runs';
+import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
 import { appendLanding } from 'aidd-shared/runs/held-runs';
 
@@ -32,6 +32,7 @@ import {
 	noHeldRun,
 	readDestination,
 } from './land-preconditions.ts';
+import { landingDetail } from './land-session.ts';
 import { describeStopped } from './land-settle.ts';
 import { classifyLandState, describeLandFacts, readLandFacts } from './land-state.ts';
 
@@ -224,10 +225,8 @@ async function writeLandingLine(landing: Landing): Promise<string | undefined> {
 	try {
 		if ((await landingOf(input.projectDir, input.pin.runId)) !== undefined) return undefined;
 		const { head, previousTip, ref, runId } = journal;
-		const { settled } = input.pin;
 		const landed = { at: new Date().toISOString(), head, previousTip, ref, runId };
-		const event = settled === undefined ? landed : { ...landed, settled };
-		await appendLanding(input.projectDir, event);
+		await appendLanding(input.projectDir, { ...landed, ...landingDetail(input.pin) });
 		return undefined;
 	} catch (err) {
 		return err instanceof Error ? err.message : String(err);

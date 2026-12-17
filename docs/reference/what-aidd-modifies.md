@@ -251,7 +251,7 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   record change lands just after the code merge, the merged code stays and the run's metadata
   changes are withheld for you to reconcile. Any other failed run is not merged: its worktree is
   removed, unless its evidence could not be saved, in which case the worktree is kept.
-- **Held for review (`--hold`):** a coding run with `--worktree --hold` never merges. When it
+- **Held for review (`--hold`):** a coding, validate or directive run with `--worktree --hold` never merges. When it
   succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and publishes the
   hold: it writes the run's record changes to the project, then pins the run's base, head, branch,
   worktree and guarded paths in `<git common dir>/aidd/held/<run>.json`. Both are first written to a
@@ -269,6 +269,17 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   the worktree again. One that stopped partway through publishing is withheld too, but its worktree
   stays locked: `aidd land` finishes it. The reaper keeps
   any worktree a ledger line names, and keeps every worktree when it can't read the ledger.
+- **A hold several steps share:** `--hold-session ID` names the pipeline session a hold stays open
+  to, and `--hold-run ID` makes a later run of that session join the hold instead of making a
+  worktree. aidd's pipelines set both. The run works on the held branch, on top of the earlier steps,
+  and sees the records they completed as completed. It joins only when the worktree is exactly what
+  the last step published: the branch at the pinned head, locked as this hold, with no uncommitted
+  source and every iteration file already copied. Otherwise it stops, and a record, branch or pin is
+  changed only to finish a publication that was cut short. While it runs, the pin names it. New
+  commits or record changes move the pin, and every record the hold parked then names the new head.
+  A run that adds nothing leaves the pin's head alone. A run that fails, leaves uncommitted source,
+  deletes a parked record or drops a held commit leaves the pin where it was, and its worktree and
+  branch are kept for you.
 - **`aidd land --project-dir DIR --run ID`:** checks a held run and writes nothing: no index or
   object writes, with optional git locks off. It prints the branch, the destination ref and tip,
   the commits to land, and the `--head` and `--expect-ref` to apply with. Adding
@@ -291,6 +302,9 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   finished. The pin file is what it
   lands from; the run ledger line is used only when there is no pin file. A hold lands once, at
   whatever head it landed.
+  Land refuses a hold while its pipeline session is open or a run is working in its worktree. When
+  the session won't come back, `--close-session ID --reason TEXT` marks the pin closed, only with
+  no run active. Nothing joins the hold after that, and the landing line keeps the reason.
   If a landing was interrupted, the next apply finishes it from the git state, and only from a
   state it can identify. Otherwise it refuses, keeps the journal and prints what it found. A tip
   already at the head with no journal identifies nothing, so apply refuses and records nothing.

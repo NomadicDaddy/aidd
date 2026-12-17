@@ -46,6 +46,12 @@ export function applyAuditFlags(
 		case '--hold':
 			args.worktreeHold = true;
 			return i + 1;
+		case '--hold-run':
+			args.worktreeHoldRun = ctx.requireValue(i, flag);
+			return i + 2;
+		case '--hold-session':
+			args.worktreeHoldSession = ctx.requireValue(i, flag);
+			return i + 2;
 		case '--init-git-after-scaffold':
 			args.initGitAfterScaffold = true;
 			return i + 1;

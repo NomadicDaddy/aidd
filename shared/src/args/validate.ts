@@ -9,6 +9,28 @@ export class ArgsError extends Error {
 	}
 }
 
+// Both ids name files in the git directory, so they are held to the characters ids use.
+const HOLD_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+function holdIdError(flag: string, id: string | undefined): string | undefined {
+	return id === undefined || HOLD_ID.test(id) ? undefined : `${flag} ${id} is not an id`;
+}
+
+function joinArgsError(args: ParsedArgs): string | undefined {
+	const { worktreeHold: hold, worktreeHoldRun: run, worktreeHoldSession: session } = args;
+	if (session !== undefined && !hold) return '--hold-session requires --hold';
+	if (run !== undefined && session === undefined) return '--hold-run requires --hold-session';
+	return holdIdError('--hold-run', run) ?? holdIdError('--hold-session', session);
+}
+
+function holdArgsError(args: ParsedArgs): string | undefined {
+	const { auditMode, worktree, worktreeHold: hold } = args;
+	if (hold && !worktree) return '--hold requires --worktree';
+	if (hold && auditMode)
+		return '--hold applies to a coding, validate or directive run, not an audit';
+	return joinArgsError(args);
+}
+
 export function validateParsedArgs(args: ParsedArgs): void {
 	if (args.auditLiveTree && (!args.auditMode || args.directorMode)) {
 		throw new ArgsError('--audit-live-tree requires an audit run');
@@ -16,12 +38,8 @@ export function validateParsedArgs(args: ParsedArgs): void {
 	if (args.auditLiveTree && args.worktree) {
 		throw new ArgsError('--audit-live-tree cannot be combined with --worktree');
 	}
-	if (args.worktreeHold && !args.worktree) {
-		throw new ArgsError('--hold requires --worktree');
-	}
-	if (args.worktreeHold && args.auditMode) {
-		throw new ArgsError('--hold applies only to a coding run, not an audit');
-	}
+	const holdError = holdArgsError(args);
+	if (holdError !== undefined) throw new ArgsError(holdError);
 	if (args.skillId && args.customPrompt) {
 		throw new ArgsError('--skill cannot be combined with --prompt');
 	}

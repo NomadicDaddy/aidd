@@ -87,8 +87,12 @@ export interface ParsedArgs {
 	workspaceRoot?: string;
 	/** Run execution + `.aidd/` writes in an isolated git worktree instead of the live tree. */
 	worktree: boolean;
-	/** `--hold`: a coding --worktree run keeps its commits on its branch for review, never merging. */
+	/** `--hold`: a --worktree run keeps its commits on its branch for review, never merging. */
 	worktreeHold: boolean;
+	/** `--hold-run`: the held run whose worktree this run joins. */
+	worktreeHoldRun?: string;
+	/** `--hold-session`: the pipeline session whose steps share the hold. */
+	worktreeHoldSession?: string;
 	writeAllowlist: string[];
 }
 

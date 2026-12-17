@@ -1,4 +1,5 @@
 import type { AiddRunDriverKind } from '../run-provenance.ts';
+import type { HeldRunPin } from '../runs/held-pin.ts';
 
 export const backendNames = [
 	'native',
@@ -144,6 +145,11 @@ export interface WorktreePlan {
 	/** `--hold`: a run that keeps its work finishes with its commits on `branch` in this locked
 	 * worktree for review, and never merges back. */
 	hold?: true;
+	/** `--hold-session`: the pipeline session whose steps share this hold. */
+	holdSession?: string;
+	/** `--hold-run`: the hold this run joined, as pinned when it did. Its worktree is never this
+	 * run's to remove. */
+	joined?: HeldRunPin;
 	/** Dependency setup cannot vouch for child cleanup; rollback must retain this checkout. */
 	setupCleanupIncomplete?: true;
 }

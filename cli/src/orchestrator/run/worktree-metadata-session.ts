@@ -42,6 +42,9 @@ export interface WorktreeMetadataSession {
 	 * time. Write-back copies only files whose content no longer matches this baseline. */
 	baseline: Map<string, string>;
 	seededFiles: number;
+	/** sha256 of each file seeded with content other than the canonical one. The run's own changes
+	 * are judged against this; conflicts are still judged against `baseline`. */
+	shown?: Map<string, string>;
 }
 
 export interface WorktreeMetadataDelta {
@@ -98,17 +101,21 @@ function countFeatureManifests(files: string[]): number {
 export async function seedWorktreeMetadata(
 	projectDir: string,
 	worktreeDir: string,
+	show: (path: string, content: Buffer) => Buffer = (_path, content) => content,
 ): Promise<WorktreeMetadataSession> {
 	const sourceRoot = metadataPath(projectDir);
 	const targetRoot = metadataPath(worktreeDir);
 	const files = await walkMetadataFiles(sourceRoot);
 	const baseline = new Map<string, string>();
+	const shown = new Map<string, string>();
 	for (const rel of files) {
 		const content = await readFile(join(sourceRoot, rel));
+		const seen = show(rel, content);
 		const target = join(targetRoot, rel);
 		await mkdir(dirname(target), { recursive: true });
-		await writeFile(target, content);
+		await writeFile(target, seen);
 		baseline.set(rel, hashContent(content));
+		if (!seen.equals(content)) shown.set(rel, hashContent(seen));
 	}
 	const canonicalManifests = countFeatureManifests(files);
 	const seededManifests = countFeatureManifests(await walkMetadataFiles(targetRoot));
@@ -117,7 +124,17 @@ export async function seedWorktreeMetadata(
 			`[worktree] metadata seeding incomplete: ${seededManifests}/${canonicalManifests} feature manifests reached the worktree store`,
 		);
 	}
-	return { baseline, seededFiles: files.length };
+	return { baseline, seededFiles: files.length, ...(shown.size > 0 ? { shown } : {}) };
+}
+
+/** Remove what an earlier step was seeded with and changed, before seeding the worktree again.
+ * Only for a worktree whose changes were all published. */
+export async function clearWorktreeMetadata(worktreeDir: string): Promise<void> {
+	const root = metadataPath(worktreeDir);
+	for (const rel of await walkMetadataFiles(root)) {
+		await rm(join(root, rel), { force: true });
+		await pruneEmptyParents(root, rel);
+	}
 }
 
 // After deleting a written-back file, drop now-empty ancestor directories (up to the metadata
@@ -151,7 +168,7 @@ async function collectRunChanges(
 	const changed = new Map<string, string>();
 	for (const rel of files) {
 		const hash = hashContent(await readFile(join(sourceRoot, rel)));
-		if (session.baseline.get(rel) === hash) continue;
+		if ((session.shown?.get(rel) ?? session.baseline.get(rel)) === hash) continue;
 		changed.set(rel, hash);
 	}
 	const deleted = [...session.baseline.keys()].filter((rel) => !present.has(rel));

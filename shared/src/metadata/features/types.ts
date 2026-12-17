@@ -29,8 +29,11 @@ const gateBlockingContextSchema = z.object({
 const heldBlockingContextSchema = z.object({
 	held: z.object({
 		branch: z.string(),
+		/** What the run stamped when it completed the record, kept for a later step of the hold. */
+		completedAt: z.string().optional(),
 		head: z.string(),
 		runId: z.string(),
+		shippedVersion: z.string().optional(),
 		worktree: z.string(),
 	}),
 	kind: z.literal(HELD_FOR_REVIEW_PARK_KIND),

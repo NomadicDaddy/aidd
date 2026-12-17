@@ -1,85 +1,179 @@
-import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { describe, expect, test } from 'bun:test';
+
 import {
-	acquireTestRunLock,
-	readActiveTestRun,
-	testRunLockPath,
-} from '../../scripts/lib/test-run-lock.ts';
+	currentEndpointPlatform,
+	type EndpointListing,
+	listEndpoints,
+	listLinux,
+	macLiveNames,
+} from '../../scripts/lib/test-run/endpoints.ts';
+import {
+	acquireRunLock,
+	holderName,
+	listenUnique,
+	lockInUseReason,
+	lockName,
+	memberName,
+	newRunToken,
+} from '../../scripts/lib/test-run/run-lock.ts';
+import { importPath } from '../_helpers/without-git.ts';
 
-import { testTempDir } from '../_helpers/temp.ts';
-import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
-async function makeRoot(): Promise<string> {
-	return await testTempDir('aidd-test-run-lock-');
+// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criteria 1-3: the lock is an
+// OS-held endpoint, a killed holder frees it, liveness is read from the endpoint listing (ambiguous
+// means held), and the holder endpoint appears only after the cross-token check.
+
+const platform = currentEndpointPlatform();
+const RUN_LOCK_MODULE = join(
+	import.meta.dir,
+	'..',
+	'..',
+	'scripts',
+	'lib',
+	'test-run',
+	'run-lock.ts',
+);
+
+/** A checkout key no real run uses, so tests never meet the suite's own endpoints. */
+function testKey(): string {
+	return newRunToken();
 }
 
-async function deadPid(): Promise<number> {
-	const proc = Bun.spawn([process.execPath, '-e', ''], { windowsHide: true });
-	await proc.exited;
-	return proc.pid;
+async function listed(): Promise<ReadonlySet<string>> {
+	const listing = await listEndpoints(platform);
+	if (listing.kind !== 'listed') throw new Error(listing.reason);
+	return listing.names;
 }
 
-describe('test run lock', () => {
-	test('acquire exposes the holder and blocks a second acquire until release', async () => {
-		const root = await makeRoot();
-		try {
-			const lock = acquireTestRunLock(root);
-			expect(lock).toBeDefined();
-			expect(readActiveTestRun(root)?.pid).toBe(process.pid);
-			expect(acquireTestRunLock(root)).toBeUndefined();
-
-			lock!.release();
-			expect(readActiveTestRun(root)).toBeUndefined();
-			const reacquired = acquireTestRunLock(root);
-			expect(reacquired).toBeDefined();
-			reacquired!.release();
-		} finally {
-			await removeTempTree(root);
-		}
+describe('the run lock', () => {
+	test('a live holder refuses a second acquirer, naming it, until it releases', async () => {
+		const key = testKey();
+		const first = await acquireRunLock(key, { pid: 4101 });
+		expect(first.kind).toBe('held');
+		const second = await acquireRunLock(key, { pid: 4102 });
+		expect(second).toEqual({
+			kind: 'refused',
+			reason: 'Another bun test for this repository is already running (pid 4101)',
+		});
+		if (first.kind === 'held') await first.run.release();
+		const third = await acquireRunLock(key, { pid: 4103 });
+		expect(third.kind).toBe('held');
+		if (third.kind === 'held') await third.run.release();
+		expect([...(await listed())].some((name) => name.startsWith(lockName(key)))).toBe(false);
 	});
 
-	test('a lock held by a dead pid is treated as stale and reclaimed', async () => {
-		const root = await makeRoot();
-		try {
-			await writeFile(
-				testRunLockPath(root),
-				JSON.stringify({ pid: await deadPid(), rootDir: root, startedAt: Date.now() }),
-			);
-			expect(readActiveTestRun(root)).toBeUndefined();
-			const lock = acquireTestRunLock(root);
-			expect(lock).toBeDefined();
-			lock!.release();
-		} finally {
-			await removeTempTree(root);
-		}
+	test('keys are independent', async () => {
+		const a = await acquireRunLock(testKey());
+		const b = await acquireRunLock(testKey());
+		expect([a.kind, b.kind]).toEqual(['held', 'held']);
+		if (a.kind === 'held') await a.run.release();
+		if (b.kind === 'held') await b.run.release();
 	});
 
-	test('an unparseable lock file is cleared instead of wedging the lock', async () => {
-		const root = await makeRoot();
-		try {
-			await writeFile(testRunLockPath(root), 'not json');
-			expect(readActiveTestRun(root)).toBeUndefined();
-			const lock = acquireTestRunLock(root);
-			expect(lock).toBeDefined();
-			lock!.release();
-		} finally {
-			await removeTempTree(root);
-		}
+	test('a killed holder frees the lock with nothing deleted by path', async () => {
+		const key = testKey();
+		const script = [
+			`const m = await import(${importPath(RUN_LOCK_MODULE)});`,
+			`const held = await m.acquireRunLock(${JSON.stringify(key)});`,
+			'console.log(held.kind);',
+			'setInterval(() => {}, 1000);',
+		].join('\n');
+		const child = Bun.spawn([process.execPath, '-e', script], {
+			stdout: 'pipe',
+			windowsHide: true,
+		});
+		const reader = child.stdout.getReader();
+		const first = await reader.read();
+		expect(new TextDecoder().decode(first.value)).toContain('held');
+		expect((await acquireRunLock(key)).kind).toBe('refused');
+		child.kill('SIGKILL');
+		await child.exited;
+		const after = await acquireRunLock(key);
+		expect(after.kind).toBe('held');
+		if (after.kind === 'held') await after.run.release();
+	}, 30_000);
+
+	test('a listing that cannot be read refuses and gives the lock back', async () => {
+		const key = testKey();
+		const held: EndpointListing = { kind: 'held', reason: 'unreadable for the test' };
+		const refused = await acquireRunLock(key, { list: async () => held });
+		expect(refused).toEqual({
+			kind: 'refused',
+			reason: 'the test-run endpoints could not be read (unreadable for the test)',
+		});
+		const after = await acquireRunLock(key);
+		expect(after.kind).toBe('held');
+		if (after.kind === 'held') await after.run.release();
 	});
 
-	test('locks for different roots are independent', async () => {
-		const rootA = await makeRoot();
-		const rootB = await makeRoot();
-		try {
-			expect(testRunLockPath(rootA)).not.toBe(testRunLockPath(rootB));
-			const lockA = acquireTestRunLock(rootA);
-			const lockB = acquireTestRunLock(rootB);
-			expect(lockA).toBeDefined();
-			expect(lockB).toBeDefined();
-			lockA!.release();
-			lockB!.release();
-		} finally {
-			await removeTempTree(rootA);
-			await removeTempTree(rootB);
-		}
+	test('a live process of another run blocks the lock even when its holder is gone', async () => {
+		const key = testKey();
+		const survivor = await listenUnique(memberName(key, newRunToken(), 4201), platform);
+		const refused = await acquireRunLock(key, { pid: 4202 });
+		expect(refused.kind).toBe('refused');
+		if (refused.kind === 'refused')
+			expect(refused.reason).toContain(`pid 4201, ${survivor.name}`);
+		await survivor.close();
+		const after = await acquireRunLock(key, { pid: 4202 });
+		expect(after.kind).toBe('held');
+		if (after.kind === 'held') await after.run.release();
+	});
+
+	test('the holder endpoint appears only after the cross-token check, and goes before the lock', async () => {
+		const key = testKey();
+		const token = newRunToken();
+		const seen: boolean[] = [];
+		const acquisition = await acquireRunLock(key, {
+			hooks: {
+				afterLockWon: async () =>
+					void seen.push((await listed()).has(holderName(key, token, 4301))),
+			},
+			pid: 4301,
+			token,
+		});
+		expect(seen).toEqual([false]);
+		expect((await listed()).has(holderName(key, token, 4301))).toBe(true);
+		if (acquisition.kind === 'held') await acquisition.run.release();
+		const names = await listed();
+		expect(names.has(holderName(key, token, 4301))).toBe(false);
+		expect(names.has(lockName(key))).toBe(false);
+	});
+});
+
+describe('endpoint listings', () => {
+	test('Linux reads abstract names and treats an unexpected shape as held', () => {
+		const table = [
+			'Num       RefCount Protocol Flags    Type St Inode Path',
+			'0000: 00000002 00000000 00010000 0001 01 1234 @aidd-test-run-abc-m-01-7',
+			'0000: 00000002 00000000 00010000 0001 01 1235 /run/other.sock',
+			'0000: 00000002 00000000 00010000 0001 01 1236',
+		].join('\n');
+		const listing = listLinux(table);
+		expect(listing).toEqual({ kind: 'listed', names: new Set(['aidd-test-run-abc-m-01-7']) });
+		expect(listLinux('garbage').kind).toBe('held');
+		expect(listLinux(`${table}\nshort line`).kind).toBe('held');
+	});
+
+	test('macOS keeps a silent lock file held, and drops a silent unique endpoint', async () => {
+		const files = [
+			'aidd-test-run-abc',
+			'aidd-test-run-abc-m-01-7',
+			'aidd-test-run-abc-t-02-8',
+			'x',
+		];
+		const live = await macLiveNames(files, async (name) => name.includes('-t-'));
+		expect(live).toEqual(['aidd-test-run-abc', 'aidd-test-run-abc-t-02-8']);
+	});
+
+	test('macOS fails closed on a lock file no process answers, naming the recovery step', async () => {
+		const reason = await lockInUseReason(
+			'abc',
+			'mac',
+			async () => ({ kind: 'listed', names: new Set() }),
+			async () => false,
+		);
+		expect(reason).toContain('aidd-test-run-abc');
+		expect(reason).toContain('Delete that file to recover');
 	});
 });

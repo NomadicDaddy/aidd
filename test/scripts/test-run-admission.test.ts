@@ -1,0 +1,204 @@
+import { existsSync } from 'node:fs';
+import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { describe, expect, test } from 'bun:test';
+
+import {
+	type AdmissionInput,
+	admitToRun,
+	PHASE_ENV,
+	RUN_ENV,
+} from '../../scripts/lib/test-run/admission.ts';
+import { currentEndpointPlatform, listEndpoints } from '../../scripts/lib/test-run/endpoints.ts';
+import {
+	acquireRunLock,
+	listenUnique,
+	memberName,
+	newRunToken,
+	phaseName,
+	type RunAcquisition,
+} from '../../scripts/lib/test-run/run-lock.ts';
+import { sweepOrphanTestTempTrees } from '../../scripts/lib/test-temp-root.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+
+// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criteria 4-6 (plan r7):
+// a token for this checkout is honoured only while the OS lists the delegation that proves it, it
+// never falls back to a fresh run, and an acquirer or sweeper paused at any boundary never meets a
+// live, admitted process of another run.
+
+const platform = currentEndpointPlatform();
+const list = () => listEndpoints(platform);
+
+function input(key: string, token: string, extra: Partial<AdmissionInput> = {}): AdmissionInput {
+	return {
+		env: { [RUN_ENV]: `${key}:${token}` },
+		key,
+		list,
+		pid: 5001,
+		platform,
+		ppid: 5000,
+		role: 'worker',
+		waitMs: 300,
+		...extra,
+	};
+}
+
+async function hold(
+	key: string,
+	token: string,
+	pid: number,
+): Promise<{ kind: 'held' } & RunAcquisition> {
+	const acquisition = await acquireRunLock(key, { pid, token });
+	if (acquisition.kind !== 'held') throw new Error(acquisition.reason);
+	return acquisition;
+}
+
+describe('admission', () => {
+	test('no token, or a token for another checkout, starts fresh', async () => {
+		const key = newRunToken();
+		expect(await admitToRun(input(key, 'ab', { env: {} }))).toEqual({ kind: 'fresh' });
+		expect(await admitToRun(input(key, 'ab', { env: { [RUN_ENV]: `other:ab` } }))).toEqual({
+			kind: 'fresh',
+		});
+	});
+
+	test('a delegate is admitted only on its own parent holder', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const holder = await hold(key, token, 5000);
+		const admitted = await admitToRun(input(key, token, { role: 'delegate' }));
+		expect(admitted.kind).toBe('admitted');
+		if (admitted.kind === 'admitted') await admitted.member.close();
+		const stranger = await admitToRun(input(key, token, { ppid: 5999, role: 'delegate' }));
+		expect(stranger.kind).toBe('refused');
+		await holder.run.release();
+	});
+
+	test('a worker waits for its phase endpoint, and the bun test process itself matches by pid', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const gen = newRunToken();
+		const holder = await hold(key, token, 4999);
+		const env = { [PHASE_ENV]: gen, [RUN_ENV]: `${key}:${token}` };
+		const waiting = admitToRun(input(key, token, { env, waitMs: 3_000 }));
+		await Bun.sleep(400);
+		const phase = await listenUnique(phaseName(key, token, gen, 5000), platform);
+		const early = await waiting;
+		expect(early.kind).toBe('admitted');
+		const serial = await admitToRun(input(key, token, { env, pid: 5000, ppid: 4999 }));
+		expect(serial.kind).toBe('admitted');
+		for (const a of [early, serial]) if (a.kind === 'admitted') await a.member.close();
+		await phase.close();
+		await holder.run.release();
+	});
+
+	test('a phase endpoint from an earlier phase never admits a worker of a new one', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const holder = await hold(key, token, 4999);
+		const stale = await listenUnique(phaseName(key, token, 'aa', 5000), platform);
+		const env = { [PHASE_ENV]: 'bb', [RUN_ENV]: `${key}:${token}` };
+		expect((await admitToRun(input(key, token, { env }))).kind).toBe('refused');
+		await stale.close();
+		await holder.run.release();
+	});
+
+	test('a lost holder refuses loudly and never takes the free lock', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const env = { [PHASE_ENV]: 'cc', [RUN_ENV]: `${key}:${token}` };
+		const refused = await admitToRun(input(key, token, { env }));
+		expect(refused).toEqual({
+			kind: 'refused',
+			reason: `run ${token} lost its lock holder before this process was admitted; that run has failed`,
+		});
+		const fresh = await acquireRunLock(key);
+		expect(fresh.kind).toBe('held');
+		if (fresh.kind === 'held') await fresh.run.release();
+	});
+
+	test('a nested run inherits the token and is refused, naming its parent run', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const holder = await hold(key, token, 4999);
+		const parentWorker = await listenUnique(memberName(key, token, 5000), platform);
+		const refused = await admitToRun(
+			input(key, token, { env: { [PHASE_ENV]: 'dd', [RUN_ENV]: `${key}:${token}` } }),
+		);
+		expect(refused.kind).toBe('refused');
+		if (refused.kind === 'refused') expect(refused.reason).toContain('started inside run');
+		await parentWorker.close();
+		await holder.run.release();
+	});
+
+	test('a listing that cannot be read refuses, never admits and never starts fresh', async () => {
+		const key = newRunToken();
+		const refused = await admitToRun(
+			input(key, 'ee', { list: async () => ({ kind: 'held', reason: 'unreadable' }) }),
+		);
+		expect(refused.kind).toBe('refused');
+	});
+});
+
+describe('acquirers and sweepers racing a run', () => {
+	test('an acquirer paused after winning the lock refuses a member that came up meanwhile', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const gone = await hold(key, token, 4999);
+		await gone.run.release();
+		let member: Awaited<ReturnType<typeof admitToRun>> | undefined;
+		const rival = await acquireRunLock(key, {
+			hooks: {
+				afterLockWon: async () => {
+					member = await admitToRun(input(key, token, { waitMs: 200 }));
+				},
+			},
+		});
+		expect(member?.kind).toBe('refused');
+		expect(rival.kind).toBe('held');
+		if (rival.kind === 'held') await rival.run.release();
+	});
+
+	test('a worker paused after its member is up blocks a rival, and is then refused itself', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const gone = await hold(key, token, 4999);
+		await gone.run.release();
+		let rival: RunAcquisition | undefined;
+		const worker = await admitToRun(
+			input(key, token, {
+				hooks: {
+					afterMemberListening: async () => void (rival = await acquireRunLock(key)),
+				},
+				waitMs: 200,
+			}),
+		);
+		expect(rival?.kind).toBe('refused');
+		expect(worker.kind).toBe('refused');
+	});
+
+	test('the orphan sweep leaves a tree while a process of its run lives, and takes it after', async () => {
+		const key = newRunToken();
+		const tree = join(tmpdir(), `aidd-tests-${key}`);
+		await mkdir(tree, { recursive: true });
+		await writeFile(join(tree, 'fixture.txt'), 'in use\n');
+		const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+		await utimes(tree, old, old);
+		const onlyThisKey = (k: string): Promise<RunAcquisition> =>
+			k === key
+				? acquireRunLock(k)
+				: Promise.resolve({ kind: 'refused', reason: 'not this test' });
+		const live = await listenUnique(memberName(key, newRunToken(), 5101), platform);
+		try {
+			await sweepOrphanTestTempTrees(process.cwd(), onlyThisKey);
+			expect(existsSync(join(tree, 'fixture.txt'))).toBe(true);
+			await live.close();
+			await sweepOrphanTestTempTrees(process.cwd(), onlyThisKey);
+			expect(existsSync(tree)).toBe(false);
+		} finally {
+			await removeTempTree(tree);
+		}
+	});
+});

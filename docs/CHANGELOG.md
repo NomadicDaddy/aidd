@@ -8,6 +8,12 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.29] - 2026-12-16
+
+### Fixed
+
+- The write guard no longer passes a run whose commits git history can no longer show. A run or metadata-only pipeline step that amended the commit it started from, then expired the reflog and pruned, made the guard's committed-path check fail, and the guard read that failure as "nothing committed", so a committed write outside the allowed folders went unreported. That case now fails the run or step as unverified, the way an unreadable `git status` already did, and so does a run that leaves HEAD unreadable when it started with one. The same amend without the prune is still reported as a committed write. A repository with no commit when the run starts or ends is checked as before.
+
 ## [3.11.28] - 2026-12-16
 
 ### Fixed

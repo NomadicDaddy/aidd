@@ -85,7 +85,9 @@ export async function diffWriteViolations(
 			untracked: !baseline.entries.has(path) && status === '??',
 		});
 	}
-	for (const path of await committedPathsSince(projectDir, baseline.head)) {
+	const committed = await committedPathsSince(projectDir, baseline.head);
+	if (committed === null) return null;
+	for (const path of committed) {
 		if (isPathAllowlisted(path, allowlist)) continue;
 		// A path can be both committed and still dirty; the committed flag wins because
 		// reverting it requires rewinding HEAD, which also clears any residual dirt.

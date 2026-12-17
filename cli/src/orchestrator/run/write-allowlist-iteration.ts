@@ -68,6 +68,10 @@ type WriteAllowlistIterationOutcome =
 	| { exitCode: number; kind: 'return' }
 	| { kind: 'continue'; state: WriteAllowlistIterationState };
 
+// Why diffWriteViolations can return null, shared by both unverified summaries.
+const UNVERIFIED_CAUSES =
+	'git status failed, a link in an allowlisted folder now leads out of the repository, or history no longer shows what was committed since the run began';
+
 export async function enforceWriteAllowlistForIteration(
 	input: WriteAllowlistIterationInput,
 ): Promise<WriteAllowlistIterationOutcome> {
@@ -79,8 +83,7 @@ export async function enforceWriteAllowlistForIteration(
 	if (changed === null) {
 		// An unreadable worktree is not a clean one: the allowlist was armed and could not be
 		// checked, so the iteration fails instead of passing as if nothing was written.
-		const summary =
-			'write allowlist could not be verified (git status failed, or a link in an allowlisted folder now leads out of the repository); the worktree is unchecked';
+		const summary = `write allowlist could not be verified (${UNVERIFIED_CAUSES}); the worktree is unchecked`;
 		console.error(`[orchestrator] ${summary}`);
 		endIterationWithViolation(input, summary);
 		const violationExit = await writeRunSummary(
@@ -203,7 +206,7 @@ export async function enforceWriteAllowlistForIteration(
 				);
 	const summary =
 		recheck === null
-			? 'write allowlist could not be verified after retry (git status failed, or a link in an allowlisted folder now leads out of the repository); the worktree is unchecked'
+			? `write allowlist could not be verified after retry (${UNVERIFIED_CAUSES}); the worktree is unchecked`
 			: `write allowlist violated after retry: ${formatViolationPaths(recheck)} (${describeWriteGuardRevert(recheck, recheckFailed, checkout)})`;
 	console.error(`[orchestrator] ${summary}`);
 	endIterationWithViolation(input, summary, state.result);

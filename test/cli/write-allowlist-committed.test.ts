@@ -163,3 +163,58 @@ describe('write-allowlist guard - a baseline-staged file the run commits', () =>
 		]);
 	});
 });
+
+// audit-git-destructive-safety-1793521887: amending the baseline commit and pruning it made the
+// committed-path diff fail, and the guard read the failure as "nothing committed".
+describe('write-allowlist guard - history that no longer shows what was committed', () => {
+	async function amendBaseline(dir: string): Promise<void> {
+		await writeFile(join(dir, 'outside.txt'), 'x\n', 'utf8');
+		await git(dir, 'add', '-A');
+		await git(dir, 'commit', '-q', '--amend', '-m', 'rewritten');
+	}
+
+	test('a pruned baseline commit leaves the worktree unverified', async () => {
+		const dir = await makeRepo('aidd-wal-pruned-');
+		const baseline = await captureWriteGuardSnapshot(dir);
+		if (!baseline) throw new Error('Expected git snapshot');
+
+		await amendBaseline(dir);
+		await git(dir, 'reflog', 'expire', '--expire=now', '--all');
+		await git(dir, 'gc', '-q', '--prune=now');
+
+		expect(await diffWriteViolations(dir, ['.aidd'], baseline)).toBeNull();
+	});
+
+	test('the same amend without the prune is still reported as committed', async () => {
+		const dir = await makeRepo('aidd-wal-amended-');
+		const baseline = await captureWriteGuardSnapshot(dir);
+		if (!baseline) throw new Error('Expected git snapshot');
+
+		await amendBaseline(dir);
+
+		const violations = await diffWriteViolations(dir, ['.aidd'], baseline);
+		expect(violations?.map((violation) => [violation.path, violation.committed])).toEqual([
+			['outside.txt', true],
+		]);
+	});
+
+	test('a HEAD the baseline had and that can no longer be read leaves it unverified', async () => {
+		const dir = await makeRepo('aidd-wal-headless-');
+		const baseline = await captureWriteGuardSnapshot(dir);
+		if (!baseline) throw new Error('Expected git snapshot');
+
+		await git(dir, 'update-ref', '-d', 'HEAD');
+
+		expect(await diffWriteViolations(dir, ['.aidd'], baseline)).toBeNull();
+	});
+
+	test('a repository with no commit at baseline or now is still verified', async () => {
+		const dir = await testTempDir('aidd-wal-unborn-');
+		await git(dir, 'init');
+		const baseline = await captureWriteGuardSnapshot(dir);
+		if (!baseline) throw new Error('Expected git snapshot');
+		expect(baseline.head).toBeUndefined();
+
+		expect(await diffWriteViolations(dir, ['.aidd'], baseline)).toEqual([]);
+	});
+});

@@ -125,12 +125,16 @@ export async function gitStatusEntries(projectDir: string): Promise<Map<string, 
 	}
 }
 
+// Paths committed since the baseline, or null when history no longer shows them: the baseline
+// commit was rewritten and pruned, or HEAD that the baseline had can no longer be read. Null means
+// the worktree is unverified, never that nothing was committed.
 export async function committedPathsSince(
 	projectDir: string,
 	baselineHead: string | undefined,
-): Promise<string[]> {
+): Promise<null | string[]> {
 	const currentHead = await gitHead(projectDir);
-	if (currentHead === undefined || currentHead === baselineHead) return [];
+	if (currentHead === undefined) return baselineHead === undefined ? [] : null;
+	if (currentHead === baselineHead) return [];
 	const range = baselineHead
 		? `${baselineHead}..${currentHead}`
 		: '4b825dc642cb6eb9a060e54bf8d69288fbee4904..HEAD';
@@ -142,6 +146,6 @@ export async function committedPathsSince(
 		'-z',
 		range,
 	]);
-	if (out === null) return [];
+	if (out === null) return null;
 	return out.split('\0').filter((line) => line.length > 0);
 }

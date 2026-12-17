@@ -73,7 +73,7 @@ async function boundaryViolation(
 	const violations = await diffWriteViolations(projectDir, METADATA_ALLOWLIST, baseline);
 	// An unreadable worktree is not a clean one.
 	if (violations === null)
-		return 'Metadata-only session could not be checked against the .aidd/ write boundary (git status failed, or a link under .aidd/ now leads out of the repository); the worktree is unverified';
+		return 'Metadata-only session could not be checked against the .aidd/ write boundary (git status failed, a link under .aidd/ now leads out of the repository, or history no longer shows what was committed since the session began); the worktree is unverified';
 	if (violations.length === 0) return null;
 	const revertFailed = await revertWriteViolations(projectDir, baseline, violations, 'shared');
 	const verb = violations.some((v) => v.destructivelyDiscarded)

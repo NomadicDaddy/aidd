@@ -17,6 +17,7 @@ import { resolve } from 'node:path';
 
 import { type Admission, type AdmissionRole, admitToRun, RUN_ENV } from './test-run/admission.ts';
 import { currentEndpointPlatform, listEndpoints } from './test-run/endpoints.ts';
+import { phaseMarksFor } from './test-run/phase-marks.ts';
 import {
 	acquireRunLock,
 	type AcquireRunOptions,
@@ -75,6 +76,7 @@ function admitTestProcess(
 		env,
 		key: repoRootKey(rootDir),
 		list: () => listEndpoints(platform),
+		marks: phaseMarksFor(rootDir),
 		pid: process.pid,
 		platform,
 		ppid: process.ppid,

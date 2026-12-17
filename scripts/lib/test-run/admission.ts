@@ -21,8 +21,9 @@
  * for this checkout with a missing or malformed token refuses (Roger #102582, #102595).
  */
 import { type Endpoint, type EndpointListing, type EndpointPlatform } from './endpoints.ts';
-import { defaultPhaseMarks, phaseMarkName, type PhaseMarks } from './phase-marks.ts';
+import { phaseMarkName, type PhaseMarks } from './phase-marks.ts';
 import {
+	holderName,
 	listenUnique,
 	listOrHeld,
 	memberName,
@@ -48,11 +49,15 @@ export type Admission =
 
 export interface AdmissionInput {
 	readonly env: NodeJS.ProcessEnv;
-	readonly hooks?: { readonly afterMemberListening?: () => Promise<void> };
+	readonly hooks?: {
+		readonly afterMemberListening?: () => Promise<void>;
+		/** Runs after a ppid admission found no mark, before the listing that confirms it. */
+		readonly beforeRelist?: () => Promise<void>;
+	};
 	readonly key: string;
 	readonly list: () => Promise<EndpointListing>;
-	/** Where phases are marked as running tests in their own process; defaults to the shared marks. */
-	readonly marks?: PhaseMarks;
+	/** Where this checkout's phases are marked as running tests in their own process. */
+	readonly marks: PhaseMarks;
 	readonly pid: number;
 	readonly platform: EndpointPlatform;
 	readonly ppid: number;
@@ -106,7 +111,9 @@ export async function admitToRun(input: AdmissionInput): Promise<Admission> {
 		if (listing.kind === 'listed') {
 			last = runEndpointsOf(listing.names, input.key).filter((e) => e.token === token);
 			const proof = proofOf(input, token, last);
-			if (proof !== undefined) return admit(input, token, member, proof);
+			if (proof !== undefined && (await stillListed(input, token, proof))) {
+				return admit(input, token, member, proof);
+			}
 		}
 		if (performance.now() >= deadline) break;
 		await sleep(RELIST_INTERVAL_MS);
@@ -119,6 +126,8 @@ interface Proof {
 	readonly holderPid: number;
 	/** The phase mark this process must write: it is the phase's own `bun test` process. */
 	readonly ownPhaseMark?: string;
+	/** The parent's phase, admitted on while unmarked: it must still be listed after that check. */
+	readonly parentPhase?: string;
 }
 
 /** What admits this process, or undefined while its delegation is unproven. */
@@ -135,7 +144,24 @@ function proofOf(input: AdmissionInput, token: string, ofRun: RunEndpoint[]): Pr
 		ofRun.some((e) => e.role === 'phase' && e.name === phaseName(input.key, token, gen, pid));
 	const mark = phaseMarkName(input.key, token, gen);
 	if (listed(input.pid)) return { holderPid, ownPhaseMark: mark };
-	return listed(input.ppid) && !marksOf(input).marked(mark) ? { holderPid } : undefined;
+	if (!listed(input.ppid) || input.marks.marked(mark)) return undefined;
+	return { holderPid, parentPhase: phaseName(input.key, token, gen, input.ppid) };
+}
+
+/**
+ * A ppid admission read its phase from a listing taken before it found no mark. run-tests closes
+ * the phase before it clears the mark, so the phase and its holder must show again in a listing
+ * taken after that check, or the process is not admitted on this pass (Roger #102608).
+ */
+async function stillListed(input: AdmissionInput, token: string, proof: Proof): Promise<boolean> {
+	if (proof.parentPhase === undefined) return true;
+	await input.hooks?.beforeRelist?.();
+	const fresh = await listOrHeld(input.list);
+	return (
+		fresh.kind === 'listed' &&
+		fresh.names.has(proof.parentPhase) &&
+		fresh.names.has(holderName(input.key, token, proof.holderPid))
+	);
 }
 
 /** Admits the process; the phase's own process first marks its phase, or refuses when it cannot. */
@@ -147,7 +173,7 @@ async function admit(
 ): Promise<Admission> {
 	if (proof.ownPhaseMark !== undefined) {
 		try {
-			marksOf(input).mark(proof.ownPhaseMark);
+			input.marks.mark(proof.ownPhaseMark);
 		} catch (err) {
 			await member.close();
 			return {
@@ -157,10 +183,6 @@ async function admit(
 		}
 	}
 	return { holderPid: proof.holderPid, kind: 'admitted', member, token };
-}
-
-function marksOf(input: AdmissionInput): PhaseMarks {
-	return input.marks ?? defaultPhaseMarks();
 }
 
 function refusalReason(
@@ -173,7 +195,7 @@ function refusalReason(
 	}
 	const gen = input.env[PHASE_ENV];
 	const inMarkedPhase =
-		gen !== undefined && marksOf(input).marked(phaseMarkName(input.key, token, gen));
+		gen !== undefined && input.marks.marked(phaseMarkName(input.key, token, gen));
 	const parentInRun =
 		inMarkedPhase || ofRun.some((e) => e.role !== 'holder' && e.pid === input.ppid);
 	if (parentInRun) {

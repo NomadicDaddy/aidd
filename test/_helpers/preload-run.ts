@@ -7,7 +7,7 @@ import {
 	isolatedTestEnv,
 	prepareIsolatedProfile,
 } from '../../scripts/lib/test-run/isolated-profile.ts';
-import { defaultPhaseMarks, phaseMarkName } from '../../scripts/lib/test-run/phase-marks.ts';
+import { phaseMarkName, phaseMarksFor } from '../../scripts/lib/test-run/phase-marks.ts';
 import { listenUnique, newRunToken, phaseName } from '../../scripts/lib/test-run/run-lock.ts';
 import { acquireTestRunLock, type HeldRun, runEnvFor } from '../../scripts/lib/test-run-lock.ts';
 import { testTempRootFor } from '../../scripts/lib/test-temp-root.ts';
@@ -46,6 +46,8 @@ export interface PreloadRunOptions {
 	 * - 'lost-holder': the child carries a token for its root whose run no longer exists.
 	 */
 	readonly mode: 'direct' | 'late-phase' | 'lost-holder' | 'nested' | 'owned' | 'token-only';
+	/** In 'nested' mode, the nested `bun test` gets TEMP, TMP and TMPDIR pointed here. */
+	readonly nestedTempDir?: string;
 	readonly phaseDelayMs?: number;
 }
 
@@ -56,7 +58,7 @@ export interface PreloadRunOptions {
  */
 export async function runPreloadChild(options: PreloadRunOptions): Promise<PreloadRun> {
 	const root = testTempDirSync('preload-run-');
-	const files = writeProbe(root, options.mode === 'nested');
+	const files = writeProbe(root, options.mode === 'nested', options.nestedTempDir);
 	const run = await runFor(root, options.mode);
 	const gen = newRunToken();
 	let phase: Endpoint | undefined;
@@ -88,7 +90,7 @@ export async function runPreloadChild(options: PreloadRunOptions): Promise<Prelo
 		await phase?.close();
 		// The child marked its phase when admitted on its own pid; run-tests clears it the same way.
 		if (run?.held !== undefined) {
-			defaultPhaseMarks().clear(phaseMarkName(run.held.key, run.held.token, gen));
+			phaseMarksFor(root).clear(phaseMarkName(run.held.key, run.held.token, gen));
 		}
 		await run?.held?.release();
 		if (options.mode === 'nested') await removeTempTree(testTempRootFor(root));
@@ -110,7 +112,11 @@ function childEnv(
 }
 
 /** Writes the probe test (and, nested, the test its body starts); returns the files it reports. */
-function writeProbe(root: string, nested: boolean): { nested: string; sentinel: string } {
+function writeProbe(
+	root: string,
+	nested: boolean,
+	tempDir: string | undefined,
+): { nested: string; sentinel: string } {
 	const preload = join(repoRoot, 'test', 'test-run-lock.preload.ts').replaceAll('\\', '/');
 	writeFileSync(join(root, 'bunfig.toml'), `[test]\npreload = ["${preload}"]\n`);
 	const at = (name: string): string => join(root, name).replaceAll('\\', '/');
@@ -121,7 +127,7 @@ function writeProbe(root: string, nested: boolean): { nested: string; sentinel: 
 		`import { writeFileSync } from 'node:fs';\nimport { test } from 'bun:test';\ntest('inner', () => writeFileSync(${JSON.stringify(inner)}, 'ran'));\n`,
 	);
 	const fixture = join(testTempRootFor(root), 'live-fixture').replaceAll('\\', '/');
-	const body = nested ? nestedBody(files, inner, fixture) : '';
+	const body = nested ? nestedBody(files, inner, fixture, tempDir) : '';
 	writeFileSync(
 		join(root, 'probe.test.ts'),
 		`import { existsSync, mkdirSync, writeFileSync } from 'node:fs';\nimport { test } from 'bun:test';\ntest('body', async () => {\n\twriteFileSync(${JSON.stringify(files.sentinel)}, 'ran');\n${body}}, 30_000);\n`,
@@ -129,11 +135,24 @@ function writeProbe(root: string, nested: boolean): { nested: string; sentinel: 
 	return files;
 }
 
-/** The probe body that starts a nested `bun test` exactly as a test would: no env of its own. */
-function nestedBody(files: { nested: string }, inner: string, fixture: string): string {
+/**
+ * The probe body that starts a nested `bun test` as a test would: with no env of its own, or with
+ * its temp folder redirected (Morticia #102609).
+ */
+function nestedBody(
+	files: { nested: string },
+	inner: string,
+	fixture: string,
+	tempDir: string | undefined,
+): string {
+	const temp = JSON.stringify(tempDir);
+	const env =
+		tempDir === undefined
+			? 'process.env'
+			: `{ ...process.env, TEMP: ${temp}, TMP: ${temp}, TMPDIR: ${temp} }`;
 	return [
 		`\tmkdirSync(${JSON.stringify(fixture)}, { recursive: true });`,
-		`\tconst child = Bun.spawn([process.execPath, 'test', './inner.test.ts'], { stderr: 'pipe', stdout: 'pipe' });`,
+		`\tconst child = Bun.spawn([process.execPath, 'test', './inner.test.ts'], { env: ${env}, stderr: 'pipe', stdout: 'pipe' });`,
 		'\tconst [stderr] = await Promise.all([new Response(child.stderr).text(), new Response(child.stdout).text()]);',
 		'\tconst exitCode = await child.exited;',
 		`\tconst outcome = { exitCode, fixtureKept: existsSync(${JSON.stringify(fixture)}), innerBodyRan: existsSync(${JSON.stringify(inner)}), stderr };`,

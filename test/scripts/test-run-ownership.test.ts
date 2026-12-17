@@ -9,13 +9,16 @@ import {
 	memberName,
 	newRunToken,
 } from '../../scripts/lib/test-run/run-lock.ts';
+import { phaseMarksIn } from '../../scripts/lib/test-run/phase-marks.ts';
 import { ownTestRun, realOwnershipDeps } from '../../scripts/lib/test-run/run-ownership.ts';
+import { testTempDirSync } from '../_helpers/temp.ts';
 
 // remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 4: a delegate
 // whose holder dies resumes the run (no new-run cleanup) and keeps any rival out. The registration
 // failure order (criterion 7) is pinned in test-run-stall-watchdog.test.ts.
 
 const platform = currentEndpointPlatform();
+const marks = phaseMarksIn(testTempDirSync('phase-marks-'));
 
 async function names(): Promise<ReadonlySet<string>> {
 	const listing = await listEndpoints(platform);
@@ -30,17 +33,21 @@ describe('run ownership', () => {
 		const coverage = await acquireRunLock(key, { pid: process.ppid, token });
 		if (coverage.kind !== 'held') throw new Error(coverage.reason);
 		const owned = await ownTestRun(
-			realOwnershipDeps(key, () =>
-				admitToRun({
-					env: { [RUN_ENV]: `${key}:${token}` },
-					key,
-					list: () => listEndpoints(platform),
-					pid: process.pid,
-					platform,
-					ppid: process.ppid,
-					role: 'delegate',
-					waitMs: 1_000,
-				}),
+			realOwnershipDeps(
+				key,
+				() =>
+					admitToRun({
+						env: { [RUN_ENV]: `${key}:${token}` },
+						key,
+						list: () => listEndpoints(platform),
+						marks,
+						pid: process.pid,
+						platform,
+						ppid: process.ppid,
+						role: 'delegate',
+						waitMs: 1_000,
+					}),
+				marks,
 			),
 		);
 		if (owned.kind !== 'owned') throw new Error(owned.reason);

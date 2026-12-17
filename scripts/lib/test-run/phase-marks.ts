@@ -13,10 +13,14 @@
  * A mark can only refuse, never admit, so a file is allowed here (criterion 3 forbids files only as
  * proof of ownership). A leftover mark is inert: its phase nonce never recurs. A mark that cannot be
  * read for any reason but absence counts as present.
+ *
+ * Marks live inside the checkout, so every process of a run finds them at the same place whatever
+ * its environment says: a test may point a child's TEMP, TMP or TMPDIR elsewhere (Morticia
+ * #102609). A child started in another directory has another checkout key, so it never meets this
+ * run's fixtures at all.
  */
 import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 export interface PhaseMarks {
 	clear(name: string): void;
@@ -57,7 +61,7 @@ export function phaseMarksIn(dir: string): PhaseMarks {
 	};
 }
 
-/** The marks every test process of this machine shares. */
-export function defaultPhaseMarks(): PhaseMarks {
-	return phaseMarksIn(join(tmpdir(), 'aidd-test-run-phases'));
+/** The marks of checkout `rootDir`'s runs, at a place no environment variable can move. */
+export function phaseMarksFor(rootDir: string): PhaseMarks {
+	return phaseMarksIn(join(resolve(rootDir), 'node_modules', '.cache', 'aidd-test-run-phases'));
 }

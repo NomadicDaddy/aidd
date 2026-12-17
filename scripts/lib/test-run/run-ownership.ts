@@ -14,7 +14,7 @@
  */
 import { type Admission, PHASE_ENV, RUN_ENV } from './admission.ts';
 import { currentEndpointPlatform, type Endpoint, listEndpoints } from './endpoints.ts';
-import { defaultPhaseMarks, phaseMarkName } from './phase-marks.ts';
+import { phaseMarkName, type PhaseMarks } from './phase-marks.ts';
 import {
 	acquireRunLock,
 	type HeldRun,
@@ -47,6 +47,8 @@ export interface OwnershipDeps {
 	readonly admit: () => Promise<Admission>;
 	readonly holderListed: (name: string) => Promise<boolean>;
 	readonly key: string;
+	/** This checkout's phase marks (phase-marks.ts). */
+	readonly marks: PhaseMarks;
 }
 
 export type OwnershipResult =
@@ -60,7 +62,7 @@ export async function ownTestRun(deps: OwnershipDeps): Promise<OwnershipResult> 
 		const acquisition = await deps.acquire(deps.key);
 		if (acquisition.kind === 'refused') return acquisition;
 		const { run } = acquisition;
-		return { kind: 'owned', ownership: ownership(deps.key, run.token, () => run.release()) };
+		return { kind: 'owned', ownership: ownership(deps, run.token, () => run.release()) };
 	}
 	return {
 		kind: 'owned',
@@ -68,8 +70,12 @@ export async function ownTestRun(deps: OwnershipDeps): Promise<OwnershipResult> 
 	};
 }
 
-/** The default dependencies: the real endpoints for checkout `key`. */
-export function realOwnershipDeps(key: string, admit: () => Promise<Admission>): OwnershipDeps {
+/** The default dependencies: the real endpoints for checkout `key`, and its marks. */
+export function realOwnershipDeps(
+	key: string,
+	admit: () => Promise<Admission>,
+	marks: PhaseMarks,
+): OwnershipDeps {
 	const platform = currentEndpointPlatform();
 	return {
 		acquire: (k, token, member) => acquireRunLock(k, { member, platform, token }),
@@ -80,11 +86,12 @@ export function realOwnershipDeps(key: string, admit: () => Promise<Admission>):
 			return listing.kind === 'held' || listing.names.has(name);
 		},
 		key,
+		marks,
 	};
 }
 
 function ownership(
-	key: string,
+	deps: Pick<OwnershipDeps, 'key' | 'marks'>,
 	token: string,
 	release: () => Promise<void>,
 	lostHolder: () => string | undefined = () => undefined,
@@ -92,8 +99,8 @@ function ownership(
 	return {
 		lostHolder,
 		newPhase: newRunToken,
-		openPhase: (gen, pid) => openPhase(key, token, gen, pid),
-		phaseEnv: (gen) => ({ [PHASE_ENV]: gen, [RUN_ENV]: `${key}:${token}` }),
+		openPhase: (gen, pid) => openPhase(deps, token, gen, pid),
+		phaseEnv: (gen) => ({ [PHASE_ENV]: gen, [RUN_ENV]: `${deps.key}:${token}` }),
 		release,
 	};
 }
@@ -102,12 +109,17 @@ function ownership(
  * Phase `gen`'s endpoint. Closing it closes the endpoint first and only then clears the phase's
  * mark, so no worker is ever admitted on a marked phase through its ppid (phase-marks.ts).
  */
-async function openPhase(key: string, token: string, gen: string, pid: number): Promise<Endpoint> {
+async function openPhase(
+	{ key, marks }: Pick<OwnershipDeps, 'key' | 'marks'>,
+	token: string,
+	gen: string,
+	pid: number,
+): Promise<Endpoint> {
 	const endpoint = await listenUnique(phaseName(key, token, gen, pid), currentEndpointPlatform());
 	return {
 		close: async () => {
 			await endpoint.close();
-			defaultPhaseMarks().clear(phaseMarkName(key, token, gen));
+			marks.clear(phaseMarkName(key, token, gen));
 		},
 		name: endpoint.name,
 	};
@@ -141,7 +153,7 @@ function delegatedOwnership(
 		await takenOver?.release();
 		await member.close();
 	};
-	return ownership(deps.key, token, release, () => lost);
+	return ownership(deps, token, release, () => lost);
 }
 
 /** Wins the lock for run `token` again, retrying while a competitor briefly holds it. */

@@ -11,8 +11,16 @@ import {
 	PHASE_ENV,
 	RUN_ENV,
 } from '../../scripts/lib/test-run/admission.ts';
-import { currentEndpointPlatform, listEndpoints } from '../../scripts/lib/test-run/endpoints.ts';
-import { type PhaseMarks, phaseMarksIn } from '../../scripts/lib/test-run/phase-marks.ts';
+import {
+	currentEndpointPlatform,
+	type EndpointListing,
+	listEndpoints,
+} from '../../scripts/lib/test-run/endpoints.ts';
+import {
+	phaseMarkName,
+	type PhaseMarks,
+	phaseMarksIn,
+} from '../../scripts/lib/test-run/phase-marks.ts';
 import {
 	acquireRunLock,
 	listenUnique,
@@ -124,6 +132,34 @@ describe('admission', () => {
 		expect(late.kind).toBe('refused');
 		if (late.kind === 'refused') expect(late.reason).toContain('started inside run');
 		await phase.close();
+		await holder.run.release();
+	});
+
+	// Roger #102608: the worker's listing saw P and T, then run-tests closed P and cleared the mark
+	// before the worker looked for it. The worker confirms P and T in a later listing, so it never
+	// admits itself on the stale one.
+	test('a worker whose phase closes and clears its mark after its listing is refused', async () => {
+		const key = newRunToken();
+		const token = newRunToken();
+		const gen = newRunToken();
+		const holder = await hold(key, token, 4999);
+		const phase = await listenUnique(phaseName(key, token, gen, 5000), platform);
+		const mark = phaseMarkName(key, token, gen);
+		marks.mark(mark);
+		let phaseEnded = false;
+		const staleThenFresh = async (): Promise<EndpointListing> => {
+			const listing = await listEndpoints(platform);
+			if (!phaseEnded) {
+				phaseEnded = true;
+				await phase.close();
+				marks.clear(mark);
+			}
+			return listing;
+		};
+		const env = { [PHASE_ENV]: gen, [RUN_ENV]: `${key}:${token}` };
+		const worker = await admitToRun(input(key, token, { env, list: staleThenFresh }));
+		expect(phaseEnded).toBe(true);
+		expect(worker.kind).toBe('refused');
 		await holder.run.release();
 	});
 

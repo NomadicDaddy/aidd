@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { ISOLATED_HOME_ENV } from '../../scripts/lib/test-run/isolated-profile.ts';
 import { runPreloadChild } from '../_helpers/preload-run.ts';
+import { testTempDirSync } from '../_helpers/temp.ts';
 
 // remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 5: the real
 // preload, in a real serial `bun test` on a throwaway root. An owned child is admitted even when
@@ -41,6 +42,21 @@ describe('the preload and its run', () => {
 		const run = await runPreloadChild({ env: envWithoutMarker(), mode: 'nested' });
 		expect(run.bodyRan).toBe(true);
 		expect(run.exitCode).toBe(0);
+		expect(run.nested?.exitCode).toBe(1);
+		expect(run.nested?.stderr).toContain('started inside run');
+		expect(run.nested?.innerBodyRan).toBe(false);
+		expect(run.nested?.fixtureKept).toBe(true);
+	}, 60_000);
+
+	// Morticia #102609: the phase mark is found inside the checkout, so a nested run whose temp folder
+	// points elsewhere still sees it.
+	test('a nested bun test with its temp folder redirected is refused all the same', async () => {
+		const run = await runPreloadChild({
+			env: envWithoutMarker(),
+			mode: 'nested',
+			nestedTempDir: testTempDirSync('redirected-temp-'),
+		});
+		expect(run.bodyRan).toBe(true);
 		expect(run.nested?.exitCode).toBe(1);
 		expect(run.nested?.stderr).toContain('started inside run');
 		expect(run.nested?.innerBodyRan).toBe(false);

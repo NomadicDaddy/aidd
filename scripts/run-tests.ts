@@ -15,6 +15,7 @@ import { admitTestProcess, repoRootKey } from './lib/test-run-lock.ts';
 import { buildBunTestRuns } from './lib/test-run/arguments.ts';
 import { type Endpoint } from './lib/test-run/endpoints.ts';
 import { isolatedTestEnv, prepareIsolatedProfile } from './lib/test-run/isolated-profile.ts';
+import { phaseMarksFor } from './lib/test-run/phase-marks.ts';
 import { declaredRootOutputs, newRootEntries, rootEntries } from './lib/test-run/root-entries.ts';
 import { ownTestRun, realOwnershipDeps } from './lib/test-run/run-ownership.ts';
 import { runTestPhase, type TestPhaseResult } from './lib/test-run/stall-watchdog.ts';
@@ -29,7 +30,11 @@ const projectRoot = cwd();
 // A parent that took the lock to run the suite through this process (run-test-coverage.ts) hands
 // its ownership down, so one owner spans its cleanup, this run and its report.
 const owned = await ownTestRun(
-	realOwnershipDeps(repoRootKey(projectRoot), () => admitTestProcess(projectRoot, 'delegate')),
+	realOwnershipDeps(
+		repoRootKey(projectRoot),
+		() => admitTestProcess(projectRoot, 'delegate'),
+		phaseMarksFor(projectRoot),
+	),
 );
 if (owned.kind === 'refused') {
 	console.error(

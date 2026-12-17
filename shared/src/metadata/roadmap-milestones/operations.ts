@@ -10,6 +10,7 @@ export type MilestoneOperationErrorCode =
 	| 'duplicate_name'
 	| 'invalid_name'
 	| 'invalid_position'
+	| 'invalid_selection'
 	| 'last_milestone'
 	| 'unknown_milestone'
 	| 'unknown_target';
@@ -48,7 +49,7 @@ function assertMilestoneName(value: string): string {
 	return name;
 }
 
-function assertKnownMilestone(roadmap: Roadmap, name: string): string {
+export function assertKnownMilestone(roadmap: Roadmap, name: string): string {
 	if (!Object.prototype.hasOwnProperty.call(roadmap.milestones, name)) {
 		throw new MilestoneOperationError(
 			'unknown_milestone',
@@ -64,7 +65,10 @@ function assertKnownMilestone(roadmap: Roadmap, name: string): string {
  * The `next[name] =` assignment is only safe because `assertMilestoneName` rejects `__proto__`
  * upstream — assigning that key would invoke the prototype setter and drop the milestone silently.
  */
-function applyOrder(milestones: Roadmap['milestones'], order: string[]): Roadmap['milestones'] {
+export function applyOrder(
+	milestones: Roadmap['milestones'],
+	order: string[],
+): Roadmap['milestones'] {
 	const next: Roadmap['milestones'] = {};
 	order.forEach((name, index) => {
 		const entry = milestones[name];
@@ -218,7 +222,7 @@ export function planMilestoneDelete(
 	);
 }
 
-function assertKnownMilestoneTarget(roadmap: Roadmap, name: string): void {
+export function assertKnownMilestoneTarget(roadmap: Roadmap, name: string): void {
 	if (!Object.prototype.hasOwnProperty.call(roadmap.milestones, name)) {
 		throw new MilestoneOperationError('unknown_target', `Unknown target milestone: ${name}`);
 	}

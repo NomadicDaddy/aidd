@@ -2,6 +2,7 @@ export {
 	findCrossMilestoneViolations,
 	normalizeMilestonePriorities,
 } from './roadmap-milestones/graph.ts';
+export { type MilestoneMergePlan, planMilestoneMerge } from './roadmap-milestones/merge.ts';
 export {
 	MilestoneOperationError,
 	planMilestoneCreate,

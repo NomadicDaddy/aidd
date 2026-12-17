@@ -23,6 +23,7 @@ feature records, run history, and reports:
 | `.aidd/CHANGELOG.md`                 | Per-change log aidd appends to                                     |
 | `.aidd/findings-ledger.jsonl`        | Append-only audit-finding lifecycle events                         |
 | `.aidd/runs.jsonl`                   | The run ledger: one line per run                                   |
+| `.aidd/landings.jsonl`               | One line per held run that `aidd land` landed                      |
 | `.aidd/iterations/*.log` / `*.json`  | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`           | Audit reports                                                      |
 | `.aidd/reports/artifact-refresh/`    | Test-scenario catalogues aidd put back, kept for review            |
@@ -250,6 +251,33 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   record change lands just after the code merge, the merged code stays and the run's metadata
   changes are withheld for you to reconcile. Any other failed run is not merged: its worktree is
   removed, unless its evidence could not be saved, in which case the worktree is kept.
+- **Held for review (`--hold`):** a coding run with `--worktree --hold` never merges. When it
+  succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and pins the
+  run's base, head, branch, worktree and guarded paths in its `runs.jsonl` line. The run stops as
+  `held_for_review` (exit 77), and the feature it worked on is written back as `waiting_approval`
+  with a held-for-review blocking context naming the branch and head. The panel shows it as held
+  and refuses to approve it or change its status (409) until it is landed. A held flailing run
+  (exit 75) is kept the same way. A run with no commits leaves nothing to hold: aidd writes its
+  metadata back and removes its worktree, unless the worktree has uncommitted source changes. In
+  that case the run is withheld and its worktree kept, as it is when aidd cannot read the run's
+  state, lock the worktree, save its evidence, write its metadata back, find its guard evidence,
+  or the branch moved. A withheld run is never held, and its line records why. The reaper keeps
+  any worktree a ledger line names, and keeps every worktree when it can't read the ledger.
+- **`aidd land --project-dir DIR --run ID`:** checks a held run and writes nothing: no index or
+  object writes, with optional git locks off. It prints the branch, the destination ref and tip,
+  the commits to land, and the `--head` and `--expect-ref` to apply with. Adding
+  `--apply --head SHA --expect-ref REF=SHA` lands it, under the checkout lease and only with no run
+  active, as a fast-forward of the checked-out branch: aidd refuses a dirty checkout, a different
+  ref or tip, a moved branch, a destination that isn't an ancestor of the head, and a landing the
+  staged-reference guard refuses. Before the first change it writes a journal to
+  `<git common dir>/aidd/land/<run>.json`, outside the working tree. It then updates the tree, moves
+  the ref with a compare-and-swap (rolling the tree back if that fails), appends one line to
+  `.aidd/landings.jsonl`, and unlocks and removes the worktree and deletes the branch, but only
+  when both are clean and still at the head. It removes the journal once the landing is finished.
+  If a landing was interrupted, the next apply finishes it from the git state, and only from a
+  state it can identify. Otherwise it refuses, keeps the journal and prints what it found. A tip
+  already at the head with no journal identifies nothing, so apply refuses and records nothing.
+  Complete the feature afterwards with `aidd records change`.
 - **Worktrees:** coding runs configured with `--worktree`, and audit runs by default, execute in
   a separate git worktree (under your temp dir, or the panel's data dir) on an `aidd/run-<id>`
   branch. Audit worktrees start at the project's committed HEAD with a copy of its `.aidd/`;

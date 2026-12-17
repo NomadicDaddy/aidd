@@ -8,6 +8,19 @@ All notable public aidd releases are documented here.
 
 - The repository's credential-disclosure gate now tells a baselined run artifact that is missing from the checkout apart from one that was scanned and no longer discloses. A missing one is listed by path as not examined and no longer fails the gate, so an aidd run's worktree, which never has the ignored artifacts, can pass its baseline check. One that is present and clean still fails as stale, and a new disclosure still fails. Only a genuinely missing file counts as missing: an unreadable or malformed baseline, an entry outside the scanned folders, or a folder that can't be read fails the gate and names the path without echoing its contents. `--update-baseline` is still the only way to prune the list, and it now names each entry it drops.
 
+## [3.11.33] - 2026-12-17
+
+### Added
+
+- `--hold`, with `--worktree`, keeps a coding run's work for review instead of merging it. A run that succeeds with commits keeps its `aidd/run-<id>` branch in a locked worktree, pins its base, head, branch, worktree and guarded paths in its run ledger line, and stops as `held_for_review` (exit 77). Its feature is written back as `waiting_approval` with a held-for-review blocking context naming the branch and head. A held flailing run is kept the same way and still exits 75. A run with no commits writes its metadata back and removes its worktree, unless the worktree has uncommitted source changes. When aidd can't read the run's state, lock the worktree, save its evidence, write its metadata back or find its guard evidence, or the branch moved, the run is withheld instead: its worktree is kept, it is never held, and its ledger line says why. `--hold` needs `--worktree` and a coding run.
+- `aidd land --project-dir DIR --run ID` lands a held run. Without `--apply` it checks and writes nothing, and prints the `--head` and `--expect-ref` to apply with. With `--apply --head SHA --expect-ref REF=SHA` it fast-forwards the checked-out branch under the checkout lease, only when no run is active and the checkout is clean, the ref and tip are the ones checked, the branch hasn't moved, the tip is an ancestor of the head, and the staged-reference guard allows the commits. It writes a journal under the Git common directory before the first change, moves the ref with a compare-and-swap, records the landing once in `.aidd/landings.jsonl`, and removes the worktree and branch only when both are clean and still at the head. An interrupted landing is finished by the next apply from one of three known Git states, and anything else is refused with the journal kept. Complete the feature afterwards with `aidd records change`.
+
+### Changed
+
+- The control panel shows a held run's feature as "Held for review on <branch>" in place of Approve and Dismiss, and its details list the branch, head and worktree. Approving it or changing its status inline is refused (409) until it is landed. A project report counts it as held.
+- The runs table stores how each worktree run resolved (merged, held, withheld and so on). A held run, whatever its stop reason, and a run that stopped on any parked reason are treated as waiting for a person, so a pipeline never retries, auto-fixes or continues them.
+- The worktree reaper keeps every worktree a run ledger line names, and keeps them all when it can't read the ledger. Removing or rolling back a run's worktree keeps one that is locked, unreadable, or present but not listed by Git.
+
 ## [3.11.32] - 2026-12-16
 
 ### Changed

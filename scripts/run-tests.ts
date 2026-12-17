@@ -3,23 +3,20 @@
 // executes the hermetic majority in parallel and the real-process isolation group serially.
 // Every worker loads the [test].preload, which would otherwise fight over the repo lock and
 // sweep live sibling fixtures. Ownership is
-// conveyed through the lock file itself — the spawned `bun test` pid is recorded there and
-// workers match it against their own process.ppid (Bun.spawn does not propagate runtime
-// process.env mutations, so an env marker cannot work). A direct `bun test` (no wrapper)
-// keeps the serial single-process behavior via the unchanged preload path.
+// proven through OS-held endpoints (scripts/lib/test-run/run-ownership.ts): each phase's
+// `bun test` gets the run token and a phase nonce in its env, this process listens on that
+// phase's endpoint, and a worker is admitted only while the OS lists it. A direct `bun test`
+// (no wrapper) keeps the serial single-process behavior through the preload.
 import { cwd, exit, stderr as processStderr, stdout as processStdout } from 'node:process';
 
 import { ChildProcessReaper } from '../shared/src/lib/childProcessReaper.ts';
 import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
-import {
-	acquireTestRunLock,
-	inheritTestRunLock,
-	markTestRunChild,
-	readActiveTestRun,
-} from './lib/test-run-lock.ts';
+import { admitTestProcess, repoRootKey } from './lib/test-run-lock.ts';
 import { buildBunTestRuns } from './lib/test-run/arguments.ts';
+import { type Endpoint } from './lib/test-run/endpoints.ts';
 import { isolatedTestEnv, prepareIsolatedProfile } from './lib/test-run/isolated-profile.ts';
 import { declaredRootOutputs, newRootEntries, rootEntries } from './lib/test-run/root-entries.ts';
+import { ownTestRun, realOwnershipDeps } from './lib/test-run/run-ownership.ts';
 import { runTestPhase, type TestPhaseResult } from './lib/test-run/stall-watchdog.ts';
 import {
 	removeTempTreeOrLeave,
@@ -31,16 +28,17 @@ const projectRoot = cwd();
 
 // A parent that took the lock to run the suite through this process (run-test-coverage.ts) hands
 // its ownership down, so one owner spans its cleanup, this run and its report.
-const lock = acquireTestRunLock(projectRoot) ?? inheritTestRunLock(projectRoot);
-if (lock === undefined) {
-	const active = readActiveTestRun(projectRoot);
+const owned = await ownTestRun(
+	realOwnershipDeps(repoRootKey(projectRoot), () => admitTestProcess(projectRoot, 'delegate')),
+);
+if (owned.kind === 'refused') {
 	console.error(
-		`Another bun test for this repository is already running (pid ${active?.pid ?? 'unknown'}). ` +
-			'Concurrent runs corrupt shared fixtures and produce phantom failures - wait for it to ' +
-			'finish (or kill it), then re-run.',
+		`${owned.reason}. Concurrent runs corrupt shared fixtures and produce phantom failures - ` +
+			'wait for it to finish (or kill it), then re-run.',
 	);
 	exit(1);
 }
+const run = owned.ownership;
 
 let exitCode: number;
 try {
@@ -57,14 +55,19 @@ try {
 		// Every attempt gets a fresh isolated profile and no credential variables, so no test can
 		// read the operator's ~/.aidd config or keys (a stall retry has just swept the temp tree).
 		const profile = prepareIsolatedProfile(projectRoot);
+		// A fresh nonce per attempt, so a pid reused from an earlier phase can never be admitted.
+		const gen = run.newPhase();
+		let phase: Endpoint | undefined;
 		const result = await runTestPhase(args, {
-			env: isolatedTestEnv(process.env, profile),
-			onSpawn: (pid) => {
+			env: { ...isolatedTestEnv(process.env, profile), ...run.phaseEnv(gen) },
+			onSpawn: async (pid) => {
 				reaper.attach(pid);
-				markTestRunChild(projectRoot, pid);
+				phase = await run.openPhase(gen, pid);
 			},
 		});
 		const reaped = await reaper.reap();
+		// Closed only after the reaper, so no worker of this phase is admitted once it ends.
+		await phase?.close();
 		if (reaped.length > 0) {
 			console.warn(`Reaped ${reaped.length} test process(es) left alive after suite exit.`);
 		}
@@ -117,6 +120,12 @@ try {
 			failedPhases.push(index + 1);
 		}
 	}
+	const lost = run.lostHolder();
+	if (lost !== undefined) {
+		console.error(`
+${lost}.`);
+		exitCode = 1;
+	}
 	if (runs.length > 1 && failedPhases.length > 0) {
 		console.error(`\nTest phase(s) ${failedPhases.join(', ')} of ${runs.length} failed.`);
 	}
@@ -151,7 +160,7 @@ try {
 		console.error(err instanceof Error ? err.message : err);
 		exitCode = 1;
 	} finally {
-		lock.release();
+		await run.release();
 	}
 }
 

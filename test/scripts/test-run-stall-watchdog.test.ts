@@ -21,6 +21,15 @@ function collectingSinks(): {
 	return { sinks: { stderr: sink, stdout: sink }, text: () => text };
 }
 
+function isAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 describe('test phase stall watchdog', () => {
 	test('reports a phase that exits on its own, forwarding its output', async () => {
 		const { sinks, text } = collectingSinks();
@@ -38,7 +47,9 @@ describe('test phase stall watchdog', () => {
 	test('hands the spawned pid to the caller before reading output', async () => {
 		const pids: number[] = [];
 		const result = await runTestPhase(['-e', 'console.log("ok");'], {
-			onSpawn: (pid) => pids.push(pid),
+			onSpawn: (pid) => {
+				pids.push(pid);
+			},
 			sinks: collectingSinks().sinks,
 			stallTimeoutMs: 30_000,
 		});
@@ -47,6 +58,23 @@ describe('test phase stall watchdog', () => {
 		expect(pids).toHaveLength(1);
 		expect(pids[0]).toBeGreaterThan(0);
 	});
+
+	// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 7: a phase whose
+	// registration fails is killed and awaited before the error reaches the caller's cleanup.
+	test('kills and awaits a phase whose registration fails, before the error surfaces', async () => {
+		let spawned = 0;
+		const failure = runTestPhase(['-e', 'await Bun.sleep(60_000)'], {
+			onSpawn: async (pid) => {
+				spawned = pid;
+				throw new Error('registration failed');
+			},
+			sinks: collectingSinks().sinks,
+			stallTimeoutMs: 0,
+		});
+		await expect(failure).rejects.toThrow('registration failed');
+		expect(spawned).toBeGreaterThan(0);
+		expect(isAlive(spawned)).toBe(false);
+	}, 30_000);
 
 	test('kills a phase that goes silent and reports the silence', async () => {
 		const { sinks, text } = collectingSinks();

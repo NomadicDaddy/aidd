@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { runTestCoverage } from '../../scripts/run-test-coverage.ts';
 import { TEST_COVERAGE_LCOV_PATH } from '../../scripts/lib/test-coverage/paths.ts';
-import { acquireTestRunLock } from '../../scripts/lib/test-run-lock.ts';
+import { acquireTestRunLock, runEnvFor } from '../../scripts/lib/test-run-lock.ts';
 import { testTempRootFor } from '../../scripts/lib/test-temp-root.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
@@ -32,24 +32,28 @@ async function withErrorsCaptured<T>(body: () => Promise<T>): Promise<[T, string
 	}
 }
 
-/** What a child of this process sees of the lock on `root`: whether it may inherit it, and
- * whether it could take it for itself. */
-async function childView(root: string): Promise<{ acquired: boolean; inherited: boolean }> {
+/** What a child of this process sees of the lock on `root`: whether it is admitted to this
+ * process's run, and whether it could take the lock for itself. */
+async function childView(
+	root: string,
+	env: Record<string, string>,
+): Promise<{ acquired: boolean; admitted: string }> {
 	const script = [
 		`const m = await import(${importPath(LOCK_MODULE)});`,
-		`const inherited = m.inheritTestRunLock(${JSON.stringify(root)}) !== undefined;`,
-		`const own = m.acquireTestRunLock(${JSON.stringify(root)});`,
-		'own?.release();',
-		'console.log(JSON.stringify({ acquired: own !== undefined, inherited }));',
+		`const admission = await m.admitTestProcess(${JSON.stringify(root)}, 'delegate');`,
+		`const own = await m.acquireTestRunLock(${JSON.stringify(root)});`,
+		"if (own.kind === 'held') await own.run.release();",
+		"console.log(JSON.stringify({ acquired: own.kind === 'held', admitted: admission.kind }));",
 	].join('\n');
 	const child = Bun.spawn([process.execPath, '-e', script], {
+		env: { ...process.env, ...env }, // allow-env-spread-policy
 		stderr: 'pipe',
 		stdout: 'pipe',
 		windowsHide: true,
 	});
 	const stdout = await new Response(child.stdout).text();
 	expect(await child.exited).toBe(0);
-	return JSON.parse(stdout) as { acquired: boolean; inherited: boolean };
+	return JSON.parse(stdout) as { acquired: boolean; admitted: string };
 }
 
 describe('the coverage run and the test-run lock', () => {
@@ -62,13 +66,13 @@ describe('the coverage run and the test-run lock', () => {
 		await mkdir(fixtures, { recursive: true });
 		await writeFile(join(fixtures, 'live-fixture.txt'), 'in use\n');
 
-		const lock = acquireTestRunLock(root);
-		expect(lock).toBeDefined();
+		const lock = await acquireTestRunLock(root);
+		expect(lock.kind).toBe('held');
 		let result: [number, string];
 		try {
 			result = await withErrorsCaptured(() => runTestCoverage(root));
 		} finally {
-			lock?.release();
+			if (lock.kind === 'held') await lock.run.release();
 		}
 
 		expect(result[0]).toBe(1);
@@ -87,28 +91,31 @@ describe('the coverage run and the test-run lock', () => {
 
 		const code = await runTestCoverage(root, async () => {
 			seen.lcovGone = !existsSync(lcov);
-			const other = acquireTestRunLock(root);
-			seen.otherRunStarted = other !== undefined;
-			other?.release();
+			const other = await acquireTestRunLock(root);
+			seen.otherRunStarted = other.kind === 'held';
+			if (other.kind === 'held') await other.run.release();
 			return 1;
 		});
 
 		expect(code).toBe(1);
 		expect(seen).toEqual({ lcovGone: true, otherRunStarted: false });
-		const after = acquireTestRunLock(root);
-		expect(after).toBeDefined();
-		after?.release();
+		const after = await acquireTestRunLock(root);
+		expect(after.kind).toBe('held');
+		if (after.kind === 'held') await after.run.release();
 	});
 
-	test('the suite it starts inherits its lock, and no child can take a second one', async () => {
+	test('the suite it starts is admitted to its run, and no child can take a second one', async () => {
 		const root = await testTempDir('aidd-coverage-inherit-');
-		const lock = acquireTestRunLock(root);
-		expect(lock).toBeDefined();
+		const lock = await acquireTestRunLock(root);
+		if (lock.kind !== 'held') throw new Error(lock.reason);
 		try {
-			expect(await childView(root)).toEqual({ acquired: false, inherited: true });
+			expect(await childView(root, runEnvFor(lock.run))).toEqual({
+				acquired: false,
+				admitted: 'admitted',
+			});
 		} finally {
-			lock?.release();
+			await lock.run.release();
 		}
-		expect(await childView(root)).toEqual({ acquired: true, inherited: false });
-	});
+		expect(await childView(root, {})).toEqual({ acquired: true, admitted: 'fresh' });
+	}, 30_000);
 });

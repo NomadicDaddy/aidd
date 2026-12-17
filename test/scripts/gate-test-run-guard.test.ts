@@ -142,16 +142,16 @@ describe('the full gate beside a live test run, with the test step cached', () =
 		expect(run.code).toBe(0);
 	});
 
-	test('a warm run beside a live suite fails, replays the suite, and leaves its fixtures', () => {
+	test('a warm run beside a live suite fails, replays the suite, and leaves its fixtures', async () => {
 		mkdirSync(dirname(litter), { recursive: true });
 		writeFileSync(litter, 'a live run owns this\n');
-		const lock = acquireTestRunLock(root);
-		expect(lock).toBeDefined();
+		const lock = await acquireTestRunLock(root);
+		if (lock.kind !== 'held') throw new Error(lock.reason);
 		let run: { code: number; output: string };
 		try {
 			run = runFullLane(root);
 		} finally {
-			lock?.release();
+			await lock.run.release();
 		}
 		expect(run.output).toContain('tests were NOT validated by this run');
 		expect(run.output).not.toContain(SUITE_RAN);

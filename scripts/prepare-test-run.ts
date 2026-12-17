@@ -15,13 +15,13 @@ import { takeTestRunLockForGate } from './lib/test-run-lock.ts';
 import { sweepOrphanTestTempTrees, testTempRootFor } from './lib/test-temp-root.ts';
 
 export async function prepareTestRun(projectRoot = cwd()): Promise<number> {
-	const lock = takeTestRunLockForGate(projectRoot);
+	const lock = await takeTestRunLockForGate(projectRoot);
 	if (lock === undefined) return 1;
 	try {
 		await removeTempTree(testTempRootFor(projectRoot));
 		await sweepOrphanTestTempTrees(projectRoot);
 	} finally {
-		lock.release();
+		await lock.release();
 	}
 	console.log('[OK] prepare:test-run -- no other test run is active; fixture litter cleared.');
 	return 0;

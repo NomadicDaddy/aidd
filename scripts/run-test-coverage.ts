@@ -9,9 +9,13 @@ import {
 	printCoverageReport,
 	writeCoverageReport,
 } from './lib/test-coverage/report.ts';
-import { takeTestRunLockForGate } from './lib/test-run-lock.ts';
+import { runEnvFor, takeTestRunLockForGate } from './lib/test-run-lock.ts';
 
-async function runCoverageTests(projectRoot: string, args: string[]): Promise<number> {
+async function runCoverageTests(
+	projectRoot: string,
+	args: string[],
+	runEnv: Record<string, string>,
+): Promise<number> {
 	const coverageProcess = Bun.spawn(
 		[
 			process.execPath,
@@ -28,6 +32,8 @@ async function runCoverageTests(projectRoot: string, args: string[]): Promise<nu
 		],
 		{
 			cwd: projectRoot,
+			// The run token lets run-tests prove it was started by this holder (admission.ts).
+			env: { ...process.env, ...runEnv }, // allow-env-spread-policy
 			stderr: 'inherit',
 			stdout: 'inherit',
 			windowsHide: true,
@@ -39,7 +45,8 @@ async function runCoverageTests(projectRoot: string, args: string[]): Promise<nu
 /**
  * The coverage run, which is the gate's `test` step. It holds this checkout's test-run lock from
  * before it removes the old coverage output until its report is written, and run-tests.ts runs the
- * suite under that same ownership (inheritTestRunLock), sweeping the fixture tree once it starts.
+ * suite under that same ownership (admitted through the run token in its env), sweeping the
+ * fixture tree once it starts.
  * So there is one owner throughout, and no gap in which another suite could start, have its
  * coverage output removed, or have its fixtures swept. Beside a suite that is already running it
  * refuses before touching anything.
@@ -50,21 +57,22 @@ export async function runTestCoverage(
 	projectRoot = cwd(),
 	runTests: typeof runCoverageTests = runCoverageTests,
 ): Promise<number> {
-	const lock = takeTestRunLockForGate(projectRoot);
+	const lock = await takeTestRunLockForGate(projectRoot);
 	if (lock === undefined) return 1;
 	try {
-		return await runOwnedCoverage(projectRoot, runTests);
+		return await runOwnedCoverage(projectRoot, runTests, runEnvFor(lock));
 	} finally {
-		lock.release();
+		await lock.release();
 	}
 }
 
 async function runOwnedCoverage(
 	projectRoot: string,
 	runTests: typeof runCoverageTests,
+	runEnv: Record<string, string>,
 ): Promise<number> {
 	await rm(resolve(projectRoot, TEST_COVERAGE_DIR), { force: true, recursive: true });
-	const testExitCode = await runTests(projectRoot, Bun.argv.slice(2));
+	const testExitCode = await runTests(projectRoot, Bun.argv.slice(2), runEnv);
 	if (testExitCode !== 0) return testExitCode;
 
 	const report = await createCoverageReport(projectRoot);

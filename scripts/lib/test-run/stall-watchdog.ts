@@ -82,8 +82,13 @@ export interface TestPhaseResult {
 export interface RunTestPhaseOptions {
 	/** The environment the phase starts from; the wrapper passes the isolated test profile's. */
 	env?: NodeJS.ProcessEnv;
-	/** Receives the child pid before any output is read, for reaper attachment and lock marking. */
-	onSpawn?: (pid: number) => void;
+	/**
+	 * Receives the child pid before any output is read, for reaper attachment and the phase's run
+	 * endpoint. The phase counts as registered only once it resolves. If it throws, the child's tree
+	 * is killed and its exit awaited before the error reaches the caller, so the caller's cleanup
+	 * never runs beside a live child.
+	 */
+	onSpawn?: (pid: number) => Promise<void> | void;
 	sinks?: TestPhaseSinks;
 	stallTimeoutMs?: number;
 }
@@ -128,7 +133,7 @@ export async function runTestPhase(
 		stdout: 'pipe',
 		windowsHide: true,
 	});
-	options.onSpawn?.(child.pid);
+	await registerSpawn(child.pid, child.exited, options.onSpawn);
 
 	let lastOutputAt = performance.now();
 	let stalledFor: number | undefined;
@@ -173,6 +178,22 @@ export async function runTestPhase(
 	// A pipe held open by a grandchild that outlived the kill must not become the new hang.
 	const raced = await Promise.race([finished, Bun.sleep(KILL_GRACE_MS).then(() => undefined)]);
 	return { exitCode: raced?.[2] ?? 1, idleMs: stalledFor, stalled: true };
+}
+
+/** Runs the spawn hook; on failure the child's tree is killed and its exit awaited first. */
+async function registerSpawn(
+	pid: number,
+	exited: Promise<number>,
+	onSpawn: RunTestPhaseOptions['onSpawn'],
+): Promise<void> {
+	if (onSpawn === undefined) return;
+	try {
+		await onSpawn(pid);
+	} catch (err) {
+		await killProcessTree(pid);
+		await exited;
+		throw err;
+	}
 }
 
 /** Color is a terminal affordance; a redirected log should not collect escape codes. */

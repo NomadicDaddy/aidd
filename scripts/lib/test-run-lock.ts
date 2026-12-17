@@ -1,24 +1,33 @@
+/**
+ * The test-run lock: one test run per checkout at a time. Concurrent `bun test` runs of the same
+ * root corrupt shared state (the fixture trees under testTempRoot, ports); runs rooted elsewhere
+ * are unrelated.
+ *
+ * The lock is a set of OS-held endpoints (scripts/lib/test-run/run-lock.ts), so a crashed run's
+ * lock frees itself with its process and nothing is ever deleted by path
+ * (remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures). Liveness is read only
+ * from the OS's list of endpoints (scripts/lib/test-run/endpoints.ts), and a listing that cannot
+ * be read counts as held.
+ *
+ * Boundary accepted by aidd's owner (Alice #102526): workers that outlive both run-tests and their
+ * `bun test` parent are not tracked; by then the run is over and has no live result to protect.
+ */
 import { createHash } from 'node:crypto';
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
-interface TestRunLockRecord {
-	pid: number;
-	rootDir: string;
-	startedAt: number;
-	/**
-	 * Pid of the `bun test` process the lock holder spawned (scripts/run-tests.ts). Parallel
-	 * workers are that process's direct children, so a worker proves it belongs to the owned
-	 * run by matching this against its own process.ppid — no environment inheritance needed
-	 * (Bun.spawn does not propagate runtime process.env mutations).
-	 */
-	testParentPid?: number;
-}
+import { type Admission, type AdmissionRole, admitToRun, RUN_ENV } from './test-run/admission.ts';
+import { currentEndpointPlatform, listEndpoints } from './test-run/endpoints.ts';
+import {
+	acquireRunLock,
+	type AcquireRunOptions,
+	type HeldRun,
+	type RunAcquisition,
+	type RunEndpoint,
+	runEndpointsOf,
+} from './test-run/run-lock.ts';
 
-interface TestRunLockHandle {
-	release(): void;
-}
+/** How long a process with a run token re-lists before refusing. */
+const ADMISSION_WAIT_MS = 5_000;
 
 // Shared identity for everything that is scoped per repository root (the run lock, the
 // test temp tree). Lock and temp-tree boundaries MUST agree: a sweep may only touch
@@ -27,115 +36,12 @@ function repoRootKey(rootDir: string): string {
 	return createHash('sha256').update(resolve(rootDir).toLowerCase()).digest('hex').slice(0, 16);
 }
 
-function testRunLockPathForKey(key: string): string {
-	return join(tmpdir(), `aidd-test-run-${key}.lock`);
-}
-
-// One lock file per repository root, kept in the OS temp dir so it never shows up in
-// git status. Concurrent `bun test` runs for the SAME root corrupt shared fixtures
-// (the fixture trees under testTempRoot, ports); runs rooted elsewhere are unrelated.
-function testRunLockPath(rootDir: string): string {
-	return testRunLockPathForKey(repoRootKey(rootDir));
-}
-
-function isPidAlive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (err) {
-		// EPERM means the process exists but belongs to another user.
-		return (err as NodeJS.ErrnoException).code === 'EPERM';
-	}
-}
-
-function readActiveTestRunByKey(key: string): TestRunLockRecord | undefined {
-	const path = testRunLockPathForKey(key);
-	let raw: string;
-	try {
-		raw = readFileSync(path, 'utf8');
-	} catch {
-		return undefined;
-	}
-	let record: TestRunLockRecord | undefined;
-	try {
-		record = JSON.parse(raw) as TestRunLockRecord;
-	} catch {
-		record = undefined;
-	}
-	if (record !== undefined && typeof record.pid === 'number' && isPidAlive(record.pid)) {
-		return record;
-	}
-	// Unparseable or held by a dead pid — a crashed run left it behind; clear it.
-	try {
-		unlinkSync(path);
-	} catch {
-		// Raced with another cleaner; the next read settles it.
-	}
-	return undefined;
-}
-
-function readActiveTestRun(rootDir: string): TestRunLockRecord | undefined {
-	return readActiveTestRunByKey(repoRootKey(rootDir));
-}
-
-// The lock is this process's to use when it holds it, or when its parent holds it and started
-// this process to run the suite under that ownership (inheritTestRunLock).
-function ownsLock(record: TestRunLockRecord): boolean {
-	return record.pid === process.pid || record.pid === process.ppid;
-}
-
-// Records the spawned `bun test` pid on a lock this process holds or inherited, so that run's
-// parallel workers can recognize the lock as their own (see TestRunLockRecord.testParentPid).
-function markTestRunChild(rootDir: string, testParentPid: number): void {
-	const path = testRunLockPath(rootDir);
-	try {
-		const current = JSON.parse(readFileSync(path, 'utf8')) as TestRunLockRecord;
-		if (!ownsLock(current)) return;
-		writeFileSync(path, JSON.stringify({ ...current, testParentPid }));
-	} catch {
-		// Lock vanished or is unreadable; the workers will refuse and the run fails loudly.
-	}
-}
-
-function acquireTestRunLock(rootDir: string): TestRunLockHandle | undefined {
-	const path = testRunLockPath(rootDir);
-	const record: TestRunLockRecord = {
-		pid: process.pid,
-		rootDir: resolve(rootDir),
-		startedAt: Date.now(),
-	};
-	// Two attempts: the first failure may be a stale lock, which readActiveTestRun clears.
-	for (let attempt = 0; attempt < 2; attempt++) {
-		try {
-			writeFileSync(path, JSON.stringify(record), { flag: 'wx' });
-		} catch {
-			if (readActiveTestRun(rootDir) !== undefined) return undefined;
-			continue;
-		}
-		return {
-			release() {
-				try {
-					const current = JSON.parse(readFileSync(path, 'utf8')) as TestRunLockRecord;
-					if (current.pid === process.pid) unlinkSync(path);
-				} catch {
-					// Already gone or replaced by a newer run — nothing to release.
-				}
-			},
-		};
-	}
-	return undefined;
-}
-
-/**
- * The run lock as held by this process's parent, when the parent took it to run the suite through
- * this process (run-test-coverage.ts spawning run-tests.ts). One owner then spans the parent's
- * cleanup, the run and the parent's report, with no gap in which another suite could start.
- * Releasing it is the parent's job, so the handle's release does nothing.
- */
-function inheritTestRunLock(rootDir: string): TestRunLockHandle | undefined {
-	const active = readActiveTestRun(rootDir);
-	if (active === undefined || active.pid !== process.ppid) return undefined;
-	return { release() {} };
+/** Starts a new run of `rootDir`'s checkout, or says why another run forbids it. */
+function acquireTestRunLock(
+	rootDir: string,
+	options: AcquireRunOptions = {},
+): Promise<RunAcquisition> {
+	return acquireRunLock(repoRootKey(rootDir), options);
 }
 
 /**
@@ -143,25 +49,55 @@ function inheritTestRunLock(rootDir: string): TestRunLockHandle | undefined {
  * undefined after saying why: a concurrent suite corrupts shared fixtures, and a gate that went
  * ahead, or skipped and passed, would report tests it did not validate.
  */
-function takeTestRunLockForGate(rootDir: string): TestRunLockHandle | undefined {
-	const lock = acquireTestRunLock(rootDir);
-	if (lock === undefined) {
-		const active = readActiveTestRun(rootDir);
-		console.error(
-			`[FAIL] another bun test is already running (pid ${active?.pid ?? 'unknown'}); tests were NOT validated by this run`,
-		);
-	}
-	return lock;
+async function takeTestRunLockForGate(rootDir: string): Promise<HeldRun | undefined> {
+	const acquisition = await acquireTestRunLock(rootDir);
+	if (acquisition.kind === 'held') return acquisition.run;
+	console.error(`[FAIL] ${acquisition.reason}; tests were NOT validated by this run`);
+	return undefined;
+}
+
+/** The env entry that hands run `run` to a child the holder starts. */
+function runEnvFor(run: Pick<HeldRun, 'key' | 'token'>): Record<string, string> {
+	return { [RUN_ENV]: `${run.key}:${run.token}` };
+}
+
+/**
+ * Whether this process belongs to the run that started it: 'fresh' when its env carries no token
+ * for this checkout, 'admitted' once the OS shows its delegation, otherwise 'refused'.
+ */
+function admitTestProcess(
+	rootDir: string,
+	role: AdmissionRole,
+	env: NodeJS.ProcessEnv = process.env,
+): Promise<Admission> {
+	const platform = currentEndpointPlatform();
+	return admitToRun({
+		env,
+		key: repoRootKey(rootDir),
+		list: () => listEndpoints(platform),
+		pid: process.pid,
+		platform,
+		ppid: process.ppid,
+		role,
+		waitMs: ADMISSION_WAIT_MS,
+	});
+}
+
+/**
+ * The live endpoints of checkout `key`'s runs, or undefined when the listing cannot be read (which
+ * callers treat as held).
+ */
+async function liveRunEndpoints(key: string): Promise<RunEndpoint[] | undefined> {
+	const listing = await listEndpoints();
+	return listing.kind === 'listed' ? runEndpointsOf(listing.names, key) : undefined;
 }
 
 export {
 	acquireTestRunLock,
-	inheritTestRunLock,
-	markTestRunChild,
-	readActiveTestRun,
-	readActiveTestRunByKey,
+	admitTestProcess,
+	liveRunEndpoints,
 	repoRootKey,
+	runEnvFor,
 	takeTestRunLockForGate,
-	testRunLockPath,
 };
-export type { TestRunLockHandle, TestRunLockRecord };
+export type { HeldRun };

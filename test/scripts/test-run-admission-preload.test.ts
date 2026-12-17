@@ -1,0 +1,43 @@
+import { describe, expect, test } from 'bun:test';
+
+import { ISOLATED_HOME_ENV } from '../../scripts/lib/test-run/isolated-profile.ts';
+import { runPreloadChild } from '../_helpers/preload-run.ts';
+
+// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 5: the real
+// preload, in a real serial `bun test` on a throwaway root. An owned child is admitted even when its
+// phase endpoint comes up late; a child carrying the run's token without proof refuses before any
+// test body, and never takes its root's lock.
+
+function envWithoutMarker(): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = { ...process.env }; // allow-env-spread-policy
+	delete env[ISOLATED_HOME_ENV];
+	return env;
+}
+
+describe('the preload and its run', () => {
+	// Admission passes, so the child reaches the isolation check that only an owned run gets.
+	test('an owned child whose phase endpoint appears late is admitted', async () => {
+		const run = await runPreloadChild({
+			env: envWithoutMarker(),
+			mode: 'late-phase',
+			phaseDelayMs: 1_500,
+		});
+		expect(run.stderr).not.toContain('cannot run');
+		expect(run.stderr).toContain('marker is missing');
+		expect(run.bodyRan).toBe(false);
+	}, 30_000);
+
+	test('a nested bun test with an inherited token and no env of its own is refused', async () => {
+		const run = await runPreloadChild({ env: envWithoutMarker(), mode: 'token-only' });
+		expect(run.exitCode).toBe(1);
+		expect(run.stderr).toContain('started inside run');
+		expect(run.bodyRan).toBe(false);
+	}, 30_000);
+
+	test('a child whose run has lost its holder refuses loudly', async () => {
+		const run = await runPreloadChild({ env: envWithoutMarker(), mode: 'lost-holder' });
+		expect(run.exitCode).toBe(1);
+		expect(run.stderr).toContain('lost its lock holder');
+		expect(run.bodyRan).toBe(false);
+	}, 30_000);
+});

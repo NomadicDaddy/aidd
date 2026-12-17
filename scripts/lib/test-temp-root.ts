@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
-import { readActiveTestRunByKey, repoRootKey } from './test-run-lock.ts';
+import { repoRootKey } from './test-run-lock.ts';
+import { acquireRunLock } from './test-run/run-lock.ts';
 
 const TEST_TEMP_PREFIX = 'aidd-tests-';
 
-// Idle time before a tree with no observable lock is treated as abandoned. The age gate
-// closes the race where a suite in another root is between writing its lock and creating
-// its first fixture; a live tree is always seconds old, never an hour.
+// Idle time before an unlocked tree is treated as abandoned. The lock and the endpoint
+// listing already exclude a live run; the age gate is a second margin against a tree a
+// run's leftover worker is still writing (the boundary in test-run-lock.ts).
 const ORPHAN_MAX_AGE_MS = 60 * 60 * 1000;
 
 // Single parent directory for every temp fixture a test suite creates, scoped per
@@ -23,9 +24,15 @@ export function testTempRootFor(rootDir: string): string {
 }
 
 // Removes trees left by roots that will never run again (a deleted aidd worktree's key
-// never recurs, so its own start-of-run sweep can't reclaim it). A tree is only removed
-// when its owning lock is absent or stale AND the tree has been idle past the age gate.
-export async function sweepOrphanTestTempTrees(ownRootDir: string): Promise<void> {
+// never recurs, so its own start-of-run sweep can't reclaim it). The sweep takes that key's
+// run lock first, which also lists no live endpoint of any run of that key, and deletes only
+// while holding it, so no run of that key can start or be alive during the delete. A tree
+// still young after that is left (criterion 6 of
+// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures).
+export async function sweepOrphanTestTempTrees(
+	ownRootDir: string,
+	acquire: typeof acquireRunLock = acquireRunLock,
+): Promise<void> {
 	const ownRoot = testTempRootFor(ownRootDir);
 	let entries: string[];
 	try {
@@ -34,18 +41,24 @@ export async function sweepOrphanTestTempTrees(ownRootDir: string): Promise<void
 		return;
 	}
 	for (const name of entries) {
-		if (!name.startsWith(TEST_TEMP_PREFIX)) continue;
 		const path = join(tmpdir(), name);
-		if (path === ownRoot) continue;
-		if (readActiveTestRunByKey(name.slice(TEST_TEMP_PREFIX.length)) !== undefined) continue;
-		let idleMs: number;
+		if (!name.startsWith(TEST_TEMP_PREFIX) || path === ownRoot) continue;
+		const acquisition = await acquire(name.slice(TEST_TEMP_PREFIX.length));
+		if (acquisition.kind !== 'held') continue;
 		try {
-			idleMs = Date.now() - statSync(path).mtimeMs;
-		} catch {
-			continue;
+			if (idleFor(path) >= ORPHAN_MAX_AGE_MS) await removeTempTree(path);
+		} finally {
+			await acquisition.run.release();
 		}
-		if (idleMs < ORPHAN_MAX_AGE_MS) continue;
-		await removeTempTree(path);
+	}
+}
+
+/** Milliseconds since `path` last changed, or 0 when it cannot be read (so it is left). */
+function idleFor(path: string): number {
+	try {
+		return Date.now() - statSync(path).mtimeMs;
+	} catch {
+		return 0;
 	}
 }
 

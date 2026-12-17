@@ -11,7 +11,8 @@ import {
 	isolationProblem,
 	prepareIsolatedProfile,
 } from '../../scripts/lib/test-run/isolated-profile.ts';
-import { readActiveTestRun } from '../../scripts/lib/test-run-lock.ts';
+import { runTokenFor } from '../../scripts/lib/test-run/admission.ts';
+import { repoRootKey } from '../../scripts/lib/test-run-lock.ts';
 import { testTempRootFor } from '../../scripts/lib/test-temp-root.ts';
 import { getUserConfigPath } from '../../shared/src/config/read.ts';
 
@@ -190,10 +191,9 @@ describe('isolationProblem', () => {
 	});
 });
 
-// The wrapper records the `bun test` it spawned on the lock; a run it owns is a `bun run test`.
-const wrapperOwnsRun = [process.pid, process.ppid].includes(
-	readActiveTestRun(repoRoot)?.testParentPid ?? -1,
-);
+// The wrapper hands each phase its run token; the preload admitted this process only if the OS
+// listed that run (a token without proof refuses before any test), so a token means `bun run test`.
+const wrapperOwnsRun = runTokenFor(process.env, repoRootKey(repoRoot)) !== undefined;
 
 describe('under bun run test', () => {
 	// The suite's own process is isolated, so the user config path it resolves is inside the

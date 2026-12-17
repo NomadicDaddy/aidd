@@ -97,7 +97,7 @@ export async function buildLaunchCommand(
 	rootDir: string,
 	input: RunLaunchRequest,
 	defaults: BackendName | LaunchDefaults,
-	// Not request fields: only the server sets them (run/launch.ts), the workspace root for its own
+	// Not request fields: only the server sets them (run/launch.ts), the tools root for its own
 	// no-project launch and the hold for a run that keeps its work for review.
 	server: { hold?: RunHold | undefined; workspaceRoot?: string | undefined } = {},
 ): Promise<LaunchCommand> {

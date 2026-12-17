@@ -65,6 +65,32 @@ describe('a recipe edited while its session is going', () => {
 		60_000,
 	);
 
+	test('a skill broken meanwhile ends a held session, naming the branch', async () => {
+		await withHeldPipeline(async (h) => {
+			const path = join(dirname(h.projectDir), 'root/skills/tidy/SKILL.md');
+			const write = (metadata: string) =>
+				Bun.write(
+					path,
+					`---\nname: tidy\ndescription: d\nmetadata:${metadata}\n---\n\n# Tidy\n`,
+				);
+			await write('\n    aidd-category: general');
+			const tidy = coding('tidy', {
+				configJson: { executionIntent: 'apply-changes', skillId: 'tidy' },
+				stepType: 'skill',
+			});
+			const steps = [coding('first'), tidy];
+			const session = await h.launch({ id: 'outer', name: 'outer', steps }, true);
+			await launched(h, 1);
+			await write(' broken');
+			await holdWork(h, 1, ONE);
+			await ended(h, session.id, 'completed_with_failures');
+			expect(h.runs.options).toHaveLength(1);
+			const { errorMessage } = (await h.session(session.id))!;
+			expect(errorMessage).toContain("“tidy” uses a skill that couldn't be read");
+			expect(errorMessage).toContain(landLine(h));
+		});
+	}, 60_000);
+
 	test('a step that must hold never runs in a session that does not', async () => {
 		await withHeldPipeline(async (h) => {
 			await writeInner(h, coding('fine'));

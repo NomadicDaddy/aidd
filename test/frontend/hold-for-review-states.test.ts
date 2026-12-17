@@ -64,6 +64,12 @@ describe('the hold option and what it leaves', () => {
 		expect(shown['suggestion']).toContain('Not available for this suggestion: it is an audit.');
 	});
 
+	test('is asked again when an open launch form changes recipe', async () => {
+		const page = '../../frontend/src/pages/recipes/detail/RecipeOverviewMode.tsx';
+		const source = await Bun.file(resolve(import.meta.dir, page)).text();
+		expect(source).toContain('<RecipeLaunchPanel key={recipe.id}');
+	});
+
 	test('names the branch and the whole command, with a way to copy it', () => {
 		expect(shown['note']).toContain('aidd/run-run_1</code>. After review, land it with:');
 		expect(shown['note']).toContain(COMMAND.replaceAll('"', '&quot;'));

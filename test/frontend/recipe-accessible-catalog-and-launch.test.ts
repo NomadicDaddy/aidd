@@ -148,7 +148,6 @@ describe('recipe launch accessibility', () => {
 	});
 
 	test('offers the hold off by default, and shows it fixed on when the recipe requires it', () => {
-		const coding = { configJson: {}, id: 's', name: 'S', stepType: 'aidd-cli' };
 		const panel = (recipe: object, hold = false) =>
 			renderMarkup(
 				"import { RecipeQuickLaunchPanel } from './src/pages/recipes/RecipeQuickLaunchPanel.tsx';",
@@ -161,7 +160,7 @@ describe('recipe launch accessibility', () => {
 		expect(checkbox(offered)).not.toMatch(/(checked|disabled)=""/u);
 		expect(checkbox(panel({}, true))).toContain('checked=""');
 
-		const required = panel({ steps: [{ ...coding, hold: true }] });
+		const required = panel({ holdOption: { required: true } });
 		expect(checkbox(required)).toContain('checked=""');
 		expect(checkbox(required)).toContain('disabled=""');
 		expect(required).toContain('This recipe always keeps its work on its own branch');

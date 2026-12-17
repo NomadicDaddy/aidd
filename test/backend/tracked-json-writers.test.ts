@@ -195,7 +195,6 @@ const nonRepositoryPrettyJsonWriters = [
 	'cli/src/orchestrator/run/consolidation-guard-evidence.ts',
 	// The held pin file and the `aidd land` journal, under the Git common directory, outside every
 	// working tree.
-	'cli/src/orchestrator/run/held-pin-file.ts',
 	'cli/src/prompts/compile.ts',
 	'shared/src/agent/client/simulation.ts',
 	'shared/src/metadata/active-runs.ts',
@@ -206,6 +205,7 @@ const nonRepositoryPrettyJsonWriters = [
 	'shared/src/metadata/store/runHistory.ts',
 	// Rest files under aidd's own gitignored data/, never a project's tracked tree.
 	'shared/src/provider-rest/store.ts',
+	'shared/src/runs/held-pin-file.ts',
 ].sort();
 
 async function sourceFiles(root: string): Promise<string[]> {

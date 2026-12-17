@@ -173,6 +173,28 @@ describe('what the launch form can offer', () => {
 		expect(options.get('deploy')?.unavailable).toContain('is a shell step');
 	});
 
+	test('one skill that can’t be read is a reason for its recipe, and hides no other', async () => {
+		const uses = (id: string) => ({ ...recipe([skill(id)], id), name: id });
+		const recipes = [uses('broken'), uses('simplify'), uses('also-broken')];
+		const broken = {
+			...catalogOf(recipes),
+			findSkill: async (id: string) => {
+				if (id.includes('broken')) throw new Error('metadata must be a string map');
+				return catalogOf([]).findSkill(id);
+			},
+		};
+		const reason = "step “bad” uses a skill that couldn't be read";
+		const options = (await withHoldOptions(broken, recipes)).map((one) => one.holdOption);
+		expect(options).toEqual([
+			{ required: false, unavailable: reason },
+			{ required: false },
+			{ required: false, unavailable: reason },
+		]);
+		const launch = decide([skill('broken')], { catalog: broken });
+		await expect(launch).rejects.toThrow(reason);
+		expect(await decide([skill('broken')], { catalog: broken, hold: false })).toBe(false);
+	});
+
 	test('says when a nested step requires the hold, and leaves open what a parameter decides', async () => {
 		const call = (recipeName: string) => ({
 			...config('call', { recipeName }),

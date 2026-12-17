@@ -107,7 +107,9 @@ export function RecipeOverviewMode({ onDelete, onEdit, onReload, recipe }: Props
 				title={recipe.name}
 			/>
 
-			{showLaunch && <RecipeLaunchPanel onClose={closeLaunch} recipe={recipe} />}
+			{showLaunch && (
+				<RecipeLaunchPanel key={recipe.id} onClose={closeLaunch} recipe={recipe} />
+			)}
 
 			<RecipeParamsOverview parameters={recipe.parameters} />
 

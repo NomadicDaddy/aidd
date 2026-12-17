@@ -5,7 +5,7 @@ import type { SkillRootPaths } from 'aidd-shared/skills/catalog';
 import type { SkillDefinition } from 'aidd-shared/skills/definition';
 
 import { compileSkillDirective, readSkillDefinition } from 'aidd-shared/skills/catalog';
-import { runsAsAudit } from 'aidd-shared/skills/skill-reach';
+import { runsAsAudit, skillHoldRefusal } from 'aidd-shared/skills/skill-reach';
 import { dirname } from 'node:path';
 
 import { skillContractDeps, type SkillContractDeps } from './metadata/scaffoldSkillContracts.ts';
@@ -75,6 +75,13 @@ function runSkillAsAudit(args: ParsedArgs, skill: SkillDefinition): PreparedSkil
 	};
 }
 
+/** Refuse a held run whose skill would take its work past the held branch, before anything is set up. */
+function requireHoldable(args: ParsedArgs, skill: SkillDefinition): void {
+	const reason = args.worktreeHold ? skillHoldRefusal(skill) : undefined;
+	if (reason === undefined) return;
+	throw new Error(`skill '${skill.id}' ${reason}, so a run with --hold can't use it`);
+}
+
 export interface PreparedSkillRun {
 	contracts: SkillContractDeps | undefined;
 	driver: AiddRunDriver;
@@ -106,6 +113,7 @@ export async function prepareSkillRun(
 ): Promise<PreparedSkillRun | undefined> {
 	if (!args.skillId) return undefined;
 	const skill = await readSkillDefinition(rootDir, args.skillId, config.web.dataDir);
+	requireHoldable(args, skill);
 	if (runsAsAudit(skill)) return runSkillAsAudit(args, skill);
 	const directive = compileSkillDirective(
 		skill,

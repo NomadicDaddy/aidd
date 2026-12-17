@@ -1,9 +1,10 @@
 import { canHold } from 'aidd-shared/runs/isolation';
-import { changesOutsideProject, runsAsAudit } from 'aidd-shared/skills/skill-reach';
+import { skillHoldRefusal } from 'aidd-shared/skills/skill-reach';
 
 import type { RecipeConfigValue, RecipeStepDefinition, WebRunMode } from '../../types.ts';
 import type { RecipeService } from '../recipeService.ts';
 
+import { webLogger } from '../../logger.ts';
 import { configString, requestFromAiddCliStep } from './helpers.ts';
 
 // What a session that holds its work can run. The launch asks about every step before anything runs,
@@ -34,10 +35,16 @@ async function skillRefusal(
 	catalog: Pick<HoldCatalog, 'findSkill'>,
 ): Promise<string | undefined> {
 	const id = configString(config, 'skillId');
-	// A missing skill fails when its step runs, as it does without a hold.
-	const skill = id === undefined ? undefined : await catalog.findSkill(id);
-	if (skill === undefined) return undefined;
-	return runsAsAudit(skill) ? modeRefusal('audit') : changesOutsideProject(skill);
+	if (id === undefined) return undefined;
+	try {
+		const skill = await catalog.findSkill(id);
+		// A missing skill fails when its step runs, as it does without a hold.
+		return skill && skillHoldRefusal(skill);
+	} catch (err) {
+		// What it would change is unknown, and one bad skill must not hide every other recipe.
+		webLogger.warn({ err, skillId: id }, 'skillRefusal: the skill could not be read');
+		return "uses a skill that couldn't be read";
+	}
 }
 
 /**

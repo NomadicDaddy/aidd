@@ -253,7 +253,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   removed, unless its evidence could not be saved, in which case the worktree is kept.
 - **Held for review (`--hold`):** a coding run with `--worktree --hold` never merges. When it
   succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and pins the
-  run's base, head, branch, worktree and guarded paths in its `runs.jsonl` line. The run stops as
+  run's base, head, branch, worktree and guarded paths: first in `<git common dir>/aidd/held/<run>.json`,
+  written whole before the feature is marked held, then in its `runs.jsonl` line. The run stops as
   `held_for_review` (exit 77), and the feature it worked on is written back as `waiting_approval`
   with a held-for-review blocking context naming the branch and head. The panel shows it as held
   and refuses to approve it or change its status (409) until it is landed. A held flailing run
@@ -261,7 +262,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   metadata back and removes its worktree, unless the worktree has uncommitted source changes. In
   that case the run is withheld and its worktree kept, as it is when aidd cannot read the run's
   state, lock the worktree, save its evidence, write its metadata back, find its guard evidence,
-  or the branch moved. A withheld run is never held, and its line records why. The reaper keeps
+  or the branch moved. A withheld run is never held, and its line records why; a hold that fails
+  after the lock unlocks the worktree again and drops its pin file. The reaper keeps
   any worktree a ledger line names, and keeps every worktree when it can't read the ledger.
 - **`aidd land --project-dir DIR --run ID`:** checks a held run and writes nothing: no index or
   object writes, with optional git locks off. It prints the branch, the destination ref and tip,
@@ -270,10 +272,16 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   active, as a fast-forward of the checked-out branch: aidd refuses a dirty checkout, a different
   ref or tip, a moved branch, a destination that isn't an ancestor of the head, and a landing the
   staged-reference guard refuses. Before the first change it writes a journal to
-  `<git common dir>/aidd/land/<run>.json`, outside the working tree. It then updates the tree, moves
-  the ref with a compare-and-swap (rolling the tree back if that fails), appends one line to
-  `.aidd/landings.jsonl`, and unlocks and removes the worktree and deletes the branch, but only
-  when both are clean and still at the head. It removes the journal once the landing is finished.
+  `<git common dir>/aidd/land/<run>.json`, outside the working tree. It then updates the tree and,
+  once git is still in that state, moves the checked-out branch through `HEAD` with a
+  compare-and-swap. The landing counts only if the journal's branch is the one that moved;
+  otherwise, or when the checkout changed, it keeps the journal and puts nothing back. It rolls the
+  tree back only when the move failed with the checkout unchanged. It appends one flushed line to
+  `.aidd/landings.jsonl` (finishing a torn last line first) and reads it back before cleaning
+  up. It unlocks and removes the worktree only when git still registers it at the pinned path on
+  the run's branch, at the head, locked as this held run, and clean. It deletes the branch only
+  when no worktree has it checked out. It removes the journal and the pin file once the landing is
+  finished. When the run ledger line is missing, it lands from the pin file.
   If a landing was interrupted, the next apply finishes it from the git state, and only from a
   state it can identify. Otherwise it refuses, keeps the journal and prints what it found. A tip
   already at the head with no journal identifies nothing, so apply refuses and records nothing.

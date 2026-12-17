@@ -1,5 +1,5 @@
 {
-	"commit": "f0793b5f186aa02a5ffa600f3578629ec3481863",
+	"commit": "4ba51f6074e34bd7910d30fa0d8dc13f3f31d041",
 	"groups": {
 		"gate-conventions": {
 			"files": {
@@ -57,7 +57,7 @@
 			"files": {
 				"scripts/smokestack/hooks/pre-commit-leak-guard-only": {
 					"mode": "100644",
-					"sha256": "25c3d1cabc29003a3d1ea445358cb96b4321380cd1350edb01d61f0b677c5de4"
+					"sha256": "e1e1f591aba333a7e0cffa18ce5c4dfe3f61c77c030ddaca1c3001f963851ad4"
 				}
 			}
 		},
@@ -65,11 +65,15 @@
 			"files": {
 				"scripts/smokestack/hooks/leak-guard-decode.sh": {
 					"mode": "100644",
-					"sha256": "f1e2478de867c811a6275b8ba6a57095d8a75bef12981e4cfa7b56cafd067d18"
+					"sha256": "bf90530afd939fc48767fdf4ce9dbc5c9ff1e038705beedceb31a294aa5f9a37"
 				},
 				"scripts/smokestack/hooks/leak-guard-private.sh": {
 					"mode": "100644",
-					"sha256": "cb6335f1644dc80ace3368e4bc84e54d7958c846edb9513107d482b2b09b83f3"
+					"sha256": "83eba5ce107883908c190f90ec9eb9d551cf0f35e46219edc83ee7f84daec1ff"
+				},
+				"scripts/smokestack/hooks/leak-guard-scan.sh": {
+					"mode": "100644",
+					"sha256": "01bdd1a21381082aa712eb01ce3417f5d060730f79b36df332508df141d6334d"
 				},
 				"scripts/smokestack/hooks/leak-guard-setup.sh": {
 					"mode": "100644",
@@ -77,7 +81,7 @@
 				},
 				"scripts/smokestack/hooks/leak-guard.sh": {
 					"mode": "100644",
-					"sha256": "221b7b2d748a027fc2f714b191d044b932716c51b2e2cfc37c5aaf804994442f"
+					"sha256": "8521f65c796ee7489d8791adf95f216235239c6df86e2405d39d8135891adc26"
 				},
 				"scripts/smokestack/hooks/post-checkout": {
 					"mode": "100755",
@@ -89,7 +93,7 @@
 				},
 				"scripts/smokestack/hooks/pre-commit": {
 					"mode": "100755",
-					"sha256": "869b9375dacb78f9580445206e1a611869d024a9c527f4926eedee94ee774bf8"
+					"sha256": "093bbee4218730a7762e637f73ff235464d15e2786a28b5308a861454a89843e"
 				},
 				"scripts/smokestack/hooks/reference-transaction": {
 					"mode": "100755",
@@ -105,7 +109,7 @@
 				},
 				"scripts/smokestack/check-leak-guard-cases.sh": {
 					"mode": "100644",
-					"sha256": "9c7a1b270b102fb691719c36718b5ebb7179bf27763279c125bea5ae80604b85"
+					"sha256": "3a168d3c440ab0f9530480c5cf9ba8f9ad65fd4181991a52da58737c6f280e94"
 				},
 				"scripts/smokestack/check-leak-guard-self-cases.sh": {
 					"mode": "100644",
@@ -113,7 +117,7 @@
 				},
 				"scripts/smokestack/check-leak-guard-setup.sh": {
 					"mode": "100644",
-					"sha256": "132117017598bab2c0680463f4764490dada397c6ffe9cb3fb1fa2d8c55431a3"
+					"sha256": "ce8c17664059fa9e50eb7c71d00e8d76e395a7dcb36749c56bcac823f93af7ae"
 				},
 				"scripts/smokestack/check-leak-guard.sh": {
 					"mode": "100644",
@@ -509,7 +513,7 @@
 				},
 				"scripts/smokestack/lib/shared-core/owner.ts": {
 					"mode": "100644",
-					"sha256": "8411f20e1ac788a3e8cece1bd824b0c055cec9bc3343b6f6e01637d586b058d3"
+					"sha256": "4decb9cbf518034ebb6e530c935b0ce541ea40439e52dd444731a83ccc4e97d7"
 				},
 				"scripts/smokestack/lib/shared-core/path-words.ts": {
 					"mode": "100644",
@@ -613,7 +617,7 @@
 				},
 				"scripts/smokestack/shared-core-manifest.json": {
 					"mode": "100644",
-					"sha256": "816f7d8f47a5a8009a5209fbf6d5f2ebb975203651ab479a9d20cb96b0e91fdc"
+					"sha256": "0fa662736d0ce95e86314ce44df6355aad903cfcabde69a0dfa0d393ff7c90d4"
 				},
 				"scripts/smokestack/sync-shared-core.ts": {
 					"mode": "100644",
@@ -624,5 +628,5 @@
 	},
 	"owner": "smokestack",
 	"self": "aidd",
-	"version": "1.3.5"
+	"version": "1.3.6"
 }

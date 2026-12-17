@@ -178,6 +178,7 @@
 			"scripts/smokestack/hooks/force-push-guard.sh",
 			"scripts/smokestack/hooks/leak-guard-decode.sh",
 			"scripts/smokestack/hooks/leak-guard-private.sh",
+			"scripts/smokestack/hooks/leak-guard-scan.sh",
 			"scripts/smokestack/hooks/leak-guard-setup.sh",
 			"scripts/smokestack/hooks/leak-guard.sh",
 			"scripts/smokestack/hooks/post-checkout",

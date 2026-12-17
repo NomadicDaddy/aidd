@@ -1,18 +1,26 @@
 import { Elysia } from 'elysia';
 
 import { webLogger } from '../logger.ts';
-import { HttpError, ProviderRestingError } from '../services/errors.ts';
+import { HttpError, ProviderRestingError, StalePreviewError } from '../services/errors.ts';
+
+/**
+ * The body for a refusal the app raised. A coded refusal carries its code beside the message, so a
+ * client can tell it from another refusal with the same status.
+ * @param error The refusal.
+ * @returns The response body.
+ */
+function httpErrorBody(error: HttpError): Record<string, unknown> {
+	if (error instanceof ProviderRestingError) return { ...error.details, error: error.message };
+	if (error instanceof StalePreviewError) return { code: error.code, error: error.message };
+	return { error: error.message };
+}
 
 export const errorHandlerPlugin = new Elysia({ name: 'error-handler' }).onError(
 	{ as: 'global' },
 	({ code, error, set }) => {
-		if (error instanceof ProviderRestingError) {
-			set.status = error.status;
-			return { ...error.details, error: error.message };
-		}
 		if (error instanceof HttpError) {
 			set.status = error.status;
-			return { error: error.message };
+			return httpErrorBody(error);
 		}
 		if (code === 'VALIDATION') {
 			set.status = 400;

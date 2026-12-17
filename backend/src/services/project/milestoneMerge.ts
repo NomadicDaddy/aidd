@@ -1,10 +1,15 @@
+import type { CheckoutLease } from 'aidd-shared/metadata/checkout-leases';
+import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 import type { MilestoneMergePlan } from 'aidd-shared/metadata/roadmap-milestones';
 import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import { sha256Json } from 'aidd-shared/content-hash';
 import { acquireCheckoutLease } from 'aidd-shared/metadata/checkout-leases';
 import { sha256OrAbsent } from 'aidd-shared/metadata/records/snapshot';
-import { planMilestoneMerge } from 'aidd-shared/metadata/roadmap-milestones';
+import {
+	MilestoneOperationError,
+	planMilestoneMerge,
+} from 'aidd-shared/metadata/roadmap-milestones';
 import { parseRoadmapFile } from 'aidd-shared/metadata/store';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,7 +19,7 @@ import type {
 	ProjectMilestoneMergePlanDto,
 } from '../../types/project/milestones.ts';
 
-import { HttpError } from '../errors.ts';
+import { HttpError, StalePreviewError } from '../errors.ts';
 import { plan, planResult, writePlan } from './milestones.ts';
 import {
 	type HasActiveRuns,
@@ -24,6 +29,8 @@ import {
 	roadmapReadError,
 	underMilestoneGuard,
 } from './milestoneState.ts';
+
+const STALE_PREVIEW = 'The merge changed since its preview; preview it again';
 
 interface LoadedMerge {
 	plan: MilestoneMergePlan;
@@ -41,29 +48,42 @@ export interface MergeOptions {
  * the preview shows, so any change between preview and apply asks for a new preview.
  * @param store The project's metadata store.
  * @param input The selection and target.
+ * @param forApply True for an apply: a selection or target that no longer plans is then a stale
+ *   preview, not a fresh request's 400 or 404.
  * @returns The plan, the state it was made from, and its token.
  */
 async function loadMerge(
 	store: FileAiddStore,
 	input: MilestoneMergeInputDto,
+	forApply = false,
 ): Promise<LoadedMerge> {
 	const filePath = join(store.metadataDir, 'roadmap.json');
 	let raw: string;
-	let state: MilestoneState;
+	let roadmap: Roadmap;
+	// Only the roadmap read and parse map to a roadmap error, as in loadState; a feature-read
+	// failure propagates as it does for the other operations.
 	try {
 		raw = await readFile(filePath, 'utf8');
-		state = await loadFeatureState(store, parseRoadmapFile(raw, filePath));
+		roadmap = parseRoadmapFile(raw, filePath);
 	} catch (err) {
 		throw roadmapReadError(err);
 	}
-	const built = plan(state, (current) =>
-		planMilestoneMerge(
-			current.roadmap,
-			current.features,
-			input.milestones,
-			input.targetMilestone,
-		),
-	);
+	const state = await loadFeatureState(store, roadmap);
+	const built = plan(state, (current) => {
+		try {
+			return planMilestoneMerge(
+				current.roadmap,
+				current.features,
+				input.milestones,
+				input.targetMilestone,
+			);
+		} catch (err) {
+			if (forApply && err instanceof MilestoneOperationError) {
+				throw new StalePreviewError(STALE_PREVIEW);
+			}
+			throw err;
+		}
+	});
 	const token = sha256Json({
 		moves: built.moves,
 		removedMilestones: built.removedMilestones,
@@ -93,6 +113,20 @@ function result(loaded: LoadedMerge, applied: boolean): ProjectMilestoneMergePla
  * @param work What runs while the lease is held.
  * @returns What `work` returns.
  */
+/**
+ * Why the lease was refused: another holder has the checkout, or (every macOS volume) the volume's
+ * locality can't be proven, so a merge can't take it at all while previews still work.
+ * @param lease The refused lease.
+ * @returns The refusal's message.
+ */
+function leaseRefusal(lease: Extract<CheckoutLease, { acquired: false }>): string {
+	if (lease.reason !== undefined) {
+		return `A milestone merge can't take the project's checkout: ${lease.reason}`;
+	}
+	const holder = lease.holder === null ? '' : ` (held by ${lease.holder.runId})`;
+	return `The project's checkout is in use${holder}`;
+}
+
 async function withMergeLease<T>(
 	projectDir: string,
 	options: MergeOptions,
@@ -104,11 +138,7 @@ async function withMergeLease<T>(
 		...(options.platform === undefined ? {} : { platform: options.platform }),
 		runId: `milestones-${crypto.randomUUID()}`,
 	});
-	if (!lease.acquired) {
-		const holder = lease.holder === null ? '' : ` (held by ${lease.holder.runId})`;
-		const reason = lease.reason === undefined ? '' : `: ${lease.reason}`;
-		throw new HttpError(`The project's checkout is in use${holder}${reason}`, 409);
-	}
+	if (!lease.acquired) throw new HttpError(leaseRefusal(lease), 409);
 	try {
 		return await work();
 	} finally {
@@ -123,7 +153,7 @@ async function applyMerge(
 	options: MergeOptions,
 ): Promise<ProjectMilestoneMergePlanDto> {
 	return withMergeLease(store.projectDir, options, async () => {
-		const loaded = await loadMerge(store, input);
+		const loaded = await loadMerge(store, input, true);
 		if (await hasActiveRuns(store.projectDir)) {
 			throw new HttpError(
 				'Project has active runs — a milestone merge waits until they end',
@@ -131,7 +161,7 @@ async function applyMerge(
 			);
 		}
 		if (loaded.token !== input.expectPlanToken) {
-			throw new HttpError('The merge changed since its preview; preview it again', 409);
+			throw new StalePreviewError(STALE_PREVIEW);
 		}
 		await writePlan(loaded.state, loaded.plan, 'merge');
 		return result(loaded, true);

@@ -3,61 +3,30 @@
 // under the checkout lease inside the milestone guard every dashboard milestone operation shares.
 
 import { acquireCheckoutLease } from 'aidd-shared/metadata/checkout-leases';
-import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { MilestoneContext } from '../../backend/src/services/project/milestoneState.ts';
 import type { ProjectMilestoneMergePlanDto } from '../../backend/src/types/project/milestones.ts';
 
 import { HttpError } from '../../backend/src/services/errors.ts';
 import { mergeMilestones } from '../../backend/src/services/project/milestoneMerge.ts';
 import {
+	apply,
+	contextFor,
+	MERGE,
+	MILESTONES,
+	preview,
+	seedThree,
+} from './_helpers/milestone-merge.ts';
+import {
 	createApp,
 	readRoadmapFile,
 	removeSeededProjects,
-	seedProject,
 	send,
 } from './_helpers/milestone-project.ts';
 
 afterEach(removeSeededProjects);
-
-/** The service context the route builds, for calling mergeMilestones directly. */
-function contextFor(dir: string): MilestoneContext {
-	return {
-		resolveDiscoveredProject: () => Promise.resolve(dir),
-		storeForProject: () => Promise.resolve(new FileAiddStore(dir)),
-	};
-}
-
-const MILESTONES = ['MVP', 'v1.0', 'v1.1', 'v2.0'];
-
-function seedThree(): Promise<string> {
-	return seedProject(
-		[
-			{ directory: 'a', milestone: 'v1.0' },
-			{ directory: 'b', milestone: 'v1.1' },
-			{ directory: 'c', milestone: 'MVP' },
-		],
-		MILESTONES,
-	);
-}
-
-const MERGE = { milestones: ['v1.0', 'v1.1'], targetMilestone: 'v2.0' };
-
-async function preview(
-	app: ReturnType<typeof createApp>,
-	body: object = MERGE,
-): Promise<ProjectMilestoneMergePlanDto> {
-	const response = await send(app, 'POST', '/merge', { ...body, dryRun: true });
-	expect(response.status).toBe(200);
-	return (await response.json()) as ProjectMilestoneMergePlanDto;
-}
-
-function apply(app: ReturnType<typeof createApp>, planToken: string, body: object = MERGE) {
-	return send(app, 'POST', '/merge', { ...body, expectPlanToken: planToken });
-}
 
 async function messageOf(response: Response): Promise<string> {
 	return JSON.stringify(await response.json());
@@ -104,7 +73,7 @@ describe('POST /:id/milestones/merge', () => {
 		const edited = await readRoadmapFile(dir);
 		const stale = await apply(app, plan.planToken);
 		expect(stale.status).toBe(409);
-		expect(await messageOf(stale)).toContain('preview it again');
+		expect(await stale.json()).toMatchObject({ code: 'stale_preview' });
 		expect(await readRoadmapFile(dir)).toBe(edited);
 	});
 
@@ -151,7 +120,10 @@ describe('the checkout lease and the milestone guard', () => {
 			const before = await readRoadmapFile(dir);
 			const merge = await apply(app, plan.planToken);
 			expect(merge.status).toBe(409);
-			expect(await messageOf(merge)).toContain('checkout is in use (held by held)');
+			// Not a stale preview: the client keeps the dialog instead of re-previewing.
+			const body = (await merge.json()) as { code?: string; error: string };
+			expect(body.error).toContain('checkout is in use (held by held)');
+			expect(body.code).toBeUndefined();
 			expect(await readRoadmapFile(dir)).toBe(before);
 			expect(
 				(await send(app, 'PATCH', '/MVP', { description: 'still editable' })).status,
@@ -176,7 +148,9 @@ describe('the checkout lease and the milestone guard', () => {
 			{ platform: 'darwin' },
 		);
 		await expect(refused).rejects.toBeInstanceOf(HttpError);
-		await expect(refused).rejects.toThrow("The project's checkout is in use:");
+		await expect(refused).rejects.toThrow(
+			"A milestone merge can't take the project's checkout:",
+		);
 	});
 
 	test('merge first: an edit waiting on the guard lands after it, and both results stay', async () => {
@@ -186,28 +160,37 @@ describe('the checkout lease and the milestone guard', () => {
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
+		let entered = (): void => undefined;
+		const inside = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
 		const order: string[] = [];
-		// The merge holds the guard inside its run check until the gate opens.
+		// The merge signals once it is inside the guard (at its run check), then holds there until
+		// the gate opens. The edit is sent only after that signal, so it can only queue behind it.
 		const merging = mergeMilestones(
 			contextFor(dir),
 			'p',
 			{ ...MERGE, expectPlanToken: plan.planToken },
 			async () => {
+				entered();
 				await gate;
 				order.push('merge');
 				return false;
 			},
 		);
-		await Bun.sleep(20);
-		const editing = send(createApp(dir), 'PATCH', '/MVP', {
-			description: 'after the merge',
-		}).then((response) => {
-			order.push('edit');
-			return response;
-		});
-		await Bun.sleep(20);
-		expect(order).toEqual([]);
-		release();
+		const editing = inside.then(() =>
+			send(createApp(dir), 'PATCH', '/MVP', { description: 'after the merge' }).then(
+				(response) => {
+					order.push('edit');
+					return response;
+				},
+			),
+		);
+		try {
+			await inside;
+		} finally {
+			release();
+		}
 		const [merged, edited] = await Promise.all([merging, editing]);
 		expect(order).toEqual(['merge', 'edit']);
 		expect(merged.applied).toBe(true);

@@ -8,6 +8,18 @@ export class HttpError extends Error {
 }
 
 /** A launch refused because its project already has an active pipeline session or run. */
+/**
+ * A previewed change whose inputs changed or disappeared before its apply. The body carries
+ * `code: 'stale_preview'`, so a client re-previews on this refusal and not on a busy checkout.
+ */
+export class StalePreviewError extends HttpError {
+	readonly code = 'stale_preview';
+	constructor(message: string) {
+		super(message, 409);
+		this.name = 'StalePreviewError';
+	}
+}
+
 export class ProjectBusyError extends HttpError {
 	constructor(message: string) {
 		super(message, 409);

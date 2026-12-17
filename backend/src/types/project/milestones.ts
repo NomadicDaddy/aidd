@@ -69,3 +69,20 @@ export interface MilestoneDeleteInputDto {
 	dryRun?: boolean;
 	targetMilestone?: string;
 }
+
+export interface MilestoneMergeInputDto {
+	dryRun?: boolean;
+	/** The preview's `planToken`; an apply without it, or with a stale one, is refused. */
+	expectPlanToken?: string;
+	milestones: string[];
+	targetMilestone: string;
+}
+
+/**
+ * A merge's preview and apply. `removedMilestones` comes from the plan, so the dialog lists what the
+ * server will remove; `planToken` binds the apply to exactly what the preview showed.
+ */
+export interface ProjectMilestoneMergePlanDto extends ProjectMilestonePlanDto {
+	planToken: string;
+	removedMilestones: string[];
+}

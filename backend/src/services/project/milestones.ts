@@ -1,9 +1,5 @@
-import type { Feature } from 'aidd-shared/metadata/features';
-import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 import type { MilestonePlan } from 'aidd-shared/metadata/roadmap-milestones';
-import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
-import { readAppVersion } from 'aidd-shared/metadata/app-version';
 import { orderedMilestoneNames } from 'aidd-shared/metadata/roadmap';
 import {
 	MilestoneOperationError,
@@ -21,53 +17,14 @@ import type {
 	ProjectMilestonePlanDto,
 	ProjectMilestonesViewDto,
 } from '../../types/project/milestones.ts';
-import type { FeatureContext } from './features.ts';
+import type { HasActiveRuns, MilestoneContext, MilestoneState } from './milestoneState.ts';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { HttpError } from '../errors.ts';
+import { guardedState, loadState } from './milestoneState.ts';
 import { buildMilestonesView, reordersExistingMilestones } from './milestonesView.ts';
 
-export type MilestoneContext = FeatureContext;
-
-// Injected the same way deleteProject/moveProject take it, so the run store stays out of here.
-export type HasActiveRuns = (projectPath: string) => Promise<boolean>;
-
-type MilestoneOperation = 'create' | 'delete' | 'reassign' | 'update';
-
-interface MilestoneState {
-	/** The app's own version (app-version.ts), for the placement check in the view. */
-	appVersion: null | string;
-	features: Feature[];
-	roadmap: Roadmap;
-	store: FileAiddStore;
-}
-
-function isMissingFileError(error: unknown): boolean {
-	return (
-		typeof error === 'object' &&
-		error !== null &&
-		'code' in error &&
-		(error as { code?: unknown }).code === 'ENOENT'
-	);
-}
-
-async function loadState(ctx: MilestoneContext, projectId: string): Promise<MilestoneState> {
-	const store = await ctx.storeForProject(projectId);
-	let roadmap: Roadmap;
-	try {
-		roadmap = await store.readRoadmap();
-	} catch (err) {
-		if (isMissingFileError(err)) throw new HttpError('Project has no roadmap.json', 409);
-		if (err instanceof Error) throw new HttpError(err.message, 400);
-		throw err;
-	}
-	return {
-		appVersion: await readAppVersion(store.projectDir),
-		features: await store.listFeatures({ includeAudit: true }),
-		roadmap,
-		store,
-	};
-}
+type MilestoneOperation = 'create' | 'delete' | 'merge' | 'reassign' | 'update';
 
 // Milestone names travel in the URL path, so reject the separators before they reach the planner.
 function assertMilestoneParam(name: string): string {
@@ -81,6 +38,7 @@ const OPERATION_ERROR_STATUS: Record<string, number> = {
 	duplicate_name: 400,
 	invalid_name: 400,
 	invalid_position: 400,
+	invalid_selection: 400,
 	last_milestone: 409,
 	unknown_milestone: 404,
 	unknown_target: 400,
@@ -91,10 +49,10 @@ function toHttpError(error: unknown): unknown {
 	return new HttpError(error.message, OPERATION_ERROR_STATUS[error.code] ?? 400);
 }
 
-function plan(
+export function plan<P extends MilestonePlan>(
 	state: MilestoneState,
-	build: (state: MilestoneState) => MilestonePlan,
-): MilestonePlan {
+	build: (state: MilestoneState) => P,
+): P {
 	try {
 		return build(state);
 	} catch (err) {
@@ -113,24 +71,53 @@ async function settle(
 ): Promise<ProjectMilestonePlanDto> {
 	if (!options.dryRun) {
 		await assertQuiescent(state, milestonePlan, options.hasActiveRuns);
-		await state.store.writeRoadmap(milestonePlan.roadmap);
-		recordDataMovement({
-			category: 'metadata',
-			operation: `milestone.${operation}`,
-			status: 'success',
-			summary: {
-				moves: milestonePlan.moves.length,
-			},
-			target: join(state.store.metadataDir, 'roadmap.json'),
-		});
+		await writePlan(state, milestonePlan, operation);
 	}
+	return planResult(state, milestonePlan, !options.dryRun);
+}
+
+/**
+ * Write the planned roadmap and trace it; the caller has made every check the operation needs.
+ * @param state The state the plan was made from.
+ * @param milestonePlan The plan to write.
+ * @param operation The operation, for the data-movement trace.
+ */
+export async function writePlan(
+	state: MilestoneState,
+	milestonePlan: MilestonePlan,
+	operation: MilestoneOperation,
+): Promise<void> {
+	await state.store.writeRoadmap(milestonePlan.roadmap);
+	recordDataMovement({
+		category: 'metadata',
+		operation: `milestone.${operation}`,
+		status: 'success',
+		summary: {
+			moves: milestonePlan.moves.length,
+		},
+		target: join(state.store.metadataDir, 'roadmap.json'),
+	});
+}
+
+/**
+ * The preview-or-apply payload: the same shape either way, with `applied` the only difference.
+ * @param state The state the plan was made from.
+ * @param milestonePlan The plan.
+ * @param applied Whether it was written.
+ * @returns The payload the dialog renders.
+ */
+export function planResult(
+	state: MilestoneState,
+	milestonePlan: MilestonePlan,
+	applied: boolean,
+): ProjectMilestonePlanDto {
 	const view: ProjectMilestonesViewDto = buildMilestonesView(
 		milestonePlan.roadmap,
 		state.features,
 		state.appVersion,
 	);
 	return {
-		applied: !options.dryRun,
+		applied,
 		moves: milestonePlan.moves,
 		view,
 		violations: milestonePlan.violations,
@@ -166,7 +153,7 @@ export async function getMilestones(
 	ctx: MilestoneContext,
 	projectId: string,
 ): Promise<ProjectMilestonesViewDto> {
-	const state = await loadState(ctx, projectId);
+	const state = await loadState(await ctx.storeForProject(projectId));
 	return buildMilestonesView(state.roadmap, state.features, state.appVersion);
 }
 
@@ -176,14 +163,15 @@ export async function createMilestone(
 	input: MilestoneCreateInputDto,
 	hasActiveRuns: HasActiveRuns,
 ): Promise<ProjectMilestonePlanDto> {
-	const state = await loadState(ctx, projectId);
-	const built = plan(state, (current) =>
-		planMilestoneCreate(current.roadmap, current.features, input.name, {
-			...(input.description === undefined ? {} : { description: input.description }),
-			...(input.position === undefined ? {} : { position: input.position }),
-		}),
-	);
-	return settle(state, built, 'create', { dryRun: input.dryRun === true, hasActiveRuns });
+	return guardedState(ctx, projectId, async (state) => {
+		const built = plan(state, (current) =>
+			planMilestoneCreate(current.roadmap, current.features, input.name, {
+				...(input.description === undefined ? {} : { description: input.description }),
+				...(input.position === undefined ? {} : { position: input.position }),
+			}),
+		);
+		return settle(state, built, 'create', { dryRun: input.dryRun === true, hasActiveRuns });
+	});
 }
 
 export async function updateMilestone(
@@ -194,15 +182,16 @@ export async function updateMilestone(
 	hasActiveRuns: HasActiveRuns,
 ): Promise<ProjectMilestonePlanDto> {
 	const name = assertMilestoneParam(milestone);
-	const state = await loadState(ctx, projectId);
-	const built = plan(state, (current) =>
-		planMilestoneUpdate(current.roadmap, current.features, name, {
-			...(input.description === undefined ? {} : { description: input.description }),
-			...(input.name === undefined ? {} : { name: input.name }),
-			...(input.position === undefined ? {} : { position: input.position }),
-		}),
-	);
-	return settle(state, built, 'update', { dryRun: input.dryRun === true, hasActiveRuns });
+	return guardedState(ctx, projectId, async (state) => {
+		const built = plan(state, (current) =>
+			planMilestoneUpdate(current.roadmap, current.features, name, {
+				...(input.description === undefined ? {} : { description: input.description }),
+				...(input.name === undefined ? {} : { name: input.name }),
+				...(input.position === undefined ? {} : { position: input.position }),
+			}),
+		);
+		return settle(state, built, 'update', { dryRun: input.dryRun === true, hasActiveRuns });
+	});
 }
 
 export async function deleteMilestone(
@@ -213,15 +202,16 @@ export async function deleteMilestone(
 	hasActiveRuns: HasActiveRuns,
 ): Promise<ProjectMilestonePlanDto> {
 	const name = assertMilestoneParam(milestone);
-	const state = await loadState(ctx, projectId);
-	const built = plan(state, (current) =>
-		planMilestoneDelete(current.roadmap, current.features, name, {
-			...(input.targetMilestone === undefined
-				? {}
-				: { targetMilestone: input.targetMilestone }),
-		}),
-	);
-	return settle(state, built, 'delete', { dryRun: input.dryRun === true, hasActiveRuns });
+	return guardedState(ctx, projectId, async (state) => {
+		const built = plan(state, (current) =>
+			planMilestoneDelete(current.roadmap, current.features, name, {
+				...(input.targetMilestone === undefined
+					? {}
+					: { targetMilestone: input.targetMilestone }),
+			}),
+		);
+		return settle(state, built, 'delete', { dryRun: input.dryRun === true, hasActiveRuns });
+	});
 }
 
 export async function reassignMilestones(
@@ -230,9 +220,10 @@ export async function reassignMilestones(
 	input: { dryRun?: boolean },
 	hasActiveRuns: HasActiveRuns,
 ): Promise<ProjectMilestonePlanDto> {
-	const state = await loadState(ctx, projectId);
-	const built = plan(state, (current) =>
-		planMilestoneReassign(current.roadmap, current.features),
-	);
-	return settle(state, built, 'reassign', { dryRun: input.dryRun === true, hasActiveRuns });
+	return guardedState(ctx, projectId, async (state) => {
+		const built = plan(state, (current) =>
+			planMilestoneReassign(current.roadmap, current.features),
+		);
+		return settle(state, built, 'reassign', { dryRun: input.dryRun === true, hasActiveRuns });
+	});
 }

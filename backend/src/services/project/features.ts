@@ -5,7 +5,7 @@ import { type FileAiddStore } from 'aidd-shared/metadata/store';
 import { join } from 'node:path';
 
 import type { ProjectFeatureDto } from '../../types.ts';
-import type { HasActiveRuns } from './milestones.ts';
+import type { HasActiveRuns } from './milestoneState.ts';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { HttpError } from '../errors.ts';

@@ -139,6 +139,15 @@ export const milestoneDeleteBody = t.Object({
 
 export const milestoneReassignBody = t.Object({ dryRun: milestoneDryRunField });
 
+// Duplicates and an empty selection are refused by the planner with its own message
+// (invalid_selection), so the schema only bounds the shape.
+export const milestoneMergeBody = t.Object({
+	dryRun: milestoneDryRunField,
+	expectPlanToken: t.Optional(t.String({ pattern: '^[0-9a-f]{64}$' })),
+	milestones: t.Array(milestoneNameField, { maxItems: 200 }),
+	targetMilestone: milestoneNameField,
+});
+
 export const featureMetadataBody = t.Object({
 	category: t.Optional(t.Union([t.String({ maxLength: 200, minLength: 1 }), t.Null()])),
 	notes: t.Optional(t.Array(t.String({ maxLength: 5000 }), { maxItems: 100 })),

@@ -22,7 +22,7 @@ import {
 } from './features.ts';
 import { type IterationRecord } from './iterations.ts';
 import { metadataPath, STOP_FILE } from './paths.ts';
-import { type Roadmap, roadmapSchema, serializeRoadmap } from './roadmap.ts';
+import { type Roadmap, serializeRoadmap } from './roadmap.ts';
 import { type ArtifactCheckResult, runArtifactCheck } from './store/artifacts.ts';
 import { ensureFeatureAssigned as ensureFeatureRoadmapAssignment } from './store/assignment.ts';
 import {
@@ -32,7 +32,6 @@ import {
 	writeAuditReport,
 	writeChangelog,
 } from './store/documents.ts';
-import { InvalidRoadmapError } from './store/errors.ts';
 import {
 	featureFilePath,
 	persistFeatureFile,
@@ -45,6 +44,7 @@ import {
 	type FeatureReadFailure,
 	readFeatureEntries,
 } from './store/read-failures.ts';
+import { parseRoadmapFile } from './store/roadmap-file.ts';
 import {
 	appendFindingEvent,
 	appendRunSummary,
@@ -57,6 +57,7 @@ import { evaluateFeatureValidation } from './store/validation.ts';
 export { type ArtifactCheckResult, type ArtifactStatus } from './store/artifacts.ts';
 export { InvalidRoadmapError } from './store/errors.ts';
 export { type FeatureReadFailure } from './store/read-failures.ts';
+export { parseRoadmapFile } from './store/roadmap-file.ts';
 
 export interface AiddStore {
 	appendFindingEvent(event: FindingLedgerEventInput): Promise<void>;
@@ -185,18 +186,7 @@ export class FileAiddStore implements AiddStore {
 
 	async readRoadmap(): Promise<Roadmap> {
 		const filePath = join(this.metadataDir, 'roadmap.json');
-		const raw = await readFile(filePath, 'utf8');
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(raw);
-		} catch (error) {
-			throw new InvalidRoadmapError({
-				cause: error,
-				filePath,
-				raw,
-			});
-		}
-		return roadmapSchema.parse(parsed);
+		return parseRoadmapFile(await readFile(filePath, 'utf8'), filePath);
 	}
 
 	async writeRoadmap(roadmap: Roadmap): Promise<void> {

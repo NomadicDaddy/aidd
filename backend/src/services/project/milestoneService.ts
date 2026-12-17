@@ -3,17 +3,19 @@ import { FileAiddStore } from 'aidd-shared/metadata/store';
 import type {
 	MilestoneCreateInputDto,
 	MilestoneDeleteInputDto,
+	MilestoneMergeInputDto,
 	MilestoneUpdateInputDto,
+	ProjectMilestoneMergePlanDto,
 	ProjectMilestonePlanDto,
 	ProjectMilestonesViewDto,
 } from '../../types/project/milestones.ts';
+import type { HasActiveRuns, MilestoneContext } from './milestoneState.ts';
 
+import { mergeMilestones as mergeMilestonesInternal } from './milestoneMerge.ts';
 import {
 	createMilestone as createMilestoneInternal,
 	deleteMilestone as deleteMilestoneInternal,
 	getMilestones as getMilestonesInternal,
-	type HasActiveRuns,
-	type MilestoneContext,
 	reassignMilestones as reassignMilestonesInternal,
 	updateMilestone as updateMilestoneInternal,
 } from './milestones.ts';
@@ -62,6 +64,14 @@ export class ProjectMilestoneService {
 		hasActiveRuns: HasActiveRuns,
 	): Promise<ProjectMilestonePlanDto> {
 		return deleteMilestoneInternal(this.context(), projectId, milestone, input, hasActiveRuns);
+	}
+
+	async mergeMilestones(
+		projectId: string,
+		input: MilestoneMergeInputDto,
+		hasActiveRuns: HasActiveRuns,
+	): Promise<ProjectMilestoneMergePlanDto> {
+		return mergeMilestonesInternal(this.context(), projectId, input, hasActiveRuns);
 	}
 
 	async reassignMilestones(

@@ -5,6 +5,7 @@ import type { WebContext } from '../context.ts';
 import {
 	milestoneCreateBody,
 	milestoneDeleteBody,
+	milestoneMergeBody,
 	milestoneReassignBody,
 	milestoneUpdateBody,
 	projectIdParams,
@@ -50,6 +51,19 @@ export function createProjectMilestoneRoutes(context: WebContext) {
 				),
 			{
 				body: milestoneReassignBody,
+				params: projectIdParams,
+			},
+		)
+		.post(
+			'/:id/milestones/merge',
+			async ({ body, params }) =>
+				await context.projectService.milestones.mergeMilestones(
+					params.id,
+					body,
+					hasActiveRuns,
+				),
+			{
+				body: milestoneMergeBody,
 				params: projectIdParams,
 			},
 		)

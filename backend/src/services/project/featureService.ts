@@ -4,7 +4,7 @@ import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import type { ProjectFeatureDto } from '../../types.ts';
-import type { HasActiveRuns } from './milestones.ts';
+import type { HasActiveRuns } from './milestoneState.ts';
 import type { FeatureApprovalInput, FindingDismissalInput } from './types.ts';
 
 import {

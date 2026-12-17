@@ -1,7 +1,11 @@
 import { EXT_RUN_ID_ENV } from 'aidd-shared/metadata/active-runs';
 import { mkdirSync } from 'node:fs';
 import { readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { isProcessAlive } from '../../../shared/src/lib/processTree.ts';
+import { testTempDir } from '../../_helpers/temp.ts';
+import { makeLauncherRoot } from './admission-harness.ts';
+import { removeTempTree } from './remove-temp-tree.ts';
 import { waitForState } from './wait-for-state.ts';
 
 interface Launch {
@@ -16,15 +20,45 @@ interface Witness {
 
 export interface HeldRuns {
 	/**
-	 * Frees every held run and waits until each launch has ended, so the temp tree is removed only
-	 * once nothing can still use it. Call it from a `finally`, before removing the tree.
+	 * Frees every held run and waits until each launch has ended. `withHeldRuns` does this before
+	 * it removes the temp trees, so nothing can still be using them.
 	 */
 	release: (backstopMs?: number) => Promise<void>;
-	/** The fake run, for `makeLauncherRoot`. */
+	/** The fake run: the fake CLI entrypoint's script. */
 	script: string;
 	/** The runs that started a child, sorted. A run that started two is listed twice. */
 	spawnedIds: () => Promise<string[]>;
 	waitForSpawned: (expected: number) => Promise<string[]>;
+}
+
+/**
+ * Runs `body` with a fake CLI whose runs are held, then releases them, waits for every launch to
+ * end and removes both temp trees. `Bun.spawn` is replaced only inside this call, and is put back
+ * however setup, `body` or teardown ends.
+ * @param input What to set up.
+ * @param input.prefix Names the workspace's temp folder.
+ * @param input.script Builds the fake CLI's script from the held run's; by default, that alone.
+ * @param body The test, given the held runs, the fake CLI's root and the workspace.
+ */
+export async function withHeldRuns(
+	input: { prefix: string; script?: (held: string, workspace: string) => string },
+	body: (context: { held: HeldRuns; rootDir: string; workspace: string }) => Promise<void>,
+): Promise<void> {
+	const workspace = await testTempDir(input.prefix);
+	const { held, restoreSpawn } = holdRuns(join(workspace, 'spawn-witness'));
+	let rootDir: string | undefined;
+	try {
+		rootDir = await makeLauncherRoot(input.script?.(held.script, workspace) ?? held.script);
+		await body({ held, rootDir, workspace });
+	} finally {
+		try {
+			await held.release();
+			await removeTempTree(workspace);
+			if (rootDir !== undefined) await removeTempTree(rootDir);
+		} finally {
+			restoreSpawn();
+		}
+	}
 }
 
 /**
@@ -35,9 +69,9 @@ export interface HeldRuns {
  * Windows it is a bridge that exits before the run starts. So a launch has ended only when its
  * run has recorded its pid and that process is gone, or when the launcher itself failed.
  * @param witnessDir Where each child records itself. Its parent folder must already exist.
- * @returns The fake run's script, and the functions that watch and release its children.
+ * @returns The held runs, and the call that puts `Bun.spawn` back.
  */
-export function holdRuns(witnessDir: string): HeldRuns {
+function holdRuns(witnessDir: string): { held: HeldRuns; restoreSpawn: () => void } {
 	mkdirSync(witnessDir);
 	const releaseFile = `${witnessDir}.release`;
 	const launches: Launch[] = [];
@@ -81,9 +115,9 @@ export function holdRuns(witnessDir: string): HeldRuns {
 	}
 
 	return {
-		release: async (backstopMs) => {
-			await writeFile(releaseFile, '');
-			try {
+		held: {
+			release: async (backstopMs) => {
+				await writeFile(releaseFile, '');
 				await waitForState({
 					awaiting: 'every launched run to end',
 					...(backstopMs === undefined ? {} : { backstopMs }),
@@ -91,19 +125,20 @@ export function holdRuns(witnessDir: string): HeldRuns {
 					done: (left) => left.length === 0,
 					read: unsettled,
 				});
-			} finally {
-				Bun.spawn = originalSpawn;
-			}
+			},
+			script: heldRunScript(witnessDir, releaseFile),
+			spawnedIds,
+			waitForSpawned: (expected) =>
+				waitForState({
+					awaiting: `${expected} spawned children`,
+					describe: (ids) => `${ids.length} (${ids.join(', ') || 'none'})`,
+					done: (ids) => ids.length >= expected,
+					read: spawnedIds,
+				}),
 		},
-		script: heldRunScript(witnessDir, releaseFile),
-		spawnedIds,
-		waitForSpawned: (expected) =>
-			waitForState({
-				awaiting: `${expected} spawned children`,
-				describe: (ids) => `${ids.length} (${ids.join(', ') || 'none'})`,
-				done: (ids) => ids.length >= expected,
-				read: spawnedIds,
-			}),
+		restoreSpawn: () => {
+			Bun.spawn = originalSpawn;
+		},
 	};
 }
 

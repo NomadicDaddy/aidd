@@ -5,10 +5,8 @@ import { join } from 'node:path';
 
 import { runs } from '../../backend/src/db/schema.ts';
 import { ProviderRestingError } from '../../backend/src/services/errors.ts';
-import { testTempDir } from '../_helpers/temp.ts';
-import { makeLauncherRoot, makeProject, makeService } from './_helpers/admission-harness.ts';
-import { type HeldRuns, holdRuns } from './_helpers/held-runs.ts';
-import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { makeProject, makeService } from './_helpers/admission-harness.ts';
+import { type HeldRuns, withHeldRuns } from './_helpers/held-runs.ts';
 import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
 
 // The harness config's default backend is native; resting it is what every case here turns on.
@@ -20,11 +18,8 @@ async function withRestingNative(
 		held: HeldRuns;
 	}) => Promise<void>,
 ): Promise<void> {
-	const workspace = await testTempDir('aidd-launch-rest-');
-	const held = holdRuns(join(workspace, 'spawn-witness'));
-	const rootDir = await makeLauncherRoot(held.script);
-	const dataDir = join(workspace, 'data');
-	try {
+	await withHeldRuns({ prefix: 'aidd-launch-rest-' }, async ({ held, rootDir, workspace }) => {
+		const dataDir = join(workspace, 'data');
 		const now = Date.now();
 		await writeProviderRest(dataDir, {
 			backend: 'native',
@@ -41,11 +36,7 @@ async function withRestingNative(
 			service.markDisposed();
 			sqlite.close();
 		}
-	} finally {
-		await held.release();
-		await removeTempTree(workspace);
-		await removeTempTree(rootDir);
-	}
+	});
 }
 
 allowLoadedMachine();

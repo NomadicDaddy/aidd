@@ -1,7 +1,9 @@
 import type {
 	MilestoneCreateInput,
 	MilestoneDeleteInput,
+	MilestoneMergeInput,
 	MilestoneUpdateInput,
+	ProjectMilestoneMergePlan,
 	ProjectMilestonePlan,
 	ProjectMilestonesView,
 } from './types.ts';
@@ -41,6 +43,17 @@ export async function deleteProjectMilestone(
 	input: MilestoneDeleteInput,
 ): Promise<ProjectMilestonePlan> {
 	return await apiSend<ProjectMilestonePlan>(milestonePath(id, name), 'DELETE', input);
+}
+
+export async function mergeProjectMilestones(
+	id: string,
+	input: MilestoneMergeInput,
+): Promise<ProjectMilestoneMergePlan> {
+	return await apiSend<ProjectMilestoneMergePlan>(
+		`${projectApiPath(id)}/milestones/merge`,
+		'POST',
+		input,
+	);
 }
 
 export async function reassignProjectMilestones(

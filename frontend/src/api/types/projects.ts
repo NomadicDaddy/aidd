@@ -45,11 +45,13 @@ export type {
 export type {
 	MilestoneCreateInput,
 	MilestoneDeleteInput,
+	MilestoneMergeInput,
 	MilestoneMove,
 	MilestoneMoveReason,
 	MilestoneUpdateInput,
 	MilestoneWarningCode,
 	ProjectMilestone,
+	ProjectMilestoneMergePlan,
 	ProjectMilestonePlan,
 	ProjectMilestonesView,
 } from './projects/milestones.ts';

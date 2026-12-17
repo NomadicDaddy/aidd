@@ -66,3 +66,16 @@ export interface MilestoneDeleteInput {
 	dryRun?: boolean;
 	targetMilestone?: string;
 }
+
+/** An apply sends back the preview's planToken; the server refuses it if anything changed since. */
+export interface MilestoneMergeInput {
+	dryRun?: boolean;
+	expectPlanToken?: string;
+	milestones: string[];
+	targetMilestone: string;
+}
+
+export interface ProjectMilestoneMergePlan extends ProjectMilestonePlan {
+	planToken: string;
+	removedMilestones: string[];
+}

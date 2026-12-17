@@ -6,15 +6,15 @@ import { default as Trash2 } from 'lucide-react/dist/esm/icons/trash-2';
 import { Link } from 'react-router';
 
 import type { ProjectMilestone } from '../../../api/types.ts';
+import type { MilestoneSelection } from './milestoneSelectionState.ts';
 
 import { OverflowScroller } from '../../../components/shared/OverflowScroller.tsx';
-import { Badge } from '../../../components/ui/badge.tsx';
 import { IconButton } from '../../../components/ui/button.tsx';
 import { tableHeadClass } from '../../../lib/tableStyles.ts';
 import { dangerRowActionClass, toneTextHover } from '../../../lib/tones.ts';
 import { touchTargetTextClass } from '../../../lib/touchTarget.ts';
-import { milestoneStatePresentation } from '../projects-list-visuals.ts';
-import { milestoneProgressLabel } from './milestonesUtils.ts';
+import { MilestoneProgress, MilestoneStateBadge } from './MilestoneRowParts.tsx';
+import { MilestoneRowCheckbox, MilestoneSelectAll } from './MilestoneSelection.tsx';
 import { projectDetailTabSearch } from './overviewLinks.ts';
 
 interface MilestonesProps {
@@ -24,45 +24,7 @@ interface MilestonesProps {
 	onDelete: (milestone: ProjectMilestone) => void;
 	onEdit: (milestone: ProjectMilestone) => void;
 	onMove: (milestone: ProjectMilestone, position: number) => void;
-}
-
-function MilestoneStateBadge({
-	activeMilestone,
-	milestone,
-}: {
-	activeMilestone: null | string;
-	milestone: ProjectMilestone;
-}) {
-	const state = milestoneStatePresentation(milestone, activeMilestone);
-	return (
-		<Badge className="ml-1.5" showDot={state.label === 'current'} tone={state.tone}>
-			{state.label}
-		</Badge>
-	);
-}
-
-function MilestoneProgress({ milestone }: { milestone: ProjectMilestone }) {
-	const { completed, deferred, total } = milestone;
-	const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
-	return (
-		<div className="min-w-[6rem] space-y-1">
-			<span className="block font-mono text-xs whitespace-nowrap text-muted-foreground">
-				{milestoneProgressLabel(completed, total, deferred)}
-			</span>
-			<div
-				aria-label={`${percent}% passing`}
-				aria-valuemax={100}
-				aria-valuemin={0}
-				aria-valuenow={percent}
-				// The track is the perceptible hairline token, as on the Interview tab's bar:
-				// `bg-muted` on the card is near-invisible, so a 0% milestone read as a row with no
-				// bar at all beside its neighbours' teal slivers.
-				className="h-1.5 overflow-hidden rounded-full bg-control-border"
-				role="progressbar">
-				<div className="h-full bg-accent" style={{ width: `${percent}%` }} />
-			</div>
-		</div>
-	);
+	selection: MilestoneSelection;
 }
 
 /**
@@ -134,6 +96,7 @@ function MilestonesList({
 	onDelete,
 	onEdit,
 	onMove,
+	selection,
 }: MilestonesProps) {
 	return (
 		<div className="space-y-2 p-4 lg:hidden">
@@ -147,6 +110,12 @@ function MilestonesList({
 					key={milestone.name}>
 					<div className="flex items-start justify-between gap-2">
 						<div className="min-w-0">
+							<MilestoneRowCheckbox
+								busy={busy}
+								className="mr-2 align-middle"
+								name={milestone.name}
+								selection={selection}
+							/>
 							<Link
 								className={`font-medium text-foreground ${toneTextHover.teal} ${touchTargetTextClass}`}
 								to={projectDetailTabSearch('features', {
@@ -189,7 +158,7 @@ function MilestonesList({
 }
 
 export function MilestonesTable(props: MilestonesProps) {
-	const { activeMilestone, busy, milestones, onDelete, onEdit, onMove } = props;
+	const { activeMilestone, busy, milestones, onDelete, onEdit, onMove, selection } = props;
 	return (
 		<>
 			<MilestonesList {...props} />
@@ -207,6 +176,7 @@ export function MilestonesTable(props: MilestonesProps) {
 					    content demands it — which is why the measure cap below, not the percentage,
 					    is what actually bounds the sentence. */}
 					<colgroup>
+						<col className="w-1" />
 						<col />
 						<col />
 						<col className="w-1" />
@@ -214,6 +184,13 @@ export function MilestonesTable(props: MilestonesProps) {
 					</colgroup>
 					<thead className={tableHeadClass}>
 						<tr>
+							<th className="py-3 pl-4" scope="col">
+								<MilestoneSelectAll
+									busy={busy}
+									names={milestones.map((m) => m.name)}
+									selection={selection}
+								/>
+							</th>
 							<th className="px-4 py-3" scope="col">
 								Milestone
 							</th>
@@ -237,6 +214,13 @@ export function MilestonesTable(props: MilestonesProps) {
 										: 'transition-colors hover:bg-muted/40'
 								}
 								key={milestone.name}>
+								<td className="py-3 pl-4">
+									<MilestoneRowCheckbox
+										busy={busy}
+										name={milestone.name}
+										selection={selection}
+									/>
+								</td>
 								<td className="px-4 py-3">
 									<Link
 										className={`font-medium text-foreground ${toneTextHover.teal} ${touchTargetTextClass}`}

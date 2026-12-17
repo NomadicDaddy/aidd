@@ -58,16 +58,18 @@ describe('project detail primary tab polish', () => {
 	test('gives milestone rows a keyboard path and separates hover from destructive actions', async () => {
 		const tab = await detail('MilestonesTab.tsx');
 		const milestones = await detail('MilestonesTable.tsx');
+		// The state badge and progress bar moved out of the table to make room for merge selection.
+		const rowParts = await detail('MilestoneRowParts.tsx');
 		const gate = await detail('MilestonesGateCallout.tsx');
 
 		expect(milestones).toContain('hover:bg-muted/40');
-		expect(milestones).toContain("showDot={state.label === 'current'}");
-		expect(milestones).toContain('role="progressbar"');
+		expect(rowParts).toContain("showDot={state.label === 'current'}");
+		expect(rowParts).toContain('role="progressbar"');
 		expect(milestones).toContain('<ChevronRight');
 		expect(milestones).toContain('max-sm:flex-col max-sm:items-stretch');
 		expect(milestones).toContain('<Link');
 		expect(milestones).toContain('touchTargetTextClass');
-		expect(milestones).toContain('import { milestoneStatePresentation }');
+		expect(rowParts).toContain('import { milestoneStatePresentation }');
 		expect(milestones.match(/<MilestoneStateBadge/gu)).toHaveLength(2);
 		expect(milestones).toContain('className="w-full text-left text-sm"');
 		expect(milestones).not.toContain('variant="ghost"');

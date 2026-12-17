@@ -119,7 +119,7 @@ describe('shared-component polish sweep', () => {
 
 	test('progress tracks share the perceptible hairline token', async () => {
 		for (const file of [
-			'pages/projects/detail/MilestonesTable.tsx',
+			'pages/projects/detail/MilestoneRowParts.tsx',
 			'pages/projects/ProjectsTableCells.tsx',
 			'pages/projects/detail/InterviewTab.tsx',
 		]) {

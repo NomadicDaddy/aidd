@@ -72,11 +72,11 @@ describe('project detail primary local remediation', () => {
 
 	test('uses the shared milestone measure and caps gate prose', async () => {
 		const gate = await detail('MilestonesGateCallout.tsx');
-		const table = await detail('MilestonesTable.tsx');
+		const rowParts = await detail('MilestoneRowParts.tsx');
 		const tab = await detail('MilestonesTab.tsx');
 
 		expect(tab).toContain('overflow-hidden p-0 ${tableColumnClass}');
-		expect(table).toContain('milestoneStatePresentation(milestone, activeMilestone)');
+		expect(rowParts).toContain('milestoneStatePresentation(milestone, activeMilestone)');
 		expect(gate.match(/\$\{proseMeasureClass\} text-sm text-muted-foreground/gu)).toHaveLength(
 			2,
 		);

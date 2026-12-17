@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
 	MilestoneCreateInput,
 	MilestoneDeleteInput,
+	MilestoneMergeInput,
 	MilestoneUpdateInput,
 	ProjectMilestonePlan,
 } from '../api/types.ts';
@@ -11,6 +12,7 @@ import {
 	createProjectMilestone,
 	deleteProjectMilestone,
 	getProjectMilestones,
+	mergeProjectMilestones,
 	reassignProjectMilestones,
 	updateProjectMilestone,
 } from '../api/projectMilestones.ts';
@@ -35,10 +37,10 @@ export function useProjectMilestones(id: string | undefined) {
 // leave this tab's own query stale, so both are refreshed — but only when the plan was applied. A
 // dry-run changed nothing, and refetching under an open preview dialog would swap the data out from
 // under the operator mid-decision.
-function useMilestoneMutation<TVariables>(
-	mutationFn: (variables: TVariables) => Promise<ProjectMilestonePlan>,
-	id: string | undefined,
-) {
+function useMilestoneMutation<
+	TVariables,
+	TPlan extends ProjectMilestonePlan = ProjectMilestonePlan,
+>(mutationFn: (variables: TVariables) => Promise<TPlan>, id: string | undefined) {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn,
@@ -73,6 +75,13 @@ export function useDeleteProjectMilestone(id: string | undefined) {
 	return useMilestoneMutation(
 		({ input, name }: { input: MilestoneDeleteInput; name: string }) =>
 			deleteProjectMilestone(id ?? '', name, input),
+		id,
+	);
+}
+
+export function useMergeProjectMilestones(id: string | undefined) {
+	return useMilestoneMutation(
+		(input: MilestoneMergeInput) => mergeProjectMilestones(id ?? '', input),
 		id,
 	);
 }

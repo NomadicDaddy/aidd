@@ -3,8 +3,13 @@ import { default as Wand2 } from 'lucide-react/dist/esm/icons/wand-2';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-import type { ProjectMilestone, ProjectMilestonePlan } from '../../../api/types.ts';
+import type {
+	ProjectMilestone,
+	ProjectMilestoneMergePlan,
+	ProjectMilestonePlan,
+} from '../../../api/types.ts';
 
+import { ApiError } from '../../../api/client.ts';
 import { EmptyState } from '../../../components/shared/EmptyState.tsx';
 import { ErrorState } from '../../../components/shared/ErrorState.tsx';
 import { LoadingState } from '../../../components/shared/LoadingState.tsx';
@@ -15,6 +20,7 @@ import { Tooltip } from '../../../components/ui/tooltip.tsx';
 import {
 	useCreateProjectMilestone,
 	useDeleteProjectMilestone,
+	useMergeProjectMilestones,
 	useProjectMilestones,
 	useReassignProjectMilestones,
 	useUpdateProjectMilestone,
@@ -23,6 +29,8 @@ import { tableColumnClass } from '../../../lib/tableStyles.ts';
 import { toneText } from '../../../lib/tones.ts';
 import { MilestoneFormDialog, type MilestoneFormValues } from './MilestoneFormDialog.tsx';
 import { MilestonePlanDialog } from './MilestonePlanDialog.tsx';
+import { MilestoneMergeBar } from './MilestoneSelection.tsx';
+import { useMilestoneSelection } from './milestoneSelectionState.ts';
 import { MilestonesGateCallout } from './MilestonesGateCallout.tsx';
 import { MilestonesTable } from './MilestonesTable.tsx';
 import {
@@ -34,15 +42,22 @@ import {
 const AUTO_PLACE_HELP =
 	'Repair placement: push features after their dependencies, and pull completed features back to the milestone matching the shippedVersion their release stamped';
 
+function isRefusedMerge(request: MilestoneRequest, error: unknown): boolean {
+	return request.kind === 'merge' && error instanceof ApiError && error.status === 409;
+}
+
 export function MilestonesTab({ projectId }: { projectId: string }) {
 	const milestones = useProjectMilestones(projectId);
 	const createMilestone = useCreateProjectMilestone(projectId);
 	const updateMilestone = useUpdateProjectMilestone(projectId);
 	const deleteMilestone = useDeleteProjectMilestone(projectId);
 	const reassign = useReassignProjectMilestones(projectId);
+	const merge = useMergeProjectMilestones(projectId);
+	const names = milestones.data?.milestones.map((milestone) => milestone.name) ?? [];
+	const selection = useMilestoneSelection(names);
 	const [form, setForm] = useState<{ milestone: null | ProjectMilestone } | null>(null);
 	const [pending, setPending] = useState<{
-		plan: ProjectMilestonePlan;
+		plan: ProjectMilestoneMergePlan | ProjectMilestonePlan;
 		request: MilestoneRequest;
 	} | null>(null);
 
@@ -50,6 +65,7 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 		createMilestone.isPending ||
 		updateMilestone.isPending ||
 		deleteMilestone.isPending ||
+		merge.isPending ||
 		reassign.isPending;
 	const intro = (
 		<TabIntro
@@ -64,7 +80,13 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 		/>
 	);
 
-	function run(request: MilestoneRequest, dryRun: boolean): Promise<ProjectMilestonePlan> {
+	// An apply of a merge carries its preview's planToken, so the server refuses it if the roadmap or
+	// the plan changed in between.
+	function run(
+		request: MilestoneRequest,
+		dryRun: boolean,
+		planToken?: string,
+	): Promise<ProjectMilestoneMergePlan | ProjectMilestonePlan> {
 		switch (request.kind) {
 			case 'create':
 				return createMilestone.mutateAsync({ ...request.input, dryRun });
@@ -77,6 +99,12 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 				return deleteMilestone.mutateAsync({
 					input: { ...request.input, dryRun },
 					name: request.name,
+				});
+			case 'merge':
+				return merge.mutateAsync({
+					...request.input,
+					dryRun,
+					...(planToken === undefined ? {} : { expectPlanToken: planToken }),
 				});
 			case 'reassign':
 				return reassign.mutateAsync({ dryRun });
@@ -107,13 +135,20 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 
 	async function confirm(): Promise<void> {
 		if (!pending) return;
+		const token = 'planToken' in pending.plan ? pending.plan.planToken : undefined;
 		try {
-			await run(pending.request, false);
+			await run(pending.request, false, token);
 			toast.success(`Milestone ${milestoneRequestVerb(pending.request)}`);
 			setPending(null);
 			setForm(null);
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : 'Milestone change failed');
+			// A refused merge (a stale preview, a run in flight, a held checkout) reopens on a fresh
+			// preview rather than leaving the old one to be applied again; the toast says why.
+			if (isRefusedMerge(pending.request, error)) {
+				setPending(null);
+				void start(pending.request);
+			}
 		}
 	}
 
@@ -160,7 +195,6 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 	}
 
 	const view = milestones.data;
-	const names = view.milestones.map((milestone) => milestone.name);
 	return (
 		<div className="space-y-4">
 			{intro}
@@ -208,22 +242,33 @@ export function MilestonesTab({ projectId }: { projectId: string }) {
 						to walk.
 					</EmptyState>
 				) : (
-					<MilestonesTable
-						activeMilestone={view.activeMilestone}
-						busy={busy}
-						milestones={view.milestones}
-						onDelete={(milestone) =>
-							void start({ input: {}, kind: 'delete', name: milestone.name })
-						}
-						onEdit={(milestone) => setForm({ milestone })}
-						onMove={(milestone, position) =>
-							void start({
-								input: { position },
-								kind: 'update',
-								name: milestone.name,
-							})
-						}
-					/>
+					<>
+						{view.milestones.length > 1 ? (
+							<MilestoneMergeBar
+								busy={busy}
+								names={names}
+								onMerge={(input) => void start({ input, kind: 'merge' })}
+								selection={selection}
+							/>
+						) : null}
+						<MilestonesTable
+							activeMilestone={view.activeMilestone}
+							busy={busy}
+							milestones={view.milestones}
+							onDelete={(milestone) =>
+								void start({ input: {}, kind: 'delete', name: milestone.name })
+							}
+							onEdit={(milestone) => setForm({ milestone })}
+							onMove={(milestone, position) =>
+								void start({
+									input: { position },
+									kind: 'update',
+									name: milestone.name,
+								})
+							}
+							selection={selection}
+						/>
+					</>
 				)}
 			</Card>
 			{form ? (

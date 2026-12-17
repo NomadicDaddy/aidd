@@ -1,7 +1,7 @@
 import { default as AlertTriangle } from 'lucide-react/dist/esm/icons/alert-triangle';
 import { default as ArrowRight } from 'lucide-react/dist/esm/icons/arrow-right';
 
-import type { ProjectMilestonePlan } from '../../../api/types.ts';
+import type { ProjectMilestoneMergePlan, ProjectMilestonePlan } from '../../../api/types.ts';
 
 import { Button } from '../../../components/ui/button.tsx';
 import { Dialog, DialogPanel } from '../../../components/ui/dialog.tsx';
@@ -35,12 +35,12 @@ export function MilestonePlanDialog({
 	busy: boolean;
 	onClose: () => void;
 	onConfirm: () => void;
-	plan: null | ProjectMilestonePlan;
+	plan: null | ProjectMilestoneMergePlan | ProjectMilestonePlan;
 	request: MilestoneRequest | null;
 }) {
 	if (!plan || !request) return null;
 	const groups = groupMovesByTarget(plan.moves);
-	const destructive = request.kind === 'delete';
+	const destructive = request.kind === 'delete' || request.kind === 'merge';
 	return (
 		<Dialog
 			aria-labelledby="milestone-plan-title"
@@ -51,6 +51,19 @@ export function MilestonePlanDialog({
 				<h2 className="text-base font-semibold text-foreground" id="milestone-plan-title">
 					{milestoneRequestTitle(request)}
 				</h2>
+				{'removedMilestones' in plan ? (
+					<div className="space-y-1.5">
+						<SectionTitle>Milestones removed</SectionTitle>
+						<p className="text-sm text-foreground">
+							{plan.removedMilestones.map((name, index) => (
+								<span key={name}>
+									{index > 0 ? ', ' : ''}
+									<span className="font-mono">{name}</span>
+								</span>
+							))}
+						</p>
+					</div>
+				) : null}
 				{groups.length === 0 ? (
 					<p className="text-sm text-muted-foreground">No features change milestone.</p>
 				) : (

@@ -14,10 +14,23 @@ import type {
  * and what runs cannot drift apart.
  */
 export type MilestoneRequest =
+	| { input: { milestones: string[]; targetMilestone: string }; kind: 'merge' }
 	| { input: MilestoneCreateInput; kind: 'create' }
 	| { input: MilestoneDeleteInput; kind: 'delete'; name: string }
 	| { input: MilestoneUpdateInput; kind: 'update'; name: string }
 	| { kind: 'reassign' };
+
+function mergeTitle({
+	milestones,
+	targetMilestone,
+}: {
+	milestones: string[];
+	targetMilestone: string;
+}): string {
+	return milestones.length === 1
+		? `Merge milestone ${milestones[0] ?? ''} into ${targetMilestone}`
+		: `Merge ${String(milestones.length)} milestones into ${targetMilestone}`;
+}
 
 export function milestoneRequestTitle(request: MilestoneRequest): string {
 	switch (request.kind) {
@@ -25,6 +38,8 @@ export function milestoneRequestTitle(request: MilestoneRequest): string {
 			return `Create milestone ${request.input.name}`;
 		case 'delete':
 			return `Delete milestone ${request.name}`;
+		case 'merge':
+			return mergeTitle(request.input);
 		case 'reassign':
 			return 'Auto-place features';
 		case 'update':
@@ -38,6 +53,8 @@ export function milestoneRequestVerb(request: MilestoneRequest): string {
 			return 'created';
 		case 'delete':
 			return 'deleted';
+		case 'merge':
+			return 'merged';
 		case 'reassign':
 			return 'reassigned';
 		case 'update':
@@ -46,8 +63,8 @@ export function milestoneRequestVerb(request: MilestoneRequest): string {
 }
 
 /**
- * Whether a previewed plan has to be confirmed before it is applied. Deletes always do — they are
- * irreversible and re-home every feature they held. Otherwise only consequences beyond the milestone
+ * Whether a previewed plan has to be confirmed before it is applied. Deletes and merges always do:
+ * they are irreversible and re-home every feature their milestones held. Otherwise only consequences beyond the milestone
  * list itself force the stop: features changing milestone, warnings, or leftover violations. A pure
  * priority renumber is bookkeeping and would turn every reorder click into a two-step dialog.
  */
@@ -55,7 +72,7 @@ export function milestonePlanNeedsReview(
 	plan: ProjectMilestonePlan,
 	request: MilestoneRequest,
 ): boolean {
-	if (request.kind === 'delete') return true;
+	if (request.kind === 'delete' || request.kind === 'merge') return true;
 	return plan.moves.length > 0 || plan.warnings.length > 0 || plan.violations.length > 0;
 }
 

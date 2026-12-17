@@ -100,14 +100,21 @@ function afterWriteAction(expression: readonly string[], at: number, found: Find
 	return at + (expression[at] === '-fprintf' ? 3 : 2);
 }
 
-/** The start paths (after any leading options) and the expression that follows them. */
-function findParts(args: readonly string[]): { expression: string[]; starts: string[] } {
+/** Where the start paths begin: after `-H`/`-L`/`-P`, `-O`, `-D` and its value, and a `--`. */
+function startOfPaths(args: readonly string[]): number {
 	let at = 0;
 	while (FIND_LEADING.test(args[at] ?? '') || args[at] === '-D') at += args[at] === '-D' ? 2 : 1;
-	const rest = args.slice(at);
+	return args[at] === '--' ? at + 1 : at;
+}
+
+/** The start paths (after any leading options and `--`, or `.` when none) and the expression after them. */
+function findParts(args: readonly string[]): { expression: string[]; starts: string[] } {
+	const rest = args.slice(startOfPaths(args));
 	const end = rest.findIndex((arg) => arg.startsWith('-') || arg === '(' || arg === '!');
 	const split = end === -1 ? rest.length : end;
-	return { expression: rest.slice(split), starts: rest.slice(0, split) };
+	// With no start path, find starts in the folder it runs in.
+	const starts = split === 0 ? ['.'] : rest.slice(0, split);
+	return { expression: rest.slice(split), starts };
 }
 
 /** A command word's program name: no folder, lower case, no `.exe`. */

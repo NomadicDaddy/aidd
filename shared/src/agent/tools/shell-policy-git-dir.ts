@@ -6,11 +6,12 @@
  * `printf '[clean]\n\trequireForce = false\n' >> .git/config` changes what later git commands do
  * without spelling any setting the destructive-git check reads. So a command is refused when one of
  * its write or delete targets has `.git` as a whole path segment, in any letter case or through a
- * glob that matches it. Names that only start with `.git` (`.gitignore`, `.github`) and reads
- * (`cat .git/config`, `cp .git/config backup`) stay allowed.
+ * glob that matches it (Bun.Glob's matcher; a POSIX bracket class it can't read is refused). Names
+ * that only start with `.git` (`.gitignore`, `.github`) and reads (`cat .git/config`,
+ * `cp .git/config backup`) stay allowed.
  *
  * The supported command classes are the whole scope (Roger #101478):
- * - output redirections outside quotes;
+ * - output redirections, read from the shell scanner's operators and complete words;
  * - every operand of `rm`, `rmdir`, `unlink`, `mv` and `tee`, honouring `--`;
  * - the destination of `cp`, `install` and `ln`: the `-t` folder (grouped, attached, or as a
  *   `--target-directory` prefix GNU accepts), or else the last operand, and for a lone
@@ -44,7 +45,7 @@ import { gitReadings, liftRedirections } from './shell-policy-git-input.ts';
 import { simpleCommands } from './shell-policy-git.ts';
 import { normalizePosixDrivePath } from './shell-policy-paths.ts';
 import { commandPositions } from './shell-policy-shells.ts';
-import { scanShell, tokenizeShell } from './shell-policy-tokens.ts';
+import { tokenizeShell } from './shell-policy-tokens.ts';
 
 const GIT_DIRECTORY_ERROR =
 	"ERROR: bash command writes to or deletes a repository's .git directory, which holds all local history and configuration; change repository state with git commands instead";
@@ -55,7 +56,19 @@ const ALL_OPERANDS = new Set(['mv', 'rm', 'rmdir', 'tee', 'unlink']);
 const TARGET_WRITERS = new Set(['cp', 'install', 'ln']);
 
 /** An output redirection and its target word; `>&` duplicates a descriptor and is not a file. */
-const OUTPUT_REDIRECTION = /\d*(?:&>>?|>>|>\||>(?!&))[ \t]*("[^"]*"|'[^']*'|[^\s;|&()<>]+)/g;
+/**
+ * The operator that opens the next word for writing, at the end of the gap before it. A trailing
+ * `>` covers `>`, `>>`, `&>`, `&>>` and `<>`; `>|` and `>&` end in their own character. After
+ * `>&` the word may be a descriptor (`>&2`), which never names a `.git` folder.
+ */
+const OUTPUT_OPERATOR = />[|&]?[ \t]*$/;
+/** Every letter-case spelling of `.git`, which a glob segment is matched against. */
+const GIT_SPELLINGS = ['.git', '.giT', '.gIt', '.gIT', '.Git', '.GiT', '.GIt', '.GIT'];
+/**
+ * A bracket expression holding a POSIX class (`[[:alpha:]]`, `[[=a=]]`, `[[.a.]]`), which bash
+ * matches and Bun.Glob does not, so it can't be judged here.
+ */
+const POSIX_CLASS = /\[[^\]]*\[[:=.]/;
 const GLOB_CHARACTER = /[*?[]/;
 
 type Names = (paths: readonly string[]) => boolean;
@@ -81,10 +94,7 @@ function readingWritesGitDirectory(reading: string, cwd: string, root: string): 
 	const bases = baseFolders(reading, cwd);
 	const names: Names = (paths) =>
 		paths.some((path) => bases.some((base) => namesGitDirectory(path, base, root)));
-	for (const match of unquotedOperators(reading).matchAll(OUTPUT_REDIRECTION)) {
-		const target = match[1] ?? '';
-		if (names([unquoted(target), target.split('\\').join('')])) return true;
-	}
+	if (names(redirectTargets(reading))) return true;
 	return [true, false].some((honourQuotes) =>
 		simpleCommands(liftRedirections(reading), honourQuotes).some((segment) =>
 			segmentWritesGitDirectory(segment, names),
@@ -93,15 +103,15 @@ function readingWritesGitDirectory(reading: string, cwd: string, root: string): 
 }
 
 /**
- * The reading with each `>` inside quotes replaced, so only redirections bash would perform are
- * matched; a quoted target after a real one (`> ".git/config"`) is kept.
+ * The files the command's redirections write, read from the shell scanner's own operators and
+ * words: split quoting is one word (`>.g"it"/config`), and an escaped or quoted `>` is a word, not
+ * an operator. Comment and heredoc words come with no operator before them, so they redirect
+ * nothing. Each target is judged with its backslashes kept and dropped.
  */
-function unquotedOperators(reading: string): string {
-	const { chars, quoted } = scanShell(reading);
-	for (const { end, start } of quoted) {
-		for (let at = start; at < end; at += 1) if (chars[at] === '>') chars[at] = '_';
-	}
-	return chars.join('');
+function redirectTargets(reading: string): string[] {
+	return tokenizeShell(reading)
+		.filter((token) => OUTPUT_OPERATOR.test(token.gap))
+		.flatMap((token) => [token.text, token.text.split('\\').join('')]);
 }
 
 /**
@@ -176,34 +186,8 @@ function resolvePath(base: string, target: string): string {
 function segmentIsGit(segment: string): boolean {
 	if (!segment.startsWith('.')) return false;
 	if (!GLOB_CHARACTER.test(segment)) return segment.toLowerCase() === '.git';
-	return globPattern(segment).test('.git');
-}
-
-function globPattern(segment: string): RegExp {
-	let source = '';
-	for (let index = 0; index < segment.length; index += 1) {
-		const close = segment[index] === '[' ? segment.indexOf(']', index + 2) : -1;
-		if (close === -1) {
-			source += globCharacter(segment[index] ?? '');
-		} else {
-			const body = segment
-				.slice(index + 1, close)
-				.replace(/^!/, '^')
-				.replace(/\\/g, '\\\\');
-			source += `[${body}]`;
-			index = close;
-		}
-	}
-	return new RegExp(`^${source}$`, 'i');
-}
-
-function globCharacter(ch: string): string {
-	if (ch === '*') return '.*';
-	if (ch === '?') return '.';
-	return ch.replace(/[.+^${}()|[\\\]]/g, '\\$&');
-}
-
-function unquoted(word: string): string {
-	const quoted = /^(['"])([\s\S]*)\1$/.exec(word);
-	return quoted === null ? word : (quoted[2] ?? '');
+	// A class this can't match is read as possibly naming .git, so the command is refused.
+	if (POSIX_CLASS.test(segment)) return true;
+	const glob = new Bun.Glob(segment);
+	return GIT_SPELLINGS.some((spelling) => glob.match(spelling));
 }

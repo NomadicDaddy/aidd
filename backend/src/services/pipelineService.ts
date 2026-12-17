@@ -36,6 +36,7 @@ export class PipelineService {
 	private readonly lifecycle: SessionLifecycle;
 	private readonly launch: LaunchService;
 	private readonly recipeService: RecipeService;
+	private readonly runService: RunService;
 
 	constructor(input: {
 		appWatchdog?: AppWatchdog;
@@ -49,6 +50,7 @@ export class PipelineService {
 		telemetryService: TelemetryService;
 	}) {
 		this.recipeService = input.recipeService;
+		this.runService = input.runService;
 		const broadcast = new BroadcastService(input.hub);
 		this.report = new ReportBuilder(input.db, input.recipeService);
 		this.lifecycle = new SessionLifecycle({
@@ -145,6 +147,8 @@ export class PipelineService {
 				);
 			}
 		}
+		// Ended sessions whose hold the last web process didn't get to close.
+		await this.runService.closeEndedSessionHolds();
 		if (resumedCount > 0 || failedCount > 0) {
 			webLogger.info(
 				{ failedCount, resumedCount },

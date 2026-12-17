@@ -1,20 +1,21 @@
 import { modeMayMutateCheckout } from 'aidd-shared/metadata/checkout-leases';
+import { leavesProjectAlone } from 'aidd-shared/runs/isolation';
 
-import type { RunLaunchRequest, WebRunMode } from '../../types.ts';
+import type { WebRunMode } from '../../types.ts';
 
 /**
  * Whether a launch's child writes to the project checkout it runs in: source files, `.aidd`
  * feature state, and the git baseline the next run will read. The CLI takes its checkout lease on
  * the same classification, so admission and the child agree on what a writer is.
  * @param mode - The launch mode.
- * @param input - The launch's read-only directive flag.
+ * @param input - The launch's read-only directive and hold flags.
  * @returns True when the launch may mutate its checkout.
  */
 export function mayMutateProject(
 	mode: WebRunMode,
-	input: Pick<RunLaunchRequest, 'directiveReadonly'>,
+	input: Parameters<typeof leavesProjectAlone>[0],
 ): boolean {
-	return modeMayMutateCheckout(mode, input.directiveReadonly === true);
+	return modeMayMutateCheckout(mode, leavesProjectAlone(input));
 }
 
 /**

@@ -1,11 +1,8 @@
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 
-import { buildSuggestionPrompt } from 'aidd-shared/contracts/director';
-import { filterSuggestedArgs } from 'aidd-shared/contracts/director-suggested-args';
 import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
-import type { RunLaunchRequest } from '../../types.ts';
 import type { WebSocketHub } from '../../webSocketHub.ts';
 import type { PipelineService } from '../pipelineService.ts';
 import type { ProjectService } from '../projectService.ts';
@@ -13,53 +10,8 @@ import type { RecipeService } from '../recipeService.ts';
 import type { RunService } from '../runService.ts';
 
 import { directorCycles, suggestions } from '../../db/schema.ts';
+import { buildSuggestionRunLaunchRequest, parseSuggestedArgs } from './suggestionRequest.ts';
 
-// Parses the persisted suggestedArgs JSON string into a flat string map. The director
-// stores args as JSON (see DirectorSuggestionRecord.suggestedArgs); a malformed or
-// non-object value yields an empty map so launch falls back to a plain prompt run.
-// The targeting allowlist is applied again here, at the point the args become recipe
-// parameters, so a row stored before the normalizer filtered them cannot reach a shell step.
-function parseSuggestedArgs(value: null | string): Record<string, string> {
-	if (!value) return {};
-	try {
-		const parsed: unknown = JSON.parse(value);
-		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-		return filterSuggestedArgs(parsed as Record<string, unknown>);
-	} catch {
-		return {};
-	}
-}
-
-// Turns a suggestion into a targeted run: when the suggestion carries structured args
-// (a specific finding/feature id, or an audit sweep) those map onto first-class
-// RunLaunchRequest fields so the run operates on exactly that artifact instead of a
-// generic project-wide coding prompt. The prompt still carries the title/description/
-// reasoning for the agent's context.
-function buildSuggestionRunLaunchRequest(
-	suggestion: typeof suggestions.$inferSelect,
-	projectDir: string,
-): RunLaunchRequest {
-	const args = parseSuggestedArgs(suggestion.suggestedArgs);
-	const request: RunLaunchRequest = {
-		projectDir,
-		prompt: buildSuggestionPrompt(suggestion),
-	};
-	if (args.filterBy) request.filterBy = args.filterBy;
-	if (args.filterValue) request.filterValue = args.filterValue;
-	if (args.feature) request.feature = args.feature;
-	if (args.auditAll === 'true') request.auditAll = true;
-	if (args.auditNames) {
-		const names = args.auditNames
-			.split(',')
-			.map((name) => name.trim())
-			.filter(Boolean);
-		if (names.length > 0) request.auditNames = names;
-	}
-	// audit-maintenance suggestions refresh audit reports; everything else targets a
-	// specific finding/feature via coding mode (which honors --feature/--filter*).
-	request.mode = request.auditAll || request.auditNames !== undefined ? 'audit' : 'coding';
-	return request;
-}
 export type DirectorSuggestionLaunch =
 	{ kind: 'pipeline'; pipelineSessionId: string } | { kind: 'run'; runId: string };
 
@@ -170,11 +122,13 @@ export class DirectorSuggestionService {
 	 * @param id The suggestion to launch.
 	 * @param initiator Who is starting it: 'operator' for a person, 'automatic' for the Director's
 	 * own auto-launcher. The value is carried onto the run so the record says which it was.
+	 * @param hold Whether to keep the work on a branch for review. Only a person asks for it.
 	 * @returns The run or pipeline session that was started.
 	 */
 	async launchSuggestion(
 		id: string,
 		initiator: RunInitiator = 'operator',
+		hold = false,
 	): Promise<DirectorSuggestionLaunch> {
 		const suggestion = (
 			await this.db.select().from(suggestions).where(eq(suggestions.id, id))
@@ -207,8 +161,8 @@ export class DirectorSuggestionService {
 		let launched: DirectorSuggestionLaunch;
 		try {
 			launched = suggestion.suggestedRecipe
-				? await this.launchRecipeSuggestion(suggestion, projectPath, initiator)
-				: await this.launchRunSuggestion(suggestion, projectPath, initiator);
+				? await this.launchRecipeSuggestion(suggestion, projectPath, initiator, hold)
+				: await this.launchRunSuggestion(suggestion, projectPath, initiator, hold);
 		} catch (err) {
 			// The spawn failed after we claimed the suggestion. Release the claim so the
 			// suggestion returns to the actionable 'pending' state and can be retried.
@@ -266,13 +220,14 @@ export class DirectorSuggestionService {
 		suggestion: typeof suggestions.$inferSelect,
 		projectDir: string,
 		initiator: RunInitiator,
+		hold: boolean,
 	): Promise<DirectorSuggestionLaunch> {
 		const run = await this.runService.launchRun(
 			buildSuggestionRunLaunchRequest(suggestion, projectDir),
 			// Threaded rather than constant: one method serves both a person clicking Launch and
 			// the Director launching its own suggestion overnight, and the run record has to be
 			// able to tell an operator which of the two started it.
-			{ initiator },
+			{ initiator, ...(hold ? { hold: {} } : {}) },
 		);
 		return { kind: 'run', runId: run.id };
 	}
@@ -281,6 +236,7 @@ export class DirectorSuggestionService {
 		suggestion: typeof suggestions.$inferSelect,
 		projectDir: string,
 		initiator: RunInitiator,
+		hold: boolean,
 	): Promise<DirectorSuggestionLaunch> {
 		if (!this.recipeLauncher) {
 			throw new Error('Recipe-backed Director suggestion launches are unavailable.');
@@ -290,6 +246,7 @@ export class DirectorSuggestionService {
 		const recipe = await this.recipeLauncher.findRecipeByName(recipeName);
 		if (!recipe) throw new Error(`Suggested recipe not found: ${recipeName}`);
 		const pipelineSession = await this.recipeLauncher.launchRecipe({
+			hold,
 			initiator,
 			parameters: parseSuggestedArgs(suggestion.suggestedArgs),
 			projectDir,

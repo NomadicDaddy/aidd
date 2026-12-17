@@ -146,16 +146,19 @@ export function SuggestionRow({
 						onClick={() => {
 							// Mirrors the Director page: a race lost to the auto-launcher is
 							// news, not an error, and the row must not report a failure.
-							launchSuggestion.mutate(suggestion.id, {
-								onError: reportFailure('Launching the suggestion'),
-								onSuccess(outcome) {
-									if (outcome.claimedElsewhere) {
-										toast.info(
-											'Already launched by the Director; nothing new was started',
-										);
-									}
+							launchSuggestion.mutate(
+								{ id: suggestion.id },
+								{
+									onError: reportFailure('Launching the suggestion'),
+									onSuccess(outcome) {
+										if (outcome.claimedElsewhere) {
+											toast.info(
+												'Already launched by the Director; nothing new was started',
+											);
+										}
+									},
 								},
-							});
+							);
 						}}
 						size="compact"
 						title={

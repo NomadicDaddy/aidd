@@ -6,6 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Added
 
+- A recipe or Director suggestion can now be launched to hold its work for review. Tick **Hold for review** on the launch form, or set `"hold": true` on an `aidd-cli` step to make a recipe always hold. Every step then works on one branch in a locked worktree, the checked-out branch doesn't change, and one `aidd land` takes all the steps. A recipe with a shell, audit, interview or triumvirate step or a hook is refused at launch, and the message names the step. Once something is held, a failed step ends the session, whatever its retries and `onFailure` say, and leaves the earlier commits in place. `"whenHeld": "skip"` leaves a step out of such a session, as both remediation recipes now do with Consolidate features. The session's `metrics.json` names the held branch, head and worktree.
 - Several runs can now build on one held branch. `--hold-session ID` keeps a held run open to the later steps of one pipeline session, and `--hold-run ID` makes a later run join that hold: it works in the same locked worktree, on top of the earlier commits, and sees the records they completed as completed. The pin moves only when a step succeeds and its work is committed, so a failed step never loses or replaces what was held before it. `--hold` now also takes validate and directive runs. `aidd land` refuses a hold whose session is still open or whose worktree a run is using, and `aidd land --close-session ID --reason TEXT` closes one whose session won't come back.
 
 ### Fixed

@@ -1,3 +1,4 @@
+import { sessionPin } from 'aidd-shared/runs/held-session';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -17,6 +18,14 @@ import {
 export interface SessionMetricsTerminal {
 	completedAt: number;
 	status: string;
+}
+
+// The branch the session's work is held on, so a report can say what is waiting for review and where.
+async function heldField(projectDir: string, sessionId: string): Promise<{ held?: object }> {
+	const pin = await sessionPin(projectDir, sessionId).catch(() => undefined);
+	if (pin === undefined) return {};
+	const { branch, dir, head, runId } = pin;
+	return { held: { branch, head, mergeStatus: 'held', runId, worktree: dir } };
 }
 
 // Writes .aidd/runtime/pipeline-sessions/<id>/metrics.json so a report step (e.g.
@@ -51,6 +60,7 @@ export async function dumpSessionMetrics(
 					? completedAt - built.session.startedAt
 					: built.session.durationMs,
 			failedStepNames: outcome.failedStepNames,
+			...(await heldField(projectDir, sessionId)),
 			producedArtifacts: outcome.producedArtifacts,
 			recipeId: built.session.recipeId,
 			recipeName: built.session.recipeName,

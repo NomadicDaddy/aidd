@@ -39,6 +39,7 @@ import {
 } from './run/queries.ts';
 import { RunQueryService } from './run/queryService.ts';
 import { disposeRunRuntime, ensureRunHeartbeatWatcher } from './run/serviceRuntime.ts';
+import { closeEndedSessionHolds } from './run/sessionHoldClose.ts';
 import { applySweptRunSideEffects } from './run/sweepSideEffects.ts';
 import { type RunTailWatcher } from './run/tailWatcher.ts';
 import { RunControlError } from './run/types.ts';
@@ -150,7 +151,13 @@ export class RunService extends RunQueryService {
 			);
 		}
 		if (swept.length > 0) await this.admitQueuedRuns();
+		await this.closeEndedSessionHolds();
 		return swept.length;
+	}
+
+	// Finishes closing the holds of ended sessions that a busy checkout, or a restart, left open.
+	async closeEndedSessionHolds(): Promise<void> {
+		await closeEndedSessionHolds({ cancelRun: (id) => this.killRun(id), db: this.db });
 	}
 
 	// Backfill terminal rows whose exit_code/stop_reason are NULL from runs.jsonl (fill-NULL-

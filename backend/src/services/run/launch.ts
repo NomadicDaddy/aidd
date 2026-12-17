@@ -1,6 +1,5 @@
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
 
-import { readGitHead } from 'aidd-shared/lib/gitHead';
 import { type CliActiveRunSource, type RunInitiator } from 'aidd-shared/metadata/active-runs';
 import { resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -17,6 +16,7 @@ import { type runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { canonicalProjectPath } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
+import { HttpError } from '../errors.ts';
 import { buildLaunchCommand } from '../runLauncher.ts';
 import {
 	scheduledNoProjectDirFor,
@@ -26,6 +26,7 @@ import { ensureDirectorRepository } from '../scheduled/noProjectRepository.ts';
 import { admitQueuedRuns } from './admission.ts';
 import { type HeartbeatWatcher } from './heartbeatWatcher.ts';
 import { resolveLaunchConfig } from './launchConfig.ts';
+import { launchesInWorktree, type RunHold } from './launchHold.ts';
 import { failLaunch, releaseRunSlot } from './launchReservation.ts';
 import { resolveLaunchRest, withoutLaunchTarget } from './launchRest.ts';
 import { guardPendingProjectStop } from './launchStopGuard.ts';
@@ -59,6 +60,8 @@ export interface LaunchRunOptions {
 	 * side: a surface that forgets to say 'person' substitutes visibly instead of refusing.
 	 */
 	backendChoice?: 'person' | 'standing';
+	/** The run keeps its commits on a branch for review (launchHold.ts). */
+	hold?: RunHold | undefined;
 	/**
 	 * Required, with no default, on purpose. Every other launch option is optional and a wrong
 	 * guess is visible; a defaulted initiator would be silently wrong, and the failure mode it
@@ -136,22 +139,19 @@ export async function launchRun(
 	const effectiveModel = target.model;
 	const effectiveProvider = target.provider ?? null;
 	const effectiveReasoningEffort = target.reasoningEffort;
-	// Worktree isolation is config-gated and only meaningful for coding runs (director runs
-	// write to data/director, not the project tree). The CLI gates on coding mode too. A project
-	// with no commit of its own (none at all, or only a parent repository's) has nothing to
-	// branch from, and the CLI runs it in the live tree; leaving --worktree off keeps the queued
-	// command honest, since admission counts a run as isolated from that flag. readGitHead is the
-	// CLI's own check, so the two cannot disagree.
-	const useWorktree =
-		ctx.config.web.useWorktrees &&
-		mode === 'coding' &&
-		(await readGitHead(projectDir)) !== undefined;
+	const { hold } = options;
+	const worktree = await launchesInWorktree({
+		hold,
+		mode,
+		projectDir,
+		useWorktrees: ctx.config.web.useWorktrees,
+	});
 	const command = await buildLaunchCommand(
 		ctx.rootDir,
 		{
 			...withoutLaunchTarget(input, substitution !== undefined),
 			projectDir,
-			worktree: useWorktree,
+			worktree,
 		},
 		{
 			backend: effectiveBackend,
@@ -159,8 +159,14 @@ export async function launchRun(
 			reasoningEffort: effectiveReasoningEffort,
 			triumvirate: launchConfig.triumvirate,
 		},
-		// Decided, like the directory, from the server-set execution id alone.
-		scheduledNoProjectWorkspaceRoot(noProjectDir, ctx.config.applicationsRoot),
+		{
+			hold,
+			// Decided, like the directory, from the server-set execution id alone.
+			workspaceRoot: scheduledNoProjectWorkspaceRoot(
+				noProjectDir,
+				ctx.config.applicationsRoot,
+			),
+		},
 	);
 	const aiddProvenance = await resolveAiddRunProvenance(ctx.rootDir);
 	const runId = createRunId();
@@ -187,7 +193,7 @@ export async function launchRun(
 	// The row is inserted pid-less. On POSIX recordSpawnedPid stamps the real child pid once it
 	// exists; on Windows the spawned process is the transient bridge, so the pid stays null
 	// until the first heartbeat mirrors the CLI pid onto the row.
-	await withSqliteRetry(
+	const queued = await withSqliteRetry(
 		() =>
 			ctx.commands.insertQueuedRun({
 				values: {
@@ -215,10 +221,17 @@ export async function launchRun(
 					source,
 					startedAt,
 					status: 'queued',
+					// A run that joins a hold works in the worktree an earlier step made.
+					worktreeBranch: hold?.pin?.branch ?? null,
+					worktreePath: hold?.pin?.dir ?? null,
 				},
 			}),
 		{ label: 'run.launch.queue' },
 	).catch((err: unknown) => failLaunch(ctx.hub, runId, err));
+	if (queued.kind === 'session-ended') {
+		const ended = new HttpError('The pipeline session has ended, so no step can start.', 409);
+		return failLaunch(ctx.hub, runId, ended);
+	}
 	try {
 		await mkdir(dirname(logPath), { recursive: true });
 		await writeFile(logPath, '');

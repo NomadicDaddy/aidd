@@ -80,6 +80,26 @@ function toParameters(value: unknown): RecipeParameterDefinition[] {
 	return parameters;
 }
 
+function holdProblem({ hold, stepType, whenHeld }: Record<string, unknown>): string | undefined {
+	if (![true, undefined].includes(hold as true) || (hold && stepType !== 'aidd-cli'))
+		return 'hold can only be true, on an aidd-cli step';
+	if (!['skip', undefined].includes(whenHeld as 'skip')) return 'whenHeld can only be "skip"';
+	return hold && whenHeld ? "it can't both require a hold and be skipped in one" : undefined;
+}
+
+// What a step says about holding a session's work for review. A wrong value is refused rather than
+// dropped: a step that silently lost it would put its work straight on main.
+function holdFields(
+	entry: Record<string, unknown>,
+): Pick<RecipeStepDefinition, 'hold' | 'whenHeld'> {
+	const problem = holdProblem(entry);
+	if (problem !== undefined) throw new Error(`Step "${String(entry.name)}": ${problem}`);
+	return {
+		...(entry.hold ? { hold: true } : {}),
+		...(entry.whenHeld ? { whenHeld: 'skip' } : {}),
+	};
+}
+
 function toStep(
 	entry: unknown,
 	recipeId: string,
@@ -104,6 +124,7 @@ function toStep(
 				: `${recipeId}_step_${sequenceNumber}`,
 		name: entry.name,
 		stepType: entry.stepType as RecipeStepType,
+		...holdFields(entry),
 	};
 	if (
 		typeof entry.onFailure === 'string' &&

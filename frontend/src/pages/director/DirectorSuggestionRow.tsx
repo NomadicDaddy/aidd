@@ -2,13 +2,14 @@ import { default as ExternalLink } from 'lucide-react/dist/esm/icons/external-li
 import { default as Eye } from 'lucide-react/dist/esm/icons/eye';
 import { default as Play } from 'lucide-react/dist/esm/icons/play';
 import { default as Trash2 } from 'lucide-react/dist/esm/icons/trash-2';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router';
 
 import type { DirectorSuggestionRecord } from '../../api/types.ts';
 import type { Tone } from '../../lib/tones.ts';
 
 import { DisclosureMarker } from '../../components/shared/DisclosureMarker.tsx';
+import { HoldForReviewField } from '../../components/shared/HoldForReviewField.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { riskLabel, riskTone } from '../../lib/directorConstants.ts';
@@ -78,14 +79,16 @@ export function DirectorSuggestionRow({
 }: {
 	expanded: boolean;
 	onDismiss: (id: string) => void;
-	onLaunch: (id: string) => void;
+	onLaunch: (launch: { hold: boolean; id: string }) => void;
 	onPreview: (suggestion: DirectorSuggestionRecord) => void;
 	onToggle: () => void;
 	suggestion: DirectorSuggestionRecord;
 }) {
 	const detailsId = useId();
+	const [hold, setHold] = useState(false);
 	const { heading, id: targetId } = splitTargetId(suggestion);
 	const isFleetWide = suggestion.projectId === null;
+	const launchable = suggestion.status === 'pending' && !isFleetWide;
 	const launchHref = suggestion.launchedPipelineSessionId
 		? `/pipeline-sessions/${encodeURIComponent(suggestion.launchedPipelineSessionId)}`
 		: suggestion.launchedRunId
@@ -173,6 +176,9 @@ export function DirectorSuggestionRow({
 							</p>
 						) : null}
 					</div>
+					{launchable ? (
+						<HoldForReviewField checked={hold} className="mt-3" onChange={setHold} />
+					) : null}
 					<div className="mt-3 flex flex-wrap justify-start gap-2 border-t border-border pt-3">
 						{launchHref ? (
 							<Link
@@ -195,8 +201,8 @@ export function DirectorSuggestionRow({
 						) : null}
 						<Button
 							aria-label={`Launch suggestion: ${suggestion.title}`}
-							disabled={suggestion.status !== 'pending' || isFleetWide}
-							onClick={() => onLaunch(suggestion.id)}
+							disabled={!launchable}
+							onClick={() => onLaunch({ hold, id: suggestion.id })}
 							size="compact"
 							variant="primary">
 							<Play className="h-3.5 w-3.5" />

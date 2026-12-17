@@ -2,7 +2,7 @@
 
 Recipes are multi-step pipelines defined in `recipes/*.json`. Recipe ids are derived from filenames, so the JSON file does not need an explicit id field. The embedded web control panel and pipeline runner read the same files.
 
-Supported step types are `aidd-cli`, `skill`, `shell`, and `recipe-ref`. Steps may carry `preHookJson`, `postHookJson`, `onFailure`, `retryCount`, and `when` values depending on the workflow.
+Supported step types are `aidd-cli`, `skill`, `shell`, and `recipe-ref`. Steps may carry `preHookJson`, `postHookJson`, `onFailure`, `retryCount`, `when`, `hold`, and `whenHeld` values depending on the workflow.
 
 A `shell` step or hook finishes only when nothing its command started is still running. On Windows and Linux the command runs inside a container set up before it starts (a Windows job object, or a Linux child subreaper), so once it exits, every process it left behind (a server started with `nohup`, `&`, `pm2 start` or `Start-Process`) is ended, the step output notes which, and the step fails if aidd can't confirm they're gone or couldn't set the container up. On other platforms a metadata-only step is refused, because no container is available; any other shell step there gets a best-effort check of the process table, which can miss a process whose parent exits quickly. A step that needs something to keep running after it should hand that to a service manager outside the step.
 
@@ -21,6 +21,13 @@ A step whose run stopped for a person (its directive reported `needsPerson: true
 A web restart during a retry cycle resumes the step rather than moving past it. The attempt in flight keeps its row until the row that supersedes it exists, and an auto-fix run never becomes the only live row for its step, so the resumed session always finds the step it was still owed. Any remediation or hook row left open by the restart is terminalized when the step resumes rather than sitting `running` beside it.
 
 In a metadata-only session, every phase of a step is checked against the `.aidd/` write boundary on its own: the pre-hook, the dispatch and the post-hook are each measured from a snapshot taken just before that phase, so a hook is never blamed for what the dispatch wrote. A `recipe-ref` step's own hooks are checked the same way; its dispatch is not, because each of its child steps checks itself, and a `recipe-ref` step with no hooks takes no snapshot. A step whose tree can't be snapshotted is refused before anything runs. A pre-hook that writes outside `.aidd/` fails the step before it dispatches, and a post-hook runs and is checked before the step's row is marked finished. A managed `aidd-cli` or `skill` step whose own run stops at its write allowlist (exit 76) is a boundary failure too; a `shell` step or hook that exits 76 is an ordinary failure. A boundary failure is never retried or auto-fixed, and no `onFailure: continue` moves past it, at any recipe depth: the recipe and every recipe that contains it stop there. The step row records it as `failure_kind = write-boundary`, so a web restart keeps it. A restart just after the failed row was written ends the session rather than starting the next step, and a step that was still owed a boundary check when the web app stopped (during a hook or a guarded `shell` dispatch, or after one finished but before its check was recorded) is failed as unverified rather than resumed. A boundary failure is written to the step's row as soon as it is known, so a restart before the step finishes, or a post-hook that passes, cannot lose it. A check that cannot run at all fails the same way. A nested step's hook that crosses the boundary and then throws stops the `recipe-ref` step around it too.
+
+A session can hold its work for review instead of merging it. Tick **Hold for review** when you launch a recipe or a Director suggestion, or set `"hold": true` on an `aidd-cli` step to make every session of that recipe hold. Automatic Director launches and scheduled ones never ask for it, though a recipe that requires it still holds there. The first step with something to keep makes a branch in a locked worktree, and every later step works there, on top of the earlier commits. The checked-out branch doesn't change until someone lands the held one:
+
+- **What it can run:** coding, validate, directive and skill steps. A launch is refused before anything runs when the recipe, or one it calls, has a shell, audit, interview or triumvirate step or a hook, because those work in the live checkout; the message names the step. A step behind a `when` counts too. So does a project with no commit, and a metadata-only session.
+- **Steps to leave out:** `"whenHeld": "skip"` skips a step in a session that holds, and its report says what to run after landing. `remediate-bugs` and `remediate-audit-findings` skip **Consolidate features** this way. It can't be set on a step that also has `hold`.
+- **A failed step:** until something is held, the step's own retries and `onFailure` apply as usual. Once there is a hold, or a run's work was kept without one, a failed step ends the session whatever `retryCount` and `onFailure` say, since anything after it would build on a branch whose last step failed. The worktree and the earlier commits stay, and the session's error says where they are and what the failed step left there.
+- **When it ends:** aidd takes the session's name off the hold, finishing any publication that was cut short, and `aidd land` can then land all the steps at once. If another run has the checkout at that moment, or a person has to settle the publication first, aidd tries again every 30 seconds and when the web app starts. `metrics.json` names the held run, branch, head and worktree under `held`. If someone closes the hold with `aidd land --close-session` while the session is going, the session ends at its next step.
 
 Step config strings substitute `{name}` placeholders from the session's parameters. Alongside the recipe's own parameters and the built-in `{application}`, `{projectDir}`, and `{projectName}`, two reserved names resolve from the executing session and cannot be overridden by a recipe parameter of the same name:
 
@@ -439,6 +446,8 @@ Run aidd to remediate audit-sourced feature files, validate, and consolidate.
 2. `aidd-cli` - Validate completions (validate: true)
 3. `skill` - Consolidate features (args: {application}; skillId: consolidate-features)
 
+Step 3 is skipped in a session that holds its work for review. Run it after landing.
+
 ### remediate-bugs
 
 Run aidd to remediate bug-sourced feature files, validate, and consolidate.
@@ -450,6 +459,8 @@ Run aidd to remediate bug-sourced feature files, validate, and consolidate.
 1. `aidd-cli` - Remediate bugs (filterBy: {filterBy}; filterValue: {filterValue})
 2. `aidd-cli` - Validate completions (validate: true)
 3. `skill` - Consolidate features (args: {application}; skillId: consolidate-features)
+
+Step 3 is skipped in a session that holds its work for review. Run it after landing.
 
 ### ship-changes
 

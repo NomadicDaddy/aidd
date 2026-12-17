@@ -18,6 +18,7 @@ import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { configString, requestFromAiddCliStep, runFailureNarrative } from './helpers.ts';
 import { noWorkSummary } from './noWork.ts';
 import { consolidationGuardStopped, stoppedForPerson } from './personNeeded.ts';
+import { heldAsAsked, holdForNextRun } from './sessionHold.ts';
 import { managedRunCrossedBoundary } from './stepBoundary.ts';
 
 interface NestedRecord {
@@ -130,6 +131,7 @@ export class ManagedStepHandler {
 			driverSha256: sha256Json(step),
 		};
 		const run = await this.runService.launchRun(request, {
+			hold: await holdForNextRun(context),
 			initiator: context.initiator,
 			...(context.scheduledTaskExecutionId
 				? { scheduledTaskExecutionId: context.scheduledTaskExecutionId }
@@ -172,17 +174,18 @@ export class ManagedStepHandler {
 		const completed = await this.runWaiter.waitForRun(run.id, context.sessionId);
 		const noWork = noWorkSummary(completed);
 		const guardStopped = await consolidationGuardStopped(completed);
+		const held = heldAsAsked(context, completed);
+		const ok = held || completed.status === 'completed';
 		return {
 			agentMessage: await this.runWaiter.agentMessageForRun(run.id),
-			errorMessage:
-				completed.status === 'completed' ? undefined : runFailureNarrative(completed),
+			errorMessage: ok ? undefined : runFailureNarrative(completed),
 			exitCode: completed.exitCode ?? undefined,
 			...(managedRunCrossedBoundary(completed) ? { boundaryFailed: true as const } : {}),
-			...(stoppedForPerson(completed, guardStopped) ? { needsPerson: true } : {}),
+			...(!held && stoppedForPerson(completed, guardStopped) ? { needsPerson: true } : {}),
 			...(noWork === undefined ? {} : { noWork: true }),
-			ok: completed.status === 'completed',
+			ok,
 			outputSummary: noWork ?? (await this.runWaiter.outputForRun(run.id)),
-			runStatus: completed.status as WebRunStatus,
+			runStatus: held ? 'completed' : (completed.status as WebRunStatus),
 		};
 	}
 }

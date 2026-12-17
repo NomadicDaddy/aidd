@@ -12,6 +12,7 @@ const recipeConfigBody = t.Record(t.String(), t.Unknown());
 
 const recipeStepBody = t.Object({
 	configJson: recipeConfigBody,
+	hold: t.Optional(t.Literal(true)),
 	id: t.Optional(t.String()),
 	name: t.String(),
 	onFailure: t.Optional(
@@ -32,6 +33,7 @@ const recipeStepBody = t.Object({
 			parameter: t.String({ minLength: 1 }),
 		}),
 	),
+	whenHeld: t.Optional(t.Literal('skip')),
 });
 
 const recipeBody = t.Object({
@@ -94,6 +96,7 @@ export function createRecipesRoutes(context: WebContext) {
 			'/:id/launch',
 			async ({ body, params }) => ({
 				session: await context.pipelineService.launchRecipe({
+					hold: body.hold,
 					initiator: 'operator',
 					launchTarget: {
 						backend: body.backend,
@@ -109,6 +112,8 @@ export function createRecipesRoutes(context: WebContext) {
 				body: t.Object({
 					// Session-level launch override; wins over per-step backend/model config.
 					backend: t.Optional(backendNameBody),
+					// Keep the work on one branch for review instead of merging it.
+					hold: t.Optional(t.Boolean()),
 					model: t.Optional(safeModelArg),
 					parameters: t.Optional(t.Record(t.String(), t.String())),
 					projectDir: t.String(),

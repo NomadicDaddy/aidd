@@ -7,6 +7,7 @@ import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { ExecutionContext } from './types.ts';
 
 import { stringifyError } from './helpers.ts';
+import { heldAsAsked, holdForNextRun } from './sessionHold.ts';
 
 // Launches a remediation run for a failed step (onFailure: 'auto-fix') and reports
 // whether the fix run completed so the orchestrator can decide to retry.
@@ -82,20 +83,26 @@ export class AutoFixRunner {
 					// fix does not write outside .aidd/ in a session that promised it would.
 					...(input.context.metadataOnly === true ? { writeAllowlist: ['.aidd'] } : {}),
 				},
-				{ initiator: input.context.initiator, ...occurrence },
+				{
+					hold: await holdForNextRun(input.context),
+					initiator: input.context.initiator,
+					...occurrence,
+				},
 			);
 			await this.lifecycle.setStepRunId(fixResult.id, run.id);
 			const completedRun = await this.runWaiter.waitForRun(run.id, input.context.sessionId);
 			const completedAt = Date.now();
+			const done =
+				completedRun.status === 'completed' || heldAsAsked(input.context, completedRun);
 			await this.lifecycle.completeStep({
 				completedAt,
 				exitCode: completedRun.exitCode ?? undefined,
 				outputSummary: await this.runWaiter.outputForRun(run.id),
 				resultId: fixResult.id,
 				startedAt,
-				status: completedRun.status === 'completed' ? 'completed' : 'failed',
+				status: done ? 'completed' : 'failed',
 			});
-			return completedRun.status === 'completed';
+			return done;
 		} catch (err) {
 			const completedAt = Date.now();
 			await this.lifecycle.completeStep({

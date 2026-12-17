@@ -7,6 +7,7 @@ import type { PipelineSessionRow } from './types.ts';
 import { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { countCompletedTopLevelSteps } from './progressService.ts';
+import { HOLD_AT_SESSION_END } from './sessionHold.ts';
 
 export async function failUnresumableSession(
 	deps: { db: WebDatabase; telemetryService: TelemetryService },
@@ -22,6 +23,7 @@ export async function failUnresumableSession(
 			currentStepIndex: completedTopLevelSteps,
 			durationMs: completedAt - session.startedAt,
 			errorMessage,
+			hold: HOLD_AT_SESSION_END,
 			status: 'failed',
 		})
 		.where(eq(pipelineSessions.id, session.id));

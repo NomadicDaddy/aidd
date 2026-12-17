@@ -27,7 +27,7 @@ export function DirectorSuggestionsList({
 }: {
 	loading?: boolean;
 	onDismiss: (id: string) => void;
-	onLaunch: (id: string) => void;
+	onLaunch: (launch: { hold: boolean; id: string }) => void;
 	suggestions: DirectorSuggestionRecord[];
 }) {
 	const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());

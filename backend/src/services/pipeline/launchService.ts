@@ -27,6 +27,7 @@ import { recordDataMovement } from '../dataMovementTrace.ts';
 import { ProjectBusyError } from '../errors.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
+import { recipeHolds } from './heldRecipe.ts';
 import { createPipelineSessionId, parseSessionParameters, resolveParameters } from './helpers.ts';
 import { launchTargetFromSessionRow, normalizeLaunchTarget } from './launchTarget.ts';
 import { PipelineSessionExecutor } from './sessionExecutor.ts';
@@ -110,6 +111,14 @@ export class LaunchService {
 				);
 			}
 		}
+		const hold = await recipeHolds({
+			findRecipe: (name) => this.recipeService.findRecipeByName(name),
+			hold: input.hold === true,
+			metadataOnly,
+			parameters,
+			projectDir,
+			recipe,
+		});
 		const sessionId = createPipelineSessionId();
 		const startedAt = Date.now();
 		const recipeSha256 = sha256Json(recipe);
@@ -119,6 +128,7 @@ export class LaunchService {
 		const claim = await this.commands.startPipelineSessionIfProjectIdle({
 			values: {
 				currentStepIndex: 0,
+				hold: hold ? 'open' : null,
 				id: sessionId,
 				initiator: input.initiator,
 				launchBackend: launchTarget?.backend ?? null,
@@ -179,6 +189,7 @@ export class LaunchService {
 			.execute(recipe, {
 				depth: 0,
 				displayOrder: 0,
+				hold,
 				initiator: input.initiator,
 				invocationId,
 				launchTarget,
@@ -225,6 +236,7 @@ export class LaunchService {
 		const context: ExecutionContext = {
 			depth: 0,
 			displayOrder: input.resolution.displayOrder,
+			hold: input.session.hold !== null,
 			// Read back rather than re-derived. A session with NULL here has nothing recorded, and
 			// the source-based derivation is all that is left to go on for it — for every session
 			// that recorded one, a Run now that crashed and resumed stays the operator's work.

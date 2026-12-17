@@ -27,6 +27,7 @@ export function RecipeLaunchPanel({
 	const projects = useProjectNames();
 	const [projectDir, setProjectDir] = useState('');
 	const [launchTarget, setLaunchTarget] = useState<LaunchTargetValue>({});
+	const [hold, setHold] = useState(false);
 	const [parameters, setParameters] = useState<Record<string, string>>(() => {
 		const defaults: Record<string, string> = {};
 		for (const param of recipe.parameters) {
@@ -70,7 +71,7 @@ export function RecipeLaunchPanel({
 			target: '/api/v1/recipes/:id/launch',
 		});
 		recipes.launchRecipe.mutate(
-			{ id: recipe.id, launchTarget, parameters, projectDir: targetProject.path },
+			{ hold, id: recipe.id, launchTarget, parameters, projectDir: targetProject.path },
 			{
 				onError: (error) => {
 					toast.error('Launch failed', {
@@ -133,11 +134,13 @@ export function RecipeLaunchPanel({
 
 				<RecipeLaunchForm
 					compact={compact}
+					hold={hold}
 					launchBlockedBy={launchBlockedBy}
 					launchPending={recipes.launchRecipe.isPending}
 					launchTarget={launchTarget}
 					layout="inline"
 					onClose={onClose}
+					onHoldChange={setHold}
 					onLaunch={launch}
 					onLaunchTargetChange={setLaunchTarget}
 					onProjectChange={(projectPath) => {

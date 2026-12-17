@@ -8,6 +8,7 @@ import type {
 import type { StepRunnerDeps } from './stepRunner.ts';
 
 import { stringifyError } from './helpers.ts';
+import { settleFailure } from './sessionHold.ts';
 import {
 	BOUNDARY_PENDING,
 	HookBoundaryError,
@@ -194,8 +195,12 @@ async function afterFailedAttempt(
 	if (checked.needsPerson === true || checked.boundaryFailed === true) return checked;
 	if (input.step.onFailure !== 'auto-fix') return null;
 	const fixed = await autoFixed(deps, input, attempt, attemptNumber, dispatch);
+	// In a held session a fix that held its own work ends it, as any held work does.
+	const settled = await settleFailure(deps.lifecycle, input.context, dispatch);
 	// An unfixed failure ends the attempts, left open for the caller to terminalize.
-	return fixed ? null : treeChecked(deps, input, attempt.row, dispatch);
+	return fixed && settled.needsPerson !== true
+		? null
+		: treeChecked(deps, input, attempt.row, settled);
 }
 
 // One attempt, plus the step's retries; an auto-fix step with no retry count gets one.
@@ -220,10 +225,11 @@ export async function runAttempts(
 	for (let attemptNumber = 1; ; attemptNumber += 1) {
 		if (deps.stopFlags.has(input.context.sessionId)) return stopAttempt(deps, input, attempt);
 		await markShellDispatch(deps, input, attempt.row);
-		const dispatch = await dispatchOnce(deps, input, attempt.row);
+		const dispatched = await dispatchOnce(deps, input, attempt.row);
 		if (deps.stopFlags.has(input.context.sessionId)) {
-			return stopAttempt(deps, input, attempt, dispatch);
+			return stopAttempt(deps, input, attempt, dispatched);
 		}
+		const dispatch = await settleFailure(deps.lifecycle, input.context, dispatched);
 		const ended =
 			dispatch.ok || attemptNumber >= attempts
 				? await treeChecked(deps, input, attempt.row, dispatch)

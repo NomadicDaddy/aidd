@@ -6,6 +6,7 @@ import type { RecipeDefinition } from '../../api/types.ts';
 import type { LaunchTargetValue } from '../../api/types/launchDefaults.ts';
 import type { RecipeLaunchProject } from './recipe-launch.ts';
 
+import { HoldForReviewField } from '../../components/shared/HoldForReviewField.tsx';
 import { LaunchTargetControl } from '../../components/shared/LaunchTargetControl.tsx';
 import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { DialogBody, DialogFooter } from '../../components/ui/dialog.tsx';
@@ -16,11 +17,13 @@ import { RecipeProjectField } from './RecipeProjectField.tsx';
 
 interface RecipeLaunchFormProps {
 	compact: boolean;
+	hold: boolean;
 	launchBlockedBy: null | string;
 	launchPending: boolean;
 	launchTarget: LaunchTargetValue;
 	layout: 'dialog' | 'inline';
 	onClose: () => void;
+	onHoldChange: (hold: boolean) => void;
 	onLaunch: () => void;
 	onLaunchTargetChange: (value: LaunchTargetValue) => void;
 	onProjectChange: (projectDir: string) => void;
@@ -29,6 +32,19 @@ interface RecipeLaunchFormProps {
 	projects: RecipeLaunchProject[];
 	recipe: RecipeDefinition;
 	setParameters: (update: (current: Record<string, string>) => Record<string, string>) => void;
+}
+
+interface RecipeHoldFieldProps {
+	hold: boolean;
+	onChange: (hold: boolean) => void;
+	recipe: RecipeDefinition;
+}
+
+/** Offered unless the recipe only writes .aidd, which leaves nothing to hold. */
+function RecipeHoldField({ hold, onChange, recipe }: RecipeHoldFieldProps) {
+	if (recipe.metadataOnly === true) return null;
+	const required = recipe.steps.some((step) => step.hold === true);
+	return <HoldForReviewField checked={hold} onChange={onChange} required={required} />;
 }
 
 /**
@@ -40,11 +56,13 @@ interface RecipeLaunchFormProps {
  */
 export function RecipeLaunchForm({
 	compact,
+	hold,
 	launchBlockedBy,
 	launchPending,
 	launchTarget,
 	layout,
 	onClose,
+	onHoldChange,
 	onLaunch,
 	onLaunchTargetChange,
 	onProjectChange,
@@ -76,6 +94,7 @@ export function RecipeLaunchForm({
 				size="default"
 				value={launchTarget}
 			/>
+			<RecipeHoldField hold={hold} onChange={onHoldChange} recipe={recipe} />
 		</>
 	);
 	const actions = (

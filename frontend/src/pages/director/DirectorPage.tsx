@@ -158,8 +158,8 @@ export function DirectorPage() {
 		);
 	}
 
-	function launchSuggestion(id: string): void {
-		director.launchSuggestion.mutate(id, {
+	function launchSuggestion(launch: { hold: boolean; id: string }): void {
+		director.launchSuggestion.mutate(launch, {
 			onError(error) {
 				toast.error(error instanceof Error ? error.message : 'Suggestion launch failed');
 			},

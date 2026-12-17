@@ -13,10 +13,12 @@ import { type RecipeLaunchProject, resolveRecipeLaunchProject } from './recipe-l
 import { RecipeLaunchForm } from './RecipeLaunchForm.tsx';
 
 export function RecipeQuickLaunchPanel({
+	hold,
 	launchBlockedBy,
 	launchPending,
 	launchTarget,
 	onClose,
+	onHoldChange,
 	onLaunch,
 	onLaunchTargetChange,
 	panelId,
@@ -27,10 +29,12 @@ export function RecipeQuickLaunchPanel({
 	setParameters,
 	setProjectDir,
 }: {
+	hold: boolean;
 	launchBlockedBy: null | string;
 	launchPending: boolean;
 	launchTarget: LaunchTargetValue;
 	onClose: () => void;
+	onHoldChange: (hold: boolean) => void;
 	onLaunch: () => void;
 	onLaunchTargetChange: (value: LaunchTargetValue) => void;
 	panelId: string;
@@ -77,11 +81,13 @@ export function RecipeQuickLaunchPanel({
 				/>
 				<RecipeLaunchForm
 					compact={compact}
+					hold={hold}
 					launchBlockedBy={launchBlockedBy}
 					launchPending={launchPending}
 					launchTarget={launchTarget}
 					layout="dialog"
 					onClose={onClose}
+					onHoldChange={onHoldChange}
 					onLaunch={onLaunch}
 					onLaunchTargetChange={onLaunchTargetChange}
 					onProjectChange={setProjectDir}

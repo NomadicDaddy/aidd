@@ -29,6 +29,9 @@ export const pipelineSessions = sqliteTable(
 		currentStepIndex: integer('current_step_index').notNull().default(0),
 		durationMs: integer('duration_ms'),
 		errorMessage: text('error_message'),
+		// Whether the session keeps its steps' work on one held branch, and whether a step may still
+		// start (0019, services/pipeline/sessionHold.ts). NULL for a session that doesn't hold.
+		hold: text('hold').$type<'closed' | 'closing' | 'open'>(),
 		id: text('id').primaryKey(),
 		initiator: text('initiator'),
 		// Session-level launch-target override chosen at launch time (nullable = no
@@ -71,6 +74,10 @@ export const pipelineSessions = sqliteTable(
 		check(
 			'ck_pipeline_sessions_status',
 			sql`${table.status} IN ('completed','completed_with_failures','failed','queued','running','stopped','stopping')`,
+		),
+		check(
+			'ck_pipeline_sessions_hold',
+			sql`${table.hold} IS NULL OR ${table.hold} IN ('closed','closing','open')`,
 		),
 		check(
 			'ck_pipeline_sessions_launch_backend',

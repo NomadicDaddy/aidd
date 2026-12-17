@@ -19,6 +19,10 @@ Errors
 - You can **stop** an active session from the Runs feed or the report.
 - Sessions persist after they finish, so you can review what a recipe did long after it ran.
 
+## Holding the work for review
+
+Tick **Hold for review** when you launch a recipe or a Director suggestion to keep its commits off the checked-out branch. Every step works on one separate branch, and the session ends with that branch waiting for someone to land it with `aidd land`. A failed step ends the session and leaves the earlier commits on the branch. Recipes with shell, audit, interview or triumvirate steps, or with hooks, can't be launched this way.
+
 ## Starting a session
 
 Launch a recipe manually from [Recipes](/recipes), or run a **skill** as a one-shot. <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem --> Scheduled tasks, Director suggestions, and project workflows such as intake can also start pipeline sessions. The Runs feed and session reports are for reviewing and stopping them, not starting them.

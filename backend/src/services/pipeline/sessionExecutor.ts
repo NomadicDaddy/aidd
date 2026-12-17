@@ -13,6 +13,7 @@ import { recordDataMovement } from '../dataMovementTrace.ts';
 import { stringifyError } from './helpers.ts';
 import { resolveSessionTerminal } from './outcomeSummary.ts';
 import { dumpSessionMetrics } from './sessionMetricsDump.ts';
+import { failOpenStepRows } from './stepRowSweeps.ts';
 
 interface PipelineSessionExecutorInput {
 	broadcast: BroadcastService;
@@ -66,6 +67,12 @@ export class PipelineSessionExecutor {
 		context: ExecutionContext,
 		resolution: ResumeResolution,
 	): Promise<StepExecutionResult> {
+		// A failed step had already ended this held session, whatever its recipe would do next.
+		if (await this.input.lifecycle.holds.isEnding(context)) {
+			const errorMessage = await this.input.lifecycle.holds.endingError(context);
+			await failOpenStepRows(this.input.db, context.sessionId, errorMessage);
+			return { errorMessage, ok: false, stopped: false };
+		}
 		if (resolution.boundaryFailure) {
 			return {
 				...resolution.boundaryFailure,
@@ -112,7 +119,8 @@ export class PipelineSessionExecutor {
 			result.errorMessage,
 			report?.stepResults ?? [],
 		);
-		await this.finalize(context, outcome.status, completedAt, outcome.errorMessage);
+		const ending = await this.input.lifecycle.holds.endingError(context);
+		await this.finalize(context, outcome.status, completedAt, ending ?? outcome.errorMessage);
 	}
 
 	private async markRunning(sessionId: string, operation: string): Promise<void> {

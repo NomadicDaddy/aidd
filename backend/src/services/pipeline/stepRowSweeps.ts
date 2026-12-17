@@ -45,6 +45,33 @@ export async function sweepStrandedStepRows(db: WebDatabase): Promise<number> {
 	return stranded.length;
 }
 
+/**
+ * Fail every step row a held session left open when a restart found it already ending: the failed
+ * step itself, and the recipe steps it was nested in.
+ * @param db The web database.
+ * @param sessionId The ending session.
+ * @param errorMessage The error it is ending with.
+ */
+export async function failOpenStepRows(
+	db: WebDatabase,
+	sessionId: string,
+	errorMessage: string | undefined,
+): Promise<void> {
+	await db
+		.update(pipelineStepResults)
+		.set({
+			completedAt: Date.now(),
+			errorMessage: errorMessage ?? 'The held session ended at this step.',
+			status: 'failed',
+		})
+		.where(
+			and(
+				eq(pipelineStepResults.sessionId, sessionId),
+				inArray(pipelineStepResults.status, ['queued', 'running']),
+			),
+		);
+}
+
 // Terminalize the rows hanging off an in-flight step that the resume path is about to re-run:
 // the auto-fix remediation launched between two attempts, and any hook row still open. They are
 // children, so `deriveResumeResolution` never considers them, and `sweepStrandedStepRows` skips

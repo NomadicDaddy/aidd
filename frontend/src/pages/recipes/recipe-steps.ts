@@ -10,6 +10,7 @@ import type {
 
 export interface StepDraft {
 	configJson: string;
+	hold?: true | undefined;
 	id: string;
 	name: string;
 	onFailure: RecipeStepOnFailure;
@@ -19,6 +20,7 @@ export interface StepDraft {
 	skillExecutionIntent: string;
 	stepType: RecipeStepType;
 	whenEquals: string;
+	whenHeld?: 'skip' | undefined;
 	whenParameter: string;
 }
 
@@ -151,6 +153,7 @@ export function collectStepErrors(step: StepDraft, stepNumber = 1): StepJsonErro
 export function toDrafts(recipe: RecipeDefinition): StepDraft[] {
 	return recipe.steps.map((step) => ({
 		configJson: JSON.stringify(editableStepConfig(step), null, 2),
+		hold: step.hold,
 		id: step.id,
 		name: step.name,
 		onFailure: step.onFailure ?? 'stop',
@@ -163,6 +166,7 @@ export function toDrafts(recipe: RecipeDefinition): StepDraft[] {
 				: '',
 		stepType: step.stepType,
 		whenEquals: step.when?.equals ?? '',
+		whenHeld: step.whenHeld,
 		whenParameter: step.when?.parameter ?? '',
 	}));
 }
@@ -214,6 +218,9 @@ export function toStep(draft: StepDraft): RecipeStepDefinition {
 		name: draft.name,
 		stepType: draft.stepType,
 	};
+	// The form has no control for these two; a saved step keeps them while it may have them.
+	if (draft.hold && draft.stepType === 'aidd-cli') step.hold = draft.hold;
+	if (draft.whenHeld) step.whenHeld = draft.whenHeld;
 	if (draft.onFailure !== 'stop') step.onFailure = draft.onFailure;
 	if (draft.preHookJson.trim()) {
 		step.preHookJson = parseConfigJson(draft.preHookJson, `${draft.name} preHookJson`);

@@ -11,10 +11,12 @@ import type { PipelineSessionRow, ResumeResolution } from './types.ts';
 
 import { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
+import { closeEndedSessionHold } from '../run/sessionHoldClose.ts';
 import { RunControlError, type RunService } from '../runService.ts';
 import { PROCESS_CLEANUP_TIMEOUT_MS } from './constants.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { PipelineProgressService } from './progressService.ts';
+import { HOLD_AT_SESSION_END, SessionHolds } from './sessionHold.ts';
 import {
 	deriveResumeResolution as deriveResumeResolutionFn,
 	type ReconcileResult,
@@ -32,6 +34,7 @@ import {
 export type { ReconcileResult } from './sessionReconciler.ts';
 
 export class SessionLifecycle {
+	readonly holds: SessionHolds;
 	readonly progress: PipelineProgressService;
 	private readonly db: WebDatabase;
 	private readonly broadcast: BroadcastService;
@@ -64,6 +67,7 @@ export class SessionLifecycle {
 		this.stopFlags = input.stopFlags;
 		this.forceStopFlags = input.forceStopFlags;
 		this.activeExecutions = input.activeExecutions;
+		this.holds = new SessionHolds(input.db);
 		this.progress = new PipelineProgressService(input.db, input.broadcast);
 	}
 
@@ -217,15 +221,17 @@ export class SessionLifecycle {
 		const session = await this.report.getSession(sessionId);
 		if (!session) return;
 		if (!isActiveSessionStatus(session.status)) return;
-		await this.db
+		const ended = await this.db
 			.update(pipelineSessions)
 			.set({
 				completedAt,
 				durationMs: completedAt - session.startedAt,
 				errorMessage: errorMessage ?? null,
+				hold: HOLD_AT_SESSION_END,
 				status,
 			})
-			.where(eq(pipelineSessions.id, sessionId));
+			.where(eq(pipelineSessions.id, sessionId))
+			.returning({ hold: pipelineSessions.hold });
 		recordDataMovement({
 			category: 'database',
 			operation: 'pipeline.session.finish',
@@ -245,7 +251,13 @@ export class SessionLifecycle {
 			});
 		}
 		this.broadcast.sessionStatus(sessionId, status);
+		if (ended[0]?.hold === 'closing') await this.closeHold(sessionId, session.projectPath);
 		this.runService.requestRetentionSweep();
+	}
+
+	private async closeHold(id: string, projectPath: string): Promise<void> {
+		const cancelRun = (runId: string): Promise<void> => this.runService.killRun(runId);
+		await closeEndedSessionHold({ cancelRun, db: this.db }, { id, projectPath });
 	}
 
 	// The four per-row writes live in `stepRowWriter.ts`; they stay on this class because every

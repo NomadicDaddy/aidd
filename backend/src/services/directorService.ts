@@ -258,11 +258,12 @@ export class DirectorService {
 	 * because it is, and shown no error for a race they could not have known about.
 	 *
 	 * @param id The suggestion being launched.
+	 * @param hold Whether to keep its work on a branch for review.
 	 * @returns What is in flight, and whether something else had already claimed it.
 	 */
-	async launchSuggestion(id: string): Promise<OperatorLaunchOutcome> {
+	async launchSuggestion(id: string, hold = false): Promise<OperatorLaunchOutcome> {
 		return launchSuggestionForOperator(this.db, id, () =>
-			this.suggestionService.launchSuggestion(id),
+			this.suggestionService.launchSuggestion(id, 'operator', hold),
 		);
 	}
 

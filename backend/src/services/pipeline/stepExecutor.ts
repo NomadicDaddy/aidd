@@ -12,6 +12,7 @@ import { HookRunner } from './hookRunner.ts';
 import { resolveInFlightStep } from './inFlightStepResolver.ts';
 import { ManagedStepHandler } from './managedStepHandler.ts';
 import { endsRecipeOnNoWork } from './noWork.ts';
+import { frameEnd, stepSkipReason } from './recipeFrame.ts';
 import { RecipeRefHandler } from './recipeRefHandler.ts';
 import { resumeRecipeRefStep } from './recipeRefResumer.ts';
 import { RunWaiter } from './runWaiter.ts';
@@ -25,13 +26,6 @@ import {
 	type ResumeInFlightStep,
 	type StepExecutionResult,
 } from './types.ts';
-
-export function shouldRunRecipeStep(
-	step: RecipeDefinition['steps'][number],
-	parameters: Record<string, string>,
-): boolean {
-	return step.when === undefined || parameters[step.when.parameter] === step.when.equals;
-}
 
 // Orchestrator facade: owns the step iteration / retry / hook loop and delegates
 // every leaf concern (dispatch, shell, managed runs, recipe recursion, auto-fix,
@@ -141,16 +135,15 @@ export class StepExecutor {
 			const sequenceNumber = index + 1;
 			if (sequenceNumber < startSequenceNumber) continue;
 			if (this.stopFlags.has(context.sessionId)) return { ok: false, stopped: true };
-			if (!shouldRunRecipeStep(step, context.parameters)) {
-				const condition = step.when;
-				if (!condition) throw new Error('Skipped recipe step is missing its condition');
+			const skipReason = await stepSkipReason(this.lifecycle.holds, step, context);
+			if (skipReason !== undefined) {
 				await recordSkippedStep(
 					this.skipDeps(),
 					step,
 					sequenceNumber,
 					context,
 					parentStepResultId,
-					`Skipped: ${condition.parameter} did not equal ${condition.equals}`,
+					skipReason,
 				);
 				continue;
 			}
@@ -191,8 +184,8 @@ export class StepExecutor {
 			if (context.depth === 0 && this.afterTopLevelStep) {
 				await this.afterTopLevelStep(context.sessionId, context.projectDir);
 			}
-			if (result.stopped || result.boundaryFailed === true) return result;
-			if (!result.ok && (step.onFailure ?? 'stop') !== 'continue') return result;
+			const ended = await frameEnd(this.lifecycle.holds, step, context, result);
+			if (ended) return ended;
 			if (endsRecipeOnNoWork(step, result)) {
 				return await skipRemainingSteps(
 					this.skipDeps(),
@@ -261,13 +254,13 @@ export class StepExecutor {
 						{ lifecycle: this.lifecycle, runWaiter: this.runWaiter },
 						step,
 						inFlightStep,
-						context.sessionId,
+						context,
 					);
 		if (context.depth === 0) {
 			await this.lifecycle.progress.refreshCompleted(context.sessionId);
 		}
-		if (inFlightResult.stopped || inFlightResult.boundaryFailed === true) return inFlightResult;
-		if (!inFlightResult.ok && (step.onFailure ?? 'stop') !== 'continue') return inFlightResult;
+		const ended = await frameEnd(this.lifecycle.holds, step, context, inFlightResult);
+		if (ended) return ended;
 		if (endsRecipeOnNoWork(step, inFlightResult)) {
 			return await skipRemainingSteps(this.skipDeps(), recipe, context, parentStepResultId, {
 				name: step.name,

@@ -276,7 +276,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   any worktree a ledger line names, and keeps every worktree when it can't read the ledger.
 - **A hold several steps share:** `--hold-session ID` names the pipeline session a hold stays open
   to, and `--hold-run ID` makes a later run of that session join the hold instead of making a
-  worktree. aidd's pipelines set both. The run works on the held branch, on top of the earlier steps,
+  worktree. A pipeline session launched with **Hold for review** sets both, and closes the hold when it ends
+  ([recipes](recipes.md)). The run works on the held branch, on top of the earlier steps,
   and sees the records they completed as completed. It joins only when the worktree is exactly what
   the last step published: the branch at the pinned head, locked as this hold, with no uncommitted
   source and every iteration file already copied. Otherwise it stops, and a record, branch or pin is

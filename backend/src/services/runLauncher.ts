@@ -11,6 +11,7 @@ import type { RunLaunchRequest, WebRunMode } from '../types.ts';
 import { normalizeAuditName, normalizeAuditNames } from './audit/auditHelpers.ts';
 import { HttpError } from './errors.ts';
 import { tokenizeExtraArgs } from './run/extraArgs.ts';
+import { holdArgs, type RunHold } from './run/launchHold.ts';
 
 export interface LaunchCommand {
 	args: string[];
@@ -96,8 +97,9 @@ export async function buildLaunchCommand(
 	rootDir: string,
 	input: RunLaunchRequest,
 	defaults: BackendName | LaunchDefaults,
-	// Not a request field: only the server's own no-project launch sets it (run/launch.ts).
-	workspaceRoot?: string,
+	// Not request fields: only the server sets them (run/launch.ts), the workspace root for its own
+	// no-project launch and the hold for a run that keeps its work for review.
+	server: { hold?: RunHold | undefined; workspaceRoot?: string | undefined } = {},
 ): Promise<LaunchCommand> {
 	// aidd ships as source, so a launch is always `bun <checkout>/cli/src/index.ts`.
 	const entrypoint = join(rootDir, 'cli', 'src', 'index.ts');
@@ -194,7 +196,8 @@ export async function buildLaunchCommand(
 	if (input.stopBeforeImplementation) args.push('--stop-before-implementation');
 	if (input.simulation) args.push('--simulation');
 	if (input.worktree) args.push('--worktree');
-	if (workspaceRoot !== undefined) args.push('--tools-root', workspaceRoot);
+	args.push(...holdArgs(server.hold));
+	addOptionalFlag(args, '--tools-root', server.workspaceRoot);
 	// Appended last so user-supplied flags override the defaults assembled above
 	// (the CLI arg parser is last-wins for repeated flags).
 	if (input.extraArgs) {

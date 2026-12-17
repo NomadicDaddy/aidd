@@ -203,6 +203,7 @@ export type RecipeConfigValue =
 
 export interface RecipeStepDefinition {
 	configJson: Record<string, RecipeConfigValue>;
+	hold?: true;
 	id: string;
 	name: string;
 	onFailure?: RecipeStepOnFailure;
@@ -211,6 +212,7 @@ export interface RecipeStepDefinition {
 	retryCount?: number;
 	stepType: RecipeStepType;
 	when?: { equals: string; parameter: string };
+	whenHeld?: 'skip';
 }
 
 export interface RecipeDefinition {

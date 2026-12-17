@@ -29,10 +29,14 @@ export async function deleteChatSession(id: string): Promise<void> {
 export async function dismissSuggestion(id: string): Promise<void> {
 	await apiSend<{ ok: true }>(`/api/v1/director/suggestions/${id}/dismiss`, 'POST');
 }
-export async function launchSuggestion(id: string): Promise<OperatorLaunchOutcome> {
+export async function launchSuggestion(launch: {
+	hold?: boolean;
+	id: string;
+}): Promise<OperatorLaunchOutcome> {
 	return await apiSend<OperatorLaunchOutcome>(
-		`/api/v1/director/suggestions/${id}/launch`,
+		`/api/v1/director/suggestions/${launch.id}/launch`,
 		'POST',
+		{ hold: launch.hold },
 	);
 }
 

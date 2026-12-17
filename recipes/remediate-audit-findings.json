@@ -40,7 +40,8 @@
 				"skillId": "consolidate-features"
 			},
 			"name": "Consolidate features",
-			"stepType": "skill"
+			"stepType": "skill",
+			"whenHeld": "skip"
 		}
 	]
 }

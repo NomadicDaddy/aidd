@@ -104,7 +104,9 @@ export interface InsertQueuedRunArgs {
 	values: typeof runs.$inferInsert;
 }
 
-export type InsertQueuedRunResult = { kind: 'inserted' };
+export type InsertQueuedRunResult =
+	/** Its pipeline session holds its work and has ended, so none of its steps may start. */
+	{ kind: 'inserted' } | { kind: 'session-ended' };
 
 export interface PromoteOldestQueuedRunArgs {
 	/** When the run leaves the queue. It becomes the row's startedAt. */

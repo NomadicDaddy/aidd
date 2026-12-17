@@ -107,7 +107,11 @@ export function createDirectorRoutes(context: WebContext) {
 		)
 		.post(
 			'/suggestions/:id/launch',
-			async ({ params }) => await context.directorService.launchSuggestion(params.id),
-			{ params: t.Object({ id: t.String() }) },
+			async ({ body, params }) =>
+				await context.directorService.launchSuggestion(params.id, body?.hold),
+			{
+				body: t.Optional(t.Object({ hold: t.Optional(t.Boolean()) })),
+				params: t.Object({ id: t.String() }),
+			},
 		);
 }

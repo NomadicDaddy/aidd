@@ -13,6 +13,7 @@ export async function getRecipe(id: string): Promise<RecipeDefinition> {
 }
 
 export async function launchRecipe(input: {
+	hold?: boolean;
 	id: string;
 	launchTarget?: LaunchTargetValue;
 	parameters?: Record<string, string>;
@@ -23,6 +24,7 @@ export async function launchRecipe(input: {
 		'POST',
 		{
 			backend: input.launchTarget?.backend,
+			hold: input.hold,
 			model: input.launchTarget?.model,
 			parameters: input.parameters ?? {},
 			projectDir: input.projectDir,

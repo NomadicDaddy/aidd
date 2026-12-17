@@ -50,6 +50,8 @@ export type RecipeConfigValue =
 
 export interface RecipeStepDefinition {
 	configJson: Record<string, RecipeConfigValue>;
+	/** On an `aidd-cli` step: a session of this recipe always holds its work for review. */
+	hold?: true;
 	id: string;
 	name: string;
 	onFailure?: RecipeStepOnFailure;
@@ -59,6 +61,8 @@ export interface RecipeStepDefinition {
 	stepType: RecipeStepType;
 	/** Run this step only when the resolved string parameter exactly matches `equals`. */
 	when?: { equals: string; parameter: string };
+	/** Leave this step out of a session that holds its work for review, saying so in its report. */
+	whenHeld?: 'skip';
 }
 
 export interface RecipeDefinition {

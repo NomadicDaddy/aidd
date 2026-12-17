@@ -10,7 +10,7 @@ import {
 	unmergedTip,
 } from './worktreeReapChecks.ts';
 import { unpersistedEvidence } from './worktreeReapEvidence.ts';
-import { heldInLedger } from './worktreeReapHeld.ts';
+import { heldForReview } from './worktreeReapHeld.ts';
 import {
 	carryOutReap,
 	type ReapOutcome,
@@ -66,7 +66,7 @@ async function unmergedWork(
  */
 async function retainedForPerson(target: Target): Promise<null | string> {
 	if (await auditSetupRetained(target)) return KEPT_AUDIT_SETUP;
-	return heldInLedger(target.projectPath, target.worktreePath, target.branch);
+	return heldForReview(target.projectPath, target.worktreePath, target.branch);
 }
 
 /**
@@ -115,7 +115,7 @@ async function checkTarget(target: Target, timeoutMs: number): Promise<ReapOutco
 
 /**
  * Check a dead run's worktree and branch before anything is deleted. The worktree is kept when the
- * run ledger holds it for review, when it is not a linked worktree of the project, has uncommitted
+ * run is held for review, when it is not a linked worktree of the project, has uncommitted
  * changes, has a HEAD or branch whose commits are not in the project's HEAD, or has iteration
  * evidence with no canonical copy, or when any of that can't be checked within the git deadline.
  * @param projectPath - The project's canonical checkout.

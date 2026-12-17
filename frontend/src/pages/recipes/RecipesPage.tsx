@@ -50,6 +50,7 @@ export function RecipesPage() {
 	const [projectDir, setProjectDir] = useState('');
 	const [selectedRecipe, setSelectedRecipe] = useState<null | RecipeDefinition>(null);
 	const [launchTarget, setLaunchTarget] = useState<LaunchTargetValue>({});
+	const [hold, setHold] = useState(false);
 	const [parameters, setParameters] = useState<Record<string, string>>({});
 	const launchTriggerRef = useRef<HTMLButtonElement | null>(null);
 	const launchHintId = useId();
@@ -103,6 +104,7 @@ export function RecipesPage() {
 		launchTriggerRef.current = trigger;
 		setSelectedRecipe(recipe);
 		setLaunchTarget({});
+		setHold(false);
 		setParameters(defaults);
 	}
 
@@ -122,7 +124,13 @@ export function RecipesPage() {
 			return;
 		}
 		recipes.launchRecipe.mutate(
-			{ id: selectedRecipe.id, launchTarget, parameters, projectDir: targetProject.path },
+			{
+				hold,
+				id: selectedRecipe.id,
+				launchTarget,
+				parameters,
+				projectDir: targetProject.path,
+			},
 			{
 				onError: reportFailure('Launching the recipe'),
 				onSuccess: (session) => {
@@ -174,10 +182,12 @@ export function RecipesPage() {
 
 			{selectedRecipe && (
 				<RecipeQuickLaunchPanel
+					hold={hold}
 					launchBlockedBy={selectedLaunchBlocker}
 					launchPending={recipes.launchRecipe.isPending}
 					launchTarget={launchTarget}
 					onClose={closeLaunch}
+					onHoldChange={setHold}
 					onLaunch={launchSelected}
 					onLaunchTargetChange={setLaunchTarget}
 					panelId={launchPanelId}

@@ -1,4 +1,5 @@
-import { and, asc, count, eq, inArray, ne } from 'drizzle-orm';
+import { worksInOwnWorktree } from 'aidd-shared/runs/isolation';
+import { and, asc, count, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { join } from 'node:path';
 
 import type { WebRunMode } from '../../types.ts';
@@ -38,6 +39,26 @@ function activeSessionId(tx: LocalTransaction, projectPath: string): string | un
 		.all()[0]?.id;
 }
 
+/**
+ * Whether the run belongs to a session that holds its work and has ended. Such a run would add to a
+ * branch that is being handed over for review, so it is neither queued nor started.
+ */
+function heldSessionEnded(tx: LocalTransaction, sessionId: null | string | undefined): boolean {
+	if (typeof sessionId !== 'string') return false;
+	const ended = tx
+		.select({ id: pipelineSessions.id })
+		.from(pipelineSessions)
+		.where(
+			and(
+				eq(pipelineSessions.id, sessionId),
+				isNotNull(pipelineSessions.hold),
+				ne(pipelineSessions.hold, 'open'),
+			),
+		)
+		.all();
+	return ended.length > 0;
+}
+
 function managedRunningWhere() {
 	return and(inArray(runs.status, [...NON_TERMINAL_RUN_STATUSES]), ne(runs.source, 'cli'));
 }
@@ -73,6 +94,7 @@ export function insertQueuedRun(
 	tx: LocalTransaction,
 	args: InsertQueuedRunArgs,
 ): InsertQueuedRunResult {
+	if (heldSessionEnded(tx, args.values.pipelineSessionId)) return { kind: 'session-ended' };
 	tx.insert(runs)
 		.values({ ...args.values, pid: null, status: 'queued' })
 		.run();
@@ -95,13 +117,20 @@ export function promoteOldestQueuedRun(
 		.orderBy(asc(runs.startedAt), asc(runs.id))
 		.all();
 	for (const row of queued) {
+		if (heldSessionEnded(tx, row.pipelineSessionId)) continue;
 		const mode = row.mode as WebRunMode;
 		// Isolation is what the child will actually do, which is fixed in its command at queue
 		// time, not today's config: a run queued without --worktree and promoted after the
 		// setting flips on still runs in the live tree.
-		const isolated = mode === 'coding' && commandHasFlag(row.commandArgsJson, '--worktree');
+		const hold = commandHasFlag(row.commandArgsJson, '--hold');
+		const isolated = worksInOwnWorktree({
+			hold,
+			mode,
+			worktree: commandHasFlag(row.commandArgsJson, '--worktree'),
+		});
 		const mutating = mayMutateProject(mode, {
 			directiveReadonly: commandHasFlag(row.commandArgsJson, '--directive-readonly'),
+			worktreeHold: hold,
 		});
 		const projectLimit = effectiveProjectRunCeiling({
 			configured: args.maxConcurrentRunsPerProject,
@@ -119,8 +148,11 @@ export function promoteOldestQueuedRun(
 			const session = activeSessionId(tx, row.projectPath);
 			if (session !== undefined && session !== row.pipelineSessionId) continue;
 		}
-		const worktreePath = isolated ? join(args.dataDir, 'worktrees', row.id) : null;
-		const worktreeBranch = isolated ? `aidd/run-${row.id}` : null;
+		// A run that joins a hold was queued with the worktree it joins.
+		const worktreePath = isolated
+			? (row.worktreePath ?? join(args.dataDir, 'worktrees', row.id))
+			: null;
+		const worktreeBranch = isolated ? (row.worktreeBranch ?? `aidd/run-${row.id}`) : null;
 		const updated = tx
 			.update(runs)
 			// startedAt moves from queue time to admission: the orphan sweep measures its startup

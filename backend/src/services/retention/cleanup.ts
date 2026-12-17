@@ -3,7 +3,7 @@ import {
 	TRANSCRIPT_MAX_AGE_MS,
 	TRANSCRIPT_MAX_BYTES,
 } from 'aidd-shared/retention';
-import { and, eq, inArray, isNotNull, lt } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -201,6 +201,8 @@ async function pruneHistory(
 		.where(
 			and(
 				lt(pipelineSessions.completedAt, cutoff),
+				// Its row is what keeps the close of its hold being retried.
+				or(isNull(pipelineSessions.hold), ne(pipelineSessions.hold, 'closing')),
 				inArray(pipelineSessions.status, [
 					'completed',
 					'completed_with_failures',

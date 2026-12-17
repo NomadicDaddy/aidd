@@ -176,23 +176,23 @@ function quotedTextDiscards(segment: string, root: string): boolean {
 }
 
 /**
- * Bash drops an unquoted backslash and keeps a quoted one, which Git for Windows reads as a path
- * separator, so `'src\..'` reaches the repository root. Either reading can be the destructive one.
+ * The words of one simple command, three ways. Bash drops an unquoted backslash and keeps a quoted
+ * one, which Git for Windows reads as a path separator, so `'src\..'` reaches the repository root
+ * and `git re\store 'src\..'` needs both rules at once. The first reading is the words as bash
+ * passes them; the others drop or keep every backslash. The destructive-git and .git-directory
+ * checks both judge all three, and any reading can deny.
  */
-function segmentDiscards(segment: string, root: string, unpackedLater: boolean): boolean {
+export function wordReadings(segment: string): string[][] {
 	const tokens = tokenizeShell(segment);
-	return (
-		wordsDiscard(
-			tokens.map((token) => unescaped(token.text)),
-			root,
-			unpackedLater,
-		) ||
-		wordsDiscard(
-			tokens.map((token) => token.text),
-			root,
-			unpackedLater,
-		)
-	);
+	return [
+		tokens.map((token) => token.value),
+		tokens.map((token) => unescaped(token.text)),
+		tokens.map((token) => token.text),
+	];
+}
+
+function segmentDiscards(segment: string, root: string, unpackedLater: boolean): boolean {
+	return wordReadings(segment).some((words) => wordsDiscard(words, root, unpackedLater));
 }
 
 function wordsDiscard(words: string[], root: string, unpackedLater: boolean): boolean {

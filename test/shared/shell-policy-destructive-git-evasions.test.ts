@@ -185,6 +185,18 @@ describe('shell workspace policy - destructive git, what bash and git do to the 
 		},
 	);
 
+	// destructive-git-judged-per-word: bash drops the unquoted backslash in the subcommand and keeps
+	// the quoted one in the pathspec, so neither all-dropped nor all-kept is the command it runs.
+	test.each([
+		"git re\\store 'src\\..'",
+		'git rest\\ore src\\\\..',
+		"git check\\out -- 'src\\..'",
+		"git r\\m -rf 'src\\..'",
+		'git re\\store "src\\.."',
+	])('denies a command that needs bash’s reading of each word: %s', (command) => {
+		expect(verdict(command)).toContain('destructive git');
+	});
+
 	test.each(["git restore 'src\\x.ts'", 'git restore src\\\\x.ts'])(
 		'allows a Windows pathspec that stays in the tree: %s',
 		(command) => {

@@ -44,6 +44,12 @@ describe('shell workspace policy - .git-directory syntax', () => {
 		String.raw`echo x > '.git\config'`,
 		// Part quoted, part escaped: bash drops the unquoted backslash.
 		String.raw`echo x >".g"\it/config`,
+		// And keeps the quoted one, a separator to Git for Windows.
+		String.raw`echo x >\.'git\config'`,
+		// The same per-word reading for a command's own targets.
+		String.raw`r\m -rf '.git\index'`,
+		String.raw`m\v x '.git\config'`,
+		String.raw`t\ee '.git\config'`,
 		'echo x 3<> .git/index',
 		'echo x >| .git/config',
 	])('%s is refused', (command) => {
@@ -59,6 +65,8 @@ describe('shell workspace policy - .git-directory syntax', () => {
 		'cat <<EOF\n> .git/config\nEOF',
 		// Escapes give the literal names `a>.git/x` and `.git /x`, neither a .git folder (Morticia #101540).
 		String.raw`echo x > a\>.git/x`,
+		// A part-quoted word is read as bash reads it: this writes the file `.gitx`.
+		String.raw`echo x > '.git'\x`,
 	])('%s is allowed', (command) => {
 		expect(verdict(command)).toBeNull();
 	});

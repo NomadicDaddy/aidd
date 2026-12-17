@@ -42,10 +42,10 @@ import { cdFolders } from './shell-policy-cd-folders.ts';
 import { parseArgs, type ParsedArgs } from './shell-policy-git-dir-args.ts';
 import { baseName, findWriteTargets } from './shell-policy-git-dir-find.ts';
 import { gitReadings, liftRedirections } from './shell-policy-git-input.ts';
-import { simpleCommands } from './shell-policy-git.ts';
+import { simpleCommands, wordReadings } from './shell-policy-git.ts';
 import { normalizePosixDrivePath } from './shell-policy-paths.ts';
 import { commandPositions } from './shell-policy-shells.ts';
-import { QUOTED_SPAN, type ShellToken, tokenizeShell } from './shell-policy-tokens.ts';
+import { tokenizeShell } from './shell-policy-tokens.ts';
 
 const GIT_DIRECTORY_ERROR =
 	"ERROR: bash command writes to or deletes a repository's .git directory, which holds all local history and configuration; change repository state with git commands instead";
@@ -106,22 +106,15 @@ function readingWritesGitDirectory(reading: string, cwd: string, root: string): 
  * The files the command's redirections write, read from the shell scanner's own operators and
  * words: split quoting is one word (`>.g"it"/config`), and an escaped or quoted `>` is a word, not
  * an operator. Comment and heredoc words come with no operator before them, so they redirect
- * nothing.
+ * nothing. Each target is the path bash opens: an unquoted backslash escape becomes the character it
+ * escapes (`a\>b` is `a>b`, `.git\ ` is `.git `), and a quoted backslash stays, where Git for
+ * Windows reads it as a separator (`'.git\config'`). The destructive-git check reads words the
+ * same way.
  */
 function redirectTargets(reading: string): string[] {
 	return tokenizeShell(reading)
 		.filter((token) => OUTPUT_OPERATOR.test(token.gap))
-		.flatMap(targetSpellings);
-}
-
-/**
- * The path bash opens for a target word. A word with no quoted part is exact: each backslash escape
- * becomes the character it escapes (`a\>b` is `a>b`, `.git\ ` is `.git `). A word with a quoted
- * part, where a kept backslash may be a Windows separator, is judged both ways.
- */
-function targetSpellings(token: ShellToken): string[] {
-	if (!token.unquoted.includes(QUOTED_SPAN)) return [token.unquoted.replace(/\\([\s\S])/g, '$1')];
-	return [token.text, token.text.split('\\').join('')];
+		.map((token) => token.value);
 }
 
 /**
@@ -133,14 +126,9 @@ function baseFolders(reading: string, cwd: string): string[] {
 	return [cwd, ...(cdFolders(words, resolvePath(cwd, '.')) ?? [])];
 }
 
-/**
- * Bash drops an unquoted backslash and keeps a quoted one, which Git for Windows reads as a path
- * separator, so both spellings of the words are judged.
- */
+/** Every reading of the words can deny, so `r\m -rf '.git\index'` is judged as bash runs it. */
 function segmentWritesGitDirectory(segment: string, names: Names): boolean {
-	const texts = tokenizeShell(segment).map((token) => token.text);
-	const readings = [texts, texts.map((text) => text.split('\\').join(''))];
-	return readings.some((words) => wordsWriteGitDirectory(words, names));
+	return wordReadings(segment).some((words) => wordsWriteGitDirectory(words, names));
 }
 
 function wordsWriteGitDirectory(words: readonly string[], names: Names): boolean {

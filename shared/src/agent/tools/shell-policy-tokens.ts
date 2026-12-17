@@ -68,6 +68,8 @@ export interface ShellToken {
 	 * {@link QUOTED_SPAN}. Brace expansion, globbing and `$'...'` quoting all act on this view.
 	 */
 	unquoted: string;
+	/** The word exactly as bash passes it on: {@link text} without its unquoted escapes' backslashes. */
+	value: string;
 }
 
 /** A `$` that bash will not expand because it was single-quoted. */
@@ -87,6 +89,8 @@ interface Scan {
 	/** Unquoted `((` not yet closed: `<<` inside is a shift, not a heredoc. */
 	arithmetic: number;
 	chars: string[];
+	/** Where in {@link text} each unquoted escape's backslash sits, which bash drops. */
+	escapes: number[];
 	/** The gap since the last word; after the scan, the gap after the last word. */
 	gap: string;
 	index: number;
@@ -117,12 +121,14 @@ function endsBashWord(ch: string): boolean {
 
 function flush(scan: Scan): void {
 	if (scan.text !== '') {
-		const { gap, text, unquoted } = scan;
-		scan.tokens.push({ gap, inert: false, text, unquoted });
+		const { escapes, gap, text, unquoted } = scan;
+		const value = [...text].filter((_, at) => !escapes.includes(at)).join('');
+		scan.tokens.push({ gap, inert: false, text, unquoted, value });
 		scan.gap = '';
 	} else if (scan.unquoted !== '') {
 		scan.gap += EMPTY_WORD;
 	}
+	scan.escapes = [];
 	scan.text = '';
 	scan.unquoted = '';
 }
@@ -181,7 +187,8 @@ function readComment(scan: Scan): void {
 function pushTextWords(scan: Scan, start: number, end: number): void {
 	const words = scan.chars.slice(start, end).join('').replace(/["']/g, '').split(TEXT_WORD_END);
 	for (const text of words) {
-		if (text !== '') scan.tokens.push({ gap: '', inert: true, text, unquoted: text });
+		if (text !== '')
+			scan.tokens.push({ gap: '', inert: true, text, unquoted: text, value: text });
 	}
 }
 
@@ -226,6 +233,7 @@ function isEscaped(chars: string[], index: number): boolean {
 function scanUnquoted(scan: Scan, ch: string): void {
 	const next = scan.chars[scan.index + 1];
 	if (ch === '\\' && next !== undefined) {
+		scan.escapes.push([...scan.text].length);
 		scan.text += ch + next;
 		scan.unquoted += ch + next;
 		scan.index += 1;
@@ -256,6 +264,7 @@ export function scanShell(command: string): Scan {
 	const scan: Scan = {
 		arithmetic: 0,
 		chars: Array.from(command),
+		escapes: [],
 		gap: '',
 		index: 0,
 		pending: [],

@@ -138,4 +138,14 @@ describe('tokenizeShell', () => {
 	test('a backslash outside quotes stays, so a Windows path keeps its separator', () => {
 		expect(words('cat ..\\outside.txt')).toEqual(['cat', '..\\outside.txt']);
 	});
+
+	// destructive-git-judged-per-word: value is the word bash passes on, per word.
+	test.each([
+		["re\\store 'src\\..'", ['restore', 'src\\..']],
+		['a\\ b\\\\c', ['a b\\c']],
+		['"x\\y" \'p\\q\' "\\$z"', ['x\\y', 'p\\q', '\u0001z']],
+		["'a'\\''b' ..\\x", ["a'b", '..x']],
+	])('value drops unquoted escapes and keeps quoted backslashes: %j', (command, expected) => {
+		expect(tokenizeShell(command).map((token) => token.value)).toEqual(expected);
+	});
 });

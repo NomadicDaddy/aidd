@@ -31,8 +31,10 @@ release. Phase 4 says how to work out the number.
 ## Usage
 
 ```
-document-changes [app]
+document-changes [app] [--since <commit>]
 ```
+
+With `--since`, read [the commit-range rules](references/SINCE.md) before Phase 1.
 
 ## Inputs
 
@@ -113,7 +115,7 @@ for discovery, not permission to migrate files or broaden the invocation.
 
 ### Phase 2 - Determine the change surface
 
-4. Establish the "since last version" baseline:
+4. Establish the "since last version" baseline, unless `--since` set it:
     - The commit that wrote the changelog's topmost version heading
       (`git log -1 --format=%H -S '## [<version>]' -- <changelog>`), since versions now reach main
       untagged, or
@@ -170,10 +172,10 @@ for discovery, not permission to migrate files or broaden the invocation.
       checks that first). This needs the changes to reach main in one
       merge with at least one that changes shipped behaviour: any Added, Changed, Fixed or Security
       entry from Phase 3.
-    - **`## [Unreleased]`** in every other case. That means docs, tests, records, formatting or
-      refactors with no behaviour change, a branch that will not merge as it stands because more
-      work is to follow, any shipped merge while a patch milestone is open, whatever milestone its
-      records are in (step 12; Phillip Yes #60672), or a version that does not map to its milestone.
+    - **`## [Unreleased]`** in every other case. That means `--since`, docs, tests, records,
+      formatting or refactors with no behaviour change, a branch that will not merge as it stands
+      because more work is to follow, any shipped merge while a patch milestone is open, whatever
+      milestone its records are in (step 12; Phillip Yes #60672), or a version that does not map.
 
 11. **Find the milestone this merge delivers** in `.aidd/roadmap.json`: the milestone that
     `features.<id>.milestone` names for the records this merge completes or revises. Do not use the

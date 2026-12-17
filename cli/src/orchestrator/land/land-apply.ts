@@ -1,8 +1,9 @@
 // `aidd land --apply`: one checked transaction under the checkout lease (plan r4 section 2, r5).
 // Recheck, journal `prepared`, `read-tree -m -u <tip> <head>`, journal `tree-updated`, a tip-checked
-// `update-ref HEAD` that counts only if the journal's branch moved, journal `ref-updated`, one
-// readable landing line, journal `landed`, clean-only cleanup, then the journal and pin file go. A journal found at the start is recovered only from the three
-// known states (land-state.ts); anything else is refused with the journal kept.
+// `update-ref` of the journal's ref alone that counts only in the full landed state, journal
+// `ref-updated`, one readable landing line, journal `landed`, clean-only cleanup, then the journal
+// and pin file go. A journal found at the start is recovered only from the three known states
+// (land-state.ts); anything else is refused with the journal kept.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-runs';
 
@@ -27,8 +28,9 @@ import {
 import { alreadyLanded, landingBlock, readDestination } from './land-preconditions.ts';
 import { classifyLandState, describeLandFacts, readLandFacts } from './land-state.ts';
 
-/** Called after each journal phase is recorded; tests throw from it to interrupt a landing. */
-export type LandSeam = (phase: 'landed' | 'ref-updated' | 'tree-updated') => void;
+/** Called after each journal phase is recorded, and as `ref-ready` just before the ref write; tests
+ * throw from it to interrupt a landing, or change the checkout there. */
+export type LandSeam = (phase: 'landed' | 'ref-ready' | 'ref-updated' | 'tree-updated') => void;
 
 export interface LandApplyInput {
 	expectHead: string;
@@ -158,24 +160,34 @@ async function readyForRef(landing: Landing): Promise<boolean> {
 	return state === 'nothing-changed' && journal.previousTree === journal.headTree;
 }
 
-// The ref moves through HEAD, so only the branch checked out at that instant can move, and only
-// from the checked tip. Git can't verify HEAD and update its branch in one transaction, so the
-// state is checked first and the journal's ref after: the landing counts only if that ref moved.
+// The write names the journal's ref, so no other ref can move, and only from the checked tip. Git
+// can't check HEAD and update its branch in one transaction (Roger #102262, option A), so a person
+// switching the checkout between the last check and the write can leave the ref moved under
+// another checkout. That is an incomplete landing: success needs the whole after-update-ref state
+// (HEAD naming the ref, at the head, head tree in a clean index and work tree); anything else keeps
+// the journal, with no rollback, no cleanup and nothing recorded.
 async function updateRef(landing: Landing): Promise<LandReport> {
 	const { input, journal, path } = landing;
 	if (!(await readyForRef(landing)))
 		return keepJournal(landing, 'the checkout is no longer in the state read-tree left');
+	input.seam?.('ref-ready');
 	const result = await changeGit(input.projectDir, [
 		'update-ref',
+		'--no-deref',
 		'-m',
 		`aidd land ${journal.runId}`,
-		'HEAD',
+		journal.ref,
 		journal.head,
 		journal.previousTip,
 	]);
 	if (result.code !== 0) return afterFailedRef(landing, result.stderr);
-	if ((await commitOf(input.projectDir, journal.ref)) !== journal.head)
-		return keepJournal(landing, `the branch HEAD moved was not ${journal.ref}`);
+	const landed = await readLandFacts(input.projectDir, journal);
+	if (classifyLandState(journal, landed) !== 'after-update-ref') {
+		const tip = (await commitOf(input.projectDir, journal.ref)) ?? 'unreadable';
+		const moved = `${journal.ref} went from ${journal.previousTip} to ${tip}`;
+		const reason = `${moved}, but the checkout is not in the landed state`;
+		return keepJournal(landing, `${reason}; nothing is recorded, rolled back or cleaned up`);
+	}
 	await advanceJournal(path, journal, 'ref-updated');
 	input.seam?.('ref-updated');
 	return recordLanding(landing);

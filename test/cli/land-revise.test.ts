@@ -122,3 +122,48 @@ describe('aidd land after R23 (#102238)', () => {
 		expect(await readHeldPinFile(projectDir, pin.runId)).toBeUndefined();
 	});
 });
+
+// Roger #102262, Morticia #102265, Steward #102266 (option A): the write names the journal's ref,
+// so a same-tip switch after the final probe can move only the reviewed ref, never `other`, and the
+// landing is then incomplete: nothing recorded, rolled back or cleaned up, the journal kept.
+function checkoutState(dir: string): string {
+	const out = (args: string[]) =>
+		Bun.spawnSync(['git', '-C', dir, ...args], { windowsHide: true }).stdout.toString();
+	return out(['ls-files', '--stage']) + out(['status', '--porcelain', '--untracked-files=all']);
+}
+
+describe('a same-tip switch after the final probe (option A)', () => {
+	test.each([
+		['attached', ['switch', '-c', 'other']],
+		['detached', ['switch', '--detach']],
+	])('%s: only the reviewed ref moves, and the landing is not recorded', async (name, args) => {
+		const fixture = await heldRun(`late-${name}`);
+		const { base, pin, projectDir } = fixture;
+		await writeHeldPinFile(projectDir, pin);
+		let afterSwitch = '';
+		const seam: LandSeam = (phase) => {
+			if (phase !== 'ref-ready') return;
+			Bun.spawnSync(['git', '-C', projectDir, ...args], { windowsHide: true });
+			afterSwitch = checkoutState(projectDir);
+		};
+		const report = await land(fixture, seam);
+		expect(report.ok).toBe(false);
+		const text = report.lines.join('\n');
+		expect(text).toContain(`refs/heads/main went from ${base} to ${pin.head}`);
+		expect(text).toContain('nothing is recorded, rolled back or cleaned up');
+		expect(await git(projectDir, ['rev-parse', 'refs/heads/main'])).toBe(pin.head);
+		if (name === 'attached') {
+			expect(await git(projectDir, ['rev-parse', 'refs/heads/other'])).toBe(base);
+			expect(text).toContain('checked-out ref: refs/heads/other');
+		} else {
+			expect(await git(projectDir, ['rev-parse', 'HEAD'])).toBe(base);
+			expect(text).toContain('checked-out ref: none (detached');
+		}
+		expect(checkoutState(projectDir)).toBe(afterSwitch);
+		expect(await readLandings(projectDir)).toEqual([]);
+		expect(existsSync((await journalPath(projectDir, pin.runId)) ?? '')).toBe(true);
+		expect(await readHeldPinFile(projectDir, pin.runId)).toEqual(pin);
+		const list = await git(projectDir, ['worktree', 'list', '--porcelain']);
+		expect(list).toContain(`locked ${holdLockReason(pin.runId, pin.branch)}`);
+	});
+});

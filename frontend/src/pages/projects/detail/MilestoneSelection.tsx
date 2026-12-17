@@ -52,7 +52,10 @@ export function MilestoneRowCheckbox({
 		/>
 	);
 	if (!touch) return box;
-	return <label className={`mr-2 align-middle ${touchTargetBoxClass}`}>{box}</label>;
+	// The box idiom’s -m-3.5 cancels mr-2 below sm; -mr-1.5 keeps the 8px gap to the name there.
+	return (
+		<label className={`mr-2 align-middle ${touchTargetBoxClass} max-sm:-mr-1.5`}>{box}</label>
+	);
 }
 
 /** The target picker: only milestones outside the selection, or the reason there is none. */

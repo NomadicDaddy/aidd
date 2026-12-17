@@ -12,7 +12,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- The write guard no longer passes a run whose commits git history can no longer show. A run or metadata-only pipeline step that amended the commit it started from, then expired the reflog and pruned, made the guard's committed-path check fail, and the guard read that failure as "nothing committed", so a committed write outside the allowed folders went unreported. That case now fails the run or step as unverified, the way an unreadable `git status` already did, and so does a run that leaves HEAD unreadable when it started with one. The same amend without the prune is still reported as a committed write. A repository with no commit when the run starts or ends is checked as before.
+- The write guard no longer passes a run whose commits git history can no longer show. A run or metadata-only pipeline step that amended the commit it started from, then expired the reflog and pruned, made the guard's committed-path check fail, and the guard read that failure as "nothing committed", so a committed write outside the allowed folders went unreported. That case now fails the run or step as unverified, the way an unreadable `git status` already did, and so does a run that leaves HEAD unreadable when it started with one. The same amend without the prune is still reported as a committed write. A repository with no commit at either end of the run is checked as before.
 
 ## [3.11.28] - 2026-12-16
 

@@ -222,7 +222,11 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   its checkout also holds a claim under `aidd-checkout-lease/` in that checkout's own Git
   directory, or under `.aidd/checkout-lease/` when the project is not a Git repository. A run
   removes its claims when it ends, and a claim whose process is gone is removed by the next run
-  that looks. `aidd leases` lists the feature leases held against a project.
+  that looks. `aidd leases` lists the feature leases held against a project. While the panel writes
+  a project's `.aidd` records, and while a held run publishes its own, the writer briefly holds a
+  claim under `aidd-checkout-lease-metadata-write/` beside the checkout lease, so neither overwrites
+  the other. A panel write waits up to 15 seconds for it, then answers 409 and changes nothing. A
+  project that is not a Git repository has no such claim.
 - **Agent commits:** in a code-changing run, the AI backend may also commit work as part of its
   instructions. Review the selected recipe and skill before launching work that includes commits.
 - **Run metadata commit:** at the end of a run, aidd commits `.aidd/` records as
@@ -257,7 +261,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   worktree and guarded paths in `<git common dir>/aidd/held/<run>.json`. Both are first written to a
   journal at `<git common dir>/aidd/publish/<run>.json`, which goes once the pin is written, so a
   crash partway can be finished. The run's `runs.jsonl` line carries the same pin, and is read only
-  when the pin file is gone. The run stops as
+  when the pin file is gone. Both files name the project folder they were written from, and aidd
+  refuses to read them from another checkout of the repository. The run stops as
   `held_for_review` (exit 77), and the feature it worked on is written back as `waiting_approval`
   with a held-for-review blocking context naming the branch and head. The panel shows it as held
   and refuses to approve it or change its status (409) until it is landed. A held flailing run
@@ -299,20 +304,23 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   up. It unlocks and removes the worktree only when git still registers it at the pinned path on
   the run's branch, at the head, locked as this held run, and clean. It deletes the branch only
   when no worktree has it checked out. It removes the journal and the pin file once the landing is
-  finished. The pin file is what it
+  finished; the landing line keeps the pin that landed. The pin file is what it
   lands from; the run ledger line is used only when there is no pin file. A hold lands once, at
   whatever head it landed.
   Land refuses a hold while its pipeline session is open or a run is working in its worktree. When
   the session won't come back, `--close-session ID --reason TEXT` marks the pin closed, only with
-  no run active. Nothing joins the hold after that, and the landing line keeps the reason.
+  no run active. Nothing joins the hold after that, and the landing line's pin keeps the reason.
   If a landing was interrupted, the next apply finishes it from the git state, and only from a
   state it can identify. Otherwise it refuses, keeps the journal and prints what it found. A tip
   already at the head with no journal identifies nothing, so apply refuses and records nothing.
   A hold whose publication was cut short is finished first, from its journal: each `.aidd` file
-  still as the journal found it is written, then the pin. The check only reports it. If someone
-  changed one of those files in the meantime, aidd writes nothing and names it.
+  still as the journal found it is written, then the pin. The check only reports it, and prints the
+  `--apply` that finishes and lands it and the `--settle` that only finishes it. If someone changed
+  one of those files in the meantime, aidd stops there and names it. The panel, runs and `aidd
+records` can't change one while it is being published. An editor can: a save that lands in the
+  instant between a file's check and its replacement is lost.
   `--settle --head SHA --keep PATH=SHA256`, as the check prints it, keeps that file as it is and
-  writes the rest; it refuses a file that has changed again. The landing line records what was kept.
+  writes the rest; it refuses a file that has changed again. The landing line's pin records what was kept.
   Complete the feature afterwards with `aidd records change`.
 - **Worktrees:** coding runs configured with `--worktree`, and audit runs by default, execute in
   a separate git worktree (under your temp dir, or the panel's data dir) on an `aidd/run-<id>`

@@ -17,19 +17,19 @@ export interface Destination {
 }
 
 /** The held pin for a run: its pin file, which is the authority, or the latest run ledger line when
- * there is no file. Once the hold has landed, the pin names the landed head: a hold lands once, and
- * a ledger line from before its last publication may name an older one. Undefined when there is no
- * pin. */
+ * there is no file. Once the hold has landed, it is the pin that landed: the file is gone by then, a
+ * recovered hold's ledger line never said `held`, and one from before its last publication may name
+ * an older head. Undefined when there is no pin. */
 export async function findHeldPin(
 	projectDir: string,
 	runId: string,
 ): Promise<HeldRunPin | undefined> {
+	const landing = await landingOf(projectDir, runId);
+	if (landing?.pin !== undefined) return landing.pin;
 	const pin =
 		(await readHeldPinFile(projectDir, runId)) ??
 		(await readHeldRuns(projectDir)).filter((held) => held.runId === runId).at(-1);
-	if (pin === undefined) return undefined;
-	const landing = await landingOf(projectDir, runId);
-	return landing === undefined ? pin : { ...pin, head: landing.head };
+	return pin === undefined || landing === undefined ? pin : { ...pin, head: landing.head };
 }
 
 /** The hold's landing through aidd land, at whatever head it landed, or undefined. */

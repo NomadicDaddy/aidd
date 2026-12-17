@@ -9,7 +9,8 @@ function isTransientRenameError(error: unknown): boolean {
 	return TRANSIENT_RENAME_CODES.has((error as NodeJS.ErrnoException).code ?? '');
 }
 
-async function renameWithRetry(from: string, to: string): Promise<void> {
+/** Rename over a file, outlasting an ordinary reader that has it open on Windows. */
+export async function renameWithRetry(from: string, to: string): Promise<void> {
 	for (let attempt = 1; ; attempt++) {
 		try {
 			await rename(from, to);

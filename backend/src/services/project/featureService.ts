@@ -21,9 +21,11 @@ import {
 	updateFeatureStatus as updateFeatureStatusInternal,
 } from './features.ts';
 import { withRoadmapMilestone } from './listings/featureMappers.ts';
+import { withMetadataGuard } from './metadataGuard.ts';
 
 // Feature CRUD delegators, split out of ProjectService so that facade stays within the
-// modularity budget. Builds its FeatureContext from the shared project resolver.
+// modularity budget. Builds its FeatureContext from the shared project resolver, and runs every
+// write inside the project's metadata guard.
 export class ProjectFeatureService {
 	private readonly resolveProject: (id: string) => Promise<string>;
 
@@ -38,16 +40,24 @@ export class ProjectFeatureService {
 		};
 	}
 
+	private async guarded<T>(projectId: string, write: () => Promise<T>): Promise<T> {
+		return withMetadataGuard(await this.resolveProject(projectId), write);
+	}
+
 	async approveFeature(
 		projectId: string,
 		featureDirectory: string,
 		input: FeatureApprovalInput,
 	): Promise<Feature> {
-		return approveFeatureInternal(this.context(), projectId, featureDirectory, input);
+		return this.guarded(projectId, () =>
+			approveFeatureInternal(this.context(), projectId, featureDirectory, input),
+		);
 	}
 
 	async deleteFeature(projectId: string, featureDirectory: string): Promise<{ id: string }> {
-		return deleteFeatureInternal(this.context(), projectId, featureDirectory);
+		return this.guarded(projectId, () =>
+			deleteFeatureInternal(this.context(), projectId, featureDirectory),
+		);
 	}
 
 	async dismissFeature(
@@ -55,7 +65,9 @@ export class ProjectFeatureService {
 		featureDirectory: string,
 		input: FindingDismissalInput,
 	): Promise<{ id: string }> {
-		return dismissFeatureInternal(this.context(), projectId, featureDirectory, input);
+		return this.guarded(projectId, () =>
+			dismissFeatureInternal(this.context(), projectId, featureDirectory, input),
+		);
 	}
 
 	// Answers with the same shape a list row has, plus the prose the list projection drops.
@@ -73,7 +85,9 @@ export class ProjectFeatureService {
 		featureDirectory: string,
 		input: FeatureMetadataInput,
 	): Promise<Feature> {
-		return updateFeatureMetadataInternal(this.context(), projectId, featureDirectory, input);
+		return this.guarded(projectId, () =>
+			updateFeatureMetadataInternal(this.context(), projectId, featureDirectory, input),
+		);
 	}
 
 	async updateFeatureStatus(
@@ -82,12 +96,14 @@ export class ProjectFeatureService {
 		statusInput: string,
 		hasActiveRuns: HasActiveRuns,
 	): Promise<Feature> {
-		return updateFeatureStatusInternal(
-			this.context(),
-			projectId,
-			featureDirectory,
-			statusInput,
-			hasActiveRuns,
+		return this.guarded(projectId, () =>
+			updateFeatureStatusInternal(
+				this.context(),
+				projectId,
+				featureDirectory,
+				statusInput,
+				hasActiveRuns,
+			),
 		);
 	}
 
@@ -96,11 +112,13 @@ export class ProjectFeatureService {
 		featureDirectory: string,
 		milestoneInput: string,
 	): Promise<{ feature: ProjectFeatureDto; roadmap: Roadmap }> {
-		return updateFeatureMilestoneInternal(
-			this.context(),
-			projectId,
-			featureDirectory,
-			milestoneInput,
+		return this.guarded(projectId, () =>
+			updateFeatureMilestoneInternal(
+				this.context(),
+				projectId,
+				featureDirectory,
+				milestoneInput,
+			),
 		);
 	}
 }

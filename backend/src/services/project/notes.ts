@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { readTextOrNull, statOrNull } from '../fsHelpers.ts';
+import { withMetadataGuard } from './metadataGuard.ts';
 
 // A free-form, persistent markdown scratch pad per project, stored at `.aidd/notes.md`. Reads
 // return an empty string when the file has never been written so the editor opens on a blank pad
@@ -30,7 +31,7 @@ export async function writeProjectNotes(
 ): Promise<ProjectNotesResult> {
 	const path = notesFilePath(projectDir);
 	await mkdir(join(projectDir, '.aidd'), { recursive: true });
-	await writeFile(path, content, 'utf8');
+	await withMetadataGuard(projectDir, () => writeFile(path, content, 'utf8'));
 	recordDataMovement({
 		category: 'file',
 		operation: 'project.notes.write',

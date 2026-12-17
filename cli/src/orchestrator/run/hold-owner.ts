@@ -7,7 +7,6 @@ import { isProcessDefinitelyGone } from 'aidd-shared/lib/processLiveness';
 import { readOwnStartId } from 'aidd-shared/metadata/feature-leases';
 
 import { readHeldPinFile, writeHeldPinFile } from './held-pin-file.ts';
-import { pendingPublication } from './held-publication.ts';
 
 /** The run joined to the hold, unless its process is certainly gone. */
 export async function liveOwner({ owner }: HeldRunPin): Promise<HoldOwner | undefined> {
@@ -40,11 +39,9 @@ export async function ownedPin(
 }
 
 /** Take the joined run's name off the pin. It never throws: an owner left behind stops counting
- * when its process ends. While a publication is cut short the pin stays as it is, because recovery
- * tells an unfinished journal from a finished one by the pin still being the old one. */
+ * when its process ends. */
 export async function leaveHold(projectDir: string, joined: HeldRunPin): Promise<void> {
 	try {
-		if ((await pendingPublication(projectDir, joined.runId)) !== undefined) return;
 		const pin = await ownedPin(projectDir, joined);
 		if (pin !== undefined) await writeHeldPinFile(projectDir, withoutOwner(pin));
 	} catch (err) {

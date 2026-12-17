@@ -18,7 +18,7 @@ import {
 	type PublicationJournal,
 	type PublicationSeam,
 	removePublication,
-	writePublication,
+	startPublication,
 } from './held-publication.ts';
 import { heldRecordContent, isParkedByHold, reparkedRecord } from './held-record.ts';
 import { readWriteBackFiles } from './worktree-metadata-session.ts';
@@ -27,7 +27,8 @@ import { readWriteBackFiles } from './worktree-metadata-session.ts';
  * `aidd land` finishes, so the hold stands and its worktree stays locked. */
 export type UnpublishedHold = { conflicted: string[] } | { failed: string } | { pending: string };
 
-export type PublishResult = { applied: number } | UnpublishedHold;
+/** `pin` is the one now on disk, with the id of the publication that wrote it. */
+export type PublishResult = { applied: number; pin: HeldRunPin } | UnpublishedHold;
 
 function messageOf(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
@@ -54,8 +55,10 @@ async function publishJournal(
 		seam?.('journal');
 		const { stopped, written } = await finishPublication(projectDir, journal, seam);
 		const paths = stopped.map(({ path }) => path);
-		if (paths.length === 0)
-			return { applied: journal.files.filter(({ after }) => after !== 'absent').length };
+		if (paths.length === 0) {
+			const applied = journal.files.filter(({ after }) => after !== 'absent').length;
+			return { applied, pin: journal.pin };
+		}
 		if (written > 0) return { pending: `${paths.join(', ')} changed while it was written` };
 		await removePublication(projectDir, journal.pin.runId);
 		return { conflicted: paths };
@@ -81,8 +84,7 @@ export async function publishHeldRun(input: PublishInput): Promise<PublishResult
 		if ('conflicted' in delta) return delta;
 		const parkedAt = new Date().toISOString();
 		const files = delta.files.map((file) => publicationFile(file, pin, parkedAt));
-		journal = { files, pin };
-		await writePublication(projectDir, journal);
+		journal = await startPublication(projectDir, pin, files);
 	} catch (err) {
 		return { failed: messageOf(err) };
 	}
@@ -143,8 +145,7 @@ export async function publishJoinedRun(
 			await writeHeldPinFile(projectDir, pin);
 			return 'unchanged';
 		}
-		journal = { files: result.files, pin };
-		await writePublication(projectDir, journal);
+		journal = await startPublication(projectDir, pin, result.files);
 	} catch (err) {
 		return { failed: messageOf(err) };
 	}

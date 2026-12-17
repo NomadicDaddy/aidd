@@ -7,10 +7,10 @@ import { readAppVersion } from 'aidd-shared/metadata/app-version';
 import type { FeatureContext } from './features.ts';
 
 import { HttpError } from '../errors.ts';
-import { withMilestoneGuard } from './milestoneGuard.ts';
+import { withMetadataGuard } from './metadataGuard.ts';
 
 // How a dashboard milestone operation reads the project: the roadmap, the features and the app
-// version, inside the project's milestone guard (milestoneGuard.ts).
+// version, inside the project's metadata guard (metadataGuard.ts).
 
 export type MilestoneContext = FeatureContext;
 
@@ -74,7 +74,7 @@ export async function loadState(store: FileAiddStore): Promise<MilestoneState> {
 }
 
 /**
- * Read, plan and write under the project's milestone guard, so no plan is prepared from a roadmap
+ * Read, plan and write under the project's metadata guard, so no plan is prepared from a roadmap
  * another dashboard milestone operation is rewriting.
  * @param ctx Resolves the project's store.
  * @param projectId The project.
@@ -87,7 +87,7 @@ export async function underMilestoneGuard<T>(
 	work: (store: FileAiddStore) => Promise<T>,
 ): Promise<T> {
 	const store = await ctx.storeForProject(projectId);
-	return withMilestoneGuard(store.projectDir, () => work(store));
+	return withMetadataGuard(store.projectDir, () => work(store));
 }
 
 export async function guardedState<T>(

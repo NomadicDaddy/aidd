@@ -4,7 +4,6 @@
 // come back finds its hold closed.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
-import type { LandingEvent } from 'aidd-shared/runs/held-runs';
 
 import type { LandReport } from './land-check.ts';
 
@@ -12,18 +11,6 @@ import { writeHeldPinFile } from '../run/held-pin-file.ts';
 import { recoverPublication } from '../run/held-publication.ts';
 import { refuse, withLandLease } from './land-lease.ts';
 import { findHeldPin, landingOf, noHeldRun, ownerBlock } from './land-preconditions.ts';
-
-/** What the landing line records of how the hold got here: files kept in a settle, and why a person
- * closed its session. */
-export function landingDetail({
-	closedBy,
-	settled,
-}: HeldRunPin): Pick<LandingEvent, 'closedBy' | 'settled'> {
-	return {
-		...(closedBy === undefined ? {} : { closedBy }),
-		...(settled === undefined ? {} : { settled }),
-	};
-}
 
 export interface CloseSessionInput {
 	projectDir: string;
@@ -45,7 +32,7 @@ async function closeLeased(input: CloseSessionInput): Promise<LandReport> {
 	const { projectDir, reason, runId, sessionId } = input;
 	if ((await landingOf(projectDir, runId)) !== undefined)
 		return refuse(`held run ${runId} has already landed; nothing changed`);
-	if ((await recoverPublication(projectDir, runId)).length > 0) {
+	if ((await recoverPublication(projectDir, runId)) !== undefined) {
 		return refuse(
 			`publishing held run ${runId} was cut short and can't be finished; its session stays open`,
 			'run the check for the command that settles it, then close the session',

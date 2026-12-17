@@ -13,6 +13,7 @@ import { recordDataMovement } from './dataMovementTrace.ts';
 import { HttpError } from './errors.ts';
 import { commitFiles } from './git/commitFiles.ts';
 import { formatFiles } from './prettierFormat.ts';
+import { withMetadataGuard } from './project/metadataGuard.ts';
 import {
 	classifyReport,
 	REPORT_SOURCE,
@@ -41,9 +42,9 @@ export async function listProjectReports(projectDir: string): Promise<ProjectRep
 	return { bugs, lastUpdated };
 }
 
-// Concurrent submissions to the same project would otherwise race on the roadmap.json
-// read-modify-write, `uniqueFeatureId`, and the git index lock. Serialize each project's
-// submissions through a tail-chained promise; different projects stay independent.
+// Concurrent submissions to the same project would otherwise race on the git index lock. Serialize
+// each project's submissions through a tail-chained promise; different projects stay independent.
+// The records themselves are written inside the metadata guard every dashboard write shares.
 const projectLocks = new Map<string, Promise<unknown>>();
 
 function withProjectLock<T>(projectDir: string, task: () => Promise<T>): Promise<T> {
@@ -79,6 +80,33 @@ async function createReportFeature(
 	description: string,
 ): Promise<ProjectReportEntryDto> {
 	const store = new FileAiddStore(projectDir);
+	const { bundle, feature, kind } = await withMetadataGuard(projectDir, () =>
+		writeReportRecords(store, report, description),
+	);
+	// Best-effort, and outside the guard, since a commit runs the project's hooks: the records are
+	// already written, so a failure here just leaves the files for a later manual commit.
+	const noun = kind === 'bug' ? 'remediation' : 'feature';
+	await commitFiles(projectDir, bundle, `chore(aidd): add ${noun} ${feature.id} from web report`);
+
+	const entry = reportEntryFromFeature({ ...feature, directory: feature.id });
+	if (!entry) {
+		throw new HttpError('Could not read created report feature', 500);
+	}
+	return entry;
+}
+
+interface WrittenReport {
+	/** The files written, to commit together. */
+	bundle: string[];
+	feature: Feature;
+	kind: ReportFeatureMetadata['createdFeatureKind'];
+}
+
+async function writeReportRecords(
+	store: FileAiddStore,
+	report: ProjectReportSubmitDto,
+	description: string,
+): Promise<WrittenReport> {
 	const [roadmap, existingFeatures] = await Promise.all([
 		readRoadmapIfUsable(store),
 		store.listFeatures({ includeAudit: true }),
@@ -148,18 +176,10 @@ async function createReportFeature(
 		target: join(store.metadataDir, 'features', featureId, 'feature.json'),
 	});
 
-	// Format the generated files to the project's prettier-canonical form, then commit the pair as
-	// one bundle. Both steps are best-effort: the metadata is already persisted above, so a failure
-	// here must not fail the submission — it just leaves the files for a later manual commit.
+	// Format the generated files to the project's prettier-canonical form. Best-effort: the metadata
+	// is already persisted above, so a failure here must not fail the submission.
 	const bundle = [join(store.metadataDir, 'features', featureId, 'feature.json')];
 	if (roadmapWritten) bundle.push(join(store.metadataDir, 'roadmap.json'));
 	await formatFiles(bundle);
-	const noun = classification.featureKind === 'bug' ? 'remediation' : 'feature';
-	await commitFiles(projectDir, bundle, `chore(aidd): add ${noun} ${featureId} from web report`);
-
-	const entry = reportEntryFromFeature({ ...feature, directory: featureId });
-	if (!entry) {
-		throw new HttpError('Could not read created report feature', 500);
-	}
-	return entry;
+	return { bundle, feature, kind: classification.featureKind };
 }

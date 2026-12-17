@@ -171,7 +171,7 @@ async function applyMerge(
 /**
  * Merge milestones into one target. The preview and the apply are the same request with `dryRun`
  * flipped; the apply also sends the preview's `planToken` and runs under the checkout lease, inside
- * the milestone guard every dashboard milestone operation shares.
+ * the metadata guard every dashboard record write shares.
  * @param ctx Resolves the project's store.
  * @param projectId The project.
  * @param input The selection, target, dryRun and, for an apply, the preview's token.

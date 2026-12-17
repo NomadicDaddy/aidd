@@ -36,6 +36,8 @@ export interface HeldRunPin {
 	head: string;
 	iterations?: HeldIterationFile[];
 	owner?: HoldOwner;
+	/** The publication that wrote this pin, so recovery can tell whether it finished. */
+	publication?: string;
 	runId: string;
 	/** The pipeline session whose steps may still join; cleared when it ends. */
 	session?: string;
@@ -69,6 +71,7 @@ const OPTIONAL: readonly [keyof HeldRunPin, (value: unknown) => boolean][] = [
 	['closedBy', (value) => hasStrings(value, ['at', 'reason'])],
 	['iterations', isListOf(['name', 'sha256'])],
 	['owner', isOwner],
+	['publication', (value) => typeof value === 'string'],
 	['session', (value) => typeof value === 'string'],
 	['settled', isListOf(['at', 'path', 'sha256'])],
 ];

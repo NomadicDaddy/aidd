@@ -11,9 +11,11 @@ import {
 	type PublicationJournal,
 	type StoppedFile,
 	stoppedFiles,
+	type UnfinishedPublication,
 	writePublication,
 } from '../run/held-publication.ts';
 import { refuse, withLandLease } from './land-lease.ts';
+import { applyFlags, readDestination } from './land-preconditions.ts';
 
 export interface SettleInput {
 	expectHead: string;
@@ -24,10 +26,41 @@ export interface SettleInput {
 }
 
 /** What stopped a publication, and the command that settles it. */
-export function describeStopped(head: string, stopped: readonly StoppedFile[]): string[] {
+export function describeStopped({ head, stopped }: UnfinishedPublication): string[] {
 	const keeps = stopped.map(({ now, path }) => ` --keep "${path}=${now}"`).join('');
 	const changed = stopped.map(({ path }) => `  changed since by someone else: ${path}`);
 	return [...changed, `finish it with: --settle --head ${head}${keeps}`];
+}
+
+/** An apply's refusal when the publication it has to finish first stopped. The command it prints
+ * takes the head being published, which a person who typed an older one hasn't reviewed. */
+export function refuseUnfinished(
+	runId: string,
+	expectHead: string,
+	unfinished: UnfinishedPublication,
+): LandReport {
+	const { head } = unfinished;
+	return refuse(
+		`publishing held run ${runId} was cut short and can't be finished; nothing landed`,
+		...(head === expectHead
+			? []
+			: [`--head ${expectHead} is not the head being published, ${head}; review that one`]),
+		...describeStopped(unfinished),
+	);
+}
+
+// A publication nobody's edit stopped is finished by an apply, or alone by a settle.
+async function waysToFinish(projectDir: string, journal: PublicationJournal): Promise<string[]> {
+	const { head } = journal.pin;
+	const stopped = await stoppedFiles(projectDir, journal);
+	const settle = describeStopped({ head, stopped });
+	if (stopped.length > 0) return settle;
+	const dest = await readDestination(projectDir);
+	if (typeof dest === 'string') return settle;
+	return [
+		`finish it and land it with: ${applyFlags(head, dest.ref, dest.tip)}`,
+		...settle.map((line) => `or only ${line}`),
+	];
 }
 
 /** The check's report when the run's publication was cut short, or undefined when it wasn't. */
@@ -39,7 +72,7 @@ export async function checkPending(
 	if (journal === undefined) return undefined;
 	return refuse(
 		`held run ${runId}: publishing ${journal.pin.branch} at ${journal.pin.head} was cut short; its records and pin may not agree yet`,
-		...describeStopped(journal.pin.head, await stoppedFiles(projectDir, journal)),
+		...(await waysToFinish(projectDir, journal)),
 	);
 }
 
@@ -86,14 +119,15 @@ async function settleLeased(input: SettleInput): Promise<LandReport> {
 		return refuse(`--head ${expectHead} is not the head being published, ${head}`);
 	const stopped = await stoppedFiles(projectDir, journal);
 	const gap = keepGap(keep, stopped);
-	if (gap !== undefined) return refuse(gap, 'nothing changed', ...describeStopped(head, stopped));
+	if (gap !== undefined)
+		return refuse(gap, 'nothing changed', ...describeStopped({ head, stopped }));
 	const settled = settledJournal(journal, keep);
 	if (keep.size > 0) await writePublication(projectDir, settled);
 	const result = await finishPublication(projectDir, settled);
 	if (result.stopped.length > 0) {
 		return refuse(
 			`the publication stopped again after ${result.written} file(s)`,
-			...describeStopped(head, result.stopped),
+			...describeStopped({ head, stopped: result.stopped }),
 		);
 	}
 	return {

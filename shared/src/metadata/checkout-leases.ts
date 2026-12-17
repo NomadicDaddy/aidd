@@ -34,6 +34,8 @@ const LEASE_DIR_NAME = 'aidd-checkout-lease';
 export const CHECKOUT_CLAIM_ID = 'checkout';
 /** The feature id an in-run records apply claim carries. */
 const RECORDS_APPLY_CLAIM_ID = 'records-apply';
+/** The feature id a metadata write claim carries. */
+const METADATA_WRITE_CLAIM_ID = 'metadata-write';
 
 /**
  * Modes whose child writes to the checkout it runs in. `director` runs in its own data folder, and
@@ -59,13 +61,9 @@ export function modeMayMutateCheckout(mode: string, directiveReadonly: boolean):
 	return MUTATING_MODES.has(mode);
 }
 
-/**
- * The lease directory for one checkout: under its own git directory, or `.aidd/checkout-lease`
- * when it isn't a git checkout (or git is missing from PATH: Bun.spawn throws ENOENT).
- * @param executionDir - The directory the run writes in.
- * @returns The claim directory for that checkout.
- */
-export async function resolveCheckoutLeaseDir(executionDir: string): Promise<string> {
+// The lease directory under the checkout's own git directory, or undefined when it isn't a git
+// checkout (or git is missing from PATH: Bun.spawn throws ENOENT).
+async function gitLeaseDir(executionDir: string): Promise<string | undefined> {
 	try {
 		const proc = Bun.spawn(
 			[gitExecutable(), '-C', executionDir, 'rev-parse', '--absolute-git-dir'],
@@ -80,9 +78,21 @@ export async function resolveCheckoutLeaseDir(executionDir: string): Promise<str
 		const gitDir = stdout.trim();
 		if (code === 0 && gitDir !== '') return join(gitDir, LEASE_DIR_NAME);
 	} catch {
-		// Not a git checkout we can ask about; fall through to the metadata folder.
+		// Not a git checkout we can ask about.
 	}
-	return join(resolve(executionDir), '.aidd', 'checkout-lease');
+	return undefined;
+}
+
+/**
+ * The lease directory for one checkout: under its own git directory, or `.aidd/checkout-lease`
+ * when git can't name one.
+ * @param executionDir - The directory the run writes in.
+ * @returns The claim directory for that checkout.
+ */
+export async function resolveCheckoutLeaseDir(executionDir: string): Promise<string> {
+	return (
+		(await gitLeaseDir(executionDir)) ?? join(resolve(executionDir), '.aidd', 'checkout-lease')
+	);
 }
 
 export type CheckoutLease =
@@ -128,6 +138,27 @@ export async function acquireRecordsApplyClaim(input: {
 }): Promise<CheckoutLease> {
 	const dir = `${await resolveCheckoutLeaseDir(input.executionDir)}-records-apply`;
 	return acquireIn(dir, RECORDS_APPLY_CLAIM_ID, input);
+}
+
+/**
+ * Tries once for the claim metadata-write-claim.ts holds around one read and write of `.aidd`.
+ * It is unneeded where no held run can be published: without git, and on a volume where no run can
+ * take the checkout lease.
+ * @param input - The checkout and the writer claiming it.
+ * @param input.executionDir - The project whose metadata is written.
+ * @param input.pid - The writer's process id.
+ * @param input.runId - This write's own id.
+ * @returns The claim and its release, the holder that kept it, or `unneeded`.
+ */
+export async function acquireMetadataWriteClaim(input: {
+	executionDir: string;
+	pid: number;
+	runId: string;
+}): Promise<'unneeded' | CheckoutLease> {
+	const lease = await gitLeaseDir(input.executionDir);
+	if (lease === undefined || (await volumeLocalityRefusal(dirname(lease))) !== undefined)
+		return 'unneeded';
+	return acquireIn(`${lease}-metadata-write`, METADATA_WRITE_CLAIM_ID, input);
 }
 
 async function acquireIn(

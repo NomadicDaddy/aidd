@@ -40,9 +40,9 @@ async function landingGap({ holdRunId, projectDir }: JoinRequest): Promise<strin
 
 // The hold's pin once any publication cut short is finished, or why there is none to join.
 async function settledPin({ holdRunId, projectDir }: JoinRequest): Promise<HeldRunPin | string> {
-	const stopped = await recoverPublication(projectDir, holdRunId);
-	if (stopped.length > 0) {
-		const paths = stopped.map(({ path }) => path).join(', ');
+	const unfinished = await recoverPublication(projectDir, holdRunId);
+	if (unfinished !== undefined) {
+		const paths = unfinished.stopped.map(({ path }) => path).join(', ');
 		return `publishing it was cut short, and ${paths} changed since; settle it with aidd land --project-dir ${projectDir} --run ${holdRunId}`;
 	}
 	return (await readHeldPinFile(projectDir, holdRunId)) ?? 'it has no held pin';

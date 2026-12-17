@@ -32,8 +32,7 @@ import {
 	noHeldRun,
 	readDestination,
 } from './land-preconditions.ts';
-import { landingDetail } from './land-session.ts';
-import { describeStopped } from './land-settle.ts';
+import { refuseUnfinished } from './land-settle.ts';
 import { classifyLandState, describeLandFacts, readLandFacts } from './land-state.ts';
 
 /** Called after each journal phase is recorded, and as `ref-ready` just before the ref write; tests
@@ -67,13 +66,8 @@ export function applyLanding(input: LandApplyInput): Promise<LandReport> {
 // this recovery included, a head other than the reviewed one is refused.
 async function applyPinned(input: LandApplyInput): Promise<LandReport> {
 	const { expectHead, projectDir, runId } = input;
-	const stopped = await recoverPublication(projectDir, runId);
-	if (stopped.length > 0) {
-		return refuse(
-			`publishing held run ${runId} was cut short and can't be finished; nothing landed`,
-			...describeStopped(expectHead, stopped),
-		);
-	}
+	const unfinished = await recoverPublication(projectDir, runId);
+	if (unfinished !== undefined) return refuseUnfinished(runId, expectHead, unfinished);
 	const pin = await findHeldPin(projectDir, runId);
 	if (pin === undefined) return refuse(noHeldRun(projectDir, runId));
 	if (expectHead !== pin.head)
@@ -225,8 +219,15 @@ async function writeLandingLine(landing: Landing): Promise<string | undefined> {
 	try {
 		if ((await landingOf(input.projectDir, input.pin.runId)) !== undefined) return undefined;
 		const { head, previousTip, ref, runId } = journal;
-		const landed = { at: new Date().toISOString(), head, previousTip, ref, runId };
-		await appendLanding(input.projectDir, { ...landed, ...landingDetail(input.pin) });
+		const at = new Date().toISOString();
+		await appendLanding(input.projectDir, {
+			at,
+			head,
+			pin: input.pin,
+			previousTip,
+			ref,
+			runId,
+		});
 		return undefined;
 	} catch (err) {
 		return err instanceof Error ? err.message : String(err);

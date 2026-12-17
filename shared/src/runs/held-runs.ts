@@ -7,23 +7,16 @@ import { type FileHandle, mkdir, open, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { metadataPath } from '../metadata/paths.ts';
-import {
-	type HeldRunPin,
-	type HoldClosed,
-	isRecord,
-	parseHeldPin,
-	type SettledFile,
-} from './held-pin.ts';
+import { type HeldRunPin, isRecord, parseHeldPin } from './held-pin.ts';
 
 export interface LandingEvent {
 	at: string;
-	/** Why a person closed the hold's session, when it landed without the session ending. */
-	closedBy?: HoldClosed;
 	head: string;
+	/** The pin that landed. Its file goes after cleanup, so this is what a later land knows it by. */
+	pin?: HeldRunPin;
 	previousTip: string;
 	ref: string;
 	runId: string;
-	settled?: SettledFile[];
 }
 
 function heldPinOf(entry: unknown): HeldRunPin | undefined {
@@ -62,9 +55,10 @@ export async function readHeldRuns(projectDir: string): Promise<HeldRunPin[]> {
 function landingOf(event: unknown): LandingEvent | undefined {
 	if (!isRecord(event)) return undefined;
 	const fields = ['at', 'head', 'previousTip', 'ref', 'runId'] as const;
-	return fields.every((field) => typeof event[field] === 'string')
-		? (event as unknown as LandingEvent)
-		: undefined;
+	if (!fields.every((field) => typeof event[field] === 'string')) return undefined;
+	const { pin: rawPin, ...landing } = event;
+	const pin = parseHeldPin(rawPin);
+	return { ...(landing as unknown as LandingEvent), ...(pin === undefined ? {} : { pin }) };
 }
 
 /** Every recorded landing, oldest first. */

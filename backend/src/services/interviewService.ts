@@ -22,6 +22,7 @@ import { readTextOrNull } from './fsHelpers.ts';
 import { resolveResponsesById } from './interview/bindResponses.ts';
 import { parseQuestions } from './interview/questionsFile.ts';
 import { parseResponsesFromDisk } from './interview/responsesFile.ts';
+import { withMetadataGuard } from './project/metadataGuard.ts';
 
 export async function getProjectInterviewDetail(
 	projectDir: string,
@@ -192,8 +193,14 @@ export async function submitProjectInterviewAnswer(
 	projectDir: string,
 	body: { answer: string; questionId: string },
 ): Promise<ProjectInterviewDetailDto> {
-	const metadataDir = metadataPath(projectDir);
+	await withMetadataGuard(projectDir, () => saveAnswer(metadataPath(projectDir), body));
+	return await getProjectInterviewDetail(projectDir);
+}
 
+async function saveAnswer(
+	metadataDir: string,
+	body: { answer: string; questionId: string },
+): Promise<void> {
 	const questionsContent = await readTextOrNull(join(metadataDir, 'questions.md'));
 	if (questionsContent === null) {
 		throw new Error('No questions.md found for this project');
@@ -223,7 +230,6 @@ export async function submitProjectInterviewAnswer(
 		id: question.id,
 		previousFile,
 	});
-	return await getProjectInterviewDetail(projectDir);
 }
 
 async function writeAnswerFiles(

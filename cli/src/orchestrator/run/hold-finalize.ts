@@ -207,7 +207,7 @@ export async function publishedOutcome(
 	);
 	return {
 		...evidence,
-		held: pin,
+		held: published.pin,
 		mergeStatus: 'held',
 		metadataApplied: published.applied,
 		...parkedIfCommitted(input.exitCode, true),

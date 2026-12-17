@@ -13,6 +13,7 @@ import type { ProjectDetailDto, ProjectProfileUpdateDto } from '../../types.ts';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { HttpError } from '../errors.ts';
+import { withMetadataGuard } from './metadataGuard.ts';
 
 interface ProjectResolverContext {
 	resolveDiscoveredProject: (projectId: string) => Promise<string>;
@@ -29,7 +30,9 @@ export async function updateProjectProfile(
 ): Promise<ProjectDetailDto['metadata']['profile']> {
 	const projectDir = await ctx.resolveDiscoveredProject(projectId);
 	try {
-		const profile = await writeProjectAssuranceProfile(projectDir, input);
+		const profile = await withMetadataGuard(projectDir, () =>
+			writeProjectAssuranceProfile(projectDir, input),
+		);
 		recordDataMovement({
 			category: 'metadata',
 			operation: 'project.profile',
@@ -40,6 +43,7 @@ export async function updateProjectProfile(
 		ctx.invalidateProjectListing(projectDir);
 		return profile;
 	} catch (err) {
+		if (err instanceof HttpError) throw err;
 		if (err instanceof Error) throw new HttpError(err.message, 400);
 		throw err;
 	}
@@ -83,7 +87,7 @@ export async function updateMaturitySkip(
 		updatedAt: new Date().toISOString(),
 	};
 	const targetPath = join(metadataDir, MATURITY_SKIP_FILE);
-	await writeFile(targetPath, printJson(payload));
+	await withMetadataGuard(projectDir, () => writeFile(targetPath, printJson(payload)));
 	recordDataMovement({
 		category: 'metadata',
 		operation: 'maturity.skip',

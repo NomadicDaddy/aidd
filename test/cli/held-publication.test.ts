@@ -3,7 +3,6 @@
 
 import { writeFileSync } from 'node:fs';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'bun:test';
 
 import type { Publishing, Step } from './_helpers/publishing-fixture.ts';
@@ -13,8 +12,9 @@ import { checkPending } from '../../cli/src/orchestrator/land/land-settle.ts';
 import { readHeldPinFile, writeHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
 import {
 	recoverPublication,
-	writePublication,
+	startPublication,
 } from '../../cli/src/orchestrator/run/held-publication.ts';
+import { comparablePath } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import { appendLanding, readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { commitFile, git, type HeldRunFixture } from './_helpers/held-run-fixture.ts';
@@ -23,6 +23,7 @@ import {
 	dieAt,
 	expectPublished,
 	journalExists,
+	journalPath,
 	land,
 	NOTES,
 	publishing as publishingRun,
@@ -46,10 +47,10 @@ describe('publishing a hold', () => {
 		const fixture = await publishing('whole');
 		const steps: Step[] = [];
 		const result = await fixture.publish((step) => steps.push(step));
-		expect(result).toEqual({ applied: 2 });
+		expect(result).toMatchObject({ applied: 2 });
 		expect(steps).toEqual(['journal', 'file', 'file', 'file', 'pin']);
 		await expectPublished(fixture);
-		expect(await readHeldPinFile(fixture.projectDir, 'whole')).toEqual(fixture.pin);
+		expect(await readHeldPinFile(fixture.projectDir, 'whole')).toMatchObject(fixture.pin);
 		expect(await journalExists(fixture)).toBe(false);
 	});
 
@@ -114,11 +115,12 @@ describe('a publication cut short', () => {
 		const fixture = await publishing('check');
 		await fixture.publish(dieAt('file'));
 		const { pin, projectDir } = fixture;
-		const journal = join(projectDir, '.git', 'aidd', 'publish', 'check.json');
+		const journal = journalPath(fixture);
 		const before = await readFile(journal, 'utf8');
 		const report = await checkPending(projectDir, 'check');
 		expect(report?.ok).toBe(false);
 		expect(report?.lines.join('\n')).toContain(`--settle --head ${pin.head}`);
+		expect(report?.lines.join('\n')).toContain(`--apply --head ${pin.head} --expect-ref`);
 		expect(await readFile(journal, 'utf8')).toBe(before);
 		expect(await readFile(aidd(projectDir, NOTES), 'utf8')).toBe('before\n');
 		expect(await readHeldPinFile(projectDir, 'check')).toBeUndefined();
@@ -129,7 +131,7 @@ describe('a publication cut short', () => {
 		await fixture.publish(dieAt('pin'));
 		await put(fixture.projectDir, NOTES, 'edited after publishing\n');
 		expect(await checkPending(fixture.projectDir, 'later')).toBeUndefined();
-		expect(await recoverPublication(fixture.projectDir, 'later')).toEqual([]);
+		expect(await recoverPublication(fixture.projectDir, 'later')).toBeUndefined();
 		expect(await journalExists(fixture)).toBe(false);
 		expect(await readFile(aidd(fixture.projectDir, NOTES), 'utf8')).toBe(
 			'edited after publishing\n',
@@ -141,7 +143,7 @@ describe('a publication cut short', () => {
 		const { pin, projectDir } = fixture;
 		await writeHeldPinFile(projectDir, pin);
 		const head = await commitFile(pin.dir, 'second.txt', 'two\n');
-		await writePublication(projectDir, { files: [], pin: { ...pin, head } });
+		await startPublication(projectDir, { ...pin, head }, []);
 		const report = await land(fixture);
 		expect(report.ok).toBe(false);
 		expect(report.lines[0]).toBe(`--head ${pin.head} is not the held head ${head}`);
@@ -152,9 +154,12 @@ describe('a publication cut short', () => {
 	test('a torn journal is refused, never read as absent', async () => {
 		const fixture = await publishing('torn');
 		await fixture.publish(dieAt('file'));
-		const journal = join(fixture.projectDir, '.git', 'aidd', 'publish', 'torn.json');
+		const journal = journalPath(fixture);
 		await writeFile(journal, '{"files":[]}');
-		await expect(land(fixture)).rejects.toThrow('is not one for torn');
+		await expect(land(fixture)).rejects.toThrow('does not name its checkout');
+		const project = comparablePath(fixture.projectDir);
+		await writeFile(journal, JSON.stringify({ files: [], project }));
+		await expect(land(fixture)).rejects.toThrow('is not a whole one for torn');
 		expect(await readLandings(fixture.projectDir)).toEqual([]);
 	});
 });

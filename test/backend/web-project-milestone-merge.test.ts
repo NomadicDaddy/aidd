@@ -1,6 +1,6 @@
 // milestones-merge-to-target (plan r4, Roger #102369): POST /:id/milestones/merge previews and
 // applies as one request with dryRun flipped, binds the apply to the preview's token, and applies
-// under the checkout lease inside the milestone guard every dashboard milestone operation shares.
+// under the checkout lease inside the metadata guard every dashboard record write shares.
 
 import { acquireCheckoutLease } from 'aidd-shared/metadata/checkout-leases';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -105,7 +105,7 @@ describe('POST /:id/milestones/merge', () => {
 	});
 });
 
-describe('the checkout lease and the milestone guard', () => {
+describe('the checkout lease and the metadata guard', () => {
 	test('a held checkout lease refuses a merge, while an edit and an append still apply', async () => {
 		const dir = await seedThree();
 		const app = createApp(dir);

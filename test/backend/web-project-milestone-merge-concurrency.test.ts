@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { withMilestoneGuard } from '../../backend/src/services/project/milestoneGuard.ts';
+import { withMetadataGuard } from '../../backend/src/services/project/metadataGuard.ts';
 import { apply, MERGE, MILESTONES, preview, seedThree } from './_helpers/milestone-merge.ts';
 import {
 	createApp,
@@ -82,7 +82,7 @@ describe('milestone merge concurrency', () => {
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const holding = withMilestoneGuard(held, () => gate);
+		const holding = withMetadataGuard(held, () => gate);
 		let heldSettled = false;
 		const waiting = send(createApp(held), 'POST', '/merge', { ...MERGE, dryRun: true }).then(
 			(response) => {

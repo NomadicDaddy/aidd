@@ -3,7 +3,7 @@
 
 import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { PublicationSeam } from '../../../cli/src/orchestrator/run/held-publication.ts';
@@ -11,7 +11,7 @@ import type { HoldInput } from '../../../cli/src/orchestrator/run/hold-finalize.
 import type { MergeCheck } from '../../../cli/src/orchestrator/run/staged-reference-landing.ts';
 import type { WorktreeFinalization } from '../../../cli/src/orchestrator/run/worktree-evidence.ts';
 
-import { readHeldPinFile } from '../../../cli/src/orchestrator/run/held-pin-file.ts';
+import { readHeldPinFile, writeHeldPinFile } from '../../../cli/src/orchestrator/run/held-pin-file.ts';
 import { finalizeJoinedHold } from '../../../cli/src/orchestrator/run/joined-hold.ts';
 import {
 	prepareWorktreeRun,
@@ -148,8 +148,7 @@ export async function pinNow(projectDir: string) {
 }
 
 export async function editPin(projectDir: string, change: object): Promise<void> {
-	const path = join(projectDir, '.git', 'aidd', 'held', `${HOLD}.json`);
-	await writeFile(path, JSON.stringify({ ...(await pinNow(projectDir)), ...change }));
+	await writeHeldPinFile(projectDir, { ...(await pinNow(projectDir)), ...change });
 }
 
 export async function lockedWorktrees(projectDir: string): Promise<number> {

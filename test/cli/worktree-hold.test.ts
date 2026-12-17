@@ -84,6 +84,7 @@ describe('finalizeHeldWorktree', () => {
 			guarded: [],
 			head,
 			iterations: [],
+			publication: expect.any(String),
 			runId: 'run1',
 		});
 		expect(await git(canonical.projectDir, ['rev-parse', 'HEAD'])).toBe(base);

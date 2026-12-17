@@ -53,7 +53,7 @@ describe('landing a hold a session is working on', () => {
 		const landed = await git(projectDir, ['rev-list', `${main}..main`]);
 		expect(landed.split('\n')).toEqual([head, first]);
 		expect(await readLandings(projectDir)).toMatchObject([
-			{ closedBy: { reason: 'the web app is gone' }, head, runId: HOLD },
+			{ head, pin: { closedBy: { reason: 'the web app is gone' } }, runId: HOLD },
 		]);
 		expect(existsSync(dir)).toBe(false);
 		// The pin file is gone now, and the landing still keeps the old session out.

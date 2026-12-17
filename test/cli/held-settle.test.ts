@@ -84,7 +84,7 @@ describe('a file someone else changed mid-publication', () => {
 		const kept = [expect.objectContaining({ path: NOTES, sha256: sha256('mine\n') })];
 		expect((await readHeldPinFile(fixture.projectDir, 'settle'))?.settled).toEqual(kept);
 		expect((await land(fixture)).ok).toBe(true);
-		expect((await readLandings(fixture.projectDir))[0]?.settled).toEqual(kept);
+		expect((await readLandings(fixture.projectDir))[0]?.pin?.settled).toEqual(kept);
 	});
 
 	test('settling a file that was deleted keeps it deleted', async () => {

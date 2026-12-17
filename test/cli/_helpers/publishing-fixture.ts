@@ -84,6 +84,10 @@ export async function expectPublished({ pin, projectDir }: HeldRunFixture): Prom
 	expect(await pendingPublication(projectDir, pin.runId)).toBeUndefined();
 }
 
-export async function journalExists({ pin, projectDir }: HeldRunFixture): Promise<boolean> {
-	return existsSync(join(projectDir, '.git', 'aidd', 'publish', `${pin.runId}.json`));
+export function journalPath({ pin, projectDir }: HeldRunFixture): string {
+	return join(projectDir, '.git', 'aidd', 'publish', `${pin.runId}.json`);
+}
+
+export async function journalExists(fixture: HeldRunFixture): Promise<boolean> {
+	return existsSync(journalPath(fixture));
 }

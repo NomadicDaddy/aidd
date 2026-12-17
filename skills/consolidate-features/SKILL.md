@@ -201,24 +201,23 @@ listing. Require exit 0, `eligible: true` and `mode: verification`; never substi
     - Before: `"2. Add theme detection script to index.html"`
     - After: `"2. Add theme detection script to index.html using explicit theme allowlist validation (var validThemes = ['ocean', 'forest', ...]; if (t && validThemes.indexOf(t) !== -1)). Do NOT use a loose truthy check like if (t && t !== 'default')"`
 
-4. **Write the merged `spec` to a file, not to the record.** Put the base feature's whole new
-   `spec` in a file under this run's `.aidd/reports/` directory. The fold in Phase 4 writes it to
-   the record with `updatedAt`, the joined `affectedFiles` and a fold note naming the folded
-   record, its sha256 and its archive. Do not change `id`, `category`, `status`, `priority`, or
-   other fields. A `title` or `description` correction (the contradiction case above) and the
-   Spernakit template-feature revision note (Phase 1) are not part of the fold: make them by hand
-   before the fold's check, and name each one in the report.
+4. **Write the base feature's whole merged `spec` to a file under this run's `.aidd/reports/`,**
+   not to the record. The Phase 4 fold writes it with `updatedAt`, the joined `affectedFiles` and
+   a fold note naming the folded record, its sha256 and its archive. Do not change `id`,
+   `category`, `status`, `priority`, or other fields. Make a `title` or `description` correction
+   (above) and the Spernakit template-feature revision note (Phase 1) by hand before the fold's
+   check, and name each one in the report.
 
-5. **Write the criterion ledger and check it against the merged spec.** For every record being
-   folded, list each of its numbered criteria with its outcome: `carried → {base-feature-id} #{n}`,
-   `process → {reason}`, or `one-off → CHANGELOG` for a criterion that only described a single
-   change to data, content or metadata (the Phase 2 rule). The ledger is where the base criterion
-   numbers are recorded. Then re-read the merged spec file and confirm, criterion by criterion,
-   that the cited base line contains every distinctive value of the original: each number,
-   viewport, timestamp, quoted string and file path. A lasting
-   requirement with no base line, or whose values are not all present, is **unmapped**: carry it
-   into an owning feature (creating one under the Phase 2 rule when none exists), or record it as
-   a question for the owner. Include the ledger in the final report.
+5. **Write the criterion ledger, which records the base criterion numbers, and check it against
+   the merged spec.** For every record being folded, list each of its numbered criteria with its
+   outcome: `carried → {base-feature-id} #{n}`, `process → {reason}`, or `one-off → CHANGELOG`
+   for a criterion that only described a single change to data, content or metadata (the Phase 2
+   rule). Then re-read the merged spec file and confirm, criterion by criterion, that the cited
+   base line contains every distinctive value of the original: each number, viewport, timestamp,
+   quoted string and file path. A lasting requirement with no base line, or whose values are not
+   all present, is **unmapped**: carry it into an owning feature (creating one under the Phase 2
+   rule when none exists), or record it as a question for the owner. Include the ledger in the
+   final report.
 
 ### Phase 4: Remove Standalone Features
 
@@ -226,24 +225,17 @@ After successfully folding all specs:
 
 1. **Fold every completed remediation/audit record through the records command** when its
    criteria are all `carried`, `process` or `one-off → CHANGELOG` in the Phase 3 ledger, including
-   one folded into a feature created under the Phase 2 rule. Inside an aidd run, use the bundle
-   the run staged for itself; outside a run, use `aidd records` with the same arguments:
-
-    ```bash
-    bun .aidd/bin/aidd-records.js fold --project-dir . --finding <id> --into <base-id> \
-      --spec-file .aidd/reports/<merged-spec-file> --at <time>
-    ```
-
-    Take `<time>` from `date -u +%Y-%m-%dT%H:%M:%SZ`, never later than the clock. Run it first
-    without `--apply`: it checks that the finding is completed, passing and unchanged, and prints
-    each file's values and a `to apply, add:` line. Then run it again with `--apply`, the flags
-    that line names and the same `--at`. The command archives the finding's exact bytes, writes
-    the base record, and removes the finding's folder and roadmap mapping, all or none. It refuses
-    any file that changed since its check. If it refuses, keep the live finding and its
-    references, stop that candidate, and report any provisional edits; do not overwrite another
-    editor's changes to undo them or mark the fold complete. Never delete a finding's folder by
-    hand. Inside a run the command accepts only this fold and the notes trim (Phase 5a), and only
-    from the run that staged it; any other change it refuses as it always has.
+   one folded into a Phase 2 feature. In an aidd run use the run's staged bundle; outside one,
+   `aidd records` with the same arguments:
+   `bun .aidd/bin/aidd-records.js fold --project-dir . --finding <id> --into <base-id> --spec-file .aidd/reports/<merged-spec-file> --at <time>`.
+   Take `<time>` from `date -u +%Y-%m-%dT%H:%M:%SZ`. First run it without `--apply`, which
+   checks the finding is completed, passing and unchanged and prints a `to apply, add:` line; then
+   with `--apply`, those flags and the same `--at`. It archives the finding's exact bytes, writes
+   the base record and removes the folder and roadmap mapping, all or none, and refuses any file
+   changed since the check. If it refuses, keep the live finding and its references, stop that
+   candidate, and report any provisional edits; do not overwrite another editor's changes to undo
+   them or mark the fold complete. Never delete a finding's folder by hand. In a run the command
+   accepts only this fold and the notes trim (Phase 5a), and only from the run that staged it.
 
 2. **The only remediation/audit features left in place** are ones that:
     - Are not completed and passing (`status` is not `completed` or `passes` is not `true`)
@@ -314,10 +306,10 @@ Beyond remediation folding, look for consolidation opportunities among base feat
 Everywhere else, notes are append-only. Coding runs add a revision entry each time a finding closes
 its loop, and this skill adds fold notes, so a record's history only grows until it buries what a
 run needs. This phase is the one place notes get shorter, and it loses nothing because the exact
-original is archived first. The records command makes the change and keeps the archive, as for a
-fold (Phase 4). The staged helper `.aidd/skills/consolidate-features/scripts/trim-notes.ts`
-(inside the aidd checkout: `skills/consolidate-features/scripts/trim-notes.ts`) lists the records
-and verifies each trim. An unreadable or missing helper is a blocker.
+original is archived first. The records command makes the change and keeps the archive (Phase
+4); the staged helper `.aidd/skills/consolidate-features/scripts/trim-notes.ts` (in the aidd
+checkout: `skills/consolidate-features/scripts/trim-notes.ts`) lists and verifies. An unreadable
+or missing helper is a blocker.
 
 1. **List the records due a trim:** `bun <helper> list --features .aidd/features`. It names every
    record whose note text passes 3,000 characters, whatever its status, longest first. aidd's
@@ -326,22 +318,15 @@ and verifies each trim. An unreadable or missing helper is a blocker.
 2. **Learn where the original will be archived.** Take `<time>` as in Phase 4, write a patch
    file `.aidd/reports/<dir>-notes.json` holding `{"notes": ["draft"]}`, and check the trim
    without `--apply`. Inside a run use the staged bundle; outside one, `aidd records`:
-
-    ```bash
-    bun .aidd/bin/aidd-records.js change --project-dir . --feature <dir> \
-      --patch .aidd/reports/<dir>-notes.json --at <time>
-    ```
-
-    It prints `archive, named by --at: .aidd/reports/records/<folder>`, and its `to apply, add:`
-    line ends `--expect features/<dir>/feature.json=<hash>`, the sha256 of the record as it is now.
-    The exact original will be archived at
-    `.aidd/reports/records/<folder>/files/features/<dir>/feature.json`. Keep that path, the hash
-    and the note characters from `list` for the ledger.
+   `bun .aidd/bin/aidd-records.js change --project-dir . --feature <dir> --patch .aidd/reports/<dir>-notes.json --at <time>`.
+   It prints `archive, named by --at: .aidd/reports/records/<folder>`, and its `to apply, add:`
+   line ends `--expect features/<dir>/feature.json=<hash>`, the record's sha256 now. The original
+   will be archived at `.aidd/reports/records/<folder>/files/features/<dir>/feature.json`; keep
+   that path, the hash and `list`'s note characters for the ledger.
 
 3. **Write the new `notes` array from the whole history** into the patch file, then apply it with
-   `--apply`, the flags step 2 printed and the same `--at`. It replaces `notes`; the command sets
-   `updatedAt`, the only other field that changes. Inside a run, a patch that touches any other
-   field is not a trim, and the command refuses it.
+   `--apply`, the flags step 2 printed and the same `--at`. It replaces `notes`, and the command
+   sets `updatedAt`; in a run it refuses a patch that touches any other field.
     - The first entry names the archive: `Notes trimmed {YYYY-MM-DD}: {N} characters of history archived at .aidd/reports/records/{folder}/files/features/{dir}/feature.json (sha256 {hash}).`
       Write `archived at {path} (sha256 {hash})` exactly as shown, where the path is the
       archive's own path from `.aidd/` on, with forward slashes. verify matches that text whole,
@@ -359,8 +344,8 @@ and verifies each trim. An unreadable or missing helper is a blocker.
 4. **Verify each trim:** `bun <helper> verify --source .aidd/features/<dir>/feature.json --archive <archive> --expect-sha256 <hash>`.
    Only exit 0 with `reason: trimmed` passes. Every other reason (`field-changed:<name>`,
    `notes-missing-archive-link`, `notes-not-shorter`, `archive-changed`, `archive-outside-aidd`)
-   means correct the notes with another trim at a new `--at`, or put the original notes back the
-   same way, and report the record untrimmed.
+   means another trim at a new `--at`: correct the notes, or put the originals back and report the
+   record untrimmed.
 5. **Record the trim ledger:** one line per record with its id, the `before` and `after`
    characters from verify, and the archive path and `sha256`, plus totals for the pass. It goes
    in the report and in this run's `.aidd/CHANGELOG.md` entry, so the fleet's note size stays

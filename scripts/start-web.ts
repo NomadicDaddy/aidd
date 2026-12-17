@@ -1,5 +1,6 @@
 import { parseArgs as parseAiddArgs } from 'aidd-shared/args/index';
 import { resolveConfig } from 'aidd-shared/config';
+import { buildAiddScriptEnv } from 'aidd-shared/subprocess-env';
 /**
  * Start the aidd web control panel as a detached background process.
  *
@@ -140,6 +141,8 @@ async function runForegroundBackend(port: number): Promise<number> {
 	const stopBackendGracefully = (): void => {
 		Bun.spawnSync([process.execPath, 'run', 'stop:web'], {
 			cwd: repoRoot,
+			// stop:web has no use for the panel's provider key.
+			env: buildAiddScriptEnv(),
 			stderr: 'inherit',
 			stdout: 'inherit',
 			windowsHide: true,
@@ -214,6 +217,8 @@ async function main(argv: string[]): Promise<number> {
 	} else {
 		const stopResult = Bun.spawnSync([process.execPath, 'run', 'stop:web'], {
 			cwd: repoRoot,
+			// stop:web has no use for the panel's provider key.
+			env: buildAiddScriptEnv(),
 			stderr: 'inherit',
 			stdout: 'inherit',
 			windowsHide: true,

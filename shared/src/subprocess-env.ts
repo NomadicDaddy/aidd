@@ -187,18 +187,40 @@ export function buildExternalCliEnv(
 }
 
 /**
- * Variables no project command has a use for, compared in upper case: aidd's own tokens, and every
- * credential the native backend reads, since the panel holds the selected provider's key in its
- * environment (`providerKeys.ts`).
+ * Every credential the native backend reads (`providerKeys.ts`), compared in upper case. The panel
+ * holds the selected provider's key in its environment, and only it and its native runs use one.
  */
+const PROVIDER_SECRET_ENV = ['NATIVE_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY', 'ZHIPU_API_KEY'];
+
+/** Variables no project command has a use for: aidd's own tokens and the provider keys. */
 const PROJECT_COMMAND_SECRET_ENV = new Set([
-	'NATIVE_API_KEY',
-	'OPENAI_API_KEY',
+	...PROVIDER_SECRET_ENV,
 	TELEGRAM_BOT_TOKEN_ENV,
 	WEB_AUTH_TOKEN_ENV,
-	'XAI_API_KEY',
-	'ZHIPU_API_KEY',
 ]);
+
+/** Variables none of aidd's helper scripts has a use for: the provider keys. */
+const AIDD_SCRIPT_SECRET_ENV = new Set(PROVIDER_SECRET_ENV);
+
+function withoutNames(source: NodeJS.ProcessEnv, names: Set<string>): Record<string, string> {
+	const env: Record<string, string> = {};
+	for (const [key, value] of Object.entries(source)) {
+		if (value === undefined || names.has(key.toUpperCase())) continue;
+		env[key] = value;
+	}
+	return env;
+}
+
+/**
+ * The environment for one of aidd's own helper scripts that the panel's launcher runs, such as
+ * `stop:web`: everything but the provider keys. aidd's tokens stay: those scripts resolve the
+ * panel's own configuration, which reads them from the environment.
+ */
+export function buildAiddScriptEnv(
+	source: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+	return withoutNames(source, AIDD_SCRIPT_SECRET_ENV);
+}
 
 /**
  * The environment for a command that is the project's own: its start and stop scripts, a
@@ -214,10 +236,5 @@ const PROJECT_COMMAND_SECRET_ENV = new Set([
 export function buildProjectCommandEnv(
 	source: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
-	const env: Record<string, string> = {};
-	for (const [key, value] of Object.entries(source)) {
-		if (value === undefined || PROJECT_COMMAND_SECRET_ENV.has(key.toUpperCase())) continue;
-		env[key] = value;
-	}
-	return env;
+	return withoutNames(source, PROJECT_COMMAND_SECRET_ENV);
 }

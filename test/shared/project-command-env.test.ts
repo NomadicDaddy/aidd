@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { TELEGRAM_BOT_TOKEN_ENV, WEB_AUTH_TOKEN_ENV } from '../../shared/src/config/env-secrets.ts';
 import {
+	buildAiddScriptEnv,
 	buildBackendSubprocessEnv,
 	buildExternalCliEnv,
 	buildProjectCommandEnv,
@@ -84,6 +85,31 @@ describe('the environment given to a project-owned command', () => {
 		const cli = await readFile(join(repoRoot, 'shared/src/backends/process.ts'), 'utf8');
 		expect(cli).toContain('env: buildExternalCliEnv(');
 		expect(cli).not.toContain('buildBackendSubprocessEnv');
+	});
+
+	// Roger and Carl on infra 807b740: the launcher puts the key in its own environment, and
+	// start:web's stop:web children inherited it without any use for it.
+	test("aidd's helper scripts get no provider key, and keep the panel's token", () => {
+		const env = buildAiddScriptEnv({
+			[WEB_AUTH_TOKEN_ENV]: 'web',
+			PATH: '/usr/bin',
+			Zhipu_Api_Key: 'zhipu',
+			openai_api_key: 'openai',
+			NATIVE_API_KEY: 'native',
+			XAI_API_KEY: 'xai',
+		});
+		expect(env).toEqual({ [WEB_AUTH_TOKEN_ENV]: 'web', PATH: '/usr/bin' });
+	});
+
+	test("start:web's stop:web spawns both use the helper-script environment", async () => {
+		const source = await readFile(join(repoRoot, 'scripts/start-web.ts'), 'utf8');
+		const stops = source
+			.split("Bun.spawnSync([process.execPath, 'run', 'stop:web'], {")
+			.slice(1);
+		expect(stops).toHaveLength(2);
+		for (const stop of stops) {
+			expect(stop.slice(0, stop.indexOf('})'))).toContain('env: buildAiddScriptEnv(),');
+		}
 	});
 
 	test('matches the names without regard to case, as Windows does', () => {

@@ -8,7 +8,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { holdCheckout, type RetakeCheckout } from '../../cli/src/checkout-lease.ts';
-import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
+import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import {
 	prepareWorktreeRun,
 	rollbackWorktreeRun,

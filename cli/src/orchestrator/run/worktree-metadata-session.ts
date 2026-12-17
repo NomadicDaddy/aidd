@@ -196,6 +196,22 @@ export async function detectWorktreeMetadataConflicts(
 	return findConflicts(metadataPath(projectDir), changes, session);
 }
 
+/** Rewrites one file of the run's delta before it is written canonically: `.aidd`-relative path,
+ * the run's content, and the canonical content it replaces (undefined for a new file). */
+export type MetadataWriteBackTransform = (
+	rel: string,
+	content: Uint8Array,
+	canonical: Uint8Array | undefined,
+) => Uint8Array;
+
+async function readIfPresent(path: string): Promise<Uint8Array | undefined> {
+	try {
+		return await readFile(path);
+	} catch {
+		return undefined;
+	}
+}
+
 /** Apply the run's metadata delta to the canonical `.aidd`: copy back files created or changed
  * since seeding, delete files the run removed. Files the run never touched are left alone, so
  * canonical edits made while the run was in flight survive.
@@ -210,6 +226,7 @@ export async function writeBackWorktreeMetadata(
 	projectDir: string,
 	worktreeDir: string,
 	session: WorktreeMetadataSession,
+	transform?: MetadataWriteBackTransform,
 ): Promise<WorktreeMetadataConflict | WorktreeMetadataDelta> {
 	const sourceRoot = metadataPath(worktreeDir);
 	const targetRoot = metadataPath(projectDir);
@@ -223,7 +240,8 @@ export async function writeBackWorktreeMetadata(
 		const content = await readFile(join(sourceRoot, rel));
 		const target = join(targetRoot, rel);
 		await mkdir(dirname(target), { recursive: true });
-		await writeFile(target, content);
+		const written = transform ? transform(rel, content, await readIfPresent(target)) : content;
+		await writeFile(target, written);
 		applied.push(rel);
 	}
 	const deleted: string[] = [];

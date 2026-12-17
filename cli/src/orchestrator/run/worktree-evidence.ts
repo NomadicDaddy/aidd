@@ -17,11 +17,12 @@ import type { MergeConflictResolver } from './merge-resolver.ts';
 import type { MergeCheck, RefusedLanding } from './staged-reference-landing.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
-import { type MergeBackStatus, mergeRunBack, removeRunWorktree } from './worktree-manager.ts';
+import { type MergeBackStatus, mergeRunBack } from './worktree-manager.ts';
 import {
 	detectWorktreeMetadataConflicts,
 	writeBackWorktreeMetadata,
 } from './worktree-metadata-session.ts';
+import { removeRunWorktree } from './worktree-removal.ts';
 
 export interface WorktreeFinalization {
 	/** Audit source changes are never merged; diff failures also fail closed. */
@@ -35,14 +36,16 @@ export interface WorktreeFinalization {
 	 * the only copy of the run's iteration logs) is preserved instead of removed, whatever the
 	 * merge outcome, so the logs can be recovered manually. */
 	evidencePersistFailed?: true;
+	/** Present on a held run: the immutable pin `aidd land` lands, recorded in the ledger. */
+	held?: HeldPin;
 	/** Present when merge-back refused commits that touch staged-reference paths: every one, with its
 	 * origin. The worktree is preserved, metadata withheld and the run parks (exit 77) as for any
 	 * blocked merge; this says why. */
 	landingRefusal?: { branch: string; dir: string; refused: RefusedLanding[] };
 	/** How the run branch resolved; 'discarded' = non-success run rolled back unmerged,
-	 * 'withheld' = success run whose merge was never attempted because a metadata conflict
-	 * parked it first (run branch intact in the preserved worktree). */
-	mergeStatus: 'discarded' | 'withheld' | MergeBackStatus;
+	 * 'withheld' = a run whose merge (or hold) was never completed, its worktree kept, because a
+	 * metadata conflict or a hold precondition stopped it first; 'held' = kept for review. */
+	mergeStatus: 'discarded' | 'held' | 'withheld' | MergeBackStatus;
 	/** Metadata files applied to the canonical store (merged/noop runs only). */
 	metadataApplied?: number;
 	/** `.aidd` paths the run changed or deleted that ALSO changed canonically mid-run, forcing
@@ -50,6 +53,27 @@ export interface WorktreeFinalization {
 	metadataConflict?: string[];
 	/** Present when the run must surface a non-success code (parked merge, exit 77). */
 	overrideExitCode?: number;
+	/** Why a requested hold kept the worktree without holding it (`mergeStatus: 'withheld'`). */
+	withheldReason?: string;
+}
+
+/** Finalizes a worktree run from its exit code, the staged-reference guard's check and the run's
+ * guarded paths (see OrchestratorDeps.finalizeWorktree). */
+export type FinalizeWorktree = (
+	exitCode: number,
+	mergeCheck?: MergeCheck,
+	guarded?: readonly string[],
+) => Promise<WorktreeFinalization>;
+
+/** What a held run pins for review: `aidd land` lands exactly `head`, rechecking every commit it
+ * brings to the destination against `guarded`, the run's staged-reference paths. */
+export interface HeldPin {
+	base: string;
+	branch: string;
+	dir: string;
+	guarded: string[];
+	head: string;
+	runId: string;
 }
 
 const iterationFilePattern = /^(\d+)\.(json|log)$/;
@@ -157,7 +181,7 @@ export async function persistRunEvidence(projectDir: string, worktreeDir: string
 // run whose LAST iterations went in circles, and earlier ones may have landed real commits. Those
 // are merged back and the feature parks as waiting_approval for a human, exactly as when flailing
 // reported exit 0. Every other non-zero code means the run failed and its checkout is discarded.
-function keepsRunWork(exitCode: number): boolean {
+export function keepsRunWork(exitCode: number): boolean {
 	return (
 		exitCode === orchestratorExitCodes.success || exitCode === orchestratorExitCodes.flailing
 	);

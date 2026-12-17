@@ -24,8 +24,7 @@ import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts
 import type { RunCloseEvidence } from './run-close-evidence.ts';
 import type { ScenarioCatalogFinding } from './scenario-catalog-guard.ts';
 import type { StagedReferenceGuardState } from './staged-reference-guard.ts';
-import type { MergeCheck } from './staged-reference-landing.ts';
-import type { WorktreeFinalization } from './worktree-evidence.ts';
+import type { FinalizeWorktree } from './worktree-evidence.ts';
 
 export interface OrchestratorDeps {
 	aiddProvenance?: AiddRunProvenance;
@@ -49,8 +48,9 @@ export interface OrchestratorDeps {
 	 * an exit-code override when a successful run's merge is parked). Threaded through
 	 * writeRunSummary so the parked outcome lands in the ledger AND terminal heartbeat — never
 	 * the pre-merge success. With `mergeCheck`, merge-back takes exactly the run branch commit the
-	 * staged-reference guard checked, and checks every commit a landing brings to canonical. */
-	finalizeWorktree?: (exitCode: number, mergeCheck?: MergeCheck) => Promise<WorktreeFinalization>;
+	 * staged-reference guard checked, and checks every commit a landing brings to canonical.
+	 * `guarded` is the run's staged-reference paths, which a held run pins for `aidd land`. */
+	finalizeWorktree?: FinalizeWorktree;
 	/** Canonical (live-tree) store that receives the run ledger entry when `store` is rooted in
 	 * a throwaway worktree — a line appended to the worktree's gitignored `.aidd` would be
 	 * destroyed with it. Absent for non-worktree runs (`store` is already canonical). */
@@ -94,6 +94,8 @@ export interface RunFinalSummary {
 	stopReason: StopReason;
 	summary: string;
 	totals: typeof initialRunTotals;
+	/** How the run's worktree resolved (merged, held, withheld, ...); absent without one. */
+	worktreeMergeStatus?: string;
 }
 
 export interface RunObserver {

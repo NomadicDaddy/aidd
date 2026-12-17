@@ -18,9 +18,11 @@ import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 import { type RetakeCheckout, retakeCheckoutFor } from '../../checkout-lease.ts';
 import { prepareAuditDependencies } from './audit-dependencies.ts';
 import { auditIntegritySummary, finalizeAuditWorktree } from './audit-worktree.ts';
-import { finalizeRunWorktree, persistRunEvidence } from './worktree-evidence.ts';
-import { createRunWorktree, removeRunWorktree } from './worktree-manager.ts';
+import { finalizeRunWorktree, keepsRunWork, persistRunEvidence } from './worktree-evidence.ts';
+import { finalizeHeldWorktree } from './worktree-hold.ts';
+import { createRunWorktree } from './worktree-manager.ts';
 import { seedWorktreeMetadata } from './worktree-metadata-session.ts';
+import { removeRunWorktree } from './worktree-removal.ts';
 
 export interface WorktreeRunContext {
 	session: WorktreeMetadataSession;
@@ -55,6 +57,23 @@ function handleMissingHead(plan: RunPlan, launcherManaged: boolean): null {
 	return null;
 }
 
+/** A held run with no committed HEAD has no branch to hold: it refuses rather than run live. */
+function holdOrFallBack(plan: RunPlan, launcherManaged: boolean, hold: boolean): null {
+	if (hold)
+		throw new Error(
+			'--hold needs a committed Git HEAD to branch from; refusing to run against the live tree.',
+		);
+	return handleMissingHead(plan, launcherManaged);
+}
+
+/** The worktree request a run's arguments make: isolation, and whether to hold its work. */
+export function worktreeRequest(args: { worktree?: boolean; worktreeHold?: boolean }): {
+	hold: boolean;
+	requested: boolean;
+} {
+	return { hold: args.worktreeHold === true, requested: args.worktree === true };
+}
+
 /** Set up coding isolation when requested, or audit isolation by default. On success `worktree`
  * is populated (so `runRepoDir(plan)` resolves to the checkout) and the seeded metadata session
  * is returned. Non-coding/non-audit modes skip it. Coding can fall back with a warning when
@@ -67,7 +86,23 @@ function handleMissingHead(plan: RunPlan, launcherManaged: boolean): null {
  * contains NO project metadata. An unseeded worktree store lists zero features and the run ends
  * `no_work` (silent success) regardless of eligible work. Seeding failures throw to the caller,
  * whose rollback path preserves evidence and removes the worktree. */
+// A held run carries the request on its worktree plan, where finalization reads it.
+function withHold(worktree: WorktreePlan, hold: boolean): WorktreePlan {
+	return hold ? { ...worktree, hold: true } : worktree;
+}
+
+// Whether this run holds its branch for review; --hold on anything but a coding run is refused.
+function holdRequested(plan: RunPlan, hold: boolean | undefined): boolean {
+	if (hold !== true) return false;
+	if (plan.mode !== 'coding') {
+		throw new Error(`--hold applies only to a coding run; this is a ${plan.mode} run.`);
+	}
+	return true;
+}
+
 export async function prepareWorktreeRun(input: {
+	/** `--hold`: the coding run keeps its commits on its branch for review, never merging. */
+	hold?: boolean;
 	/** Launched by the web panel or another launcher that counted this run as isolated. */
 	launcherManaged: boolean;
 	plan: RunPlan;
@@ -76,13 +111,14 @@ export async function prepareWorktreeRun(input: {
 	webDataDir?: string;
 }): Promise<null | WorktreeRunContext> {
 	const { launcherManaged, plan, requested, runId, webDataDir } = input;
+	const hold = holdRequested(plan, input.hold);
 	if (warnForLiveAudit(plan) || !needsWorktree(plan, requested)) return null;
 	if (plan.mode === 'audit') plan.runStartedAtMs ??= Date.now();
 	const worktree = await createRunWorktree(plan.projectDir, runId, {
 		...(webDataDir ? { baseDir: join(webDataDir, 'worktrees') } : {}),
 	});
-	if (worktree === null) return handleMissingHead(plan, launcherManaged);
-	plan.worktree = worktree;
+	if (worktree === null) return holdOrFallBack(plan, launcherManaged, hold);
+	plan.worktree = withHold(worktree, hold);
 	console.log(`[worktree] run isolated in ${worktree.dir} on branch ${worktree.branch}`);
 	const session = await seedWorktreeMetadata(plan.projectDir, worktree.dir);
 	console.log(
@@ -108,11 +144,16 @@ export function worktreeOrchestratorDeps(
 	const worktree = plan.worktree;
 	if (!worktree) throw new Error('worktreeOrchestratorDeps requires plan.worktree');
 	return {
-		finalizeWorktree: (exitCode: number, mergeCheck?: MergeCheck) =>
+		finalizeWorktree: (
+			exitCode: number,
+			mergeCheck?: MergeCheck,
+			guarded?: readonly string[],
+		) =>
 			plan.mode === 'audit'
 				? finalizeAuditWorktree(plan.projectDir, worktree)
 				: finalizeCodingWorktree({
 						exitCode,
+						guarded: guarded ?? [],
 						mergeCheck,
 						projectDir: plan.projectDir,
 						resolveConflict,
@@ -128,6 +169,7 @@ export function worktreeOrchestratorDeps(
  * setup and takes it again for its canonical writes, merge-back included. */
 async function finalizeCodingWorktree(input: {
 	exitCode: number;
+	guarded: readonly string[];
 	mergeCheck: MergeCheck | undefined;
 	projectDir: string;
 	resolveConflict: MergeConflictResolver;
@@ -135,7 +177,7 @@ async function finalizeCodingWorktree(input: {
 	session: WorktreeMetadataSession;
 	worktree: WorktreePlan;
 }): Promise<WorktreeFinalization> {
-	const { retakeCheckout, ...finalization } = input;
+	const { guarded, retakeCheckout, ...finalization } = input;
 	const lease = await retakeCheckoutFor(retakeCheckout, input.worktree.dir);
 	if (!lease.held) {
 		return {
@@ -146,6 +188,9 @@ async function finalizeCodingWorktree(input: {
 		};
 	}
 	try {
+		// A requested hold never reaches merge-back; a run that kept no work is discarded as ever.
+		if (input.worktree.hold && keepsRunWork(input.exitCode))
+			return await finalizeHeldWorktree({ ...finalization, guarded });
 		return await finalizeRunWorktree(finalization);
 	} finally {
 		await lease.release?.();

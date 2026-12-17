@@ -1600,7 +1600,7 @@ describe('orchestrator work results', () => {
 				outcomeStatus: 'completion_pending_commit',
 				reason: 'completion_pending_commit',
 			});
-			expect(Array.isArray(parked.blockingContext?.commands)).toBe(true);
+			expect(parked.blockingContext).toMatchObject({ commands: expect.any(Array) });
 			expect(typeof parked.blockingContext?.parkedAt).toBe('string');
 			const iterationJson = await readFile(
 				join(store.metadataDir, 'iterations', '001.json'),

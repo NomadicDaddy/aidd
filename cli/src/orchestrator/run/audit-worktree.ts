@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
 import { gitOutput } from './git-exec.ts';
-import { removeRunWorktree } from './worktree-manager.ts';
+import { removeRunWorktree } from './worktree-removal.ts';
 
 export function liveAuditWarnings(plan: RunPlan): string[] {
 	if (plan.mode !== 'audit' || !plan.audit?.liveTree) return [];

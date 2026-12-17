@@ -480,6 +480,41 @@ describe('CLI active-run heartbeat', () => {
 		expect(ledger).toContain('"reasoningEffort":"low"');
 	});
 
+	test('a held run ends waiting for a person whatever its stop reason', async () => {
+		const store = await makeStore('held-terminal');
+		const heartbeat = await CliActiveRunHeartbeat.start(plan(store.projectDir), {});
+		if (!heartbeat) throw new Error('Heartbeat was not created');
+		const summary: RunFinalSummary = {
+			aiSummary: null,
+			backendExitCode: 0,
+			commitsCreated: [],
+			completedFeatures: [],
+			diffStat: null,
+			exitCode: orchestratorExitCodes.flailing,
+			fileChangePathsTruncated: false,
+			filesCreated: [],
+			filesEdited: [],
+			runId: heartbeat.id,
+			runLedgerDirty: false,
+			scopeOverrun: false,
+			selectedFeatures: [],
+			stopReason: 'flailing',
+			summary: 'held flailing run',
+			totals: { ...initialRunTotals },
+			worktreeMergeStatus: 'held',
+		};
+		await heartbeat.observer.onFinalSummary?.(summary);
+		await heartbeat.dispose();
+		const [record] = await readCliActiveRunRecords(store.projectDir, {
+			includeCompleted: true,
+		});
+		expect(record).toMatchObject({
+			state: 'waiting_approval',
+			stopReason: 'flailing',
+			worktreeMergeStatus: 'held',
+		});
+	});
+
 	test('terminalizes unfinished marker on dispose after stop request', async () => {
 		const store = await makeStore('dispose-stop');
 		const runtimePlan = plan(store.projectDir);

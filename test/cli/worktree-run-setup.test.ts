@@ -11,7 +11,7 @@ import {
 	rollbackWorktreeRun,
 	worktreeOrchestratorDeps,
 } from '../../cli/src/orchestrator/run/worktree-run-setup.ts';
-import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
+import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 

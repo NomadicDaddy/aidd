@@ -170,7 +170,11 @@ export class CliActiveRunHeartbeat {
 		// than enqueueing a non-terminal write after the terminal one and overwriting it.
 		this.finalSummaryWritten = true;
 		const completedAt = Date.now();
-		const terminalState = terminalStateFromStopReason(summary.stopReason);
+		// A held run waits for a person whatever its stop reason (a held flailing run included).
+		const terminalState =
+			summary.worktreeMergeStatus === 'held'
+				? 'waiting_approval'
+				: terminalStateFromStopReason(summary.stopReason);
 		this.record = {
 			...this.record,
 			aiSummary: summary.aiSummary,
@@ -195,6 +199,7 @@ export class CliActiveRunHeartbeat {
 			state: terminalState,
 			stopReason: summary.stopReason,
 			summary: summary.summary,
+			worktreeMergeStatus: summary.worktreeMergeStatus ?? null,
 		};
 		try {
 			await this.enqueueWrite(this.record);

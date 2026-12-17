@@ -33,6 +33,7 @@ import {
 	prepareWorktreeRun,
 	rollbackWorktreeRun,
 	worktreeOrchestratorDeps,
+	worktreeRequest,
 } from './orchestrator/run/worktree-run-setup.ts';
 import { resolveRunPlan } from './plan/resolve.ts';
 import {
@@ -217,15 +218,13 @@ export async function run(argv: string[]): Promise<number> {
 			// Worktree isolation: when requested (and the project has a committed HEAD), the run
 			// executes in a throwaway git worktree on branch aidd/run-<id>, seeded with the
 			// canonical `.aidd` metadata so the run store sees the real project; the completion
-			// gate reads the worktree. Coding uses a worktree store; audits persist canonically.
-			// Runs INSIDE this try:
-			// prepareWorktreeRun records plan.worktree before seeding, so a seeding failure hits
-			// the catch below (rolling the registered worktree back) and the finally (disposing
-			// the heartbeat) instead of leaking both. See worktree-run-setup.ts.
+			// gate reads the worktree. Coding uses a worktree store; audits persist canonically. It runs
+			// in this try: plan.worktree is recorded before seeding, so a seeding failure rolls the
+			// worktree back in the catch and disposes the heartbeat in the finally.
 			const worktreeRun = await prepareWorktreeRun({
 				launcherManaged: external.runId !== undefined,
 				plan,
-				requested: args.worktree === true,
+				...worktreeRequest(args),
 				runId,
 				...(webDataDir ? { webDataDir } : {}),
 			});

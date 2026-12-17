@@ -18,6 +18,8 @@ Subcommands:
       list, set or end provider rests (a resting backend starts no new runs)
   leases [project-dir]
       list the feature leases held against a project (default: the current directory); read-only
+  land --project-dir DIR --run ID [--apply --head SHA --expect-ref REF=SHA]
+      land a run held for review (--hold) as a checked fast-forward; check-only unless --apply
 
 Key options:
   --cli native|ollama|lmstudio|openai|claude-code|opencode|kilocode|codex|cline|grok
@@ -97,6 +99,8 @@ Key options:
                              its bash needs a git with config-defined hooks (Git 2.54 or later)
   --worktree                 run execution in an isolated git worktree (branch aidd/run-<id>);
                              coding merges on success; audits isolate by default and never merge
+  --hold                     with --worktree, a coding run keeps its commits on its branch in a
+                             locked worktree for review instead of merging; land it with aidd land
   --stop
   --version
   --help                     show this help and exit

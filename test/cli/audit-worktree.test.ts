@@ -16,7 +16,7 @@ import {
 	worktreeOrchestratorDeps,
 } from '../../cli/src/orchestrator/run/worktree-run-setup.ts';
 import { runOrchestrator } from '../../cli/src/orchestrator/orchestrator.ts';
-import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
+import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import {
 	FakeBackend,
 	gitHeavyPlan,

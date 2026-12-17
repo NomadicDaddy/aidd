@@ -7,13 +7,10 @@ import { fileChangePathLimit } from 'aidd-shared/runs/file-changes';
 import { unattributedSourceMarker, uncommittedSourceMarker } from 'aidd-shared/runs/outcome';
 import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 
-import type { RefusedLanding } from './staged-reference-landing.ts';
-
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
 import { liveAuditWarnings } from './audit-worktree.ts';
 import { consolidationGuardLedgerFields } from './consolidation-guard-outcome.ts';
 import { classifyResidualDirtySourcePaths } from './dirty-source-attribution.ts';
-import { finalizationOutcome } from './finalization-outcome.ts';
 import { returnGateParkedRecords } from './gate-park-return.ts';
 import {
 	filterRunAttributedCommits,
@@ -28,11 +25,9 @@ import { preExistingChangeSummary } from './pre-existing-paths.ts';
 import { stampRunClose } from './run-close-stamp.ts';
 import { runEndGuardFindings } from './run-end-guard-findings.ts';
 import { checkRunGuards, settleRunGuardOutcomes } from './run-guards.ts';
-import {
-	stagedReferenceLedgerFields,
-	stagedReferenceMergeCheck,
-} from './staged-reference-guard.ts';
+import { stagedReferenceLedgerFields } from './staged-reference-guard.ts';
 import { type OrchestratorDeps, type RunAccumulator, runRuntimeFields } from './types.ts';
+import { settleWorktreeOutcome } from './worktree-ledger.ts';
 
 // Iteration-level artifact writers live in ./iteration-artifacts.ts; this module owns the
 // run-level summary (ledger line + terminal observer payload). Re-exported so existing
@@ -190,32 +185,21 @@ export async function writeRunSummary(
 	const runLedgerDirty = !(await gitWorktreeClean(runRepoDir(plan), {
 		excludeAiddMetadata: true,
 	}));
-	// Worktree finalization happens HERE — after the run-end git accounting above (which must
-	// read the worktree before it can be removed) and BEFORE the ledger append + terminal
-	// heartbeat below — so BOTH record the run's effective outcome (e.g. a parked merge), never
-	// the pre-merge success. Coding finalization copies iteration evidence canonically; audit
-	// evidence is already written there by the runtime and is never imported from the checkout.
-	let effectiveExitCode = finalExitCode;
-	let effectiveStopReason: StopReason = stopReason;
-	let effectiveSummary = summaryWithRunEndChecks;
-	let checkoutUnheld = false;
-	let landingRefusal: RefusedLanding[] | undefined;
-	if (deps.finalizeWorktree) {
-		const mergeCheck = stagedReferenceMergeCheck(acc, deps);
-		const finalization = await deps.finalizeWorktree(finalExitCode, mergeCheck);
-		checkoutUnheld = finalization.checkoutUnheld === true;
-		landingRefusal = finalization.landingRefusal?.refused;
-		if (finalization.overrideExitCode !== undefined) {
-			effectiveExitCode = finalization.overrideExitCode;
-			const outcome = finalizationOutcome(
-				summaryWithRunEndChecks,
-				finalization,
-				effectiveExitCode,
-			);
-			effectiveStopReason = outcome.stopReason;
-			effectiveSummary = outcome.summary;
-		}
-	}
+	// Worktree finalization (worktree-ledger.ts) runs after the run-end git accounting above, which
+	// must read the worktree before it can be removed, and before the ledger append and terminal
+	// heartbeat below, so both record the run's effective outcome, never the pre-merge success.
+	const worktreeOutcome = await settleWorktreeOutcome(plan, acc, deps, {
+		exitCode: finalExitCode,
+		stopReason,
+		summary: summaryWithRunEndChecks,
+	});
+	const {
+		checkoutUnheld,
+		exitCode: effectiveExitCode,
+		stopReason: effectiveStopReason,
+		summary: effectiveSummary,
+		worktreeMergeStatus,
+	} = worktreeOutcome;
 	// One canonical ledger line per run (a worktree store dies with its checkout). The one write a
 	// run makes without the checkout lease, when it parked unheld: a single whole-line append that
 	// concurrent appenders can't tear (run-ledger-concurrent-append.test.ts), never index or source.
@@ -248,7 +232,7 @@ export async function writeRunSummary(
 		summary: effectiveSummary,
 		...consolidationGuardLedgerFields(acc),
 		...stagedReferenceLedgerFields(acc),
-		...(landingRefusal === undefined ? {} : { stagedReferenceLandingRefusal: landingRefusal }),
+		...worktreeOutcome.ledgerFields,
 		...(artifactWarnings.length > 0 ? { artifactWarnings } : {}),
 		...(residualUntrackedFeatureDirs.length > 0 ? { residualUntrackedFeatureDirs } : {}),
 		...(residualDirtySourceFiles.length > 0 ? { residualDirtySourceFiles } : {}),
@@ -289,6 +273,7 @@ export async function writeRunSummary(
 		stopReason: effectiveStopReason,
 		summary: effectiveSummary,
 		totals: { ...acc.runTotals },
+		...(worktreeMergeStatus === undefined ? {} : { worktreeMergeStatus }),
 	});
 	return effectiveExitCode;
 }

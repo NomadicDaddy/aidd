@@ -48,9 +48,32 @@ export function finalizationOutcome(
 			summary: `${summary}; ${landingRefusalSummary(refused)} Canonical was left untouched; run branch ${branch} is preserved at ${dir} (exit ${exitCode}).`,
 		};
 	}
+	return (
+		holdOutcome(summary, finalization, exitCode) ?? {
+			stopReason: 'merge_conflict_parked',
+			summary: `${summary}; worktree merge parked — resolve the run branch manually (exit ${exitCode}).`,
+		}
+	);
+}
+
+// A --hold run: held for review, or kept without being held. A refused landing at hold time keeps
+// its own outcome above, so this never replaces it.
+function holdOutcome(
+	summary: string,
+	finalization: WorktreeFinalization,
+	exitCode: number,
+): FinalizationOutcome | undefined {
+	if (finalization.held !== undefined) {
+		const { branch, dir, head, runId } = finalization.held;
+		return {
+			stopReason: 'held_for_review',
+			summary: `${summary}; held on branch ${branch} at ${head} for review in locked worktree ${dir}; main unchanged. Land it with aidd land --run ${runId} (exit ${exitCode}).`,
+		};
+	}
+	if (finalization.withheldReason === undefined) return undefined;
 	return {
 		stopReason: 'merge_conflict_parked',
-		summary: `${summary}; worktree merge parked — resolve the run branch manually (exit ${exitCode}).`,
+		summary: `${summary}; hold withheld: ${finalization.withheldReason}. Nothing was merged or held; the worktree is kept for a person (exit ${exitCode}).`,
 	};
 }
 

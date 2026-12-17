@@ -41,7 +41,7 @@ test('Scheduled creation exposes timezone, mutation, project-scope, and preset c
 		source('frontend/src/pages/scheduled/ScheduledProjectPicker.tsx'),
 		source('frontend/src/pages/scheduled/ScheduledSafetyFields.tsx'),
 		source('frontend/src/pages/diary/DiaryPage.tsx'),
-		source('frontend/src/pages/recipes/RecipeLaunchForm.tsx'),
+		source('frontend/src/pages/recipes/RecipeScheduleAction.tsx'),
 		source('frontend/src/pages/skills/SkillDetailsCard.tsx'),
 		source('frontend/src/pages/audits/AuditsPage.tsx'),
 	]);

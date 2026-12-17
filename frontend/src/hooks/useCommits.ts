@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
+import type { RunRecord } from '../api/types.ts';
+
 import { getProjectCommitDiff } from '../api/projects.ts';
 import { getRunCommits } from '../api/runs.ts';
 
@@ -11,6 +13,20 @@ export function useRunCommits(id: string | undefined) {
 		queryFn: ({ signal }) => getRunCommits(id ?? '', signal),
 		queryKey: ['run-commits', id],
 		staleTime: Infinity,
+	});
+}
+
+/**
+ * Where a finished run's held work is. Unlike its commits this changes, when someone lands it, so it
+ * is read again on focus and keyed by status, so a run that ends while open is read then.
+ */
+export function useRunHeldWork(run: Pick<RunRecord, 'id' | 'status'>) {
+	return useQuery({
+		enabled: run.status !== 'queued' && run.status !== 'running',
+		queryFn: ({ signal }) => getRunCommits(run.id, signal),
+		queryKey: ['run-held', run.id, run.status],
+		select: (data) => ({ held: data.held }),
+		staleTime: 30_000,
 	});
 }
 

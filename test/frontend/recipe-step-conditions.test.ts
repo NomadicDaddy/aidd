@@ -38,6 +38,7 @@ describe('recipe step condition editing', () => {
 		};
 		expect(roundTrip({ hold: true })).toMatchObject({ hold: true });
 		expect(roundTrip({ whenHeld: 'skip' })).toMatchObject({ whenHeld: 'skip' });
+		expect(roundTrip({ whenHeld: 'only' })).toMatchObject({ whenHeld: 'only' });
 		expect(Object.keys(roundTrip({}))).not.toContain('hold');
 		// Only an aidd-cli step may require a hold, so changing the type in the form drops it.
 		const draft = toDrafts({

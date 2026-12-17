@@ -116,7 +116,9 @@ describe('recipe launch accounts for every parameter', () => {
 		expect(form).toContain("!compact && '@min-[32rem]:grid-cols-2'");
 		expect(form).toContain('<DialogFooter');
 		expect(form).toContain('<Button onClick={onClose} variant="secondary">');
-		expect(form.indexOf('Schedule')).toBeGreaterThan(form.indexOf('const actions'));
+		expect(form.indexOf('<RecipeScheduleAction')).toBeGreaterThan(
+			form.indexOf('const actions'),
+		);
 		expect(form.indexOf('Start Session')).toBeGreaterThan(form.indexOf('const actions'));
 	});
 

@@ -1,3 +1,4 @@
+import type { RunHeldWork } from './holds.ts';
 import type { GitCommitRef } from './projects/metadata.ts';
 
 // Hand-mirrored from the backend run-commits / commit-diff / project-file result shapes
@@ -21,6 +22,8 @@ export interface RunCommitsResponse {
 	fileChanges: RunFileChanges;
 	filesCreated: number;
 	filesEdited: number;
+	/** Present while a pin names this run's branch; it goes when the work lands. */
+	held?: RunHeldWork;
 	reason: null | string;
 	state: RunCommitsState;
 }

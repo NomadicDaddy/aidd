@@ -169,10 +169,11 @@ describe('recipe launch accessibility', () => {
 	});
 
 	test('gives both same-named panels the same target, schedule, and dismiss capabilities', async () => {
-		const [quick, detail, form, page] = await Promise.all([
+		const [quick, detail, form, schedule, page] = await Promise.all([
 			read('pages/recipes/RecipeQuickLaunchPanel.tsx'),
 			read('pages/recipes/RecipeLaunchPanel.tsx'),
 			read('pages/recipes/RecipeLaunchForm.tsx'),
+			read('pages/recipes/RecipeScheduleAction.tsx'),
 			read('pages/recipes/RecipesPage.tsx'),
 		]);
 
@@ -181,8 +182,9 @@ describe('recipe launch accessibility', () => {
 			expect(panel).toContain('<X className="h-4 w-4" />');
 		}
 		expect(form).toContain('<LaunchTargetControl');
-		expect(form).toContain("className={buttonClassName('secondary')}");
-		expect(form).toContain('Schedule');
+		expect(form).toContain('<RecipeScheduleAction');
+		expect(schedule).toContain("className={buttonClassName('secondary')}");
+		expect(schedule).toContain('Schedule');
 		expect(form).toContain('Cancel');
 		expect(page).toContain('projectDir: targetProject.path');
 		expect(page).toContain('onLaunchTargetChange={setLaunchTarget}');

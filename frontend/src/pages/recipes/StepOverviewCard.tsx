@@ -26,6 +26,12 @@ const stepTypeIcons: Record<RecipeStepType, typeof Terminal> = {
 	skill: Sparkles,
 };
 
+/** When a step runs in a session that holds its work for review, said beside its type. */
+const whenHeldLabels: Record<NonNullable<RecipeStepDefinition['whenHeld']>, string> = {
+	only: 'Only when held',
+	skip: 'Not when held',
+};
+
 /**
  * A value long enough that a pill stops reading as one — a prompt, a nested path, an argument list.
  * Roughly the width of a chip at this card's size: past it the value wants a full-width line of its
@@ -214,6 +220,9 @@ export function StepOverviewCard({
 									<StepTypeIcon aria-hidden="true" className="h-3 w-3" />
 									{step.stepType}
 								</Badge>
+								{step.whenHeld && (
+									<Badge tone="neutral">{whenHeldLabels[step.whenHeld]}</Badge>
+								)}
 								<span className="truncate">{step.id}</span>
 							</span>
 						}

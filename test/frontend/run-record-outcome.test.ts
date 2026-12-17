@@ -83,7 +83,7 @@ function renderRunDetail(run: RunRecord): string {
 		"import { renderToStaticMarkup } from 'react-dom/server';",
 		"import { MemoryRouter } from 'react-router';",
 		"mock.module('./src/hooks/useStopRequested.ts', () => ({ useStopRequested: () => false }));",
-		"mock.module('./src/hooks/useCommits.ts', () => ({ useCommitDiff: () => ({ data: undefined }), useRunCommits: () => ({ data: undefined }) }));",
+		"mock.module('./src/hooks/useCommits.ts', () => ({ useCommitDiff: () => ({ data: undefined }), useRunCommits: () => ({ data: undefined }), useRunHeldWork: () => ({ data: undefined }) }));",
 		"const { RunDetailPanel } = await import('./src/pages/runs/RunDetailPanel.tsx');",
 		`const run = ${JSON.stringify(run)};`,
 		'const panel = createElement(RunDetailPanel, { selectedRun: run, stopDetail: null });',

@@ -5,6 +5,7 @@ import {
 	RunCommandBlock,
 	RunCommitsSection,
 } from '../../components/shared/run-detail/runDetailParts.tsx';
+import { RunHeldSection } from '../../components/shared/run-detail/RunHeldSection.tsx';
 import { proseMeasureClass } from '../../lib/typography.ts';
 import { formatRunNarrative } from './runNarrative.ts';
 
@@ -89,6 +90,7 @@ export function StepRunDetail({
 				) : null}
 			</dl>
 			<RunCommandBlock command={run.launchCommand} runId={run.id} />
+			<RunHeldSection run={run} />
 			<RunCommitsSection run={run} />
 		</div>
 	);

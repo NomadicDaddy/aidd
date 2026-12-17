@@ -1,6 +1,5 @@
 import { default as Send } from 'lucide-react/dist/esm/icons/send';
 import { useId } from 'react';
-import { Link } from 'react-router';
 
 import type { RecipeDefinition } from '../../api/types.ts';
 import type { LaunchTargetValue } from '../../api/types/launchDefaults.ts';
@@ -8,12 +7,13 @@ import type { RecipeLaunchProject } from './recipe-launch.ts';
 
 import { HoldForReviewField } from '../../components/shared/HoldForReviewField.tsx';
 import { LaunchTargetControl } from '../../components/shared/LaunchTargetControl.tsx';
-import { Button, buttonClassName } from '../../components/ui/button.tsx';
+import { Button } from '../../components/ui/button.tsx';
 import { DialogBody, DialogFooter } from '../../components/ui/dialog.tsx';
 import { cn } from '../../lib/cn.ts';
 import { toneText } from '../../lib/tones.ts';
 import { RecipeLaunchFields } from './RecipeLaunchFields.tsx';
 import { RecipeProjectField } from './RecipeProjectField.tsx';
+import { RecipeScheduleAction } from './RecipeScheduleAction.tsx';
 
 interface RecipeLaunchFormProps {
 	compact: boolean;
@@ -98,11 +98,7 @@ export function RecipeLaunchForm({
 	);
 	const actions = (
 		<>
-			<Link
-				className={buttonClassName('secondary')}
-				to={`/scheduled?type=recipe&id=${encodeURIComponent(recipe.id)}`}>
-				Schedule
-			</Link>
+			<RecipeScheduleAction hold={hold} recipe={recipe} />
 			<div className="grid gap-2 sm:justify-items-end">
 				<div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
 					<Button onClick={onClose} variant="secondary">

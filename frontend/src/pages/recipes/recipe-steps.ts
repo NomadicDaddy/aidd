@@ -20,7 +20,7 @@ export interface StepDraft {
 	skillExecutionIntent: string;
 	stepType: RecipeStepType;
 	whenEquals: string;
-	whenHeld?: 'skip' | undefined;
+	whenHeld?: 'only' | 'skip' | undefined;
 	whenParameter: string;
 }
 

@@ -213,7 +213,7 @@ export interface RecipeStepDefinition {
 	retryCount?: number;
 	stepType: RecipeStepType;
 	when?: { equals: string; parameter: string };
-	whenHeld?: 'skip';
+	whenHeld?: 'only' | 'skip';
 }
 
 export interface RecipeDefinition {

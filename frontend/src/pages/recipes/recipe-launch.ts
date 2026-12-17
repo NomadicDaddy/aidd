@@ -44,3 +44,18 @@ export function recipeLaunchBlocker(
 		return `Enter ${missing[0]?.name ?? 'the required parameter'} before starting this recipe.`;
 	return `Complete the required parameters (${missing.map((parameter) => parameter.name).join(', ')}) before starting this recipe.`;
 }
+
+/** Said beside Schedule while the person's own tick keeps it off. */
+export const SCHEDULE_HELD_NOTE =
+	"A scheduled session can't hold its work unless the recipe requires it. Untick Hold for review to schedule this one.";
+
+/**
+ * Whether the person ticked Hold for review by choice, which a scheduled session can't honour.
+ * @param hold Whether the box is ticked.
+ * @param recipe The recipe, with the hold option the server gave it.
+ * @returns True when Schedule has to be off.
+ */
+export function holdBlocksSchedule(hold: boolean, recipe: RecipeDefinition): boolean {
+	const option = recipe.holdOption;
+	return hold && option?.required !== true && option?.unavailable === undefined;
+}

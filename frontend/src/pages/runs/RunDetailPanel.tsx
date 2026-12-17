@@ -10,6 +10,7 @@ import {
 	RunCommandBlock,
 	RunCommitsSection,
 } from '../../components/shared/run-detail/runDetailParts.tsx';
+import { RunHeldSection } from '../../components/shared/run-detail/RunHeldSection.tsx';
 import { skillDirectiveExecutionIntent } from '../../components/shared/run-detail/skillDirectiveIntent.ts';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Card } from '../../components/ui/card.tsx';
@@ -151,6 +152,7 @@ export function RunDetailPanel({
 					) : null}
 				</dl>
 				<RunCommandBlock command={selectedRun.launchCommand} runId={selectedRun.id} />
+				<RunHeldSection run={selectedRun} />
 				<RunCommitsSection run={selectedRun} />
 				{stopDetail ? (
 					<div>

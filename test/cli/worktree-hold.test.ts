@@ -5,10 +5,9 @@ import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 
 import type { WorktreePlan } from '../../shared/src/plan/types.ts';
 
-import {
-	finalizeHeldWorktree,
-	type HoldInput,
-} from '../../cli/src/orchestrator/run/worktree-hold.ts';
+import type { HoldInput } from '../../cli/src/orchestrator/run/hold-finalize.ts';
+
+import { finalizeHeldWorktree } from '../../cli/src/orchestrator/run/worktree-hold.ts';
 import { readHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
 import * as manager from '../../cli/src/orchestrator/run/worktree-manager.ts';
 import { seedWorktreeMetadata } from '../../cli/src/orchestrator/run/worktree-metadata-session.ts';
@@ -84,6 +83,7 @@ describe('finalizeHeldWorktree', () => {
 			dir: worktree.dir,
 			guarded: [],
 			head,
+			iterations: [],
 			runId: 'run1',
 		});
 		expect(await git(canonical.projectDir, ['rev-parse', 'HEAD'])).toBe(base);

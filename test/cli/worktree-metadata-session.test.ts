@@ -1,13 +1,11 @@
+import { persistRunEvidence } from '../../cli/src/orchestrator/run/iteration-evidence.ts';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
 import { orchestratorExitCodes } from '../../shared/src/orchestrator/result.ts';
-import {
-	finalizeRunWorktree,
-	persistRunEvidence,
-} from '../../cli/src/orchestrator/run/worktree-evidence.ts';
+import { finalizeRunWorktree } from '../../cli/src/orchestrator/run/worktree-evidence.ts';
 import { createRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
 import {
 	seedWorktreeMetadata,

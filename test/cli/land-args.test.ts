@@ -37,7 +37,27 @@ describe('aidd land arguments', () => {
 		});
 	});
 
+	test('a close takes the session and why it will not come back', () => {
+		const args = [...base, '--close-session', 's1', '--reason', ' web is gone '];
+		expect(parseLandArgs(args)).toEqual({
+			action: 'close',
+			projectDir: 'D:/p',
+			reason: 'web is gone',
+			runId: 'r1',
+			sessionId: 's1',
+		});
+	});
+
 	test.each([
+		[[...base, '--close-session', 's1'], '--close-session needs a --reason'],
+		[[...base, '--close-session', 's1', '--reason', ' '], '--close-session needs a --reason'],
+		[[...base, '--reason', 'x'], '--reason goes with --close-session'],
+		[[...base, '--close-session', '../s', '--reason', 'x'], 'is not a session id'],
+		[[...base, '--close-session', 's1', '--reason', 'x', '--apply'], 'give it alone'],
+		[
+			[...base, '--close-session', 's1', '--reason', 'x', '--keep', 'a=absent'],
+			'give it alone',
+		],
 		[[...base.slice(2)], '--project-dir and --run are required'],
 		[[...base, '--apply'], '--apply needs --head and --expect-ref'],
 		[[...base, '--head', head], '--head and --expect-ref go with --apply'],

@@ -5,7 +5,7 @@
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { HeldRunPin } from '../../../shared/src/runs/held-runs.ts';
+import type { HeldRunPin } from '../../../shared/src/runs/held-pin.ts';
 
 import { createRunWorktree } from '../../../cli/src/orchestrator/run/worktree-manager.ts';
 import { holdLockReason } from '../../../cli/src/orchestrator/run/worktree-removal.ts';

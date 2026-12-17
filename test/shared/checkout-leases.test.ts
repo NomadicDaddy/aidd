@@ -3,7 +3,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { beginRunCheckout, CheckoutHeldError, holdCheckout } from '../../cli/src/checkout-lease.ts';
+import {
+	beginRunCheckout,
+	CheckoutHeldError,
+	holdCheckout,
+	leavesProjectAlone,
+} from '../../cli/src/checkout-lease.ts';
 import {
 	acquireCheckoutLease,
 	checkoutMayBeHeld,
@@ -196,6 +201,21 @@ describe('checkout leases', () => {
 		await live.afterWorktreeSetup({ mode: 'coding' });
 		expect(await checkoutMayBeHeld(projectDir)).toBe(true);
 		await live.release();
+	});
+
+	test('a held read-only directive takes the checkout, and gives it back while it works', async () => {
+		const held = { directiveReadonly: true, worktreeHold: true };
+		expect(leavesProjectAlone({ directiveReadonly: true })).toBe(true);
+		expect(leavesProjectAlone(held)).toBe(false);
+		const projectDir = await makeGitProject('aidd-checkout-held-');
+		const plan = { mode: 'directive', projectDir };
+		const run = await beginRunCheckout(plan, leavesProjectAlone(held), 'run_held');
+		expect(await checkoutMayBeHeld(projectDir)).toBe(true);
+		await run.afterWorktreeSetup({ mode: 'directive', worktree: { hold: true } });
+		expect(await checkoutMayBeHeld(projectDir)).toBe(false);
+		await run.retake();
+		expect(await checkoutMayBeHeld(projectDir)).toBe(true);
+		await run.release();
 	});
 
 	// Setup writes .aidd metadata, scaffolded assets, a git init and the stop file into the project's

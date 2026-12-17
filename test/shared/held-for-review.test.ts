@@ -93,7 +93,7 @@ describe('the run ledger read for held pins, and the landing ledger', () => {
 });
 
 describe('--hold', () => {
-	test('needs --worktree and a coding run', () => {
+	test('needs --worktree and a run that is not an audit', () => {
 		const held = parseArgs(['--project-dir', 'D:/p', '--worktree', '--hold']);
 		expect(held.worktreeHold).toBe(true);
 		expect(() => validateParsedArgs(held)).not.toThrow();
@@ -102,6 +102,22 @@ describe('--hold', () => {
 		);
 		expect(() =>
 			parseArgs(['--project-dir', 'D:/p', '--worktree', '--hold', '--audit', 'SECURITY']),
-		).toThrow('--hold applies only to a coding run');
+		).toThrow('--hold applies to a coding, validate or directive run');
+	});
+
+	test('takes the session its later steps join, and the held run a step joins', () => {
+		const base = ['--project-dir', 'D:/p', '--worktree', '--hold'];
+		const joined = parseArgs([...base, '--hold-session', 's1', '--hold-run', 'run_1']);
+		expect(joined).toMatchObject({ worktreeHoldRun: 'run_1', worktreeHoldSession: 's1' });
+		expect(() => parseArgs([...base, '--hold-run', 'run_1'])).toThrow(
+			'--hold-run requires --hold-session',
+		);
+		expect(() =>
+			parseArgs(['--project-dir', 'D:/p', '--worktree', '--hold-session', 's1']),
+		).toThrow('--hold-session requires --hold');
+		expect(() =>
+			parseArgs([...base, '--hold-session', 's1', '--hold-run', '../escape']),
+		).toThrow('--hold-run ../escape is not an id');
+		expect(() => parseArgs([...base, '--hold-session', 'a/b'])).toThrow('is not an id');
 	});
 });

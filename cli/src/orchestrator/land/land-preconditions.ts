@@ -2,7 +2,12 @@
 // and that the reviewed head can land there (branch unmoved, destination an ancestor, no commit
 // touching a staged-reference path).
 
-import { type HeldRunPin, readHeldRuns, readLandings } from 'aidd-shared/runs/held-runs';
+import {
+	type HeldRunPin,
+	type LandingEvent,
+	readHeldRuns,
+	readLandings,
+} from 'aidd-shared/runs/held-runs';
 
 import { readHeldPinFile } from '../run/held-pin-file.ts';
 import { describeRefusal, landingRefusal } from '../run/staged-reference-landing.ts';
@@ -13,20 +18,32 @@ export interface Destination {
 	tip: string;
 }
 
-/** The latest held pin for a run: its run ledger line, or the held pin file written before the
- * held write-back when that line was never written; undefined when there is neither. */
+/** The held pin for a run: its pin file, which is the authority, or the latest run ledger line when
+ * there is no file. Once the hold has landed, the pin names the landed head: a hold lands once, and
+ * a ledger line from before its last publication may name an older one. Undefined when there is no
+ * pin. */
 export async function findHeldPin(
 	projectDir: string,
 	runId: string,
 ): Promise<HeldRunPin | undefined> {
-	const pins = await readHeldRuns(projectDir);
-	return pins.filter((pin) => pin.runId === runId).at(-1) ?? readHeldPinFile(projectDir, runId);
+	const pin =
+		(await readHeldPinFile(projectDir, runId)) ??
+		(await readHeldRuns(projectDir)).filter((held) => held.runId === runId).at(-1);
+	if (pin === undefined) return undefined;
+	const landing = await landingOf(projectDir, runId);
+	return landing === undefined ? pin : { ...pin, head: landing.head };
 }
 
-/** Whether this pin's head was already landed through aidd land. */
-export async function alreadyLanded(projectDir: string, pin: HeldRunPin): Promise<boolean> {
-	const landings = await readLandings(projectDir);
-	return landings.some((event) => event.runId === pin.runId && event.head === pin.head);
+/** The hold's landing through aidd land, at whatever head it landed, or undefined. */
+export async function landingOf(
+	projectDir: string,
+	runId: string,
+): Promise<LandingEvent | undefined> {
+	return (await readLandings(projectDir)).find((event) => event.runId === runId);
+}
+
+export function noHeldRun(projectDir: string, runId: string): string {
+	return `no held run ${runId} in ${projectDir}'s run ledger or held pin files`;
 }
 
 /** The checked-out branch and its tip, or why they can't be read. */

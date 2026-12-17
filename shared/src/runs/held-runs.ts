@@ -1,12 +1,19 @@
 // Held runs, read from the canonical run ledger: a `--hold` run's ledger line carries
 // `worktree: {mergeStatus: 'held', runId, branch, head, base, guarded, dir}`, the pin the reaper
-// keeps and `aidd land` lands. Landings are recorded in their own ledger, `.aidd/landings.jsonl`,
+// keeps, and `aidd land` lands when the run's pin file is gone. Landings are recorded in their own ledger, `.aidd/landings.jsonl`,
 // so the run ledger's readers only ever see run summaries.
 
 import { type FileHandle, mkdir, open, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import { metadataPath } from '../metadata/paths.ts';
+
+/** An `.aidd` file a person kept as it was when they settled a hold's interrupted publication. */
+export interface SettledFile {
+	at: string;
+	path: string;
+	sha256: string;
+}
 
 export interface HeldRunPin {
 	base: string;
@@ -15,6 +22,7 @@ export interface HeldRunPin {
 	guarded: string[];
 	head: string;
 	runId: string;
+	settled?: SettledFile[];
 }
 
 export interface LandingEvent {
@@ -23,6 +31,7 @@ export interface LandingEvent {
 	previousTip: string;
 	ref: string;
 	runId: string;
+	settled?: SettledFile[];
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -33,13 +42,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null;
 }
 
+function isSettledFile(value: unknown): value is SettledFile {
+	return (
+		isRecord(value) &&
+		(['at', 'path', 'sha256'] as const).every((field) => typeof value[field] === 'string')
+	);
+}
+
+function isSettledList(value: unknown): value is SettledFile[] {
+	return Array.isArray(value) && value.every(isSettledFile);
+}
+
 /** A whole held pin, or undefined when any field is missing or of the wrong type. */
 export function parseHeldPin(pin: unknown): HeldRunPin | undefined {
 	if (!isRecord(pin) || !isStringArray(pin['guarded'])) return undefined;
 	const fields = ['base', 'branch', 'dir', 'head', 'runId'] as const;
 	if (!fields.every((field) => typeof pin[field] === 'string')) return undefined;
+	const { settled } = pin;
 	const { base, branch, dir, guarded, head, runId } = pin as unknown as HeldRunPin;
-	return { base, branch, dir, guarded, head, runId };
+	const whole = { base, branch, dir, guarded, head, runId };
+	if (settled === undefined) return whole;
+	return isSettledList(settled) ? { ...whole, settled } : undefined;
 }
 
 function heldPinOf(entry: unknown): HeldRunPin | undefined {

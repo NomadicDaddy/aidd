@@ -8,15 +8,30 @@ const base = ['--project-dir', 'D:/p', '--run', 'r1'];
 
 describe('aidd land arguments', () => {
 	test('a check takes the project and run alone', () => {
-		expect(parseLandArgs(base)).toEqual({ apply: false, projectDir: 'D:/p', runId: 'r1' });
+		expect(parseLandArgs(base)).toEqual({ action: 'check', projectDir: 'D:/p', runId: 'r1' });
 	});
 
 	test('an apply takes the head and the expected ref the check printed', () => {
 		const args = [...base, '--apply', '--head', head, '--expect-ref', `refs/heads/main=${tip}`];
 		expect(parseLandArgs(args)).toEqual({
-			apply: true,
+			action: 'apply',
 			expectHead: head,
 			expectRef: { ref: 'refs/heads/main', tip },
+			projectDir: 'D:/p',
+			runId: 'r1',
+		});
+	});
+
+	test('a settle takes the head and each file to keep, at the hash the check printed', () => {
+		const hash = 'c'.repeat(64);
+		const keeps = ['--keep', `a=b.md=${hash}`, '--keep', 'gone.md=absent'];
+		expect(parseLandArgs([...base, '--settle', '--head', head, ...keeps])).toEqual({
+			action: 'settle',
+			expectHead: head,
+			keep: new Map([
+				['a=b.md', hash],
+				['gone.md', 'absent'],
+			]),
 			projectDir: 'D:/p',
 			runId: 'r1',
 		});
@@ -37,6 +52,14 @@ describe('aidd land arguments', () => {
 		[['--project-dir', 'D:/p', '--run', '../escape'], 'is not a run id'],
 		[[...base, '--run', 'r2'], 'given once'],
 		[[...base, '--force'], 'unknown argument --force'],
+		[[...base, '--settle'], '--settle needs --head'],
+		[[...base, '--settle', '--apply', '--head', head], 'separate steps'],
+		[[...base, '--settle', '--head', head, '--keep', 'a.md'], '--keep takes'],
+		[[...base, '--keep', 'a.md=absent'], '--keep goes with --settle'],
+		[
+			[...base, '--settle', '--head', head, '--keep', 'a=absent', '--keep', 'a=absent'],
+			'names a twice',
+		],
 	])('refuses %j', (argv, message) => {
 		expect(String(parseLandArgs(argv))).toContain(message);
 	});

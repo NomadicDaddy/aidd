@@ -252,9 +252,12 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   changes are withheld for you to reconcile. Any other failed run is not merged: its worktree is
   removed, unless its evidence could not be saved, in which case the worktree is kept.
 - **Held for review (`--hold`):** a coding run with `--worktree --hold` never merges. When it
-  succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and pins the
-  run's base, head, branch, worktree and guarded paths: first in `<git common dir>/aidd/held/<run>.json`,
-  written whole before the feature is marked held, then in its `runs.jsonl` line. The run stops as
+  succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and publishes the
+  hold: it writes the run's record changes to the project, then pins the run's base, head, branch,
+  worktree and guarded paths in `<git common dir>/aidd/held/<run>.json`. Both are first written to a
+  journal at `<git common dir>/aidd/publish/<run>.json`, which goes once the pin is written, so a
+  crash partway can be finished. The run's `runs.jsonl` line carries the same pin, and is read only
+  when the pin file is gone. The run stops as
   `held_for_review` (exit 77), and the feature it worked on is written back as `waiting_approval`
   with a held-for-review blocking context naming the branch and head. The panel shows it as held
   and refuses to approve it or change its status (409) until it is landed. A held flailing run
@@ -262,8 +265,9 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   metadata back and removes its worktree, unless the worktree has uncommitted source changes. In
   that case the run is withheld and its worktree kept, as it is when aidd cannot read the run's
   state, lock the worktree, save its evidence, write its metadata back, find its guard evidence,
-  or the branch moved. A withheld run is never held, and its line records why; a hold that fails
-  after the lock unlocks the worktree again and drops its pin file. The reaper keeps
+  or the branch moved. A withheld run's line records why, and a hold that published nothing unlocks
+  the worktree again. One that stopped partway through publishing is withheld too, but its worktree
+  stays locked: `aidd land` finishes it. The reaper keeps
   any worktree a ledger line names, and keeps every worktree when it can't read the ledger.
 - **`aidd land --project-dir DIR --run ID`:** checks a held run and writes nothing: no index or
   object writes, with optional git locks off. It prints the branch, the destination ref and tip,
@@ -284,10 +288,17 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   up. It unlocks and removes the worktree only when git still registers it at the pinned path on
   the run's branch, at the head, locked as this held run, and clean. It deletes the branch only
   when no worktree has it checked out. It removes the journal and the pin file once the landing is
-  finished. When the run ledger line is missing, it lands from the pin file.
+  finished. The pin file is what it
+  lands from; the run ledger line is used only when there is no pin file. A hold lands once, at
+  whatever head it landed.
   If a landing was interrupted, the next apply finishes it from the git state, and only from a
   state it can identify. Otherwise it refuses, keeps the journal and prints what it found. A tip
   already at the head with no journal identifies nothing, so apply refuses and records nothing.
+  A hold whose publication was cut short is finished first, from its journal: each `.aidd` file
+  still as the journal found it is written, then the pin. The check only reports it. If someone
+  changed one of those files in the meantime, aidd writes nothing and names it.
+  `--settle --head SHA --keep PATH=SHA256`, as the check prints it, keeps that file as it is and
+  writes the rest; it refuses a file that has changed again. The landing line records what was kept.
   Complete the feature afterwards with `aidd records change`.
 - **Worktrees:** coding runs configured with `--worktree`, and audit runs by default, execute in
   a separate git worktree (under your temp dir, or the panel's data dir) on an `aidd/run-<id>`

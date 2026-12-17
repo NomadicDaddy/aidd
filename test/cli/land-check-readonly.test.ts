@@ -75,7 +75,13 @@ describe('aidd land check is read-only', () => {
 				if (phase === 'tree-updated') throw new Error('interrupted');
 			};
 			await expect(
-				applyLanding({ expectHead: pin.head, expectRef, pin, projectDir, seam }),
+				applyLanding({
+					expectHead: pin.head,
+					expectRef,
+					projectDir,
+					runId: pin.runId,
+					seam,
+				}),
 			).rejects.toThrow('interrupted');
 			const lines = (await checkWritesNothing(fixture)).join('\n');
 			expect(lines).toContain('state after-read-tree; --apply will recover this.');

@@ -7,6 +7,7 @@ import { applyLanding } from '../../cli/src/orchestrator/land/land-apply.ts';
 import { checkLanding } from '../../cli/src/orchestrator/land/land-check.ts';
 import { cleanUpLanding } from '../../cli/src/orchestrator/land/land-cleanup.ts';
 import { journalPath } from '../../cli/src/orchestrator/land/land-journal.ts';
+import { writeHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
 import { readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { commitFile, git, type HeldRunFixture, makeHeldRun } from './_helpers/held-run-fixture.ts';
@@ -18,7 +19,7 @@ async function mainTip(projectDir: string): Promise<string> {
 async function apply(fixture: HeldRunFixture, tip?: string, ref = 'refs/heads/main') {
 	const { pin, projectDir } = fixture;
 	const expectRef = { ref, tip: tip ?? (await mainTip(projectDir)) };
-	return applyLanding({ expectHead: pin.head, expectRef, pin, projectDir });
+	return applyLanding({ expectHead: pin.head, expectRef, projectDir, runId: pin.runId });
 }
 
 async function withFixture(
@@ -74,6 +75,7 @@ describe('aidd land', () => {
 			const first = pin.head;
 			const head = await commitFile(pin.dir, 'second.txt', 'two\n');
 			const advanced = { ...fixture, pin: { ...pin, head } };
+			await writeHeldPinFile(projectDir, advanced.pin);
 			await git(projectDir, ['merge', '--ff-only', first]);
 			const check = await checkLanding(projectDir, advanced.pin);
 			expect(check.lines.join('\n')).toContain('1 commit(s) would land');

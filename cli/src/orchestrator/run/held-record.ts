@@ -8,14 +8,13 @@ import { type Feature, HELD_FOR_REVIEW_PARK_KIND } from 'aidd-shared/metadata/fe
 import { serializeFeatureFile } from 'aidd-shared/metadata/store/serialize';
 
 import type { HeldPin } from './worktree-evidence.ts';
-import type { MetadataWriteBackTransform } from './worktree-metadata-session.ts';
 
 const featureFilePattern = /^features\/[^/]+\/feature\.json$/;
 
-function parseRecord(content: Uint8Array | undefined): Feature | undefined {
-	if (content === undefined) return undefined;
+function parseRecord(content: Buffer | null): Feature | undefined {
+	if (content === null) return undefined;
 	try {
-		const parsed: unknown = JSON.parse(new TextDecoder().decode(content));
+		const parsed: unknown = JSON.parse(content.toString('utf8'));
 		return typeof parsed === 'object' && parsed !== null ? (parsed as Feature) : undefined;
 	} catch {
 		return undefined;
@@ -38,17 +37,22 @@ export function heldRecord(record: Feature, pin: HeldPin, parkedAt: string): Fea
 	};
 }
 
-/** The write-back transform for a held run: only feature records the run moved to `completed`
- * change; every other file, and every other record, is written as the run left it. */
-export function heldRecordTransform(pin: HeldPin, parkedAt: string): MetadataWriteBackTransform {
-	return (rel, content, canonical) => {
-		if (!featureFilePattern.test(rel)) return content;
-		const record = parseRecord(content);
-		if (record?.status !== 'completed') return content;
-		if (parseRecord(canonical)?.status === 'completed') return content;
-		const text = new TextDecoder().decode(content);
-		return new TextEncoder().encode(
-			serializeFeatureFile(heldRecord(record, pin, parkedAt), text),
-		);
-	};
+/** What a held run writes back for one file it left: a feature record it moved to `completed` is
+ * parked for review; every other file, and every other record, is written as the run left it.
+ * @param file The file's `.aidd` path, the run's content, and the canonical content it replaces
+ * (null for a new file).
+ */
+export function heldRecordContent(
+	file: { canonical: Buffer | null; content: Buffer; path: string },
+	pin: HeldPin,
+	parkedAt: string,
+): Buffer {
+	const { canonical, content, path } = file;
+	if (!featureFilePattern.test(path)) return content;
+	const record = parseRecord(content);
+	if (record?.status !== 'completed') return content;
+	if (parseRecord(canonical)?.status === 'completed') return content;
+	return Buffer.from(
+		serializeFeatureFile(heldRecord(record, pin, parkedAt), content.toString('utf8')),
+	);
 }

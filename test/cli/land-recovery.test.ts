@@ -23,8 +23,8 @@ function landWith(fixture: Interrupted, seam?: LandSeam) {
 	return applyLanding({
 		expectHead: pin.head,
 		expectRef,
-		pin,
 		projectDir,
+		runId: pin.runId,
 		...(seam ? { seam } : {}),
 	});
 }

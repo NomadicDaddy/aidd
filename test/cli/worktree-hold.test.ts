@@ -174,9 +174,26 @@ describe('finalizeHeldWorktree', () => {
 		expect(result.withheldReason).toBe('a metadata conflict');
 		expect(result.metadataConflict).toEqual([`features/${featureId}/feature.json`]);
 		expect(existsSync(conflict.worktree.dir)).toBe(true);
-		// A hold that failed after its lock is released: unlocked, and no pin file left behind.
+		// A hold that published nothing is released: unlocked, and no pin file left behind.
 		expect(await locked(conflict.canonical.projectDir, conflict.worktree.dir)).toBe(false);
 		expect(await readHeldPinFile(conflict.canonical.projectDir, 'run1')).toBeUndefined();
+	});
+});
+
+describe('a hold whose publication stops partway', () => {
+	test('is withheld but stays locked, and says how to finish it', async () => {
+		const { canonical, input, worktree } = await heldRun('pending');
+		await commitFiles(worktree.dir, { 'src/a.ts': 'x\n' }, 'work');
+		const seam = (): never => {
+			throw new Error('the disk went away');
+		};
+		const result = await finalizeHeldWorktree({ ...input, seam });
+		expect(result.mergeStatus).toBe('withheld');
+		expect(result.withheldReason).toContain('the disk went away');
+		expect(result.withheldReason).toContain('--run run1');
+		expect(result.held).toBeUndefined();
+		expect(result.overrideExitCode).toBe(mergeConflictParked);
+		expect(await locked(canonical.projectDir, worktree.dir)).toBe(true);
 	});
 });
 

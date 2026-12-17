@@ -35,8 +35,8 @@ function land(fixture: Landable, seam?: LandSeam) {
 	return applyLanding({
 		expectHead: pin.head,
 		expectRef: { ref: 'refs/heads/main', tip: base },
-		pin,
 		projectDir,
+		runId: pin.runId,
 		...(seam ? { seam } : {}),
 	});
 }

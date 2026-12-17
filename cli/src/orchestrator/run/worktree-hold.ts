@@ -1,18 +1,18 @@
 // Finalizing a `--hold` run that kept its work. It never merges back: a run with commits beyond its
-// base locks its worktree first, then copies its evidence and writes its metadata back under the
-// held rule, and pins {branch, head, base, guarded} for `aidd land`. A run with nothing beyond its
+// base locks its worktree first, then copies its evidence, and publishes its metadata under the held
+// rule together with the pin {branch, head, base, guarded} `aidd land` lands. A run with nothing beyond its
 // base has nothing to hold. Any precondition it can't meet keeps the worktree as `withheld`, never
 // `held`, and never falls through to a merge.
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
+import type { PublicationSeam } from './held-publication.ts';
 import type { MergeCheck } from './staged-reference-landing.ts';
 import type { HeldPin, WorktreeFinalization } from './worktree-evidence.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
 import { gitOutput, gitSuccess, readGitHead } from './git-exec.ts';
-import { removeHeldPinFile, writeHeldPinFile } from './held-pin-file.ts';
-import { heldRecordTransform } from './held-record.ts';
+import { publishHeldRun, type UnpublishedHold } from './held-publish.ts';
 import { labelRefusedLanding, landingRefusal } from './staged-reference-landing.ts';
 import { persistRunEvidence } from './worktree-evidence.ts';
 import { runBranchTip } from './worktree-manager.ts';
@@ -28,6 +28,8 @@ export interface HoldInput {
 	guarded: readonly string[];
 	mergeCheck: MergeCheck | undefined;
 	projectDir: string;
+	/** Tests interrupt the publication from it. */
+	seam?: PublicationSeam;
 	session: WorktreeMetadataSession;
 	worktree: { baseSha: string; branch: string; dir: string };
 }
@@ -143,7 +145,7 @@ async function finalizeNothingToHold(
 	if (dirty) return withhold(input, 'the run left uncommitted source changes', false);
 	const evidence = await copyEvidence(input);
 	if ('failed' in evidence) return withholdFailedEvidence(input, evidence.failed, false);
-	const written = await writeBack(input, undefined);
+	const written = await writeBack(input);
 	if ('metadataConflict' in written)
 		return withhold(input, 'a metadata conflict', false, { ...evidence, ...written });
 	await removeRunWorktree(input.projectDir, input.worktree);
@@ -155,14 +157,11 @@ async function finalizeNothingToHold(
 
 async function writeBack(
 	input: HoldInput,
-	pin: HeldPin | undefined,
 ): Promise<{ metadataApplied: number } | { metadataConflict: string[] }> {
 	const { projectDir, session, worktree } = input;
 	const early = await detectWorktreeMetadataConflicts(projectDir, worktree.dir, session);
 	if (early.length > 0) return { metadataConflict: early };
-	const transform =
-		pin === undefined ? undefined : heldRecordTransform(pin, new Date().toISOString());
-	const result = await writeBackWorktreeMetadata(projectDir, worktree.dir, session, transform);
+	const result = await writeBackWorktreeMetadata(projectDir, worktree.dir, session);
 	return 'conflicted' in result
 		? { metadataConflict: result.conflicted }
 		: { metadataApplied: result.applied.length };
@@ -218,47 +217,62 @@ async function holdBranch(input: HoldInput, head: string): Promise<WorktreeFinal
 	const reason = holdLockReason(pin.runId, pin.branch);
 	if (!(await gitSuccess(projectDir, ['worktree', 'lock', '--reason', reason, worktree.dir])))
 		return withhold(input, 'git worktree lock failed', true);
-	const result = await publishHold(input, pin);
-	if (result.mergeStatus !== 'held') await releaseHold(input, pin);
-	return result;
-}
-
-// A hold that failed after its lock unlocks again and drops its pin file, so no worktree says
-// "held for review" when aidd land can't find it.
-async function releaseHold(input: HoldInput, pin: HeldPin): Promise<void> {
-	await gitSuccess(input.projectDir, ['worktree', 'unlock', input.worktree.dir]);
-	await removeHeldPinFile(input.projectDir, pin.runId);
-}
-
-async function pinDurably(projectDir: string, pin: HeldPin): Promise<string | undefined> {
-	try {
-		await writeHeldPinFile(projectDir, pin);
-		return undefined;
-	} catch (err) {
-		return err instanceof Error ? err.message : String(err);
-	}
-}
-
-// Evidence, then the durable pin, then the held write-back: a record is never held without a pin
-// aidd land can load, even if the run ledger line that also carries it is never written.
-async function publishHold(input: HoldInput, pin: HeldPin): Promise<WorktreeFinalization> {
-	const { head } = pin;
 	const evidence = await copyEvidence(input);
-	if ('failed' in evidence) return withholdFailedEvidence(input, evidence.failed, true);
-	const unpinned = await pinDurably(input.projectDir, pin);
-	if (unpinned !== undefined)
-		return withhold(input, `the held pin could not be written (${unpinned})`, true, evidence);
-	const written = await writeBack(input, pin);
-	if ('metadataConflict' in written)
-		return withhold(input, 'a metadata conflict', true, { ...evidence, ...written });
+	if ('failed' in evidence) {
+		await releaseHold(input);
+		return withholdFailedEvidence(input, evidence.failed, true);
+	}
+	return publishHold(input, pin, evidence);
+}
+
+// A hold that published nothing unlocks again, so no worktree says "held for review" when aidd land
+// can't find it.
+async function releaseHold(input: HoldInput): Promise<void> {
+	await gitSuccess(input.projectDir, ['worktree', 'unlock', input.worktree.dir]);
+}
+
+// Why a publication that didn't finish withholds the hold. One that stopped partway is still a hold:
+// it keeps its lock, and `aidd land` finishes it. One that changed nothing is released.
+async function withholdUnpublished(
+	input: HoldInput,
+	pin: HeldPin,
+	published: UnpublishedHold,
+	evidence: { evidenceFiles: number },
+): Promise<WorktreeFinalization> {
+	if ('pending' in published) {
+		const finish = `aidd land --project-dir ${input.projectDir} --run ${pin.runId}`;
+		const reason = `publishing the hold stopped (${published.pending}); finish it with ${finish}`;
+		return withhold(input, reason, true, evidence);
+	}
+	await releaseHold(input);
+	if ('conflicted' in published) {
+		return withhold(input, 'a metadata conflict', true, {
+			...evidence,
+			metadataConflict: published.conflicted,
+		});
+	}
+	const reason = `the hold could not be published (${published.failed})`;
+	return withhold(input, reason, true, evidence);
+}
+
+// The records and the pin are published together.
+async function publishHold(
+	input: HoldInput,
+	pin: HeldPin,
+	evidence: { evidenceFiles: number },
+): Promise<WorktreeFinalization> {
+	const { projectDir, seam, session, worktree } = input;
+	const worktreeDir = worktree.dir;
+	const published = await publishHeldRun({ pin, projectDir, seam, session, worktreeDir });
+	if (!('applied' in published)) return withholdUnpublished(input, pin, published, evidence);
 	console.log(
-		`[worktree] held ${pin.branch} at ${head} in locked worktree ${pin.dir} for review; main unchanged; applied ${written.metadataApplied} metadata file(s).`,
+		`[worktree] held ${pin.branch} at ${pin.head} in locked worktree ${pin.dir} for review; main unchanged; applied ${published.applied} metadata file(s).`,
 	);
 	return {
 		...evidence,
 		held: pin,
 		mergeStatus: 'held',
-		metadataApplied: written.metadataApplied,
+		metadataApplied: published.applied,
 		...parkedIfCommitted(input.exitCode, true),
 	};
 }

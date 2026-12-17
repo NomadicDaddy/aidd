@@ -6,10 +6,10 @@ import type { HeldRunPin } from 'aidd-shared/runs/held-runs';
 
 import { journalPath, type LandJournal, readJournal } from './land-journal.ts';
 import {
-	alreadyLanded,
 	applyFlags,
 	landingBlock,
 	landingCommits,
+	landingOf,
 	readDestination,
 } from './land-preconditions.ts';
 import { classifyLandState, describeLandFacts, readLandFacts } from './land-state.ts';
@@ -48,7 +48,7 @@ async function checkJournal(projectDir: string, journal: LandJournal): Promise<L
 /** The check's report for a held pin. */
 export async function checkLanding(projectDir: string, pin: HeldRunPin): Promise<LandReport> {
 	const head = [pinLine(pin)];
-	if (await alreadyLanded(projectDir, pin)) {
+	if ((await landingOf(projectDir, pin.runId)) !== undefined) {
 		return {
 			lines: [...head, 'already landed; --apply only finishes any cleanup left.'],
 			ok: true,

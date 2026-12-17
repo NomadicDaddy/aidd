@@ -1,5 +1,6 @@
 export const LAND_USAGE = `Usage: aidd land --project-dir <dir> --run <id>
        [--apply --head <sha> --expect-ref <ref>=<sha>]
+       [--settle --head <sha> [--keep <path>=<sha256|absent>]...]
 
 Land a run held for review (aidd --worktree --hold) on the project checkout's branch, as a
 fast-forward to exactly the reviewed head. Without --apply it checks and writes nothing: the held
@@ -16,38 +17,81 @@ reports anything it keeps. A landing interrupted partway is recovered by the nex
 its journal in the git directory, or refused with the state printed when git is in any other
 state.
 
+A hold whose publication was cut short has records and a pin that may not agree yet. The check says so
+and stops; --apply finishes the publication first, then lands only if the pin is still --head. When
+someone else has changed one of its files since, both refuse and name it. --settle then finishes the
+publication, keeping each file named by --keep exactly as it is: it needs the hash the check printed,
+and refuses a file that didn't stop it or has changed again. The landing records what was kept.
+
 After landing, complete the feature record with a pinned aidd records change.
 
-Exit codes: 0 checked or landed, 1 refused or failed, 2 usage.`;
+Exit codes: 0 checked, landed or settled, 1 refused or failed, 2 usage.`;
 
 export type LandArgs =
-	| { apply: false; projectDir: string; runId: string }
 	| {
-			apply: true;
+			action: 'apply';
 			expectHead: string;
 			expectRef: { ref: string; tip: string };
 			projectDir: string;
 			runId: string;
+	  }
+	| { action: 'check'; projectDir: string; runId: string }
+	| {
+			action: 'settle';
+			expectHead: string;
+			keep: Map<string, string>;
+			projectDir: string;
+			runId: string;
 	  };
 
+interface Flags {
+	keep: Map<string, string>;
+	values: Map<string, string>;
+}
+
+interface Target {
+	projectDir: string;
+	runId: string;
+}
+
+const ACTIONS = new Set(['--apply', '--settle']);
 const VALUE_FLAGS = new Set(['--expect-ref', '--head', '--project-dir', '--run']);
+const KEEP = /^(.+)=([0-9a-f]{64}|absent)$/u;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
 // A run id names the journal file, so it is held to the characters run ids use.
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
-function readFlags(argv: string[]): Map<string, string> | string {
-	const flags = new Map<string, string>();
+function addKeep(keep: Map<string, string>, value: string | undefined): string | undefined {
+	const [, path, hash] = KEEP.exec(value ?? '') ?? [];
+	if (path === undefined || hash === undefined) return '--keep takes <path>=<sha256|absent>';
+	if (keep.has(path)) return `--keep names ${path} twice`;
+	keep.set(path, hash);
+	return undefined;
+}
+
+function addValue(
+	values: Map<string, string>,
+	flag: string,
+	value: string | undefined,
+): string | undefined {
+	if (!VALUE_FLAGS.has(flag)) return `unknown argument ${flag}`;
+	if (value === undefined || values.has(flag)) return `${flag} takes one value, given once`;
+	values.set(flag, value);
+	return undefined;
+}
+
+function readFlags(argv: string[]): Flags | string {
+	const flags: Flags = { keep: new Map(), values: new Map() };
 	for (let index = 0; index < argv.length; index++) {
 		const flag = argv[index] ?? '';
-		if (flag === '--apply') {
-			flags.set(flag, '');
+		if (ACTIONS.has(flag)) {
+			flags.values.set(flag, '');
 			continue;
 		}
-		const value = argv[index + 1];
-		if (!VALUE_FLAGS.has(flag)) return `unknown argument ${flag}`;
-		if (value === undefined || flags.has(flag)) return `${flag} takes one value, given once`;
-		flags.set(flag, value);
-		index++;
+		const value = argv[++index];
+		const wrong =
+			flag === '--keep' ? addKeep(flags.keep, value) : addValue(flags.values, flag, value);
+		if (wrong !== undefined) return wrong;
 	}
 	return flags;
 }
@@ -62,40 +106,49 @@ function parseExpectRef(value: string): { ref: string; tip: string } | string {
 	return { ref, tip };
 }
 
-function parseApply(
-	flags: Map<string, string>,
-	base: { projectDir: string; runId: string },
-): LandArgs | string {
-	const head = flags.get('--head');
-	const expect = flags.get('--expect-ref');
+function parseApply({ keep, values }: Flags, target: Target): LandArgs | string {
+	const head = values.get('--head');
+	const expect = values.get('--expect-ref');
 	if (head === undefined || expect === undefined)
 		return '--apply needs --head and --expect-ref, as the check prints them';
+	if (keep.size > 0) return '--keep goes with --settle';
 	if (!SHA.test(head)) return '--head takes a full commit sha';
 	const expectRef = parseExpectRef(expect);
 	return typeof expectRef === 'string'
 		? expectRef
-		: { ...base, apply: true, expectHead: head, expectRef };
+		: { ...target, action: 'apply', expectHead: head, expectRef };
 }
 
-function parseCheck(
-	flags: Map<string, string>,
-	base: { projectDir: string; runId: string },
-): LandArgs | string {
-	if (flags.has('--head') || flags.has('--expect-ref'))
+function parseSettle({ keep, values }: Flags, target: Target): LandArgs | string {
+	const head = values.get('--head');
+	if (values.has('--expect-ref')) return '--expect-ref goes with --apply';
+	if (head === undefined) return '--settle needs --head, as the check prints it';
+	if (!SHA.test(head)) return '--head takes a full commit sha';
+	return { ...target, action: 'settle', expectHead: head, keep };
+}
+
+function parseCheck({ keep, values }: Flags, target: Target): LandArgs | string {
+	if (values.has('--head') || values.has('--expect-ref'))
 		return '--head and --expect-ref go with --apply';
-	return { ...base, apply: false };
+	if (keep.size > 0) return '--keep goes with --settle';
+	return { ...target, action: 'check' };
+}
+
+function parseAction(flags: Flags, target: Target): LandArgs | string {
+	const [apply, settle] = [flags.values.has('--apply'), flags.values.has('--settle')];
+	if (apply && settle) return '--apply and --settle are separate steps; give one';
+	if (apply) return parseApply(flags, target);
+	return settle ? parseSettle(flags, target) : parseCheck(flags, target);
 }
 
 /** The parsed arguments, or the usage error. */
 export function parseLandArgs(argv: string[]): LandArgs | string {
 	const flags = readFlags(argv);
 	if (typeof flags === 'string') return flags;
-	const projectDir = flags.get('--project-dir');
-	const runId = flags.get('--run');
+	const projectDir = flags.values.get('--project-dir');
+	const runId = flags.values.get('--run');
 	if (projectDir === undefined || runId === undefined)
 		return '--project-dir and --run are required';
 	if (!RUN_ID.test(runId)) return `--run ${runId} is not a run id`;
-	return flags.has('--apply')
-		? parseApply(flags, { projectDir, runId })
-		: parseCheck(flags, { projectDir, runId });
+	return parseAction(flags, { projectDir, runId });
 }

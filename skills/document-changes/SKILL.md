@@ -34,7 +34,7 @@ release. Phase 4 says how to work out the number.
 document-changes [app] [--since <commit>]
 ```
 
-With `--since`, read [the commit-range rules](references/SINCE.md) before Phase 1.
+With `--since`, follow [the commit-range rules](references/SINCE.md): their checks come first.
 
 ## Inputs
 
@@ -158,11 +158,11 @@ for discovery, not permission to migrate files or broaden the invocation.
 ### Phase 4 - Stamp the version the milestone calls for
 
 10. **Choose the target heading** for this run's entries. Phases 6 and 7 write to it and check
-    it, so pick it once, here, and name it in the summary. **First apply step 12's open-patch
-    check: when a patch milestone was open before this merge, it governs every case below**, the
-    branch's own heading included, and only that milestone's finishing merge writes a version
-    heading, which is exactly its reserved version. The target is
-    exactly one of:
+    it, so pick it once, here, and name it in the summary. **With `--since`, it is `## [Unreleased]`
+    and [the commit-range rules](references/SINCE.md) replace this phase.** Otherwise, **first
+    apply step 12's open-patch check: when a patch milestone was open before this merge, it governs
+    every case below**, the branch's own heading included, and only that milestone's finishing
+    merge writes a version heading, which is exactly its reserved version. The target is one of:
     - **The branch's version heading.** This branch already carries a version that main does not
       (an earlier run stamped it, and the branch has not merged yet). Reuse it: this run's entries
       go under that heading, and nothing is bumped again. One version per merge.
@@ -172,10 +172,10 @@ for discovery, not permission to migrate files or broaden the invocation.
       checks that first). This needs the changes to reach main in one
       merge with at least one that changes shipped behaviour: any Added, Changed, Fixed or Security
       entry from Phase 3.
-    - **`## [Unreleased]`** in every other case. That means `--since`, docs, tests, records,
-      formatting or refactors with no behaviour change, a branch that will not merge as it stands
-      because more work is to follow, any shipped merge while a patch milestone is open, whatever
-      milestone its records are in (step 12; Phillip Yes #60672), or a version that does not map.
+    - **`## [Unreleased]`** in every other case. That means docs, tests, records, formatting or
+      refactors with no behaviour change, a branch that will not merge as it stands because more
+      work is to follow, any shipped merge while a patch milestone is open, whatever milestone its
+      records are in (step 12; Phillip Yes #60672), or a version that does not map to its milestone.
 
 11. **Find the milestone this merge delivers** in `.aidd/roadmap.json`: the milestone that
     `features.<id>.milestone` names for the records this merge completes or revises. Do not use the

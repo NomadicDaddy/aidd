@@ -6,8 +6,8 @@ import {
 	createRunWorktree,
 	mergeRunBack,
 	recordIterationCheckpoint,
-	removeRunWorktree,
 } from '../../cli/src/orchestrator/run/worktree-manager.ts';
+import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import { finalizeRunWorktree } from '../../cli/src/orchestrator/run/worktree-evidence.ts';
 import type { WorktreeMetadataSession } from '../../cli/src/orchestrator/run/worktree-metadata-session.ts';
 import { orchestratorExitCodes } from '../../shared/src/orchestrator/result.ts';

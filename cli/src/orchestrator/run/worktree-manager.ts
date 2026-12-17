@@ -24,15 +24,7 @@ import {
 	type MergeCheck,
 	type RefusedLanding,
 } from './staged-reference-landing.ts';
-
-// Per-iteration restore points live under a run-scoped ref namespace in the shared object store
-// (not the worktree's index), so they survive worktree removal until explicitly pruned.
-function checkpointNamespace(worktree: WorktreePlan): string {
-	const id = worktree.branch.startsWith('aidd/run-')
-		? worktree.branch.slice('aidd/run-'.length)
-		: worktree.branch.replaceAll('/', '-');
-	return `refs/aidd-checkpoints/${id}`;
-}
+import { checkpointNamespace } from './worktree-removal.ts';
 
 export interface CreateRunWorktreeOptions {
 	/** Parent directory the per-run worktree is created under. Defaults to a temp dir.
@@ -94,29 +86,6 @@ export async function recordIterationCheckpoint(
 		`${checkpointNamespace(worktree)}/iter-${iteration}`,
 		'HEAD',
 	]);
-}
-
-/** Tear down a run's worktree, its branch, and its checkpoint refs. Always force-removes (the
- * agent's editors may leave lock files); the directory removal then retries through the
- * EBUSY-aware remover since `git worktree remove` itself can fail while a child still holds a
- * handle on Windows. Best-effort: failures are swallowed so teardown never fails a run. */
-export async function removeRunWorktree(projectDir: string, worktree: WorktreePlan): Promise<void> {
-	await gitSuccess(projectDir, ['worktree', 'remove', '--force', worktree.dir]);
-	// Belt-and-suspenders: clear any residue git left behind under EBUSY.
-	await removeTempTree(worktree.dir).catch(() => {});
-	await gitSuccess(projectDir, ['branch', '-D', worktree.branch]);
-	// Prune checkpoint refs so a discarded (rolled-back) run leaves nothing keeping its commits
-	// reachable; on a merged run the commits are already reachable from the project branch.
-	const namespace = checkpointNamespace(worktree);
-	const refs =
-		(await gitOutput(projectDir, ['for-each-ref', '--format=%(refname)', namespace])) ?? '';
-	for (const ref of refs
-		.split(/\r?\n/)
-		.map((line) => line.trim())
-		.filter(Boolean)) {
-		await gitSuccess(projectDir, ['update-ref', '-d', ref]);
-	}
-	await gitSuccess(projectDir, ['worktree', 'prune']);
 }
 
 export type MergeBackStatus = 'blocked' | 'conflict' | 'merged' | 'noop' | 'refused';

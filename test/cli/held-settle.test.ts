@@ -1,16 +1,16 @@
 // A publication that stopped because someone else changed one of its files: nothing is written over
 // it, and `aidd land --settle` keeps exactly the state a person was shown.
 
+import type { HeldRunFixture } from './_helpers/held-run-fixture.ts';
+import type { Publishing } from './_helpers/publishing-fixture.ts';
+
 import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'bun:test';
 
-import type { HeldRunFixture } from './_helpers/held-run-fixture.ts';
-import type { Publishing } from './_helpers/publishing-fixture.ts';
-
 import { settleHold } from '../../cli/src/orchestrator/land/land-settle.ts';
-import { readHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
+import { readHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';
 import { readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import {

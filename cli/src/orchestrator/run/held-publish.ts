@@ -5,13 +5,7 @@ import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { readOptional, sha256OrAbsent } from 'aidd-shared/metadata/records/snapshot';
-
-import type {
-	MetadataWriteBackFile,
-	WorktreeMetadataSession,
-} from './worktree-metadata-session.ts';
-
-import { writeHeldPinFile } from './held-pin-file.ts';
+import { writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import {
 	finishPublication,
 	type PublicationFile,
@@ -19,7 +13,13 @@ import {
 	type PublicationSeam,
 	removePublication,
 	startPublication,
-} from './held-publication.ts';
+} from 'aidd-shared/runs/held-publication';
+
+import type {
+	MetadataWriteBackFile,
+	WorktreeMetadataSession,
+} from './worktree-metadata-session.ts';
+
 import { heldRecordContent, isParkedByHold, reparkedRecord } from './held-record.ts';
 import { readWriteBackFiles } from './worktree-metadata-session.ts';
 

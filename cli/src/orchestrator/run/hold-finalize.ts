@@ -3,10 +3,11 @@
 
 import type { WorktreePlan } from 'aidd-shared/plan/types';
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+import type { PublicationSeam } from 'aidd-shared/runs/held-publication';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
+import { sourceChanges } from 'aidd-shared/runs/held-branch';
 
-import type { PublicationSeam } from './held-publication.ts';
 import type { PublishResult, UnpublishedHold } from './held-publish.ts';
 import type { MergeCheck } from './staged-reference-landing.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
@@ -34,14 +35,6 @@ type HoldState = { commits: number; dirty: boolean; head: string } | { unreadabl
 /** The run id a run branch was named for (`aidd/run-<id>`). */
 export function runIdOfBranch(branch: string): string {
 	return branch.startsWith('aidd/run-') ? branch.slice('aidd/run-'.length) : branch;
-}
-
-// Uncommitted source changes, outside `.aidd` (which the evidence copy owns).
-export function sourceChanges(porcelain: string): string[] {
-	return porcelain
-		.split(/\r?\n/)
-		.filter((line) => line.trim() !== '')
-		.filter((line) => !line.slice(3).replace(/^"/, '').startsWith('.aidd/'));
 }
 
 export async function readHoldState(worktree: HoldInput['worktree']): Promise<HoldState> {

@@ -3,10 +3,9 @@
 // before the checkout changes, and ties whatever state git is in afterwards to this landing.
 // Its phase is a hint only: recovery decides from git state (land-state.ts).
 
+import { aiddGitDir, writeJsonWhole } from 'aidd-shared/runs/held-pin-file';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-
-import { aiddGitDir, writeJsonWhole } from '../run/held-pin-file.ts';
 
 export type LandPhase = 'landed' | 'prepared' | 'ref-updated' | 'tree-updated';
 

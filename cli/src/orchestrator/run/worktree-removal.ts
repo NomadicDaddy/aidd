@@ -5,9 +5,9 @@
 
 import type { WorktreePlan } from 'aidd-shared/plan/types';
 
+import { comparablePath } from 'aidd-shared/lib/comparablePath';
 import { removeTempTree } from 'aidd-shared/lib/remove-temp-tree';
-import { existsSync, realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 
 import { gitOutput, gitSuccess } from './git-exec.ts';
 
@@ -26,19 +26,6 @@ export function checkpointNamespace(worktree: WorktreePlan): string {
 		? worktree.branch.slice('aidd/run-'.length)
 		: worktree.branch.replaceAll('/', '-');
 	return `refs/aidd-checkpoints/${id}`;
-}
-
-/** A path as git lists it and as it compares: resolved, real where it exists, forward slashes,
- * and lower-cased on Windows. */
-export function comparablePath(path: string): string {
-	let real = resolve(path);
-	try {
-		real = realpathSync.native(real);
-	} catch {
-		// A directory that is already gone compares by its resolved path.
-	}
-	const slashed = real.replaceAll('\\', '/').replace(/\/+$/, '');
-	return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
 }
 
 /** One `git worktree list --porcelain` entry. `branch` is the full ref, absent when detached;

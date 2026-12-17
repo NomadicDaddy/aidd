@@ -5,8 +5,7 @@ import type { HeldRunPin, HoldOwner } from 'aidd-shared/runs/held-pin';
 
 import { isProcessDefinitelyGone } from 'aidd-shared/lib/processLiveness';
 import { readOwnStartId } from 'aidd-shared/metadata/feature-leases';
-
-import { readHeldPinFile, writeHeldPinFile } from './held-pin-file.ts';
+import { readHeldPinFile, writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 
 /** The run joined to the hold, unless its process is certainly gone. */
 export async function liveOwner({ owner }: HeldRunPin): Promise<HoldOwner | undefined> {

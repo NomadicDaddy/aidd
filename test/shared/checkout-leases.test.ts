@@ -3,18 +3,14 @@ import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import {
-	beginRunCheckout,
-	CheckoutHeldError,
-	holdCheckout,
-	leavesProjectAlone,
-} from '../../cli/src/checkout-lease.ts';
+import { beginRunCheckout, CheckoutHeldError, holdCheckout } from '../../cli/src/checkout-lease.ts';
 import {
 	acquireCheckoutLease,
 	checkoutMayBeHeld,
 	modeMayMutateCheckout,
 	resolveCheckoutLeaseDir,
 } from '../../shared/src/metadata/checkout-leases.ts';
+import { leavesProjectAlone, worksInOwnWorktree } from '../../shared/src/runs/isolation.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // A standalone CLI run took no checkout ownership: only a per-feature lease, so two runs on
@@ -201,6 +197,18 @@ describe('checkout leases', () => {
 		await live.afterWorktreeSetup({ mode: 'coding' });
 		expect(await checkoutMayBeHeld(projectDir)).toBe(true);
 		await live.release();
+	});
+
+	test('a run works in its own worktree when it codes there, or holds in a mode that can', () => {
+		const own = (mode: string, hold: boolean, worktree = true) =>
+			worksInOwnWorktree({ hold, mode, worktree });
+		expect(own('coding', false)).toBe(true);
+		for (const mode of ['coding', 'directive', 'validate']) {
+			expect(own(mode, true)).toBe(true);
+			expect(own(mode, true, false)).toBe(false);
+		}
+		expect(own('validate', false)).toBe(false);
+		expect(own('audit', true)).toBe(false);
 	});
 
 	test('a held read-only directive takes the checkout, and gives it back while it works', async () => {

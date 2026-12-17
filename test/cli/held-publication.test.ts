@@ -1,20 +1,17 @@
 // Publishing a hold is one recoverable step: a run that dies anywhere in it leaves either the old
 // state or a journal `aidd land` rolls forward, and nothing lands while records and pin disagree.
 
+import type { Publishing, Step } from './_helpers/publishing-fixture.ts';
+
 import { writeFileSync } from 'node:fs';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { afterAll, describe, expect, test } from 'bun:test';
 
-import type { Publishing, Step } from './_helpers/publishing-fixture.ts';
-
 import { findHeldPin } from '../../cli/src/orchestrator/land/land-preconditions.ts';
 import { checkPending } from '../../cli/src/orchestrator/land/land-settle.ts';
-import { readHeldPinFile, writeHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
-import {
-	recoverPublication,
-	startPublication,
-} from '../../cli/src/orchestrator/run/held-publication.ts';
-import { comparablePath } from '../../cli/src/orchestrator/run/worktree-removal.ts';
+import { comparablePath } from '../../shared/src/lib/comparablePath.ts';
+import { readHeldPinFile, writeHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';
+import { recoverPublication, startPublication } from '../../shared/src/runs/held-publication.ts';
 import { appendLanding, readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { commitFile, git, type HeldRunFixture } from './_helpers/held-run-fixture.ts';

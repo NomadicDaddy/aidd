@@ -3,8 +3,6 @@
 // file as it is now and writes the rest. It is bound to the publication by the reviewed head, and to
 // each file by the hash the check printed, so nobody keeps a state they haven't seen.
 
-import type { LandReport } from './land-check.ts';
-
 import {
 	finishPublication,
 	pendingPublication,
@@ -13,7 +11,10 @@ import {
 	stoppedFiles,
 	type UnfinishedPublication,
 	writePublication,
-} from '../run/held-publication.ts';
+} from 'aidd-shared/runs/held-publication';
+
+import type { LandReport } from './land-check.ts';
+
 import { refuse, withLandLease } from './land-lease.ts';
 import { applyFlags, readDestination } from './land-preconditions.ts';
 

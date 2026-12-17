@@ -7,12 +7,12 @@ import { dirname, join } from 'node:path';
 import { expect } from 'bun:test';
 
 import { applyLanding } from '../../../cli/src/orchestrator/land/land-apply.ts';
+import { publishHeldRun } from '../../../cli/src/orchestrator/run/held-publish.ts';
+import { seedWorktreeMetadata } from '../../../cli/src/orchestrator/run/worktree-metadata-session.ts';
 import {
 	pendingPublication,
 	type PublicationSeam,
-} from '../../../cli/src/orchestrator/run/held-publication.ts';
-import { publishHeldRun } from '../../../cli/src/orchestrator/run/held-publish.ts';
-import { seedWorktreeMetadata } from '../../../cli/src/orchestrator/run/worktree-metadata-session.ts';
+} from '../../../shared/src/runs/held-publication.ts';
 import { git, type HeldRunFixture, makeHeldRun } from './held-run-fixture.ts';
 
 export const RECORD = 'features/one/feature.json';

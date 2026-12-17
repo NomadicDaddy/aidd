@@ -7,13 +7,13 @@
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
+import { removeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
+import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { appendLanding } from 'aidd-shared/runs/held-runs';
 
 import type { LandReport } from './land-check.ts';
 import type { Destination } from './land-preconditions.ts';
 
-import { removeHeldPinFile } from '../run/held-pin-file.ts';
-import { recoverPublication } from '../run/held-publication.ts';
 import { cleanUpLanding } from './land-cleanup.ts';
 import { changeGit, commitOf, statusLines, treeOf } from './land-git.ts';
 import {

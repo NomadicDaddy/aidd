@@ -4,9 +4,9 @@
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
+import { readHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { type LandingEvent, readHeldRuns, readLandings } from 'aidd-shared/runs/held-runs';
 
-import { readHeldPinFile } from '../run/held-pin-file.ts';
 import { liveOwner } from '../run/hold-owner.ts';
 import { describeRefusal, landingRefusal } from '../run/staged-reference-landing.ts';
 import { checkedOutRef, commitOf, isAncestor, probeGit } from './land-git.ts';

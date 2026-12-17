@@ -6,14 +6,10 @@
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
+import { comparablePath } from 'aidd-shared/lib/comparablePath';
 import { existsSync } from 'node:fs';
 
-import {
-	comparablePath,
-	holdLockReason,
-	parseWorktreeList,
-	type WorktreeEntry,
-} from '../run/worktree-removal.ts';
+import { holdLockReason, parseWorktreeList, type WorktreeEntry } from '../run/worktree-removal.ts';
 import { changeGit, commitOf, probeGit, statusLines } from './land-git.ts';
 
 async function registrations(projectDir: string): Promise<undefined | WorktreeEntry[]> {

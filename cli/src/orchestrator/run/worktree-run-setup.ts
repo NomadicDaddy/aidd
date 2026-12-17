@@ -7,6 +7,7 @@ import type { AiddStore } from 'aidd-shared/metadata/store';
 import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
+import { worksInOwnWorktree } from 'aidd-shared/runs/isolation';
 import { join } from 'node:path';
 
 import type { MergeConflictResolver } from './merge-resolver.ts';
@@ -40,7 +41,9 @@ function warnForLiveAudit(plan: RunPlan): boolean {
 }
 
 function needsWorktree(plan: RunPlan, requested: boolean, hold: boolean): boolean {
-	return plan.mode === 'audit' || (requested && (hold || plan.mode === 'coding'));
+	return (
+		plan.mode === 'audit' || worksInOwnWorktree({ hold, mode: plan.mode, worktree: requested })
+	);
 }
 
 function handleMissingHead(plan: RunPlan, launcherManaged: boolean): null {

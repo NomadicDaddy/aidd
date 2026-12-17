@@ -2,19 +2,11 @@ import type { AiddMode } from 'aidd-shared/plan/types';
 
 import { createCliActiveRunId } from 'aidd-shared/metadata/active-runs/locate';
 import { acquireCheckoutLease, modeMayMutateCheckout } from 'aidd-shared/metadata/checkout-leases';
+import { worksInOwnWorktree } from 'aidd-shared/runs/isolation';
 import { AGENT_RUN_ID_ENV } from 'aidd-shared/subprocess-env';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { refuseNestedAgentRun } from './nested-run.ts';
-
-/** Whether this run promised to leave the project alone, so it takes no checkout lease. A held
- * read-only directive didn't: it still writes the hold's pin and records. */
-export function leavesProjectAlone(args: {
-	directiveReadonly?: boolean;
-	worktreeHold?: boolean;
-}): boolean {
-	return args.directiveReadonly === true && args.worktreeHold !== true;
-}
 
 /** One run's hold on the project's checkout, from before setup to the end of the run. */
 export interface RunCheckout {
@@ -67,8 +59,13 @@ export async function beginRunCheckout(
 	};
 	return {
 		afterWorktreeSetup: async (setup) => {
-			const isolated = setup.mode === 'coding' || setup.worktree?.hold === true;
-			if (isolated && setup.worktree !== undefined) await release();
+			const { mode, worktree } = setup;
+			const isolated = worksInOwnWorktree({
+				hold: worktree?.hold === true,
+				mode,
+				worktree: worktree !== undefined,
+			});
+			if (isolated) await release();
 		},
 		release,
 		retake: async () => {

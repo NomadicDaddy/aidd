@@ -5,10 +5,11 @@
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
+import { writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
+import { recoverPublication } from 'aidd-shared/runs/held-publication';
+
 import type { LandReport } from './land-check.ts';
 
-import { writeHeldPinFile } from '../run/held-pin-file.ts';
-import { recoverPublication } from '../run/held-publication.ts';
 import { refuse, withLandLease } from './land-lease.ts';
 import { findHeldPin, landingOf, noHeldRun, ownerBlock } from './land-preconditions.ts';
 

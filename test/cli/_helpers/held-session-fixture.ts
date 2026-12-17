@@ -3,21 +3,21 @@
 
 import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-
-import type { PublicationSeam } from '../../../cli/src/orchestrator/run/held-publication.ts';
 import type { HoldInput } from '../../../cli/src/orchestrator/run/hold-finalize.ts';
 import type { MergeCheck } from '../../../cli/src/orchestrator/run/staged-reference-landing.ts';
 import type { WorktreeFinalization } from '../../../cli/src/orchestrator/run/worktree-evidence.ts';
+import type { PublicationSeam } from '../../../shared/src/runs/held-publication.ts';
 
-import { readHeldPinFile, writeHeldPinFile } from '../../../cli/src/orchestrator/run/held-pin-file.ts';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { finalizeJoinedHold } from '../../../cli/src/orchestrator/run/joined-hold.ts';
 import {
 	prepareWorktreeRun,
 	worktreeOrchestratorDeps,
 } from '../../../cli/src/orchestrator/run/worktree-run-setup.ts';
 import { FileAiddStore } from '../../../shared/src/metadata/store.ts';
+import { readHeldPinFile, writeHeldPinFile } from '../../../shared/src/runs/held-pin-file.ts';
 import { testTempDir } from '../../_helpers/temp.ts';
 import { commitFile, git, initProject } from './held-run-fixture.ts';
 import { aidd, put } from './publishing-fixture.ts';

@@ -7,13 +7,13 @@
 // Linked checkouts share that directory, but each has its own `.aidd` and its own checkout lease. So
 // every file here names the checkout it was written from, and no other checkout may read it as its own.
 
-import { renameWithRetry } from 'aidd-shared/lib/atomicWrite';
-import { type HeldRunPin, isRecord, parseHeldPin } from 'aidd-shared/runs/held-pin';
 import { mkdir, open, readFile, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
-import { gitOutput } from './git-exec.ts';
-import { comparablePath } from './worktree-removal.ts';
+import { renameWithRetry } from '../lib/atomicWrite.ts';
+import { comparablePath } from '../lib/comparablePath.ts';
+import { gitOutput } from '../lib/gitOutput.ts';
+import { type HeldRunPin, isRecord, parseHeldPin } from './held-pin.ts';
 
 /** `<git common dir>/aidd`, shared by every worktree of the repository, or undefined when git
  * can't name it. */

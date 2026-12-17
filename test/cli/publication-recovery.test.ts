@@ -1,21 +1,21 @@
 // What recovery may rely on: which publication a pin came from, which checkout a journal belongs to,
 // and that the journal is whole before anything is written.
 
+import type { Publishing } from './_helpers/publishing-fixture.ts';
+
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'bun:test';
 
-import type { Publishing } from './_helpers/publishing-fixture.ts';
-
 import { findHeldPin } from '../../cli/src/orchestrator/land/land-preconditions.ts';
 import { settleHold } from '../../cli/src/orchestrator/land/land-settle.ts';
-import { readHeldPinFile, writeHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
+import { readHeldPinFile, writeHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';
 import {
 	pendingPublication,
 	recoverPublication,
 	startPublication,
-} from '../../cli/src/orchestrator/run/held-publication.ts';
+} from '../../shared/src/runs/held-publication.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { commitFile, git } from './_helpers/held-run-fixture.ts';
 import {

@@ -8,11 +8,12 @@ import { runStopFilePath } from 'aidd-shared/metadata/paths';
 import { resolveMilestone, UnknownMilestoneError } from 'aidd-shared/metadata/roadmap';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { readAiddVersion, resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
+import { leavesProjectAlone } from 'aidd-shared/runs/isolation';
 import { resolveRootDir } from 'aidd-shared/runtime';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
-import { beginRunCheckout, leavesProjectAlone, type RunCheckout } from './checkout-lease.ts';
+import { beginRunCheckout, type RunCheckout } from './checkout-lease.ts';
 import { formatConfigMatrix } from './config-matrix.ts';
 import { printHelp } from './help.ts';
 import { ensureMetadata } from './metadata/init.ts';

@@ -3,6 +3,8 @@
 
 import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 
+import { canHold } from 'aidd-shared/runs/isolation';
+
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
 import { prepareJoinedRun } from './join-hold.ts';
@@ -16,12 +18,10 @@ export interface HoldRequest {
 	holdSession?: string | undefined;
 }
 
-const HOLDABLE_MODES: ReadonlySet<string> = new Set(['coding', 'directive', 'validate']);
-
 /** Whether this run holds its branch for review; --hold on a run whose mode can't is refused. */
 export function holdRequested(plan: RunPlan, hold: boolean | undefined): boolean {
 	if (hold !== true) return false;
-	if (!HOLDABLE_MODES.has(plan.mode)) {
+	if (!canHold(plan.mode)) {
 		throw new Error(
 			`--hold applies to a coding, validate or directive run; this is a ${plan.mode} run.`,
 		);

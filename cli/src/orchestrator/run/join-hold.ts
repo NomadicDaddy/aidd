@@ -8,20 +8,21 @@
 import type { RunPlan } from 'aidd-shared/plan/types';
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
+import { comparablePath } from 'aidd-shared/lib/comparablePath';
+import { sourceChanges } from 'aidd-shared/runs/held-branch';
+import { readHeldPinFile, writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
+import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { readLandings } from 'aidd-shared/runs/held-runs';
 
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
 import { journalPath, readJournal } from '../land/land-journal.ts';
 import { gitOutput } from './git-exec.ts';
-import { readHeldPinFile, writeHeldPinFile } from './held-pin-file.ts';
-import { recoverPublication } from './held-publication.ts';
 import { recordAsHeldStepSees } from './held-record.ts';
-import { sourceChanges } from './hold-finalize.ts';
 import { liveOwner, ownerFor } from './hold-owner.ts';
 import { clearIterations, uncopiedIterations } from './iteration-evidence.ts';
 import { clearWorktreeMetadata, seedWorktreeMetadata } from './worktree-metadata-session.ts';
-import { comparablePath, holdLockReason, parseWorktreeList } from './worktree-removal.ts';
+import { holdLockReason, parseWorktreeList } from './worktree-removal.ts';
 
 export interface JoinRequest {
 	holdRunId: string;

@@ -1,15 +1,15 @@
 // Publishing a hold beside other users of the same records: a writer that takes the claim, as a panel
 // edit does, and a reader that has a file open.
 
+import type { Publishing } from './_helpers/publishing-fixture.ts';
+
 import { existsSync } from 'node:fs';
 import { mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'bun:test';
 
-import type { Publishing } from './_helpers/publishing-fixture.ts';
-
-import { writeWhole } from '../../cli/src/orchestrator/run/held-pin-file.ts';
 import { withMetadataWriteClaim } from '../../shared/src/metadata/metadata-write-claim.ts';
+import { writeWhole } from '../../shared/src/runs/held-pin-file.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { aidd, NOTES, publishing as publishingRun, RECORD } from './_helpers/publishing-fixture.ts';
 

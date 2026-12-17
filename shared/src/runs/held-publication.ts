@@ -15,13 +15,13 @@
 // Each publication has its own id, in the journal and in the pin it writes. The pin moves last, so a
 // pin carrying the journal's id means every file was written, whatever else the pin says.
 
-import { withMetadataWriteClaim } from 'aidd-shared/metadata/metadata-write-claim';
-import { metadataPath } from 'aidd-shared/metadata/paths';
-import { readOptional, sha256OrAbsent } from 'aidd-shared/metadata/records/snapshot';
-import { type HeldRunPin, parseHeldPin } from 'aidd-shared/runs/held-pin';
 import { rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
+import { pruneEmptyParents } from '../lib/pruneEmptyParents.ts';
+import { withMetadataWriteClaim } from '../metadata/metadata-write-claim.ts';
+import { metadataPath } from '../metadata/paths.ts';
+import { readOptional, sha256OrAbsent } from '../metadata/records/snapshot.ts';
 import {
 	aiddGitDir,
 	parseCheckoutFile,
@@ -31,7 +31,7 @@ import {
 	writeHeldPinFile,
 	writeWhole,
 } from './held-pin-file.ts';
-import { pruneEmptyParents } from './worktree-metadata-session.ts';
+import { type HeldRunPin, parseHeldPin } from './held-pin.ts';
 
 /** One canonical `.aidd` file a publication changes. `before` and `after` are a sha256 or
  * `absent`; `content` is the new bytes in base64, missing when there is nothing to write. */

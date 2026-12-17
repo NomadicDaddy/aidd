@@ -1,19 +1,18 @@
+import type { WorktreePlan } from '../../shared/src/plan/types.ts';
+import type { HoldInput } from '../../cli/src/orchestrator/run/hold-finalize.ts';
+
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 
-import type { WorktreePlan } from '../../shared/src/plan/types.ts';
-
-import type { HoldInput } from '../../cli/src/orchestrator/run/hold-finalize.ts';
-
 import { finalizeHeldWorktree } from '../../cli/src/orchestrator/run/worktree-hold.ts';
-import { readHeldPinFile } from '../../cli/src/orchestrator/run/held-pin-file.ts';
 import * as manager from '../../cli/src/orchestrator/run/worktree-manager.ts';
 import { seedWorktreeMetadata } from '../../cli/src/orchestrator/run/worktree-metadata-session.ts';
 import { worktreeOrchestratorDeps } from '../../cli/src/orchestrator/run/worktree-run-setup.ts';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
 import { orchestratorExitCodes } from '../../shared/src/orchestrator/result.ts';
+import { readHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import {

@@ -20,10 +20,11 @@
 // so a conflict parks the run with nothing — code or metadata — reaching the live tree; the
 // re-check inside writeBackWorktreeMetadata is a last-resort guard for edits racing in between.
 
+import { pruneEmptyParents } from 'aidd-shared/lib/pruneEmptyParents';
 import { metadataPath, STOP_FILE } from 'aidd-shared/metadata/paths';
 import { readOptional } from 'aidd-shared/metadata/records/snapshot';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /** Top-level `.aidd` entries that are volatile per-run state: owned by the live project
@@ -134,19 +135,6 @@ export async function clearWorktreeMetadata(worktreeDir: string): Promise<void> 
 	for (const rel of await walkMetadataFiles(root)) {
 		await rm(join(root, rel), { force: true });
 		await pruneEmptyParents(root, rel);
-	}
-}
-
-// After deleting a written-back file, drop now-empty ancestor directories (up to the metadata
-// root) so a deleted feature's directory does not linger. rmdir refuses non-empty directories,
-// which is exactly the stop condition.
-export async function pruneEmptyParents(targetRoot: string, rel: string): Promise<void> {
-	for (let dir = dirname(rel); dir !== '.' && dir !== ''; dir = dirname(dir)) {
-		try {
-			await rmdir(join(targetRoot, dir));
-		} catch {
-			return;
-		}
 	}
 }
 

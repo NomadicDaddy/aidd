@@ -259,6 +259,16 @@ export class LaunchService {
 	}
 
 	/**
+	 * Whether shutdown has closed admission, logging the refused resume when it has.
+	 * @param sessionId The session that would have resumed.
+	 * @returns True when the resume must not start.
+	 */
+	private refusedAtShutdown(sessionId: string): boolean {
+		if (this.admission.closed) webLogger.warn({ sessionId }, SHUTTING_DOWN);
+		return this.admission.closed;
+	}
+
+	/**
 	 * Recovers the session's root invocation, then resumes.
 	 *
 	 * The context above reads `initiator` and `launchTarget` back off the session row for one
@@ -271,16 +281,6 @@ export class LaunchService {
 	 * @param context
 	 * @param resolution
 	 */
-	/**
-	 * Whether shutdown has closed admission, logging the refused resume when it has.
-	 * @param sessionId The session that would have resumed.
-	 * @returns True when the resume must not start.
-	 */
-	private refusedAtShutdown(sessionId: string): boolean {
-		if (this.admission.closed) webLogger.warn({ sessionId }, SHUTTING_DOWN);
-		return this.admission.closed;
-	}
-
 	private async resumeExecution(
 		recipe: RecipeDefinition,
 		context: ExecutionContext,

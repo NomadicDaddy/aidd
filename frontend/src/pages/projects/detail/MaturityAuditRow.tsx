@@ -8,9 +8,10 @@ import { RelativeAge } from '../../../components/shared/RelativeAge.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import {
+	auditCompletionBadge,
 	auditFreshnessTitle,
 	auditFreshnessTone,
-	auditRunTone,
+	auditReportDate,
 	describeAuditAgeDays,
 } from './maturityOverviewUtils.ts';
 
@@ -24,6 +25,8 @@ interface MaturityAuditRowProps {
 export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: MaturityAuditRowProps) {
 	const skipSlug = `audit:${entry.auditName}`;
 	const skipped = entry.skipped;
+	const completionBadge = auditCompletionBadge(entry);
+	const reportDate = auditReportDate(entry);
 	return (
 		<div className="grid items-center gap-2 rounded-md border border-border px-2.5 py-1.5 sm:grid-cols-[minmax(0,24rem)_max-content] sm:justify-start">
 			<div className="flex min-w-0 items-center gap-2">
@@ -48,12 +51,15 @@ export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: Matur
 								{describeAuditAgeDays(entry.ageDays)}
 							</span>
 						) : null}
-						<Badge tone={auditRunTone(entry.lastRunStatus)}>
-							{entry.lastRunStatus ?? 'never run'}
-						</Badge>
-						{entry.lastReportAt ? (
+						<Badge tone={completionBadge.tone}>{completionBadge.label}</Badge>
+						{entry.lastCompletion?.finishedAt ? (
 							<span className="text-xs text-muted-foreground">
-								<RelativeAge value={entry.lastReportAt} />
+								run <RelativeAge value={entry.lastCompletion.finishedAt} />
+							</span>
+						) : null}
+						{reportDate ? (
+							<span className="text-xs text-muted-foreground">
+								report <RelativeAge value={reportDate} />
 							</span>
 						) : null}
 					</>

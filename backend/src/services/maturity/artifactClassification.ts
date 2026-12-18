@@ -1,5 +1,8 @@
 import { type ProjectAssuranceProfile } from 'aidd-shared';
-import { type AuditFreshnessContext } from 'aidd-shared/metadata/audit-freshness';
+import {
+	type AuditFreshnessContext,
+	latestAuditReportFileAt,
+} from 'aidd-shared/metadata/audit-freshness';
 import {
 	MATURITY_SKIP_FILE,
 	MATURITY_STALE_DAYS,
@@ -20,6 +23,7 @@ import type {
 
 import { auditReportFreshness } from '../audit/auditReportFreshness.ts';
 import { readJsonOrNull, statOrNull } from '../fsHelpers.ts';
+import { type AuditCompletion } from './auditCompletions.ts';
 
 const STALE_MS = MATURITY_STALE_DAYS * 86_400_000;
 const CHANGELOG_PROBE_BYTES = 4096;
@@ -28,14 +32,11 @@ export interface MaturityComputeInput {
 	artifactCheck: null | ProjectArtifactCheckSummary;
 	auditCatalogDir: string;
 	auditCatalogNames: string[];
+	/** Each audit's newest recorded completion in the project's run ledger. */
+	auditCompletions: ReadonlyMap<string, AuditCompletion>;
 	auditFreshnessContext?: AuditFreshnessContext;
 	featureStats: WebFeatureStats;
 	interview: null | ProjectInterviewProgress;
-	latestProjectAuditRun: {
-		finishedAt: null | number;
-		runId: string;
-		status: string;
-	} | null;
 	profile: ProjectAssuranceProfile;
 	projectDir: string;
 }
@@ -248,12 +249,15 @@ export async function classifyAuditEntry(
 	auditName: string,
 	projectDir: string,
 	skip: Set<string>,
-	latestRun: MaturityComputeInput['latestProjectAuditRun'],
+	completion: AuditCompletion | undefined,
 	freshnessContext: AuditFreshnessContext,
 ): Promise<AuditClassification> {
 	const slug = `audit:${auditName}`;
 	const skipped = skip.has(slug) || skip.has(auditName);
-	const reportFreshness = await auditReportFreshness(projectDir, auditName, freshnessContext);
+	const [reportFreshness, latestReportFileAt] = await Promise.all([
+		auditReportFreshness(projectDir, auditName, freshnessContext),
+		latestAuditReportFileAt(projectDir, auditName, freshnessContext),
+	]);
 	const freshness: MaturityAuditEntryDto['freshness'] = reportFreshness.status;
 	const status: MaturityArtifactStatus = skipped
 		? 'skipped'
@@ -267,19 +271,9 @@ export async function classifyAuditEntry(
 		auditName,
 		changes: reportFreshness.changes,
 		freshness,
+		lastCompletion: completion ?? null,
 		lastReportAt: reportFreshness.lastReportAt,
-		lastRunFinishedAt:
-			latestRun?.finishedAt !== null && latestRun?.finishedAt !== undefined
-				? new Date(latestRun.finishedAt).toISOString()
-				: null,
-		lastRunId: latestRun?.runId ?? null,
-		lastRunStatus: latestRun
-			? latestRun.status === 'completed'
-				? 'success'
-				: latestRun.status === 'failed' || latestRun.status === 'killed'
-					? 'failure'
-					: null
-			: null,
+		latestReportFileAt,
 		skipped,
 		staleReasons: reportFreshness.staleReasons,
 	};

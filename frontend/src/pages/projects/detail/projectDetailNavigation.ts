@@ -40,6 +40,20 @@ export function projectDetailTabSearchParams(
 	return next;
 }
 
+/** The Management tab's Re-run intake card, named by the URL fragment it scrolls itself to. */
+export const REINTAKE_CARD_ID = 'reintake';
+
+/**
+ * Where a project with no feature records is sent to create them: the Management tab, at the
+ * Re-run intake card, with nothing launched.
+ * @param current The page's current search parameters.
+ * @returns The search and hash to navigate to.
+ */
+export function reintakeCardLocation(current: URLSearchParams): { hash: string; search: string } {
+	const search = projectDetailTabSearchParams(current, 'management').toString();
+	return { hash: `#${REINTAKE_CARD_ID}`, search: `?${search}` };
+}
+
 /**
  * The tab named by the URL, with an unrecognized one removed rather than only ignored.
  *

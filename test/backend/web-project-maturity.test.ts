@@ -295,7 +295,7 @@ describe('project maturity routes', () => {
 			});
 			expect(featureResponse.status).toBe(200);
 			expect(await featureResponse.json()).toEqual({
-				hint: 'Navigate to feature creation flow.',
+				hint: "Create feature records with Re-run intake on the project's Management tab.",
 				invocation: 'feature',
 				slug: 'feature.json',
 			});

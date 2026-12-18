@@ -165,19 +165,12 @@ async function readReportDirEntries(
 	return await pending;
 }
 
-// Only the newest surviving report is ever returned, so stat the candidates first and read
-// exactly the one that wins. Reading every historical report of every audit up front cost
-// ~116 ms per request on a 335-file report directory to discard all but 39 of the bodies.
-// Whether a report is excluded can only be seen in the content, so walk newest-first and read
-// until one passes — the same result, and still one read in the common case where the newest
-// report is not excluded.
-async function latestAuditReport(
-	projectDir: string,
+// The audit's report files, newest first, whatever they record.
+async function stampedReports(
+	reportDir: string,
 	auditName: string,
-	excludedReportMarkers: readonly string[],
 	context?: AuditFreshnessContext,
-): Promise<AuditReportSnapshot | null> {
-	const reportDir = auditReportsDir(projectDir);
+): Promise<{ entry: string; mtimeMs: number }[]> {
 	const entries = await readReportDirEntries(reportDir, context);
 	const matching = entries.filter(
 		(entry) => entry.startsWith(`${auditName}-`) && entry.endsWith('.md'),
@@ -192,9 +185,42 @@ async function latestAuditReport(
 			}
 		}),
 	);
-	const candidates = stamped
+	return stamped
 		.filter((item): item is { entry: string; mtimeMs: number } => item !== null)
 		.sort((left, right) => right.mtimeMs - left.mtimeMs);
+}
+
+/**
+ * When the audit's newest report file was written, counting reports that are not evidence, such
+ * as one recording that the audit could not run.
+ * @param projectDir The project whose audit reports are read.
+ * @param auditName The audit to look for.
+ * @param context The per-request cache shared by every audit of one project.
+ * @returns The newest report file's modification time, or null when the audit has none.
+ */
+export async function latestAuditReportFileAt(
+	projectDir: string,
+	auditName: string,
+	context?: AuditFreshnessContext,
+): Promise<null | string> {
+	const [newest] = await stampedReports(auditReportsDir(projectDir), auditName, context);
+	return newest ? new Date(newest.mtimeMs).toISOString() : null;
+}
+
+// Only the newest surviving report is ever returned, so stat the candidates first and read
+// exactly the one that wins. Reading every historical report of every audit up front cost
+// ~116 ms per request on a 335-file report directory to discard all but 39 of the bodies.
+// Whether a report is excluded can only be seen in the content, so walk newest-first and read
+// until one passes — the same result, and still one read in the common case where the newest
+// report is not excluded.
+async function latestAuditReport(
+	projectDir: string,
+	auditName: string,
+	excludedReportMarkers: readonly string[],
+	context?: AuditFreshnessContext,
+): Promise<AuditReportSnapshot | null> {
+	const reportDir = auditReportsDir(projectDir);
+	const candidates = await stampedReports(reportDir, auditName, context);
 	for (const candidate of candidates) {
 		let content: string;
 		try {

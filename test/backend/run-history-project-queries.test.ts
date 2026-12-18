@@ -7,7 +7,6 @@ import { wrapWebDatabase } from '../../backend/src/db/client.ts';
 import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import { directorCycles, runs } from '../../backend/src/db/schema.ts';
 import {
-	latestProjectAuditRun,
 	listRuns,
 	listRunsForProjectPage,
 	listRunsPage,
@@ -56,88 +55,23 @@ function makeContext(dataDir = 'd:/__aidd_test_history__/data'): QueriesContext 
 }
 
 describe('project-scoped run history queries', () => {
-	test('latestProjectAuditRun finds a project audit hidden beyond a 50-row global window', async () => {
+	test('a project filter tolerates separator-style differences between stored and queried paths', async () => {
 		const ctx = makeContext();
-		const projA = 'd:/applications/projA';
-		const projB = 'd:/applications/projB';
-		// One older audit for projA, then 60 newer audits for projB. The previous
-		// implementation read only the 60 newest audit rows globally and matched in memory,
-		// so projA's audit fell outside the window and was reported as missing.
+		// Stored with backslashes, queried with forward slashes. A missing directory keeps the
+		// first page's CLI heartbeat scan empty, so the assertion reads the database only.
 		await ctx.db.insert(runs).values(
 			seedRun({
-				id: 'audit_a_old',
-				mode: 'audit',
-				projectName: 'projA',
-				projectPath: projA,
-				startedAt: 1_000,
-			}),
-		);
-		for (let i = 0; i < 60; i++) {
-			await ctx.db.insert(runs).values(
-				seedRun({
-					id: `audit_b_${i}`,
-					mode: 'audit',
-					projectName: 'projB',
-					projectPath: projB,
-					startedAt: 2_000 + i,
-				}),
-			);
-		}
-
-		const latest = await latestProjectAuditRun(ctx, projA);
-		expect(latest?.runId).toBe('audit_a_old');
-	});
-
-	test('latestProjectAuditRun returns the newest audit run for the project', async () => {
-		const ctx = makeContext();
-		const projA = 'd:/applications/projA';
-		await ctx.db.insert(runs).values(
-			seedRun({
-				id: 'audit_a1',
-				mode: 'audit',
-				projectName: 'projA',
-				projectPath: projA,
-				startedAt: 1_000,
-			}),
-		);
-		await ctx.db.insert(runs).values(
-			seedRun({
-				id: 'audit_a2',
-				mode: 'audit',
-				projectName: 'projA',
-				projectPath: projA,
-				startedAt: 5_000,
-			}),
-		);
-		await ctx.db.insert(runs).values(
-			seedRun({
-				id: 'audit_a3',
-				mode: 'audit',
-				projectName: 'projA',
-				projectPath: projA,
-				startedAt: 3_000,
-			}),
-		);
-
-		const latest = await latestProjectAuditRun(ctx, projA);
-		expect(latest?.runId).toBe('audit_a2');
-	});
-
-	test('latestProjectAuditRun tolerates separator-style differences between stored and queried paths', async () => {
-		const ctx = makeContext();
-		// Stored with backslashes, queried with forward slashes.
-		await ctx.db.insert(runs).values(
-			seedRun({
-				id: 'audit_sep',
-				mode: 'audit',
+				id: 'run_sep',
 				projectName: 'projSep',
-				projectPath: 'd:\\applications\\projSep',
-				startedAt: 1_000,
+				projectPath: 'd:\\__aidd_test_history__\\projSep',
+				startedAt: Date.now(),
 			}),
 		);
 
-		const latest = await latestProjectAuditRun(ctx, 'd:/applications/projSep');
-		expect(latest?.runId).toBe('audit_sep');
+		const page = await listRunsForProjectPage(ctx, 'd:/__aidd_test_history__/projSep', {
+			limit: 5,
+		});
+		expect(page.items.map((run) => run.id)).toEqual(['run_sep']);
 	});
 
 	test('listRunsForProjectPage scopes and paginates within a single project', async () => {

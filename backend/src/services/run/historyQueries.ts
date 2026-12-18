@@ -219,37 +219,6 @@ export async function hasActiveRunForProject(
 	return (await listRunsForProject(ctx, projectPath, 1, 'running')).length > 0;
 }
 
-export async function latestProjectAuditRun(
-	ctx: QueriesContext,
-	projectPath: string,
-): Promise<{
-	finishedAt: null | number;
-	runId: string;
-	status: WebRunStatus;
-} | null> {
-	// Filter by mode + project in SQL before ordering so the single newest audit run for THIS
-	// project is selected directly. The previous global "newest 50 audit runs, then match in
-	// memory" could miss a project's latest audit once 50 newer audit runs existed elsewhere.
-	const match = (
-		await ctx.db
-			.select({
-				completedAt: runs.completedAt,
-				id: runs.id,
-				status: runs.status,
-			})
-			.from(runs)
-			.where(and(eq(runs.mode, 'audit'), projectPathFilter(projectPath)))
-			.orderBy(desc(runs.startedAt))
-			.limit(1)
-	)[0];
-	if (!match) return null;
-	return {
-		finishedAt: match.completedAt,
-		runId: match.id,
-		status: match.status as WebRunStatus,
-	};
-}
-
 export async function updateProjectPathReferences(
 	ctx: QueriesContext,
 	sourcePath: string,

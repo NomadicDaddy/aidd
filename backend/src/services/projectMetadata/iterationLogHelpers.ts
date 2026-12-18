@@ -9,6 +9,7 @@ import type {
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { readJsonOrNull, readTextOrNull } from '../fsHelpers.ts';
+import { type AuditCompletion, auditCompletionsFromLedger } from '../maturity/auditCompletions.ts';
 import {
 	ITERATION_SCAN_LIMIT,
 	iterationEntryNumber,
@@ -27,6 +28,8 @@ const localIterationScanLimit = ITERATION_SCAN_LIMIT;
 const localRunResultLimit = 20;
 
 export interface ProjectRunLedgerMetadata {
+	/** Each audit's newest recorded completion, across the whole ledger. */
+	auditCompletions: Map<string, AuditCompletion>;
 	localRuns: ProjectLocalRunDto[];
 	runIds: Set<string>;
 	usage: ProjectUsageSummaryDto;
@@ -105,6 +108,7 @@ export async function gatherRunLedgerMetadata(
 ): Promise<ProjectRunLedgerMetadata> {
 	const content = await readTextOrNull(join(metadataDir, 'runs.jsonl'));
 	const empty = {
+		auditCompletions: new Map<string, AuditCompletion>(),
 		localRuns: [],
 		runIds: new Set<string>(),
 		usage: projectUsageFromLedgerEntries([]),
@@ -148,7 +152,12 @@ export async function gatherRunLedgerMetadata(
 		summary: { count: localRuns.length, total: finalizedEntries.length },
 		target: join(metadataDir, 'runs.jsonl'),
 	});
-	return { localRuns, runIds, usage: projectUsageFromLedgerEntries(entries) };
+	return {
+		auditCompletions: auditCompletionsFromLedger(finalizedEntries),
+		localRuns,
+		runIds,
+		usage: projectUsageFromLedgerEntries(entries),
+	};
 }
 
 // Drop iterations that belong to an orphaned run — one whose runId is absent from the runs.jsonl

@@ -43,7 +43,7 @@ const wrap = (el) => renderToStaticMarkup(h(MemoryRouter, null,
 	h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { enabled: false } } }) }, el)));
 const fleet = (projects) => wrap(h(FleetMaturityCard, { isError: false, isLoading: false, onRetry: () => {}, projects }));
 const overview = (state) => wrap(h(MaturityOverview, { maturity: { ...badge(state, 7),
-	auditProfileBucket: null, auditProfileLabel: null, nextAction: null, skip: [], stages: [] },
+	auditProfileBucket: null, auditProfileLabel: null, nextAction: null, refreshActions: [], skip: [], stages: [] },
 	projectId: 'p', projectPath: 'D:/x/p' }));
 const card = (state) => wrap(h(ProjectCard, { gitStatus: undefined, portStatus: undefined, project: {
 	activeRuns: [], artifactHealth: 'fresh', id: 'p', name: 'proj', path: 'D:/x/proj', phase: 'coding',

@@ -6,6 +6,7 @@ import type {
 	MaturityArtifact,
 	MaturityAuditEntry,
 	MaturityNextAction,
+	MaturityStage,
 	MaturityStageStatus,
 } from '../../../api/types.ts';
 import type { Tone } from '../../../lib/tones.ts';
@@ -67,10 +68,25 @@ export function describeAuditAgeDays(ageDays: null | number): null | string {
 	return `${ageDays} days old`;
 }
 
-export function auditRunTone(status: MaturityAuditEntry['lastRunStatus']): Tone {
-	if (status === 'success') return 'emerald';
-	if (status === 'failure') return 'red';
-	return 'neutral';
+/**
+ * What a row says about the audit's own runs. Only a run ledger line naming the audit counts as a
+ * completion; a report without one is "no recorded completion", never "never run", which would
+ * contradict the report beside it.
+ */
+export function auditCompletionBadge(entry: MaturityAuditEntry): { label: string; tone: Tone } {
+	const completion = entry.lastCompletion;
+	if (completion) {
+		const findings =
+			completion.findings === 1 ? '1 finding' : `${completion.findings} findings`;
+		return { label: `completed, ${findings}`, tone: 'emerald' };
+	}
+	if (entry.latestReportFileAt) return { label: 'no recorded completion', tone: 'amber' };
+	return { label: 'never run', tone: 'neutral' };
+}
+
+/** The report date a row shows: the newest real report, or with no completion the newest file. */
+export function auditReportDate(entry: MaturityAuditEntry): null | string {
+	return entry.lastCompletion ? entry.lastReportAt : entry.latestReportFileAt;
 }
 
 export function nextActionLabel(action: MaturityNextAction): string {
@@ -80,6 +96,20 @@ export function nextActionLabel(action: MaturityNextAction): string {
 		return `Run skill: ${action.skillId ?? action.slug}`;
 	}
 	if (action.invocation === 'profile') return 'Create profile';
-	if (action.invocation === 'feature') return 'Create feature';
+	// A project with no feature records gets them from re-intake; the step opens that card.
+	if (action.invocation === 'feature') return 'Re-run intake';
 	return `Run: ${action.command ?? action.slug}`;
+}
+
+/**
+ * The stage an action belongs to, named only when it isn't the current stage, so a step from an
+ * earlier stage says where it comes from.
+ */
+export function actionStageLabel(
+	action: MaturityNextAction,
+	currentStageId: null | string,
+	stages: readonly MaturityStage[],
+): null | string {
+	if (action.stageId === currentStageId) return null;
+	return stages.find((stage) => stage.id === action.stageId)?.label ?? action.stageId;
 }

@@ -15,7 +15,6 @@ import type {
 	ProjectMetadataDto,
 	WebFeatureStats,
 } from '../types.ts';
-import type { MaturityComputeInput } from './maturityCompute.ts';
 
 import { getProjectInterviewProgress } from './interviewService.ts';
 import { computeMaturity, toMaturityBadge } from './maturityCompute.ts';
@@ -48,9 +47,6 @@ import {
 export interface MaturityContext {
 	auditCatalogDir: string;
 	auditCatalogNames: readonly string[];
-	getLatestProjectAuditRun: (
-		projectPath: string,
-	) => Promise<MaturityComputeInput['latestProjectAuditRun']>;
 }
 
 function emptyMaturityBadge(): MaturityBadgeDto {
@@ -118,7 +114,7 @@ export async function gatherProjectMetadata(
 		readProjectAssuranceProfile(projectDir),
 		readCliActiveRunRecords(projectDir).catch(() => []),
 	]);
-	const { localRuns, runIds: ledgerRunIds, usage } = runLedger;
+	const { auditCompletions, localRuns, runIds: ledgerRunIds, usage } = runLedger;
 	// A 'started' iteration artifact reads as 'running'; reconcile that against active-runs/ so an
 	// abandoned run (no live record) is surfaced as terminal rather than a perpetual in-progress row.
 	const liveActiveRunIds = new Set(liveActiveRuns.map((run) => run.id));
@@ -133,18 +129,16 @@ export async function gatherProjectMetadata(
 	let maturityDetail: MaturityDto | null = null;
 	let maturity: MaturityBadgeDto = emptyMaturityBadge();
 	if (options.maturityContext && options.featureStats) {
-		const latestProjectAuditRun =
-			await options.maturityContext.getLatestProjectAuditRun(projectDir);
 		maturityDetail = await computeMaturity({
 			artifactCheck,
 			auditCatalogDir: options.maturityContext.auditCatalogDir,
 			auditCatalogNames: [...options.maturityContext.auditCatalogNames],
+			auditCompletions,
 			...(options.auditFreshnessContext
 				? { auditFreshnessContext: options.auditFreshnessContext }
 				: {}),
 			featureStats: options.featureStats,
 			interview,
-			latestProjectAuditRun,
 			profile,
 			projectDir,
 		});

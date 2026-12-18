@@ -111,7 +111,7 @@ export async function dispatchMaturityRunNext(
 		}
 		case 'feature': {
 			return {
-				hint: 'Navigate to feature creation flow.',
+				hint: "Create feature records with Re-run intake on the project's Management tab.",
 				invocation: 'feature',
 				slug: input.slug,
 			};

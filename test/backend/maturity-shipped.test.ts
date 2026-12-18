@@ -47,6 +47,7 @@ async function computeFor(
 		artifactCheck: null,
 		auditCatalogDir: catalogDir,
 		auditCatalogNames: [],
+		auditCompletions: new Map(),
 		featureStats: {
 			closed: 0,
 			deferred: 0,
@@ -58,7 +59,6 @@ async function computeFor(
 			waitingApproval: 0,
 		},
 		interview: null,
-		latestProjectAuditRun: null,
 		profile,
 		projectDir,
 	});

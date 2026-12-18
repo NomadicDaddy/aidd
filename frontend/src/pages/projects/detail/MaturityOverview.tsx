@@ -1,6 +1,7 @@
 import { default as Copy } from 'lucide-react/dist/esm/icons/copy';
 import { default as Play } from 'lucide-react/dist/esm/icons/play';
 import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
 import type { MaturityRunNextRequest } from '../../../api/maturity.ts';
@@ -18,7 +19,9 @@ import { maturityRingLabel, maturityStateLabel } from '../../../lib/maturityStat
 import { microLabelClass } from '../../../lib/typography.ts';
 import { defaultExpandedMaturityStageIds } from './maturityExpansion.ts';
 import { nextActionLabel } from './maturityOverviewUtils.ts';
+import { MaturityRefreshActions } from './MaturityRefreshActions.tsx';
 import { MaturityStageBlock } from './MaturityStageBlock.tsx';
+import { reintakeCardLocation } from './projectDetailNavigation.ts';
 
 export function MaturityOverview({
 	maturity,
@@ -29,6 +32,8 @@ export function MaturityOverview({
 	projectId: string;
 	projectPath: string;
 }) {
+	const navigate = useNavigate();
+	const [searchParams] = useSearchParams();
 	const skipMutation = useUpdateMaturitySkip(projectId);
 	const runMutation = useRunMaturityNext(projectId);
 	// One launch target for every maturity action launched from this card.
@@ -95,6 +100,10 @@ export function MaturityOverview({
 	}
 
 	function runNextAction(action: MaturityNextAction): void {
+		if (action.invocation === 'feature') {
+			void navigate(reintakeCardLocation(searchParams));
+			return;
+		}
 		if (action.invocation === 'manual') {
 			if (action.target) {
 				void navigator.clipboard
@@ -234,6 +243,13 @@ export function MaturityOverview({
 					})}
 				</div>
 			</div>
+			<MaturityRefreshActions
+				actions={maturity.refreshActions}
+				currentStageId={maturity.currentStageId}
+				disabled={disabled}
+				onRun={runNextAction}
+				stages={maturity.stages}
+			/>
 		</Card>
 	);
 }

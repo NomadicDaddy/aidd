@@ -24,10 +24,15 @@ export interface MaturityAuditEntry {
 	auditName: string;
 	changes: AuditReportCodeChanges | null;
 	freshness: 'fresh' | 'missing' | 'stale';
+	/** This audit's newest recorded completion in the run ledger, or null when no run recorded one. */
+	lastCompletion: {
+		findings: number;
+		finishedAt: null | string;
+		runId: null | string;
+	} | null;
 	lastReportAt: null | string;
-	lastRunFinishedAt: null | string;
-	lastRunId: null | string;
-	lastRunStatus: 'failure' | 'success' | null;
+	/** The newest report file of any kind, including one recording that the audit could not run. */
+	latestReportFileAt: null | string;
 	skipped: boolean;
 	staleReasons: AuditReportStaleReason[];
 }
@@ -89,6 +94,8 @@ export interface MaturityDetail extends MaturityBadge {
 	auditProfileBucket: null | string;
 	auditProfileLabel: null | string;
 	nextAction: MaturityNextAction | null;
+	/** Every stale item across all stages, listed whether or not coverage is full. */
+	refreshActions: MaturityNextAction[];
 	skip: string[];
 	stages: MaturityStage[];
 }

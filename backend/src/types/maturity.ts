@@ -16,10 +16,15 @@ export interface MaturityAuditEntryDto {
 		sourceLines: number;
 	} | null;
 	freshness: 'fresh' | 'missing' | 'stale';
+	/** This audit's newest recorded completion in the run ledger, or null when no run recorded one. */
+	lastCompletion: {
+		findings: number;
+		finishedAt: null | string;
+		runId: null | string;
+	} | null;
 	lastReportAt: null | string;
-	lastRunFinishedAt: null | string;
-	lastRunId: null | string;
-	lastRunStatus: 'failure' | 'success' | null;
+	/** The newest report file of any kind, including one recording that the audit could not run. */
+	latestReportFileAt: null | string;
 	skipped: boolean;
 	staleReasons: ('age' | 'baseline_missing' | 'code_commits' | 'source_files' | 'source_lines')[];
 }
@@ -90,6 +95,8 @@ export interface MaturityDto extends MaturityBadgeDto {
 	auditProfileBucket: null | string;
 	auditProfileLabel: null | string;
 	nextAction: MaturityNextActionDto | null;
+	/** Every stale item across all stages, listed whether or not coverage is full. */
+	refreshActions: MaturityNextActionDto[];
 	skip: string[];
 	stages: MaturityStageDto[];
 }

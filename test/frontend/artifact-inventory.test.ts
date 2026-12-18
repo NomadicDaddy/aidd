@@ -38,6 +38,7 @@ const maturity: MaturityDetail = {
 	nextArtifactLabel: null,
 	nextArtifactSlug: null,
 	percent: 100,
+	refreshActions: [],
 	skip: [],
 	stages: [
 		{

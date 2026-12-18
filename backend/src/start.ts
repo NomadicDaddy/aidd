@@ -136,7 +136,6 @@ export async function startWebServer(
 		directAiService,
 		projectService,
 		rootDir: options.rootDir,
-		runService,
 		settingsService,
 	});
 	await appLauncherService.reconcileOnBoot();

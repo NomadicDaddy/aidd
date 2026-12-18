@@ -144,6 +144,7 @@ describe('maturity producers', () => {
 				artifactCheck,
 				auditCatalogDir: catalogDir,
 				auditCatalogNames: [AUDIT],
+				auditCompletions: new Map(),
 				auditFreshnessContext: createAuditFreshnessContext(),
 				featureStats: {
 					closed: 0,
@@ -156,7 +157,6 @@ describe('maturity producers', () => {
 					waitingApproval: 0,
 				},
 				interview: null,
-				latestProjectAuditRun: null,
 				profile: serverProfile,
 				projectDir,
 			});

@@ -46,6 +46,7 @@ describe('maturity compute audit freshness', () => {
 				artifactCheck: null,
 				auditCatalogDir: catalogDir,
 				auditCatalogNames: ['SECURITY'],
+				auditCompletions: new Map(),
 				auditFreshnessContext,
 				featureStats: {
 					closed: 0,
@@ -58,7 +59,6 @@ describe('maturity compute audit freshness', () => {
 					waitingApproval: 0,
 				},
 				interview: null,
-				latestProjectAuditRun: null,
 				profile: publicProfile,
 				projectDir,
 			});

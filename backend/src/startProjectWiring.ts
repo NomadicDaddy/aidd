@@ -23,7 +23,6 @@ export interface ProjectAdvisorWiring {
 	directAiService: DirectAiService;
 	projectService: ProjectService;
 	rootDir: string;
-	runService: RunService;
 	settingsService: SettingsService;
 }
 
@@ -57,11 +56,10 @@ export function wireProjectExecutionState(wiring: ProjectExecutionStateWiring): 
  * @param wiring The project service to wire, and the services and root directory it reads through.
  */
 export async function wireProjectAdvisors(wiring: ProjectAdvisorWiring): Promise<void> {
-	const { directAiService, projectService, rootDir, runService, settingsService } = wiring;
+	const { directAiService, projectService, rootDir, settingsService } = wiring;
 	projectService.setMaturityContext({
 		auditCatalogDir: rootDir,
 		auditCatalogNames: await listProjectAuditCatalog(rootDir),
-		getLatestProjectAuditRun: (projectPath) => runService.latestProjectAuditRun(projectPath),
 	});
 	projectService.setAdvisor({
 		backendFactory: createBackend,

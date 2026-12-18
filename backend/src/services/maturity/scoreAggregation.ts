@@ -8,7 +8,7 @@ import {
 	loadAuditProfileMapping,
 	loadAuditProfileOverrides,
 } from 'aidd-shared/metadata/audit-profile-mapping';
-import { MATURITY_INVOCATIONS, MATURITY_STAGES } from 'aidd-shared/metadata/maturity';
+import { MATURITY_STAGES } from 'aidd-shared/metadata/maturity';
 import { readProjectAuditEvidence } from 'aidd-shared/metadata/project-surfaces';
 
 import type {
@@ -17,7 +17,6 @@ import type {
 	MaturityAuditEntryDto,
 	MaturityBadgeDto,
 	MaturityDto,
-	MaturityNextActionDto,
 	MaturityStageDto,
 	MaturityStageId,
 	MaturityStageStatus,
@@ -30,6 +29,7 @@ import {
 	classifyAuditEntry,
 	loadMaturitySkip,
 } from './artifactClassification.ts';
+import { buildNextAction, buildRefreshActions } from './maturityActions.ts';
 
 function countsAsComplete(status: MaturityArtifactStatus): boolean {
 	return status === 'fresh' || status === 'stale' || status === 'skipped';
@@ -42,75 +42,6 @@ function classifyStageStatus(artifacts: MaturityArtifactDto[]): MaturityStageSta
 	if (presentCount === required.length) return 'complete';
 	if (presentCount === 0) return 'empty';
 	return 'partial';
-}
-
-function buildNextAction(
-	stage: MaturityStageDto,
-	auditEntries: MaturityAuditEntryDto[],
-): MaturityNextActionDto | null {
-	if (stage.id === 'audited') {
-		const target =
-			auditEntries.find((entry) => !entry.skipped && entry.freshness === 'missing') ??
-			auditEntries.find((entry) => !entry.skipped && entry.freshness === 'stale');
-		if (!target) return null;
-		return {
-			auditName: target.auditName,
-			invocation: 'audit',
-			slug: `audit:${target.auditName}`,
-			stageId: stage.id,
-		};
-	}
-	const target =
-		stage.artifacts.find((a) => a.required && a.status === 'missing') ??
-		stage.artifacts.find((a) => a.required && a.status === 'stale');
-	if (!target) return null;
-	const definition = MATURITY_INVOCATIONS[target.slug];
-	if (!definition) {
-		return {
-			invocation: 'manual',
-			slug: target.slug,
-			stageId: stage.id,
-		};
-	}
-	switch (definition.kind) {
-		case 'audit':
-			return {
-				invocation: 'audit',
-				slug: target.slug,
-				stageId: stage.id,
-			};
-		case 'feature':
-			return {
-				invocation: 'feature',
-				slug: target.slug,
-				stageId: stage.id,
-			};
-		case 'manual':
-			return {
-				hint: definition.hint,
-				invocation: 'manual',
-				slug: target.slug,
-				stageId: stage.id,
-				target: definition.target,
-			};
-		case 'profile':
-			return {
-				hint: 'Create .aidd/project-profile.json from the inferred project profile.',
-				invocation: 'profile',
-				slug: target.slug,
-				stageId: stage.id,
-			};
-		case 'skill':
-			return {
-				command: `${definition.skillId}${definition.args ? ` ${definition.args}` : ''}`,
-				invocation: 'skill',
-				...(definition.args ? { args: definition.args } : {}),
-				...(definition.postScript ? { postScript: definition.postScript } : {}),
-				skillId: definition.skillId,
-				slug: target.slug,
-				stageId: stage.id,
-			};
-	}
 }
 
 import type { ProjectAssuranceProfile } from 'aidd-shared';
@@ -183,7 +114,7 @@ export async function computeMaturity(input: MaturityComputeInput): Promise<Matu
 						auditName,
 						input.projectDir,
 						skip,
-						input.latestProjectAuditRun,
+						input.auditCompletions.get(auditName),
 						auditFreshnessContext,
 					),
 				),
@@ -249,6 +180,7 @@ export async function computeMaturity(input: MaturityComputeInput): Promise<Matu
 		nextArtifactLabel: nextArtifact?.label ?? null,
 		nextArtifactSlug: nextArtifact?.slug ?? null,
 		percent,
+		refreshActions: buildRefreshActions(stages, auditEntries),
 		skip: [...skip],
 		stages,
 		stageStatuses,

@@ -12,7 +12,6 @@ import {
 	annotatedWebRunRecord,
 	getRun as getRunInternal,
 	hasActiveRunForProject as hasActiveRunForProjectInternal,
-	latestProjectAuditRun as latestProjectAuditRunInternal,
 	listActiveRunSummaries as listActiveRunSummariesInternal,
 	listRunsForProject as listRunsForProjectInternal,
 	listRunsForProjectPage as listRunsForProjectPageInternal,
@@ -87,14 +86,6 @@ export class RunQueryService {
 		projectPaths: readonly string[],
 	): Promise<ReadonlyMap<string, ProjectActiveRunSummary>> {
 		return listActiveRunSummariesInternal(this.queriesContext(), projectPaths);
-	}
-
-	async latestProjectAuditRun(projectPath: string): Promise<{
-		finishedAt: null | number;
-		runId: string;
-		status: WebRunStatus;
-	} | null> {
-		return latestProjectAuditRunInternal(this.queriesContext(), projectPath);
 	}
 
 	async updateProjectPathReferences(sourcePath: string, destinationPath: string): Promise<void> {

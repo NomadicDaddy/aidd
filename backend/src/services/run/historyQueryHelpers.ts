@@ -35,11 +35,9 @@ export function combineFilters(...filters: (SQL | undefined)[]): SQL | undefined
 // SQL mirror of normalizeComparablePath()/pathsMatch(): every platform folds '/' to '\', and
 // win32 compares case-insensitively. Pushing that normalization into the WHERE clause lets the
 // database filter to the requested project and stop early (the started_at-ordered scan returns
-// only the matching rows) instead of reading every recent run into memory for a pathsMatch() pass
-// — and lets latestProjectAuditRun select the project's newest audit directly rather than scanning
-// a global window. The binary idx_runs_project_path index cannot serve the win32 case-fold, so
-// this is an intentional filtered scan; the gain is bounding the result set in SQL rather than in
-// memory (and fixing the correctness bug where latestProjectAuditRun missed a project's newest run).
+// only the matching rows) instead of reading every recent run into memory for a pathsMatch() pass.
+// The binary idx_runs_project_path index cannot serve the win32 case-fold, so this is an
+// intentional filtered scan; the gain is bounding the result set in SQL rather than in memory.
 export function projectPathFilter(projectPath: string): SQL {
 	const normalizedColumn = sql`replace(${runs.projectPath}, '/', '\\')`;
 	const target = projectPath.replaceAll('/', '\\');

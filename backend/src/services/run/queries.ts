@@ -16,7 +16,6 @@ export async function getRun(
 export { reconcileStaleRuns, sweepOrphanedRuns } from './activeRunQueries.ts';
 export {
 	hasActiveRunForProject,
-	latestProjectAuditRun,
 	listRuns,
 	listRunsForProject,
 	listRunsForProjectPage,

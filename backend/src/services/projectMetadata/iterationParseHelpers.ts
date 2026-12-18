@@ -37,6 +37,7 @@ export interface RawRunLedgerEntry {
 	aiddVersion?: unknown;
 	aiSummary?: unknown;
 	artifactWarnings?: unknown;
+	auditFindings?: unknown;
 	backend?: unknown;
 	backendExitCode?: unknown;
 	commitsCreated?: unknown;

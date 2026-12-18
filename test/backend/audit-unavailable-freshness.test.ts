@@ -31,7 +31,7 @@ describe('could-not-run reports on panel surfaces', () => {
 				'LIGHTHOUSE',
 				projectDir,
 				new Set(),
-				null,
+				undefined,
 				context,
 			);
 			expect(entry.freshness).toBe('missing');
@@ -79,7 +79,7 @@ describe('could-not-run reports on panel surfaces', () => {
 				'SECURITY',
 				projectDir,
 				new Set(),
-				null,
+				undefined,
 				context,
 			);
 			expect(entry.freshness).toBe('fresh');

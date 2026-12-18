@@ -128,6 +128,7 @@ export async function getProjectDetail(
 			nextArtifactLabel: null,
 			nextArtifactSlug: null,
 			percent: 0,
+			refreshActions: [],
 			skip: [],
 			stages: [],
 			stageStatuses: [],

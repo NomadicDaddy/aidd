@@ -18,7 +18,7 @@ All notable public aidd releases are documented here.
 
 - **Schedule** on a recipe's launch form is now off while **Hold for review** is ticked by choice, with the reason beside it, since a scheduled session holds only when the recipe requires it. Before, scheduling dropped the tick without a word.
 - The **Held for review** badge's tooltip no longer says main is unchanged, which stopped being true once the work landed. It now says the run kept its commits on a branch for review instead of merging them.
-- The `catalog-usage` skill reads the panel's launch telemetry again. Each item's launches in the window (90 days by default, `--days <n>` to change it) and its last launch come from the panel, and an item nothing references with a known zero of launches is marked a candidate for retirement. The counts are known only when the panel's recorded history is complete from before the window starts, so until then they read `unknown` and nothing is a candidate. A panel that isn't running, doesn't answer within 10 seconds, or answers without its list of resources leaves every count `unknown`.
+- The `catalog-usage` skill reads the panel's launch telemetry again. Each item's launches in the window (90 days by default, `--days <n>` to change it) and its last launch come from the panel, and an item nothing references with a known zero of launches is marked a candidate for retirement. The counts are known only when the panel's recorded history is complete from before the window starts, so until then they read `unknown` and nothing is a candidate. A panel that isn't running, doesn't answer within 10 seconds, or answers without a readable list of resources leaves every count `unknown`.
 
 ### Fixed
 

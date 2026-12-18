@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util';
 
 import {
 	classifyItem,
+	isInstant,
 	type ResourceRow,
 	serverWindow,
 	type ServerWindow,
@@ -25,6 +26,7 @@ import { renderReport } from './render.ts';
 import { collectReferences, itemKey } from './sources.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const RESOURCES = '/api/v1/telemetry/resources';
 const DEFAULT_DAYS = 90;
 /** How long one telemetry read may take before the panel counts as unreachable. */
 export const PANEL_TIMEOUT_MS = 10_000;
@@ -59,16 +61,36 @@ export async function fetchResources(
 	query: string,
 	timeoutMs: number = PANEL_TIMEOUT_MS,
 ): Promise<ResourcesResponse> {
-	const response = await fetch(`${baseUrl}/api/v1/telemetry/resources${query}`, {
+	const response = await fetch(`${baseUrl}${RESOURCES}${query}`, {
 		headers: token ? { authorization: `Bearer ${token}` } : {},
 		signal: AbortSignal.timeout(timeoutMs),
 	});
-	if (!response.ok) throw new Error(`HTTP ${response.status} from /api/v1/telemetry/resources`);
+	if (!response.ok) throw new Error(`HTTP ${response.status} from ${RESOURCES}`);
 	const body = (await response.json()) as null | Partial<ResourcesResponse>;
-	if (!Array.isArray(body?.resources)) {
-		throw new Error('/api/v1/telemetry/resources answered without a resources list');
-	}
+	if (!Array.isArray(body?.resources))
+		throw new Error(`${RESOURCES} answered without a resources list`);
+	const bad = (body.resources as unknown[]).findIndex((row) => !isResourceRow(row));
+	if (bad >= 0) throw new Error(`${RESOURCES} answered with an unreadable row (${bad})`);
 	return body as ResourcesResponse;
+}
+
+/**
+ * Whether one row has every field the report reads, so a bad row is refused here, inside the
+ * telemetry read, and never reaches the classifier or a date format.
+ * @param row One entry of the answer's resources list.
+ * @returns True when the row is readable.
+ */
+function isResourceRow(row: unknown): row is ResourceRow {
+	if (typeof row !== 'object' || row === null) return false;
+	const { lastUsedAt, resourceId, resourceType, total } = row as Record<string, unknown>;
+	return (
+		typeof resourceId === 'string' &&
+		typeof resourceType === 'string' &&
+		typeof total === 'number' &&
+		Number.isInteger(total) &&
+		total >= 0 &&
+		(lastUsedAt === null || isInstant(lastUsedAt))
+	);
 }
 
 /**

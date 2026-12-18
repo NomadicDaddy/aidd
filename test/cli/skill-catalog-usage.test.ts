@@ -202,6 +202,28 @@ describe('catalog-usage telemetry read', () => {
 		);
 	});
 
+	test('a null row or an unformattable last launch counts as unreachable', async () => {
+		const row = { lastUsedAt: 1, resourceId: 'audit-all', resourceType: 'recipe', total: 2 };
+		for (const resources of [
+			[row, null],
+			[{ ...row, lastUsedAt: 9e15 }],
+			[{ ...row, total: -1 }],
+		]) {
+			await withPanel(
+				() => Response.json({ coveredSince: 1, resources, windowStart: 2 }),
+				async (baseUrl) => {
+					await expect(fetchResources(baseUrl, '', '')).rejects.toThrow('unreadable row');
+				},
+			);
+		}
+	});
+
+	test('a coverage value outside the Date range reads as unknown, not as a crash', () => {
+		const server = serverWindow({ coveredSince: 9e15, windowStart: -9e15 });
+		expect(server).toEqual({ coveredSince: null, windowStart: null });
+		expect(windowCoverage(90, server).complete).toBe(false);
+	});
+
 	test('a well-formed answer is returned with its coverage values', async () => {
 		const body = { coveredSince: 1, resources: [], windowStart: 2 };
 		await withPanel(

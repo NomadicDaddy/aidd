@@ -134,9 +134,21 @@ export interface ResourceRow {
 	total: number;
 }
 
+/** The largest epoch-ms value a JavaScript Date can hold, either side of 1970. */
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
+/**
+ * Whether a value is an epoch-ms instant a Date can format.
+ * @param value The value from the panel.
+ * @returns True for a finite number within the Date range.
+ */
+export function isInstant(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_DATE_MS;
+}
+
 /**
  * Read the two coverage values from a `/resources` response. A panel that predates them, or any
- * value that is not a finite number, reads as null, so coverage is unknown.
+ * value that is not an instant a Date can hold, reads as null, so coverage is unknown.
  * @param body The response's coverage fields.
  * @param body.coveredSince The boundary the server trusts.
  * @param body.windowStart The window start the server applied.
@@ -146,8 +158,7 @@ export function serverWindow(body: {
 	coveredSince?: unknown;
 	windowStart?: unknown;
 }): ServerWindow {
-	const instant = (value: unknown): null | number =>
-		typeof value === 'number' && Number.isFinite(value) ? value : null;
+	const instant = (value: unknown): null | number => (isInstant(value) ? value : null);
 	return { coveredSince: instant(body.coveredSince), windowStart: instant(body.windowStart) };
 }
 

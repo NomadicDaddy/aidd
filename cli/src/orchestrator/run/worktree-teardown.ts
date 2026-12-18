@@ -11,7 +11,7 @@ import { refusedBeforeDeleting } from 'aidd-shared/lib/git-worktree-refusal';
 
 import type { KeptWork } from './kept-work.ts';
 
-import { gitTimed } from './git-timed.ts';
+import { gitTimed, type GitTimedResult } from './git-timed.ts';
 import { keepUncommittedWork, type Snapshot, snapshotCheckout } from './worktree-keep.ts';
 import { listWorktrees } from './worktree-list.ts';
 
@@ -98,10 +98,19 @@ async function removalFailed(
 			};
 }
 
+/** The one deleting git call, `git worktree remove --force`; tests replace it to force git's
+ * failure modes (a message that isn't a refusal, an overrun, a throw). */
+export type RemoveWorktree = (projectDir: string, dir: string) => Promise<GitTimedResult>;
+
+function removeWorktree(projectDir: string, dir: string): Promise<GitTimedResult> {
+	return gitTimed(projectDir, ['worktree', 'remove', '--force', dir]);
+}
+
 export async function tearDown(
 	projectDir: string,
 	worktree: WorktreePlan,
 	run: { records: readonly string[]; runId: string },
+	remove: RemoveWorktree = removeWorktree,
 ): Promise<Teardown> {
 	const keep = await keepUncommittedWork(worktree.dir, {
 		branch: worktree.branch,
@@ -114,7 +123,7 @@ export async function tearDown(
 	const kept = keep.kind === 'kept' ? keep.kept : undefined;
 	const changed = await changedSinceKeep(projectDir, worktree, keep.snapshot);
 	if (changed !== null) return { kept, kind: 'kept', reason: changed };
-	const removed = await gitTimed(projectDir, ['worktree', 'remove', '--force', worktree.dir]);
+	const removed = await remove(projectDir, worktree.dir);
 	if (removed.code !== 0)
 		return { kept, ...(await removalFailed(projectDir, worktree, keep.snapshot, removed)) };
 	const branchLeft = await deleteBranchAtTip(projectDir, worktree.branch, keep.snapshot.head);

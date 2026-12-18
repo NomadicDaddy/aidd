@@ -47,7 +47,7 @@ export function MilestonePlanDialog({
 			initialFocus="container"
 			onClose={onClose}
 			open>
-			<DialogPanel className="w-full max-w-2xl space-y-4">
+			<DialogPanel className="w-full max-w-2xl space-y-4 p-5">
 				<h2 className="text-base font-semibold text-foreground" id="milestone-plan-title">
 					{milestoneRequestTitle(request)}
 				</h2>
@@ -83,7 +83,7 @@ export function MilestonePlanDialog({
 										<li
 											className="flex flex-wrap items-center gap-1.5 text-xs"
 											key={move.featureDirectory}>
-											<span className="font-mono text-foreground">
+											<span className="font-mono break-all text-foreground">
 												{move.featureDirectory}
 											</span>
 											<span className="text-muted-foreground">
@@ -114,6 +114,10 @@ export function MilestonePlanDialog({
 									key={`${warning.code}:${warning.featureDirectory}`}>
 									<AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
 									<span>
+										<span className="font-mono break-all">
+											{warning.featureDirectory}
+										</span>
+										{': '}
 										<span className="font-medium">
 											{warningLabel(warning.code)}
 										</span>{' '}

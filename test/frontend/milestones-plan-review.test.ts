@@ -14,7 +14,10 @@ import {
 	warningLabel,
 } from '../../frontend/src/pages/projects/detail/milestonesUtils.ts';
 import { roadmapSchema } from '../../shared/src/metadata/roadmap.ts';
-import { planMilestoneDelete } from '../../shared/src/metadata/roadmap-milestones.ts';
+import {
+	planMilestoneDelete,
+	planMilestoneMerge,
+} from '../../shared/src/metadata/roadmap-milestones.ts';
 
 function plan(overrides: Partial<ProjectMilestonePlan> = {}): ProjectMilestonePlan {
 	return {
@@ -138,6 +141,49 @@ describe('the delete preview words a shipped-placement move', () => {
 		expect(rendered([{ ...shipped, passes: false, status: 'in_progress' }, open])).toEqual([
 			'open → v3.0 (milestone deleted)',
 			'shipped → v3.0 (milestone deleted)',
+		]);
+	});
+});
+
+describe('the preview names the feature each warning is about', () => {
+	// remediation-20261217-milestone-plan-dialog-inset, criterion 4: three backlog features merged
+	// past MVP get word-for-word identical details, so only the feature id the dialog now leads each
+	// warning row with tells them apart. MVP itself stays: merged away, nothing is past it.
+	test('a merge of three backlog features past MVP gives three distinct lines', () => {
+		const map = roadmapSchema.parse({
+			features: {
+				alpha: { milestone: 'v1.0' },
+				beta: { milestone: 'v1.0' },
+				gamma: { milestone: 'v1.1' },
+			},
+			milestones: {
+				MVP: { priority: 1 },
+				'v1.0': { priority: 2 },
+				'v1.1': { priority: 3 },
+				'v2.0': { priority: 4 },
+			},
+		});
+		const backlog = (id: string): Feature => ({ id, status: 'backlog' });
+		const plan = planMilestoneMerge(
+			map,
+			['alpha', 'beta', 'gamma'].map(backlog),
+			['v1.0', 'v1.1'],
+			'v2.0',
+		);
+		const statusWarnings = plan.warnings.filter(
+			(entry) => entry.code === 'mvp_status_mismatch',
+		);
+
+		expect(new Set(statusWarnings.map((entry) => entry.detail)).size).toBe(1);
+		const lines = statusWarnings.map(
+			(entry) => `${entry.featureDirectory}: ${warningLabel(entry.code)} — ${entry.detail}`,
+		);
+		expect(lines).toHaveLength(3);
+		expect(new Set(lines).size).toBe(3);
+		expect(statusWarnings.map((entry) => entry.featureDirectory)).toEqual([
+			'alpha',
+			'beta',
+			'gamma',
 		]);
 	});
 });

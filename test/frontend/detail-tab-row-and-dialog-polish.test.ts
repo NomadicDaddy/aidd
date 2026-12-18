@@ -78,6 +78,20 @@ describe('Project Detail row and dialog polish', () => {
 		expect(base).not.toMatch(/PANEL_BASE = '[^']*p-\d/u);
 	});
 
+	// remediation-20261217-milestone-plan-dialog-inset: the preview every milestone change stops
+	// at had the same flush panel, and its warnings didn't say which feature they were about.
+	test('the milestone plan dialog insets its content and names each warning feature', async () => {
+		const dialog = await detail('MilestonePlanDialog.tsx');
+
+		expect(dialog).toContain('<DialogPanel className="w-full max-w-2xl space-y-4 p-5">');
+		const warningRow = dialog.slice(dialog.indexOf('plan.warnings.map'));
+		const named = warningRow.indexOf('{warning.featureDirectory}');
+		expect(named).toBeGreaterThan(-1);
+		expect(named).toBeLessThan(warningRow.indexOf('warningLabel(warning.code)'));
+		// A long feature id wraps instead of pushing the dialog wider at 390px.
+		expect(dialog.match(/font-mono[^"]*break-all/gu)).toHaveLength(2);
+	});
+
 	test('keeps the dependency panel outside the canvas and explains source rails', async () => {
 		const tab = await detail('DependencyGraphTab.tsx');
 		const components = await detail('dependencyGraphComponents.tsx');

@@ -26,6 +26,8 @@ import { collectReferences, itemKey } from './sources.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_DAYS = 90;
+/** How long one telemetry read may take before the panel counts as unreachable. */
+export const PANEL_TIMEOUT_MS = 10_000;
 
 interface ResourcesResponse extends Partial<Record<keyof ServerWindow, unknown>> {
 	resources: ResourceRow[];
@@ -42,16 +44,31 @@ function localDate(now: Date): string {
 	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-async function fetchResources(
+/**
+ * Read one `/api/v1/telemetry/resources` answer. A panel that doesn't answer in time, answers
+ * with an error, or answers without a resources list throws, so the report reads it as unreachable.
+ * @param baseUrl The panel's address.
+ * @param token Its bearer token, or empty.
+ * @param query The query string, with its leading `?`, or empty.
+ * @param timeoutMs How long to wait for the answer.
+ * @returns The answer.
+ */
+export async function fetchResources(
 	baseUrl: string,
 	token: string,
 	query: string,
+	timeoutMs: number = PANEL_TIMEOUT_MS,
 ): Promise<ResourcesResponse> {
 	const response = await fetch(`${baseUrl}/api/v1/telemetry/resources${query}`, {
 		headers: token ? { authorization: `Bearer ${token}` } : {},
+		signal: AbortSignal.timeout(timeoutMs),
 	});
 	if (!response.ok) throw new Error(`HTTP ${response.status} from /api/v1/telemetry/resources`);
-	return (await response.json()) as ResourcesResponse;
+	const body = (await response.json()) as null | Partial<ResourcesResponse>;
+	if (!Array.isArray(body?.resources)) {
+		throw new Error('/api/v1/telemetry/resources answered without a resources list');
+	}
+	return body as ResourcesResponse;
 }
 
 /**

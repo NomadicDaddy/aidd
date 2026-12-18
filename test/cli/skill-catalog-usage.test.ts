@@ -3,6 +3,7 @@ import { listSkillDefinitions } from 'aidd-shared/skills/catalog';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { fetchResources } from '../../skills/catalog-usage/scripts/catalog-usage.ts';
 import {
 	classifyItem,
 	GUIDELINE_LIBRARY,
@@ -162,6 +163,52 @@ describe('catalog-usage report', () => {
 		// audit-and-remediate refers to "audit (all)" by its display name.
 		expect(sources.get(itemKey('recipe', 'audit-all'))).toContainEqual(
 			recipe('audit-and-remediate'),
+		);
+	});
+});
+
+describe('catalog-usage telemetry read', () => {
+	async function withPanel(
+		answer: () => Promise<Response> | Response,
+		run: (baseUrl: string) => Promise<void>,
+	): Promise<void> {
+		const server = Bun.serve({ fetch: answer, port: 0 });
+		try {
+			await run(`http://127.0.0.1:${server.port}`);
+		} finally {
+			await server.stop(true);
+		}
+	}
+
+	test('a panel that never answers counts as unreachable once the time runs out', async () => {
+		await withPanel(
+			() => new Promise<Response>(() => {}),
+			async (baseUrl) => {
+				const started = Date.now();
+				await expect(fetchResources(baseUrl, '', '', 200)).rejects.toThrow();
+				expect(Date.now() - started).toBeLessThan(5_000);
+			},
+		);
+	});
+
+	test('an answer without a resources list counts as unreachable', async () => {
+		await withPanel(
+			() => Response.json({ coveredSince: 1, windowStart: 2 }),
+			async (baseUrl) => {
+				await expect(fetchResources(baseUrl, '', '')).rejects.toThrow(
+					'without a resources list',
+				);
+			},
+		);
+	});
+
+	test('a well-formed answer is returned with its coverage values', async () => {
+		const body = { coveredSince: 1, resources: [], windowStart: 2 };
+		await withPanel(
+			() => Response.json(body),
+			async (baseUrl) => {
+				expect(await fetchResources(baseUrl, '', '')).toEqual(body);
+			},
 		);
 	});
 });

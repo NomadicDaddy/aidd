@@ -193,6 +193,7 @@ describe('teardown keeps uncommitted work on a named ref', () => {
 			].join('\n');
 			const fed = Bun.spawnSync(['git', '-C', worktree.dir, 'update-index', '--index-info'], {
 				stdin: new TextEncoder().encode(info),
+				windowsHide: true,
 			});
 			expect(fed.exitCode).toBe(0);
 			const teardown = await removeRunWorktree(projectDir, worktree);

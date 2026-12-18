@@ -22,7 +22,11 @@ const FAILED = 1;
 const roots: string[] = [];
 
 function git(cwd: string, ...args: string[]): string {
-	const result = Bun.spawnSync(['git', '-C', cwd, ...args], { stderr: 'pipe', stdout: 'pipe' });
+	const result = Bun.spawnSync(['git', '-C', cwd, ...args], {
+		stderr: 'pipe',
+		stdout: 'pipe',
+		windowsHide: true,
+	});
 	if (result.exitCode !== 0) throw new Error(new TextDecoder().decode(result.stderr));
 	return new TextDecoder().decode(result.stdout).trim();
 }

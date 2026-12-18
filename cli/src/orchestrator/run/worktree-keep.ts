@@ -110,13 +110,14 @@ async function refuseGitlinks(dir: string, tree: string): Promise<void> {
  * index, so no index flag (assume-unchanged, fsmonitor-valid) can hide an edit: every file is
  * hashed again. Starting from the staged tree keeps a force-added ignored file tracked. */
 async function workingTreeOf(dir: string, tmp: string, indexTree: string): Promise<string> {
-	const env = { GIT_INDEX_FILE: join(tmp, 'working') };
+	const index = join(tmp, 'working');
+	const env = { GIT_INDEX_FILE: index };
 	await must(dir, ['read-tree', indexTree], 'reading the staged tree into a fresh index', {
 		env,
 	});
 	const add = ['-c', 'core.fsmonitor=false', 'add', '-A', '--', '.'];
 	await must(dir, add, 'reading the working tree', { env });
-	return treeWithoutMetadata(dir, env.GIT_INDEX_FILE, 'working');
+	return treeWithoutMetadata(dir, index, 'working');
 }
 
 /** The index tree and working tree of the checkout as it is now. Throws KeepRefusal on an index

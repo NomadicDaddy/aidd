@@ -4,7 +4,7 @@ import { Badge } from '../../../components/ui/badge.tsx';
 import { microLabelClass } from '../../../lib/typography.ts';
 import { ArtifactInventoryRow } from './ArtifactInventoryRow.tsx';
 import { type ArtifactViewerTarget, maturityArtifactViewerTarget } from './artifactsUtils.ts';
-import { artifactStatusLabel, artifactTone } from './maturityOverviewUtils.ts';
+import { artifactStatusLabel, artifactTone, waiverText } from './maturityOverviewUtils.ts';
 
 interface MaturityArtifactRowProps {
 	artifact: MaturityArtifact;
@@ -27,7 +27,8 @@ export function MaturityArtifactRow({
 	onOpen,
 	onToggleSkip,
 }: MaturityArtifactRowProps) {
-	const skipped = artifact.status === 'skipped';
+	// Either waiver offers Restore; the reason or decision shows beside the status.
+	const waived = artifact.status === 'skipped' || artifact.status === 'deferred';
 	return (
 		<ArtifactInventoryRow
 			badges={
@@ -36,6 +37,11 @@ export function MaturityArtifactRow({
 					{artifact.required && !hideRequired ? (
 						<span className={`${microLabelClass} text-muted-foreground`}>Required</span>
 					) : null}
+					{artifact.waiver ? (
+						<span className="text-xs text-muted-foreground">
+							{waiverText(artifact.waiver)}
+						</span>
+					) : null}
 				</>
 			}
 			disabled={disabled}
@@ -43,9 +49,9 @@ export function MaturityArtifactRow({
 			label={artifact.label}
 			mtime={artifact.mtime}
 			onOpen={onOpen}
-			onToggleSkip={onToggleSkip ? () => onToggleSkip(artifact.slug, !skipped) : undefined}
+			onToggleSkip={onToggleSkip ? () => onToggleSkip(artifact.slug, !waived) : undefined}
 			sizeBytes={null}
-			skipped={skipped}
+			skipped={waived}
 			viewerTarget={maturityArtifactViewerTarget(artifact)}
 		/>
 	);

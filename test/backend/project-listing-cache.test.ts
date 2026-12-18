@@ -10,6 +10,7 @@ import {
 	mapSettledWithConcurrency,
 	PROJECT_LISTING_COMPUTE_CONCURRENCY,
 } from '../../backend/src/services/project/listings.ts';
+import { emptyCoverage } from '../../backend/src/services/maturityCompute.ts';
 import { toWebFeatureStatusEntries } from '../../backend/src/services/project/listings/featureMappers.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
@@ -103,6 +104,7 @@ function cacheValue(): ProjectListingCacheValue {
 				localIterations: [],
 				localRuns: [],
 				maturity: {
+					coverage: emptyCoverage(),
 					currentStageId: null,
 					currentStageLabel: null,
 					nextArtifactLabel: null,

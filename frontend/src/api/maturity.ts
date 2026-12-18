@@ -1,3 +1,4 @@
+import type { MaturityWaiverKind } from './types/maturity.ts';
 import type { BackendName } from './types/skills.ts';
 
 import { apiSend } from './client.ts';
@@ -26,18 +27,27 @@ export interface MaturityRunNextResponse {
 	target?: string;
 }
 
-export interface MaturitySkipResponse {
+/** One row's change: restore it, or waive it with a reason (not applicable) or decision (deferred). */
+export interface MaturityWaiverChange {
+	slug: string;
+	state: 'applicable' | MaturityWaiverKind;
+	text?: string;
+}
+
+export interface MaturityWaiverFile {
+	deferred: Record<string, string>;
+	reasons: Record<string, string>;
 	skip: string[];
 }
 
-export async function updateMaturitySkip(
+export async function updateMaturityWaiver(
 	projectId: string,
-	skip: string[],
-): Promise<MaturitySkipResponse> {
-	return await apiSend<MaturitySkipResponse>(
+	change: MaturityWaiverChange,
+): Promise<MaturityWaiverFile> {
+	return await apiSend<MaturityWaiverFile>(
 		`${projectApiPath(projectId)}/maturity/skip`,
 		'POST',
-		{ skip },
+		change,
 	);
 }
 

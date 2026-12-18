@@ -30,16 +30,34 @@ const responsesRecord: ProjectArtifactRecord = {
 };
 
 const maturity: MaturityDetail = {
+	auditCoverage: {
+		applicable: 0,
+		covered: 0,
+		deferred: 0,
+		fresh: 0,
+		missing: 0,
+		notApplicable: 0,
+		stale: 0,
+	},
 	auditProfileBucket: 'single_user_local',
 	auditProfileLabel: 'Single-user local',
+	coverage: {
+		applicable: 4,
+		covered: 4,
+		deferred: 0,
+		fresh: 4,
+		missing: 0,
+		notApplicable: 0,
+		stale: 0,
+	},
 	currentStageId: null,
 	currentStageLabel: null,
+	features: { open: 0, passing: 0, total: 0 },
 	nextAction: null,
 	nextArtifactLabel: null,
 	nextArtifactSlug: null,
 	percent: 100,
 	refreshActions: [],
-	skip: [],
 	stages: [
 		{
 			artifacts: [
@@ -53,9 +71,11 @@ const maturity: MaturityDetail = {
 				},
 			],
 			complete: 1,
+			deferred: 0,
 			description: 'Specification exists.',
 			id: 'specified',
 			label: 'Specified',
+			notApplicable: 0,
 			order: 1,
 			required: 1,
 			status: 'complete',
@@ -88,9 +108,11 @@ const maturity: MaturityDetail = {
 				},
 			],
 			complete: 3,
+			deferred: 0,
 			description: 'Deployment evidence exists.',
 			id: 'shipped',
 			label: 'Shipped',
+			notApplicable: 0,
 			order: 7,
 			required: 3,
 			status: 'complete',
@@ -152,7 +174,7 @@ describe('artifact inventory', () => {
 		expect(html).toContain('3 of 3');
 		expect(html).toContain('deployment.md');
 		expect(html).toContain('aria-label="View deployment.md"');
-		expect(html).toContain('aria-label="Mark deployment.md as N/A"');
+		expect(html).toContain('aria-label="Waive deployment.md"');
 		expect(html).toContain('Deploy config');
 		expect(html).toContain('Release tag');
 		expect(html).toContain('>Other artifacts</h4>');

@@ -143,13 +143,15 @@ export function ArtifactInventoryRow({
 				<div className="col-span-3 flex justify-end sm:col-span-1">
 					{onToggleSkip ? (
 						<Button
-							aria-label={
-								skipped ? `Restore ${nameOfRow}` : `Mark ${nameOfRow} as N/A`
-							}
+							aria-label={skipped ? `Restore ${nameOfRow}` : `Waive ${nameOfRow}`}
 							disabled={disabled}
 							onClick={onToggleSkip}
 							size="compact"
-							title={skipped ? 'Restore artifact' : 'Mark artifact as not applicable'}
+							title={
+								skipped
+									? 'Restore artifact'
+									: 'Mark artifact not applicable or deferred'
+							}
 							variant={skipped ? 'ghost' : 'secondary'}>
 							{skipped ? (
 								<>
@@ -159,7 +161,7 @@ export function ArtifactInventoryRow({
 							) : (
 								<>
 									<Ban className="h-3.5 w-3.5" />
-									Mark N/A
+									Waive…
 								</>
 							)}
 						</Button>

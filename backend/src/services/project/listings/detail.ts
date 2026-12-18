@@ -14,6 +14,7 @@ import type {
 
 import { buildProjectRouteIds, encodeProjectId } from '../../../paths.ts';
 import { buildDirectorProjectPriority } from '../../directorPriority.ts';
+import { emptyCoverage } from '../../maturityCompute.ts';
 import { gatherProjectMetadata } from '../../projectMetadata.ts';
 import { evaluatePersistedProjectImplementationState } from '../implementation.ts';
 import {
@@ -120,16 +121,18 @@ export async function getProjectDetail(
 		id: encodeProjectId(projectDir),
 		implementation,
 		maturityDetail: maturityDetail ?? {
+			auditCoverage: emptyCoverage(),
 			auditProfileBucket: null,
 			auditProfileLabel: null,
+			coverage: emptyCoverage(),
 			currentStageId: null,
 			currentStageLabel: null,
+			features: { open: 0, passing: 0, total: 0 },
 			nextAction: null,
 			nextArtifactLabel: null,
 			nextArtifactSlug: null,
 			percent: 0,
 			refreshActions: [],
-			skip: [],
 			stages: [],
 			stageStatuses: [],
 			state: 'unavailable',

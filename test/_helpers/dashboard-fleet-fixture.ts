@@ -87,7 +87,17 @@ const MATURITY_STAGES = [
 function fleetMaturity(index: number) {
 	const complete = index % (MATURITY_STAGES.length + 1);
 	const current = MATURITY_STAGES[Math.min(complete, MATURITY_STAGES.length - 1)];
+	const stages = MATURITY_STAGES.length;
 	return {
+		coverage: {
+			applicable: stages,
+			covered: complete,
+			deferred: 0,
+			fresh: complete,
+			missing: stages - complete,
+			notApplicable: 0,
+			stale: 0,
+		},
 		currentStageId: current?.id ?? null,
 		currentStageLabel: current?.label ?? null,
 		nextArtifactLabel: complete < MATURITY_STAGES.length ? 'roadmap.json' : null,

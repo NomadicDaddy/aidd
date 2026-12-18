@@ -95,9 +95,9 @@ describe('audit row completion and report dates', () => {
 			};
 
 			const [security, testing, hygiene] = await Promise.all([
-				classifyAuditEntry('SECURITY', projectDir, new Set(), undefined, context),
-				classifyAuditEntry('TESTING', projectDir, new Set(), completion, context),
-				classifyAuditEntry('HYGIENE', projectDir, new Set(), undefined, context),
+				classifyAuditEntry('SECURITY', projectDir, undefined, undefined, context),
+				classifyAuditEntry('TESTING', projectDir, undefined, completion, context),
+				classifyAuditEntry('HYGIENE', projectDir, undefined, undefined, context),
 			]);
 
 			// The unavailable report is no evidence, so freshness has no report date, but the

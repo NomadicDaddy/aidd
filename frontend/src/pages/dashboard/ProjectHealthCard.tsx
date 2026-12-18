@@ -29,7 +29,7 @@ export function ProjectHealthCard({
 	projects: DashboardProjectSummary[];
 }) {
 	// Lowest priority score first, so the preview opens on the red bands, not the alphabetical
-	// head of the fleet; Fleet Maturity orders least mature first for the same reason.
+	// head of the fleet; Fleet Maturity puts projects with gaps first for the same reason.
 	const displayedProjects = projects
 		.toSorted(
 			(left, right) =>

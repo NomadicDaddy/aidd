@@ -5,9 +5,12 @@ import { default as CircleDot } from 'lucide-react/dist/esm/icons/circle-dot';
 import type {
 	MaturityArtifact,
 	MaturityAuditEntry,
+	MaturityDetail,
 	MaturityNextAction,
 	MaturityStage,
 	MaturityStageStatus,
+	MaturityWaiver,
+	MaturityWaiverKind,
 } from '../../../api/types.ts';
 import type { Tone } from '../../../lib/tones.ts';
 
@@ -36,7 +39,7 @@ export const STAGE_BADGE_TONE: Record<MaturityStageStatus, Tone> = {
 export function artifactTone(artifact: MaturityArtifact): Tone {
 	if (artifact.status === 'fresh') return 'emerald';
 	if (artifact.status === 'stale') return 'amber';
-	if (artifact.status === 'skipped') return 'neutral';
+	if (artifact.status === 'skipped' || artifact.status === 'deferred') return 'neutral';
 	if (artifact.status === 'fail') return 'red';
 	return artifact.required ? 'red' : 'neutral';
 }
@@ -44,6 +47,52 @@ export function artifactTone(artifact: MaturityArtifact): Tone {
 export function artifactStatusLabel(artifact: MaturityArtifact): string {
 	if (artifact.status === 'missing' && !artifact.required) return 'optional';
 	return artifact.status;
+}
+
+/** What each waiver kind does to the count, as the waive dialog and its toasts word it. */
+export const WAIVER_KIND_COPY: Record<
+	MaturityWaiverKind,
+	{ hint: string; label: string; placeholder: string }
+> = {
+	deferred: {
+		hint: 'Stays in coverage as uncovered, with your decision shown, and is not offered as the next step.',
+		label: 'Deferred',
+		placeholder: 'What was decided, and until when',
+	},
+	not_applicable: {
+		hint: 'Leaves the coverage count, with your reason shown.',
+		label: 'Not applicable',
+		placeholder: 'Why this never applies to the project',
+	},
+};
+
+/** A waived row's recorded reason or decision, as the row shows it. */
+export function waiverText(waiver: MaturityWaiver): string {
+	if (waiver.kind === 'deferred') return `Deferred: ${waiver.text ?? 'no decision recorded'}`;
+	return `Not applicable: ${waiver.text ?? 'no reason recorded'}`;
+}
+
+/** Every row the project has declared not applicable, by slug, across all stages. */
+export function notApplicableSlugs(maturity: MaturityDetail | null): Set<string> {
+	const slugs = new Set<string>();
+	for (const stage of maturity?.stages ?? []) {
+		for (const artifact of stage.artifacts) {
+			if (artifact.status === 'skipped') slugs.add(artifact.slug);
+		}
+	}
+	return slugs;
+}
+
+/**
+ * A stage's count: covered of applicable, with its deferred and not-applicable rows named. A stage
+ * whose every row is not applicable has nothing to count, which is not the same as no score.
+ */
+export function stageCountLabel(stage: MaturityStage): string {
+	if (stage.required === 0) return 'none applicable';
+	const parts = [`${String(stage.complete)}/${String(stage.required)}`];
+	if (stage.deferred > 0) parts.push(`${String(stage.deferred)} deferred`);
+	if (stage.notApplicable > 0) parts.push(`${String(stage.notApplicable)} N/A`);
+	return parts.join(' · ');
 }
 
 export function auditFreshnessTone(freshness: MaturityAuditEntry['freshness']): Tone {

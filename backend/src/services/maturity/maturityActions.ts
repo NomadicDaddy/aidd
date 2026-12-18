@@ -56,6 +56,15 @@ function artifactAction(
 	}
 }
 
+// An audit row owes work only when no waiver covers it: a not-applicable or deferred audit is the
+// operator's decision, and an action offering it again would argue with that decision.
+function auditOwes(
+	entry: MaturityAuditEntryDto,
+	freshness: MaturityAuditEntryDto['freshness'],
+): boolean {
+	return !entry.skipped && !entry.deferred && entry.freshness === freshness;
+}
+
 /**
  * The current stage's first gap: a missing item before a stale one. The audited stage reads its
  * audit rows, every other stage its required artifacts.
@@ -69,8 +78,8 @@ export function buildNextAction(
 ): MaturityNextActionDto | null {
 	if (stage.id === 'audited') {
 		const target =
-			auditEntries.find((entry) => !entry.skipped && entry.freshness === 'missing') ??
-			auditEntries.find((entry) => !entry.skipped && entry.freshness === 'stale');
+			auditEntries.find((entry) => auditOwes(entry, 'missing')) ??
+			auditEntries.find((entry) => auditOwes(entry, 'stale'));
 		return target ? auditAction(stage, target) : null;
 	}
 	const target =
@@ -103,7 +112,7 @@ function staleAuditActions(
 	auditEntries: readonly MaturityAuditEntryDto[],
 ): MaturityNextActionDto[] {
 	return auditEntries
-		.filter((entry) => !entry.skipped && entry.freshness === 'stale')
+		.filter((entry) => auditOwes(entry, 'stale'))
 		.map((entry) => auditAction(stage, entry));
 }
 

@@ -41,8 +41,18 @@ const maturityStageId = t.Union([
 	t.Literal('structured'),
 ]);
 
-// The badge, not the whole maturity model: seven fixed stage statuses and the next artifact.
+// The badge, not the whole maturity model: seven fixed stage statuses, the evidence coverage
+// counts the fleet card shows, and the next artifact.
 const maturityBadge = t.Object({
+	coverage: t.Object({
+		applicable: t.Number(),
+		covered: t.Number(),
+		deferred: t.Number(),
+		fresh: t.Number(),
+		missing: t.Number(),
+		notApplicable: t.Number(),
+		stale: t.Number(),
+	}),
 	currentStageId: t.Union([t.Null(), maturityStageId]),
 	currentStageLabel: t.Union([t.Null(), t.String()]),
 	nextArtifactLabel: t.Union([t.Null(), t.String()]),

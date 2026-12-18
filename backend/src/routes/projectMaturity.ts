@@ -11,8 +11,12 @@ const safeModelArg = t.String({ pattern: SAFE_BACKEND_ARG_PATTERN });
 
 const projectIdParams = t.Object({ id: t.String() });
 
-const skipBody = t.Object({
-	skip: t.Array(t.String({ maxLength: 200, minLength: 1 }), { maxItems: 200 }),
+// One row's change. A waiver's reason or decision is required (the service refuses a blank one) and
+// capped at 500 characters. The whole file is never sent, so a stale tab can't erase another's change.
+const waiverBody = t.Object({
+	slug: t.String({ maxLength: 200, minLength: 1 }),
+	state: t.Union([t.Literal('applicable'), t.Literal('deferred'), t.Literal('not_applicable')]),
+	text: t.Optional(t.String({ maxLength: 500 })),
 });
 
 const runNextBody = t.Object({
@@ -29,9 +33,9 @@ export function createProjectMaturityRoutes(context: WebContext) {
 		.post(
 			'/:id/maturity/skip',
 			async ({ body, params }) =>
-				await context.projectService.updateMaturitySkip(params.id, body.skip),
+				await context.projectService.updateMaturityWaiver(params.id, body),
 			{
-				body: skipBody,
+				body: waiverBody,
 				params: projectIdParams,
 			},
 		)

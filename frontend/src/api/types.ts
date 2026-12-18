@@ -62,12 +62,15 @@ export type { HoldOption, PipelineHeldWork, RunHeldWork } from './types/holds.ts
 export type {
 	MaturityArtifact,
 	MaturityAuditEntry,
+	MaturityCoverage,
 	MaturityDetail,
 	MaturityNextAction,
 	MaturityStage,
 	MaturityStageId,
 	MaturityStageStatus,
 	MaturityStageStatusSummary,
+	MaturityWaiver,
+	MaturityWaiverKind,
 } from './types/maturity.ts';
 export type {
 	ProjectArtifactCheckCounts,

@@ -5,7 +5,11 @@ import { join, resolve } from 'node:path';
 import type { ProjectSummary } from '../../frontend/src/api/types.ts';
 import type { MaturityState } from '../../frontend/src/api/types/maturity.ts';
 
-import { maturityRingLabel, maturityStateLabel } from '../../frontend/src/lib/maturityState.ts';
+import {
+	coverageFraction,
+	maturityRingLabel,
+	maturityStateLabel,
+} from '../../frontend/src/lib/maturityState.ts';
 import { compareProjects } from '../../frontend/src/pages/projects/projects-list-sort.ts';
 
 // maturity-complete-and-unknown-states: a complete ladder, a first gap and an uncomputed score
@@ -26,6 +30,9 @@ const LABELS = ['Specified', 'Structured', 'Mapped', 'Planned', 'Engaged', 'Audi
 const statuses = (done) => LABELS.map((label, i) => ({ id: label.toLowerCase(), label,
 	status: i < done ? 'complete' : i === done ? 'partial' : 'empty' }));
 const badge = (state, done) => ({
+	coverage: state === 'unavailable'
+		? { applicable: 0, covered: 0, deferred: 0, fresh: 0, missing: 0, notApplicable: 0, stale: 0 }
+		: { applicable: 7, covered: done, deferred: 0, fresh: done, missing: 7 - done, notApplicable: 0, stale: 0 },
 	currentStageId: state === 'gap' ? LABELS[done].toLowerCase() : null,
 	currentStageLabel: state === 'gap' ? LABELS[done] : null,
 	nextArtifactLabel: state === 'gap' ? 'roadmap.json' : null,
@@ -43,7 +50,8 @@ const wrap = (el) => renderToStaticMarkup(h(MemoryRouter, null,
 	h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { enabled: false } } }) }, el)));
 const fleet = (projects) => wrap(h(FleetMaturityCard, { isError: false, isLoading: false, onRetry: () => {}, projects }));
 const overview = (state) => wrap(h(MaturityOverview, { maturity: { ...badge(state, 7),
-	auditProfileBucket: null, auditProfileLabel: null, nextAction: null, refreshActions: [], skip: [], stages: [] },
+	auditCoverage: badge(state, 7).coverage, auditProfileBucket: null, auditProfileLabel: null,
+	features: { open: 0, passing: 0, total: 0 }, nextAction: null, refreshActions: [], stages: [] },
 	projectId: 'p', projectPath: 'D:/x/p' }));
 const card = (state) => wrap(h(ProjectCard, { gitStatus: undefined, portStatus: undefined, project: {
 	activeRuns: [], artifactHealth: 'fresh', id: 'p', name: 'proj', path: 'D:/x/proj', phase: 'coding',
@@ -89,27 +97,41 @@ describe('maturity state labels', () => {
 		expect(maturityStateLabel({ currentStageLabel: null, state: 'unavailable' })).toBe(
 			'Unavailable',
 		);
-		expect(maturityRingLabel('p', { percent: 0, state: 'unavailable' })).toBe(
-			'p maturity unavailable',
+		const none = { applicable: 0, covered: 0, deferred: 0, fresh: 0, missing: 0 };
+		const coverage = { ...none, notApplicable: 0, stale: 0 };
+		expect(maturityRingLabel('p', { coverage, percent: 0, state: 'unavailable' })).toBe(
+			'p evidence coverage unavailable',
 		);
-		expect(maturityRingLabel('p', { percent: 43, state: 'gap' })).toBe('p maturity 43%');
+		expect(
+			maturityRingLabel('p', {
+				coverage: { ...coverage, applicable: 7, covered: 3, fresh: 3, missing: 4 },
+				percent: 43,
+				state: 'gap',
+			}),
+		).toBe('p evidence coverage 3 of 7 (43%)');
+		expect(coverageFraction({ coverage })).toBe('none applicable');
+		expect(coverageFraction({ coverage: { ...coverage, applicable: 7, covered: 3 } })).toBe(
+			'3/7',
+		);
 	});
 });
 
 describe('fleet maturity card', () => {
-	test('a mixed fleet averages known scores, orders gaps, complete, unavailable, and shows no 0%', () => {
-		const order = ['gap-low', 'gap-high', 'zz-done', 'aa-none'].map(
+	test('a mixed fleet counts states, orders gaps, complete, unavailable, and shows no 0%', () => {
+		// Within a state the order is the name: coverage is not a ranking.
+		const order = ['gap-high', 'gap-low', 'zz-done', 'aa-none'].map(
 			(name) => html.mixed?.indexOf(`>${name}<`) ?? -1,
 		);
 		expect(order.every((at, i) => at > 0 && (i === 0 || at > (order[i - 1] ?? 0)))).toBe(true);
-		// (14 + 71 + 100) / 3 = 62, over the three with a score; the fourth is counted apart.
-		expect(html.mixed).toContain('62% fleet · 1 unavailable');
-		expect(html.mixed).toContain('aria-label="aa-none maturity unavailable"');
+		expect(html.mixed).toContain('2 with gaps · 1 complete · 1 unavailable');
+		expect(html.mixed).not.toContain('% fleet');
+		expect(html.mixed).toContain('1/7');
+		expect(html.mixed).toContain('aria-label="aa-none evidence coverage unavailable"');
 		expect(html.mixed).toContain('Score not computed');
 		expect(html.mixed).toContain('Checklist complete');
 		expect(html.mixed).toContain('First gap: Structured');
 		expect(html.mixed).not.toContain('>0%<');
-		expect(html.mixed).not.toContain('maturity 0%');
+		expect(html.mixed).not.toContain('evidence coverage 0');
 		expect(html.mixed).not.toContain('Not started');
 	});
 
@@ -117,7 +139,7 @@ describe('fleet maturity card', () => {
 		expect(html.allUnavailable).toContain('>Unavailable<');
 		expect(html.allUnavailable).not.toContain('% fleet');
 		expect(html.allUnavailable).not.toContain('>0%<');
-		expect(html.allUnavailable).not.toContain('maturity 0%');
+		expect(html.allUnavailable).not.toContain('evidence coverage 0');
 	});
 });
 
@@ -125,11 +147,13 @@ describe('project detail maturity', () => {
 	test('complete shows Fully matured; unavailable shows no number, no Fully matured, no complete', () => {
 		expect(html.overviewComplete).toContain('Fully matured');
 		expect(html.overviewComplete).toContain('Checklist complete');
-		expect(html.overviewUnavailable).toContain('aria-label="Project maturity unavailable"');
+		expect(html.overviewUnavailable).toContain(
+			'aria-label="Project evidence coverage unavailable"',
+		);
 		expect(html.overviewUnavailable).toContain('Unavailable');
 		// The ring's center label and aria value are both numeric for a score; neither renders here.
 		expect(html.overviewUnavailable).not.toContain('>0%<');
-		expect(html.overviewUnavailable).not.toContain('maturity 0%');
+		expect(html.overviewUnavailable).not.toContain('evidence coverage 0');
 		expect(html.overviewUnavailable).not.toContain('Fully matured');
 		expect(html.overviewUnavailable).not.toContain('Checklist complete');
 		expect(html.overviewUnavailable).not.toContain('All maturity stages complete');

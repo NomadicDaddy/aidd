@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState } from 'react';
-import { toast } from 'sonner';
 
 import type { MaturityDetail, ProjectArtifactCheckSummary } from '../../../api/types.ts';
 import type { Tone } from '../../../lib/tones.ts';
@@ -11,7 +10,6 @@ import { RelativeAge } from '../../../components/shared/RelativeAge.tsx';
 import { TabIntro } from '../../../components/shared/TabIntro.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
-import { useUpdateMaturitySkip } from '../../../hooks/useProjects.ts';
 import { artifactTone } from '../../../lib/projectPresentation.ts';
 import { microLabelClass, proseMeasureClass } from '../../../lib/typography.ts';
 import {
@@ -21,7 +19,9 @@ import {
 } from './artifactGroupFilters.ts';
 import { ArtifactGroups } from './ArtifactGroups.tsx';
 import { artifactInventoryCount, buildArtifactInventory } from './artifactsUtils.ts';
+import { notApplicableSlugs } from './maturityOverviewUtils.ts';
 import { type ArtifactHealth } from './shared.ts';
+import { useMaturityWaiverFlow } from './useMaturityWaiverFlow.tsx';
 
 // Keep file-viewing code outside the tab's initial chunk; the literal import path remains statically
 // analyzable while the dialog is needed only after a user opens an artifact.
@@ -40,8 +40,8 @@ export function ArtifactsTab({
 	maturity: MaturityDetail | null;
 	projectId: string;
 }) {
-	const skipMutation = useUpdateMaturitySkip(projectId);
-	const skipSet = new Set(maturity?.skip ?? []);
+	const waiverFlow = useMaturityWaiverFlow(projectId);
+	const skipSet = notApplicableSlugs(maturity);
 	const [openedArtifact, setOpenedArtifact] = useState<ArtifactViewerTarget | null>(null);
 	const [inventoryFilter, setInventoryFilter] = useState<ArtifactFilter>('all');
 	const intro = (
@@ -56,20 +56,6 @@ export function ArtifactsTab({
 			title="Artifacts"
 		/>
 	);
-	function toggleSkip(slug: string, skip: boolean): void {
-		const current = maturity?.skip ?? [];
-		const next = skip
-			? Array.from(new Set([...current, slug]))
-			: current.filter((entry) => entry !== slug);
-		skipMutation.mutate(next, {
-			onError(error) {
-				toast.error(error instanceof Error ? error.message : 'Skip update failed');
-			},
-			onSuccess() {
-				toast.success(skip ? `Marked ${slug} as N/A` : `Restored ${slug}`);
-			},
-		});
-	}
 	if (!artifactCheck) {
 		return (
 			<div className="space-y-4">
@@ -220,12 +206,12 @@ export function ArtifactsTab({
 						</p>
 					) : (
 						<ArtifactGroups
-							disabled={skipMutation.isPending}
+							disabled={waiverFlow.isPending}
 							filter={inventoryFilter}
 							maturity={maturity}
 							onFilterChange={setInventoryFilter}
 							onOpen={setOpenedArtifact}
-							onToggleSkip={maturity ? toggleSkip : undefined}
+							onToggleSkip={maturity ? waiverFlow.onToggleSkip : undefined}
 							records={artifacts}
 							skipSet={skipSet}
 						/>
@@ -239,6 +225,7 @@ export function ArtifactsTab({
 							/>
 						</Suspense>
 					) : null}
+					{waiverFlow.dialog}
 				</Card>
 			</div>
 		</div>

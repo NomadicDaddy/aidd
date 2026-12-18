@@ -1,5 +1,4 @@
 import { printJson } from 'aidd-shared/metadata/json-format';
-import { MATURITY_SKIP_FILE } from 'aidd-shared/metadata/maturity';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import {
 	projectProfilePath,
@@ -7,12 +6,18 @@ import {
 	writeProjectAssuranceProfile,
 } from 'aidd-shared/metadata/project-profile';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
 import type { ProjectDetailDto, ProjectProfileUpdateDto } from '../../types.ts';
 
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { HttpError } from '../errors.ts';
+import {
+	applyMaturityWaiverChange,
+	type MaturityWaiverChange,
+	type MaturityWaiverFile,
+	maturityWaiverFilePath,
+	readMaturityWaiverFile,
+} from '../maturity/maturityWaivers.ts';
 import { withMetadataGuard } from './metadataGuard.ts';
 
 interface ProjectResolverContext {
@@ -73,27 +78,37 @@ export async function ensureProjectProfile(ctx: ProfileContext, projectId: strin
 	});
 }
 
-export async function updateMaturitySkip(
+/**
+ * Records one maturity row's waiver, or restores the row. The read, change and write happen inside
+ * the metadata hold, so two tabs changing different rows each keep the other's change; the change
+ * names one slug, so it can never carry a stale copy of the rest.
+ * @param ctx Resolves the project.
+ * @param projectId The project.
+ * @param change The slug, its new state and, for a waiver, its reason or decision.
+ * @returns The waiver file as written.
+ */
+export async function updateMaturityWaiver(
 	ctx: ProjectResolverContext,
 	projectId: string,
-	skip: string[],
-): Promise<{ skip: string[] }> {
+	change: MaturityWaiverChange,
+): Promise<MaturityWaiverFile> {
+	if (change.state !== 'applicable' && (change.text?.trim() ?? '') === '') {
+		throw new HttpError('A waiver needs its reason or decision.', 400);
+	}
 	const projectDir = await ctx.resolveDiscoveredProject(projectId);
-	const normalized = [...new Set(skip.filter((s) => typeof s === 'string' && s.length > 0))];
-	const metadataDir = metadataPath(projectDir);
-	await mkdir(metadataDir, { recursive: true });
-	const payload = {
-		skip: normalized,
-		updatedAt: new Date().toISOString(),
-	};
-	const targetPath = join(metadataDir, MATURITY_SKIP_FILE);
-	await withMetadataGuard(projectDir, () => writeFile(targetPath, printJson(payload)));
+	const targetPath = maturityWaiverFilePath(projectDir);
+	const written = await withMetadataGuard(projectDir, async () => {
+		const next = applyMaturityWaiverChange(await readMaturityWaiverFile(projectDir), change);
+		await mkdir(metadataPath(projectDir), { recursive: true });
+		await writeFile(targetPath, printJson({ ...next, updatedAt: new Date().toISOString() }));
+		return next;
+	});
 	recordDataMovement({
 		category: 'metadata',
-		operation: 'maturity.skip',
+		operation: 'maturity.waiver',
 		status: 'success',
-		summary: { count: normalized.length, projectId },
+		summary: { projectId, state: change.state },
 		target: targetPath,
 	});
-	return { skip: normalized };
+	return written;
 }

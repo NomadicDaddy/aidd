@@ -14,7 +14,11 @@ import { OverflowScroller } from '../../components/shared/OverflowScroller.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { Card, CardHeader, cardHeaderLinkClass } from '../../components/ui/card.tsx';
-import { maturityRingLabel, maturityStateLabel } from '../../lib/maturityState.ts';
+import {
+	coverageFraction,
+	maturityRingLabel,
+	maturityStateLabel,
+} from '../../lib/maturityState.ts';
 import { tableMeasureClass } from '../../lib/tableStyles.ts';
 import { toneText } from '../../lib/tones.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
@@ -23,28 +27,27 @@ import { DASHBOARD_CARD_MAX_ROWS } from './dashboard-shared.ts';
 const STATE_ORDER: Record<MaturityState, number> = { complete: 1, gap: 0, unavailable: 2 };
 
 /**
- * Projects with a known gap first, least mature first, then complete ones, then those with no
- * score, so the capped rows show work left rather than projects nothing is known about. Ties fall
- * back to name, which keeps the order stable between refetches.
+ * Projects with a known gap first, then complete ones, then those with no score, so the capped rows
+ * show work left rather than projects nothing is known about. Within a state the order is by name,
+ * never by coverage: each project's figure counts against its own profile's denominator, so a
+ * higher number is not a better project (Jeb's maturity review, recommendation 2).
  */
-function leastMatureFirst(projects: DashboardProjectSummary[]): DashboardProjectSummary[] {
+function gapsFirst(projects: DashboardProjectSummary[]): DashboardProjectSummary[] {
 	return [...projects].sort((left, right) => {
 		const byState = STATE_ORDER[left.maturity.state] - STATE_ORDER[right.maturity.state];
 		if (byState !== 0) return byState;
-		const byPercent = left.maturity.percent - right.maturity.percent;
-		if (byPercent !== 0) return byPercent;
 		return left.name.localeCompare(right.name);
 	});
 }
 
-// The mean over projects with a score; an unavailable score's 0 is a default, not a reading.
+// How many projects are in each state: a count, not a mean over dissimilar denominators.
 function fleetBadge(projects: DashboardProjectSummary[]): string {
-	const scored = projects.filter((project) => project.maturity.state !== 'unavailable');
-	if (scored.length === 0) return projects.length === 0 ? '0% fleet' : 'Unavailable';
-	const total = scored.reduce((sum, project) => sum + project.maturity.percent, 0);
-	const unavailable = projects.length - scored.length;
-	const suffix = unavailable > 0 ? ` · ${String(unavailable)} unavailable` : '';
-	return `${String(Math.round(total / scored.length))}% fleet${suffix}`;
+	const count = (state: DashboardProjectSummary['maturity']['state']): number =>
+		projects.filter((project) => project.maturity.state === state).length;
+	const parts = [`${String(count('gap'))} with gaps`, `${String(count('complete'))} complete`];
+	const unavailable = count('unavailable');
+	if (unavailable > 0) parts.push(`${String(unavailable)} unavailable`);
+	return parts.join(' · ');
 }
 
 // What the row says comes next: nothing for a complete ladder, the owed artifact (or the gap
@@ -85,9 +88,7 @@ function MaturityRow({ project }: { project: DashboardProjectSummary }) {
 			</div>
 			<div className="shrink-0 text-right">
 				<Badge tone={complete ? 'emerald' : 'neutral'}>
-					{maturity.state === 'unavailable'
-						? 'Unavailable'
-						: `${String(maturity.percent)}%`}
+					{maturity.state === 'unavailable' ? 'Unavailable' : coverageFraction(maturity)}
 				</Badge>
 				<p className="mt-0.5 text-xs text-muted-foreground">
 					{maturityStateLabel(maturity)}
@@ -108,7 +109,7 @@ export function FleetMaturityCard({
 	onRetry: () => void;
 	projects: DashboardProjectSummary[];
 }) {
-	const ordered = leastMatureFirst(projects).slice(0, DASHBOARD_CARD_MAX_ROWS);
+	const ordered = gapsFirst(projects).slice(0, DASHBOARD_CARD_MAX_ROWS);
 	return (
 		<Card variant="panel">
 			<CardHeader
@@ -119,7 +120,7 @@ export function FleetMaturityCard({
 					</Link>
 				}
 				badge={<Badge tone="neutral">{fleetBadge(projects)}</Badge>}
-				description="Maturity stage and the next artifact each project owes."
+				description="Each project's evidence coverage and next step. Coverage counts against each project's own profile, so it does not rank projects."
 				icon={<Gauge className={`h-4 w-4 ${toneText.teal}`} />}
 				title="Fleet Maturity"
 			/>

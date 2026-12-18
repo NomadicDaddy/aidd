@@ -68,6 +68,10 @@ const exemptions: { file: string; why: string }[] = [
 		why: 'selected-node title in a side panel',
 	},
 	{ file: 'projects/detail/workingTree/CommitMessageDialog.tsx', why: 'dialog title' },
+	{
+		file: 'projects/detail/MaturityWaiverDialog.tsx',
+		why: 'dialog title, wired to aria-labelledby',
+	},
 	// The two launch panels were exempted as "launch drawer titles". Neither is a drawer: both are
 	// in-flow cards with a title, a step-count description and a Close action — CardHeader's exact
 	// slot set — and both now use it.

@@ -1,4 +1,4 @@
-import type { MaturityAuditEntry, MaturityStage } from '../../../api/types.ts';
+import type { MaturityStage } from '../../../api/types.ts';
 
 import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
@@ -8,6 +8,7 @@ import {
 	STAGE_BADGE_TONE,
 	STAGE_ICON_BY_STATUS,
 	STAGE_ICON_TONE,
+	stageCountLabel,
 } from './maturityOverviewUtils.ts';
 
 interface MaturityStageBlockProps {
@@ -34,12 +35,12 @@ export function MaturityStageBlock({
 	stage,
 }: MaturityStageBlockProps) {
 	const Icon = STAGE_ICON_BY_STATUS[stage.status];
-	const auditEntries = isAuditStage
-		? stage.artifacts
-				.map((artifact) => artifact.audit)
-				.filter((entry): entry is MaturityAuditEntry => entry !== undefined)
+	const auditRows = isAuditStage
+		? stage.artifacts.flatMap((artifact) =>
+				artifact.audit ? [{ entry: artifact.audit, waiver: artifact.waiver }] : [],
+			)
 		: [];
-	const applicableCount = auditEntries.filter((entry) => !entry.skipped).length;
+	const applicableCount = auditRows.filter(({ entry }) => !entry.skipped).length;
 	const panelId = `maturity-stage-panel-${stage.id}`;
 	const headerId = `maturity-stage-header-${stage.id}`;
 	return (
@@ -76,7 +77,7 @@ export function MaturityStageBlock({
 				<div className="flex shrink-0 items-center gap-2">
 					<span className="font-mono text-xs text-muted-foreground">
 						<span className="sr-only">, </span>
-						{stage.complete}/{stage.required}
+						{stageCountLabel(stage)}
 						<span className="sr-only">, </span>
 					</span>
 					<Badge tone={STAGE_BADGE_TONE[stage.status]}>{stage.status}</Badge>
@@ -95,13 +96,14 @@ export function MaturityStageBlock({
 						</div>
 					) : null}
 					{isAuditStage
-						? auditEntries.map((entry) => (
+						? auditRows.map(({ entry, waiver }) => (
 								<MaturityAuditRow
 									disabled={disabled}
 									entry={entry}
 									key={entry.auditName}
 									onRun={onRunAudit}
 									onToggleSkip={onToggleSkip}
+									waiver={waiver}
 								/>
 							))
 						: stage.artifacts.map((artifact) => (

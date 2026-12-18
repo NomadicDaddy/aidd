@@ -30,7 +30,7 @@ describe('could-not-run reports on panel surfaces', () => {
 			const { artifact, entry } = await classifyAuditEntry(
 				'LIGHTHOUSE',
 				projectDir,
-				new Set(),
+				undefined,
 				undefined,
 				context,
 			);
@@ -78,7 +78,7 @@ describe('could-not-run reports on panel surfaces', () => {
 			const { entry } = await classifyAuditEntry(
 				'SECURITY',
 				projectDir,
-				new Set(),
+				undefined,
 				undefined,
 				context,
 			);

@@ -67,6 +67,7 @@ function projectEntry(
 		// model that belongs in a bounded payload, and a spread would carry whatever is added to
 		// it next.
 		maturity: {
+			coverage: maturity.coverage,
 			currentStageId: maturity.currentStageId,
 			currentStageLabel: maturity.currentStageLabel,
 			nextArtifactLabel: maturity.nextArtifactLabel,

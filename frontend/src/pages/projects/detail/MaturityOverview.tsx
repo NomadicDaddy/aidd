@@ -14,14 +14,16 @@ import { MaturityRing } from '../../../components/shared/MaturityRing.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
-import { useRunMaturityNext, useUpdateMaturitySkip } from '../../../hooks/useProjects.ts';
+import { useRunMaturityNext } from '../../../hooks/useProjects.ts';
 import { maturityRingLabel, maturityStateLabel } from '../../../lib/maturityState.ts';
 import { microLabelClass } from '../../../lib/typography.ts';
+import { MaturityCoverageSummary } from './MaturityCoverageSummary.tsx';
 import { defaultExpandedMaturityStageIds } from './maturityExpansion.ts';
-import { nextActionLabel } from './maturityOverviewUtils.ts';
+import { nextActionLabel, stageCountLabel } from './maturityOverviewUtils.ts';
 import { MaturityRefreshActions } from './MaturityRefreshActions.tsx';
 import { MaturityStageBlock } from './MaturityStageBlock.tsx';
 import { reintakeCardLocation } from './projectDetailNavigation.ts';
+import { useMaturityWaiverFlow } from './useMaturityWaiverFlow.tsx';
 
 export function MaturityOverview({
 	maturity,
@@ -34,7 +36,7 @@ export function MaturityOverview({
 }) {
 	const navigate = useNavigate();
 	const [searchParams] = useSearchParams();
-	const skipMutation = useUpdateMaturitySkip(projectId);
+	const waiverFlow = useMaturityWaiverFlow(projectId);
 	const runMutation = useRunMaturityNext(projectId);
 	// One launch target for every maturity action launched from this card.
 	const [launchTarget, setLaunchTarget] = useState<LaunchTargetValue>({});
@@ -53,7 +55,7 @@ export function MaturityOverview({
 				: {}),
 		};
 	}
-	const disabled = skipMutation.isPending || runMutation.isPending;
+	const disabled = waiverFlow.isPending || runMutation.isPending;
 
 	function toggleStage(stageId: string): void {
 		setExpandedStageIds((current) => {
@@ -64,20 +66,6 @@ export function MaturityOverview({
 				next.add(stageId);
 			}
 			return next;
-		});
-	}
-
-	function toggleSkip(slug: string, skip: boolean): void {
-		const next = skip
-			? Array.from(new Set([...maturity.skip, slug]))
-			: maturity.skip.filter((entry) => entry !== slug);
-		skipMutation.mutate(next, {
-			onError(error) {
-				toast.error(error instanceof Error ? error.message : 'Skip update failed');
-			},
-			onSuccess() {
-				toast.success(skip ? `Marked ${slug} as N/A` : `Restored ${slug}`);
-			},
 		});
 	}
 
@@ -163,7 +151,7 @@ export function MaturityOverview({
 					className={`flex shrink-0 flex-col items-center gap-3 max-xl:w-full xl:sticky xl:top-4 ${isComplete ? 'max-sm:hidden' : ''}`}>
 					<MaturityRing
 						ariaLabel={maturityRingLabel('Project', maturity)}
-						centerCaption="Maturity"
+						centerCaption="Coverage"
 						percent={maturity.percent}
 						showCenterLabel={!unavailable}
 						size={144}
@@ -179,6 +167,7 @@ export function MaturityOverview({
 							</div>
 						) : null}
 					</div>
+					<MaturityCoverageSummary maturity={maturity} />
 					{maturity.state === 'gap' && maturity.nextAction ? (
 						<div className="flex flex-col items-center gap-1">
 							<div className={`text-muted-foreground ${microLabelClass}`}>
@@ -216,7 +205,7 @@ export function MaturityOverview({
 									key={stage.id}>
 									<span className="text-foreground">{stage.label}</span>
 									<span className="font-mono text-muted-foreground tabular-nums">
-										{stage.complete}/{stage.required}
+										{stageCountLabel(stage)}
 									</span>
 								</li>
 							))}
@@ -236,7 +225,7 @@ export function MaturityOverview({
 								key={stage.id}
 								onRunAudit={runAudit}
 								onToggle={() => toggleStage(stage.id)}
-								onToggleSkip={toggleSkip}
+								onToggleSkip={waiverFlow.onToggleSkip}
 								stage={stage}
 							/>
 						);
@@ -250,6 +239,7 @@ export function MaturityOverview({
 				onRun={runNextAction}
 				stages={maturity.stages}
 			/>
+			{waiverFlow.dialog}
 		</Card>
 	);
 }

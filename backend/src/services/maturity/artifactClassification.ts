@@ -3,11 +3,7 @@ import {
 	type AuditFreshnessContext,
 	latestAuditReportFileAt,
 } from 'aidd-shared/metadata/audit-freshness';
-import {
-	MATURITY_SKIP_FILE,
-	MATURITY_STALE_DAYS,
-	type MaturityArtifactRef,
-} from 'aidd-shared/metadata/maturity';
+import { MATURITY_STALE_DAYS, type MaturityArtifactRef } from 'aidd-shared/metadata/maturity';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -16,14 +12,16 @@ import type {
 	MaturityArtifactDto,
 	MaturityArtifactStatus,
 	MaturityAuditEntryDto,
+	MaturityWaiverDto,
 	ProjectArtifactCheckSummary,
 	ProjectInterviewProgress,
 	WebFeatureStats,
 } from '../../types.ts';
 
 import { auditReportFreshness } from '../audit/auditReportFreshness.ts';
-import { readJsonOrNull, statOrNull } from '../fsHelpers.ts';
+import { statOrNull } from '../fsHelpers.ts';
 import { type AuditCompletion } from './auditCompletions.ts';
+import { waivedStatus } from './maturityWaivers.ts';
 
 const STALE_MS = MATURITY_STALE_DAYS * 86_400_000;
 const CHANGELOG_PROBE_BYTES = 4096;
@@ -39,20 +37,6 @@ export interface MaturityComputeInput {
 	interview: null | ProjectInterviewProgress;
 	profile: ProjectAssuranceProfile;
 	projectDir: string;
-}
-
-interface MaturitySkipFileShape {
-	skip?: unknown;
-	updatedAt?: unknown;
-}
-
-export async function loadMaturitySkip(projectDir: string): Promise<string[]> {
-	// Must use the shared constant: this read hardcoded 'maturity-skip.json' while the writer in
-	// services/project/profile.ts emitted 'maturity.json', so every skip was silently discarded.
-	const path = join(metadataPath(projectDir), MATURITY_SKIP_FILE);
-	const parsed = await readJsonOrNull<MaturitySkipFileShape>(path);
-	if (!parsed || !Array.isArray(parsed.skip)) return [];
-	return parsed.skip.filter((item): item is string => typeof item === 'string');
 }
 
 function freshnessFromMtime(mtimeMs: null | number): MaturityArtifactStatus {
@@ -209,9 +193,7 @@ function applyInterviewDowngrade(
 export async function classifyArtifact(
 	artifact: MaturityArtifactRef,
 	input: MaturityComputeInput,
-	skip: Set<string>,
 ): Promise<{ mtime: null | string; status: MaturityArtifactStatus }> {
-	if (skip.has(artifact.slug)) return { mtime: null, status: 'skipped' };
 	switch (artifact.kind) {
 		case 'audit-dynamic':
 			return { mtime: null, status: 'missing' };
@@ -248,33 +230,27 @@ export interface AuditClassification {
 export async function classifyAuditEntry(
 	auditName: string,
 	projectDir: string,
-	skip: Set<string>,
+	waiver: MaturityWaiverDto | undefined,
 	completion: AuditCompletion | undefined,
 	freshnessContext: AuditFreshnessContext,
 ): Promise<AuditClassification> {
 	const slug = `audit:${auditName}`;
-	const skipped = skip.has(slug) || skip.has(auditName);
 	const [reportFreshness, latestReportFileAt] = await Promise.all([
 		auditReportFreshness(projectDir, auditName, freshnessContext),
 		latestAuditReportFileAt(projectDir, auditName, freshnessContext),
 	]);
 	const freshness: MaturityAuditEntryDto['freshness'] = reportFreshness.status;
-	const status: MaturityArtifactStatus = skipped
-		? 'skipped'
-		: freshness === 'fresh'
-			? 'fresh'
-			: freshness === 'stale'
-				? 'stale'
-				: 'missing';
+	const status = waivedStatus(waiver, freshness);
 	const entry: MaturityAuditEntryDto = {
 		ageDays: reportFreshness.ageDays,
 		auditName,
 		changes: reportFreshness.changes,
+		deferred: status === 'deferred',
 		freshness,
 		lastCompletion: completion ?? null,
 		lastReportAt: reportFreshness.lastReportAt,
 		latestReportFileAt,
-		skipped,
+		skipped: status === 'skipped',
 		staleReasons: reportFreshness.staleReasons,
 	};
 	const artifact: MaturityArtifactDto = {
@@ -285,6 +261,7 @@ export async function classifyAuditEntry(
 		required: true,
 		slug,
 		status,
+		...(waiver ? { waiver } : {}),
 	};
 	return { artifact, entry };
 }

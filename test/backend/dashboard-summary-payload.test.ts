@@ -94,6 +94,7 @@ describe('dashboard summary payload', () => {
 		expect(project?.maturity).toEqual(source as never);
 		// The badge, not MaturityDto: the full model carries every artifact of every stage.
 		expect(Object.keys(project?.maturity ?? {})).toEqual([
+			'coverage',
 			'currentStageId',
 			'currentStageLabel',
 			'nextArtifactLabel',

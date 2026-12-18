@@ -24,6 +24,15 @@ function makeMetadata(overrides: Partial<ProjectMetadata> = {}): ProjectMetadata
 		localIterations: [],
 		localRuns: [],
 		maturity: {
+			coverage: {
+				applicable: 6,
+				covered: 6,
+				deferred: 0,
+				fresh: 6,
+				missing: 0,
+				notApplicable: 0,
+				stale: 0,
+			},
 			currentStageId: null,
 			currentStageLabel: null,
 			nextArtifactLabel: null,

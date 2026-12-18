@@ -3,7 +3,29 @@ import type { AuditReportCodeChanges, AuditReportStaleReason } from './audits.ts
 export type MaturityStageId =
 	'audited' | 'engaged' | 'mapped' | 'planned' | 'shipped' | 'specified' | 'structured';
 
-export type MaturityArtifactStatus = 'fail' | 'fresh' | 'missing' | 'skipped' | 'stale';
+/** `skipped` is a not-applicable row, outside the denominator; `deferred` stays in it, uncovered. */
+export type MaturityArtifactStatus =
+	'deferred' | 'fail' | 'fresh' | 'missing' | 'skipped' | 'stale';
+
+export type MaturityWaiverKind = 'deferred' | 'not_applicable';
+
+/** An operator's recorded decision on a row: its reason (not applicable) or decision (deferred). */
+export interface MaturityWaiver {
+	kind: MaturityWaiverKind;
+	/** Null only for a not-applicable row recorded before reasons were kept. */
+	text: null | string;
+}
+
+/** Evidence coverage over required rows: `covered` (fresh plus stale) over `applicable`. */
+export interface MaturityCoverage {
+	applicable: number;
+	covered: number;
+	deferred: number;
+	fresh: number;
+	missing: number;
+	notApplicable: number;
+	stale: number;
+}
 
 export type MaturityStageStatus = 'complete' | 'empty' | 'partial';
 
@@ -23,6 +45,7 @@ export interface MaturityAuditEntry {
 	ageDays: null | number;
 	auditName: string;
 	changes: AuditReportCodeChanges | null;
+	deferred: boolean;
 	freshness: 'fresh' | 'missing' | 'stale';
 	/** This audit's newest recorded completion in the run ledger, or null when no run recorded one. */
 	lastCompletion: {
@@ -45,15 +68,20 @@ export interface MaturityArtifact {
 	required: boolean;
 	slug: string;
 	status: MaturityArtifactStatus;
+	waiver?: MaturityWaiver;
 }
 
 export interface MaturityStage {
 	artifacts: MaturityArtifact[];
+	/** Required rows with evidence, fresh or stale. */
 	complete: number;
+	deferred: number;
 	description: string;
 	id: MaturityStageId;
 	label: string;
+	notApplicable: number;
 	order: number;
+	/** Applicable required rows: not-applicable ones left out, deferred ones kept. */
 	required: number;
 	status: MaturityStageStatus;
 }
@@ -81,6 +109,7 @@ export interface MaturityStageStatusSummary {
 export type MaturityState = 'complete' | 'gap' | 'unavailable';
 
 export interface MaturityBadge {
+	coverage: MaturityCoverage;
 	currentStageId: MaturityStageId | null;
 	currentStageLabel: null | string;
 	nextArtifactLabel: null | string;
@@ -91,11 +120,13 @@ export interface MaturityBadge {
 }
 
 export interface MaturityDetail extends MaturityBadge {
+	auditCoverage: MaturityCoverage;
 	auditProfileBucket: null | string;
 	auditProfileLabel: null | string;
+	/** Delivery beside coverage: passing records of planned ones, and the open count. */
+	features: { open: number; passing: number; total: number };
 	nextAction: MaturityNextAction | null;
 	/** Every stale item across all stages, listed whether or not coverage is full. */
 	refreshActions: MaturityNextAction[];
-	skip: string[];
 	stages: MaturityStage[];
 }

@@ -18,6 +18,7 @@ import type {
 	ProjectStartImplementationResultDto,
 	RunLaunchRequest,
 } from '../types.ts';
+import type { MaturityWaiverChange, MaturityWaiverFile } from './maturity/maturityWaivers.ts';
 import type { MaturityContext } from './projectMetadata.ts';
 
 import { HttpError } from './errors.ts';
@@ -53,7 +54,7 @@ import { ProjectMilestoneService } from './project/milestoneService.ts';
 import { getPortStatusMap, type PortStatusMap } from './project/portStatusService.ts';
 import {
 	ensureProjectProfile as ensureProjectProfileInternal,
-	updateMaturitySkip as updateMaturitySkipInternal,
+	updateMaturityWaiver as updateMaturityWaiverInternal,
 	updateProjectProfile as updateProjectProfileInternal,
 } from './project/profile.ts';
 import { recommendProjectMode as recommendProjectModeInternal } from './project/recommend.ts';
@@ -252,12 +253,11 @@ export class ProjectService {
 		);
 	}
 
-	async updateMaturitySkip(projectId: string, skip: string[]): Promise<{ skip: string[] }> {
-		return updateMaturitySkipInternal(
-			{ resolveDiscoveredProject: (id) => this.resolveDiscoveredProject(id) },
-			projectId,
-			skip,
-		);
+	async updateMaturityWaiver(
+		projectId: string,
+		change: MaturityWaiverChange,
+	): Promise<MaturityWaiverFile> {
+		return updateMaturityWaiverInternal(this, projectId, change);
 	}
 
 	async ensureProjectProfile(projectId: string): Promise<void> {

@@ -17,7 +17,7 @@ import type {
 } from '../types.ts';
 
 import { getProjectInterviewProgress } from './interviewService.ts';
-import { computeMaturity, toMaturityBadge } from './maturityCompute.ts';
+import { computeMaturity, emptyCoverage, toMaturityBadge } from './maturityCompute.ts';
 
 // Re-export from extracted modules
 export {
@@ -51,6 +51,7 @@ export interface MaturityContext {
 
 function emptyMaturityBadge(): MaturityBadgeDto {
 	return {
+		coverage: emptyCoverage(),
 		currentStageId: null,
 		currentStageLabel: null,
 		nextArtifactLabel: null,

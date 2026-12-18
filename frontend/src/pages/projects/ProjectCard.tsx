@@ -11,7 +11,7 @@ import { MilestoneChip } from '../../components/shared/MilestoneChip.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
 import { formatRelativeAge, percent } from '../../lib/formatters.ts';
-import { maturityStateLabel } from '../../lib/maturityState.ts';
+import { maturityRingLabel, maturityStateLabel } from '../../lib/maturityState.ts';
 import { artifactTone } from '../../lib/projectPresentation.ts';
 import { toneText } from '../../lib/tones.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
@@ -91,7 +91,7 @@ export function ProjectCard({
 							<div className="flex flex-col items-center gap-1">
 								<span className={indicatorLabelClass}>Maturity</span>
 								<MaturityRing
-									ariaLabel={`Maturity ${maturity.percent}%`}
+									ariaLabel={maturityRingLabel(project.name, maturity)}
 									centerCaption={`${Math.max(stageIndex, 1)}/${totalStages}`}
 									percent={maturity.percent}
 									showCenterLabel

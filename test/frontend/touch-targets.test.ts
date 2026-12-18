@@ -377,6 +377,11 @@ const EXEMPT: Exemption[] = [
 		marker: 'type="radio"',
 		reason: 'Same as the checkbox — the `<label>` around it carries `max-sm:min-h-11`.',
 	},
+	{
+		file: 'pages/projects/detail/MaturityWaiverDialog.tsx',
+		marker: 'type="radio"',
+		reason: 'Same as the checkbox — the `<label>` around it carries `max-sm:min-h-11`.',
+	},
 
 	// Surfaces that do not render below `sm`, so a phone never sees the element at all.
 	{

@@ -23,6 +23,10 @@ Ingest Existing
 
 Each project shows its progress through `specified`, `structured`, `mapped`, `planned`, `engaged`, `audited`, and `shipped`. The current stage is computed from which artifacts exist and how fresh they are, and it comes with a recommended next action. Once all seven stages are complete, the project has no current stage. The final `shipped` stage requires evidence: a deployment runbook, deploy configuration (when the project profile says the app leaves the local machine), and at least one tagged release.
 
+The figure on the maturity gauge is **evidence coverage**: how many applicable required items have evidence, fresh or stale, out of how many apply. Beside it are the counts behind it (fresh, stale, waived and missing, for all evidence and for audits alone) and the project's passing and open features, which coverage does not include.
+
+To waive an item, choose **Waive…** on its row and give a reason. **Not applicable** takes the item out of the count. **Deferred** records a decision to leave it for later: the item stays in the count, uncovered, but its stage no longer waits on it and it is not offered as the next step. **Restore** clears either waiver.
+
 ## Project detail
 
 Click a project to open its detail view. Its tabs:

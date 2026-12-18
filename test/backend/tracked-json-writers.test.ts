@@ -16,7 +16,7 @@ import {
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 
-import { updateMaturitySkip } from '../../backend/src/services/project/profile.ts';
+import { updateMaturityWaiver } from '../../backend/src/services/project/profile.ts';
 import { AuditService } from '../../backend/src/services/auditService.ts';
 import type { ProjectService } from '../../backend/src/services/projectService.ts';
 import { RecipeService } from '../../backend/src/services/recipeService.ts';
@@ -156,9 +156,11 @@ describe('tracked JSON writers', () => {
 			updatedAt: '2026-09-02T00:00:00.000Z',
 			version: 1,
 		});
-		await updateMaturitySkip({ resolveDiscoveredProject: async () => rootDir }, 'project', [
-			'spec.md',
-		]);
+		await updateMaturityWaiver({ resolveDiscoveredProject: async () => rootDir }, 'project', {
+			slug: 'spec.md',
+			state: 'not_applicable',
+			text: 'Spec lives upstream',
+		});
 		await new RecipeService(rootDir).writeRecipe({
 			id: 'format-check',
 			name: 'Format check',

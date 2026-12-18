@@ -53,7 +53,13 @@ function render(summary, artifactHealth, skip = []) {
 					summary: { ...summary, present: summary.fresh + summary.stale },
 				},
 				artifactHealth,
-				maturity: skip.length > 0 ? { skip, stages: [] } : null,
+				// A not-applicable row reaches the tab as a skipped maturity row, as the backend
+				// classifies it; the tab reads its skip set from those rows.
+				maturity: skip.length > 0 ? { stages: [{ artifacts: skip.map((slug) => ({ kind: 'catalog',
+					label: slug, mtime: null, required: true, slug, status: 'skipped',
+					waiver: { kind: 'not_applicable', text: null } })), complete: 0, deferred: 0,
+					description: '', id: 'specified', label: 'Specified', notApplicable: skip.length,
+					order: 1, required: 0, status: 'complete' }] } : null,
 				projectId: 'fixture',
 			}),
 		),

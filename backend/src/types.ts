@@ -3,12 +3,14 @@ export type {
 	MaturityArtifactStatus,
 	MaturityAuditEntryDto,
 	MaturityBadgeDto,
+	MaturityCoverageDto,
 	MaturityDto,
 	MaturityNextActionDto,
 	MaturityStageDto,
 	MaturityStageId,
 	MaturityStageStatus,
 	MaturityState,
+	MaturityWaiverDto,
 } from './types/maturity.ts';
 export type {
 	PipelineActiveTopLevelStep,

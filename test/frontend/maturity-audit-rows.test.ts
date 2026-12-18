@@ -41,11 +41,12 @@ const wrap = (el) => renderToStaticMarkup(h(MemoryRouter, null,
 	h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { enabled: false } } }) }, el)));
 const statuses = ['specified', 'audited'].map((id) => ({ id, label: id, status: 'complete' }));
 const refresh = (stageId, slug) => ({ invocation: 'manual', slug, stageId });
+const none = { applicable: 0, covered: 0, deferred: 0, fresh: 0, missing: 0, notApplicable: 0, stale: 0 };
 const overview = (refreshActions) => wrap(h(MaturityOverview, { maturity: {
-	auditProfileBucket: null, auditProfileLabel: null, currentStageId: null, currentStageLabel: null,
-	nextAction: null, nextArtifactLabel: null, nextArtifactSlug: null, percent: 100, refreshActions,
-	skip: [], stageStatuses: statuses, stages: [], state: 'complete' }, projectId: 'p', projectPath: 'D:/x/p' }));
-const entry = (overrides) => ({ ageDays: null, auditName: 'SECURITY', changes: null, freshness: 'missing',
+	auditCoverage: none, auditProfileBucket: null, auditProfileLabel: null, coverage: none,
+	currentStageId: null, currentStageLabel: null, features: { open: 0, passing: 0, total: 0 }, nextAction: null,
+	nextArtifactLabel: null, nextArtifactSlug: null, percent: 100, refreshActions, stageStatuses: statuses, stages: [], state: 'complete' }, projectId: 'p', projectPath: 'D:/x/p' }));
+const entry = (overrides) => ({ ageDays: null, auditName: 'SECURITY', changes: null, deferred: false, freshness: 'missing',
 	lastCompletion: null, lastReportAt: null, latestReportFileAt: null, skipped: false, staleReasons: [], ...overrides });
 // A later unavailable attempt left the newest report file after the newest evidence report.
 const completed = entry({ lastCompletion: { findings: 2, finishedAt: '2026-12-10T10:00:00.000Z', runId: 'r1' },

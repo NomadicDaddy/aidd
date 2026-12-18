@@ -182,11 +182,18 @@ before the gate runs, so only a malformed mapping stops work.
 `MATURITY_STAGES` (`shared/src/metadata/maturity.ts`) defines seven ordered stages by required
 artifacts. The reported current stage is the **first incomplete** one — `computeMaturity`
 (`backend/src/services/maturity/scoreAggregation.ts`) takes the lowest stage whose required
-artifacts are not all present, so a gap low down holds the project there even when later
-artifacts exist; when every stage is complete the current stage is `null`. An artifact counts
-as present when it is fresh, **stale**, or skipped via `.aidd/maturity.json`: passing
+artifacts are not all settled, so a gap low down holds the project there even when later
+artifacts exist; when every stage is complete the current stage is `null`. An artifact is
+settled when it is fresh, **stale**, or waived in `.aidd/maturity.json`: passing
 `MATURITY_STALE_DAYS = 30` marks an artifact stale and surfaces it as the suggested next
 action, but does not knock the stage back to incomplete.
+
+The reported percent is **evidence coverage** (`maturityCoverage.ts`): covered (fresh or stale)
+over applicable required rows. A waiver has a kind and a reason. `skip` with `reasons` marks a
+row not applicable, which takes it out of the denominator. `deferred` records a decision; the row
+stays in the denominator uncovered, but it settles its stage and is never the next action. A
+waiver always overrides the evidence, so a deferred row that later gets a report stays deferred
+until it is restored.
 
 | #   | Stage      | Required artifacts                                           |
 | --- | ---------- | ------------------------------------------------------------ |

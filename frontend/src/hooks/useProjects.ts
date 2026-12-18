@@ -11,8 +11,9 @@ import type { LaunchTargetValue } from '../api/types/launchDefaults.ts';
 
 import {
 	type MaturityRunNextRequest,
+	type MaturityWaiverChange,
 	runMaturityNext,
-	updateMaturitySkip,
+	updateMaturityWaiver,
 } from '../api/maturity.ts';
 import {
 	createProject,
@@ -188,10 +189,10 @@ export function useProjectIntakePreview(path: string | undefined) {
 	});
 }
 
-export function useUpdateMaturitySkip(id: string | undefined) {
+export function useUpdateMaturityWaiver(id: string | undefined) {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (skip: string[]) => updateMaturitySkip(id ?? '', skip),
+		mutationFn: (change: MaturityWaiverChange) => updateMaturityWaiver(id ?? '', change),
 		onSuccess: () => invalidateProjectQueries(queryClient),
 	});
 }

@@ -8,7 +8,7 @@ import { MaturityRing } from '../../components/shared/MaturityRing.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { cn } from '../../lib/cn.ts';
 import { formatRelativeAge } from '../../lib/formatters.ts';
-import { maturityStateLabel } from '../../lib/maturityState.ts';
+import { maturityRingLabel, maturityStateLabel } from '../../lib/maturityState.ts';
 import { bucketLabels } from '../../lib/projectPresentation.ts';
 import { pinnedLeftEdgeClass } from '../../lib/tableStyles.ts';
 import { toneText } from '../../lib/tones.ts';
@@ -211,7 +211,7 @@ export function ProjectTableRow({
 				{metadata.maturity.stageStatuses.length > 0 ? (
 					<div className="flex items-center gap-2">
 						<MaturityRing
-							ariaLabel={`Maturity ${metadata.maturity.percent}%`}
+							ariaLabel={maturityRingLabel(project.name, metadata.maturity)}
 							percent={metadata.maturity.percent}
 							showCenterLabel
 							size={36}

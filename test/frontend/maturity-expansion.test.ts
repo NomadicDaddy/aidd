@@ -8,9 +8,11 @@ function stage(id: MaturityStage['id'], status: MaturityStage['status']): Maturi
 	return {
 		artifacts: [],
 		complete: status === 'complete' ? 1 : 0,
+		deferred: 0,
 		description: `${id} stage`,
 		id,
 		label: id,
+		notApplicable: 0,
 		order: 1,
 		required: 1,
 		status,

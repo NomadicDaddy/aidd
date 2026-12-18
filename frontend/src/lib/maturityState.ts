@@ -21,16 +21,30 @@ export function maturityStateLabel(
 }
 
 /**
- * A maturity ring's accessible name: a percent only when a score was computed, since an
- * unavailable score's percent is 0 by default, not a reading.
+ * A maturity ring's accessible name, saying what the figure counts: evidence coverage, with its
+ * numerator and denominator. Only when a score was computed, since an unavailable score's figures
+ * are defaults, not a reading.
  * @param name The project name the ring belongs to.
- * @param maturity The badge's state and percent.
+ * @param maturity The badge's state, percent and coverage counts.
  * @returns The ring's aria label.
  */
 export function maturityRingLabel(
 	name: string,
-	maturity: Pick<MaturityBadge, 'percent' | 'state'>,
+	maturity: Pick<MaturityBadge, 'coverage' | 'percent' | 'state'>,
 ): string {
-	if (maturity.state === 'unavailable') return `${name} maturity unavailable`;
-	return `${name} maturity ${String(maturity.percent)}%`;
+	if (maturity.state === 'unavailable') return `${name} evidence coverage unavailable`;
+	const { applicable, covered } = maturity.coverage;
+	return `${name} evidence coverage ${String(covered)} of ${String(applicable)} (${String(maturity.percent)}%)`;
+}
+
+/**
+ * Evidence coverage as a fraction, or "none applicable" when no required row applies, which is a
+ * reading of its own and not the same as a score that was never computed.
+ * @param maturity The badge's coverage counts.
+ * @returns "covered/applicable" or "none applicable".
+ */
+export function coverageFraction(maturity: Pick<MaturityBadge, 'coverage'>): string {
+	const { applicable, covered } = maturity.coverage;
+	if (applicable === 0) return 'none applicable';
+	return `${String(covered)}/${String(applicable)}`;
 }

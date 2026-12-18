@@ -2,7 +2,7 @@ import { default as Ban } from 'lucide-react/dist/esm/icons/ban';
 import { default as Play } from 'lucide-react/dist/esm/icons/play';
 import { default as RotateCcw } from 'lucide-react/dist/esm/icons/rotate-ccw';
 
-import type { MaturityAuditEntry } from '../../../api/types.ts';
+import type { MaturityAuditEntry, MaturityWaiver } from '../../../api/types.ts';
 
 import { RelativeAge } from '../../../components/shared/RelativeAge.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
@@ -12,6 +12,7 @@ import {
 	auditFreshnessTitle,
 	auditFreshnessTone,
 	describeAuditAgeDays,
+	waiverText,
 } from './maturityOverviewUtils.ts';
 
 interface MaturityAuditRowProps {
@@ -19,11 +20,19 @@ interface MaturityAuditRowProps {
 	entry: MaturityAuditEntry;
 	onRun: (auditName: string) => void;
 	onToggleSkip: (slug: string, skip: boolean) => void;
+	waiver?: MaturityWaiver | undefined;
 }
 
-export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: MaturityAuditRowProps) {
+export function MaturityAuditRow({
+	disabled,
+	entry,
+	onRun,
+	onToggleSkip,
+	waiver,
+}: MaturityAuditRowProps) {
 	const skipSlug = `audit:${entry.auditName}`;
 	const skipped = entry.skipped;
+	const waived = skipped || entry.deferred;
 	const completionBadge = auditCompletionBadge(entry);
 	return (
 		<div className="grid items-center gap-2 rounded-md border border-border px-2.5 py-1.5 sm:grid-cols-[minmax(0,24rem)_max-content] sm:justify-start">
@@ -39,6 +48,9 @@ export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: Matur
 					</Badge>
 				) : (
 					<>
+						{/* A deferred audit stays in coverage, uncovered, so it keeps its evidence
+						    beside the decision: a report that arrives later is visible here. */}
+						{entry.deferred ? <Badge tone="neutral">deferred</Badge> : null}
 						<span title={auditFreshnessTitle(entry)}>
 							<Badge tone={auditFreshnessTone(entry.freshness)}>
 								{entry.freshness}
@@ -77,11 +89,11 @@ export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: Matur
 				)}
 				<Button
 					disabled={disabled}
-					onClick={() => onToggleSkip(skipSlug, !skipped)}
+					onClick={() => onToggleSkip(skipSlug, !waived)}
 					size="compact"
-					title={skipped ? 'Restore audit' : 'Mark audit as not applicable'}
-					variant={skipped ? 'ghost' : 'secondary'}>
-					{skipped ? (
+					title={waived ? 'Restore audit' : 'Mark audit not applicable or deferred'}
+					variant={waived ? 'ghost' : 'secondary'}>
+					{waived ? (
 						<>
 							<RotateCcw className="h-3.5 w-3.5" />
 							Restore
@@ -89,11 +101,14 @@ export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: Matur
 					) : (
 						<>
 							<Ban className="h-3.5 w-3.5" />
-							Mark N/A
+							Waive…
 						</>
 					)}
 				</Button>
 			</div>
+			{waiver ? (
+				<p className="text-xs text-muted-foreground sm:col-span-2">{waiverText(waiver)}</p>
+			) : null}
 		</div>
 	);
 }

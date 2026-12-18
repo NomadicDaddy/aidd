@@ -1,3 +1,5 @@
+import type { ProjectAssuranceProfile } from 'aidd-shared';
+
 import {
 	type AuditProfileMapping,
 	type AuditProfileOverrides,
@@ -8,43 +10,25 @@ import {
 	loadAuditProfileMapping,
 	loadAuditProfileOverrides,
 } from 'aidd-shared/metadata/audit-profile-mapping';
-import { MATURITY_STAGES } from 'aidd-shared/metadata/maturity';
+import { MATURITY_STAGES, type MaturityStageDef } from 'aidd-shared/metadata/maturity';
 import { readProjectAuditEvidence } from 'aidd-shared/metadata/project-surfaces';
 
 import type {
 	MaturityArtifactDto,
-	MaturityArtifactStatus,
 	MaturityAuditEntryDto,
 	MaturityBadgeDto,
 	MaturityDto,
 	MaturityStageDto,
 	MaturityStageId,
-	MaturityStageStatus,
 	MaturityState,
+	MaturityWaiverDto,
 } from '../../types.ts';
 import type { MaturityComputeInput } from './artifactClassification.ts';
 
-import {
-	classifyArtifact,
-	classifyAuditEntry,
-	loadMaturitySkip,
-} from './artifactClassification.ts';
+import { classifyArtifact, classifyAuditEntry } from './artifactClassification.ts';
 import { buildNextAction, buildRefreshActions } from './maturityActions.ts';
-
-function countsAsComplete(status: MaturityArtifactStatus): boolean {
-	return status === 'fresh' || status === 'stale' || status === 'skipped';
-}
-
-function classifyStageStatus(artifacts: MaturityArtifactDto[]): MaturityStageStatus {
-	const required = artifacts.filter((a) => a.required);
-	if (required.length === 0) return 'complete';
-	const presentCount = required.filter((a) => countsAsComplete(a.status)).length;
-	if (presentCount === required.length) return 'complete';
-	if (presentCount === 0) return 'empty';
-	return 'partial';
-}
-
-import type { ProjectAssuranceProfile } from 'aidd-shared';
+import { coverageOf, coveragePercent, stageStatusOf, sumCoverage } from './maturityCoverage.ts';
+import { auditWaiver, loadMaturityWaivers, waivedStatus } from './maturityWaivers.ts';
 
 // Deploy config is only meaningful evidence when the profile says the app
 // leaves the local machine — mirrors how audit applicability filters the
@@ -75,8 +59,53 @@ function bucketLabel(bucket: ProjectAssuranceProfile['bucket']): string {
 	}
 }
 
+async function classifyStageArtifacts(
+	stageDef: MaturityStageDef,
+	input: MaturityComputeInput,
+	waivers: ReadonlyMap<string, MaturityWaiverDto>,
+): Promise<MaturityArtifactDto[]> {
+	const applicableArtifacts =
+		stageDef.id === 'shipped'
+			? stageDef.artifacts.filter((ref) => shippedArtifactApplies(ref.slug, input.profile))
+			: stageDef.artifacts;
+	const artifacts: MaturityArtifactDto[] = [];
+	for (const artifactRef of applicableArtifacts) {
+		const classified = await classifyArtifact(artifactRef, input);
+		const waiver = waivers.get(artifactRef.slug);
+		artifacts.push({
+			kind: artifactRef.kind,
+			label: artifactRef.label,
+			mtime: classified.mtime,
+			required: artifactRef.required,
+			slug: artifactRef.slug,
+			status: waivedStatus(waiver, classified.status),
+			...(waiver ? { waiver } : {}),
+		});
+	}
+	return artifacts;
+}
+
+function buildStage(
+	stageDef: MaturityStageDef,
+	artifacts: MaturityArtifactDto[],
+): MaturityStageDto {
+	const coverage = coverageOf(artifacts);
+	return {
+		artifacts,
+		complete: coverage.covered,
+		deferred: coverage.deferred,
+		description: stageDef.description,
+		id: stageDef.id,
+		label: stageDef.label,
+		notApplicable: coverage.notApplicable,
+		order: stageDef.order,
+		required: coverage.applicable,
+		status: stageStatusOf(artifacts),
+	};
+}
+
 export async function computeMaturity(input: MaturityComputeInput): Promise<MaturityDto> {
-	const skip = new Set(await loadMaturitySkip(input.projectDir));
+	const waivers = await loadMaturityWaivers(input.projectDir);
 	const stages: MaturityStageDto[] = [];
 	const auditEntries: MaturityAuditEntryDto[] = [];
 	const auditProfileMapping: AuditProfileMapping = await loadAuditProfileMapping(
@@ -87,7 +116,7 @@ export async function computeMaturity(input: MaturityComputeInput): Promise<Matu
 	);
 	const auditFreshnessContext = input.auditFreshnessContext ?? createAuditFreshnessContext();
 	for (const stageDef of MATURITY_STAGES) {
-		const artifacts: MaturityArtifactDto[] = [];
+		let artifacts: MaturityArtifactDto[] = [];
 		if (stageDef.id === 'audited') {
 			const evidence = await readProjectAuditEvidence(input.projectDir, auditProfileMapping);
 			const applicable = input.auditCatalogNames.filter((name) =>
@@ -113,7 +142,7 @@ export async function computeMaturity(input: MaturityComputeInput): Promise<Matu
 					classifyAuditEntry(
 						auditName,
 						input.projectDir,
-						skip,
+						auditWaiver(waivers, auditName),
 						input.auditCompletions.get(auditName),
 						auditFreshnessContext,
 					),
@@ -124,43 +153,15 @@ export async function computeMaturity(input: MaturityComputeInput): Promise<Matu
 				auditEntries.push(classification.entry);
 			}
 		} else {
-			const applicableArtifacts =
-				stageDef.id === 'shipped'
-					? stageDef.artifacts.filter((ref) =>
-							shippedArtifactApplies(ref.slug, input.profile),
-						)
-					: stageDef.artifacts;
-			for (const artifactRef of applicableArtifacts) {
-				const classified = await classifyArtifact(artifactRef, input, skip);
-				artifacts.push({
-					kind: artifactRef.kind,
-					label: artifactRef.label,
-					mtime: classified.mtime,
-					required: artifactRef.required,
-					slug: artifactRef.slug,
-					status: classified.status,
-				});
-			}
+			artifacts = await classifyStageArtifacts(stageDef, input, waivers);
 		}
-		const status = classifyStageStatus(artifacts);
-		const required = artifacts.filter((a) => a.required).length;
-		const complete = artifacts.filter((a) => a.required && countsAsComplete(a.status)).length;
-		stages.push({
-			artifacts,
-			complete,
-			description: stageDef.description,
-			id: stageDef.id,
-			label: stageDef.label,
-			order: stageDef.order,
-			required,
-			status,
-		});
+		stages.push(buildStage(stageDef, artifacts));
 	}
 	const firstIncomplete = stages.find((s) => s.status !== 'complete');
 	const currentStage = firstIncomplete ?? null;
-	const totalRequired = stages.reduce((acc, s) => acc + s.required, 0);
-	const totalComplete = stages.reduce((acc, s) => acc + s.complete, 0);
-	const percent = totalRequired === 0 ? 100 : Math.round((totalComplete / totalRequired) * 100);
+	const coverage = sumCoverage(stages.map((stage) => coverageOf(stage.artifacts)));
+	const auditStage = stages.find((stage) => stage.id === 'audited');
+	const { open, passing, total } = input.featureStats;
 	const nextAction = currentStage ? buildNextAction(currentStage, auditEntries) : null;
 	const nextArtifact =
 		currentStage?.artifacts.find((a) => a.required && a.status === 'missing') ??
@@ -172,16 +173,18 @@ export async function computeMaturity(input: MaturityComputeInput): Promise<Matu
 		status: stage.status,
 	}));
 	return {
+		auditCoverage: coverageOf(auditStage?.artifacts ?? []),
 		auditProfileBucket: input.profile.bucket,
 		auditProfileLabel: bucketLabel(input.profile.bucket),
+		coverage,
 		currentStageId: (currentStage?.id ?? null) as MaturityStageId | null,
 		currentStageLabel: currentStage?.label ?? null,
+		features: { open, passing, total },
 		nextAction,
 		nextArtifactLabel: nextArtifact?.label ?? null,
 		nextArtifactSlug: nextArtifact?.slug ?? null,
-		percent,
+		percent: coveragePercent(coverage),
 		refreshActions: buildRefreshActions(stages, auditEntries),
-		skip: [...skip],
 		stages,
 		stageStatuses,
 		state: maturityState(stages.length, currentStage !== null),
@@ -198,6 +201,7 @@ function maturityState(stageCount: number, hasGap: boolean): MaturityState {
 
 export function toMaturityBadge(detail: MaturityDto): MaturityBadgeDto {
 	return {
+		coverage: detail.coverage,
 		currentStageId: detail.currentStageId,
 		currentStageLabel: detail.currentStageLabel,
 		nextArtifactLabel: detail.nextArtifactLabel,

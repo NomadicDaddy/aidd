@@ -15,6 +15,7 @@ interface RenderedCards {
 	maturityError: string;
 	maturityLoading: string;
 	maturityRows: string;
+	maturitySorted: string;
 }
 
 /**
@@ -49,6 +50,15 @@ const project = (name, complete) => ({
 	hiddenMilestoneCount: 0,
 	id: 'id-' + name,
 	maturity: {
+		coverage: {
+			applicable: 7,
+			covered: complete,
+			deferred: 0,
+			fresh: complete,
+			missing: 7 - complete,
+			notApplicable: 0,
+			stale: 0,
+		},
 		currentStageId: complete < 7 ? STAGES[complete].toLowerCase() : null,
 		currentStageLabel: complete < 7 ? STAGES[complete] : null,
 		nextArtifactLabel: complete < 7 ? 'roadmap.json' : null,
@@ -141,6 +151,7 @@ console.log(
 		maturityError: maturity({ isError: true, projects: [] }),
 		maturityLoading: maturity({ isLoading: true, projects: [] }),
 		maturityRows: maturity({ projects: [project('alpha', 7), project('beta', 2)] }),
+		maturitySorted: maturity({ projects: [project('zed', 1), project('aaron', 6)] }),
 	}),
 );
 `;
@@ -157,16 +168,32 @@ console.log(
 const cards = renderCards();
 
 describe('fleet maturity card', () => {
-	test('ranks the least mature project first and links each row to its project', () => {
-		// Alphabetical order would put the fully mature 'alpha' on top. The card exists to show
-		// what still owes work, so the order is the maturity, not the name.
+	test('puts projects with gaps first and links each row to its project', () => {
+		// Alphabetical order would put the complete 'alpha' on top. The card exists to show what
+		// still owes work, so projects with a gap come first.
 		expect(cards.maturityRows.indexOf('>beta<')).toBeLessThan(
 			cards.maturityRows.indexOf('>alpha<'),
 		);
 		expect(cards.maturityRows).toContain('href="/projects/beta"');
 		expect(cards.maturityRows).toContain('href="/projects/alpha"');
-		expect(cards.maturityRows).toContain('29%');
-		expect(cards.maturityRows).toContain('100%');
+	});
+
+	test('shows coverage as covered/applicable and counts states, never a fleet mean', () => {
+		expect(cards.maturityRows).toContain('2/7');
+		expect(cards.maturityRows).toContain('7/7');
+		expect(cards.maturityRows).toContain('1 with gaps · 1 complete');
+		expect(cards.maturityRows).not.toContain('% fleet');
+		// The percent stays in the ring's accessible name, beside its fraction, never as the badge.
+		expect(cards.maturityRows).not.toContain('>29%<');
+		expect(cards.maturityRows).toContain('evidence coverage 2 of 7 (29%)');
+	});
+
+	test('orders projects in one state by name, not by coverage', () => {
+		// Coverage counts against each project's own profile, so a higher figure is not a better
+		// project: 'aaron' has more covered than 'zed', and the name alone puts it first.
+		expect(cards.maturitySorted.indexOf('>aaron<')).toBeLessThan(
+			cards.maturitySorted.indexOf('>zed<'),
+		);
 	});
 
 	test('names the next artifact each project owes, and says so when none is', () => {

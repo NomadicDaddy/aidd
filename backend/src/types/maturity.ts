@@ -1,7 +1,30 @@
 export type MaturityStageId =
 	'audited' | 'engaged' | 'mapped' | 'planned' | 'shipped' | 'specified' | 'structured';
 
-export type MaturityArtifactStatus = 'fail' | 'fresh' | 'missing' | 'skipped' | 'stale';
+/** `skipped` is a not-applicable row, outside the denominator; `deferred` stays in it, uncovered. */
+export type MaturityArtifactStatus =
+	'deferred' | 'fail' | 'fresh' | 'missing' | 'skipped' | 'stale';
+
+/** An operator's recorded decision on a row: its reason (not applicable) or decision (deferred). */
+export interface MaturityWaiverDto {
+	kind: 'deferred' | 'not_applicable';
+	/** Null only for a not-applicable row recorded before reasons were kept. */
+	text: null | string;
+}
+
+/**
+ * Evidence coverage over required rows. `covered` (fresh plus stale) over `applicable`, which leaves
+ * out not-applicable rows and keeps deferred ones; `missing` is what remains uncovered and undeferred.
+ */
+export interface MaturityCoverageDto {
+	applicable: number;
+	covered: number;
+	deferred: number;
+	fresh: number;
+	missing: number;
+	notApplicable: number;
+	stale: number;
+}
 
 export type MaturityStageStatus = 'complete' | 'empty' | 'partial';
 
@@ -15,6 +38,8 @@ export interface MaturityAuditEntryDto {
 		sourceFiles: number;
 		sourceLines: number;
 	} | null;
+	/** Deferred by the operator: kept in the denominator, never offered as the next action. */
+	deferred: boolean;
 	freshness: 'fresh' | 'missing' | 'stale';
 	/** This audit's newest recorded completion in the run ledger, or null when no run recorded one. */
 	lastCompletion: {
@@ -45,15 +70,22 @@ export interface MaturityArtifactDto {
 	required: boolean;
 	slug: string;
 	status: MaturityArtifactStatus;
+	waiver?: MaturityWaiverDto;
 }
 
 export interface MaturityStageDto {
 	artifacts: MaturityArtifactDto[];
+	/** Required rows with evidence, fresh or stale. */
 	complete: number;
+	/** Required rows deferred: counted in `required`, not in `complete`. */
+	deferred: number;
 	description: string;
 	id: MaturityStageId;
 	label: string;
+	/** Required rows not applicable: in neither count. */
+	notApplicable: number;
 	order: number;
+	/** Applicable required rows: not-applicable ones left out, deferred ones kept. */
 	required: number;
 	status: MaturityStageStatus;
 }
@@ -78,6 +110,7 @@ export interface MaturityNextActionDto {
 export type MaturityState = 'complete' | 'gap' | 'unavailable';
 
 export interface MaturityBadgeDto {
+	coverage: MaturityCoverageDto;
 	currentStageId: MaturityStageId | null;
 	currentStageLabel: null | string;
 	nextArtifactLabel: null | string;
@@ -92,11 +125,14 @@ export interface MaturityBadgeDto {
 }
 
 export interface MaturityDto extends MaturityBadgeDto {
+	/** The audit rows' own coverage, apart from the project artifacts. */
+	auditCoverage: MaturityCoverageDto;
 	auditProfileBucket: null | string;
 	auditProfileLabel: null | string;
+	/** Delivery beside coverage: passing records of planned ones, and the open count. */
+	features: { open: number; passing: number; total: number };
 	nextAction: MaturityNextActionDto | null;
 	/** Every stale item across all stages, listed whether or not coverage is full. */
 	refreshActions: MaturityNextActionDto[];
-	skip: string[];
 	stages: MaturityStageDto[];
 }

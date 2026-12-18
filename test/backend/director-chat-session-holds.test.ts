@@ -22,6 +22,7 @@ import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { writeFakeCliEntrypoint } from './_helpers/heartbeat-stub.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 const DAY = 24 * 60 * 60 * 1_000;
 const OUTPUT = {
@@ -114,7 +115,7 @@ async function harness() {
 		hub,
 		projectService,
 		rootDir,
-		new TelemetryService({ commands, db }),
+		new TelemetryService({ commands, db, journalPath: unusedJournalPath() }),
 	);
 	let open: () => void = () => undefined;
 	const gate = new Promise<void>((resolve) => (open = resolve));

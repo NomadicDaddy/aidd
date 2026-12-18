@@ -12,16 +12,14 @@ import {
 	database,
 	DAY,
 	launch,
+	noJournal,
 	retiresWhen,
 	setting,
 } from './_helpers/telemetry-coverage-fixture.ts';
+import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
-/** A shutdown that knows no producer can still record. */
-const quiet = {
-	drainProducers: async (): Promise<boolean> => true,
-	listenerStopped: true,
-	timeoutMs: 1_000,
-};
+/** A shutdown whose listener stopped cleanly. */
+const quiet = { listenerStopped: true, timeoutMs: 1_000 };
 
 /** A promise and the function that settles it, for holding a command open mid-test. */
 function gate(): { open: () => void; wait: Promise<void> } {
@@ -38,7 +36,11 @@ describe('telemetry coverage reads', () => {
 		await commands.recoverTelemetryCoverage({ now: 1_000 });
 		// An unmigrated database: every invocation insert fails.
 		const broken = wrapWebDatabase(new Database(':memory:')).db;
-		const service = new TelemetryService({ commands, db: broken });
+		const service = new TelemetryService({
+			commands,
+			db: broken,
+			journalPath: unusedJournalPath(),
+		});
 		const startedAt = Date.now() + 60_000;
 		expect(await service.recordStart({ ...launch, startedAt })).toBeUndefined();
 		expect(coveredSince(sqlite)).toBe(startedAt + 1);
@@ -65,7 +67,11 @@ describe('telemetry coverage reads', () => {
 			},
 		};
 		const broken = wrapWebDatabase(new Database(':memory:')).db;
-		const service = new TelemetryService({ commands: slowRead, db: broken });
+		const service = new TelemetryService({
+			commands: slowRead,
+			db: broken,
+			journalPath: unusedJournalPath(),
+		});
 		const response = service.getResourceCoverage({ windowMs: 90 * DAY });
 		// The snapshot holds the old boundary; a recording then fails and its gap is persisted
 		// and flushed before the response is assembled.
@@ -80,11 +86,11 @@ describe('telemetry coverage reads', () => {
 
 	test('a read that overlaps an unsettled recording reports coverage from the read time', async () => {
 		const { commands } = database();
-		const coverage = new TelemetryCoverage(commands, () => 1_000);
+		const coverage = new TelemetryCoverage(commands, noJournal(), () => 1_000);
 		await coverage.recoverAtBoot();
 		expect(coverage.coveredSince(1_000, coverage.beginRead(), 9_000)).toBe(1_000);
 		const settles = gate();
-		const recording = coverage.track(settles.wait);
+		const recording = coverage.track(1_000, () => settles.wait);
 		expect(coverage.coveredSince(1_000, coverage.beginRead(), 9_000)).toBe(9_000);
 		// Begun while it was settling: still overlapped after it settles.
 		const during = coverage.beginRead();
@@ -94,18 +100,21 @@ describe('telemetry coverage reads', () => {
 		expect(coverage.coveredSince(1_000, coverage.beginRead(), 9_000)).toBe(1_000);
 		// Begun idle, but a recording started before the response was assembled.
 		const late = coverage.beginRead();
-		await coverage.track(Promise.resolve());
+		await coverage.track(1_000, () => Promise.resolve());
 		expect(coverage.coveredSince(1_000, late, 9_000)).toBe(9_000);
 	});
 
 	test('a failed boot recovery leaves coverage unknown', async () => {
 		const { commands } = database();
-		const coverage = new TelemetryCoverage({
-			...commands,
-			recoverTelemetryCoverage: async () => {
-				throw new Error('locked');
+		const coverage = new TelemetryCoverage(
+			{
+				...commands,
+				recoverTelemetryCoverage: async () => {
+					throw new Error('locked');
+				},
 			},
-		});
+			noJournal(),
+		);
 		await coverage.recoverAtBoot();
 		expect(coverage.coveredSince(1_000, coverage.beginRead(), 1_000)).toBeNull();
 	});
@@ -120,7 +129,7 @@ describe('telemetry coverage at shutdown', () => {
 				throw new Error('disk I/O error');
 			},
 		};
-		const coverage = new TelemetryCoverage(failing, () => 50_000);
+		const coverage = new TelemetryCoverage(failing, noJournal(), () => 50_000);
 		await coverage.recoverAtBoot();
 		expect(coveredSince(sqlite)).toBe(50_000);
 		await coverage.noteGap(60_000);
@@ -148,7 +157,7 @@ describe('telemetry coverage at shutdown', () => {
 				return commands.advanceTelemetryCoverage(args);
 			},
 		};
-		const coverage = new TelemetryCoverage(flaky, () => 0);
+		const coverage = new TelemetryCoverage(flaky, noJournal(), () => 0);
 		await coverage.recoverAtBoot();
 		const older = coverage.noteGap(100);
 		await coverage.noteGap(200);
@@ -160,10 +169,10 @@ describe('telemetry coverage at shutdown', () => {
 
 	test('a quiet shutdown drains recordings, then deletes the sentinel as its last write', async () => {
 		const { commands, sqlite } = database();
-		const coverage = new TelemetryCoverage(commands, () => 1_000);
+		const coverage = new TelemetryCoverage(commands, noJournal(), () => 1_000);
 		await coverage.recoverAtBoot();
 		const settles = gate();
-		const recording = coverage.track(settles.wait);
+		const recording = coverage.track(1_000, () => settles.wait);
 		const sealed = coverage.sealAtShutdown(quiet);
 		await Bun.sleep(5);
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
@@ -176,41 +185,18 @@ describe('telemetry coverage at shutdown', () => {
 
 	test('a listener stop that timed out or failed leaves the session open', async () => {
 		const { commands, sqlite } = database();
-		const coverage = new TelemetryCoverage(commands, () => 1_000);
+		const coverage = new TelemetryCoverage(commands, noJournal(), () => 1_000);
 		await coverage.recoverAtBoot();
 		await coverage.sealAtShutdown({ ...quiet, listenerStopped: false });
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
 	});
 
-	test('producers that do not drain in time keep the session open past a late lost row', async () => {
-		const { commands, sqlite } = database();
-		let advanceFails = false;
-		const closing: DbCommands = {
-			...commands,
-			advanceTelemetryCoverage: async (args) => {
-				if (advanceFails) throw new Error('database is closing');
-				return commands.advanceTelemetryCoverage(args);
-			},
-		};
-		const coverage = new TelemetryCoverage(closing, () => 1_000);
-		await coverage.recoverAtBoot();
-		await coverage.sealAtShutdown({ ...quiet, drainProducers: async () => false });
-		// The still-running pipeline then records a step whose row and marker both fail.
-		advanceFails = true;
-		await coverage.track(coverage.noteGap(40_000));
-		expect(coveredSince(sqlite)).toBe(1_000);
-		// The durable state at the next boot: the open session moves the boundary past the loss.
-		const next = await commands.recoverTelemetryCoverage({ now: 50_000 });
-		expect(next).toBe(50_000);
-		expect(retiresWhen({ coveredSince: next, windowStart: 30_000 })).toBe(false);
-	});
-
 	test('a recording still unsettled at the drain deadline keeps the session open', async () => {
 		const { commands, sqlite } = database();
-		const coverage = new TelemetryCoverage(commands, () => 1_000);
+		const coverage = new TelemetryCoverage(commands, noJournal(), () => 1_000);
 		await coverage.recoverAtBoot();
 		const never = gate();
-		void coverage.track(never.wait);
+		void coverage.track(1_000, () => never.wait);
 		await coverage.sealAtShutdown({ ...quiet, timeoutMs: 20 });
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
 		never.open();
@@ -235,12 +221,12 @@ describe('telemetry coverage at shutdown', () => {
 				return commands.advanceTelemetryCoverage(args);
 			},
 		};
-		const coverage = new TelemetryCoverage(slowFlush, () => 1_000);
+		const coverage = new TelemetryCoverage(slowFlush, noJournal(), () => 1_000);
 		await coverage.recoverAtBoot();
 		await coverage.noteGap(500);
 		const sealed = coverage.sealAtShutdown(quiet);
 		await started;
-		await coverage.track(Promise.resolve());
+		await coverage.track(1_000, () => Promise.resolve());
 		flushing.open();
 		await sealed;
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
@@ -255,6 +241,7 @@ describe('telemetry coverage at shutdown', () => {
 					throw new Error('disk I/O error');
 				},
 			},
+			noJournal(),
 			() => 1_000,
 		);
 		await coverage.recoverAtBoot();

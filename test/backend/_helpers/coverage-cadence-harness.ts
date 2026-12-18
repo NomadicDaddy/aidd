@@ -17,6 +17,7 @@ import { TelemetryService } from '../../../backend/src/services/telemetryService
 import { WebSocketHub } from '../../../backend/src/webSocketHub.ts';
 import { testTempDir } from '../../_helpers/temp.ts';
 import { removeTempTree } from './remove-temp-tree.ts';
+import { unusedJournalPath } from './telemetry-journal.ts';
 
 // A real database, project registry and DirectorService for feature-coverage-cadence.test.ts. Recipes
 // come from the repository's own recipes/ folder; launching one records the launch and inserts the
@@ -117,7 +118,7 @@ export async function cadenceHarness() {
 	const { commands, db } = wrapWebDatabase(sqlite);
 	const hub = new WebSocketHub();
 	const projectService = new ProjectService(web);
-	const telemetry = new TelemetryService({ commands, db });
+	const telemetry = new TelemetryService({ commands, db, journalPath: unusedJournalPath() });
 	const runService = new RunService(
 		config,
 		db,

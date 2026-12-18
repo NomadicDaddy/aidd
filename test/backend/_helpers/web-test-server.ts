@@ -18,6 +18,7 @@ import { MetricsService } from '../../../backend/src/services/metricsService.ts'
 import { TelemetryService } from '../../../backend/src/services/telemetryService.ts';
 import { TerminalSessionManager } from '../../../backend/src/services/terminal/sessionManager.ts';
 import { WebSocketHub } from '../../../backend/src/webSocketHub.ts';
+import { unusedJournalPath } from './telemetry-journal.ts';
 
 // The fully assembled web server, wired the way backend/src/start.ts wires it, on a temporary
 // database. Tests that must prove what is mounted (not just what a plugin does on its own) use
@@ -81,7 +82,11 @@ export async function createTestServer(
 	if (database.sqlite) migrateWebDatabase(database.sqlite);
 	const webSocketHub = new WebSocketHub();
 	const projectService = new ProjectService(web);
-	const telemetryService = new TelemetryService({ commands: database.commands, db: database.db });
+	const telemetryService = new TelemetryService({
+		commands: database.commands,
+		db: database.db,
+		journalPath: unusedJournalPath(),
+	});
 	const metricsService = new MetricsService({
 		dataDir: web.dataDir,
 		db: database.db,

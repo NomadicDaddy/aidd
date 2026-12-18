@@ -20,6 +20,7 @@ import { closeEndedSessionHolds } from '../../../backend/src/services/run/sessio
 import { SkillService } from '../../../backend/src/services/skillService.ts';
 import { TelemetryService } from '../../../backend/src/services/telemetryService.ts';
 import { WebSocketHub } from '../../../backend/src/webSocketHub.ts';
+import { unusedJournalPath } from './telemetry-journal.ts';
 
 export interface FakeRunRow {
 	aiSummary: null | string;
@@ -192,7 +193,7 @@ export async function makeStopHarness(workspace: string) {
 		recipeService,
 		runService: runs.service,
 		skillService: new SkillService({ rootDir }),
-		telemetryService: new TelemetryService({ commands, db }),
+		telemetryService: new TelemetryService({ commands, db, journalPath: unusedJournalPath() }),
 	});
 	const launch = async (recipe: Omit<RecipeDefinition, 'parameters'>, hold?: boolean) => {
 		await recipeService.writeRecipe({ ...recipe, parameters: [] });

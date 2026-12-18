@@ -45,6 +45,7 @@ import {
 	writeFakeCliEntrypoint,
 } from './_helpers/heartbeat-stub.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 function makeConfig(web: ResolvedWebConfig): { web: ResolvedWebConfig } & ResolvedConfig {
@@ -111,7 +112,11 @@ async function makeWorkspace(cliScript: string = 'console.log("launch");\n') {
 	const { db, commands } = wrapWebDatabase(sqlite);
 	const hub = new WebSocketHub();
 	const projectService = new ProjectService(web);
-	const telemetryService = new TelemetryService({ commands, db });
+	const telemetryService = new TelemetryService({
+		commands,
+		db,
+		journalPath: unusedJournalPath(),
+	});
 	const runService = new RunService(
 		config,
 		db,

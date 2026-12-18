@@ -40,6 +40,7 @@ import {
 	writeFakeCliEntrypoint,
 } from './_helpers/heartbeat-stub.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 function wait(ms: number): Promise<void> {
@@ -298,7 +299,7 @@ function makeService(input: {
 			hub,
 			new ProjectService(web),
 			input.rootDir,
-			new TelemetryService({ commands, db }),
+			new TelemetryService({ commands, db, journalPath: unusedJournalPath() }),
 		),
 		sqlite,
 		web,

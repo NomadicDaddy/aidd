@@ -31,6 +31,7 @@ import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 const fixturesDir = join(import.meta.dir, '..', 'fixtures', 'run-result-recovery');
 
@@ -219,7 +220,11 @@ describe('stale run result recovery', () => {
 				startedAt: record.startedAt,
 				status: 'running',
 			});
-			const telemetry = new TelemetryService({ commands, db });
+			const telemetry = new TelemetryService({
+				commands,
+				db,
+				journalPath: unusedJournalPath(),
+			});
 			const context = {
 				commands,
 				db,
@@ -266,7 +271,11 @@ describe('stale run result recovery', () => {
 					db,
 					hub: new WebSocketHub(),
 					tailWatchers: new Map(),
-					telemetry: new TelemetryService({ commands, db }),
+					telemetry: new TelemetryService({
+						commands,
+						db,
+						journalPath: unusedJournalPath(),
+					}),
 				},
 				record,
 			);
@@ -337,7 +346,11 @@ describe('stale run result recovery', () => {
 					db,
 					hub: new WebSocketHub(),
 					tailWatchers: new Map(),
-					telemetry: new TelemetryService({ commands, db }),
+					telemetry: new TelemetryService({
+						commands,
+						db,
+						journalPath: unusedJournalPath(),
+					}),
 				},
 				record,
 			);
@@ -369,7 +382,11 @@ describe('stale run result recovery', () => {
 					db,
 					hub: new WebSocketHub(),
 					tailWatchers: new Map(),
-					telemetry: new TelemetryService({ commands, db }),
+					telemetry: new TelemetryService({
+						commands,
+						db,
+						journalPath: unusedJournalPath(),
+					}),
 				},
 				record,
 			);
@@ -403,7 +420,7 @@ describe('stale run result recovery', () => {
 				db,
 				hub: new WebSocketHub(),
 				tailWatchers: new Map(),
-				telemetry: new TelemetryService({ commands, db }),
+				telemetry: new TelemetryService({ commands, db, journalPath: unusedJournalPath() }),
 			};
 			await markStale(context, record);
 
@@ -445,7 +462,11 @@ describe('stale run result recovery', () => {
 					db,
 					hub: new WebSocketHub(),
 					tailWatchers: new Map(),
-					telemetry: new TelemetryService({ commands, db }),
+					telemetry: new TelemetryService({
+						commands,
+						db,
+						journalPath: unusedJournalPath(),
+					}),
 				},
 				record,
 			);
@@ -485,7 +506,11 @@ describe('stale run result recovery', () => {
 					db,
 					hub: new WebSocketHub(),
 					tailWatchers: new Map(),
-					telemetry: new TelemetryService({ commands, db }),
+					telemetry: new TelemetryService({
+						commands,
+						db,
+						journalPath: unusedJournalPath(),
+					}),
 				},
 				record,
 			);
@@ -550,7 +575,11 @@ describe('stale run result recovery', () => {
 					db,
 					hub: new WebSocketHub(),
 					tailWatchers: new Map(),
-					telemetry: new TelemetryService({ commands, db }),
+					telemetry: new TelemetryService({
+						commands,
+						db,
+						journalPath: unusedJournalPath(),
+					}),
 				},
 				record,
 			);

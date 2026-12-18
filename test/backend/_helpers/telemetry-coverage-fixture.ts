@@ -5,10 +5,17 @@ import type { DbCommands } from '../../../backend/src/db/commands.ts';
 import { wrapWebDatabase } from '../../../backend/src/db/client.ts';
 import { TELEMETRY_COVERED_SINCE_KEY } from '../../../backend/src/db/commands/telemetryCoverage.ts';
 import { migrateWebDatabase } from '../../../backend/src/db/migrate.ts';
+import { GapJournal } from '../../../backend/src/services/telemetry/gapJournal.ts';
 import { classifyItem, windowCoverage } from '../../../skills/catalog-usage/scripts/classify.ts';
+import { unusedJournalPath } from './telemetry-journal.ts';
 
 export const YEAR = 365 * 24 * 60 * 60 * 1000;
 export const DAY = 24 * 60 * 60 * 1000;
+
+/** A gap journal for a test that never needs one to hold anything; see unusedJournalPath. */
+export function noJournal(): GapJournal {
+	return new GapJournal(unusedJournalPath());
+}
 
 export function database(): { commands: DbCommands; sqlite: Database } {
 	const sqlite = new Database(':memory:');

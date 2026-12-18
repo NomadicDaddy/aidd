@@ -188,25 +188,6 @@ export class PipelineService {
 		this.admission.closed = true;
 	}
 
-	/**
-	 * Wait, bounded, for every running execution to finish; with admission closed, none starts.
-	 * Running executions can still launch and record steps while this waits.
-	 * @param timeoutMs The longest to wait.
-	 * @returns Whether every execution finished in time.
-	 */
-	async drainExecutions(timeoutMs: number): Promise<boolean> {
-		const deadline = Date.now() + timeoutMs;
-		while (this.activeExecutions.size > 0) {
-			const remaining = deadline - Date.now();
-			if (remaining <= 0) return false;
-			await Promise.race([
-				Promise.allSettled([...this.activeExecutions.values()]),
-				Bun.sleep(remaining),
-			]);
-		}
-		return true;
-	}
-
 	// Mark every in-flight session for stop and synchronously kill any tracked shell
 	// processes. Does not await execution promises or process exits — those are owned by
 	// background catches in LaunchService.launchRecipe and StepExecutor, which swallow any

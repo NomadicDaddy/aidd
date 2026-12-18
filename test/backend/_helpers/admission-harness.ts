@@ -10,6 +10,7 @@ import { TelemetryService } from '../../../backend/src/services/telemetryService
 import { WebSocketHub } from '../../../backend/src/webSocketHub.ts';
 import { testTempDir } from '../../_helpers/temp.ts';
 import { writeFakeCliEntrypoint } from './heartbeat-stub.ts';
+import { unusedJournalPath } from './telemetry-journal.ts';
 
 // Shared RunService harness for the admission-queue suites: an in-memory migrated database and
 // a fake CLI entrypoint.
@@ -89,7 +90,7 @@ export function makeService(input: {
 			new WebSocketHub(),
 			new ProjectService(web),
 			input.rootDir,
-			new TelemetryService({ commands, db }),
+			new TelemetryService({ commands, db, journalPath: unusedJournalPath() }),
 		),
 		sqlite,
 	};

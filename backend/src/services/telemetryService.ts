@@ -16,6 +16,7 @@ import type {
 
 import { aggregateResourceUsage, getTimeseries, getTopUsed } from './telemetry/aggregation.ts';
 import { TelemetryCoverage } from './telemetry/coverage.ts';
+import { GapJournal } from './telemetry/gapJournal.ts';
 import { getOutputTimeseries } from './telemetry/outputTimeseries.ts';
 import {
 	reconcileInvocationFromRun,
@@ -48,10 +49,17 @@ export class TelemetryService {
 
 	private readonly coverage: TelemetryCoverage;
 
-	constructor(input: { commands: DbCommands; db: WebDatabase }) {
+	/**
+	 * Telemetry over the web database, with coverage that journals what the database can't hold.
+	 * @param input The database, and the gap journal's path beside it in the web data folder.
+	 * @param input.commands The database commands.
+	 * @param input.db The database.
+	 * @param input.journalPath Where gaps the database can't hold are journaled.
+	 */
+	constructor(input: { commands: DbCommands; db: WebDatabase; journalPath: string }) {
 		this.db = input.db;
 		this.commands = input.commands;
-		this.coverage = new TelemetryCoverage(input.commands);
+		this.coverage = new TelemetryCoverage(input.commands, new GapJournal(input.journalPath));
 	}
 
 	/** At boot, before the panel listens: recover the coverage boundary and open the session. */
@@ -60,27 +68,18 @@ export class TelemetryService {
 	}
 
 	/**
-	 * At shutdown, after the listener stop and with pipeline admission closed: drain the
-	 * pipeline and recording, each bounded, then seal the session if nothing can still record.
+	 * At shutdown, after the listener stop and with pipeline admission closed: drain recording,
+	 * bounded, then seal the session if nothing is still recording. A producer that outlives the
+	 * seal journals each recording's intent first.
 	 * @param listenerStopped Whether the listener stop resolved, rather than timing out or failing.
-	 * @param pipeline The producer that outlives the listener.
-	 * @param pipeline.drainExecutions Waits, bounded, for its executions; resolves whether they ended.
-	 * @param timeoutMs The longest to wait at each drain.
+	 * @param timeoutMs The longest to wait.
 	 */
-	async sealCoverage(
-		listenerStopped: boolean,
-		pipeline: { drainExecutions: (timeoutMs: number) => Promise<boolean> },
-		timeoutMs: number,
-	): Promise<void> {
-		await this.coverage.sealAtShutdown({
-			drainProducers: () => pipeline.drainExecutions(timeoutMs),
-			listenerStopped,
-			timeoutMs,
-		});
+	async sealCoverage(listenerStopped: boolean, timeoutMs: number): Promise<void> {
+		await this.coverage.sealAtShutdown({ listenerStopped, timeoutMs });
 	}
 
 	async recordStart(input: RecordStartInput): Promise<string | undefined> {
-		return this.coverage.track(this.recordStartCovered(input));
+		return this.coverage.track(input.startedAt, () => this.recordStartCovered(input));
 	}
 
 	/**

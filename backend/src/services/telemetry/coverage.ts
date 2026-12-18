@@ -1,14 +1,13 @@
 import type { DbCommands } from '../../db/commands.ts';
+import type { GapJournal, JournalRead } from './gapJournal.ts';
 
 import { webLogger } from '../../logger.ts';
 
 /** What a shutdown knows about quiescence when it seals. */
 export interface SealConditions {
-	/** Waits, bounded, for producers that outlive the listener; resolves whether they finished. */
-	drainProducers: () => Promise<boolean>;
 	/** Whether the listener stop resolved, rather than timing out or failing. */
 	listenerStopped: boolean;
-	/** The longest to wait for recordings still in flight once the producers have drained. */
+	/** The longest to wait for recordings still in flight. */
 	timeoutMs: number;
 }
 
@@ -23,20 +22,27 @@ export interface CoverageReadMark {
 // latest gap for its whole life, so a read never trusts a stored boundary older than one it has
 // seen, however its snapshot interleaves with the gap's write. A read that overlapped a recording
 // still settling reports coverage from its own read time. At shutdown the session sentinel is
-// deleted once, as the last write, and only after a clean listener stop, with the producers and
-// every recording drained in time, no recording started since, and no gap left unpersisted. On
-// any doubt it stays open, and the next boot moves the boundary.
+// deleted once, as the last write, and only after a clean listener stop, with every recording
+// drained in time, no recording started since, and no gap left unpersisted. On any doubt it stays
+// open, and the next boot moves the boundary. What the database can't hold goes to the gap
+// journal (gapJournal.ts): a gap whose marker write failed, and, from just before the seal's
+// delete, every recording's intent, so a producer that outlives the seal can't lose a row unseen.
+// Boot applies the journal; every read also applies the live journal, which fences this process
+// against an old one still appending.
 export class TelemetryCoverage {
 	private readonly commands: DbCommands;
 	private highestGapAt: null | number = null;
 	private readonly inFlight = new Set<Promise<unknown>>();
+	private readonly journal: GapJournal;
+	private journaling = false;
 	private readonly now: () => number;
 	private pendingGapAt: null | number = null;
 	private recordingsStarted = 0;
 	private unknown = false;
 
-	constructor(commands: DbCommands, now: () => number = Date.now) {
+	constructor(commands: DbCommands, journal: GapJournal, now: () => number = Date.now) {
 		this.commands = commands;
+		this.journal = journal;
 		this.now = now;
 	}
 
@@ -50,8 +56,9 @@ export class TelemetryCoverage {
 
 	/**
 	 * Report the boundary the API may expose for one read: null while coverage is unknown,
-	 * otherwise the later of the stored boundary and every gap this process has noted, and no
-	 * earlier than the read itself when a recording was settling at any point during it.
+	 * otherwise the latest of the stored boundary, every gap this process has noted and every gap
+	 * in the live journal, and no earlier than the read itself when a recording was settling at
+	 * any point during it or the live journal can't be trusted.
 	 * @param stored The boundary the read's snapshot returned, or null when none is recorded.
 	 * @param mark What `beginRead` returned before the snapshot.
 	 * @param readAt The time the snapshot was taken at.
@@ -59,12 +66,10 @@ export class TelemetryCoverage {
 	 */
 	coveredSince(stored: null | number, mark: CoverageReadMark, readAt: number): null | number {
 		if (this.unknown || stored === null) return null;
-		const known = this.highestGapAt === null ? stored : Math.max(stored, this.highestGapAt);
-		const overlapped =
-			mark.inFlight > 0 ||
-			this.inFlight.size > 0 ||
-			this.recordingsStarted !== mark.recordingsStarted;
-		return overlapped ? Math.max(known, readAt) : known;
+		const live = this.journal.readLive();
+		const known = Math.max(stored, this.highestGapAt ?? stored, live.latest ?? stored);
+		// An untrusted live journal reports from read time, as an overlapped read does.
+		return live.corrupt || this.overlapped(mark) ? Math.max(known, readAt) : known;
 	}
 
 	/** Persist any pending gap, as the next successful recording does. */
@@ -84,26 +89,39 @@ export class TelemetryCoverage {
 	}
 
 	/**
-	 * At boot, before coverage is exposed: recover the stored boundary and open the session. If
-	 * that fails, coverage stays unknown for this process.
+	 * At boot, before coverage is exposed: claim the gap journal, recover the stored boundary and
+	 * open the session, apply the journal, and only then delete what was claimed. If that fails,
+	 * coverage stays unknown for this process and the claim is read again next boot.
 	 */
 	async recoverAtBoot(): Promise<void> {
+		const claim = this.journal.claim();
 		try {
-			await this.commands.recoverTelemetryCoverage({ now: this.now() });
+			const now = this.now();
+			await this.commands.recoverTelemetryCoverage({ now });
+			const to = journalBoundary(claim.read, now);
+			if (to !== null) await this.commands.advanceTelemetryCoverage({ now, to });
 		} catch (err) {
 			this.unknown = true;
 			webLogger.error({ err }, 'telemetry coverage recovery failed; coverage stays unknown');
+			return;
+		}
+		try {
+			this.journal.release(claim.files);
+		} catch (err) {
+			webLogger.warn(
+				{ err },
+				'gap journal claim not deleted; the next boot applies it again',
+			);
 		}
 	}
 
 	/**
-	 * At shutdown, after the listener stop and with producer admission closed: drain the
-	 * producers, then the recordings, persist any gap, and delete the session sentinel as the last
-	 * write only when nothing could still record.
+	 * At shutdown, after the listener stop and with pipeline admission closed: drain the
+	 * recordings, persist any gap, and delete the session sentinel as the last write only when
+	 * nothing is still recording. From just before that delete, every recording journals first.
 	 * @param conditions What the shutdown knows about quiescence.
 	 */
 	async sealAtShutdown(conditions: SealConditions): Promise<void> {
-		const producersDrained = await conditions.drainProducers();
 		const recordingsDrained = await this.drainRecordings(conditions.timeoutMs);
 		const startedByDrain = this.recordingsStarted;
 		await this.flushPending();
@@ -112,10 +130,11 @@ export class TelemetryCoverage {
 			gapsPersisted: this.pendingGapAt === null,
 			listenerStopped: conditions.listenerStopped,
 			noRecordingSinceDrain: this.recordingsStarted === startedByDrain,
-			producersDrained,
 			recordingsDrained,
 		});
 		if (!closable) return;
+		// Synchronously before the delete is submitted, so no recording falls between the two.
+		this.journaling = true;
 		try {
 			await this.commands.closeTelemetrySession({});
 		} catch (err) {
@@ -124,11 +143,15 @@ export class TelemetryCoverage {
 	}
 
 	/**
-	 * Track one recording so a read can tell it overlapped and a shutdown drains it.
-	 * @param work The recording.
+	 * Track one recording so a read can tell it overlapped and a shutdown drains it. Once the
+	 * seal has begun its delete, the recording's intent is journaled before it starts.
+	 * @param startedAt The launch's start, epoch ms.
+	 * @param start Starts the recording.
 	 * @returns The recording's result.
 	 */
-	async track<T>(work: Promise<T>): Promise<T> {
+	async track<T>(startedAt: number, start: () => Promise<T>): Promise<T> {
+		if (this.journaling) this.journalGap(Math.max(this.now(), startedAt + 1));
+		const work = start();
 		this.recordingsStarted += 1;
 		this.inFlight.add(work);
 		try {
@@ -136,6 +159,19 @@ export class TelemetryCoverage {
 		} finally {
 			this.inFlight.delete(work);
 		}
+	}
+
+	/**
+	 * Whether a recording was settling at any point during the read the mark began.
+	 * @param mark What `beginRead` returned.
+	 * @returns True when the read overlapped a recording.
+	 */
+	private overlapped(mark: CoverageReadMark): boolean {
+		return (
+			mark.inFlight > 0 ||
+			this.inFlight.size > 0 ||
+			this.recordingsStarted !== mark.recordingsStarted
+		);
 	}
 
 	private closable(conditions: Record<string, boolean>): boolean {
@@ -162,7 +198,32 @@ export class TelemetryCoverage {
 			// Clear only the gap this write persisted; a newer one stays pending.
 			if (this.pendingGapAt === gap) this.pendingGapAt = null;
 		} catch (err) {
-			webLogger.error({ err, gap }, 'telemetry coverage gap not persisted; it stays pending');
+			webLogger.error({ err, gap }, 'telemetry coverage gap not persisted; journaling it');
+			this.journalGap(gap);
 		}
 	}
+
+	private journalGap(gap: number): void {
+		try {
+			this.journal.append(gap);
+		} catch (err) {
+			// The documented residual: both stores failed, so this gap is lost to coverage.
+			webLogger.error(
+				{ err, gap },
+				'telemetry gap lost: neither database nor journal took it',
+			);
+		}
+	}
+}
+
+/**
+ * The boundary a boot's journal claim calls for: its latest gap, or boot time when any of it
+ * could not be trusted.
+ * @param read The claim's read.
+ * @param now Boot time.
+ * @returns The boundary, or null when the journal held nothing.
+ */
+function journalBoundary(read: JournalRead, now: number): null | number {
+	if (read.corrupt) return Math.max(now, read.latest ?? now);
+	return read.latest;
 }

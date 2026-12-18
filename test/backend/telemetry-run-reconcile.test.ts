@@ -10,6 +10,7 @@ import {
 	getTimeseries,
 } from '../../backend/src/services/telemetry/aggregation.ts';
 import { TelemetryService } from '../../backend/src/services/telemetryService.ts';
+import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 interface RunSeed {
 	id: string;
@@ -169,7 +170,7 @@ describe('reconcileInvocationFromRun', () => {
 
 describe('recordStart fast-run reconciliation', () => {
 	test('a skill launch whose run already terminalized lands terminal, not stuck running', async () => {
-		const telemetry = new TelemetryService({ commands, db });
+		const telemetry = new TelemetryService({ commands, db, journalPath: unusedJournalPath() });
 		// The race: the run completed before its telemetry row was inserted.
 		await seedRun({
 			id: 'run_fast',
@@ -199,7 +200,7 @@ describe('recordStart fast-run reconciliation', () => {
 	});
 
 	test('a skill launch whose run is still running stays running', async () => {
-		const telemetry = new TelemetryService({ commands, db });
+		const telemetry = new TelemetryService({ commands, db, journalPath: unusedJournalPath() });
 		await seedRun({ id: 'run_live', status: 'running' });
 		const id = await telemetry.recordStart({
 			projectName: 'demo',

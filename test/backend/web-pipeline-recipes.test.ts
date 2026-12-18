@@ -31,6 +31,7 @@ import { toDrafts } from '../../frontend/src/pages/recipes/recipe-steps.ts';
 import { heartbeatTerminator, writeFakeCliEntrypoint } from './_helpers/heartbeat-stub.ts';
 import { heldStep, releaseStep, startedStep, waitForStepStart } from './_helpers/held-step.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 import { allowLoadedMachine, waitForState } from './_helpers/wait-for-state.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
@@ -99,7 +100,11 @@ function makeHarness(rootDir: string, workspace: string) {
 	const projectService = new ProjectService(web);
 	const recipeService = new RecipeService(rootDir);
 	const { db, commands } = wrapWebDatabase(sqlite);
-	const telemetryService = new TelemetryService({ commands, db });
+	const telemetryService = new TelemetryService({
+		commands,
+		db,
+		journalPath: unusedJournalPath(),
+	});
 	const runService = new RunService(
 		makeConfig(web),
 		db,
@@ -167,7 +172,11 @@ function makeServerHarness(rootDir: string, workspace: string) {
 	const hub = new WebSocketHub();
 	const projectService = new ProjectService(web);
 	const recipeService = new RecipeService(rootDir);
-	const telemetryService = new TelemetryService({ commands, db });
+	const telemetryService = new TelemetryService({
+		commands,
+		db,
+		journalPath: unusedJournalPath(),
+	});
 	const metricsService = new MetricsService({
 		dataDir: web.dataDir,
 		db,

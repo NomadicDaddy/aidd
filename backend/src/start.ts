@@ -82,6 +82,7 @@ export async function startWebServer(
 	const telemetryService = new TelemetryService({
 		commands: database.commands,
 		db: database.db,
+		journalPath: resolve(config.web.dataDir, 'telemetry-gaps.journal'),
 	});
 	// Before any recording or read: a session the last process left open moves the boundary.
 	await telemetryService.recoverCoverage();
@@ -183,7 +184,7 @@ export async function startWebServer(
 		if (shuttingDown) return;
 		shuttingDown = true;
 		webLogger.info({ reason }, 'aidd web control panel shutting down');
-		pipelineService.closeAdmission(); // No new or resumed session from here; running ones drain.
+		pipelineService.closeAdmission(); // No new or resumed session; running ones journal past the seal.
 		await telegramBridgeService.stop();
 		// Detached children intentionally outlive web shutdown — markDisposed
 		// only releases in-process watchers (run heartbeats) and the cycle
@@ -214,8 +215,8 @@ export async function startWebServer(
 		} catch (err) {
 			webLogger.warn({ err }, 'app.stop() failed during shutdown; continuing teardown');
 		}
-		// Seal coverage once the pipeline executions that outlive the listener have drained.
-		await telemetryService.sealCoverage(listenerStopped, pipelineService, SHUTDOWN_TIMEOUT_MS);
+		// Seal coverage once recording has drained; anything recording later journals its intent.
+		await telemetryService.sealCoverage(listenerStopped, SHUTDOWN_TIMEOUT_MS);
 		// Checkpoints the WAL, closes the connection, releases the writer lock, and
 		// terminates the DB worker.
 		await database.close();

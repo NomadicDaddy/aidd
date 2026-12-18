@@ -414,6 +414,9 @@ When you run the web control panel it keeps its state under the aidd checkout (o
 - `data/aidd-panel.db`: a local SQLite database holding run and invocation history, pipeline
   sessions, director state, diary index, system and browser metrics, and UI settings. Single-writer
   locked. System and browser samples are retained for up to 30 days.
+- `data/telemetry-gaps.journal`: launch-history gaps the database couldn't take, one timestamp per
+  line, and nothing else. The next start applies them to `telemetry.coveredSince` (below) and
+  deletes the file; it is usually absent.
 - `data/scheduled-no-project/`: where a scheduled task with no project runs. aidd keeps it a Git
   repository of its own, so such a run's Git work never reaches a checkout the data directory sits
   in.
@@ -538,6 +541,13 @@ tell a real zero from missing history:
   removes it once recording has drained with no gap left unrecorded. If the panel finds it at the
   next start, because the last process crashed or was killed, it moves `telemetry.coveredSince` to
   that start.
+
+What the database can't hold goes to `data/telemetry-gaps.journal`: a gap whose
+`telemetry.coveredSince` write failed, and, from just before a graceful stop removes
+`telemetry.sessionOpen`, an entry for every launch recorded after it, written before that
+launch's row. The next start moves `telemetry.coveredSince` past every gap in it, or to that start
+when the file can't be read, and the running panel applies any line added since it started. Only
+a gap that both the database and the journal fail to take is lost; the panel logs it.
 
 `GET /api/v1/telemetry/resources` returns both the boundary it trusts, as `coveredSince` (null
 while coverage is unknown), and the `windowStart` it applied. A window's counts are complete only

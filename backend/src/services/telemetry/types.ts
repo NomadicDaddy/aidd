@@ -32,6 +32,18 @@ export interface RecordCompletionInput {
 	status: TelemetryInvocationStatus;
 }
 
+/** Usage per resource, with what is needed to tell a real zero from missing history. */
+export interface ResourceCoverageUsage {
+	/**
+	 * The instant from which recorded history is complete, or null when coverage is unknown. A
+	 * window is covered only when this is at or before `windowStart`.
+	 */
+	coveredSince: null | number;
+	resources: ResourceUsageRow[];
+	/** The lower bound the server applied to `startedAt`, or null when no window was asked for. */
+	windowStart: null | number;
+}
+
 export interface ResourceUsageRow {
 	avgDurationMs: null | number;
 	completed: number;

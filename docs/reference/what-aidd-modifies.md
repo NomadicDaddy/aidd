@@ -528,6 +528,21 @@ invocation telemetry (token counts, durations, outcomes) for its usage dashboard
 **stays in your local database**. There is **no external telemetry, no analytics, and no "phone
 home"** anywhere in aidd.
 
+Alongside that telemetry, the panel keeps two rows in its own `settings` table, so a report can
+tell a real zero from missing history:
+
+- **`telemetry.coveredSince`** is the instant from which recorded launches are complete. It only
+  moves forward. A project purge, the one-year age prune, and a launch whose telemetry row failed
+  to record each move it strictly past the newest launch they could have lost.
+- **`telemetry.sessionOpen`** is set while the panel runs. A graceful stop (`bun run stop`)
+  removes it once recording has drained with no gap left unrecorded. If the panel finds it at the
+  next start, because the last process crashed or was killed, it moves `telemetry.coveredSince` to
+  that start.
+
+`GET /api/v1/telemetry/resources` returns both the boundary it trusts, as `coveredSince` (null
+while coverage is unknown), and the `windowStart` it applied. A window's counts are complete only
+when `coveredSince` is at or before `windowStart`. The `catalog-usage` skill reads these.
+
 ## Stopping a run
 
 - **CLI:** press `Ctrl+C`. aidd writes `<project>/.aidd/.stop`, finishes the current iteration, and

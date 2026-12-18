@@ -211,17 +211,22 @@ export async function createWorkerWebDatabase(
 		send((id) => ({ args, id, kind: 'cmd', name })) as Promise<DbCommandMap[K]['result']>;
 
 	const commands: DbCommands = {
+		advanceTelemetryCoverage: (args) => call('advanceTelemetryCoverage', args),
 		claimScheduledTask: (args) => call('claimScheduledTask', args),
+		closeTelemetrySession: (args) => call('closeTelemetrySession', args),
 		finishScheduledExecution: (args) => call('finishScheduledExecution', args),
 		insertQueuedRun: (args) => call('insertQueuedRun', args),
 		markRunStale: (args) => call('markRunStale', args),
 		persistCycleResult: (args) => call('persistCycleResult', args),
 		promoteOldestQueuedRun: (args) => call('promoteOldestQueuedRun', args),
+		pruneInvocationHistory: (args) => call('pruneInvocationHistory', args),
 		purgeProjectRuns: (args) => call('purgeProjectRuns', args),
+		readResourceUsageSnapshot: (args) => call('readResourceUsageSnapshot', args),
 		reconcileDeadRun: (args) => call('reconcileDeadRun', args),
 		reconcileDiaryEntries: (args) => call('reconcileDiaryEntries', args),
 		reconcileInvocationFromRun: (args) => call('reconcileInvocationFromRun', args),
 		reconcileStaleInvocations: (args) => call('reconcileStaleInvocations', args),
+		recoverTelemetryCoverage: (args) => call('recoverTelemetryCoverage', args),
 		releaseRunReservation: (args) => call('releaseRunReservation', args),
 		setRunPid: (args) => call('setRunPid', args),
 		startDirectorCycleIfIdle: (args) => call('startDirectorCycleIfIdle', args),

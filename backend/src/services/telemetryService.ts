@@ -7,13 +7,15 @@ import type {
 	ProjectCostRow,
 	RecordCompletionInput,
 	RecordStartInput,
+	ResourceCoverageUsage,
 	ResourceDetail,
 	ResourceUsageRow,
 	TelemetryResourceType,
 	TimeseriesPoint,
 } from './telemetry/types.ts';
 
-import { getResourceUsage, getTimeseries, getTopUsed } from './telemetry/aggregation.ts';
+import { aggregateResourceUsage, getTimeseries, getTopUsed } from './telemetry/aggregation.ts';
+import { TelemetryCoverage } from './telemetry/coverage.ts';
 import { getOutputTimeseries } from './telemetry/outputTimeseries.ts';
 import {
 	reconcileInvocationFromRun,
@@ -33,6 +35,7 @@ export type {
 	ProjectCostRow,
 	RecordCompletionInput,
 	RecordStartInput,
+	ResourceCoverageUsage,
 	ResourceDetail,
 	ResourceUsageRow,
 	TelemetryResourceType,
@@ -43,18 +46,63 @@ export class TelemetryService {
 	private readonly db: WebDatabase;
 	private readonly commands: DbCommands;
 
+	private readonly coverage: TelemetryCoverage;
+
 	constructor(input: { commands: DbCommands; db: WebDatabase }) {
 		this.db = input.db;
 		this.commands = input.commands;
+		this.coverage = new TelemetryCoverage(input.commands);
+	}
+
+	/** At boot, before the panel listens: recover the coverage boundary and open the session. */
+	async recoverCoverage(): Promise<void> {
+		await this.coverage.recoverAtBoot();
+	}
+
+	/** At graceful shutdown, after the listener stops: drain recording and seal the session. */
+	async sealCoverage(): Promise<void> {
+		await this.coverage.sealAtShutdown();
 	}
 
 	async recordStart(input: RecordStartInput): Promise<string | undefined> {
+		return this.coverage.track(this.recordStartCovered(input));
+	}
+
+	/**
+	 * Usage per resource with the coverage boundary and the window start applied, read in one
+	 * snapshot, so a caller can tell a real zero from missing history.
+	 * @param input The resource type and window to count.
+	 * @param input.resourceType Only this resource type, or every type when absent.
+	 * @param input.windowMs Only launches that started within this many milliseconds of now.
+	 * @returns The usage rows, the boundary to trust, and the window start.
+	 */
+	async getResourceCoverage(input: {
+		resourceType?: TelemetryResourceType | undefined;
+		windowMs?: number | undefined;
+	}): Promise<ResourceCoverageUsage> {
+		const snapshot = await this.commands.readResourceUsageSnapshot({
+			...input,
+			now: Date.now(),
+		});
+		return {
+			coveredSince: this.coverage.coveredSince(snapshot.coveredSince),
+			resources: aggregateResourceUsage(snapshot.rows),
+			windowStart: snapshot.windowStart,
+		};
+	}
+
+	private async recordStartCovered(input: RecordStartInput): Promise<string | undefined> {
 		const id = await recordStart(this.db, input);
+		if (id === undefined) {
+			await this.coverage.noteGap(input.startedAt);
+			return undefined;
+		}
+		await this.coverage.flushPending();
 		// Close the fast-run race for every run-backed launch (direct /runs, skill, recipe
 		// step): a run can terminalize before its invocation row is inserted, leaving the terminal-
 		// transition sync nothing to update and the row stuck 'running' until startup. Re-sync from
 		// the runs row now — a guarded no-op while the run is still running.
-		if (id !== undefined && input.runId !== undefined) {
+		if (input.runId !== undefined) {
 			await reconcileInvocationFromRun(this.commands, input.runId);
 		}
 		return id;
@@ -76,13 +124,6 @@ export class TelemetryService {
 		input: RecordCompletionInput,
 	): Promise<void> {
 		await recordCompletionBySessionId(this.db, sessionId, input);
-	}
-
-	async getResourceUsage(input?: {
-		resourceType?: TelemetryResourceType | undefined;
-		windowMs?: number | undefined;
-	}): Promise<ResourceUsageRow[]> {
-		return getResourceUsage(this.db, input);
 	}
 
 	async getTopUsed(input: {

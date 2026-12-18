@@ -9,6 +9,13 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 
 import type { RunContinuationValue, WebRunStatus } from '../../types.ts';
 import type * as schema from '../schema.ts';
+import type {
+	InvocationHistoryPruneArgs,
+	ResourceUsageSnapshot,
+	ResourceUsageSnapshotArgs,
+	TelemetryCoverageAdvanceArgs,
+	TelemetryCoverageRecoveryArgs,
+} from './telemetryCoverage.ts';
 
 import { type directorCycles, type pipelineSessions, type runs } from '../schema.ts';
 
@@ -247,7 +254,9 @@ export interface ReleaseRunReservationArgs {
 // Maps each command name to its argument and result types. The single source of truth for the
 // in-process facade, the worker dispatch, and the main-thread RPC client.
 export interface DbCommandMap {
+	advanceTelemetryCoverage: { args: TelemetryCoverageAdvanceArgs; result: number };
 	claimScheduledTask: { args: ClaimScheduledTaskArgs; result: ClaimScheduledTaskResult };
+	closeTelemetrySession: { args: Record<string, never>; result: void };
 	finishScheduledExecution: { args: FinishScheduledExecutionArgs; result: void };
 	insertQueuedRun: { args: InsertQueuedRunArgs; result: InsertQueuedRunResult };
 	markRunStale: { args: MarkRunStaleArgs; result: HeartbeatWriteOutcome };
@@ -256,11 +265,14 @@ export interface DbCommandMap {
 		args: PromoteOldestQueuedRunArgs;
 		result: PromoteOldestQueuedRunResult;
 	};
+	pruneInvocationHistory: { args: InvocationHistoryPruneArgs; result: number };
 	purgeProjectRuns: { args: PurgeProjectRunsArgs; result: PurgeProjectRunsResult };
+	readResourceUsageSnapshot: { args: ResourceUsageSnapshotArgs; result: ResourceUsageSnapshot };
 	reconcileDeadRun: { args: ReconcileDeadRunArgs; result: HeartbeatWriteOutcome };
 	reconcileDiaryEntries: { args: ReconcileDiaryEntriesArgs; result: ReconcileDiaryEntriesResult };
 	reconcileInvocationFromRun: { args: ReconcileInvocationFromRunArgs; result: number };
 	reconcileStaleInvocations: { args: { now: number }; result: number };
+	recoverTelemetryCoverage: { args: TelemetryCoverageRecoveryArgs; result: number };
 	releaseRunReservation: { args: ReleaseRunReservationArgs; result: number };
 	setRunPid: { args: SetRunPidArgs; result: number };
 	startDirectorCycleIfIdle: {

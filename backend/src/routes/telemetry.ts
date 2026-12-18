@@ -21,12 +21,13 @@ export function createTelemetryRoutes(context: WebContext) {
 	return new Elysia({ prefix: '/api/v1/telemetry' })
 		.get(
 			'/resources',
-			async ({ query }) => ({
-				resources: await context.telemetryService.getResourceUsage({
+			// `coveredSince` and `windowStart` let a reader tell a real zero from missing history:
+			// the window is complete only when coveredSince is non-null and at or before it.
+			async ({ query }) =>
+				context.telemetryService.getResourceCoverage({
 					resourceType: asResourceType(query.type),
 					windowMs: query.windowMs,
 				}),
-			}),
 			{
 				query: t.Object({
 					type: t.Optional(t.String()),

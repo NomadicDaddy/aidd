@@ -8,8 +8,9 @@ import { readdir, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
 import type { WebDatabase } from '../../db/client.ts';
+import type { DbCommands } from '../../db/commands.ts';
 
-import { invocationEvents, pipelineSessions, runs } from '../../db/schema.ts';
+import { pipelineSessions, runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { TERMINAL_STATUSES } from '../run/types.ts';
 import { type DirectorRetentionResult, pruneDirectorHistory } from './directorHistory.ts';
@@ -179,19 +180,12 @@ async function sweepTranscripts(
 }
 
 async function pruneHistory(
-	db: WebDatabase,
+	{ commands, db }: RetentionDatabase,
 	now: number,
 ): Promise<RetentionSweepResult['history']> {
 	const cutoff = now - EXECUTION_HISTORY_MAX_AGE_MS;
-	const invocations = await db
-		.delete(invocationEvents)
-		.where(
-			and(
-				lt(invocationEvents.completedAt, cutoff),
-				inArray(invocationEvents.status, ['completed', 'failed', 'killed', 'stopped']),
-			),
-		)
-		.returning({ id: invocationEvents.id });
+	// A command, so the telemetry coverage boundary moves in the same transaction as the delete.
+	const invocations = await commands.pruneInvocationHistory({ cutoff, now });
 	const removedRuns = await db
 		.delete(runs)
 		.where(and(lt(runs.completedAt, cutoff), inArray(runs.status, [...TERMINAL_STATUSES])))
@@ -213,26 +207,32 @@ async function pruneHistory(
 		)
 		.returning({ id: pipelineSessions.id });
 	return {
-		invocations: invocations.length,
+		invocations,
 		pipelineSessions: sessions.length,
 		runs: removedRuns.length,
 	};
 }
 
+/** The queries and the transactional commands a retention sweep uses. */
+export interface RetentionDatabase {
+	commands: DbCommands;
+	db: WebDatabase;
+}
+
 /**
  * Apply the local transcript and execution-history retention policy. Repeat-safe by design.
- * @param db Database whose terminal execution history is pruned.
+ * @param database Database whose terminal execution history is pruned.
  * @param dataDir Root containing retained run transcripts.
  * @param now Current time used for expiry cutoffs.
  * @returns Counts and bytes remaining after cleanup.
  */
 export async function sweepRetention(
-	db: WebDatabase,
+	database: RetentionDatabase,
 	dataDir: string,
 	now: number = Date.now(),
 ): Promise<RetentionSweepResult> {
-	const transcripts = await sweepTranscripts(db, dataDir, now);
-	const history = await pruneHistory(db, now);
-	const director = await pruneDirectorHistory(db, dataDir, now);
+	const transcripts = await sweepTranscripts(database.db, dataDir, now);
+	const history = await pruneHistory(database, now);
+	const director = await pruneDirectorHistory(database.db, dataDir, now);
 	return { director, history, transcripts };
 }

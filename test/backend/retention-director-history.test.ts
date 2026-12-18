@@ -154,7 +154,7 @@ describe('Director and scheduled history retention', () => {
 	test('sweepRetention reports Director history in its own block', async () => {
 		const f = await directorRetentionFixture();
 		f.cycle('done', 'completed', old);
-		const result = await sweepRetention(f.db, f.dataDir, now);
+		const result = await sweepRetention({ commands: f.commands, db: f.db }, f.dataDir, now);
 		expect(result.director).toEqual({ ...none, cycles: 1 });
 		expect(result.history).toEqual({ invocations: 0, pipelineSessions: 0, runs: 0 });
 		f.sqlite.close();

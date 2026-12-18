@@ -14,6 +14,13 @@ import {
 	finishScheduledExecution,
 	writeScheduledTask,
 } from './commands/scheduledTasks.ts';
+import {
+	advanceTelemetryCoverage,
+	closeTelemetrySession,
+	pruneInvocationHistory,
+	readResourceUsageSnapshot,
+	recoverTelemetryCoverage,
+} from './commands/telemetryCoverage.ts';
 
 export type {
 	DbCommandMap,
@@ -28,8 +35,12 @@ export type {
 // implementation of the same DbCommands type.
 export function createInProcessCommands(db: LocalWebDatabase): DbCommands {
 	return {
+		advanceTelemetryCoverage: async (args) =>
+			db.transaction((tx) => advanceTelemetryCoverage(tx, args), { behavior: 'immediate' }),
 		claimScheduledTask: async (args) =>
 			db.transaction((tx) => claimScheduledTask(tx, args), { behavior: 'immediate' }),
+		closeTelemetrySession: async () =>
+			db.transaction((tx) => closeTelemetrySession(tx), { behavior: 'immediate' }),
 		finishScheduledExecution: async (args) =>
 			db.transaction((tx) => finishScheduledExecution(tx, args), { behavior: 'immediate' }),
 		insertQueuedRun: async (args) =>
@@ -39,8 +50,13 @@ export function createInProcessCommands(db: LocalWebDatabase): DbCommands {
 		persistCycleResult: async (args) => db.transaction((tx) => persistCycleResult(tx, args)),
 		promoteOldestQueuedRun: async (args) =>
 			db.transaction((tx) => promoteOldestQueuedRun(tx, args), { behavior: 'immediate' }),
+		pruneInvocationHistory: async (args) =>
+			db.transaction((tx) => pruneInvocationHistory(tx, args), { behavior: 'immediate' }),
 		purgeProjectRuns: async (args) =>
 			db.transaction((tx) => purgeProjectRuns(tx, args), { behavior: 'immediate' }),
+		// A deferred transaction: one read snapshot of the rows and the boundary together.
+		readResourceUsageSnapshot: async (args) =>
+			db.transaction((tx) => readResourceUsageSnapshot(tx, args)),
 		reconcileDeadRun: async (args) =>
 			db.transaction((tx) => reconcileDeadRun(tx, args), { behavior: 'immediate' }),
 		reconcileDiaryEntries: async (args) =>
@@ -49,6 +65,8 @@ export function createInProcessCommands(db: LocalWebDatabase): DbCommands {
 			db.transaction((tx) => reconcileInvocationFromRun(tx, args), { behavior: 'immediate' }),
 		reconcileStaleInvocations: async (args) =>
 			db.transaction((tx) => reconcileStaleInvocations(tx, args), { behavior: 'immediate' }),
+		recoverTelemetryCoverage: async (args) =>
+			db.transaction((tx) => recoverTelemetryCoverage(tx, args), { behavior: 'immediate' }),
 		releaseRunReservation: async (args) =>
 			db.transaction((tx) => releaseRunReservation(tx, args), { behavior: 'immediate' }),
 		setRunPid: async (args) =>

@@ -26,8 +26,8 @@ async function fixture() {
 	await mkdir(join(dataDir, 'run-logs'), { recursive: true });
 	const sqlite = new Database(':memory:');
 	migrateWebDatabase(sqlite);
-	const { db } = wrapWebDatabase(sqlite);
-	return { dataDir, db, sqlite };
+	const database = wrapWebDatabase(sqlite);
+	return { database, dataDir, sqlite };
 }
 
 function insertRun(
@@ -63,7 +63,7 @@ afterEach(async () => {
 
 describe('local execution retention', () => {
 	test('applies the age boundary, preserves active logs, and clears removed references', async () => {
-		const { dataDir, db, sqlite } = await fixture();
+		const { database, dataDir, sqlite } = await fixture();
 		const now = Date.UTC(2026, 8, 10);
 		const expired = join(dataDir, 'run-logs', 'expired.log');
 		const boundary = join(dataDir, 'run-logs', 'boundary.log');
@@ -95,7 +95,7 @@ describe('local execution retention', () => {
 			status: 'running',
 		});
 
-		const first = await sweepRetention(db, dataDir, now);
+		const first = await sweepRetention(database, dataDir, now);
 		expect(first.transcripts.removed).toBe(1);
 		expect(existsSync(expired)).toBe(false);
 		expect(existsSync(boundary)).toBe(true);
@@ -103,12 +103,12 @@ describe('local execution retention', () => {
 		expect(sqlite.query('SELECT log_path FROM runs WHERE id = ?').get('expired')).toEqual({
 			log_path: null,
 		});
-		expect((await sweepRetention(db, dataDir, now)).transcripts.removed).toBe(0);
+		expect((await sweepRetention(database, dataDir, now)).transcripts.removed).toBe(0);
 		sqlite.close();
 	});
 
 	test('keeps an old session until the hold it ended with is closed', async () => {
-		const { dataDir, db, sqlite } = await fixture();
+		const { database, dataDir, sqlite } = await fixture();
 		const now = Date.UTC(2026, 8, 10);
 		const old = now - EXECUTION_HISTORY_MAX_AGE_MS - 1;
 		const insert = sqlite.query(
@@ -116,7 +116,7 @@ describe('local execution retention', () => {
 		);
 		for (const hold of [null, 'closed', 'closing'])
 			insert.run(`hold-${String(hold)}`, hold, old, old);
-		await sweepRetention(db, dataDir, now);
+		await sweepRetention(database, dataDir, now);
 		expect(sqlite.query('SELECT id FROM pipeline_sessions').all()).toEqual([
 			{ id: 'hold-closing' },
 		]);
@@ -124,7 +124,7 @@ describe('local execution retention', () => {
 	});
 
 	test('evicts the oldest terminal transcript until the byte cap is satisfied', async () => {
-		const { dataDir, db, sqlite } = await fixture();
+		const { database, dataDir, sqlite } = await fixture();
 		const now = Date.UTC(2026, 8, 10);
 		const old = join(dataDir, 'run-logs', 'old.log');
 		const newer = join(dataDir, 'run-logs', 'newer.log');
@@ -146,7 +146,7 @@ describe('local execution retention', () => {
 			status: 'completed',
 		});
 
-		const result = await sweepRetention(db, dataDir, now);
+		const result = await sweepRetention(database, dataDir, now);
 		expect(result.transcripts.removed).toBe(1);
 		expect(result.transcripts.bytes).toBeLessThanOrEqual(TRANSCRIPT_MAX_BYTES);
 		expect(existsSync(old)).toBe(false);
@@ -155,7 +155,7 @@ describe('local execution retention', () => {
 	});
 
 	test('prunes only expired terminal execution history in foreign-key-safe order', async () => {
-		const { dataDir, db, sqlite } = await fixture();
+		const { database, dataDir, sqlite } = await fixture();
 		const now = Date.UTC(2026, 8, 10);
 		const old = now - EXECUTION_HISTORY_MAX_AGE_MS - 1;
 		sqlite
@@ -183,7 +183,7 @@ describe('local execution retention', () => {
 			status: 'running',
 		});
 
-		const result = await sweepRetention(db, dataDir, now);
+		const result = await sweepRetention(database, dataDir, now);
 		expect(result.history).toEqual({ invocations: 1, pipelineSessions: 1, runs: 1 });
 		expect(sqlite.query('SELECT id FROM runs').all()).toEqual([{ id: 'active-run' }]);
 		expect(sqlite.query('PRAGMA foreign_key_check').all()).toEqual([]);
@@ -194,7 +194,7 @@ describe('local execution retention', () => {
 	// with no row (a CLI run with no external context, a spernakit-init log, a launch payload, a
 	// purged project's transcripts) was outside both the age limit and the byte cap.
 	test('an unreferenced transcript ages out, counts toward the cap, and survives while fresh', async () => {
-		const { dataDir, db, sqlite } = await fixture();
+		const { database, dataDir, sqlite } = await fixture();
 		const now = Date.UTC(2026, 8, 10);
 		const orphanOld = join(dataDir, 'run-logs', 'run_1_orphan.log');
 		const orphanFresh = join(dataDir, 'run-logs', 'run_2_live.log');
@@ -218,7 +218,7 @@ describe('local execution retention', () => {
 			status: 'completed',
 		});
 
-		const first = await sweepRetention(db, dataDir, now);
+		const first = await sweepRetention(database, dataDir, now);
 		expect(first.transcripts.removed).toBe(1);
 		expect(existsSync(orphanOld)).toBe(false);
 		expect(existsSync(orphanFresh)).toBe(true);
@@ -230,7 +230,7 @@ describe('local execution retention', () => {
 		await Promise.all([truncate(orphanRecent, each), truncate(referenced, each)]);
 		// truncate touched the mtime; restore the age the case is about.
 		await stamp(orphanRecent, now - 3 * 24 * 60 * 60 * 1000);
-		const second = await sweepRetention(db, dataDir, now);
+		const second = await sweepRetention(database, dataDir, now);
 		expect(second.transcripts.removed).toBe(1);
 		expect(existsSync(orphanRecent)).toBe(false);
 		expect(existsSync(referenced)).toBe(true);

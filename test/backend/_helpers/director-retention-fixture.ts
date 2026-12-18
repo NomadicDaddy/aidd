@@ -51,7 +51,7 @@ export async function directorRetentionFixture() {
 	const sqlite = new Database(':memory:');
 	sqlite.run('PRAGMA foreign_keys = ON;');
 	migrateWebDatabase(sqlite);
-	const { db } = wrapWebDatabase(sqlite);
+	const { commands, db } = wrapWebDatabase(sqlite);
 	const q = (sql: string, ...args: Value[]) => sqlite.query(sql).run(...args);
 	const one = (sql: string, ...args: string[]) => sqlite.query(sql).get(...args);
 	q('INSERT INTO director_profiles (id, created_at, updated_at) VALUES (?, ?, ?)', 'p', old, old);
@@ -70,6 +70,7 @@ export async function directorRetentionFixture() {
 				completedAt,
 				state,
 			),
+		commands,
 		dataDir,
 		db,
 		files: async (cycleId: string, names: string[]) => {

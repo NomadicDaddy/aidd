@@ -10,6 +10,7 @@ import type {
 } from './types.ts';
 
 import { invocationEvents, pipelineSessions, runs, scheduledTaskProjects } from '../schema.ts';
+import { advancePastRemoved } from './telemetryCoverage.ts';
 
 export function updateProjectPathReferences(
 	tx: LocalTransaction,
@@ -65,9 +66,14 @@ export function purgeProjectRuns(
 		.from(runs)
 		.where(projectPathMatches(runs.projectPath, projectPath))
 		.all();
-	tx.delete(invocationEvents)
+	// A purge leaves a gap in invocation history, so the coverage boundary moves past it.
+	const now = Date.now();
+	const removedInvocations = tx
+		.delete(invocationEvents)
 		.where(projectPathMatches(invocationEvents.projectPath, projectPath))
-		.run();
+		.returning({ startedAt: invocationEvents.startedAt })
+		.all();
+	advancePastRemoved(tx, removedInvocations, now, now);
 	tx.delete(runs).where(projectPathMatches(runs.projectPath, projectPath)).run();
 	tx.delete(pipelineSessions)
 		.where(projectPathMatches(pipelineSessions.projectPath, projectPath))

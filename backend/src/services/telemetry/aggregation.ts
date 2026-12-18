@@ -6,6 +6,7 @@ import {
 import { and, eq, gte } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
+import type { UsageEventRow } from '../../db/commands/telemetryCoverage.ts';
 import type { ResourceUsageRow, TelemetryResourceType, TimeseriesPoint } from './types.ts';
 
 import { invocationEvents, runs } from '../../db/schema.ts';
@@ -91,7 +92,16 @@ export async function getResourceUsage(
 		.from(invocationEvents)
 		.leftJoin(runs, eq(invocationEvents.runId, runs.id))
 		.where(filters.length > 0 ? and(...filters) : undefined);
+	return aggregateResourceUsage(rows);
+}
 
+/**
+ * Fold invocation rows into one usage row per resource. Shared by the live query and the
+ * coverage snapshot, which reads its rows inside a database command.
+ * @param rows One row per invocation, joined to its run.
+ * @returns Usage per resource type and id.
+ */
+export function aggregateResourceUsage(rows: readonly UsageEventRow[]): ResourceUsageRow[] {
 	interface UsageAccumulator {
 		completed: number;
 		durationCount: number;

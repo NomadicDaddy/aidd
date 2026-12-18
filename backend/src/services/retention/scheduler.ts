@@ -1,4 +1,4 @@
-import type { WebDatabase } from '../../db/client.ts';
+import type { RetentionDatabase } from './cleanup.ts';
 
 import { webLogger } from '../../logger.ts';
 import { sweepRetention } from './cleanup.ts';
@@ -12,11 +12,14 @@ export interface RetentionScheduler {
 
 /**
  * Coalesce terminal-lifecycle requests so cleanup stays prompt without scanning on every row.
- * @param db Database whose terminal history is pruned.
+ * @param database Database whose terminal history is pruned.
  * @param dataDir Root containing run transcripts.
  * @returns An immediate sweep and a coalesced lifecycle request hook.
  */
-export function createRetentionScheduler(db: WebDatabase, dataDir: string): RetentionScheduler {
+export function createRetentionScheduler(
+	database: RetentionDatabase,
+	dataDir: string,
+): RetentionScheduler {
 	let lastStartedAt = 0;
 	let running = false;
 	const run = async (): Promise<void> => {
@@ -25,7 +28,7 @@ export function createRetentionScheduler(db: WebDatabase, dataDir: string): Rete
 		running = true;
 		lastStartedAt = now;
 		try {
-			const result = await sweepRetention(db, dataDir, now);
+			const result = await sweepRetention(database, dataDir, now);
 			const removedAny = [
 				result.transcripts.removed,
 				...Object.values(result.history),

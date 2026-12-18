@@ -52,8 +52,16 @@ async function runCommand(name: DbCommandName, args: unknown): Promise<unknown> 
 	// command facade declares. The exhaustive switch makes adding a command without a handler a
 	// compile error.
 	switch (name) {
+		case 'advanceTelemetryCoverage':
+			return commands.advanceTelemetryCoverage(
+				args as DbCommandMap['advanceTelemetryCoverage']['args'],
+			);
 		case 'claimScheduledTask':
 			return commands.claimScheduledTask(args as DbCommandMap['claimScheduledTask']['args']);
+		case 'closeTelemetrySession':
+			return commands.closeTelemetrySession(
+				args as DbCommandMap['closeTelemetrySession']['args'],
+			);
 		case 'finishScheduledExecution':
 			return commands.finishScheduledExecution(
 				args as DbCommandMap['finishScheduledExecution']['args'],
@@ -68,8 +76,16 @@ async function runCommand(name: DbCommandName, args: unknown): Promise<unknown> 
 			return commands.promoteOldestQueuedRun(
 				args as DbCommandMap['promoteOldestQueuedRun']['args'],
 			);
+		case 'pruneInvocationHistory':
+			return commands.pruneInvocationHistory(
+				args as DbCommandMap['pruneInvocationHistory']['args'],
+			);
 		case 'purgeProjectRuns':
 			return commands.purgeProjectRuns(args as DbCommandMap['purgeProjectRuns']['args']);
+		case 'readResourceUsageSnapshot':
+			return commands.readResourceUsageSnapshot(
+				args as DbCommandMap['readResourceUsageSnapshot']['args'],
+			);
 		case 'reconcileDeadRun':
 			return commands.reconcileDeadRun(args as DbCommandMap['reconcileDeadRun']['args']);
 		case 'reconcileDiaryEntries':
@@ -83,6 +99,10 @@ async function runCommand(name: DbCommandName, args: unknown): Promise<unknown> 
 		case 'reconcileStaleInvocations':
 			return commands.reconcileStaleInvocations(
 				args as DbCommandMap['reconcileStaleInvocations']['args'],
+			);
+		case 'recoverTelemetryCoverage':
+			return commands.recoverTelemetryCoverage(
+				args as DbCommandMap['recoverTelemetryCoverage']['args'],
 			);
 		case 'releaseRunReservation':
 			return commands.releaseRunReservation(

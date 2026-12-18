@@ -83,12 +83,14 @@ export async function startWebServer(
 		commands: database.commands,
 		db: database.db,
 	});
+	// Before any recording or read: a session the last process left open moves the boundary.
+	await telemetryService.recoverCoverage();
 	const metricsService = new MetricsService({
 		dataDir: config.web.dataDir,
 		db: database.db,
 		getActiveConnections: () => webSocketHub.peerCount,
 	});
-	const retention = createRetentionScheduler(database.db, config.web.dataDir);
+	const retention = createRetentionScheduler(database, config.web.dataDir);
 	await retention.run();
 	const runService = new RunService(
 		config,
@@ -207,6 +209,9 @@ export async function startWebServer(
 		} catch (err) {
 			webLogger.warn({ err }, 'app.stop() failed during shutdown; continuing teardown');
 		}
+		// No new launch arrives once the listener is down: drain recording, then seal telemetry
+		// coverage, which closes the session only when no gap is pending.
+		await telemetryService.sealCoverage();
 		// Checkpoints the WAL, closes the connection, releases the writer lock, and
 		// terminates the DB worker.
 		await database.close();

@@ -156,11 +156,15 @@ describe('tracked JSON writers', () => {
 			updatedAt: '2026-09-02T00:00:00.000Z',
 			version: 1,
 		});
-		await updateMaturityWaiver({ resolveDiscoveredProject: async () => rootDir }, 'project', {
-			slug: 'spec.md',
-			state: 'not_applicable',
-			text: 'Spec lives upstream',
-		});
+		await updateMaturityWaiver(
+			{ invalidateProjectListing: () => {}, resolveDiscoveredProject: async () => rootDir },
+			'project',
+			{
+				slug: 'spec.md',
+				state: 'not_applicable',
+				text: 'Spec lives upstream',
+			},
+		);
 		await new RecipeService(rootDir).writeRecipe({
 			id: 'format-check',
 			name: 'Format check',

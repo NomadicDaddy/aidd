@@ -92,11 +92,9 @@ export function ProjectCard({
 								<span className={indicatorLabelClass}>Maturity</span>
 								<MaturityRing
 									ariaLabel={maturityRingLabel(project.name, maturity)}
-									centerCaption={`${Math.max(stageIndex, 1)}/${totalStages}`}
-									percent={maturity.percent}
+									maturity={maturity}
 									showCenterLabel
 									size={56}
-									stages={maturity.stageStatuses}
 								/>
 							</div>
 						) : null}

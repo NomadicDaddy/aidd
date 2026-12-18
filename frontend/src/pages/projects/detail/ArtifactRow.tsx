@@ -8,7 +8,7 @@ import {
 	artifactViewerTarget,
 	type ArtifactViewerTarget,
 } from './artifactsUtils.ts';
-import { WAIVER_KIND_COPY, waiverText } from './maturityOverviewUtils.ts';
+import { waiverText } from './maturityOverviewUtils.ts';
 
 interface ArtifactRowProps {
 	disabled: boolean;
@@ -29,8 +29,9 @@ function statusBadge(
 	skipped: boolean,
 	waiver: MaturityWaiver | undefined,
 ) {
-	if (waiver) return <Badge tone="neutral">{WAIVER_KIND_COPY[waiver.kind].label}</Badge>;
-	if (skipped) return <Badge tone="neutral">Not applicable</Badge>;
+	// A deferral reads as the status badge MaturityArtifactRow gives it in the same list.
+	if (waiver?.kind === 'deferred') return <Badge tone="neutral">deferred</Badge>;
+	if (waiver || skipped) return <Badge tone="neutral">Not applicable</Badge>;
 	const status = artifactStatus(record);
 	return <Badge tone={status.tone}>{status.label}</Badge>;
 }
@@ -57,15 +58,13 @@ export function ArtifactRow({
 					<span className={`${microLabelClass} text-muted-foreground`}>
 						{record.severity}
 					</span>
-					{waiver ? (
-						<span className="text-xs text-muted-foreground">{waiverText(waiver)}</span>
-					) : null}
 				</>
 			}
 			disabled={disabled}
 			identifier={record.path}
 			label={record.label}
 			mtime={record.mtime}
+			note={waiver ? waiverText(waiver) : undefined}
 			onOpen={onOpen}
 			onToggleSkip={onToggleSkip ? () => onToggleSkip(record.label, !waived) : undefined}
 			sizeBytes={record.exists ? record.sizeBytes : null}

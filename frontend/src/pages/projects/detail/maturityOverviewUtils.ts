@@ -15,27 +15,30 @@ import type {
 } from '../../../api/types.ts';
 import type { Tone } from '../../../lib/tones.ts';
 
-import { toneText } from '../../../lib/tones.ts';
-
 export const STAGE_ICON_BY_STATUS: Record<MaturityStageStatus, typeof CircleCheck> = {
 	complete: CircleCheck,
 	empty: CircleDashed,
 	partial: CircleDot,
 };
 
-// A partial stage is progress, not a warning: teal, as MaturityRing paints it, so the ring, the
-// stage icon and its badge give one stage one colour.
-export const STAGE_ICON_TONE: Record<MaturityStageStatus, string> = {
-	complete: toneText.emerald,
-	empty: toneText.neutral,
-	partial: toneText.teal,
-};
-
-export const STAGE_BADGE_TONE: Record<MaturityStageStatus, Tone> = {
-	complete: 'emerald',
-	empty: 'neutral',
-	partial: 'teal',
-};
+/**
+ * One tone for a stage's icon and badge. A partial stage is progress, not a warning, so it is
+ * teal. A complete stage is settled, which deferrals, not-applicable rows and stale evidence also
+ * do, so it takes emerald only when some required row applies and every one is fresh, the rule
+ * isFullyMatured applies to the whole project. Otherwise "complete" reads in neutral.
+ * @param stage The stage, with its rows.
+ * @returns The stage's tone.
+ */
+export function stageTone(stage: MaturityStage): Tone {
+	if (stage.status === 'partial') return 'teal';
+	if (stage.status === 'empty') return 'neutral';
+	const applicable = stage.artifacts.filter(
+		(artifact) => artifact.required && artifact.status !== 'skipped',
+	);
+	const allFresh =
+		applicable.length > 0 && applicable.every((artifact) => artifact.status === 'fresh');
+	return allFresh ? 'emerald' : 'neutral';
+}
 
 export function artifactTone(artifact: MaturityArtifact): Tone {
 	if (artifact.status === 'fresh') return 'emerald';
@@ -61,7 +64,7 @@ export const WAIVER_KIND_COPY: Record<
 		placeholder: 'What was decided, and until when',
 	},
 	not_applicable: {
-		hint: 'Leaves the coverage count, with your reason shown.',
+		hint: 'Not counted toward coverage. Your reason is shown.',
 		label: 'Not applicable',
 		placeholder: 'Why this never applies to the project',
 	},

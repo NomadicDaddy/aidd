@@ -39,7 +39,10 @@ describe('Projects responsive density', () => {
 		expect(card).toContain('<span className={indicatorLabelClass}>Maturity</span>');
 		expect(card).toContain('<span className={indicatorLabelClass}>Artifacts</span>');
 		expect(card).toContain('className="flex items-stretch gap-3"');
-		expect(card).toContain('centerCaption={`${Math.max(stageIndex, 1)}/${totalStages}`}');
+		// The ring shows coverage; a stage counter under its percent would read as coverage too, and
+		// the status badge already names the stage.
+		expect(card).toContain('maturity={maturity}');
+		expect(card).not.toContain('centerCaption=');
 		expect(card).toContain('showCenterLabel');
 		expect(card).toContain('className="flex flex-1 items-center"');
 	});

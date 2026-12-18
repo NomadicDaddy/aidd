@@ -14,6 +14,7 @@ interface RenderedCards {
 	maturityEmpty: string;
 	maturityError: string;
 	maturityLoading: string;
+	maturityDeferred: string;
 	maturityRows: string;
 	maturitySorted: string;
 }
@@ -150,6 +151,16 @@ console.log(
 		maturityEmpty: maturity({ projects: [] }),
 		maturityError: maturity({ isError: true, projects: [] }),
 		maturityLoading: maturity({ isLoading: true, projects: [] }),
+		// A checklist settled by deferrals: every stage complete, three of seven items deferred.
+		maturityDeferred: maturity({
+			projects: [
+				Object.assign(project('gamma', 7), {
+					maturity: Object.assign(project('gamma', 7).maturity, {
+						coverage: { applicable: 7, covered: 4, deferred: 3, fresh: 4, missing: 0, notApplicable: 0, stale: 0 },
+					}),
+				}),
+			],
+		}),
 		maturityRows: maturity({ projects: [project('alpha', 7), project('beta', 2)] }),
 		maturitySorted: maturity({ projects: [project('zed', 1), project('aaron', 6)] }),
 	}),
@@ -188,6 +199,16 @@ describe('fleet maturity card', () => {
 		expect(cards.maturityRows).toContain('evidence coverage 2 of 7 (29%)');
 	});
 
+	test('greens the coverage chip only when every applicable item is fresh', () => {
+		const chip = (html: string, fraction: string) =>
+			new RegExp(`<span[^>]*>${fraction}</span>`, 'u').exec(html)?.[0] ?? '';
+		expect(chip(cards.maturityRows, '7/7')).toContain('emerald');
+		// A checklist settled by deferrals is complete, not fully covered.
+		expect(cards.maturityDeferred).toContain('Checklist complete');
+		expect(chip(cards.maturityDeferred, '4/7')).not.toBe('');
+		expect(chip(cards.maturityDeferred, '4/7')).not.toContain('emerald');
+	});
+
 	test('orders projects in one state by name, not by coverage', () => {
 		// Coverage counts against each project's own profile, so a higher figure is not a better
 		// project: 'aaron' has more covered than 'zed', and the name alone puts it first.
@@ -198,7 +219,8 @@ describe('fleet maturity card', () => {
 
 	test('names the next artifact each project owes, and says so when none is', () => {
 		expect(cards.maturityRows).toContain('roadmap.json');
-		expect(cards.maturityRows).toContain('Nothing outstanding');
+		// Short enough not to truncate at 390 (Jimmy #104919).
+		expect(cards.maturityRows).toContain('Next: nothing');
 		expect(cards.maturityRows).toContain('First gap: Mapped');
 		expect(cards.maturityRows).toContain('Checklist complete');
 		expect(cards.maturityRows).not.toContain('Not started');

@@ -34,6 +34,7 @@ export function ArtifactInventoryRow({
 	identifier,
 	label,
 	mtime,
+	note,
 	onOpen,
 	onToggleSkip,
 	sizeBytes,
@@ -48,6 +49,8 @@ export function ArtifactInventoryRow({
 	/** The human name, when there is one worth showing beside the identifier. */
 	label?: string;
 	mtime?: null | string;
+	/** A waiver's reason or decision: its own line, under the badges on a phone, under the row above. */
+	note?: ReactNode;
 	onOpen?: ((target: ArtifactViewerTarget) => void) | undefined;
 	onToggleSkip?: (() => void) | undefined;
 	sizeBytes?: null | number;
@@ -140,7 +143,7 @@ export function ArtifactInventoryRow({
 						<span className="text-xs text-muted-foreground">—</span>
 					)}
 				</div>
-				<div className="col-span-3 flex justify-end sm:col-span-1">
+				<div className="col-span-3 flex justify-end max-sm:order-2 sm:col-span-1">
 					{onToggleSkip ? (
 						<Button
 							aria-label={skipped ? `Restore ${nameOfRow}` : `Waive ${nameOfRow}`}
@@ -167,6 +170,13 @@ export function ArtifactInventoryRow({
 						</Button>
 					) : null}
 				</div>
+				{/* Beside the badges a reason wrapped to four lines in their narrow track (Jimmy
+				    #104919). On a phone it comes before the action, which order-2 moves after it. */}
+				{note ? (
+					<p className="col-span-3 text-xs text-muted-foreground max-sm:order-1 sm:col-span-4">
+						{note}
+					</p>
+				) : null}
 			</div>
 		</div>
 	);

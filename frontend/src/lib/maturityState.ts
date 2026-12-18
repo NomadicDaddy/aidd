@@ -48,3 +48,15 @@ export function coverageFraction(maturity: Pick<MaturityBadge, 'coverage'>): str
 	if (applicable === 0) return 'none applicable';
 	return `${String(covered)}/${String(applicable)}`;
 }
+
+/**
+ * Whether a project may read as fully matured. A complete checklist is every stage settled, which
+ * deferrals and stale evidence also allow, so this needs more: something applies, and every
+ * applicable item is fresh. The overview's badge and the fleet card's chip both go green on it.
+ * @param maturity The badge's state and coverage counts.
+ * @returns True only for a complete checklist whose applicable evidence is all fresh.
+ */
+export function isFullyMatured(maturity: Pick<MaturityBadge, 'coverage' | 'state'>): boolean {
+	const { applicable, fresh } = maturity.coverage;
+	return maturity.state === 'complete' && applicable > 0 && fresh === applicable;
+}

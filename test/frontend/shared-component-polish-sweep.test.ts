@@ -130,8 +130,10 @@ describe('shared-component polish sweep', () => {
 	});
 
 	test('a partial maturity stage is progress, not a warning', async () => {
+		// The ring now draws coverage, not stages; the stage icon and badge carry stage status.
 		const ring = await source('components/shared/MaturityRing.tsx');
-		expect(ring).toContain('partial: toneStroke.teal,');
+		const stages = await source('pages/projects/detail/maturityOverviewUtils.ts');
+		expect(stages).toContain("if (stage.status === 'partial') return 'teal';");
 		expect(ring).not.toContain('toneStroke.amber');
 	});
 

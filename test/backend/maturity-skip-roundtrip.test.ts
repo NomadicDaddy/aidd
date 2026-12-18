@@ -28,7 +28,10 @@ describe('maturity waiver round-trip', () => {
 		await mkdir(metadataPath(projectDir), { recursive: true });
 		return projectDir;
 	};
-	const resolver = (projectDir: string) => ({ resolveDiscoveredProject: async () => projectDir });
+	const resolver = (projectDir: string) => ({
+		invalidateProjectListing: () => {},
+		resolveDiscoveredProject: async () => projectDir,
+	});
 
 	test('a file written before reasons existed keeps meaning not applicable, with no reason', async () => {
 		const projectDir = await makeProject('legacy');

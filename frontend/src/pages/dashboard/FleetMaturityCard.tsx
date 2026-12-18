@@ -16,6 +16,7 @@ import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { Card, CardHeader, cardHeaderLinkClass } from '../../components/ui/card.tsx';
 import {
 	coverageFraction,
+	isFullyMatured,
 	maturityRingLabel,
 	maturityStateLabel,
 } from '../../lib/maturityState.ts';
@@ -55,7 +56,7 @@ function fleetBadge(projects: DashboardProjectSummary[]): string {
 function nextStepLabel(maturity: DashboardProjectSummary['maturity']): string {
 	switch (maturity.state) {
 		case 'complete':
-			return 'Nothing outstanding';
+			return 'nothing';
 		case 'gap':
 			return maturity.nextArtifactLabel ?? maturityStateLabel(maturity);
 		case 'unavailable':
@@ -66,15 +67,15 @@ function nextStepLabel(maturity: DashboardProjectSummary['maturity']): string {
 function MaturityRow({ project }: { project: DashboardProjectSummary }) {
 	const { maturity } = project;
 	const nextStep = nextStepLabel(maturity);
-	// emerald is claimed only by the model's own "every stage complete" state: see lib/tones.ts.
-	const complete = maturity.state === 'complete';
+	// emerald is claimed only by a complete checklist whose applicable evidence is all fresh, the
+	// overview badge's own rule: a checklist settled by deferrals or stale evidence stays neutral.
+	const fullyMatured = isFullyMatured(maturity);
 	return (
 		<div className="flex items-center gap-3 px-1 py-1.5">
 			<MaturityRing
 				ariaLabel={maturityRingLabel(project.name, maturity)}
-				percent={maturity.percent}
+				maturity={maturity}
 				size={36}
-				stages={maturity.stageStatuses}
 			/>
 			<div className="min-w-0 flex-1">
 				<Link
@@ -87,7 +88,7 @@ function MaturityRow({ project }: { project: DashboardProjectSummary }) {
 				</p>
 			</div>
 			<div className="shrink-0 text-right">
-				<Badge tone={complete ? 'emerald' : 'neutral'}>
+				<Badge tone={fullyMatured ? 'emerald' : 'neutral'}>
 					{maturity.state === 'unavailable' ? 'Unavailable' : coverageFraction(maturity)}
 				</Badge>
 				<p className="mt-0.5 text-xs text-muted-foreground">

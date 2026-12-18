@@ -1,5 +1,6 @@
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { projectPackageManifestPaths } from 'aidd-shared/metadata/project-stack';
+import { computeArtifactCheck } from 'aidd-shared/metadata/store/artifacts';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 
@@ -19,6 +20,8 @@ const METADATA_FILES = [
 	'roadmap.json',
 	'runs.jsonl',
 	'findings-ledger.jsonl',
+	// Waivers. The panel's Waive and Restore also invalidate explicitly; this catches other writers.
+	'maturity.json',
 	'.artifacts-check.json',
 	'project-profile.json',
 	'screen-map.md',
@@ -117,6 +120,24 @@ async function fingerprintGitHead(projectDir: string): Promise<string> {
 	return `${headContent}|${parts.join('|')}`;
 }
 
+// The listing passes a fresh artifact check to maturity (listings/freshArtifactCheck.ts), and its
+// files are not all in METADATA_FILES: an edit in place to .aidd/assertions.md moves neither the
+// file list nor the .aidd directory. A stale threshold crossed with no file change counts too, so
+// each artifact contributes its freshness as well as its stat. The check writes nothing.
+async function fingerprintArtifacts(projectDir: string): Promise<string> {
+	try {
+		const { artifacts } = await computeArtifactCheck(projectDir, metadataPath(projectDir));
+		return artifacts
+			.map(
+				(artifact) =>
+					`${artifact.label}:${artifact.freshness}:${String(artifact.sizeBytes)}:${artifact.mtime ?? '-'}`,
+			)
+			.join(',');
+	} catch {
+		return '-';
+	}
+}
+
 async function fingerprintFeaturesDir(featuresDir: string): Promise<string> {
 	let entries: string[];
 	try {
@@ -162,17 +183,27 @@ export async function computeProjectFingerprint(
 		stackDirectories.add(packageDir);
 		stackDirectories.add(join(packageDir, 'src'));
 	}
-	const [flat, features, iterations, responses, auditReports, gitHead, configDir, stackFiles] =
-		await Promise.all([
-			Promise.all(flatTargets.map(fingerprintTarget)),
-			fingerprintFeaturesDir(join(metadataDir, 'features')),
-			fingerprintIterationsDir(join(metadataDir, 'iterations')),
-			fingerprintDirShallow(join(metadataDir, 'responses')),
-			fingerprintDirShallow(join(metadataDir, 'audit-reports')),
-			fingerprintGitHead(projectDir),
-			fingerprintDirShallow(join(projectDir, 'config')),
-			Promise.all([...stackDirectories].sort().map(fingerprintDirShallow)),
-		]);
+	const [
+		flat,
+		features,
+		iterations,
+		responses,
+		auditReports,
+		gitHead,
+		configDir,
+		stackFiles,
+		artifacts,
+	] = await Promise.all([
+		Promise.all(flatTargets.map(fingerprintTarget)),
+		fingerprintFeaturesDir(join(metadataDir, 'features')),
+		fingerprintIterationsDir(join(metadataDir, 'iterations')),
+		fingerprintDirShallow(join(metadataDir, 'responses')),
+		fingerprintDirShallow(join(metadataDir, 'audit-reports')),
+		fingerprintGitHead(projectDir),
+		fingerprintDirShallow(join(projectDir, 'config')),
+		Promise.all([...stackDirectories].sort().map(fingerprintDirShallow)),
+		fingerprintArtifacts(projectDir),
+	]);
 	return [
 		flat.join('|'),
 		`features=${features}`,
@@ -182,5 +213,6 @@ export async function computeProjectFingerprint(
 		`git-head=${gitHead}`,
 		`config-dir=${configDir}`,
 		`stack-files=${stackFiles.join('|')}`,
+		`artifacts=${artifacts}`,
 	].join('||');
 }

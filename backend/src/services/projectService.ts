@@ -54,6 +54,7 @@ import { ProjectMilestoneService } from './project/milestoneService.ts';
 import { getPortStatusMap, type PortStatusMap } from './project/portStatusService.ts';
 import {
 	ensureProjectProfile as ensureProjectProfileInternal,
+	type ProfileContext,
 	updateMaturityWaiver as updateMaturityWaiverInternal,
 	updateProjectProfile as updateProjectProfileInternal,
 } from './project/profile.ts';
@@ -257,31 +258,30 @@ export class ProjectService {
 		projectId: string,
 		change: MaturityWaiverChange,
 	): Promise<MaturityWaiverFile> {
-		return updateMaturityWaiverInternal(this, projectId, change);
+		return updateMaturityWaiverInternal(this.profileWriters(), projectId, change);
 	}
 
 	async ensureProjectProfile(projectId: string): Promise<void> {
-		return ensureProjectProfileInternal(
-			{
-				invalidateProjectListing: (projectDir) => this.invalidateProjectListing(projectDir),
-				resolveDiscoveredProject: (id) => this.resolveDiscoveredProject(id),
-			},
-			projectId,
-		);
+		return ensureProjectProfileInternal(this.profileWriters(), projectId);
 	}
 
 	async updateProjectProfile(
 		projectId: string,
 		input: ProjectProfileUpdateDto,
 	): Promise<ProjectDetailDto['metadata']['profile']> {
-		return updateProjectProfileInternal(
-			{
-				invalidateProjectListing: (projectDir) => this.invalidateProjectListing(projectDir),
-				resolveDiscoveredProject: (id) => this.resolveDiscoveredProject(id),
-			},
-			projectId,
-			input,
-		);
+		return updateProjectProfileInternal(this.profileWriters(), projectId, input);
+	}
+
+	/**
+	 * What the profile and waiver writers need.
+	 * @returns The project resolver, and the listing invalidation each write calls.
+	 */
+	private profileWriters(): ProfileContext {
+		return {
+			invalidateProjectListing: (projectDir: string) =>
+				this.invalidateProjectListing(projectDir),
+			resolveDiscoveredProject: (id: string) => this.resolveDiscoveredProject(id),
+		};
 	}
 
 	private contextForListings(): ListingsContext {

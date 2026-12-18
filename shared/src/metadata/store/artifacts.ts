@@ -37,7 +37,14 @@ export interface ArtifactCheckResult {
 	valid: boolean;
 }
 
-export async function runArtifactCheck(
+/**
+ * Checks a project's artifacts on disk without writing anything. The web panel's projects list
+ * runs this on every listing, where a write would change the project and its cache key.
+ * @param projectDir The project root.
+ * @param metadataDir The project's `.aidd` directory, where `runArtifactCheck` writes the result.
+ * @returns The check, with `path` naming where `runArtifactCheck` would write it.
+ */
+export async function computeArtifactCheck(
 	projectDir: string,
 	metadataDir: string,
 ): Promise<ArtifactCheckResult> {
@@ -54,11 +61,40 @@ export async function runArtifactCheck(
 	// projects intake exists for. Missing required artifacts are informational until the project
 	// reaches the coding phase; a genuinely broken aidd-native project (phase 'coding') still fails.
 	const preOnboarding = phase !== 'coding';
-	const valid = preOnboarding || missing.length === 0;
-	const checkedAtIso = checkedAt.toISOString().replace(/\.\d{3}Z$/, 'Z');
-	const result = {
+	return {
+		artifacts,
+		checkedAt: checkedAt.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+		missing,
+		path: join(metadataDir, '.artifacts-check.json'),
+		phase,
+		preOnboarding,
+		staleThresholdDays: 30,
+		summary: {
+			fresh: artifacts.filter((artifact) => artifact.freshness === 'fresh').length,
+			missing: artifacts.filter((artifact) => !artifact.exists).length,
+			present: artifacts.filter((artifact) => artifact.exists).length,
+			requiredMissing: missing.length,
+			stale: artifacts.filter((artifact) => artifact.freshness === 'stale').length,
+			total: artifacts.length,
+		},
+		valid: preOnboarding || missing.length === 0,
+	};
+}
+
+/**
+ * Checks a project's artifacts and writes the result to `.aidd/.artifacts-check.json`.
+ * @param projectDir The project root.
+ * @param metadataDir The project's `.aidd` directory.
+ * @returns The check that was written.
+ */
+export async function runArtifactCheck(
+	projectDir: string,
+	metadataDir: string,
+): Promise<ArtifactCheckResult> {
+	const result = await computeArtifactCheck(projectDir, metadataDir);
+	const file = {
 		artifacts: Object.fromEntries(
-			artifacts.map((artifact) => [
+			result.artifacts.map((artifact) => [
 				artifact.label,
 				{
 					ageDays: artifact.ageDays,
@@ -71,34 +107,16 @@ export async function runArtifactCheck(
 				},
 			]),
 		),
-		checkedAt: checkedAtIso,
-		phase,
-		preOnboarding,
+		checkedAt: result.checkedAt,
+		phase: result.phase,
+		preOnboarding: result.preOnboarding,
 		project: projectDir,
-		staleThresholdDays: 30,
-		summary: {
-			fresh: artifacts.filter((artifact) => artifact.freshness === 'fresh').length,
-			missing: artifacts.filter((artifact) => !artifact.exists).length,
-			present: artifacts.filter((artifact) => artifact.exists).length,
-			requiredMissing: missing.length,
-			stale: artifacts.filter((artifact) => artifact.freshness === 'stale').length,
-			total: artifacts.length,
-		},
+		staleThresholdDays: result.staleThresholdDays,
+		summary: result.summary,
 	};
 	await mkdir(metadataDir, { recursive: true });
-	const path = join(metadataDir, '.artifacts-check.json');
-	await writeFile(path, `${JSON.stringify(result, null, 2)}\n`);
-	return {
-		artifacts,
-		checkedAt: checkedAtIso,
-		missing,
-		path,
-		phase,
-		preOnboarding,
-		staleThresholdDays: 30,
-		summary: result.summary,
-		valid,
-	};
+	await writeFile(result.path, `${JSON.stringify(file, null, 2)}\n`);
+	return result;
 }
 
 async function collectArtifactStatuses(

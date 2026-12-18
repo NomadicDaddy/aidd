@@ -212,10 +212,9 @@ export function ProjectTableRow({
 					<div className="flex items-center gap-2">
 						<MaturityRing
 							ariaLabel={maturityRingLabel(project.name, metadata.maturity)}
-							percent={metadata.maturity.percent}
+							maturity={metadata.maturity}
 							showCenterLabel
 							size={36}
-							stages={metadata.maturity.stageStatuses}
 						/>
 						<span className="text-xs text-muted-foreground">
 							{maturityStateLabel(metadata.maturity)}

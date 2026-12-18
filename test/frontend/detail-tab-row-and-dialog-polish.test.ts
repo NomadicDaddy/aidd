@@ -22,7 +22,7 @@ describe('Project Detail row and dialog polish', () => {
 
 		expect(row).toContain('sm:grid-cols-[minmax(8rem,11rem)_4.5rem_6rem_minmax(5.5rem,auto)]');
 		expect(row).toContain('grid-cols-[minmax(0,1fr)_auto_auto]');
-		expect(row).toContain('col-span-3 flex justify-end sm:col-span-1');
+		expect(row).toContain('col-span-3 flex justify-end max-sm:order-2 sm:col-span-1');
 		expect(tiles).toContain("label: 'Fresh'");
 		expect(tiles).toContain("label: 'Stale'");
 		expect(tiles).toContain("label: 'Missing'");

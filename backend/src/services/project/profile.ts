@@ -24,7 +24,7 @@ interface ProjectResolverContext {
 	resolveDiscoveredProject: (projectId: string) => Promise<string>;
 }
 
-interface ProfileContext extends ProjectResolverContext {
+export interface ProfileContext extends ProjectResolverContext {
 	invalidateProjectListing: (projectDir: string) => void;
 }
 
@@ -88,7 +88,7 @@ export async function ensureProjectProfile(ctx: ProfileContext, projectId: strin
  * @returns The waiver file as written.
  */
 export async function updateMaturityWaiver(
-	ctx: ProjectResolverContext,
+	ctx: ProfileContext,
 	projectId: string,
 	change: MaturityWaiverChange,
 ): Promise<MaturityWaiverFile> {
@@ -110,5 +110,7 @@ export async function updateMaturityWaiver(
 		summary: { projectId, state: change.state },
 		target: targetPath,
 	});
+	// The listing is cached; without this the dashboard keeps the old coverage after Waive or Restore.
+	ctx.invalidateProjectListing(projectDir);
 	return written;
 }

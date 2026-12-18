@@ -36,7 +36,7 @@ Feature Status
 Project Health
 : up to six projects with priority health, artifact health, milestone progress, feature pass counts, and configured frontend/backend port status.
 Fleet Maturity
-: up to six projects, those with a gap first and then by name, with their evidence coverage (covered of applicable), first gap, and next artifact. The header counts projects by state: with gaps, complete, and unavailable. Coverage counts against each project's own profile, so it doesn't rank projects against each other.
+: up to six projects, those with a gap first and then by name, with their evidence coverage (covered of applicable), first gap, and next artifact. The header counts projects by state: with gaps, complete, and unavailable. Its ring and coverage chip show the same figure as the project page, green only when every applicable item is fresh, as with Fully matured on the project. Coverage counts against each project's own profile, so it doesn't rank projects against each other.
 Recent Activity
 : recent runs and iterations across the fleet, with status, source, execution identity, duration, and a summary when recorded.
 

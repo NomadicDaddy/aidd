@@ -30,6 +30,7 @@ import {
 	toWebFeatureStatusEntries,
 	toWebFeatureSummary,
 } from './featureMappers.ts';
+import { artifactHealthOf, runFreshArtifactCheck } from './freshArtifactCheck.ts';
 import {
 	discoverProjects,
 	healthyPriorityHealth,
@@ -51,7 +52,7 @@ export async function listProjectListings(ctx: ListingsContext): Promise<{
 		root: string,
 	): Promise<ProjectListingCacheValue> => {
 		const store = new FileAiddStore(projectDir);
-		const [features, phase, isSpernakitTemplate] = await Promise.all([
+		const [features, phase, isSpernakitTemplate, fresh] = await Promise.all([
 			store.listFeatures({ includeAudit: true }),
 			detectInitialPhase(projectDir),
 			// The spernakit template checkout (hidden from the projects page unless
@@ -59,6 +60,8 @@ export async function listProjectListings(ctx: ListingsContext): Promise<{
 			basename(projectDir) === 'spernakit'
 				? fileExists(join(projectDir, 'scripts', 'init.ts'))
 				: Promise.resolve(false),
+			// The detail view's check, read-only, so both show the same coverage (freshArtifactCheck.ts).
+			runFreshArtifactCheck(projectDir, { write: false }),
 		]);
 		const featureSummary = toWebFeatureSummary(features);
 		const featureStatus = toWebFeatureStatusEntries(features);
@@ -73,13 +76,12 @@ export async function listProjectListings(ctx: ListingsContext): Promise<{
 				spernakitFleetManifest: ctx.config.spernakitFleetManifest,
 			},
 			...(ctx.maturityContext ? { maturityContext: ctx.maturityContext } : {}),
+			// Maturity only: artifact health stays on the saved snapshot, which the Director ranks
+			// artifact maintenance by. A fresh health would flag every project the snapshot never saw.
+			...(fresh ? { maturityArtifactCheck: fresh.summary } : {}),
 		});
 		const artifactHealth: ProjectSummaryDto['artifactHealth'] = metadata.artifactCheck
-			? metadata.artifactCheck.summary.requiredMissing > 0
-				? 'missing'
-				: metadata.artifactCheck.summary.stale > 0
-					? 'stale'
-					: 'fresh'
+			? artifactHealthOf(metadata.artifactCheck.summary)
 			: 'unknown';
 		const { maturityDetail: _maturityDetail, usage, ...metadataRest } = metadata;
 		const summary: ProjectSummaryDto = {

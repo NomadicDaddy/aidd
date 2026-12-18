@@ -15,7 +15,11 @@ import { Badge } from '../../../components/ui/badge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { useRunMaturityNext } from '../../../hooks/useProjects.ts';
-import { maturityRingLabel, maturityStateLabel } from '../../../lib/maturityState.ts';
+import {
+	isFullyMatured,
+	maturityRingLabel,
+	maturityStateLabel,
+} from '../../../lib/maturityState.ts';
 import { microLabelClass } from '../../../lib/typography.ts';
 import { MaturityCoverageSummary } from './MaturityCoverageSummary.tsx';
 import { defaultExpandedMaturityStageIds } from './maturityExpansion.ts';
@@ -126,11 +130,8 @@ export function MaturityOverview({
 	// The state decides, never the percent: an uncomputed score is neither complete nor a reading.
 	const isComplete = maturity.state === 'complete';
 	const unavailable = maturity.state === 'unavailable';
-	// A complete checklist is every stage settled, which a deferral or stale evidence also does.
-	// "Fully matured" claims more, so it needs every applicable item fresh, and at least one item to
-	// apply: with none, the summary says "none applicable" and the badge only that the checklist is done.
-	const { applicable, fresh } = maturity.coverage;
-	const fullyMatured = isComplete && applicable > 0 && fresh === applicable;
+	// "Fully matured" claims more than a settled checklist; isFullyMatured says what.
+	const fullyMatured = isFullyMatured(maturity);
 	return (
 		<Card>
 			{/* The header is the card's first flow child at every width, not the first child of the
@@ -167,10 +168,9 @@ export function MaturityOverview({
 						<MaturityRing
 							ariaLabel={maturityRingLabel('Project', maturity)}
 							centerCaption="Coverage"
-							percent={maturity.percent}
+							maturity={maturity}
 							showCenterLabel={!unavailable}
 							size={144}
-							stages={maturity.stageStatuses}
 						/>
 						<div className="text-center">
 							<div className="text-sm font-semibold text-foreground">

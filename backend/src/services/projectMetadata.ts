@@ -67,6 +67,12 @@ export interface GatherProjectMetadataOptions {
 	auditFreshnessContext?: AuditFreshnessContext;
 	features?: Feature[];
 	featureStats?: WebFeatureStats;
+	/**
+	 * The artifact check maturity scores against, when it differs from `artifactCheck`. The projects
+	 * list passes a fresh one here so its coverage matches the detail view, while its artifact health,
+	 * which the Director ranks work by, keeps reading the saved snapshot.
+	 */
+	maturityArtifactCheck?: ProjectArtifactCheckSummary;
 	maturityContext?: MaturityContext;
 	stackOptions?: DetectProjectStackOptions;
 }
@@ -131,7 +137,7 @@ export async function gatherProjectMetadata(
 	let maturity: MaturityBadgeDto = emptyMaturityBadge();
 	if (options.maturityContext && options.featureStats) {
 		maturityDetail = await computeMaturity({
-			artifactCheck,
+			artifactCheck: options.maturityArtifactCheck ?? artifactCheck,
 			auditCatalogDir: options.maturityContext.auditCatalogDir,
 			auditCatalogNames: [...options.maturityContext.auditCatalogNames],
 			auditCompletions,

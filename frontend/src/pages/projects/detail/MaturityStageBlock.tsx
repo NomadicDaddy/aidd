@@ -2,14 +2,14 @@ import type { MaturityCoverage, MaturityStage } from '../../../api/types.ts';
 
 import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
+import { toneText } from '../../../lib/tones.ts';
 import { MaturityArtifactRow } from './MaturityArtifactRow.tsx';
 import { MaturityAuditRow } from './MaturityAuditRow.tsx';
 import {
 	coverageCountsLine,
-	STAGE_BADGE_TONE,
 	STAGE_ICON_BY_STATUS,
-	STAGE_ICON_TONE,
 	stageCountLabel,
+	stageTone,
 } from './maturityOverviewUtils.ts';
 
 interface MaturityStageBlockProps {
@@ -65,7 +65,7 @@ export function MaturityStageBlock({
 						<span className="text-muted-foreground">
 							<DisclosureMarker open={expanded} />
 						</span>
-						<Icon className={`h-4 w-4 shrink-0 ${STAGE_ICON_TONE[stage.status]}`} />
+						<Icon className={`h-4 w-4 shrink-0 ${toneText[stageTone(stage)]}`} />
 						<span className="text-sm font-medium text-foreground">
 							{stage.order}. {stage.label}
 						</span>
@@ -84,7 +84,7 @@ export function MaturityStageBlock({
 						{stageCountLabel(stage)}
 						<span className="sr-only">, </span>
 					</span>
-					<Badge tone={STAGE_BADGE_TONE[stage.status]}>{stage.status}</Badge>
+					<Badge tone={stageTone(stage)}>{stage.status}</Badge>
 				</div>
 			</button>
 			{expanded ? (

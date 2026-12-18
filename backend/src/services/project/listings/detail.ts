@@ -6,11 +6,7 @@ import { detectInitialPhase } from 'aidd-shared/metadata/onboarding';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { basename, resolve } from 'node:path';
 
-import type {
-	ProjectArtifactCheckSummary,
-	ProjectDetailDto,
-	ProjectSummaryDto,
-} from '../../../types.ts';
+import type { ProjectDetailDto, ProjectSummaryDto } from '../../../types.ts';
 
 import { buildProjectRouteIds, encodeProjectId } from '../../../paths.ts';
 import { buildDirectorProjectPriority } from '../../directorPriority.ts';
@@ -23,6 +19,7 @@ import {
 	toWebFeatureSummary,
 	withRoadmapMilestones,
 } from './featureMappers.ts';
+import { runFreshArtifactCheck } from './freshArtifactCheck.ts';
 import {
 	discoverProjects,
 	healthyPriorityHealth,
@@ -51,32 +48,14 @@ export async function getProjectDetail(
 	const auditFreshnessContext = createAuditFreshnessContext();
 	const containingRoot = resolveContainingRoot(ctx.config.allowedRoots, projectDir);
 
-	// Run a fresh artifact check before gatherProjectMetadata so the maturity
-	// computation uses the same up-to-date artifact state as the rest of the
-	// response. Without this, maturity could use a stale .artifacts-check.json
-	// (e.g. missing roadmap.json) while metadata.roadmap reads roadmap.json fresh
-	// from disk, producing contradictory "roadmap exists" / "roadmap missing" views.
-	let freshArtifactCheck: ProjectArtifactCheckSummary | undefined;
-	let rawArtifactCheck: unknown;
-	let artifactHealth: ProjectSummaryDto['artifactHealth'] = 'unknown';
-	try {
-		const result = await store.checkArtifacts();
-		rawArtifactCheck = result;
-		freshArtifactCheck = {
-			artifacts: result.artifacts,
-			checkedAt: result.checkedAt,
-			staleThresholdDays: result.staleThresholdDays,
-			summary: result.summary,
-		};
-		artifactHealth =
-			result.summary.requiredMissing > 0
-				? 'missing'
-				: result.summary.stale > 0
-					? 'stale'
-					: 'fresh';
-	} catch {
-		rawArtifactCheck = undefined;
-	}
+	// Check the artifacts on disk before gatherProjectMetadata, so maturity and the rest of the
+	// response agree: a saved .artifacts-check.json can predate roadmap.json, which metadata reads
+	// fresh. The projects list scores maturity on the same read-only check, so both show one
+	// coverage figure; only this view saves the check.
+	const fresh = await runFreshArtifactCheck(projectDir, { write: true });
+	const freshArtifactCheck = fresh?.summary;
+	const rawArtifactCheck: unknown = fresh?.raw;
+	const artifactHealth: ProjectSummaryDto['artifactHealth'] = fresh?.health ?? 'unknown';
 
 	const metadata = await gatherProjectMetadata(projectDir, store, {
 		auditFreshnessContext,

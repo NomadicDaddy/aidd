@@ -121,6 +121,13 @@ describe('a deferred maturity row with a disk record', () => {
 		expect(rendered.all).toContain('Deferred: Spec lands with v2');
 		expect(rendered.all).toContain('aria-label="Restore spec.md"');
 		expect(rendered.all).not.toContain('aria-label="Waive spec.md"');
+		// Its badge matches the lower-case status badge rows without a disk record show.
+		expect(rendered.all).toMatch(/<span[^>]*>deferred<\/span>/u);
+		expect(rendered.all).not.toMatch(/<span[^>]*>Deferred<\/span>/u);
+		// The decision is its own full-width line, before Restore on a phone, not beside the badges.
+		expect(rendered.all).toMatch(
+			/<p class="[^"]*col-span-3[^"]*max-sm:order-1[^"]*">Deferred: Spec lands with v2<\/p>/u,
+		);
 	});
 
 	test('Restore clears the waiver under the maturity slug', () => {

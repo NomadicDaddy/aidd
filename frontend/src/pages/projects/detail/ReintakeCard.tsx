@@ -11,19 +11,20 @@ import { Button } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { useRecipes } from '../../../hooks/useRecipes.ts';
 import { toneText } from '../../../lib/tones.ts';
-import { REINTAKE_CARD_ID } from './projectDetailNavigation.ts';
+import { REINTAKE_CARD_ID, revealFragmentTarget } from './projectDetailNavigation.ts';
 
 export function ReintakeCard({ project }: { project: ProjectDetail }) {
 	const navigate = useNavigate();
 	const { hash } = useLocation();
 	const recipes = useRecipes();
 	const [launchTarget, setLaunchTarget] = useState<LaunchTargetValue>({});
-	const cardRef = useRef<HTMLDivElement>(null);
+	const cardRef = useRef<HTMLElement>(null);
 
 	// The maturity overview's "Re-run intake" step sends a project here by fragment, launching
-	// nothing; the card brings itself into view so the person sees what it will do first.
+	// nothing; the card brings itself into view and takes focus so the person, by pointer or
+	// keyboard, lands on what it will do before anything starts.
 	useEffect(() => {
-		if (hash === `#${REINTAKE_CARD_ID}`) cardRef.current?.scrollIntoView({ block: 'start' });
+		if (hash === `#${REINTAKE_CARD_ID}`) revealFragmentTarget(cardRef.current);
 	}, [hash]);
 
 	function handleReintake(): void {
@@ -43,7 +44,12 @@ export function ReintakeCard({ project }: { project: ProjectDetail }) {
 	}
 
 	return (
-		<div className="scroll-mt-4" id={REINTAKE_CARD_ID} ref={cardRef}>
+		<section
+			aria-label="Re-run intake"
+			className="scroll-mt-4"
+			id={REINTAKE_CARD_ID}
+			ref={cardRef}
+			tabIndex={-1}>
 			<Card>
 				{/* The canonical card header, and a real <code> element: the description was
 				    spelling the path with markdown backticks into a plain <p>, which printed the
@@ -77,6 +83,6 @@ export function ReintakeCard({ project }: { project: ProjectDetail }) {
 					/>
 				</div>
 			</Card>
-		</div>
+		</section>
 	);
 }

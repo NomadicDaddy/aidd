@@ -84,11 +84,6 @@ export function auditCompletionBadge(entry: MaturityAuditEntry): { label: string
 	return { label: 'never run', tone: 'neutral' };
 }
 
-/** The report date a row shows: the newest real report, or with no completion the newest file. */
-export function auditReportDate(entry: MaturityAuditEntry): null | string {
-	return entry.lastCompletion ? entry.lastReportAt : entry.latestReportFileAt;
-}
-
 export function nextActionLabel(action: MaturityNextAction): string {
 	if (action.invocation === 'manual') return 'Open instructions';
 	if (action.invocation === 'audit') return `Run audit: ${action.auditName ?? action.slug}`;

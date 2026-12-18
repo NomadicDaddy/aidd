@@ -165,8 +165,26 @@ async function readReportDirEntries(
 	return await pending;
 }
 
-// The audit's report files, newest first, whatever they record.
+// The audit's report files, newest first, whatever they record. Memoised per context, since a
+// maturity row reads them for both its freshness and its newest-report date; callers only read
+// the shared array.
 async function stampedReports(
+	reportDir: string,
+	auditName: string,
+	context?: AuditFreshnessContext,
+): Promise<{ entry: string; mtimeMs: number }[]> {
+	const cache = context?.stampedReports;
+	if (!cache) return await statReports(reportDir, auditName, context);
+	const key = `${reportDir}\0${auditName}`;
+	let pending = cache.get(key);
+	if (!pending) {
+		pending = statReports(reportDir, auditName, context);
+		cache.set(key, pending);
+	}
+	return await pending;
+}
+
+async function statReports(
 	reportDir: string,
 	auditName: string,
 	context?: AuditFreshnessContext,

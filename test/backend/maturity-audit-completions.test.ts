@@ -108,6 +108,8 @@ describe('audit row completion and report dates', () => {
 			expect(testing.entry.lastCompletion).toEqual(completion);
 			expect(hygiene.entry.lastCompletion).toBeNull();
 			expect(hygiene.entry.latestReportFileAt).toBeNull();
+			// Freshness and the newest-report date share one stat pass per audit.
+			expect(context.stampedReports?.size).toBe(3);
 		} finally {
 			await removeTempTree(projectDir);
 		}

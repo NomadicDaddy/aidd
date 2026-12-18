@@ -11,10 +11,13 @@ export interface AuditFreshnessContext {
 	// listing turns one readdir per audit (39 sweeps of a 335-entry directory here) into one
 	// per directory for the lifetime of the context, which callers scope to a single request.
 	reportDirEntries?: Map<string, Promise<string[]>>;
+	// One audit's report files with their modification times, newest first, keyed by directory and
+	// audit. Freshness and the row's newest-report date both read them, so they stat once.
+	stampedReports?: Map<string, Promise<{ entry: string; mtimeMs: number }[]>>;
 }
 
 export function createAuditFreshnessContext(): AuditFreshnessContext {
-	return { gitNumstatLogs: new Map(), reportDirEntries: new Map() };
+	return { gitNumstatLogs: new Map(), reportDirEntries: new Map(), stampedReports: new Map() };
 }
 
 const excludedPathSegments = new Set([

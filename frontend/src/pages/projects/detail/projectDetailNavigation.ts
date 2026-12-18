@@ -55,6 +55,20 @@ export function reintakeCardLocation(current: URLSearchParams): { hash: string; 
 }
 
 /**
+ * Brings a card the URL fragment named into view and moves focus to it. Scrolling alone left a
+ * keyboard or screen-reader user on the page body, at the top of the tab order, after the tab they
+ * came from unmounted. The card must be focusable (tabIndex -1).
+ * @param card The card element, or null before it mounts.
+ */
+export function revealFragmentTarget(
+	card: null | Pick<HTMLElement, 'focus' | 'scrollIntoView'>,
+): void {
+	if (!card) return;
+	card.scrollIntoView({ block: 'start' });
+	card.focus({ preventScroll: true });
+}
+
+/**
  * The tab named by the URL, with an unrecognized one removed rather than only ignored.
  *
  * readProjectDetailTab already falls back to Overview, so a stale or hand-typed value rendered the

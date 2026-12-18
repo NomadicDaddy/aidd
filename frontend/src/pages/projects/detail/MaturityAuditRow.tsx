@@ -11,7 +11,6 @@ import {
 	auditCompletionBadge,
 	auditFreshnessTitle,
 	auditFreshnessTone,
-	auditReportDate,
 	describeAuditAgeDays,
 } from './maturityOverviewUtils.ts';
 
@@ -26,7 +25,6 @@ export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: Matur
 	const skipSlug = `audit:${entry.auditName}`;
 	const skipped = entry.skipped;
 	const completionBadge = auditCompletionBadge(entry);
-	const reportDate = auditReportDate(entry);
 	return (
 		<div className="grid items-center gap-2 rounded-md border border-border px-2.5 py-1.5 sm:grid-cols-[minmax(0,24rem)_max-content] sm:justify-start">
 			<div className="flex min-w-0 items-center gap-2">
@@ -57,9 +55,11 @@ export function MaturityAuditRow({ disabled, entry, onRun, onToggleSkip }: Matur
 								run <RelativeAge value={entry.lastCompletion.finishedAt} />
 							</span>
 						) : null}
-						{reportDate ? (
+						{/* The newest report of any kind, an unavailable attempt's included; freshness
+						    keeps its own date, from the newest report that counts as evidence. */}
+						{entry.latestReportFileAt ? (
 							<span className="text-xs text-muted-foreground">
-								report <RelativeAge value={reportDate} />
+								report <RelativeAge value={entry.latestReportFileAt} />
 							</span>
 						) : null}
 					</>

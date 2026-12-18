@@ -103,6 +103,9 @@ describe('the coverage gauge', () => {
 	test('a project with nothing applicable reads "none applicable", not 0/0', () => {
 		expect(rendered.overviewNone).toContain('none applicable');
 		expect(rendered.overviewNone).not.toContain('0/0');
+		// Nothing applies, so nothing is fresh to claim: the checklist is done, not "fully matured".
+		expect(rendered.overviewNone).not.toContain('Fully matured');
+		expect(rendered.overviewNone).toContain('Checklist complete');
 	});
 });
 

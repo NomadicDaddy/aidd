@@ -77,14 +77,18 @@ interface Rendered {
 	all: string;
 	missingFilter: string;
 	restore: unknown[];
+	tabNoCheck: string;
+	tabNothing: string;
 }
 
 function render(): Rendered {
 	const script = String.raw`
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ArtifactGroups } from './src/pages/projects/detail/ArtifactGroups.tsx';
 import { ArtifactRow } from './src/pages/projects/detail/ArtifactRow.tsx';
+import { ArtifactsTab } from './src/pages/projects/detail/ArtifactsTab.tsx';
 const maturity = ${JSON.stringify(maturity)};
 const record = ${JSON.stringify(missingSpec)};
 const groups = (filter) => renderToStaticMarkup(h(ArtifactGroups, { disabled: false, filter, maturity,
@@ -93,7 +97,11 @@ const calls = [];
 const row = ArtifactRow({ disabled: false, onToggleSkip: (...args) => calls.push(args), record,
 	skipped: false, waiver: maturity.stages[0].artifacts[0].waiver });
 row.props.onToggleSkip();
-console.log(JSON.stringify({ all: groups('all'), missingFilter: groups('missing'), restore: calls[0] }));
+// The props ProjectDetailPage passes: metadata.artifactCheck may be null beside maturityDetail.
+const tab = (m) => renderToStaticMarkup(h(QueryClientProvider, { client: new QueryClient() },
+	h(ArtifactsTab, { artifactCheck: null, artifactHealth: 'missing', maturity: m, projectId: 'p' })));
+console.log(JSON.stringify({ all: groups('all'), missingFilter: groups('missing'), restore: calls[0],
+	tabNoCheck: tab({ ...maturity, state: 'complete' }), tabNothing: tab(null) }));
 `;
 	const result = Bun.spawnSync([process.execPath, '-e', script], {
 		cwd: resolve(import.meta.dir, '../../frontend'),
@@ -131,5 +139,21 @@ describe('a deferred maturity row with a disk record', () => {
 		expect(rendered.all).toContain('1 deferred');
 		expect(rendered.all).not.toContain('1 missing');
 		expect(rendered.missingFilter).toContain('No artifacts match this filter.');
+	});
+});
+
+// A complete project folds its stage rows away on a phone, so the Artifacts tab is where a deferred
+// row's decision and Restore stay reachable, and it once returned before listing anything when the
+// artifact check snapshot was absent (Roger, R23 #104824).
+describe('the Artifacts tab with no artifact check snapshot', () => {
+	test('still lists the maturity rows, with the decision and Restore', () => {
+		expect(rendered.tabNoCheck).toContain('No artifact check data available.');
+		expect(rendered.tabNoCheck).toContain('Deferred: Spec lands with v2');
+		expect(rendered.tabNoCheck).toContain('aria-label="Restore spec.md"');
+	});
+
+	test('with no maturity either, shows only that there is no check data', () => {
+		expect(rendered.tabNothing).toContain('No artifact check data available.');
+		expect(rendered.tabNothing).not.toContain('Artifact inventory');
 	});
 });

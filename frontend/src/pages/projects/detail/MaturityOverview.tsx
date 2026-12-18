@@ -127,8 +127,10 @@ export function MaturityOverview({
 	const isComplete = maturity.state === 'complete';
 	const unavailable = maturity.state === 'unavailable';
 	// A complete checklist is every stage settled, which a deferral or stale evidence also does.
-	// "Fully matured" claims more, so it needs every applicable item fresh.
-	const fullyMatured = isComplete && maturity.coverage.fresh === maturity.coverage.applicable;
+	// "Fully matured" claims more, so it needs every applicable item fresh, and at least one item to
+	// apply: with none, the summary says "none applicable" and the badge only that the checklist is done.
+	const { applicable, fresh } = maturity.coverage;
+	const fullyMatured = isComplete && applicable > 0 && fresh === applicable;
 	return (
 		<Card>
 			{/* The header is the card's first flow child at every width, not the first child of the

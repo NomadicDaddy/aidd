@@ -56,26 +56,18 @@ export function ArtifactsTab({
 			title="Artifacts"
 		/>
 	);
-	if (!artifactCheck) {
+	if (!artifactCheck && !maturity) {
 		return (
 			<div className="space-y-4">
 				{intro}
-				<Card className="max-w-[61rem]">
-					<CardHeader
-						action={<Badge tone={artifactTone[artifactHealth]}>{artifactHealth}</Badge>}
-						className="mb-3"
-						headingLevel={3}
-						title="Artifact health"
-					/>
-					<p className={`text-sm text-muted-foreground ${proseMeasureClass}`}>
-						No artifact check data available. Run an artifact check from the CLI to
-						populate <code>.aidd/.artifacts-check.json</code>.
-					</p>
-				</Card>
+				<NoArtifactCheckCard artifactHealth={artifactHealth} />
 			</div>
 		);
 	}
-	const { artifacts } = artifactCheck;
+	// Without a check snapshot there are no disk records, but the maturity inventory still lists
+	// every row with its waiver and Restore: on a phone a complete project folds its stage rows
+	// away, so this tab is where a deferred row's decision stays reachable (Roger, R23 #104824).
+	const artifacts = artifactCheck?.artifacts ?? [];
 	// The artifact check records what exists on disk. The tab also knows which records the project
 	// has declared not applicable, so its counts must apply the same skip set as the rows and filters.
 	const summary = artifactRecordSummary(artifacts, skipSet);
@@ -146,53 +138,57 @@ export function ArtifactsTab({
 			{intro}
 			{/* The inventory uses the full rail deliberately: paths and slugs gain useful width. */}
 			<div className="@container space-y-4">
-				<section aria-labelledby="artifact-health-heading" className="space-y-3">
-					<div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-						<h3
-							className="text-base font-semibold text-foreground"
-							id="artifact-health-heading">
-							Artifact health
-						</h3>
-						<span className={`text-muted-foreground ${microLabelClass}`}>
-							{summary.total} {assertionNoun}
-							{summary.skipped > 0 ? ` · ${summary.skipped} not applicable` : ''}
-						</span>
-						<Badge tone={artifactTone[displayedArtifactHealth]}>
-							{displayedArtifactHealth}
-						</Badge>
-					</div>
-					{/* Present and Total are derived from Fresh, Stale and Missing. Giving all six equal
+				{artifactCheck ? (
+					<section aria-labelledby="artifact-health-heading" className="space-y-3">
+						<div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+							<h3
+								className="text-base font-semibold text-foreground"
+								id="artifact-health-heading">
+								Artifact health
+							</h3>
+							<span className={`text-muted-foreground ${microLabelClass}`}>
+								{summary.total} {assertionNoun}
+								{summary.skipped > 0 ? ` · ${summary.skipped} not applicable` : ''}
+							</span>
+							<Badge tone={artifactTone[displayedArtifactHealth]}>
+								{displayedArtifactHealth}
+							</Badge>
+						</div>
+						{/* Present and Total are derived from Fresh, Stale and Missing. Giving all six equal
 			    weight made the same inventory look like six independent health signals, so the
 			    summary keeps only the four numbers that guide an operator's next action. */}
-					<div className="grid grid-cols-2 gap-3 @min-[32rem]:grid-cols-4">
-						{tiles.map((tile) => (
-							<Metric
-								detail={tile.detail}
-								key={tile.label}
-								label={tile.label}
-								tone={tile.tone}
-								value={tile.value}
-							/>
-						))}
-					</div>
-					{/* An inline pair. As sm:grid-cols-2 the second fact landed on the midpoint of a
+						<div className="grid grid-cols-2 gap-3 @min-[32rem]:grid-cols-4">
+							{tiles.map((tile) => (
+								<Metric
+									detail={tile.detail}
+									key={tile.label}
+									label={tile.label}
+									tone={tile.tone}
+									value={tile.value}
+								/>
+							))}
+						</div>
+						{/* An inline pair. As sm:grid-cols-2 the second fact landed on the midpoint of a
 			    1928px card at 2250 — roughly 800px clear on either side of it — so a two-item row
 			    read as one fact and one orphan. There is no column here to align; there are two
 			    short strings that belong beside each other. */}
-					<div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-						<div>
-							<span className="font-medium text-muted-foreground">Checked:</span>{' '}
-							<RelativeAge value={artifactCheck.checkedAt} />
+						<div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
+							<div>
+								<span className="font-medium text-muted-foreground">Checked:</span>{' '}
+								<RelativeAge value={artifactCheck.checkedAt} />
+							</div>
+							<div>
+								<span className="font-medium text-muted-foreground">
+									Stale threshold:
+								</span>{' '}
+								{artifactCheck.staleThresholdDays} day
+								{artifactCheck.staleThresholdDays === 1 ? '' : 's'}
+							</div>
 						</div>
-						<div>
-							<span className="font-medium text-muted-foreground">
-								Stale threshold:
-							</span>{' '}
-							{artifactCheck.staleThresholdDays} day
-							{artifactCheck.staleThresholdDays === 1 ? '' : 's'}
-						</div>
-					</div>
-				</section>
+					</section>
+				) : (
+					<NoArtifactCheckCard artifactHealth={artifactHealth} />
+				)}
 				<Card>
 					<CardHeader
 						className="mb-3"
@@ -229,5 +225,22 @@ export function ArtifactsTab({
 				</Card>
 			</div>
 		</div>
+	);
+}
+
+function NoArtifactCheckCard({ artifactHealth }: { artifactHealth: ArtifactHealth }) {
+	return (
+		<Card className="max-w-[61rem]">
+			<CardHeader
+				action={<Badge tone={artifactTone[artifactHealth]}>{artifactHealth}</Badge>}
+				className="mb-3"
+				headingLevel={3}
+				title="Artifact health"
+			/>
+			<p className={`text-sm text-muted-foreground ${proseMeasureClass}`}>
+				No artifact check data available. Run an artifact check from the CLI to populate{' '}
+				<code>.aidd/.artifacts-check.json</code>.
+			</p>
+		</Card>
 	);
 }

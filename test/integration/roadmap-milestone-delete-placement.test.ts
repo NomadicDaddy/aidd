@@ -1,7 +1,7 @@
 // remediation-20261217-milestone-delete-reconciles-shipped-placement: a delete moves its records to
-// the target with the cascade, and a moved, completed record goes to the surviving milestone whose
-// range holds its shipped version when that is earlier, as a merge does. Records the delete does not
-// move are left as they are.
+// the target with the cascade, and a moved, completed record goes to the surviving milestone
+// whose range holds its shipped version when that is earlier, as a merge does. Records the delete
+// does not move are left as they are.
 
 import type { Feature } from 'aidd-shared/metadata/features';
 
@@ -28,12 +28,12 @@ const MILESTONES = {
 	'v3.0': { priority: 4 },
 };
 
-function roadmap(mappings: Record<string, string>) {
+function roadmap(mappings: Record<string, string>, milestones: object = MILESTONES) {
 	return roadmapSchema.parse({
 		features: Object.fromEntries(
 			Object.entries(mappings).map(([id, milestone]) => [id, { milestone }]),
 		),
-		milestones: MILESTONES,
+		milestones,
 	});
 }
 
@@ -50,8 +50,8 @@ describe('planMilestoneDelete reconciles shipped placement for the records it mo
 		expect(plan.roadmap.features.shipped?.milestone).toBe('v1.0');
 	});
 
-	// The deleted milestone's own releases fall to the surviving milestone whose range holds them,
-	// the one before it, as a merge or Auto-place would place them afterwards (Morticia #104203).
+	// Here v2.0's own release falls to v1.0, whose range now covers it, as a merge or Auto-place
+	// would place it afterwards (Morticia #104203).
 	test("one shipped in the deleted milestone's own line goes to the milestone before it", () => {
 		const plan = planMilestoneDelete(
 			roadmap({ own: 'v2.0' }),
@@ -60,6 +60,20 @@ describe('planMilestoneDelete reconciles shipped placement for the records it mo
 		);
 		expect(plan.moves).toEqual([
 			{ featureDirectory: 'own', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
+		]);
+	});
+
+	// With no version-named milestone before it, the version is below every surviving bound, and
+	// the existing guard keeps it with the target (Morticia #104216).
+	test('with no version-named milestone before it, it stays with the target', () => {
+		const pre = { MVP: { priority: 1 }, 'v1.0': { priority: 2 }, 'v1.1': { priority: 3 } };
+		const plan = planMilestoneDelete(
+			roadmap({ own: 'v1.0' }, pre),
+			[completed('own', '1.0.2')],
+			'v1.0',
+		);
+		expect(plan.moves).toEqual([
+			{ featureDirectory: 'own', from: 'v1.0', reason: 'delete-cascade', to: 'v1.1' },
 		]);
 	});
 

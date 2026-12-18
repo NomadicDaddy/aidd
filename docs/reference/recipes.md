@@ -26,7 +26,7 @@ A session can hold its work for review instead of merging it. Tick **Hold for re
 
 - **What it can run:** coding, validate, directive and skill steps. A launch is refused before anything runs when the recipe, or one it calls, has a shell, audit, interview or triumvirate step or a hook, because those work in the live checkout; the message names the step. A skill step is refused when its skill runs as an audit (`aidd-run: audit` in its `SKILL.md` metadata) or declares a change outside the project (`aidd-outside-project`, followed by what it does, such as `publishes the work`). So is one whose skill can't be read. The run checks its skill again as it starts, in case it changed while the run was queued. aidd knows only what a skill declares, so declare it in a skill of your own that pushes, publishes or edits another project. A step behind a `when` counts too. So does a project with no commit, and a metadata-only session. Each step is checked again as it starts, so a recipe edited after the launch can't bring in a step the hold doesn't allow, and a session that doesn't hold refuses a step that must.
 - **Publishing and the Spernakit dance:** `ship-changes` can't hold, because its last step opens a pull request, and neither dance recipe can, because the dance changes other projects. To review before shipping, hold the recipe that makes the changes, land it with `aidd land`, then launch `ship-changes`.
-- **Steps to leave out:** `"whenHeld": "skip"` skips a step in a session that holds, and its report says what to run after landing. `remediate-bugs` and `remediate-audit-findings` skip **Consolidate features** this way. `"whenHeld": "only"` does the opposite: the step runs only in a session that holds and has held something by the time the step is reached. Every other session records it as skipped, with the reason. A step under an `only` reference follows it, and a `hold` there neither makes a session hold nor makes one that doesn't refuse to start. Neither value can be set on a step that also has `hold`. The recipe's page shows **Not when held** or **Only when held** beside such a step's type.
+- **Steps to leave out:** `"whenHeld": "skip"` skips a step in a session that holds, and its report says what to run after landing. `remediate-bugs` and `remediate-audit-findings` skip **Consolidate features** this way. `"whenHeld": "only"` does the opposite: the step runs only in a session that holds and has held something by the time the step is reached. Every other session records it as skipped, with the reason. Both remediation recipes end with **Document changes** this way. A step under an `only` reference follows it, and a `hold` there neither makes a session hold nor makes one that doesn't refuse to start. Neither value can be set on a step that also has `hold`. The recipe's page shows **Not when held** or **Only when held** beside such a step's type.
 - **A failed step:** until something is held, the step's own retries and `onFailure` apply as usual. Once there is a hold, or a run's work was kept without one, a failed step ends the session whatever `retryCount` and `onFailure` say, since anything after it would build on a branch whose last step failed. A run that finished but left work aidd could not hold counts as a failed step. The worktree and the earlier commits stay, and the session's error says where they are and what the failed step left there. If recording a step's work was cut short, the error says that instead, with the `aidd land` command to check it.
 - **When it ends:** aidd takes the session's name off the hold, finishing any publication that was cut short, and `aidd land` can then land all the steps at once. If another run has the checkout at that moment, or a person has to settle the publication first, aidd tries again every 30 seconds and when the web app starts. `metrics.json` names the held run, branch, head and worktree under `held`, and until the work lands the session's report shows the branch and the command that lands it. A finished step's details show the branch, its head now and the worktree, and say when the step added nothing to the branch. A held run outside a session shows the command in its own details. If someone closes the hold with `aidd land --close-session` while the session is going, the session ends at its next step.
 
@@ -80,8 +80,8 @@ To review a project's dependency updates, run the `dependency-updates` skill. It
 | `project-intake`                            | project-intake                                                               | 9     | application                           |
 | `project-reintake`                          | project-reintake                                                             | 2     | application                           |
 | `reconcile-project-artifacts`               | reconcile project artifacts                                                  | 2     | application                           |
-| `remediate-audit-findings`                  | remediate audit findings                                                     | 3     | application, filterBy, filterValue    |
-| `remediate-bugs`                            | remediate bugs                                                               | 3     | application, filterBy, filterValue    |
+| `remediate-audit-findings`                  | remediate audit findings                                                     | 4     | application, filterBy, filterValue    |
+| `remediate-bugs`                            | remediate bugs                                                               | 4     | application, filterBy, filterValue    |
 | `ship-changes`                              | ship changes                                                                 | 4     | application                           |
 | `spernakit-dance`                           | spernakit dance                                                              | 2     | templateVersion                       |
 | `spernakit-dance-resume`                    | spernakit dance (resume)                                                     | 1     | resumeArgs                            |
@@ -437,31 +437,33 @@ protects runtime history and secrets. The final step remains the check-only stat
 
 ### remediate-audit-findings
 
-Run aidd to remediate audit-sourced feature files, validate, and consolidate.
+Run aidd to remediate audit-sourced feature files, validate, and consolidate, or in a session that holds its work, document the held commits.
 
 - **Name:** remediate audit findings
 - **Parameters:** application, filterBy (default `id`), filterValue (default `audit-*`)
-- **Steps:** 3
+- **Steps:** 4
 
 1. `aidd-cli` - Remediate audit findings (filterBy: {filterBy}; filterValue: {filterValue})
 2. `aidd-cli` - Validate completions (validate: true)
 3. `skill` - Consolidate features (args: {application}; skillId: consolidate-features)
+4. `skill` - Document changes (args: {application} --since {heldBase}; skillId: document-changes)
 
-Step 3 is skipped in a session that holds its work for review. Run it after landing.
+Step 3 is skipped in a session that holds its work for review. Run it after landing. Step 4 runs only in such a session, once it has held something: it documents the held branch's own commits, `{heldBase}..HEAD`, under Unreleased, and stamps no version. If it fails, the remediation commits stay held and can be landed.
 
 ### remediate-bugs
 
-Run aidd to remediate bug-sourced feature files, validate, and consolidate.
+Run aidd to remediate bug-sourced feature files, validate, and consolidate, or in a session that holds its work, document the held commits.
 
 - **Name:** remediate bugs
 - **Parameters:** application, filterBy (default `id`), filterValue (default `remediation-*`)
-- **Steps:** 3
+- **Steps:** 4
 
 1. `aidd-cli` - Remediate bugs (filterBy: {filterBy}; filterValue: {filterValue})
 2. `aidd-cli` - Validate completions (validate: true)
 3. `skill` - Consolidate features (args: {application}; skillId: consolidate-features)
+4. `skill` - Document changes (args: {application} --since {heldBase}; skillId: document-changes)
 
-Step 3 is skipped in a session that holds its work for review. Run it after landing.
+Step 3 is skipped in a session that holds its work for review. Run it after landing. Step 4 runs only in such a session, once it has held something: it documents the held branch's own commits, `{heldBase}..HEAD`, under Unreleased, and stamps no version. If it fails, the remediation commits stay held and can be landed.
 
 ### ship-changes
 

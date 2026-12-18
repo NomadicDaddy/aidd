@@ -1,5 +1,5 @@
 {
-	"description": "Run aidd to remediate audit-sourced feature files, validate, and consolidate.",
+	"description": "Run aidd to remediate audit-sourced feature files, validate, and consolidate, or in a session that holds its work, document the held commits.",
 	"name": "remediate audit findings",
 	"parameters": [
 		{
@@ -42,6 +42,16 @@
 			"name": "Consolidate features",
 			"stepType": "skill",
 			"whenHeld": "skip"
+		},
+		{
+			"configJson": {
+				"args": "{application} --since {heldBase}",
+				"executionIntent": "apply-changes",
+				"skillId": "document-changes"
+			},
+			"name": "Document changes",
+			"stepType": "skill",
+			"whenHeld": "only"
 		}
 	]
 }

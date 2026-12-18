@@ -195,7 +195,7 @@ describe("a recipe step's own hold settings", () => {
 			expect(() => read({ hold: true, whenHeld })).toThrow("can't both");
 	});
 
-	test('leave the consolidation out of a held remediation', async () => {
+	test('leave the consolidation out of a held remediation, and document only a held one', async () => {
 		for (const id of ['remediate-audit-findings', 'remediate-bugs']) {
 			const path = join(import.meta.dir, '../../recipes', `${id}.json`);
 			const recipe = normalizeRecipe(await Bun.file(path).json(), id);
@@ -203,7 +203,12 @@ describe("a recipe step's own hold settings", () => {
 				[expect.any(String), undefined],
 				['Validate completions', undefined],
 				['Consolidate features', 'skip'],
+				['Document changes', 'only'],
 			]);
+			expect(recipe.steps[3]?.configJson).toMatchObject({
+				args: '{application} --since {heldBase}',
+				skillId: 'document-changes',
+			});
 		}
 	});
 });

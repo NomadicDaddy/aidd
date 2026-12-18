@@ -59,9 +59,12 @@ export class TelemetryService {
 		await this.coverage.recoverAtBoot();
 	}
 
-	/** At graceful shutdown, after the listener stops: drain recording and seal the session. */
-	async sealCoverage(): Promise<void> {
-		await this.coverage.sealAtShutdown();
+	/**
+	 * At shutdown, after the listener stop: drain recording and seal the session.
+	 * @param listenerStopped Whether the listener stop resolved, rather than timing out or failing.
+	 */
+	async sealCoverage(listenerStopped: boolean): Promise<void> {
+		await this.coverage.sealAtShutdown(listenerStopped);
 	}
 
 	async recordStart(input: RecordStartInput): Promise<string | undefined> {
@@ -80,12 +83,11 @@ export class TelemetryService {
 		resourceType?: TelemetryResourceType | undefined;
 		windowMs?: number | undefined;
 	}): Promise<ResourceCoverageUsage> {
-		const snapshot = await this.commands.readResourceUsageSnapshot({
-			...input,
-			now: Date.now(),
-		});
+		const mark = this.coverage.beginRead();
+		const now = Date.now();
+		const snapshot = await this.commands.readResourceUsageSnapshot({ ...input, now });
 		return {
-			coveredSince: this.coverage.coveredSince(snapshot.coveredSince),
+			coveredSince: this.coverage.coveredSince(snapshot.coveredSince, mark, now),
 			resources: aggregateResourceUsage(snapshot.rows),
 			windowStart: snapshot.windowStart,
 		};

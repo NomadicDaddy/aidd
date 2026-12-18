@@ -204,14 +204,18 @@ export async function startWebServer(
 		// skipped (e.g. taskkill /F denies the signal), Windows abandons the socket
 		// and leaves an orphaned port binding attributed to the dead PID. The
 		// timeout guards against app.stop() itself hanging so teardown still runs.
+		let listenerStopped = false;
 		try {
-			await Promise.race([app.stop(true), Bun.sleep(SHUTDOWN_TIMEOUT_MS)]);
+			listenerStopped = await Promise.race([
+				app.stop(true).then(() => true),
+				Bun.sleep(SHUTDOWN_TIMEOUT_MS).then(() => false),
+			]);
 		} catch (err) {
 			webLogger.warn({ err }, 'app.stop() failed during shutdown; continuing teardown');
 		}
-		// No new launch arrives once the listener is down: drain recording, then seal telemetry
-		// coverage, which closes the session only when no gap is pending.
-		await telemetryService.sealCoverage();
+		// Seal telemetry coverage: the session closes only after a clean listener stop, with
+		// recording drained, no gap pending and nothing arriving while sealing.
+		await telemetryService.sealCoverage(listenerStopped);
 		// Checkpoints the WAL, closes the connection, releases the writer lock, and
 		// terminates the DB worker.
 		await database.close();

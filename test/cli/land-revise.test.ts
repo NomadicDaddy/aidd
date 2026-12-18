@@ -19,6 +19,11 @@ import { git, type HeldRunFixture, makeHeldRun } from './_helpers/held-run-fixtu
 
 type Landable = { base: string } & HeldRunFixture;
 
+// A held run and its landing are a dozen git commands. Alone and unloaded, the pin-file test took
+// 3.15 s on e834c66d; it hit the runner's 15 s default while another aidd run was going
+// (remediation-20261217-short-limit-tests-fail-under-load), so it carries over ten times that.
+const landTestTimeoutMs = 60_000;
+
 const roots: string[] = [];
 afterAll(async () => {
 	for (const root of roots) await removeTempTree(root);
@@ -109,18 +114,22 @@ describe('aidd land after R23 (#102238)', () => {
 		expect(await git(projectDir, ['rev-parse', `refs/heads/${pin.branch}`])).toBe(pin.head);
 	});
 
-	test('a held run whose ledger line was never written lands from its pin file, which then goes', async () => {
-		const fixture = await heldRun('unledgered');
-		const { pin, projectDir } = fixture;
-		await writeFile(join(projectDir, '.aidd', 'runs.jsonl'), '');
-		expect(await findHeldPin(projectDir, pin.runId)).toBeUndefined();
-		await writeHeldPinFile(projectDir, pin);
-		expect(await findHeldPin(projectDir, pin.runId)).toEqual(pin);
-		expect(await runLandCommand(['--project-dir', projectDir, '--run', pin.runId])).toBe(0);
-		const report = await land(fixture);
-		expect(report.ok).toBe(true);
-		expect(await readHeldPinFile(projectDir, pin.runId)).toBeUndefined();
-	});
+	test(
+		'a held run whose ledger line was never written lands from its pin file, which then goes',
+		async () => {
+			const fixture = await heldRun('unledgered');
+			const { pin, projectDir } = fixture;
+			await writeFile(join(projectDir, '.aidd', 'runs.jsonl'), '');
+			expect(await findHeldPin(projectDir, pin.runId)).toBeUndefined();
+			await writeHeldPinFile(projectDir, pin);
+			expect(await findHeldPin(projectDir, pin.runId)).toEqual(pin);
+			expect(await runLandCommand(['--project-dir', projectDir, '--run', pin.runId])).toBe(0);
+			const report = await land(fixture);
+			expect(report.ok).toBe(true);
+			expect(await readHeldPinFile(projectDir, pin.runId)).toBeUndefined();
+		},
+		landTestTimeoutMs,
+	);
 });
 
 // Roger #102262, Morticia #102265, Steward #102266 (option A): the write names the journal's ref,

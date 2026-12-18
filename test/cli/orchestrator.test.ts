@@ -29,6 +29,21 @@ import {
 
 const { cleanup, makeStore } = createOrchestratorTestContext('core');
 
+// The delayed-usage tests guard CompletionUsageDrain: Codex's usage event arrives after the
+// completion marker, and only the drain keeps it. The delay before the usage event is what makes
+// the loop's commit check finish first, so the drain is the path that receives it; nothing outside
+// the loop shows when that check is done. It is one readGitHead with a commit (median 79 ms, max
+// 112 ms unloaded on e834c66d), and two without one, once the 10 ms grace has passed. The 2 s delay
+// is over ten times either and inside the drain's own 5 s wait. Before it, the uncommitted test's
+// 50 ms delay lost to its two reads even on an idle machine, so it never reached the drain. The idle
+// watchdog counts the fake backend's git work as well as the delay. Its limits come from the plan's
+// outputPolicy, which overrides the backend's idleDefaults, and the shared fixture config's 1 s
+// would cut the 2 s delay short, so these plans carry their own limits, far above both
+// (remediation-20261217-short-limit-tests-fail-under-load). Under load heavy enough to push the
+// commit check past the delay, these tests can still pass without reaching the drain.
+const drainTestIdleLimits = { idleNudgeTimeoutSeconds: 30, idleTimeoutSeconds: 60 };
+const usageDelayMs = 2_000;
+
 afterAll(cleanup);
 
 describe('orchestrator transitions and exit mapping', () => {
@@ -496,7 +511,7 @@ describe('orchestrator transitions and exit mapping', () => {
 					chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
 					type: 'assistant_text',
 				};
-				await sleep(500);
+				await sleep(usageDelayMs);
 				yield {
 					cachedTokens: 80,
 					inputTokens: 100,
@@ -509,7 +524,7 @@ describe('orchestrator transitions and exit mapping', () => {
 		};
 		const codexPlan = resolveRunPlan(
 			parseArgs(['--project-dir', store.projectDir, '--cli', 'codex']),
-			{ ...config, cli: 'codex' },
+			{ ...config, ...drainTestIdleLimits, cli: 'codex' },
 		);
 		expect(codexPlan.backend).toBe('codex');
 
@@ -546,7 +561,7 @@ describe('orchestrator transitions and exit mapping', () => {
 					chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
 					type: 'assistant_text',
 				};
-				await sleep(50);
+				await sleep(usageDelayMs);
 				yield {
 					cachedTokens: 40,
 					inputTokens: 90,
@@ -559,7 +574,7 @@ describe('orchestrator transitions and exit mapping', () => {
 		};
 		const codexPlan = resolveRunPlan(
 			parseArgs(['--project-dir', store.projectDir, '--cli', 'codex']),
-			{ ...config, cli: 'codex' },
+			{ ...config, ...drainTestIdleLimits, cli: 'codex' },
 		);
 
 		await runOrchestrator(codexPlan, {

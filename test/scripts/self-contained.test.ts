@@ -6,7 +6,20 @@ import { join } from 'node:path';
 import { qcSteps } from '../_helpers/gate-config.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
-async function runSelfContained(cwd: string): Promise<{ exitCode: number; stdout: string }> {
+
+// The scan reads every file git lists, about 3,900. The first read of a freshly added worktree's
+// files is the slow part: 32.6 s on e834c66d against 1.0 s for the second read, unloaded
+// (remediation-20261217-short-limit-tests-fail-under-load). The runner's 15 s default cut that run
+// short, so the whole-checkout test carries its own limit, over five times that first read.
+const wholeCheckoutTimeoutMs = 180_000;
+
+interface SelfContainedResult {
+	exitCode: number;
+	stderr: string;
+	stdout: string;
+}
+
+async function runSelfContained(cwd: string): Promise<SelfContainedResult> {
 	const toolPath = join(import.meta.dir, '..', '..', 'scripts', 'self-contained.ts');
 	const proc = Bun.spawn(['bun', toolPath], {
 		cwd,
@@ -14,16 +27,26 @@ async function runSelfContained(cwd: string): Promise<{ exitCode: number; stdout
 		stdout: 'pipe',
 		windowsHide: true,
 	});
-	const stdout = await new Response(proc.stderr).text();
-	const exitCode = await proc.exited;
-	return { exitCode, stdout };
+	// Both pipes are read together: one left unread can fill and stall the child.
+	const [stdout, stderr, exitCode] = await Promise.all([
+		new Response(proc.stdout).text(),
+		new Response(proc.stderr).text(),
+		proc.exited,
+	]);
+	return { exitCode, stderr, stdout };
 }
 
 describe('self-contained tool', () => {
-	test('passes in the current repository', async () => {
-		const { exitCode } = await runSelfContained(process.cwd());
-		expect(exitCode).toBe(0);
-	});
+	test(
+		'passes in the current repository',
+		async () => {
+			const { exitCode, stderr, stdout } = await runSelfContained(process.cwd());
+			expect(stderr).toBe('');
+			expect(stdout).toContain('aidd self-contained check passed.');
+			expect(exitCode).toBe(0);
+		},
+		wholeCheckoutTimeoutMs,
+	);
 
 	test('fails with exact missing scaffolding file path', async () => {
 		const tmp = await testTempDir('aidd-sc-test-');
@@ -46,17 +69,17 @@ describe('self-contained tool', () => {
 			await writeFile(join(tmp, 'package.json'), '{}');
 			await writeFile(join(tmp, 'tsconfig.json'), '{}');
 
-			const { exitCode, stdout } = await runSelfContained(tmp);
+			const { exitCode, stderr } = await runSelfContained(tmp);
 			expect(exitCode).toBe(1);
 			// Should mention each missing scaffolding file
-			expect(stdout).toContain('scaffolding/.editorconfig');
-			expect(stdout).toContain('scaffolding/.gitattributes');
-			expect(stdout).toContain('scaffolding/.gitignore');
-			expect(stdout).toContain('scaffolding/.prettierignore');
-			expect(stdout).toContain('scaffolding/.prettierrc');
-			expect(stdout).toContain('scaffolding/package.json');
-			expect(stdout).toContain('scaffolding/scripts/require-bun.ts');
-			expect(stdout).toContain('scaffolding/tsconfig.json');
+			expect(stderr).toContain('scaffolding/.editorconfig');
+			expect(stderr).toContain('scaffolding/.gitattributes');
+			expect(stderr).toContain('scaffolding/.gitignore');
+			expect(stderr).toContain('scaffolding/.prettierignore');
+			expect(stderr).toContain('scaffolding/.prettierrc');
+			expect(stderr).toContain('scaffolding/package.json');
+			expect(stderr).toContain('scaffolding/scripts/require-bun.ts');
+			expect(stderr).toContain('scaffolding/tsconfig.json');
 		} finally {
 			await removeTempTree(tmp);
 		}
@@ -102,9 +125,9 @@ describe('self-contained tool', () => {
 				'// path: D:\\applications\\aidd2\\src\\something.ts',
 			);
 
-			const { exitCode, stdout } = await runSelfContained(tmp);
+			const { exitCode, stderr } = await runSelfContained(tmp);
 			expect(exitCode).toBe(1);
-			expect(stdout).toContain('aidd2');
+			expect(stderr).toContain('aidd2');
 		} finally {
 			await removeTempTree(tmp);
 		}
@@ -143,10 +166,10 @@ describe('self-contained tool', () => {
 				'Use d:/applications/ai/skills/source.md here.',
 			);
 
-			const { exitCode, stdout } = await runSelfContained(tmp);
+			const { exitCode, stderr } = await runSelfContained(tmp);
 			expect(exitCode).toBe(1);
-			expect(stdout).toContain('D:\\applications\\ai');
-			expect(stdout).toContain('skills/leak.md');
+			expect(stderr).toContain('D:\\applications\\ai');
+			expect(stderr).toContain('skills/leak.md');
 		} finally {
 			await removeTempTree(tmp);
 		}
@@ -190,13 +213,13 @@ describe('self-contained tool', () => {
 			);
 			await writeFile(join(tmp, 'audits', 'leaks.md'), 'Read <spernakit-root>/package.json.');
 
-			const { exitCode, stdout } = await runSelfContained(tmp);
+			const { exitCode, stderr } = await runSelfContained(tmp);
 			expect(exitCode).toBe(1);
-			expect(stdout).toContain('sibling common documentation');
-			expect(stdout).toContain('unresolved Spernakit repository path');
-			expect(stdout).toContain('unresolved audit root placeholder');
-			expect(stdout).toContain('D:\\applications\\ai');
-			expect(stdout).toContain('docs/leaks.md');
+			expect(stderr).toContain('sibling common documentation');
+			expect(stderr).toContain('unresolved Spernakit repository path');
+			expect(stderr).toContain('unresolved audit root placeholder');
+			expect(stderr).toContain('D:\\applications\\ai');
+			expect(stderr).toContain('docs/leaks.md');
 		} finally {
 			await removeTempTree(tmp);
 		}
@@ -232,10 +255,10 @@ describe('self-contained tool', () => {
 			}
 			await writeFile(join(tmp, 'skills', 'leak.md'), 'bun ./aidd/aidd-core/src/index.ts');
 
-			const { exitCode, stdout } = await runSelfContained(tmp);
+			const { exitCode, stderr } = await runSelfContained(tmp);
 			expect(exitCode).toBe(1);
-			expect(stdout).toContain('aidd-core');
-			expect(stdout).toContain('skills/leak.md');
+			expect(stderr).toContain('aidd-core');
+			expect(stderr).toContain('skills/leak.md');
 		} finally {
 			await removeTempTree(tmp);
 		}

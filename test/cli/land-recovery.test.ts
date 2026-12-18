@@ -12,6 +12,12 @@ import { readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { git, type HeldRunFixture, makeHeldRun } from './_helpers/held-run-fixture.ts';
 
+// A held run, an interrupted landing and the refused retry are a dozen git commands. Alone and
+// unloaded, the half-changed read-tree test took 2.27 to 2.59 s on e834c66d; it hit the runner's
+// 15 s default while another aidd run was going
+// (remediation-20261217-short-limit-tests-fail-under-load), so it carries over ten times that.
+const recoveryTestTimeoutMs = 60_000;
+
 interface Interrupted extends HeldRunFixture {
 	base: string;
 	journal: string;
@@ -114,12 +120,16 @@ describe('aidd land recovery', () => {
 		});
 	});
 
-	test('partway through read-tree (index at previous, tree half-changed): refused, nothing touched', async () => {
-		await using('tree-updated', async (fixture) => {
-			await git(fixture.projectDir, ['read-tree', fixture.base]);
-			await refusedUnchanged(fixture);
-		});
-	});
+	test(
+		'partway through read-tree (index at previous, tree half-changed): refused, nothing touched',
+		async () => {
+			await using('tree-updated', async (fixture) => {
+				await git(fixture.projectDir, ['read-tree', fixture.base]);
+				await refusedUnchanged(fixture);
+			});
+		},
+		recoveryTestTimeoutMs,
+	);
 
 	test('a different ref checked out after the crash: refused', async () => {
 		await using('tree-updated', async (fixture) => {

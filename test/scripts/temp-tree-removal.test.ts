@@ -22,25 +22,35 @@ import { repoRoot, sourceFiles, stripComments } from '../_helpers/source-scan.ts
 // judgement calls per call site, not a blanket rule.
 const REMOVAL = /\brm(Sync)?\([^;\n]*recursive:\s*true/;
 
+// The scan itself is quick: 0.3 s warm on e834c66d, 167 ms as a plain script. But `test/` is not in
+// self-contained's scan, so in a freshly added worktree this is the first read of its ~1,100 files,
+// which took 14.9 s unloaded and ran past the runner's 15 s default under load
+// (remediation-20261217-short-limit-tests-fail-under-load). The limit covers that first read.
+const scanTimeoutMs = 120_000;
+
 describe('temp tree removal', () => {
-	test('the test suite tears down directories with removeTempTree, never a bare rm', () => {
-		const offenders: string[] = [];
-		for (const file of sourceFiles(['test'])) {
-			// This file quotes the banned shape as a string literal to prove the pattern still
-			// matches it, which would otherwise make the scanner report itself.
-			if (file === import.meta.path) continue;
-			const source = stripComments(readFileSync(file, 'utf8'));
-			for (const [index, line] of source.split('\n').entries()) {
-				if (REMOVAL.test(line)) {
-					offenders.push(
-						`${relative(repoRoot, file).replaceAll('\\', '/')}:${index + 1}`,
-					);
+	test(
+		'the test suite tears down directories with removeTempTree, never a bare rm',
+		() => {
+			const offenders: string[] = [];
+			for (const file of sourceFiles(['test'])) {
+				// This file quotes the banned shape as a string literal to prove the pattern still
+				// matches it, which would otherwise make the scanner report itself.
+				if (file === import.meta.path) continue;
+				const source = stripComments(readFileSync(file, 'utf8'));
+				for (const [index, line] of source.split('\n').entries()) {
+					if (REMOVAL.test(line)) {
+						offenders.push(
+							`${relative(repoRoot, file).replaceAll('\\', '/')}:${index + 1}`,
+						);
+					}
 				}
 			}
-		}
 
-		expect(offenders).toEqual([]);
-	});
+			expect(offenders).toEqual([]);
+		},
+		scanTimeoutMs,
+	);
 
 	test('scans the files it claims to', () => {
 		// A scanner that quietly stops reaching files passes vacuously. Pin both that it walks the

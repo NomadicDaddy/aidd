@@ -1698,6 +1698,23 @@ const planningMarker = (planText: string): AgentEvent[] => [
 	{ exitCode: 0, filesModified: [], type: 'done' },
 ];
 
+// As in orchestrator.test.ts: the delay before the usage event lets the commit check finish first,
+// so CompletionUsageDrain is the path that receives it (one readGitHead with a commit, median 79 ms;
+// two without one; the 2 s delay is over ten times either and inside the drain's 5 s wait). The
+// idle watchdog's limits come from the plan, not the backend's idleDefaults, and the fixture
+// config's 1 s would cut that delay short, so this plan sits far above the delay and the backend's
+// git work (remediation-20261217-short-limit-tests-fail-under-load). Under load heavy enough to
+// push the commit check past the delay, these tests can still pass without reaching the drain.
+const usageDelayMs = 2_000;
+
+function drainTestPlan(projectDir: string) {
+	return resolveRunPlan(parseArgs(['--project-dir', projectDir, '--cli', 'native']), {
+		...config,
+		idleNudgeTimeoutSeconds: 30,
+		idleTimeoutSeconds: 60,
+	});
+}
+
 describe('orchestrator triumvirate safety envelope', () => {
 	test(
 		'execution completion waits when the backend exits before its delayed commit',
@@ -1758,7 +1775,7 @@ describe('orchestrator triumvirate safety envelope', () => {
 						chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
 						type: 'assistant_text',
 					};
-					await Bun.sleep(500);
+					await Bun.sleep(usageDelayMs);
 					yield {
 						cachedTokens: 80,
 						inputTokens: 100,
@@ -1776,7 +1793,7 @@ describe('orchestrator triumvirate safety envelope', () => {
 					completion: { gitHeadBefore, graceMs: 2_000, store },
 					cwd: store.projectDir,
 					cwdKind: 'project',
-					plan: plan(store.projectDir, []),
+					plan: drainTestPlan(store.projectDir),
 					prompt: 'work',
 					role: { backend: 'codex' },
 					stage: 'execution',
@@ -1809,7 +1826,7 @@ describe('orchestrator triumvirate safety envelope', () => {
 						chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
 						type: 'assistant_text',
 					};
-					await Bun.sleep(50);
+					await Bun.sleep(usageDelayMs);
 					yield {
 						cachedTokens: 40,
 						inputTokens: 90,
@@ -1827,7 +1844,7 @@ describe('orchestrator triumvirate safety envelope', () => {
 					completion: { gitHeadBefore, graceMs: 10, store },
 					cwd: store.projectDir,
 					cwdKind: 'project',
-					plan: plan(store.projectDir, []),
+					plan: drainTestPlan(store.projectDir),
 					prompt: 'work',
 					role: { backend: 'codex' },
 					stage: 'execution',

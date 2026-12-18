@@ -30,6 +30,12 @@ type Held = Awaited<ReturnType<typeof heldFirstStep>>;
 
 const noRetake = (): Promise<undefined> => Promise.resolve(undefined);
 
+// A held step, a join and a cut-short publication are a few dozen git commands. Alone and
+// unloaded, the changed-since refusal took 2.45 s on e834c66d; it hit the runner's 15 s default
+// while another aidd run was going (remediation-20261217-short-limit-tests-fail-under-load), so it
+// carries over ten times that.
+const joinTestTimeoutMs = 60_000;
+
 async function lockAs(held: Held, reason: string): Promise<void> {
 	await git(held.projectDir, ['worktree', 'unlock', held.dir]);
 	await git(held.projectDir, ['worktree', 'lock', '--reason', reason, held.dir]);
@@ -196,17 +202,21 @@ describe('joining a held worktree', () => {
 		});
 	});
 
-	test('refuses when a file of the cut-short publication changed since', async () => {
-		const held = await heldFirstStep();
-		const step = await joinStep(held.projectDir);
-		await commitFile(held.dir, 'second.txt', 'second\n');
-		await step.finish(0, { seam: dieAt('journal') });
-		await put(held.projectDir, recordPath('one'), '{"id":"one","status":"backlog"}\n');
-		await expect(joinStep(held.projectDir, 'run3')).rejects.toThrow(
-			`${recordPath('one')} changed since; settle it with aidd land`,
-		);
-		expect((await pinNow(held.projectDir)).head).toBe(held.head);
-	});
+	test(
+		'refuses when a file of the cut-short publication changed since',
+		async () => {
+			const held = await heldFirstStep();
+			const step = await joinStep(held.projectDir);
+			await commitFile(held.dir, 'second.txt', 'second\n');
+			await step.finish(0, { seam: dieAt('journal') });
+			await put(held.projectDir, recordPath('one'), '{"id":"one","status":"backlog"}\n');
+			await expect(joinStep(held.projectDir, 'run3')).rejects.toThrow(
+				`${recordPath('one')} changed since; settle it with aidd land`,
+			);
+			expect((await pinNow(held.projectDir)).head).toBe(held.head);
+		},
+		joinTestTimeoutMs,
+	);
 });
 
 describe('a joined run that throws', () => {

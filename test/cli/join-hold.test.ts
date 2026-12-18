@@ -2,10 +2,11 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { rollbackWorktreeRun } from '../../cli/src/orchestrator/run/worktree-run-setup.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { appendLanding } from '../../shared/src/runs/held-runs.ts';
 import { commitFile, git } from './_helpers/held-run-fixture.ts';
 import {
@@ -226,7 +227,7 @@ describe('a joined run that throws', () => {
 	test('a failure while seeding still leaves the hold joined to nobody', async () => {
 		const held = await heldFirstStep();
 		// Seeding a file over a folder of the same name fails after the pin names this run.
-		await rm(join(held.dir, '.aidd', 'iterations'), { force: true, recursive: true });
+		await removeTempTree(join(held.dir, '.aidd', 'iterations'));
 		await put(held.projectDir, 'clash', 'a file\n');
 		await mkdir(join(held.dir, '.aidd', 'clash'), { recursive: true });
 		const plan = { mode: 'coding', projectDir: held.projectDir } as RunPlan;

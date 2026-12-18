@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { orchestratorExitCodes } from '../../shared/src/orchestrator/result.ts';
 import { commitFile, git } from './_helpers/held-run-fixture.ts';
 import {
@@ -160,7 +161,7 @@ describe('a step that does not add to the hold', () => {
 				await commitFile(dir, 'second.txt', 'second\n');
 				await writeLog(dir, '001.log', 'second step\n');
 				await rm(aidd(projectDir, 'iterations/001.log'));
-				await rm(aidd(projectDir, 'iterations'), { force: true, recursive: true });
+				await removeTempTree(aidd(projectDir, 'iterations'));
 				await put(projectDir, 'iterations', 'a file in the way\n');
 			},
 			'its evidence copy failed',

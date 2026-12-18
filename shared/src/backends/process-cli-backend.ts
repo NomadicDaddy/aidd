@@ -1,3 +1,4 @@
+import type { ProcessCliBackendName } from './in-process.ts';
 import type { AgentEvent, CLIBackend, PromptInput } from './types.ts';
 
 import { buildBackendCommand } from './commands.ts';
@@ -9,8 +10,6 @@ import {
 	parseOpencodeFamilyLine,
 } from './parsers/opencode-family.ts';
 import { runProcessBackend } from './process.ts';
-
-type ProcessCliBackendName = 'claude-code' | 'cline' | 'codex' | 'grok' | 'kilocode' | 'opencode';
 
 export function createProcessCliBackend(name: ProcessCliBackendName): CLIBackend {
 	return {

@@ -82,16 +82,10 @@ const DECLARED_SUBSETS: { file: string; members: string[]; name: string; why: st
 		why: 'audit finding severity; also unrelated, and carries a value the reasoning vocabulary does not have',
 	},
 	{
-		file: 'shared/src/backends/process-cli-backend.ts',
-		members: ['claude-code', 'cline', 'codex', 'grok', 'kilocode', 'opencode'],
-		name: 'ProcessCliBackendName',
-		why: 'the backends driven by spawning a vendor CLI, as opposed to the four that run in process through NativeBackend',
-	},
-	{
-		file: 'cli/src/plan/resolve.ts',
+		file: 'shared/src/backends/in-process.ts',
 		members: ['lmstudio', 'native', 'ollama', 'openai'],
-		name: 'nativeBackends',
-		why: 'the in-process backends, all of which resolve to the same prompts/_cli/native.md fragment',
+		name: 'inProcessBackendNames',
+		why: 'the backends that run in process through NativeBackend; every other backend spawns a vendor CLI',
 	},
 	{
 		file: 'shared/src/provider-rest/decide.ts',
@@ -254,19 +248,21 @@ describe('the database constrains the columns that hold these enums', () => {
 });
 
 describe('the two backend families cover the canonical list exactly', () => {
-	// `cli/src/plan/resolve.ts` and `cli/src/prompts/snapshot-matrix.ts` each explain in a comment
-	// that the in-process backends and the CLI-spawning backends together account for every name.
-	// A new backend that joined neither family would resolve to a prompt fragment that does not
-	// exist, and `readFragment` swallows that ENOENT rather than reporting it.
+	// `shared/src/backends/in-process.ts` names the in-process family, and every other backend
+	// spawns a vendor CLI (its `ProcessCliBackendName` is the complement, so the two are disjoint
+	// and cover every name by construction). What stays to check is that the registered list is
+	// drawn from the canonical one and leaves both families populated.
 	const membersOf = (name: string) =>
 		(DECLARED_SUBSETS.find((subset) => subset.name === name)?.members ?? []).slice().sort();
 
-	const inProcess = membersOf('nativeBackends');
-	const processCli = membersOf('ProcessCliBackendName');
+	const inProcess = membersOf('inProcessBackendNames');
+	const canonical: readonly string[] = backendNames;
+	const processCli = canonical.filter((name) => !inProcess.includes(name)).sort();
 
-	test('the families are disjoint and together they are the canonical list', () => {
-		expect(inProcess.filter((name) => processCli.includes(name))).toEqual([]);
-		expect([...inProcess, ...processCli].sort()).toEqual([...backendNames].sort());
+	test('the in-process family is drawn from the canonical list and leaves a CLI family', () => {
+		expect(inProcess.filter((name) => !canonical.includes(name))).toEqual([]);
+		expect(inProcess.length).toBeGreaterThan(0);
+		expect(processCli.length).toBeGreaterThan(0);
 	});
 
 	test('the snapshot matrix is native plus every CLI-spawning backend', () => {

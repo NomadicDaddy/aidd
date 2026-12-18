@@ -1,6 +1,7 @@
 import type { AgentEvent } from 'aidd-shared/backends/types';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
+import { runsInProcess } from 'aidd-shared/backends/in-process';
 import { scrubSecrets, StreamingSecretScrubber } from 'aidd-shared/lib/secretScrubber';
 import { type FileHandle, open } from 'node:fs/promises';
 
@@ -9,14 +10,15 @@ import { NativeRunLogRenderer } from './native-run-log.ts';
 
 /** Serializes and redacts the durable console transcript written beside an active Run. */
 export class ActiveRunLog {
-	private readonly backend: RunPlan['backend'];
 	private handle: FileHandle | null;
+	/** Whether the backend runs in process through NativeBackend, and so streams no raw_log. */
+	private readonly inProcess: boolean;
 	private readonly logScrubber = new StreamingSecretScrubber();
 	private readonly nativeLogRenderer = new NativeRunLogRenderer();
 	private writeChain: Promise<void> = Promise.resolve();
 
 	private constructor(backend: RunPlan['backend'], handle: FileHandle | null) {
-		this.backend = backend;
+		this.inProcess = runsInProcess(backend);
 		this.handle = handle;
 	}
 
@@ -31,7 +33,7 @@ export class ActiveRunLog {
 					const note = plan.backendSubstitution;
 					await handle.write(scrubSecrets(`Provider rest: ${note}\n`));
 				}
-				if (plan.backend !== 'native') {
+				if (!runsInProcess(plan.backend)) {
 					await handle.write(scrubSecrets(nonNativeRunLogIntro(plan)));
 				}
 			} catch {
@@ -74,8 +76,9 @@ export class ActiveRunLog {
 	private lineFor(event: AgentEvent): null | string {
 		if (event.type === 'raw_log') return event.chunk;
 		// Process CLIs already stream their transcript as raw_log; rendering their structured
-		// events would double-log. Native emits structured events only, so render those here.
-		if (this.backend !== 'native') return null;
+		// events would double-log. In-process backends emit structured events only, so render
+		// those here.
+		if (!this.inProcess) return null;
 		return this.nativeLogRenderer.render(event);
 	}
 }

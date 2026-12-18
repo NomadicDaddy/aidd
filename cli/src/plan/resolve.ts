@@ -9,6 +9,7 @@ import type {
 	TriumviratePlan,
 } from 'aidd-shared/plan/types';
 
+import { runsInProcess } from 'aidd-shared/backends/in-process';
 import { resolveRunRuntimeMetadata } from 'aidd-shared/plan/runtime-metadata';
 import { isAbsolute, relative, resolve } from 'node:path';
 
@@ -33,14 +34,12 @@ function phaseForMode(mode: AiddMode, args: ParsedArgs): string {
 	return mode;
 }
 
-// In-process backends (`native`, `ollama`, `lmstudio`, `openai`) all run through
-// NativeBackend (openai via providerOverride — see shared/src/backends/factory.ts) and
+// In-process backends all run through NativeBackend (shared/src/backends/in-process.ts) and
 // share the native tool-use prompt. There is no per-provider fragment on disk, so they all
 // resolve to `native.md`; a per-name path like `prompts/_cli/ollama.md` does not exist and
 // `readFragment` would swallow the ENOENT and silently contribute no backend prompt.
 function backendFragmentPath(backend: string): string {
-	const nativeBackends = new Set(['lmstudio', 'native', 'ollama', 'openai']);
-	const fragment = nativeBackends.has(backend) ? 'native' : backend;
+	const fragment = runsInProcess(backend) ? 'native' : backend;
 	return `prompts/_cli/${fragment}.md`;
 }
 

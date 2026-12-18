@@ -2,15 +2,17 @@ import type { DbCommands } from '../../db/commands.ts';
 
 import { webLogger } from '../../logger.ts';
 
-/** What a coverage read saw of recording when it began, so its answer can account for overlap. */
 /** What a shutdown knows about quiescence when it seals. */
 export interface SealConditions {
+	/** Waits, bounded, for producers that outlive the listener; resolves whether they finished. */
+	drainProducers: () => Promise<boolean>;
 	/** Whether the listener stop resolved, rather than timing out or failing. */
 	listenerStopped: boolean;
-	/** Whether every producer that outlives the listener (pipeline executions) is idle. */
-	producersIdle: () => boolean;
+	/** The longest to wait for recordings still in flight once the producers have drained. */
+	timeoutMs: number;
 }
 
+/** What a coverage read saw of recording when it began, so its answer can account for overlap. */
 export interface CoverageReadMark {
 	inFlight: number;
 	recordingsStarted: number;
@@ -20,19 +22,17 @@ export interface CoverageReadMark {
 // boundary). A launch whose invocation row failed to record is a gap: the process remembers the
 // latest gap for its whole life, so a read never trusts a stored boundary older than one it has
 // seen, however its snapshot interleaves with the gap's write. A read that overlapped a recording
-// still settling reports coverage from its own read time. A shutdown closes the session only when
-// no producer can still record: the listener stopped cleanly, every producer that outlives it is
-// idle, every recording drained, no gap is left unpersisted, and nothing arrived once sealing
-// began. Otherwise the sentinel stays open and the next boot moves the boundary.
+// still settling reports coverage from its own read time. At shutdown the session sentinel is
+// deleted once, as the last write, and only after a clean listener stop, with the producers and
+// every recording drained in time, no recording started since, and no gap left unpersisted. On
+// any doubt it stays open, and the next boot moves the boundary.
 export class TelemetryCoverage {
-	private arrivedWhileSealing = false;
 	private readonly commands: DbCommands;
 	private highestGapAt: null | number = null;
 	private readonly inFlight = new Set<Promise<unknown>>();
 	private readonly now: () => number;
 	private pendingGapAt: null | number = null;
 	private recordingsStarted = 0;
-	private sealing = false;
 	private unknown = false;
 
 	constructor(commands: DbCommands, now: () => number = Date.now) {
@@ -97,23 +97,30 @@ export class TelemetryCoverage {
 	}
 
 	/**
-	 * At shutdown, after the listener stop: drain recordings, persist any gap, and close the
-	 * session only when no producer can still record. A recording that arrives while the close is
-	 * written anyway (a producer the conditions missed) reopens the session as a backstop.
+	 * At shutdown, after the listener stop and with producer admission closed: drain the
+	 * producers, then the recordings, persist any gap, and delete the session sentinel as the last
+	 * write only when nothing could still record.
 	 * @param conditions What the shutdown knows about quiescence.
 	 */
 	async sealAtShutdown(conditions: SealConditions): Promise<void> {
-		this.sealing = true;
-		while (this.inFlight.size > 0) await Promise.allSettled([...this.inFlight]);
+		const producersDrained = await conditions.drainProducers();
+		const recordingsDrained = await this.drainRecordings(conditions.timeoutMs);
+		const startedByDrain = this.recordingsStarted;
 		await this.flushPending();
-		if (!this.mayClose(conditions)) return;
+		const closable = this.closable({
+			coverageKnown: !this.unknown,
+			gapsPersisted: this.pendingGapAt === null,
+			listenerStopped: conditions.listenerStopped,
+			noRecordingSinceDrain: this.recordingsStarted === startedByDrain,
+			producersDrained,
+			recordingsDrained,
+		});
+		if (!closable) return;
 		try {
 			await this.commands.closeTelemetrySession({});
 		} catch (err) {
 			webLogger.warn({ err }, 'telemetry session close failed; the next boot moves coverage');
-			return;
 		}
-		if (this.arrivedWhileSealing) await this.reopen();
 	}
 
 	/**
@@ -123,7 +130,6 @@ export class TelemetryCoverage {
 	 */
 	async track<T>(work: Promise<T>): Promise<T> {
 		this.recordingsStarted += 1;
-		if (this.sealing) this.arrivedWhileSealing = true;
 		this.inFlight.add(work);
 		try {
 			return await work;
@@ -132,17 +138,22 @@ export class TelemetryCoverage {
 		}
 	}
 
-	private mayClose(conditions: SealConditions): boolean {
-		const producersIdle = conditions.producersIdle();
-		const { listenerStopped } = conditions;
-		if (listenerStopped && producersIdle && !this.arrivedWhileSealing) {
-			return this.pendingGapAt === null && !this.unknown;
-		}
-		webLogger.warn(
-			{ arrivedWhileSealing: this.arrivedWhileSealing, listenerStopped, producersIdle },
-			'shutdown not quiescent; the telemetry session stays open, so the next boot moves coverage',
-		);
+	private closable(conditions: Record<string, boolean>): boolean {
+		const unmet = Object.keys(conditions).filter((name) => !conditions[name]);
+		if (unmet.length === 0) return true;
+		webLogger.warn({ unmet }, 'telemetry session stays open; the next boot moves coverage');
 		return false;
+	}
+
+	private async drainRecordings(timeoutMs: number): Promise<boolean> {
+		// Real time, not the injectable clock: this bounds a wait.
+		const deadline = Date.now() + timeoutMs;
+		while (this.inFlight.size > 0) {
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) return false;
+			await Promise.race([Promise.allSettled([...this.inFlight]), Bun.sleep(remaining)]);
+		}
+		return true;
 	}
 
 	private async persist(gap: number): Promise<void> {
@@ -152,15 +163,6 @@ export class TelemetryCoverage {
 			if (this.pendingGapAt === gap) this.pendingGapAt = null;
 		} catch (err) {
 			webLogger.error({ err, gap }, 'telemetry coverage gap not persisted; it stays pending');
-		}
-	}
-
-	private async reopen(): Promise<void> {
-		try {
-			// With the session closed and a boundary stored, recovery only reopens the session.
-			await this.commands.recoverTelemetryCoverage({ now: this.now() });
-		} catch (err) {
-			webLogger.error({ err }, 'telemetry session reopen failed after a late recording');
 		}
 	}
 }

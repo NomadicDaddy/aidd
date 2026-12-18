@@ -15,7 +15,7 @@ import type {
 } from './telemetry/types.ts';
 
 import { aggregateResourceUsage, getTimeseries, getTopUsed } from './telemetry/aggregation.ts';
-import { type SealConditions, TelemetryCoverage } from './telemetry/coverage.ts';
+import { TelemetryCoverage } from './telemetry/coverage.ts';
 import { getOutputTimeseries } from './telemetry/outputTimeseries.ts';
 import {
 	reconcileInvocationFromRun,
@@ -60,11 +60,23 @@ export class TelemetryService {
 	}
 
 	/**
-	 * At shutdown, after the listener stop: drain recording and seal the session.
-	 * @param conditions What the shutdown knows about quiescence.
+	 * At shutdown, after the listener stop and with pipeline admission closed: drain the
+	 * pipeline and recording, each bounded, then seal the session if nothing can still record.
+	 * @param listenerStopped Whether the listener stop resolved, rather than timing out or failing.
+	 * @param pipeline The producer that outlives the listener.
+	 * @param pipeline.drainExecutions Waits, bounded, for its executions; resolves whether they ended.
+	 * @param timeoutMs The longest to wait at each drain.
 	 */
-	async sealCoverage(conditions: SealConditions): Promise<void> {
-		await this.coverage.sealAtShutdown(conditions);
+	async sealCoverage(
+		listenerStopped: boolean,
+		pipeline: { drainExecutions: (timeoutMs: number) => Promise<boolean> },
+		timeoutMs: number,
+	): Promise<void> {
+		await this.coverage.sealAtShutdown({
+			drainProducers: () => pipeline.drainExecutions(timeoutMs),
+			listenerStopped,
+			timeoutMs,
+		});
 	}
 
 	async recordStart(input: RecordStartInput): Promise<string | undefined> {

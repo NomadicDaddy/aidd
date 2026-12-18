@@ -17,7 +17,11 @@ import {
 } from './_helpers/telemetry-coverage-fixture.ts';
 
 /** A shutdown that knows no producer can still record. */
-const quiet = { listenerStopped: true, producersIdle: (): boolean => true };
+const quiet = {
+	drainProducers: async (): Promise<boolean> => true,
+	listenerStopped: true,
+	timeoutMs: 1_000,
+};
 
 /** A promise and the function that settles it, for holding a command open mid-test. */
 function gate(): { open: () => void; wait: Promise<void> } {
@@ -154,7 +158,7 @@ describe('telemetry coverage at shutdown', () => {
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
 	});
 
-	test('shutdown drains recordings before closing the session, and a clean one closes it', async () => {
+	test('a quiet shutdown drains recordings, then deletes the sentinel as its last write', async () => {
 		const { commands, sqlite } = database();
 		const coverage = new TelemetryCoverage(commands, () => 1_000);
 		await coverage.recoverAtBoot();
@@ -166,17 +170,19 @@ describe('telemetry coverage at shutdown', () => {
 		settles.open();
 		await Promise.all([recording, sealed]);
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBeNull();
+		// The next boot trusts the boundary.
+		expect(await commands.recoverTelemetryCoverage({ now: 9_000 })).toBe(1_000);
 	});
 
 	test('a listener stop that timed out or failed leaves the session open', async () => {
 		const { commands, sqlite } = database();
 		const coverage = new TelemetryCoverage(commands, () => 1_000);
 		await coverage.recoverAtBoot();
-		await coverage.sealAtShutdown({ listenerStopped: false, producersIdle: () => true });
+		await coverage.sealAtShutdown({ ...quiet, listenerStopped: false });
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
 	});
 
-	test('a pipeline still running at the seal keeps the session open past a late lost row', async () => {
+	test('producers that do not drain in time keep the session open past a late lost row', async () => {
 		const { commands, sqlite } = database();
 		let advanceFails = false;
 		const closing: DbCommands = {
@@ -188,8 +194,8 @@ describe('telemetry coverage at shutdown', () => {
 		};
 		const coverage = new TelemetryCoverage(closing, () => 1_000);
 		await coverage.recoverAtBoot();
-		await coverage.sealAtShutdown({ listenerStopped: true, producersIdle: () => false });
-		// After the seal returns, the pipeline launches a step whose row and marker both fail.
+		await coverage.sealAtShutdown({ ...quiet, drainProducers: async () => false });
+		// The still-running pipeline then records a step whose row and marker both fail.
 		advanceFails = true;
 		await coverage.track(coverage.noteGap(40_000));
 		expect(coveredSince(sqlite)).toBe(1_000);
@@ -199,42 +205,61 @@ describe('telemetry coverage at shutdown', () => {
 		expect(retiresWhen({ coveredSince: next, windowStart: 30_000 })).toBe(false);
 	});
 
-	test('a recording that arrives while sealing keeps the session open', async () => {
+	test('a recording still unsettled at the drain deadline keeps the session open', async () => {
 		const { commands, sqlite } = database();
 		const coverage = new TelemetryCoverage(commands, () => 1_000);
 		await coverage.recoverAtBoot();
-		const settles = gate();
-		const first = coverage.track(settles.wait);
-		const sealed = coverage.sealAtShutdown(quiet);
-		// Arrives during the drain.
-		const late = coverage.track(Promise.resolve());
-		settles.open();
-		await Promise.all([first, late, sealed]);
+		const never = gate();
+		void coverage.track(never.wait);
+		await coverage.sealAtShutdown({ ...quiet, timeoutMs: 20 });
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
+		never.open();
 	});
 
-	test('a recording that arrives while the close is written reopens the session', async () => {
+	test('a recording that starts after the drain keeps the session open', async () => {
 		const { commands, sqlite } = database();
-		const closing = gate();
-		let closeStarted: () => void = () => undefined;
+		const flushing = gate();
+		let flushStarted: () => void = () => undefined;
 		const started = new Promise<void>((resolve) => {
-			closeStarted = resolve;
+			flushStarted = resolve;
 		});
-		const slowClose: DbCommands = {
+		let calls = 0;
+		const slowFlush: DbCommands = {
 			...commands,
-			closeTelemetrySession: async (args) => {
-				closeStarted();
-				await closing.wait;
-				return commands.closeTelemetrySession(args);
+			advanceTelemetryCoverage: async (args) => {
+				calls += 1;
+				// The gap's own write fails, so the seal's flush has a write to wait on.
+				if (calls === 1) throw new Error('busy');
+				flushStarted();
+				await flushing.wait;
+				return commands.advanceTelemetryCoverage(args);
 			},
 		};
-		const coverage = new TelemetryCoverage(slowClose, () => 1_000);
+		const coverage = new TelemetryCoverage(slowFlush, () => 1_000);
 		await coverage.recoverAtBoot();
+		await coverage.noteGap(500);
 		const sealed = coverage.sealAtShutdown(quiet);
 		await started;
 		await coverage.track(Promise.resolve());
-		closing.open();
+		flushing.open();
 		await sealed;
 		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
+	});
+
+	test('a failed final close write leaves the session open for the next boot', async () => {
+		const { commands, sqlite } = database();
+		const coverage = new TelemetryCoverage(
+			{
+				...commands,
+				closeTelemetrySession: async () => {
+					throw new Error('disk I/O error');
+				},
+			},
+			() => 1_000,
+		);
+		await coverage.recoverAtBoot();
+		await coverage.sealAtShutdown(quiet);
+		expect(setting(sqlite, TELEMETRY_SESSION_OPEN_KEY)).toBe('true');
+		expect(await commands.recoverTelemetryCoverage({ now: 9_000 })).toBe(9_000);
 	});
 });

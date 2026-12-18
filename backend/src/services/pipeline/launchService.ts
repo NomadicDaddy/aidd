@@ -10,10 +10,8 @@ import type { AppWatchdog } from '../appLauncher/watchdog.ts';
 import type { ProjectService } from '../projectService.ts';
 import type { RecipeService } from '../recipeService.ts';
 import type { TelemetryService } from '../telemetryService.ts';
-import type { BroadcastService } from './broadcastService.ts';
+import type { LaunchServiceInput } from './launchServiceInput.ts';
 import type { ReportBuilder } from './reportBuilder.ts';
-import type { SessionLifecycle } from './sessionLifecycle.ts';
-import type { StepExecutor } from './stepExecutor.ts';
 import type {
 	ExecutionContext,
 	LaunchPipelineInput,
@@ -32,6 +30,9 @@ import { createPipelineSessionId, parseSessionParameters, resolveParameters } fr
 import { launchTargetFromSessionRow, normalizeLaunchTarget } from './launchTarget.ts';
 import { PipelineSessionExecutor } from './sessionExecutor.ts';
 
+// Refusal for a launch or resume once shutdown has closed admission.
+const SHUTTING_DOWN = 'aidd web is shutting down; no new pipeline session starts.';
+
 export class LaunchService {
 	private readonly commands: DbCommands;
 	private readonly db: WebDatabase;
@@ -41,23 +42,10 @@ export class LaunchService {
 	private readonly sessionExecutor: PipelineSessionExecutor;
 	private readonly telemetryService: TelemetryService;
 	private readonly activeExecutions: Map<string, Promise<void>>;
+	private readonly admission: { readonly closed: boolean };
 	private readonly appWatchdog: AppWatchdog | undefined;
 
-	constructor(input: {
-		activeExecutions: Map<string, Promise<void>>;
-		appWatchdog?: AppWatchdog;
-		broadcast: BroadcastService;
-		commands: DbCommands;
-		db: WebDatabase;
-		forceStopFlags: Set<string>;
-		lifecycle: SessionLifecycle;
-		projectService: ProjectService;
-		recipeService: RecipeService;
-		report: ReportBuilder;
-		stepExecutor: StepExecutor;
-		stopFlags: Set<string>;
-		telemetryService: TelemetryService;
-	}) {
+	constructor(input: LaunchServiceInput) {
 		this.commands = input.commands;
 		this.db = input.db;
 		this.projectService = input.projectService;
@@ -74,10 +62,12 @@ export class LaunchService {
 		});
 		this.telemetryService = input.telemetryService;
 		this.activeExecutions = input.activeExecutions;
+		this.admission = input.admission;
 		this.appWatchdog = input.appWatchdog;
 	}
 
 	async launchRecipe(input: LaunchPipelineInput): Promise<PipelineSessionRecord> {
+		if (this.admission.closed) throw new Error(SHUTTING_DOWN);
 		const recipe = await this.recipeService.readRecipe(input.recipeId);
 		// The scheduler's session for an occurrence with no project works in aidd's no-project
 		// directory, decided from the server-set execution id alone; its steps inherit the session's
@@ -224,6 +214,7 @@ export class LaunchService {
 		resolution: ResumeResolution;
 		session: PipelineSessionRow;
 	}): void {
+		if (this.refusedAtShutdown(input.session.id)) return;
 		// A second concurrent execution duplicates step rows; a live session is not stale.
 		if (this.activeExecutions.has(input.session.id)) {
 			webLogger.warn(
@@ -280,6 +271,16 @@ export class LaunchService {
 	 * @param context
 	 * @param resolution
 	 */
+	/**
+	 * Whether shutdown has closed admission, logging the refused resume when it has.
+	 * @param sessionId The session that would have resumed.
+	 * @returns True when the resume must not start.
+	 */
+	private refusedAtShutdown(sessionId: string): boolean {
+		if (this.admission.closed) webLogger.warn({ sessionId }, SHUTTING_DOWN);
+		return this.admission.closed;
+	}
+
 	private async resumeExecution(
 		recipe: RecipeDefinition,
 		context: ExecutionContext,

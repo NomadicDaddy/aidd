@@ -28,6 +28,8 @@ import { scheduledNoProjectDirFor } from './scheduled/noProjectDir.ts';
 
 export class PipelineService {
 	private readonly activeExecutions = new Map<string, Promise<void>>();
+	// Closed at shutdown: no new or resumed session starts; running ones drain.
+	private readonly admission = { closed: false };
 	private readonly activeShellProcesses = new Map<string, Set<ReturnType<typeof Bun.spawn>>>();
 	private readonly stopFlags = new Set<string>();
 	// The subset of stopFlags whose stop was forced; cleared with stopFlags when a session finishes.
@@ -83,6 +85,7 @@ export class PipelineService {
 		});
 		this.launch = new LaunchService({
 			activeExecutions: this.activeExecutions,
+			admission: this.admission,
 			...(input.appWatchdog ? { appWatchdog: input.appWatchdog } : {}),
 			broadcast,
 			commands: input.commands,
@@ -180,13 +183,28 @@ export class PipelineService {
 		return this.lifecycle.stopSession(id, options);
 	}
 
+	/** At shutdown, before anything else: refuse every new or resumed session from now on. */
+	closeAdmission(): void {
+		this.admission.closed = true;
+	}
+
 	/**
-	 * Whether any pipeline execution is still running in this process; one can launch steps,
-	 * and record them, after the web listener has stopped.
-	 * @returns True while an execution is active.
+	 * Wait, bounded, for every running execution to finish; with admission closed, none starts.
+	 * Running executions can still launch and record steps while this waits.
+	 * @param timeoutMs The longest to wait.
+	 * @returns Whether every execution finished in time.
 	 */
-	hasActiveExecutions(): boolean {
-		return this.activeExecutions.size > 0;
+	async drainExecutions(timeoutMs: number): Promise<boolean> {
+		const deadline = Date.now() + timeoutMs;
+		while (this.activeExecutions.size > 0) {
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) return false;
+			await Promise.race([
+				Promise.allSettled([...this.activeExecutions.values()]),
+				Bun.sleep(remaining),
+			]);
+		}
+		return true;
 	}
 
 	// Mark every in-flight session for stop and synchronously kill any tracked shell

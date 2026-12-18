@@ -183,6 +183,7 @@ export async function startWebServer(
 		if (shuttingDown) return;
 		shuttingDown = true;
 		webLogger.info({ reason }, 'aidd web control panel shutting down');
+		pipelineService.closeAdmission(); // No new or resumed session from here; running ones drain.
 		await telegramBridgeService.stop();
 		// Detached children intentionally outlive web shutdown — markDisposed
 		// only releases in-process watchers (run heartbeats) and the cycle
@@ -213,9 +214,8 @@ export async function startWebServer(
 		} catch (err) {
 			webLogger.warn({ err }, 'app.stop() failed during shutdown; continuing teardown');
 		}
-		// Pipeline executions outlive the listener and can still record, so the session stays open.
-		const producersIdle = (): boolean => !pipelineService.hasActiveExecutions();
-		await telemetryService.sealCoverage({ listenerStopped, producersIdle });
+		// Seal coverage once the pipeline executions that outlive the listener have drained.
+		await telemetryService.sealCoverage(listenerStopped, pipelineService, SHUTDOWN_TIMEOUT_MS);
 		// Checkpoints the WAL, closes the connection, releases the writer lock, and
 		// terminates the DB worker.
 		await database.close();

@@ -13,6 +13,7 @@ import {
 } from '../../frontend/src/components/shared/live-console/consoleEntryText.ts';
 import { readViewPreference } from '../../frontend/src/pages/runs/liveConsolePrefs.ts';
 import { extractStopDetail } from '../../frontend/src/pages/runs/stopDetail.ts';
+import { inProcessBackendNames } from '../../shared/src/backends/in-process.ts';
 
 const FRONTEND_SRC = join(import.meta.dir, '..', '..', 'frontend', 'src');
 
@@ -743,6 +744,17 @@ describe('parseConsoleEntries (native)', () => {
 			title: 'read_file README.md',
 			tool: 'read_file',
 		});
+	});
+
+	test('every in-process backend reads its run log back as native does', () => {
+		const log = ["I'll review the README.", '→ read README.md', '[done] exit 0'].join('\n');
+		const native = parseConsoleEntries(log, 'native');
+		for (const backend of inProcessBackendNames) {
+			expect({ backend, entries: parseConsoleEntries(log, backend) }).toEqual({
+				backend,
+				entries: native,
+			});
+		}
 	});
 
 	test('other backends still surface unrecognized plain lines as raw', () => {

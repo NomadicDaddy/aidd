@@ -1,5 +1,6 @@
 import type { AgentEvent } from 'aidd-shared/backends/types';
 
+import { runsInProcess } from 'aidd-shared/backends/in-process';
 import { createClineBackendParser } from 'aidd-shared/backends/parsers/cline';
 import { parseCodexBackendLine } from 'aidd-shared/backends/parsers/codex';
 import { createGrokBackendParser, parseGrokLine } from 'aidd-shared/backends/parsers/grok';
@@ -87,10 +88,12 @@ export function selectParser(backend: null | string | undefined): ConsoleLinePar
 			parseLine: parser.parseLine,
 		};
 	}
-	// The native backend has no subprocess transcript — its run log is text the CLI renders from
+	// An in-process backend has no subprocess transcript — its run log is text the CLI renders from
 	// structured events, so the plain parser sees nothing it recognizes and the whole console
 	// degrades to raw lines. parseNativeLine reads that rendering back.
-	if (backend === 'native') return { dropsUnparsedLines: true, parseLine: parseNativeLine };
+	if (backend && runsInProcess(backend)) {
+		return { dropsUnparsedLines: true, parseLine: parseNativeLine };
+	}
 	// Stateful across lines (token reconciliation); a fresh instance per parse pass is correct
 	// because parseConsoleEntries always consumes the transcript from the top.
 	return { parseLine: createPlainBackendParser().parseLine };

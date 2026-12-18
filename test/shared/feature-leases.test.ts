@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtemp, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { claimKey } from '../../shared/src/metadata/feature-lease-claims.ts';
 import {
 	createFeatureLeaseService,
 	reapRunFeatureLeases,
@@ -129,6 +130,42 @@ describe('feature leases', () => {
 		const denied = await runC.acquire('feat-three');
 		expect(denied.acquired).toBe(false);
 		if (!denied.acquired) expect(denied.holder?.runId).toBe('run-b');
+	});
+
+	// remediation-20261215-lease-release-prunes-empty-folders, criteria 1 and 2.
+	test('releaseAll removes the feature folders it empties and keeps one holding a claim', async () => {
+		const projectDir = await makeGitProject('aidd-lease-prune-');
+		const runA = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-a' });
+		const runB = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-b' });
+		expect(await runA.acquire('feat-own')).toEqual({ acquired: true });
+		expect(await runB.acquire('feat-other')).toEqual({ acquired: true });
+		const leaseDir = await resolveFeatureLeaseDir(projectDir);
+		if (leaseDir === null) throw new Error('lease dir unresolved');
+		expect((await readdir(leaseDir)).sort()).toEqual([
+			claimKey('feat-other'),
+			claimKey('feat-own'),
+		]);
+
+		await runA.releaseAll();
+		expect(await readdir(leaseDir)).toEqual([claimKey('feat-other')]);
+		const denied = await runA.acquire('feat-other');
+		expect(denied.acquired).toBe(false);
+	});
+
+	test('a release clears empty folders an earlier run left, but not one holding any file', async () => {
+		const projectDir = await makeGitProject('aidd-lease-prune-old-');
+		const run = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-a' });
+		expect(await run.acquire('feat-now')).toEqual({ acquired: true });
+		const leaseDir = await resolveFeatureLeaseDir(projectDir);
+		if (leaseDir === null) throw new Error('lease dir unresolved');
+		await mkdir(join(leaseDir, 'left-empty'));
+		await mkdir(join(leaseDir, 'holds-a-file'));
+		await writeFile(join(leaseDir, 'holds-a-file', 'note.txt'), 'kept\n');
+		await writeFile(join(leaseDir, 'old-layout.json'), '{}\n');
+
+		await run.releaseAll();
+		expect((await readdir(leaseDir)).sort()).toEqual(['holds-a-file', 'old-layout.json']);
+		expect(await readdir(join(leaseDir, 'holds-a-file'))).toEqual(['note.txt']);
 	});
 
 	test('reapRunFeatureLeases deletes only the dead run leases', async () => {

@@ -25,12 +25,49 @@ async function fire<T>(op: () => Promise<T>): Promise<T> {
 // A listing that fails once, right after a claim is written (Morticia #40150).
 const fault = { armed: false, failNextReaddir: false };
 
+// The prune races (remediation-20261215-lease-release-prunes-empty-folders): a step run just
+// before a release's rmdir, a step run just after an acquirer's mkdir, and claim writes that fail
+// as Windows fails them on a folder pending delete.
+const prune: {
+	afterMkdir?: ((path: string) => Promise<void>) | undefined;
+	beforeRmdir?: (() => Promise<void>) | undefined;
+	writeFaults: { code: string; left: number };
+} = { writeFaults: { code: 'EPERM', left: 0 } };
+
 // Captured before mocking: afterwards the realFs namespace points at the mock as well.
 const originalRename = realFs.rename;
 const originalRm = realFs.rm;
 const originalReaddir = realFs.readdir;
+const originalRmdir = realFs.rmdir;
+const originalMkdir = realFs.mkdir;
+const originalWriteFile = realFs.writeFile;
 mock.module('node:fs/promises', () => ({
 	...realFs,
+	mkdir: async (...args: Parameters<typeof realFs.mkdir>) => {
+		const result = await originalMkdir(...args);
+		const after = prune.afterMkdir;
+		prune.afterMkdir = undefined;
+		await after?.(String(args[0]));
+		return result;
+	},
+	rmdir: async (...args: Parameters<typeof realFs.rmdir>) => {
+		const before = prune.beforeRmdir;
+		prune.beforeRmdir = undefined;
+		await before?.();
+		return originalRmdir(...args);
+	},
+	writeFile: (...args: Parameters<typeof realFs.writeFile>) => {
+		const fault = prune.writeFaults;
+		if (fault.left > 0 && String(args[0]).endsWith('.tmp')) {
+			fault.left--;
+			const err = Object.assign(new Error(`${fault.code}: pending delete`), {
+				code: fault.code,
+				syscall: 'open',
+			});
+			return Promise.reject(err);
+		}
+		return originalWriteFile(...args);
+	},
 	readdir: (...args: Parameters<typeof realFs.readdir>) => {
 		if (fault.failNextReaddir) {
 			fault.failNextReaddir = false;
@@ -168,6 +205,56 @@ describe('feature lease interleaving (audit test 1)', () => {
 		expect(claims).toEqual([]);
 		expect(unreadable).toHaveLength(1);
 		expect(unreadable[0]).toContain('aidd-feature-leases');
+	});
+});
+
+describe('feature lease folder pruning races (remediation-20261215-lease-release-prunes-empty-folders)', () => {
+	const service = (projectDir: string, runId: string, pid: number) =>
+		createFeatureLeaseService({ pid, projectDir, runId });
+
+	test('a claim arriving between the last claim going and the prune keeps the folder and the claim', async () => {
+		const projectDir = await initRepo();
+		const a = service(projectDir, 'run-A', process.pid);
+		const b = service(projectDir, 'run-B', livePid());
+		expect((await a.acquire('arrives')).acquired).toBe(true);
+		let arrived = false;
+		prune.beforeRmdir = async () => {
+			arrived = (await b.acquire('arrives')).acquired;
+		};
+		await a.releaseAll();
+		expect(arrived).toBe(true);
+		const common = join(projectDir, '.git', 'aidd-feature-leases');
+		expect(JSON.stringify(await listRecursive(common))).toContain('run-B');
+		const late = await service(projectDir, 'run-C', livePid()).acquire('arrives');
+		expect(late.acquired).toBe(false);
+		if (!late.acquired) expect(late.holder?.runId).toBe('run-B');
+	});
+
+	test("a prune between an acquirer's mkdir and its write costs it one round, and it still acquires", async () => {
+		const projectDir = await initRepo();
+		let pruned = false;
+		prune.afterMkdir = async (path) => {
+			await originalRmdir(path);
+			pruned = true;
+		};
+		const attempt = await service(projectDir, 'run-A', process.pid).acquire('pruned');
+		expect(pruned).toBe(true);
+		expect(attempt).toEqual({ acquired: true });
+		const common = join(projectDir, '.git', 'aidd-feature-leases');
+		expect(JSON.stringify(await listRecursive(common))).toContain('run-A');
+	});
+
+	test('a write refused as a folder pending delete is retried, but a refusal every round throws', async () => {
+		const projectDir = await initRepo();
+		prune.writeFaults = { code: 'EPERM', left: 1 };
+		expect(await service(projectDir, 'run-A', process.pid).acquire('pending')).toEqual({
+			acquired: true,
+		});
+		prune.writeFaults = { code: 'EACCES', left: 3 };
+		await expect(
+			service(projectDir, 'run-B', process.pid).acquire('refused'),
+		).rejects.toMatchObject({ code: 'EACCES' });
+		expect(prune.writeFaults.left).toBe(0);
 	});
 });
 

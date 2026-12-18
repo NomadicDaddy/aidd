@@ -15,7 +15,7 @@
 
 import type { Dirent } from 'node:fs';
 
-import { readdir, rm } from 'node:fs/promises';
+import { readdir, rm, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
 import { gitExecutable } from '../lib/executables.ts';
@@ -131,9 +131,25 @@ export function createFeatureLeaseService(input: LeaseIdentity): FeatureLeaseSer
 				if (claim.record?.runId !== input.runId || claim.record.pid !== input.pid) continue;
 				await rm(join(featureDir, claim.name), { force: true }).catch(() => {});
 			}
+			await pruneEmptyFeatureDirs(dir);
 		},
 		warnings: () => [...state.warnings],
 	};
+}
+
+/**
+ * Removes every empty feature directory under the lease directory: the ones this release emptied,
+ * and any an earlier run left. A non-recursive rmdir removes only an empty directory and checks at
+ * the moment it removes, so one holding a claim, a claim being written or any other file stays.
+ * A contender that made a directory and hasn't written into it yet takes its round again
+ * (acquireClaim). Best-effort: every error is ignored, and the lease directory itself stays.
+ * @param leaseDir - The project's lease directory.
+ */
+async function pruneEmptyFeatureDirs(leaseDir: string): Promise<void> {
+	const entries = await readdir(leaseDir, { withFileTypes: true }).catch(() => []);
+	for (const entry of entries) {
+		if (entry.isDirectory()) await rmdir(join(leaseDir, entry.name)).catch(() => {});
+	}
 }
 
 /** The service's acquire (FeatureLeaseService.acquire). */

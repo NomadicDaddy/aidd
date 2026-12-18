@@ -12,6 +12,7 @@ import {
 	deleteClaimIfHolderGone,
 	deleteTmpIfWriterGone,
 	type FeatureLeaseRecord,
+	isFsError,
 	listClaims,
 	writeClaim,
 } from './feature-lease-claims.ts';
@@ -22,6 +23,24 @@ export type FeatureLeaseAttempt =
 
 /** The first attempt plus two retries: two contenders arriving together both back off. */
 const ACQUIRE_ROUNDS = 3;
+
+/**
+ * What a write meets when a neighbour's release pruned the empty folder between this attempt's
+ * mkdir and its write: ENOENT once the folder is gone, EPERM or EACCES while Windows still holds
+ * it pending delete (Morticia #104245). Only the mkdir and the claim file's open can meet it: by
+ * the rename, the claim's .tmp keeps the folder from being pruned.
+ */
+const PRUNED_FOLDER_CODES = ['ENOENT', 'EPERM', 'EACCES'];
+const PRUNED_FOLDER_SYSCALLS = ['mkdir', 'open'];
+
+function metPrunedFolder(err: unknown): boolean {
+	const syscall = (err as { syscall?: unknown } | null)?.syscall;
+	return (
+		typeof syscall === 'string' &&
+		PRUNED_FOLDER_SYSCALLS.includes(syscall) &&
+		PRUNED_FOLDER_CODES.some((code) => isFsError(err, code))
+	);
+}
 
 const isOwn = (record: FeatureLeaseRecord | null, owner: FeatureLeaseRecord): boolean =>
 	record !== null && record.runId === owner.runId && record.pid === owner.pid;
@@ -42,8 +61,8 @@ export async function acquireClaim(
 		if (round > 0) await sleep(20 + Math.floor(Math.random() * 60));
 		let mine: string | undefined;
 		try {
-			await mkdir(featureDir, { recursive: true });
-			mine = await writeClaim(featureDir, owner);
+			mine = await writeIntoFolder(featureDir, owner, round === ACQUIRE_ROUNDS - 1);
+			if (mine === undefined) continue;
 			const { claims, tmps } = await listClaims(featureDir);
 			const kept = await liveForeignClaim(featureDir, claims, mine, owner);
 			for (const tmp of tmps) await deleteTmpIfWriterGone(featureDir, tmp).catch(() => {});
@@ -55,6 +74,28 @@ export async function acquireClaim(
 		}
 	}
 	return { acquired: false, holder };
+}
+
+/**
+ * Makes the claim directory and writes the owner's claim into it. A releasing run prunes empty
+ * claim directories, so one can vanish between the two steps; that costs this attempt one round.
+ * @param featureDir - The claim directory.
+ * @param owner - The record to write.
+ * @param lastRound - Whether this is the attempt's last round, where the error is thrown instead.
+ * @returns The claim's file name, or undefined when the directory went before the write.
+ */
+async function writeIntoFolder(
+	featureDir: string,
+	owner: FeatureLeaseRecord,
+	lastRound: boolean,
+): Promise<string | undefined> {
+	try {
+		await mkdir(featureDir, { recursive: true });
+		return await writeClaim(featureDir, owner);
+	} catch (err) {
+		if (lastRound || !metPrunedFolder(err)) throw err;
+		return undefined;
+	}
 }
 
 /**

@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 
 import type { MaturityRunNextRequest } from '../../../api/maturity.ts';
-import type { MaturityDetail, MaturityNextAction } from '../../../api/types.ts';
+import type { MaturityDetail, MaturityNextAction, ReleaseEvidence } from '../../../api/types.ts';
 import type { LaunchTargetValue } from '../../../api/types/launchDefaults.ts';
 
 import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.tsx';
@@ -33,10 +33,13 @@ export function MaturityOverview({
 	maturity,
 	projectId,
 	projectPath,
+	release,
 }: {
 	maturity: MaturityDetail;
 	projectId: string;
 	projectPath: string;
+	/** What the local tags point at, for the Release evidence stage. */
+	release: { deploymentExpected: boolean; evidence: ReleaseEvidence };
 }) {
 	const navigate = useNavigate();
 	const [searchParams] = useSearchParams();
@@ -243,6 +246,7 @@ export function MaturityOverview({
 								onRunAudit={runAudit}
 								onToggle={() => toggleStage(stage.id)}
 								onToggleSkip={waiverFlow.onToggleSkip}
+								release={release}
 								stage={stage}
 							/>
 						);

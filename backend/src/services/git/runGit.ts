@@ -8,6 +8,8 @@ import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 // the file paths, or the commit message.
 
 export interface GitOutput {
+	/** git's exit status, or null when it never ran or was stopped at the timeout. */
+	exitCode: null | number;
 	ok: boolean;
 	stderr: string;
 	stdout: string;
@@ -28,7 +30,7 @@ export async function runGit(cwd: string, args: string[], timeoutMs: number): Pr
 	} catch (err) {
 		// Bun.spawn throws (rather than exiting non-zero) when the git binary is absent.
 		const stderr = err instanceof Error ? err.message : String(err);
-		return { ok: false, stderr, stdout: '', timedOut: false };
+		return { exitCode: null, ok: false, stderr, stdout: '', timedOut: false };
 	}
 	const readStream = (stream: unknown): Promise<string> =>
 		stream instanceof ReadableStream ? new Response(stream).text() : Promise.resolve('');
@@ -43,9 +45,11 @@ export async function runGit(cwd: string, args: string[], timeoutMs: number): Pr
 	const race = await withTimeout(settled, timeoutMs);
 	if (race === 'timeout') {
 		subprocess.kill();
-		return { ok: false, stderr: `git ${args[0]} timed out`, stdout: '', timedOut: true };
+		const stderr = `git ${args[0]} timed out`;
+		return { exitCode: null, ok: false, stderr, stdout: '', timedOut: true };
 	}
-	return { ok: race.exitCode === 0, stderr: race.stderr, stdout: race.stdout, timedOut: false };
+	const { exitCode, stderr, stdout } = race;
+	return { exitCode, ok: exitCode === 0, stderr, stdout, timedOut: false };
 }
 
 /**

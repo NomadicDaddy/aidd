@@ -1,4 +1,4 @@
-import type { MaturityCoverage, MaturityStage } from '../../../api/types.ts';
+import type { MaturityCoverage, MaturityStage, ReleaseEvidence } from '../../../api/types.ts';
 
 import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
@@ -11,6 +11,7 @@ import {
 	stageCountLabel,
 	stageTone,
 } from './maturityOverviewUtils.ts';
+import { MaturityReleaseEvidence } from './MaturityReleaseEvidence.tsx';
 
 interface MaturityStageBlockProps {
 	/** The project's audit counts, shown split by freshness in the Audited stage's panel. */
@@ -23,6 +24,8 @@ interface MaturityStageBlockProps {
 	onRunAudit: (auditName: string) => void;
 	onToggle: () => void;
 	onToggleSkip: (slug: string, skip: boolean) => void;
+	/** Shown under the Release evidence stage's rows only. */
+	release?: { deploymentExpected: boolean; evidence: ReleaseEvidence } | undefined;
 	stage: MaturityStage;
 }
 
@@ -36,6 +39,7 @@ export function MaturityStageBlock({
 	onRunAudit,
 	onToggle,
 	onToggleSkip,
+	release,
 	stage,
 }: MaturityStageBlockProps) {
 	const Icon = STAGE_ICON_BY_STATUS[stage.status];
@@ -126,6 +130,12 @@ export function MaturityStageBlock({
 							))}
 					{stage.artifacts.length === 0 ? (
 						<p className="text-xs text-muted-foreground">No artifacts in this stage.</p>
+					) : null}
+					{release && stage.id === 'shipped' ? (
+						<MaturityReleaseEvidence
+							deploymentExpected={release.deploymentExpected}
+							evidence={release.evidence}
+						/>
 					) : null}
 					{stage.status === 'complete' || hasOverallAction ? null : (
 						<p className="pt-1 text-xs text-muted-foreground">

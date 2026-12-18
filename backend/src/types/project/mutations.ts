@@ -2,7 +2,7 @@ import type { ProjectAssuranceProfileInput } from 'aidd-shared';
 import type { BlueprintSetupActivity } from 'aidd-shared/metadata/blueprint-setup';
 import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
-import type { MaturityDto } from '../maturity.ts';
+import type { MaturityDto, ReleaseEvidenceDto } from '../maturity.ts';
 import type { ProjectFeatureDto } from './features.ts';
 import type { ProjectSummaryDto } from './listing.ts';
 import type { ProjectMetadataDto } from './metadata.ts';
@@ -101,6 +101,8 @@ export interface ProjectDetailDto extends ProjectSummaryDto {
 	implementation: ProjectImplementationStateDto;
 	maturityDetail: MaturityDto;
 	metadata: ProjectMetadataDto;
+	/** What the local tags point at, beside the Release evidence stage; detail view only. */
+	releaseEvidence: ReleaseEvidenceDto;
 	roadmap?: unknown;
 }
 

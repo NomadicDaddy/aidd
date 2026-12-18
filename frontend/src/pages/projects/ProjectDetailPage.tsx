@@ -167,6 +167,10 @@ export function ProjectDetailPage() {
 						maturity={detail.maturityDetail}
 						projectId={detail.id}
 						projectPath={detail.path}
+						release={{
+							deploymentExpected: detail.metadata.profile.deployment !== 'local',
+							evidence: detail.releaseEvidence,
+						}}
 					/>
 					<OverviewSummary project={detail} />
 					<OverviewMetadata

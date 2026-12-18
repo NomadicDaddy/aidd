@@ -10,6 +10,7 @@ import type { ProjectDetailDto, ProjectSummaryDto } from '../../../types.ts';
 
 import { buildProjectRouteIds, encodeProjectId } from '../../../paths.ts';
 import { buildDirectorProjectPriority } from '../../directorPriority.ts';
+import { readReleaseEvidence } from '../../maturity/releaseEvidence.ts';
 import { emptyCoverage } from '../../maturityCompute.ts';
 import { gatherProjectMetadata } from '../../projectMetadata.ts';
 import { evaluatePersistedProjectImplementationState } from '../implementation.ts';
@@ -47,6 +48,9 @@ export async function getProjectDetail(
 	const featureStats = toWebFeatureStats(summarizeFeatures(features));
 	const auditFreshnessContext = createAuditFreshnessContext();
 	const containingRoot = resolveContainingRoot(ctx.config.allowedRoots, projectDir);
+	// Git runs here and never in the list. Started now, it overlaps the file reads below, and it
+	// resolves to `unavailable` rather than rejecting.
+	const releaseEvidencePending = readReleaseEvidence(projectDir);
 
 	// Check the artifacts on disk before gatherProjectMetadata, so maturity and the rest of the
 	// response agree: a saved .artifacts-check.json can predate roadmap.json, which metadata reads
@@ -121,6 +125,7 @@ export async function getProjectDetail(
 		path: projectDir,
 		phase,
 		priorityHealth: healthyPriorityHealth,
+		releaseEvidence: await releaseEvidencePending,
 		root: containingRoot,
 		routeId,
 		...(roadmap !== undefined ? { roadmap } : {}),

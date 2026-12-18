@@ -9,8 +9,9 @@ metadata:
 # Deployment Readiness
 
 Prepare a managed application for deployment based on its assurance profile. This skill
-produces the evidence the maturity ladder's **Shipped** stage looks for: a deploy configuration
-matching the profile's `deployment` target, and the `.aidd/deployment.md` runbook. It never
+produces the evidence the maturity ladder's **Release evidence** stage looks for: a deploy
+configuration matching the profile's `deployment` target, and the `.aidd/deployment.md` runbook.
+The stage's third item, a local git tag, comes from tagging a release, not from this skill. It never
 performs a deployment and never touches credentials or secrets.
 
 ## Usage
@@ -28,11 +29,12 @@ If `[app]` is omitted, infer from the current working directory.
   is valid. If it is absent or invalid, follow `readProjectAssuranceProfile()` inference instead
   of assuming `local`: archives, Spernakit apps, and generic apps infer `local`, while Convex apps
   infer `cloud`. Record that the target was inferred.
-- The maturity ladder (`shared/src/metadata/maturity.ts`, stage `shipped`) recognizes deploy
+- The maturity ladder (`shared/src/metadata/maturity.ts`, the Release evidence stage, id
+  `shipped`) recognizes deploy
   config at any of: `.github/workflows/`, `Dockerfile`, `docker-compose.production.yml`,
   `fly.toml`, `netlify.toml`, `vercel.json`, `wrangler.jsonc`, `wrangler.toml`. For
   `deployment: local` profiles the deploy-config artifact is not required. Only the runbook
-  and a release tag.
+  and a local git tag.
 - Spernakit-derived apps (`spernakit_version`, or a `stack` declaration that resolves to the
   `spernakit` family, in `package.json`) already have a canonical container shape: one monolithic
   container (nginx + supervisord + Bun backend + built frontend), with TLS terminated by an

@@ -73,6 +73,41 @@ export interface MaturityArtifactDto {
 	waiver?: MaturityWaiverDto;
 }
 
+/**
+ * Where a local tag's commit sits against HEAD. `unknown` is a shallow history or a failed
+ * comparison: the commit is shown with no distance or divergence claimed.
+ */
+export type ReleaseTagPosition = 'after' | 'at-head' | 'before' | 'diverged' | 'unknown';
+
+/** One local tag found for the Release evidence stage's detail lines. */
+export interface ReleaseTagDto {
+	/** The tagged commit, peeled from an annotated tag. */
+	commit: string;
+	/** Tagger date for an annotated tag, the commit's committer date for a lightweight one. */
+	date: string;
+	/** Commits between the tag and HEAD for `before` and `after`; null otherwise. */
+	distance: null | number;
+	kind: 'annotated' | 'lightweight';
+	position: ReleaseTagPosition;
+	tag: string;
+}
+
+/**
+ * What a project's local tags point at, read on the detail view only. It never changes the stage's
+ * completion, which is local tag presence; a failed lookup is `unavailable`, never "no tags".
+ */
+export type ReleaseEvidenceDto =
+	| {
+			deployment: null | ReleaseTagDto;
+			head: string;
+			status: 'read';
+			version: null | ReleaseTagDto;
+	  }
+	| {
+			reason: 'git-failed' | 'no-head' | 'not-a-repository' | 'timed-out';
+			status: 'unavailable';
+	  };
+
 export interface MaturityStageDto {
 	artifacts: MaturityArtifactDto[];
 	/** Required rows with evidence, fresh or stale. */

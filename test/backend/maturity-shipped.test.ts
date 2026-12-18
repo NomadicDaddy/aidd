@@ -93,6 +93,24 @@ describe('maturity shipped stage', () => {
 		}
 	});
 
+	test('is labelled for what it checks: local tag presence, not a shipped revision', async () => {
+		const projectDir = await testTempDir('aidd-maturity-shipped-');
+		const catalogDir = await emptyCatalog();
+		try {
+			const stage = shippedStage(await computeFor(projectDir, catalogDir, serverProfile));
+			expect(stage.label).toBe('Release evidence');
+			expect(stage.description).toContain('at least one local git tag');
+			expect(stage.description).toContain(
+				'does not show the revision was distributed or deployed',
+			);
+			expect(stage.description).not.toMatch(/tagged release|shipped/i);
+			expect(stage.artifacts.find((a) => a.slug === 'release.tag')?.label).toBe('Local tag');
+		} finally {
+			await removeTempTree(projectDir);
+			await removeTempTree(catalogDir);
+		}
+	});
+
 	test('completes from runbook, deploy config, and a loose release tag', async () => {
 		const projectDir = await testTempDir('aidd-maturity-shipped-');
 		const catalogDir = await emptyCatalog();

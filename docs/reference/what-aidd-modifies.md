@@ -159,8 +159,8 @@ scaffolding restricts those copies to `.aidd/`; other runs honor their write all
 
 Deploy configuration (a `Dockerfile`, `wrangler.toml`, CI workflow, …) is never emitted
 autonomously. It comes only from the `deployment-readiness` skill — a code-changing
-directive run you launch yourself (one-shot or via the maturity ladder's Shipped stage) — and
-that skill also only fills in what's missing, never overwriting existing config. The
+directive run you launch yourself (one-shot or via the maturity ladder's Release evidence
+stage) — and that skill also only fills in what's missing, never overwriting existing config. The
 skill may add a missing `deploy` script to `package.json` when the project already shows what
 deploying means (it never adds one that only fails with a message), and creates or gap-fills
 `.aidd/deployment.md` while preserving its hand-written sections. The bundled `deploy` recipe runs

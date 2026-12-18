@@ -3,7 +3,7 @@ import type { BlueprintSetupActivity } from 'aidd-shared/metadata/blueprint-setu
 import type { ProjectStack } from 'aidd-shared/metadata/project-stack';
 
 import type { DirectorPriorityHealth } from '../director.ts';
-import type { MaturityBadge, MaturityDetail } from '../maturity.ts';
+import type { MaturityBadge, MaturityDetail, ReleaseEvidence } from '../maturity.ts';
 import type {
 	ProjectArtifactCheckSummary,
 	ProjectAssuranceProfile,
@@ -241,5 +241,7 @@ export interface ProjectDetail extends ProjectSummary {
 	};
 	maturityDetail: MaturityDetail;
 	metadata: ProjectMetadata;
+	/** What the local tags point at, beside the Release evidence stage. */
+	releaseEvidence: ReleaseEvidence;
 	roadmap?: unknown;
 }

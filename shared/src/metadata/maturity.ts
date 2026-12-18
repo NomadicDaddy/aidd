@@ -43,7 +43,7 @@ export interface MaturityStageDef {
 }
 
 /**
- * Deploy-config shapes recognized as evidence for the `shipped` stage. The
+ * Deploy-config shapes recognized as evidence for the Release evidence (`shipped`) stage. The
  * artifact is present when any one exists; directories count when non-empty.
  */
 const SHIPPED_DEPLOY_CONFIG_PATHS: readonly string[] = [
@@ -186,15 +186,17 @@ export const MATURITY_STAGES: readonly MaturityStageDef[] = [
 			},
 			{
 				kind: 'synthetic-release',
-				label: 'Release tag',
+				label: 'Local tag',
 				required: true,
 				slug: 'release.tag',
 			},
 		],
+		// The id stays `shipped`: it is an API, filter and waiver value. The words say only what
+		// is checked, which is local tag presence; the detail view says what the tags point at.
 		description:
-			'A deployment runbook, deploy configuration, and at least one tagged release exist.',
+			'A deployment runbook, deploy configuration where the profile needs it, and at least one local git tag exist. A tag marks a revision; it does not show the revision was distributed or deployed.',
 		id: 'shipped',
-		label: 'Shipped',
+		label: 'Release evidence',
 		order: 7,
 	},
 ];

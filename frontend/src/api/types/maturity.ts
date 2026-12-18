@@ -130,3 +130,33 @@ export interface MaturityDetail extends MaturityBadge {
 	refreshActions: MaturityNextAction[];
 	stages: MaturityStage[];
 }
+
+/**
+ * Where a local tag's commit sits against HEAD. `unknown` is a shallow history or a failed
+ * comparison: the commit is shown with no distance or divergence claimed.
+ */
+export type ReleaseTagPosition = 'after' | 'at-head' | 'before' | 'diverged' | 'unknown';
+
+/** One local tag found for the Release evidence stage's detail lines. */
+export interface ReleaseTag {
+	commit: string;
+	/** Tagger date for an annotated tag, the commit's committer date for a lightweight one. */
+	date: string;
+	distance: null | number;
+	kind: 'annotated' | 'lightweight';
+	position: ReleaseTagPosition;
+	tag: string;
+}
+
+/** What the local tags point at; a failed lookup is `unavailable`, never "no tags". */
+export type ReleaseEvidence =
+	| {
+			deployment: null | ReleaseTag;
+			head: string;
+			status: 'read';
+			version: null | ReleaseTag;
+	  }
+	| {
+			reason: 'git-failed' | 'no-head' | 'not-a-repository' | 'timed-out';
+			status: 'unavailable';
+	  };

@@ -195,20 +195,30 @@ stays in the denominator uncovered, but it settles its stage and is never the ne
 waiver always overrides the evidence, so a deferred row that later gets a report stays deferred
 until it is restored.
 
-| #   | Stage      | Required artifacts                                           |
-| --- | ---------- | ------------------------------------------------------------ |
-| 1   | Specified  | `spec.md`, `assertions.md`, `CONTEXT.md`                     |
-| 2   | Structured | `project-structure.md`, `project.md`, `project-profile.json` |
-| 3   | Mapped     | `screen-map.md`, `testing-scenarios.md`                      |
-| 4   | Planned    | `roadmap.json`, ≥1 `feature.json`                            |
-| 5   | Engaged    | `questions.md`, CHANGELOG entries, `docs/`                   |
-| 6   | Audited    | profile-applicable audits run regularly and pass             |
-| 7   | Shipped    | `.aidd/deployment.md`, deploy config, ≥1 release tag         |
+| #   | Stage            | Required artifacts                                           |
+| --- | ---------------- | ------------------------------------------------------------ |
+| 1   | Specified        | `spec.md`, `assertions.md`, `CONTEXT.md`                     |
+| 2   | Structured       | `project-structure.md`, `project.md`, `project-profile.json` |
+| 3   | Mapped           | `screen-map.md`, `testing-scenarios.md`                      |
+| 4   | Planned          | `roadmap.json`, ≥1 `feature.json`                            |
+| 5   | Engaged          | `questions.md`, CHANGELOG entries, `docs/`                   |
+| 6   | Audited          | profile-applicable audits run regularly and pass             |
+| 7   | Release evidence | `.aidd/deployment.md`, deploy config, ≥1 local git tag       |
 
-The Shipped stage is evidence-based: aidd never performs the deployment itself. The deploy-config
+The Release evidence stage (id `shipped`) checks for evidence only: aidd never performs the
+deployment itself, and the stage does not claim the current revision shipped. The deploy-config
 artifact (Dockerfile, `wrangler.toml`, `.github/workflows/`, …) only applies when the project
-profile's `deployment` is not `local`; the release-tag artifact is satisfied by any git tag,
-detected from `.git/refs/tags`/`packed-refs` without spawning git.
+profile's `deployment` is not `local`. For a local project `deployment.md` is its install or run
+guide, and no deployment is expected. The local-tag artifact is satisfied by any git tag, detected
+from `.git/refs/tags`/`packed-refs` without spawning git, so the projects list stays spawn-free.
+
+The project detail view adds what the tags point at, apart from the stage's completion. It reads
+the highest `vX.Y.Z` tag and the newest `deploy-YYYYMMDD-HHMMSS` marker (the deploy recipe's),
+taking the first of each that names a commit, and places each against HEAD: at HEAD, N commits
+before or after it, diverged, or unknown in a shallow history. One bounded git lookup does this,
+and a failed one says the tags could not be read rather than that there are none. A deploy marker
+shows the recipe ran, not what is running. GitHub, package registries and live servers are not
+read.
 
 `MATURITY_INVOCATIONS` maps each artifact to **how to create it**: a `skill` (e.g.
 `onboarding-interview` → `questions.md`), an `audit`, a `feature`, a `manual` edit (e.g.

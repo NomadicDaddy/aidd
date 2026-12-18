@@ -57,7 +57,7 @@ export const MATURITY_INVOCATIONS: Readonly<Record<string, MaturityInvocation>> 
 		skillId: 'onboarding-interview',
 	},
 	'release.tag': {
-		hint: 'Tag a release (e.g. `git tag v1.0.0`) once the app ships — or run the deploy recipe, which tags on success.',
+		hint: 'Tag a release locally (e.g. `git tag v1.0.0`), or run the deploy recipe, which writes a deploy-* tag on success.',
 		kind: 'manual',
 		target: 'git tag',
 	},

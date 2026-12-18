@@ -44,7 +44,7 @@ export const maturityFilterLabels: Record<MaturityFilter, string> = {
 	incomplete: 'Under 100%',
 	mapped: 'In mapped',
 	planned: 'In planned',
-	shipped: 'In shipped',
+	shipped: 'In release evidence',
 	specified: 'In specified',
 	structured: 'In structured',
 };

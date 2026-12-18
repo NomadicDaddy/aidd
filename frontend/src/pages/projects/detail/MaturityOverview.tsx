@@ -126,6 +126,9 @@ export function MaturityOverview({
 	// The state decides, never the percent: an uncomputed score is neither complete nor a reading.
 	const isComplete = maturity.state === 'complete';
 	const unavailable = maturity.state === 'unavailable';
+	// A complete checklist is every stage settled, which a deferral or stale evidence also does.
+	// "Fully matured" claims more, so it needs every applicable item fresh.
+	const fullyMatured = isComplete && maturity.coverage.fresh === maturity.coverage.applicable;
 	return (
 		<Card>
 			{/* The header is the card's first flow child at every width, not the first child of the
@@ -143,29 +146,40 @@ export function MaturityOverview({
 				}
 				className="mb-3"
 				headingLevel={3}
-				status={isComplete ? <Badge tone="emerald">Fully matured</Badge> : undefined}
+				status={
+					isComplete ? (
+						<Badge tone={fullyMatured ? 'emerald' : 'neutral'}>
+							{fullyMatured ? 'Fully matured' : 'Checklist complete'}
+						</Badge>
+					) : undefined
+				}
 				title="Project maturity"
 			/>
 			<div className="flex flex-wrap items-start gap-4 xl:flex-nowrap">
-				<div
-					className={`flex shrink-0 flex-col items-center gap-3 max-xl:w-full xl:sticky xl:top-4 ${isComplete ? 'max-sm:hidden' : ''}`}>
-					<MaturityRing
-						ariaLabel={maturityRingLabel('Project', maturity)}
-						centerCaption="Coverage"
-						percent={maturity.percent}
-						showCenterLabel={!unavailable}
-						size={144}
-						stages={maturity.stageStatuses}
-					/>
-					<div className="text-center">
-						<div className="text-sm font-semibold text-foreground">
-							{maturityStateLabel(maturity)}
-						</div>
-						{maturity.nextArtifactLabel ? (
-							<div className="text-xs text-muted-foreground">
-								Next: {maturity.nextArtifactLabel}
+				<div className="flex shrink-0 flex-col items-center gap-3 max-xl:w-full xl:sticky xl:top-4">
+					{/* A complete project's phone layout drops the ring and the stage list for the
+					    compact stage summary, but keeps the counts: they are what says a complete
+					    checklist's evidence is stale or deferred. */}
+					<div
+						className={`flex flex-col items-center gap-3 ${isComplete ? 'max-sm:hidden' : ''}`}>
+						<MaturityRing
+							ariaLabel={maturityRingLabel('Project', maturity)}
+							centerCaption="Coverage"
+							percent={maturity.percent}
+							showCenterLabel={!unavailable}
+							size={144}
+							stages={maturity.stageStatuses}
+						/>
+						<div className="text-center">
+							<div className="text-sm font-semibold text-foreground">
+								{maturityStateLabel(maturity)}
 							</div>
-						) : null}
+							{maturity.nextArtifactLabel ? (
+								<div className="text-xs text-muted-foreground">
+									Next: {maturity.nextArtifactLabel}
+								</div>
+							) : null}
+						</div>
 					</div>
 					<MaturityCoverageSummary maturity={maturity} />
 					{maturity.state === 'gap' && maturity.nextAction ? (
@@ -217,6 +231,7 @@ export function MaturityOverview({
 					{maturity.stages.map((stage) => {
 						return (
 							<MaturityStageBlock
+								auditCoverage={maturity.auditCoverage}
 								auditProfileLabel={maturity.auditProfileLabel}
 								disabled={disabled}
 								expanded={expandedStageIds.has(stage.id)}

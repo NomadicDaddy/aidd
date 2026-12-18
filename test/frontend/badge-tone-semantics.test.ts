@@ -24,8 +24,9 @@ describe('badge tone semantics', () => {
 		const interview = await source('pages/projects/detail/InterviewQuestionRow.tsx');
 
 		expect(artifact).toMatch(/<Badge tone="neutral">\s*Not applicable\s*<\/Badge>/u);
+		// A waived row (either kind) and a skipped one are neutral; only live status takes its tone.
 		expect(artifact).toMatch(
-			/skipped \? \([\s\S]*?<Badge tone="neutral">\s*Not applicable\s*<\/Badge>[\s\S]*?\) : \([\s\S]*?<Badge tone=\{status\.tone\}>/u,
+			/if \(waiver\) return <Badge tone="neutral">[\s\S]*?if \(skipped\) return <Badge tone="neutral">\s*Not applicable\s*<\/Badge>;[\s\S]*?return <Badge tone=\{status\.tone\}>/u,
 		);
 		expect(interview).toContain('<Badge tone="neutral">Draft</Badge>');
 	});

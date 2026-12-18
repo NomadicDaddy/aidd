@@ -1,22 +1,8 @@
-import type { MaturityCoverage, MaturityDetail } from '../../../api/types.ts';
+import type { MaturityDetail } from '../../../api/types.ts';
 
 import { coverageFraction } from '../../../lib/maturityState.ts';
 import { microLabelClass } from '../../../lib/typography.ts';
-
-/**
- * The counts behind a coverage figure. Stale is always named beside fresh, so evidence that exists
- * but is out of date never reads as current; waived is the deferred rows, which stay uncovered.
- */
-function countsLine(coverage: MaturityCoverage): string {
-	const parts = [
-		`${String(coverage.fresh)} fresh`,
-		`${String(coverage.stale)} stale`,
-		`${String(coverage.deferred)} waived`,
-		`${String(coverage.missing)} missing`,
-	];
-	if (coverage.notApplicable > 0) parts.push(`${String(coverage.notApplicable)} N/A`);
-	return parts.join(' · ');
-}
+import { coverageCountsLine } from './maturityOverviewUtils.ts';
 
 function Row({ label, value }: { label: string; value: string }) {
 	return (
@@ -36,8 +22,8 @@ export function MaturityCoverageSummary({ maturity }: { maturity: MaturityDetail
 	return (
 		<dl aria-label="Evidence coverage" className="space-y-1.5 text-center">
 			<Row label="Evidence coverage" value={coverageFraction(maturity)} />
-			<Row label="Evidence" value={countsLine(maturity.coverage)} />
-			<Row label="Audits" value={countsLine(maturity.auditCoverage)} />
+			<Row label="Evidence" value={coverageCountsLine(maturity.coverage)} />
+			<Row label="Audits" value={coverageCountsLine(maturity.auditCoverage)} />
 			<Row label="Features" value={featuresLine(maturity.features)} />
 		</dl>
 	);

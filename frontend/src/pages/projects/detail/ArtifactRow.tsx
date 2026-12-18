@@ -1,4 +1,4 @@
-import type { ProjectArtifactRecord } from '../../../api/types.ts';
+import type { MaturityWaiver, ProjectArtifactRecord } from '../../../api/types.ts';
 
 import { Badge } from '../../../components/ui/badge.tsx';
 import { microLabelClass } from '../../../lib/typography.ts';
@@ -8,6 +8,7 @@ import {
 	artifactViewerTarget,
 	type ArtifactViewerTarget,
 } from './artifactsUtils.ts';
+import { WAIVER_KIND_COPY, waiverText } from './maturityOverviewUtils.ts';
 
 interface ArtifactRowProps {
 	disabled: boolean;
@@ -15,6 +16,23 @@ interface ArtifactRowProps {
 	onToggleSkip?: ((slug: string, skip: boolean) => void) | undefined;
 	record: ProjectArtifactRecord;
 	skipped: boolean;
+	/**
+	 * The maturity row's waiver, when this record is also a maturity row. It stands over the
+	 * record's own check, as it does on the overview, so the row shows the decision and offers
+	 * Restore rather than Waive again.
+	 */
+	waiver?: MaturityWaiver | undefined;
+}
+
+function statusBadge(
+	record: ProjectArtifactRecord,
+	skipped: boolean,
+	waiver: MaturityWaiver | undefined,
+) {
+	if (waiver) return <Badge tone="neutral">{WAIVER_KIND_COPY[waiver.kind].label}</Badge>;
+	if (skipped) return <Badge tone="neutral">Not applicable</Badge>;
+	const status = artifactStatus(record);
+	return <Badge tone={status.tone}>{status.label}</Badge>;
 }
 
 /**
@@ -22,20 +40,26 @@ interface ArtifactRowProps {
  * identifier, label and badges are, and `ArtifactInventoryRow` decides how a row looks. The two
  * inventories on this tab render into the same list, so the second decision cannot be made twice.
  */
-export function ArtifactRow({ disabled, onOpen, onToggleSkip, record, skipped }: ArtifactRowProps) {
-	const status = artifactStatus(record);
+export function ArtifactRow({
+	disabled,
+	onOpen,
+	onToggleSkip,
+	record,
+	skipped,
+	waiver,
+}: ArtifactRowProps) {
+	const waived = skipped || waiver !== undefined;
 	return (
 		<ArtifactInventoryRow
 			badges={
 				<>
-					{skipped ? (
-						<Badge tone="neutral">Not applicable</Badge>
-					) : (
-						<Badge tone={status.tone}>{status.label}</Badge>
-					)}
+					{statusBadge(record, skipped, waiver)}
 					<span className={`${microLabelClass} text-muted-foreground`}>
 						{record.severity}
 					</span>
+					{waiver ? (
+						<span className="text-xs text-muted-foreground">{waiverText(waiver)}</span>
+					) : null}
 				</>
 			}
 			disabled={disabled}
@@ -43,9 +67,9 @@ export function ArtifactRow({ disabled, onOpen, onToggleSkip, record, skipped }:
 			label={record.label}
 			mtime={record.mtime}
 			onOpen={onOpen}
-			onToggleSkip={onToggleSkip ? () => onToggleSkip(record.label, !skipped) : undefined}
+			onToggleSkip={onToggleSkip ? () => onToggleSkip(record.label, !waived) : undefined}
 			sizeBytes={record.exists ? record.sizeBytes : null}
-			skipped={skipped}
+			skipped={waived}
 			viewerTarget={artifactViewerTarget(record)}
 		/>
 	);

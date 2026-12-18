@@ -5,6 +5,7 @@ import { default as CircleDot } from 'lucide-react/dist/esm/icons/circle-dot';
 import type {
 	MaturityArtifact,
 	MaturityAuditEntry,
+	MaturityCoverage,
 	MaturityDetail,
 	MaturityNextAction,
 	MaturityStage,
@@ -92,6 +93,23 @@ export function stageCountLabel(stage: MaturityStage): string {
 	const parts = [`${String(stage.complete)}/${String(stage.required)}`];
 	if (stage.deferred > 0) parts.push(`${String(stage.deferred)} deferred`);
 	if (stage.notApplicable > 0) parts.push(`${String(stage.notApplicable)} N/A`);
+	return parts.join(' · ');
+}
+
+/**
+ * The counts behind a coverage figure, as the overview and the Audited stage show them. Stale is
+ * always named beside fresh, so evidence that exists but is out of date never reads as current.
+ * Deferred rows stay in the count, uncovered; rows not applicable are named apart, since they have
+ * left it.
+ */
+export function coverageCountsLine(coverage: MaturityCoverage): string {
+	const parts = [
+		`${String(coverage.fresh)} fresh`,
+		`${String(coverage.stale)} stale`,
+		`${String(coverage.deferred)} deferred`,
+		`${String(coverage.missing)} missing`,
+	];
+	if (coverage.notApplicable > 0) parts.push(`${String(coverage.notApplicable)} N/A`);
 	return parts.join(' · ');
 }
 

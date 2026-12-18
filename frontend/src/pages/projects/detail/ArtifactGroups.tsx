@@ -13,6 +13,7 @@ import {
 	artifactRecordSummary,
 	artifactStateSummary,
 	artifactSummaryPresentation,
+	type ArtifactSummaryPresentation,
 } from './artifactGroupFilters.ts';
 import { ArtifactRow } from './ArtifactRow.tsx';
 import { type ArtifactViewerTarget, buildArtifactInventory } from './artifactsUtils.ts';
@@ -44,6 +45,35 @@ function InventoryFilter({
 			options={artifactFilterOptions}
 			value={value}
 		/>
+	);
+}
+
+/** A group heading's status badge, and the counts it leaves out named beside it. */
+function GroupSummaryBadges({
+	shown,
+	summary,
+}: {
+	shown: number;
+	summary: ArtifactSummaryPresentation;
+}) {
+	return (
+		<>
+			<Badge tone={summary.tone}>{summary.label}</Badge>
+			{summary.missing > 0 && summary.stale > 0 ? (
+				<Badge tone="amber">{summary.stale} stale</Badge>
+			) : null}
+			{/* The main badge names deferred entries only when nothing is missing or stale, so
+			    beside a missing or stale count they are named here. */}
+			{summary.deferred > 0 && summary.missing + summary.stale > 0 ? (
+				<Badge tone="neutral">{summary.deferred} deferred</Badge>
+			) : null}
+			{/* Skipped entries are excluded from the badge's count, so a group carrying some says
+			    so here. Suppressed when the badge already reads "not applicable", which is the
+			    whole-group case. */}
+			{summary.skipped > 0 && summary.skipped !== shown ? (
+				<Badge tone="neutral">{summary.skipped} not applicable</Badge>
+			) : null}
+		</>
 	);
 }
 
@@ -170,19 +200,10 @@ export function ArtifactGroups({
 								<span className="text-xs text-muted-foreground tabular-nums">
 									{group.entries.length} of {group.total}
 								</span>
-								<Badge tone={group.summary.tone}>{group.summary.label}</Badge>
-								{group.summary.missing > 0 && group.summary.stale > 0 ? (
-									<Badge tone="amber">{group.summary.stale} stale</Badge>
-								) : null}
-								{/* Skipped entries are excluded from the badge's count, so a group
-								    carrying some says so here. Suppressed when the badge already
-								    reads "not applicable", which is the whole-group case. */}
-								{group.summary.skipped > 0 &&
-								group.summary.skipped !== group.entries.length ? (
-									<Badge tone="neutral">
-										{group.summary.skipped} not applicable
-									</Badge>
-								) : null}
+								<GroupSummaryBadges
+									shown={group.entries.length}
+									summary={group.summary}
+								/>
 							</summary>
 							<div className="mt-2 flex flex-col gap-2">
 								{group.entries.map(({ artifact, record }) =>
@@ -194,6 +215,7 @@ export function ArtifactGroups({
 											onToggleSkip={onToggleSkip}
 											record={record}
 											skipped={skipSet.has(artifact.slug)}
+											waiver={artifact.waiver}
 										/>
 									) : (
 										<MaturityArtifactRow

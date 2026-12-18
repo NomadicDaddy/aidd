@@ -7,6 +7,7 @@ import { metadataPath } from 'aidd-shared/metadata/paths';
 
 import {
 	applyMaturityWaiverChange,
+	auditWaiver,
 	loadMaturityWaivers,
 	parseMaturityWaiverFile,
 	waivedStatus,
@@ -92,6 +93,48 @@ describe('maturity waiver round-trip', () => {
 		).rejects.toThrow();
 	});
 
+	// The audit row reads a waiver under `audit:NAME` or a bare `NAME`, and sends `audit:NAME`. Once
+	// the write cleared only the key it was sent, so Restore left a bare-name waiver in force.
+	test('restoring an audit clears a waiver stored under its bare name', async () => {
+		const projectDir = await makeProject('bare-restore');
+		await writeFile(
+			join(metadataPath(projectDir), MATURITY_SKIP_FILE),
+			`${JSON.stringify({ reasons: { SECURITY: 'No network' }, skip: ['SECURITY', 'spec.md'] })}\n`,
+		);
+		expect(auditWaiver(await loadMaturityWaivers(projectDir), 'SECURITY')?.kind).toBe(
+			'not_applicable',
+		);
+		await updateMaturityWaiver(resolver(projectDir), 'p', {
+			slug: 'audit:SECURITY',
+			state: 'applicable',
+		});
+		const waivers = await loadMaturityWaivers(projectDir);
+		expect(auditWaiver(waivers, 'SECURITY')).toBeUndefined();
+		expect([...waivers.keys()]).toEqual(['spec.md']);
+	});
+
+	test('waiving an audit held under both keys leaves only the new decision', async () => {
+		const projectDir = await makeProject('both-keys');
+		await writeFile(
+			join(metadataPath(projectDir), MATURITY_SKIP_FILE),
+			`${JSON.stringify({ deferred: { HYGIENE: 'Old' }, skip: ['audit:HYGIENE'] })}\n`,
+		);
+		await updateMaturityWaiver(resolver(projectDir), 'p', {
+			slug: 'audit:HYGIENE',
+			state: 'deferred',
+			text: 'After v2',
+		});
+		const waivers = await loadMaturityWaivers(projectDir);
+		expect([...waivers.entries()]).toEqual([
+			['audit:HYGIENE', { kind: 'deferred', text: 'After v2' }],
+		]);
+		await updateMaturityWaiver(resolver(projectDir), 'p', {
+			slug: 'audit:HYGIENE',
+			state: 'applicable',
+		});
+		expect(auditWaiver(await loadMaturityWaivers(projectDir), 'HYGIENE')).toBeUndefined();
+	});
+
 	test('a file named maturity-skip.json is NOT read', async () => {
 		const projectDir = await makeProject('other-name');
 		await writeFile(
@@ -134,6 +177,13 @@ describe('maturity waiver changes', () => {
 			reasons: {},
 			skip: ['screen-map.md'],
 		});
+	});
+
+	test('a slug that is not an audit clears only its own key', () => {
+		const file = { deferred: {}, reasons: {}, skip: ['spec', 'audit:spec'] };
+		expect(applyMaturityWaiverChange(file, { slug: 'spec', state: 'applicable' }).skip).toEqual(
+			['audit:spec'],
+		);
 	});
 
 	test('a hand edit naming a slug in both lists reads as not applicable', () => {

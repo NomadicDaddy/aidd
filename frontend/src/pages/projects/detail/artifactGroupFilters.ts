@@ -3,7 +3,7 @@ import type { Tone } from '../../../lib/tones.ts';
 import type { ArtifactInventoryEntry } from './artifactsUtils.ts';
 
 export type ArtifactFilter = 'all' | 'missing' | 'stale';
-type ArtifactState = 'fresh' | 'skipped' | Exclude<ArtifactFilter, 'all'>;
+type ArtifactState = 'deferred' | 'fresh' | 'skipped' | Exclude<ArtifactFilter, 'all'>;
 
 export interface ArtifactRecordSummary {
 	fresh: number;
@@ -15,6 +15,7 @@ export interface ArtifactRecordSummary {
 }
 
 export interface ArtifactSummaryPresentation {
+	deferred: number;
 	label: string;
 	missing: number;
 	skipped: number;
@@ -22,19 +23,27 @@ export interface ArtifactSummaryPresentation {
 	tone: Tone;
 }
 
-/** One status sentence for grouped maturity entries and ungrouped artifact records. */
+/**
+ * One status sentence for grouped maturity entries and ungrouped artifact records. A deferred entry
+ * is uncovered by decision, so a group holding one never reads as healthy. Only maturity entries
+ * can be deferred; artifact records leave the count at zero.
+ */
 export function artifactSummaryPresentation({
+	deferred = 0,
 	missing,
 	skipped,
 	stale,
 	total,
-}: Pick<
+}: {
+	deferred?: number;
+} & Pick<
 	ArtifactRecordSummary,
 	'missing' | 'skipped' | 'stale' | 'total'
 >): ArtifactSummaryPresentation {
-	const counts = { missing, skipped, stale };
+	const counts = { deferred, missing, skipped, stale };
 	if (missing > 0) return { ...counts, label: `${missing} missing`, tone: 'red' };
 	if (stale > 0) return { ...counts, label: `${stale} stale`, tone: 'amber' };
+	if (deferred > 0) return { ...counts, label: `${deferred} deferred`, tone: 'neutral' };
 	if (skipped > 0 && skipped === total)
 		return { ...counts, label: 'Not applicable', tone: 'neutral' };
 	return { ...counts, label: 'Healthy', tone: 'emerald' };
@@ -64,13 +73,27 @@ export function artifactRecordState(
 	return skipSet.has(record.label) ? 'skipped' : freshnessState(record);
 }
 
+/**
+ * An entry's waiver, which stands over any evidence. `status === 'skipped'` is the maturity
+ * report's own answer for an entry with no record, which MaturityArtifactRow already reads
+ * directly, so it means the same as the skip set. A deferral is the report's answer too, and it
+ * stands over a disk record's freshness as it does over the row's own evidence, so a deferred row
+ * never files under missing or healthy.
+ */
+function waivedEntryState(
+	entry: ArtifactInventoryEntry,
+	skipSet: Set<string>,
+): 'deferred' | 'skipped' | null {
+	if (skipSet.has(entry.artifact.slug) || entry.artifact.status === 'skipped') return 'skipped';
+	return entry.artifact.status === 'deferred' ? 'deferred' : null;
+}
+
 export function artifactEntryState(
 	entry: ArtifactInventoryEntry,
 	skipSet: Set<string>,
 ): ArtifactState {
-	// `status === 'skipped'` is the maturity report's own answer for an entry with no record, which
-	// MaturityArtifactRow already reads directly. Both sources mean the same thing here.
-	if (skipSet.has(entry.artifact.slug) || entry.artifact.status === 'skipped') return 'skipped';
+	const waived = waivedEntryState(entry, skipSet);
+	if (waived) return waived;
 	if (entry.record) return freshnessState(entry.record);
 	if (entry.artifact.status === 'missing' || entry.artifact.status === 'fail') return 'missing';
 	return entry.artifact.status === 'stale' ? 'stale' : 'fresh';
@@ -106,8 +129,13 @@ export function artifactStateSummary(
 	skipSet: Set<string>,
 ): ArtifactSummaryPresentation {
 	const states = entries.map((entry) => artifactEntryState(entry, skipSet));
-	const missing = states.filter((state) => state === 'missing').length;
-	const skipped = states.filter((state) => state === 'skipped').length;
-	const stale = states.filter((state) => state === 'stale').length;
-	return artifactSummaryPresentation({ missing, skipped, stale, total: states.length });
+	const count = (wanted: ArtifactState): number =>
+		states.filter((state) => state === wanted).length;
+	return artifactSummaryPresentation({
+		deferred: count('deferred'),
+		missing: count('missing'),
+		skipped: count('skipped'),
+		stale: count('stale'),
+		total: states.length,
+	});
 }

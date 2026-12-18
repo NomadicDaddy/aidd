@@ -74,12 +74,30 @@ export function waiversBySlug(file: MaturityWaiverFile): Map<string, MaturityWai
 	return waivers;
 }
 
-function withoutKey(record: Record<string, string>, key: string): Record<string, string> {
-	return Object.fromEntries(Object.entries(record).filter(([entryKey]) => entryKey !== key));
+const AUDIT_SLUG_PREFIX = 'audit:';
+
+/**
+ * Every key the file may hold a slug's waiver under. An audit row is read under its `audit:` slug
+ * or its bare name (auditWaiver), so a change to it clears both; any other slug is its own key.
+ * @param slug The slug being changed.
+ * @returns The keys to clear.
+ */
+function waiverKeys(slug: string): ReadonlySet<string> {
+	return slug.startsWith(AUDIT_SLUG_PREFIX)
+		? new Set([slug, slug.slice(AUDIT_SLUG_PREFIX.length)])
+		: new Set([slug]);
+}
+
+function withoutKeys(
+	record: Record<string, string>,
+	keys: ReadonlySet<string>,
+): Record<string, string> {
+	return Object.fromEntries(Object.entries(record).filter(([key]) => !keys.has(key)));
 }
 
 /**
- * The file after one slug's change: the slug leaves both lists, then joins the one its state names.
+ * The file after one slug's change: the slug leaves both lists (an audit's bare name with it), then
+ * joins the one its state names.
  * @param file The waiver file as read.
  * @param change The slug, its new state and, for a waiver, its text.
  * @returns The new waiver file.
@@ -88,9 +106,10 @@ export function applyMaturityWaiverChange(
 	file: MaturityWaiverFile,
 	change: MaturityWaiverChange,
 ): MaturityWaiverFile {
-	const reasons = withoutKey(file.reasons, change.slug);
-	const deferred = withoutKey(file.deferred, change.slug);
-	const skip = file.skip.filter((slug) => slug !== change.slug);
+	const keys = waiverKeys(change.slug);
+	const reasons = withoutKeys(file.reasons, keys);
+	const deferred = withoutKeys(file.deferred, keys);
+	const skip = file.skip.filter((slug) => !keys.has(slug));
 	const text = change.text?.trim() ?? '';
 	if (change.state !== 'applicable' && text === '') {
 		throw new Error('A waiver needs its reason or decision.');
@@ -151,5 +170,5 @@ export function auditWaiver(
 	waivers: ReadonlyMap<string, MaturityWaiverDto>,
 	auditName: string,
 ): MaturityWaiverDto | undefined {
-	return waivers.get(`audit:${auditName}`) ?? waivers.get(auditName);
+	return waivers.get(`${AUDIT_SLUG_PREFIX}${auditName}`) ?? waivers.get(auditName);
 }

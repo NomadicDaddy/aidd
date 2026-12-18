@@ -89,9 +89,11 @@ describe('the coverage gauge', () => {
 		expect(rendered.overviewGap).not.toContain('>Maturity<');
 	});
 
-	test('names fresh, stale, waived and missing evidence, and the audits apart', () => {
-		expect(rendered.overviewGap).toContain('5 fresh · 2 stale · 1 waived · 2 missing · 1 N/A');
-		expect(rendered.overviewGap).toContain('1 fresh · 0 stale · 1 waived · 1 missing');
+	test('names fresh, stale, deferred and missing evidence, and the audits apart', () => {
+		expect(rendered.overviewGap).toContain(
+			'5 fresh · 2 stale · 1 deferred · 2 missing · 1 N/A',
+		);
+		expect(rendered.overviewGap).toContain('1 fresh · 0 stale · 1 deferred · 1 missing');
 	});
 
 	test('shows passing and open features beside coverage, labelled Open', () => {

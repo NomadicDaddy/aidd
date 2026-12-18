@@ -50,7 +50,7 @@ describe('project detail information design', () => {
 		expect(groups.match(/<details/gu)?.length).toBeGreaterThanOrEqual(3);
 		expect(groups).toContain('<summary className=');
 		expect(groups).toContain('<DisclosureMarker />');
-		expect(groups).toContain('group.summary.missing > 0');
+		expect(groups).toContain('summary.missing > 0 && summary.stale > 0');
 		expect(groups).toContain('[&[open]]:col-span-full');
 	});
 

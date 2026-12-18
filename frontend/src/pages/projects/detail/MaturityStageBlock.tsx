@@ -1,10 +1,11 @@
-import type { MaturityStage } from '../../../api/types.ts';
+import type { MaturityCoverage, MaturityStage } from '../../../api/types.ts';
 
 import { DisclosureMarker } from '../../../components/shared/DisclosureMarker.tsx';
 import { Badge } from '../../../components/ui/badge.tsx';
 import { MaturityArtifactRow } from './MaturityArtifactRow.tsx';
 import { MaturityAuditRow } from './MaturityAuditRow.tsx';
 import {
+	coverageCountsLine,
 	STAGE_BADGE_TONE,
 	STAGE_ICON_BY_STATUS,
 	STAGE_ICON_TONE,
@@ -12,6 +13,8 @@ import {
 } from './maturityOverviewUtils.ts';
 
 interface MaturityStageBlockProps {
+	/** The project's audit counts, shown split by freshness in the Audited stage's panel. */
+	auditCoverage?: MaturityCoverage | undefined;
 	auditProfileLabel: null | string;
 	disabled: boolean;
 	expanded: boolean;
@@ -24,6 +27,7 @@ interface MaturityStageBlockProps {
 }
 
 export function MaturityStageBlock({
+	auditCoverage,
 	auditProfileLabel,
 	disabled,
 	expanded,
@@ -93,6 +97,12 @@ export function MaturityStageBlock({
 						<div className="text-xs text-muted-foreground">
 							Profile: {auditProfileLabel} — {applicableCount} audit
 							{applicableCount === 1 ? '' : 's'} applicable
+						</div>
+					) : null}
+					{/* The header's count joins fresh and stale as covered; the panel splits it. */}
+					{isAuditStage && auditCoverage ? (
+						<div className="text-xs text-muted-foreground tabular-nums">
+							{coverageCountsLine(auditCoverage)}
 						</div>
 					) : null}
 					{isAuditStage

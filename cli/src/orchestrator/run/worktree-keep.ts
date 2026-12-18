@@ -96,6 +96,16 @@ async function refuseUnsupported(dir: string): Promise<void> {
 		throw new KeepRefusal('the index has skip-worktree entries');
 }
 
+/** A tree holding a nested git checkout records it only as a gitlink (mode 160000), a commit id
+ * with none of the nested checkout's own uncommitted files or history, so the ref couldn't bring
+ * it back. Such a checkout is kept whole instead. Checked on both trees, since `add -A` turns an
+ * untracked nested checkout into a gitlink of its own. */
+async function refuseGitlinks(dir: string, tree: string): Promise<void> {
+	const entries = await must(dir, ['ls-tree', '-r', tree], 'listing the snapshot');
+	if (entries.split('\n').some((line) => line.startsWith('160000 ')))
+		throw new KeepRefusal('it holds a nested git checkout, which a kept ref cannot restore');
+}
+
 /** The on-disk state, read into a fresh index of the staged tree rather than a copy of the real
  * index, so no index flag (assume-unchanged, fsmonitor-valid) can hide an edit: every file is
  * hashed again. Starting from the staged tree keeps a force-added ignored file tracked. */
@@ -118,7 +128,9 @@ async function snapshot(dir: string): Promise<Snapshot> {
 		const head = await must(dir, ['rev-parse', '--verify', 'HEAD^{commit}'], 'reading HEAD');
 		const staged = await indexCopy(dir, tmp);
 		const indexTree = await treeWithoutMetadata(dir, staged, 'index');
+		await refuseGitlinks(dir, indexTree);
 		const workingTree = await workingTreeOf(dir, tmp, indexTree);
+		await refuseGitlinks(dir, workingTree);
 		return { head, indexTree, workingTree };
 	} finally {
 		await rm(tmp, { force: true, recursive: true }).catch(() => {});

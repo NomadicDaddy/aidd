@@ -145,6 +145,29 @@ describe('teardown keeps uncommitted work on a named ref', () => {
 		});
 	});
 
+	test('a nested git checkout, untracked or staged, keeps the checkout and its content', async () => {
+		await withRun(async ({ projectDir, worktree }) => {
+			const nested = join(worktree.dir, 'vendor', 'lib');
+			await mkdir(nested, { recursive: true });
+			await git(nested, ['init', '-q']);
+			await put(nested, 'only-here.txt', 'nested bytes\n');
+			await put(worktree.dir, 'src/a.txt', 'outer work\n');
+			// With no commit of its own, git can't index the nested repo at all.
+			const noCommit = await removeRunWorktree(projectDir, worktree, ['rec-1']);
+			expect(noCommit.kind).toBe('kept');
+			const commit = ['-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit'];
+			await git(nested, [...commit, '-q', '--allow-empty', '-m', 'n']);
+			const reason = 'it holds a nested git checkout, which a kept ref cannot restore';
+			const untracked = await removeRunWorktree(projectDir, worktree, ['rec-1']);
+			expect(untracked).toMatchObject({ kind: 'kept', reason });
+			await git(worktree.dir, ['add', '--', 'vendor/lib']);
+			const staged = await removeRunWorktree(projectDir, worktree, ['rec-1']);
+			expect(staged).toMatchObject({ kind: 'kept', reason });
+			expect(existsSync(join(nested, 'only-here.txt'))).toBe(true);
+			expect(await git(projectDir, ['for-each-ref', 'refs/aidd/kept/'])).toBe('');
+		});
+	});
+
 	test('a skip-worktree entry keeps the checkout, with its reason', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await git(worktree.dir, ['update-index', '--skip-worktree', '--', 'src/a.txt']);

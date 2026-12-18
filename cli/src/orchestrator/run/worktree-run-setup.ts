@@ -278,5 +278,5 @@ async function discardCodingWorktree(projectDir: string, worktree: RunWorktree):
 		);
 		return;
 	}
-	await removeRunWorktree(projectDir, worktree).catch(() => {});
+	await removeRunWorktree(projectDir, worktree);
 }

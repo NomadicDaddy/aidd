@@ -216,7 +216,7 @@ export function planMilestoneDelete(
 				{ featureDirectory, from: target, reason: 'delete-cascade', to: destination },
 			]),
 	);
-	// A moved, completed record goes to the milestone it shipped in, as a merge does.
+	// A moved, completed record goes where its shipped version now falls, as a merge does.
 	const seeds = cascadeWithShippedPlacement(survivors, features, cascade, destination);
 	return repairPlacement(survivors, features, seeds);
 }

@@ -144,10 +144,12 @@ export function withFeatureMilestone(
 }
 
 /**
- * The seeds for a delete or merge: each record its cascade moves, sent to the milestone it shipped
- * in when that is earlier than the target, and to the target otherwise. The shipped destinations
- * are worked out on a roadmap where the moved records already sit in the target, because that is
- * where the cascade would put them, but each seed keeps the record's real source as `from`.
+ * The seeds for a delete or merge: each record its cascade moves, sent to the surviving milestone
+ * whose version range holds its shipped version when that is earlier than the target, and to the
+ * target otherwise. A record shipped in a removed milestone's own releases so falls to the milestone
+ * before it. The shipped destinations are worked out on a roadmap where the moved records already
+ * sit in the target, because that is where the cascade would put them, but each seed keeps the
+ * record's real source as `from`.
  * Completed records misplaced elsewhere are not the cascade's business (Morticia #102359,
  * Roger #102362).
  */

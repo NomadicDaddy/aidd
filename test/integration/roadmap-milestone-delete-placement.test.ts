@@ -1,6 +1,7 @@
 // remediation-20261217-milestone-delete-reconciles-shipped-placement: a delete moves its records to
-// the target with the cascade, and a moved, completed record goes to the milestone it shipped in, as a
-// merge does. Records the delete does not move are left as they are.
+// the target with the cascade, and a moved, completed record goes to the surviving milestone whose
+// range holds its shipped version when that is earlier, as a merge does. Records the delete does not
+// move are left as they are.
 
 import type { Feature } from 'aidd-shared/metadata/features';
 
@@ -47,6 +48,19 @@ describe('planMilestoneDelete reconciles shipped placement for the records it mo
 			{ featureDirectory: 'shipped', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
 		]);
 		expect(plan.roadmap.features.shipped?.milestone).toBe('v1.0');
+	});
+
+	// The deleted milestone's own releases fall to the surviving milestone whose range holds them,
+	// the one before it, as a merge or Auto-place would place them afterwards (Morticia #104203).
+	test("one shipped in the deleted milestone's own line goes to the milestone before it", () => {
+		const plan = planMilestoneDelete(
+			roadmap({ own: 'v2.0' }),
+			[completed('own', '2.0.1')],
+			'v2.0',
+		);
+		expect(plan.moves).toEqual([
+			{ featureDirectory: 'own', from: 'v2.0', reason: 'shipped-version', to: 'v1.0' },
+		]);
 	});
 
 	test("one shipped in the target's line stays at the target", () => {

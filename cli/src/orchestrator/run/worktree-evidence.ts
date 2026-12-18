@@ -14,6 +14,7 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import type { MergeConflictResolver } from './merge-resolver.ts';
 import type { MergeCheck, RefusedLanding } from './staged-reference-landing.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
+import type { Teardown } from './worktree-teardown.ts';
 
 import { persistRunEvidence } from './iteration-evidence.ts';
 import { type MergeBackStatus, mergeRunBack } from './worktree-manager.ts';
@@ -37,6 +38,8 @@ export interface WorktreeFinalization {
 	evidencePersistFailed?: true;
 	/** Present on a held run: the immutable pin `aidd land` lands, recorded in the ledger. */
 	held?: HeldRunPin;
+	/** Records whose kept-work pointer could not be written; the ledger line names them instead. */
+	keptPointerUnwritten?: string[];
 	/** Present when merge-back refused commits that touch staged-reference paths: every one, with its
 	 * origin. The worktree is preserved, metadata withheld and the run parks (exit 77) as for any
 	 * blocked merge; this says why. */
@@ -52,6 +55,8 @@ export interface WorktreeFinalization {
 	metadataConflict?: string[];
 	/** Present when the run must surface a non-success code (parked merge, exit 77). */
 	overrideExitCode?: number;
+	/** Present when teardown ran: whether the checkout went, and any uncommitted work it kept. */
+	teardown?: Teardown;
 	/** Why a requested hold kept the worktree without holding it (`mergeStatus: 'withheld'`). */
 	withheldReason?: string;
 }
@@ -62,6 +67,7 @@ export type FinalizeWorktree = (
 	exitCode: number,
 	mergeCheck?: MergeCheck,
 	guarded?: readonly string[],
+	records?: readonly string[],
 ) => Promise<WorktreeFinalization>;
 
 /** Decide a finished worktree run's fate:
@@ -97,6 +103,8 @@ export async function finalizeRunWorktree(input: {
 	/** The staged-reference merge check: the checked tip merge-back takes, and the guarded paths. */
 	mergeCheck?: MergeCheck | undefined;
 	projectDir: string;
+	/** The records the run selected, named in any kept work's trailers. */
+	records?: readonly string[];
 	resolveConflict?: MergeConflictResolver;
 	session: WorktreeMetadataSession;
 	worktree: WorktreePlan;
@@ -115,16 +123,17 @@ export async function finalizeRunWorktree(input: {
 				`preserving worktree ${worktree.dir} so the run's iteration logs are not destroyed — recover its .aidd/iterations manually.`,
 		);
 	}
-	const removeOrPreserve = async (): Promise<void> => {
-		if (evidencePersisted) await removeRunWorktree(projectDir, worktree);
-	};
+	const removeOrPreserve = async (): Promise<{ teardown?: Teardown }> =>
+		evidencePersisted
+			? { teardown: await removeRunWorktree(projectDir, worktree, input.records) }
+			: {};
 	const evidenceFlag = evidencePersisted ? {} : ({ evidencePersistFailed: true } as const);
 	if (!keepsRunWork(exitCode)) {
-		await removeOrPreserve();
+		const removal = await removeOrPreserve();
 		console.log(
 			`[worktree] run failed (exit ${exitCode}); ${evidencePersisted ? 'discarded' : 'preserved (evidence unrecovered)'} worktree ${worktree.branch} (live tree untouched, ${evidenceFiles} evidence file(s) preserved).`,
 		);
-		return { ...evidenceFlag, evidenceFiles, mergeStatus: 'discarded' };
+		return { ...evidenceFlag, ...removal, evidenceFiles, mergeStatus: 'discarded' };
 	}
 	// Metadata-conflict check BEFORE the merge: a park must mean nothing reached the live tree.
 	// Checking after mergeRunBack would land the run's code and THEN report a park — leaving the
@@ -170,12 +179,13 @@ export async function finalizeRunWorktree(input: {
 				overrideExitCode: orchestratorExitCodes.mergeConflictParked,
 			};
 		}
-		await removeOrPreserve();
+		const removal = await removeOrPreserve();
 		console.log(
 			`[worktree] merge-back ${merge.status}; applied ${result.applied.length} metadata file(s) (${result.deleted.length} deleted), ${evidencePersisted ? 'removed' : 'preserved (evidence unrecovered)'} worktree ${worktree.branch}.`,
 		);
 		return {
 			...evidenceFlag,
+			...removal,
 			evidenceFiles,
 			mergeStatus: merge.status,
 			metadataApplied: result.applied.length,

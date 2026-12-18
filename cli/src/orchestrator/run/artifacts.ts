@@ -120,8 +120,13 @@ export async function writeRunSummary(
 	runEndSummaryParts.push(...runEndGuardFindings(acc));
 	const summaryWithRunEndChecks = runEndSummaryParts.join('; ');
 	if (residualDirtySourceFiles.length > 0) {
+		// A worktree run's files go with its checkout: teardown keeps them on a ref first, and the
+		// worktree line after this one names it (or says why the checkout stayed).
+		const next = plan.worktree
+			? 'teardown keeps them on refs/aidd/kept/ before it removes the worktree'
+			: 'review and commit or discard them';
 		console.warn(
-			`[orchestrator] this run left ${residualDirtySourceFiles.length} source file(s) uncommitted at run end: ${residualDirtySourceFiles.join(', ')} — review and commit or discard them.`,
+			`[orchestrator] this run left ${residualDirtySourceFiles.length} source file(s) uncommitted at run end: ${residualDirtySourceFiles.join(', ')} — ${next}.`,
 		);
 	}
 	if (unattributedDirtySourceFiles.length > 0) {

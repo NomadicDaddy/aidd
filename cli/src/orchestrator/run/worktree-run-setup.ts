@@ -22,6 +22,7 @@ import { auditIntegritySummary, finalizeAuditWorktree } from './audit-worktree.t
 import { type HoldRequest, holdRequested, joinRequested, withHold } from './hold-request.ts';
 import { persistRunEvidence } from './iteration-evidence.ts';
 import { finalizeJoinedHold, rollbackJoinedHold } from './joined-hold.ts';
+import { withKeptPointers } from './kept-pointers.ts';
 import { finalizeRunWorktree, keepsRunWork } from './worktree-evidence.ts';
 import { finalizeHeldWorktree } from './worktree-hold.ts';
 import { createRunWorktree } from './worktree-manager.ts';
@@ -152,6 +153,7 @@ export function worktreeOrchestratorDeps(
 			exitCode: number,
 			mergeCheck?: MergeCheck,
 			guarded?: readonly string[],
+			records?: readonly string[],
 		) =>
 			plan.mode === 'audit'
 				? finalizeAuditWorktree(plan.projectDir, worktree)
@@ -160,9 +162,11 @@ export function worktreeOrchestratorDeps(
 						guarded: guarded ?? [],
 						mergeCheck,
 						projectDir: plan.projectDir,
+						records: records ?? [],
 						resolveConflict,
 						retakeCheckout,
 						session: context.session,
+						store: canonicalStore,
 						worktree,
 					}),
 		ledgerStore: canonicalStore,
@@ -176,12 +180,14 @@ async function finalizeCodingWorktree(input: {
 	guarded: readonly string[];
 	mergeCheck: MergeCheck | undefined;
 	projectDir: string;
+	records: readonly string[];
 	resolveConflict: MergeConflictResolver;
 	retakeCheckout: RetakeCheckout | undefined;
 	session: WorktreeMetadataSession;
+	store: AiddStore;
 	worktree: WorktreePlan;
 }): Promise<WorktreeFinalization> {
-	const { guarded, retakeCheckout, ...finalization } = input;
+	const { guarded, retakeCheckout, store, ...finalization } = input;
 	const lease = await retakeCheckoutFor(retakeCheckout, input.worktree.dir);
 	if (!lease.held) {
 		return {
@@ -197,7 +203,8 @@ async function finalizeCodingWorktree(input: {
 		// A requested hold never reaches merge-back; a run that kept no work is discarded as ever.
 		if (input.worktree.hold && keepsRunWork(input.exitCode))
 			return await finalizeHeldWorktree({ ...finalization, guarded });
-		return await finalizeRunWorktree(finalization);
+		// Still under the lease: point the run's open records at any work its teardown kept.
+		return await withKeptPointers(store, await finalizeRunWorktree(finalization));
 	} finally {
 		await lease.release?.();
 	}

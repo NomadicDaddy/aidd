@@ -6,8 +6,8 @@ import { planReap } from '../../backend/src/services/run/worktreeReap.ts';
 import {
 	carryOutReap,
 	PART_MAY_BE_DELETED,
-	refusedBeforeDeleting,
 } from '../../backend/src/services/run/worktreeReapRemoval.ts';
+import { refusedBeforeDeleting } from '../../shared/src/lib/git-worktree-refusal.ts';
 import { BRANCH, branchExists, deadRun, git } from './_helpers/dead-run-worktree.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 

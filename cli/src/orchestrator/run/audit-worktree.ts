@@ -68,9 +68,9 @@ export async function finalizeAuditWorktree(
 			`tracked-file diff unavailable; checkout retained at ${worktree.dir}`,
 		);
 	}
-	await removeRunWorktree(projectDir, worktree);
+	const teardown = await removeRunWorktree(projectDir, worktree);
 	const cleanupError = existsSync(worktree.dir)
 		? `audit checkout removal failed; retained at ${worktree.dir}`
 		: undefined;
-	return auditFinalization(paths, cleanupError);
+	return { ...auditFinalization(paths, cleanupError), teardown };
 }

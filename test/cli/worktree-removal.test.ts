@@ -32,7 +32,7 @@ function plan(fixture: HeldRunFixture) {
 describe('removeRunWorktree keeps what it cannot prove it owns', () => {
 	test('a locked worktree is kept, with its branch', async () => {
 		await using(async (fixture) => {
-			expect(await removeRunWorktree(fixture.projectDir, plan(fixture))).toBe(false);
+			expect((await removeRunWorktree(fixture.projectDir, plan(fixture))).kind).toBe('kept');
 			expect(existsSync(fixture.pin.dir)).toBe(true);
 			expect(await git(fixture.projectDir, ['rev-parse', fixture.pin.branch])).toBe(
 				fixture.pin.head,
@@ -55,9 +55,11 @@ describe('removeRunWorktree keeps what it cannot prove it owns', () => {
 			expect(await worktreeRemovalBlock(fixture.projectDir, stray)).toBe(
 				'git does not list it as a worktree',
 			);
-			expect(
-				await removeRunWorktree(fixture.projectDir, { ...plan(fixture), dir: stray }),
-			).toBe(false);
+			const teardown = await removeRunWorktree(fixture.projectDir, {
+				...plan(fixture),
+				dir: stray,
+			});
+			expect(teardown.kind).toBe('kept');
 			expect(existsSync(stray)).toBe(true);
 		});
 	});
@@ -75,7 +77,9 @@ describe('removeRunWorktree keeps what it cannot prove it owns', () => {
 	test('an unlocked, listed worktree is removed', async () => {
 		await using(async (fixture) => {
 			await git(fixture.projectDir, ['worktree', 'unlock', fixture.pin.dir]);
-			expect(await removeRunWorktree(fixture.projectDir, plan(fixture))).toBe(true);
+			expect((await removeRunWorktree(fixture.projectDir, plan(fixture))).kind).toBe(
+				'removed',
+			);
 			expect(existsSync(fixture.pin.dir)).toBe(false);
 		});
 	});

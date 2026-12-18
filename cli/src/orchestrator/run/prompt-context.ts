@@ -12,7 +12,20 @@ import { compilePrompt } from '../../prompts/compile.ts';
 import { probeAppUrl } from './app-url-probe.ts';
 import { baselineVerifiedNote, windDownNote } from './carryover-notes.ts';
 import { gitWorktreeClean, readGitHead } from './git.ts';
+import { keptWorkNote } from './kept-work-text.ts';
+import { findKeptWork } from './kept-work.ts';
 import { aiddMetadataTracked } from './metadata-tracking.ts';
+
+/** Coding iterations hear about work earlier runs' teardowns kept; other modes build nothing. */
+async function keptWorkNoteFor(
+	projectDir: string,
+	promptPlan: PromptPlan,
+): Promise<string | undefined> {
+	if (promptPlan.mode !== 'coding') return undefined;
+	const selected = promptPlan.variables['selectedFeatureId'];
+	const found = await findKeptWork(projectDir).catch(() => []);
+	return keptWorkNote(found, typeof selected === 'string' ? selected : undefined);
+}
 
 // Wind-down: when the remaining wall-clock budget is thin, warn the agent up front so it lands
 // in-flight work instead of being hard-aborted mid-commit. Skipped on the first iteration — a
@@ -129,7 +142,9 @@ export class IterationPromptContext {
 	}
 
 	async compile(promptPlan: PromptPlan): Promise<CompiledPrompt> {
-		const notes = [this.carryoverNote, this.windDownNote, this.baselineNote].filter(
+		// Read per iteration: each one may work on a different record.
+		const keptNote = await keptWorkNoteFor(this.projectDir, promptPlan);
+		const notes = [keptNote, this.carryoverNote, this.windDownNote, this.baselineNote].filter(
 			(note): note is string => typeof note === 'string' && note.length > 0,
 		);
 		this.baselineNote = undefined;

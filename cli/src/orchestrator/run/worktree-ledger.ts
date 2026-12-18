@@ -11,6 +11,7 @@ import type { OrchestratorDeps, RunAccumulator } from './types.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
 import { finalizationOutcome } from './finalization-outcome.ts';
+import { keptSentence } from './kept-work-text.ts';
 import { stagedReferenceMergeCheck } from './staged-reference-guard.ts';
 
 export interface WorktreeOutcome {
@@ -34,7 +35,46 @@ function worktreeEntry(plan: RunPlan, finalization: WorktreeFinalization): Recor
 		...(finalization.withheldReason === undefined
 			? {}
 			: { withheldReason: finalization.withheldReason }),
+		...teardownFields(finalization),
 	};
+}
+
+/** Whether teardown removed the checkout, why not, and the work it kept with its files. */
+function teardownFields(finalization: WorktreeFinalization): Record<string, unknown> {
+	const { keptPointerUnwritten, teardown } = finalization;
+	if (teardown === undefined) return {};
+	const kept = teardown.kept;
+	return {
+		removed: teardown.kind === 'removed',
+		...('reason' in teardown ? { reason: teardown.reason, removalOutcome: teardown.kind } : {}),
+		...(kept === undefined
+			? {}
+			: {
+					kept: {
+						commit: kept.commit,
+						files: kept.files,
+						index: kept.index,
+						parent: kept.parent,
+						ref: kept.ref,
+					},
+				}),
+		...(keptPointerUnwritten === undefined ? {} : { keptPointerUnwritten }),
+	};
+}
+
+/** The sentence the run's end message adds when teardown kept work or kept the checkout. */
+function teardownSentence(finalization: WorktreeFinalization): string | undefined {
+	const teardown = finalization.teardown;
+	if (teardown === undefined) return undefined;
+	const sentences = [
+		...(teardown.kept === undefined ? [] : [`Teardown ${keptSentence(teardown.kept)}.`]),
+		...('reason' in teardown
+			? [
+					`Its worktree was ${teardown.kind === 'partial' ? 'partly removed' : 'kept'}: ${teardown.reason}.`,
+				]
+			: []),
+	];
+	return sentences.length === 0 ? undefined : sentences.join(' ');
 }
 
 // What the run's ledger line records about its worktree: any refused landing, and the worktree
@@ -60,14 +100,20 @@ export async function settleWorktreeOutcome(
 	if (!deps.finalizeWorktree) return { ...run, ...unchanged };
 	const mergeCheck = stagedReferenceMergeCheck(acc, deps);
 	const guarded = deps.stagedReferences?.guarded ?? [];
-	const finalization = await deps.finalizeWorktree(run.exitCode, mergeCheck, guarded);
+	const records = [...acc.selectedFeatures];
+	const finalization = await deps.finalizeWorktree(run.exitCode, mergeCheck, guarded, records);
+	const keptSentenceText = teardownSentence(finalization);
+	const told =
+		keptSentenceText === undefined
+			? run
+			: { ...run, summary: `${run.summary} ${keptSentenceText}` };
 	const settled = {
 		checkoutUnheld: finalization.checkoutUnheld === true,
 		ledgerFields: ledgerFieldsOf(plan, finalization),
 		worktreeMergeStatus: finalization.mergeStatus,
 	};
 	const exitCode = finalization.overrideExitCode;
-	if (exitCode === undefined) return { ...run, ...settled };
-	const outcome = finalizationOutcome(run.summary, finalization, exitCode, plan.projectDir);
+	if (exitCode === undefined) return { ...told, ...settled };
+	const outcome = finalizationOutcome(told.summary, finalization, exitCode, plan.projectDir);
 	return { ...settled, exitCode, ...outcome };
 }

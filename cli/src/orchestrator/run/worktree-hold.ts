@@ -49,11 +49,13 @@ async function finalizeNothingToHold(
 	const written = await writeBack(input);
 	if ('metadataConflict' in written)
 		return withhold(input, 'a metadata conflict', false, { ...evidence, ...written });
-	await removeRunWorktree(input.projectDir, input.worktree);
+	// Clean here (a dirty checkout was withheld above), so teardown keeps nothing; it still reports
+	// whether the checkout went.
+	const teardown = await removeRunWorktree(input.projectDir, input.worktree);
 	console.log(
 		`[worktree] hold: no commits beyond base, nothing to hold; applied ${written.metadataApplied} metadata file(s).`,
 	);
-	return { ...evidence, mergeStatus: 'noop', metadataApplied: written.metadataApplied };
+	return { ...evidence, mergeStatus: 'noop', metadataApplied: written.metadataApplied, teardown };
 }
 
 async function writeBack(

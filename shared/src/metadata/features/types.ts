@@ -17,8 +17,18 @@ export const FEATURE_PARK_KINDS = ['blocked-verification', 'failed-gate'] as con
  * `aidd land`, through `aidd records change`). */
 export const HELD_FOR_REVIEW_PARK_KIND = 'held-for-review';
 
+/** Uncommitted work a run's teardown kept for this record on `refs/aidd/kept/<runId>`. It is a
+ * pointer only: writing it never changes the record's status. */
+const keptWorkPointerSchema = z.object({
+	commit: z.string(),
+	parent: z.string(),
+	ref: z.string(),
+	runId: z.string(),
+});
+
 const gateBlockingContextSchema = z.object({
 	commands: z.array(z.string()),
+	kept: keptWorkPointerSchema.optional(),
 	kind: z.enum(FEATURE_PARK_KINDS).optional(),
 	outcomeStatus: z.string().optional(),
 	outputExcerpt: z.string(),

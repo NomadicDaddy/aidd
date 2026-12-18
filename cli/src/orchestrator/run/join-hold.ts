@@ -22,8 +22,9 @@ import { gitOutput } from './git-exec.ts';
 import { recordAsHeldStepSees } from './held-record.ts';
 import { liveOwner, ownerFor } from './hold-owner.ts';
 import { clearIterations, uncopiedIterations } from './iteration-evidence.ts';
+import { parseWorktreeList } from './worktree-list.ts';
 import { clearWorktreeMetadata, seedWorktreeMetadata } from './worktree-metadata-session.ts';
-import { holdLockReason, parseWorktreeList } from './worktree-removal.ts';
+import { holdLockReason } from './worktree-removal.ts';
 
 export interface JoinRequest {
 	holdRunId: string;

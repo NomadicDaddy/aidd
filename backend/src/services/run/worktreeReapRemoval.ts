@@ -6,6 +6,7 @@
  * here touches another worktree's registration.
  */
 import { gitExecutable } from 'aidd-shared/lib/executables';
+import { refusedBeforeDeleting } from 'aidd-shared/lib/git-worktree-refusal';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import { branchCheckedOut, KEPT_UNCHECKED, linkedWorktree } from './worktreeReapChecks.ts';
@@ -38,23 +39,6 @@ export const STOPPED_PART_WAY = 'cleanup stopped with an error part way, so chec
 
 /** Part of the checkout may be gone; said after git's message when it didn't refuse up front. */
 export const PART_MAY_BE_DELETED = 'part of it may already be deleted, so check both';
-
-/** What `git worktree remove` says when it refuses before deleting anything (builtin/worktree.c). */
-const REFUSALS = [
-	/cannot remove a locked working tree/,
-	/contains modified or untracked files, use --force to delete it/,
-	/validation failed, cannot remove working tree/,
-	/is a main working tree/,
-];
-
-/**
- * Whether git's message is one it gives before it deletes anything.
- * @param stderr - What git wrote to stderr.
- * @returns True for a refusal before deletion.
- */
-export function refusedBeforeDeleting(stderr: string): boolean {
-	return REFUSALS.some((refusal) => refusal.test(stderr));
-}
 
 /** How long one removal step may take: longer than a check, since it deletes the checkout. */
 export const REMOVAL_TIMEOUT_MS = 60_000;

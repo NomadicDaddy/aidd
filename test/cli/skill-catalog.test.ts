@@ -106,6 +106,7 @@ const ARGUMENT_ACCEPTING_SKILL_IDS = new Set([
 	'audit-finding-review',
 	'audit-review',
 	'bug2feature',
+	'catalog-usage',
 	'changelog-rewrite',
 	'check-settings',
 	'codebase-analysis',

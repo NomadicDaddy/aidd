@@ -9,8 +9,9 @@ import {
 	isReferenced,
 	isSpecialist,
 	type ReferenceSource,
-	UNPROVEN_WINDOW,
-	type WindowCoverage,
+	serverWindow,
+	usageByItem,
+	windowCoverage,
 } from '../../skills/catalog-usage/scripts/classify.ts';
 import { renderReport } from '../../skills/catalog-usage/scripts/render.ts';
 import {
@@ -20,10 +21,8 @@ import {
 } from '../../skills/catalog-usage/scripts/sources.ts';
 
 const root = process.cwd();
-// The classifier's contract for when launch coverage is proven: a covered window gives a real
-// zero, and only a real zero lets an unreferenced item be a retirement candidate.
-const covered: WindowCoverage = { complete: true, days: 90, note: 'covered' };
-const uncovered: WindowCoverage = { complete: false, days: 90, note: 'not covered' };
+const covered = windowCoverage(90, { coveredSince: 1_000, windowStart: 5_000 });
+const uncovered = windowCoverage(90, { coveredSince: 9_000, windowStart: 5_000 });
 const recipe = (name: string): ReferenceSource => ({ kind: 'recipe', name });
 const docs: ReferenceSource = { kind: 'docs', name: 'docs/guide.md' };
 
@@ -43,6 +42,22 @@ describe('catalog-usage classification', () => {
 			covered,
 		);
 		expect(used).toMatchObject({ disposition: 'keep', specialist: true });
+	});
+
+	test('a window is covered only when the server boundary is at or before its start', () => {
+		expect(windowCoverage(90, { coveredSince: 5_000, windowStart: 5_000 }).complete).toBe(true);
+		expect(covered.complete).toBe(true);
+		expect(uncovered.complete).toBe(false);
+		expect(windowCoverage(90, { coveredSince: null, windowStart: 5_000 }).complete).toBe(false);
+		expect(windowCoverage(90, 'connect ECONNREFUSED').complete).toBe(false);
+		// A panel that predates the coverage fields reports neither: coverage is unknown.
+		const older = serverWindow({});
+		expect(older).toEqual({ coveredSince: null, windowStart: null });
+		expect(windowCoverage(90, older).complete).toBe(false);
+		expect(serverWindow({ coveredSince: '5', windowStart: 9 })).toEqual({
+			coveredSince: null,
+			windowStart: 9,
+		});
 	});
 
 	test('a zero in a covered window differs from missing history', () => {
@@ -82,12 +97,27 @@ describe('catalog-usage classification', () => {
 			expect(row.disposition).not.toBe('candidate-for-retirement');
 		}
 	});
+
+	test('usage merges window counts with all-time last launches', () => {
+		const usage = usageByItem(
+			[{ lastUsedAt: 9, resourceId: 'r', resourceType: 'recipe', total: 4 }],
+			[
+				{ lastUsedAt: 9, resourceId: 'r', resourceType: 'recipe', total: 7 },
+				{ lastUsedAt: 2, resourceId: 's', resourceType: 'skill', total: 1 },
+				{ lastUsedAt: 3, resourceId: 'x', resourceType: 'run', total: 1 },
+			],
+			itemKey,
+		);
+		expect(usage.get('recipe:r')).toEqual({ lastUsedAt: 9, launches: 4 });
+		expect(usage.get('skill:s')).toEqual({ lastUsedAt: 2, launches: 0 });
+		expect(usage.size).toBe(2);
+	});
 });
 
 describe('catalog-usage report', () => {
-	test('until coverage is proven, the report keeps references and retires nothing', async () => {
+	test('with the panel unreachable, the report keeps references and retires nothing', async () => {
 		const references = await collectReferences(root);
-		const window = UNPROVEN_WINDOW;
+		const window = windowCoverage(90, 'connect ECONNREFUSED 127.0.0.1');
 		const rows = references.items.map((item) =>
 			classifyItem(
 				item,
@@ -101,7 +131,7 @@ describe('catalog-usage report', () => {
 		expect(rows.some((row) => row.referenced)).toBe(true);
 		expect(rows.some((row) => row.specialist)).toBe(true);
 		const report = renderReport(rows, { date: '2026-12-16', warnings: [], window });
-		expect(report).toContain('- **Launch coverage:** not proven yet, so panel launches');
+		expect(report).toContain('Telemetry was unreachable (connect ECONNREFUSED 127.0.0.1)');
 		expect(report).toContain('0 candidate-for-retirement');
 	});
 

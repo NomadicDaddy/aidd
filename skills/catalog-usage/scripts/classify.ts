@@ -120,21 +120,114 @@ function disposition(
 	};
 }
 
+/** The two server values `/api/v1/telemetry/resources` returns with its counts. */
+export interface ServerWindow {
+	coveredSince: null | number;
+	windowStart: null | number;
+}
+
+/** One resource row from `/api/v1/telemetry/resources`, reduced to what the report reads. */
+export interface ResourceRow {
+	lastUsedAt: null | number;
+	resourceId: string;
+	resourceType: string;
+	total: number;
+}
+
 /**
- * The window every report uses until launch coverage is proven: never complete, so launch counts
- * and last invoked read unknown and no item is a candidate for retirement.
+ * Read the two coverage values from a `/resources` response. A panel that predates them, or any
+ * value that is not a finite number, reads as null, so coverage is unknown.
+ * @param body The response's coverage fields.
+ * @param body.coveredSince The boundary the server trusts.
+ * @param body.windowStart The window start the server applied.
+ * @returns The server window.
  */
-export const UNPROVEN_WINDOW: WindowCoverage = {
-	complete: false,
-	days: 90,
-	note: 'not proven yet, so panel launches and last invoked read `unknown` and no item is a candidate for retirement.',
-};
+export function serverWindow(body: {
+	coveredSince?: unknown;
+	windowStart?: unknown;
+}): ServerWindow {
+	const instant = (value: unknown): null | number =>
+		typeof value === 'number' && Number.isFinite(value) ? value : null;
+	return { coveredSince: instant(body.coveredSince), windowStart: instant(body.windowStart) };
+}
+
+function formatInstant(epochMs: number): string {
+	return new Date(epochMs).toISOString().replace('T', ' ').slice(0, 16);
+}
+
+/**
+ * Decide whether the window's counts are complete, from the server's own values only, never the
+ * local clock: complete when coverage is known and starts at or before the window.
+ * @param days The window length.
+ * @param server The server's boundary and window start, or the reason telemetry was unreachable.
+ * @returns The coverage decision and its note for the report header.
+ */
+export function windowCoverage(days: number, server: ServerWindow | string): WindowCoverage {
+	if (typeof server === 'string') {
+		return {
+			complete: false,
+			days,
+			note: `Telemetry was unreachable (${server}), so every telemetry column reads \`unknown\`.`,
+		};
+	}
+	const { coveredSince, windowStart } = server;
+	if (coveredSince === null || windowStart === null) {
+		return {
+			complete: false,
+			days,
+			note: 'The panel reports no coverage boundary, so launch counts read `unknown`.',
+		};
+	}
+	if (coveredSince <= windowStart) {
+		return {
+			complete: true,
+			days,
+			note: `Recorded history is complete from ${formatInstant(coveredSince)} UTC, before the window starts at ${formatInstant(windowStart)} UTC.`,
+		};
+	}
+	return {
+		complete: false,
+		days,
+		note: `Recorded history is complete only from ${formatInstant(coveredSince)} UTC, after the window starts at ${formatInstant(windowStart)} UTC, so launch counts read \`unknown\`.`,
+	};
+}
+
+/**
+ * Merge window counts with all-time last launches, per item.
+ * @param windowRows Rows for the window.
+ * @param allRows Rows for all retained history.
+ * @param key Builds the item key from a resource type and id.
+ * @returns Usage keyed like the reference index.
+ */
+export function usageByItem(
+	windowRows: readonly ResourceRow[],
+	allRows: readonly ResourceRow[],
+	key: (kind: ItemKind, id: string) => string,
+): Map<string, UsageFact> {
+	const usage = new Map<string, UsageFact>();
+	const kindOf = (type: string): ItemKind | undefined =>
+		type === 'recipe' || type === 'skill' ? type : undefined;
+	for (const row of allRows) {
+		const kind = kindOf(row.resourceType);
+		if (kind) usage.set(key(kind, row.resourceId), { lastUsedAt: row.lastUsedAt, launches: 0 });
+	}
+	for (const row of windowRows) {
+		const kind = kindOf(row.resourceType);
+		if (!kind) continue;
+		const existing = usage.get(key(kind, row.resourceId));
+		usage.set(key(kind, row.resourceId), {
+			lastUsedAt: existing?.lastUsedAt ?? row.lastUsedAt,
+			launches: row.total,
+		});
+	}
+	return usage;
+}
 
 /**
  * Classify one catalog item. Every column is independent, and retirement needs a known zero.
  * @param item The recipe or skill.
  * @param sources Its references.
- * @param usage Its telemetry, or undefined when none was recorded or none was read.
+ * @param usage Its telemetry, or undefined when none was recorded or telemetry was unreachable.
  * @param window Whether the window's counts are complete.
  * @returns The report row.
  */

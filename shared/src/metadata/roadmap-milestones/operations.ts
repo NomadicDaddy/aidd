@@ -4,7 +4,7 @@ import type { MilestoneMove, MilestonePlan } from './types.ts';
 
 import { orderedMilestoneNames } from '../roadmap.ts';
 import { repairPlacement } from './placement.ts';
-import { reconcileShippedPlacement } from './version-mapping.ts';
+import { cascadeWithShippedPlacement, reconcileShippedPlacement } from './version-mapping.ts';
 
 export type MilestoneOperationErrorCode =
 	| 'duplicate_name'
@@ -207,19 +207,18 @@ export function planMilestoneDelete(
 
 	const nextOrder = order.filter((name) => name !== target);
 	const { [target]: _removed, ...milestones } = roadmap.milestones;
-	const seedMoves: MilestoneMove[] = Object.entries(roadmap.features)
-		.filter(([, entry]) => entry.milestone === target)
-		.map(([featureDirectory]) => ({
-			featureDirectory,
-			from: target,
-			reason: 'delete-cascade' as const,
-			to: destination,
-		}));
-	return repairPlacement(
-		{ ...roadmap, milestones: applyOrder(milestones, nextOrder) },
-		features,
-		seedMoves,
+	const survivors: Roadmap = { ...roadmap, milestones: applyOrder(milestones, nextOrder) };
+	const cascade = new Map<string, MilestoneMove>(
+		Object.entries(roadmap.features)
+			.filter(([, entry]) => entry.milestone === target)
+			.map(([featureDirectory]) => [
+				featureDirectory,
+				{ featureDirectory, from: target, reason: 'delete-cascade', to: destination },
+			]),
 	);
+	// A moved, completed record goes to the milestone it shipped in, as a merge does.
+	const seeds = cascadeWithShippedPlacement(survivors, features, cascade, destination);
+	return repairPlacement(survivors, features, seeds);
 }
 
 export function assertKnownMilestoneTarget(roadmap: Roadmap, name: string): void {

@@ -10,7 +10,7 @@ import {
 	MilestoneOperationError,
 } from './operations.ts';
 import { repairPlacement } from './placement.ts';
-import { reconcileShippedPlacement, withFeatureMilestone } from './version-mapping.ts';
+import { cascadeWithShippedPlacement } from './version-mapping.ts';
 
 /** A merge plan names the milestones it removes, so the preview shows them from the plan itself. */
 export interface MilestoneMergePlan extends MilestonePlan {
@@ -47,33 +47,11 @@ function assertTarget(order: string[], selection: Set<string>, target: string): 
 }
 
 /**
- * Shipped-version destinations for the merged records only. They are worked out on a roadmap where
- * the merged records already sit in the target, because that is where the merge would put them,
- * but each seed keeps the record's real source as `from`. Completed records misplaced elsewhere are
- * not the merge's business (Morticia #102359, Roger #102362).
- */
-function shippedSeeds(
-	survivors: Roadmap,
-	features: Feature[],
-	cascade: Map<string, MilestoneMove>,
-	target: string,
-): MilestoneMove[] {
-	let remapped = survivors;
-	for (const directory of cascade.keys()) {
-		remapped = withFeatureMilestone(remapped, directory, target);
-	}
-	return reconcileShippedPlacement(remapped, features).flatMap((move) => {
-		const source = cascade.get(move.featureDirectory);
-		return source === undefined ? [] : [{ ...move, from: source.from }];
-	});
-}
-
-/**
  * Merge several milestones into one: delete's cascade-and-repair applied to the whole selection with
- * one shared target, plus a shipped-version reconcile scoped to the merged records, since delete
- * alone never reconciles shipped placement. Placement is repaired against the original mappings over
- * the surviving milestones, so every move's `from` is where the record really was: a removed
- * milestone for a merged record, a surviving one for a dependent the repair pushes later.
+ * one shared target, with the same shipped-version reconcile scoped to the merged records. Placement
+ * is repaired against the original mappings over the surviving milestones, so every move's `from` is
+ * where the record really was: a removed milestone for a merged record, a surviving one for a
+ * dependent the repair pushes later.
  */
 export function planMilestoneMerge(
 	roadmap: Roadmap,
@@ -103,12 +81,9 @@ export function planMilestoneMerge(
 			to: target,
 		});
 	}
-	const seeds = new Map(cascade);
-	for (const move of shippedSeeds(survivors, features, cascade, target)) {
-		seeds.set(move.featureDirectory, move);
-	}
+	const seeds = cascadeWithShippedPlacement(survivors, features, cascade, target);
 	return {
-		...repairPlacement(survivors, features, [...seeds.values()]),
+		...repairPlacement(survivors, features, seeds),
 		removedMilestones: order.filter((name) => selection.has(name)),
 	};
 }

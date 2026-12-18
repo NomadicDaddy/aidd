@@ -144,6 +144,32 @@ export function withFeatureMilestone(
 }
 
 /**
+ * The seeds for a delete or merge: each record its cascade moves, sent to the milestone it shipped
+ * in when that is earlier than the target, and to the target otherwise. The shipped destinations
+ * are worked out on a roadmap where the moved records already sit in the target, because that is
+ * where the cascade would put them, but each seed keeps the record's real source as `from`.
+ * Completed records misplaced elsewhere are not the cascade's business (Morticia #102359,
+ * Roger #102362).
+ */
+export function cascadeWithShippedPlacement(
+	survivors: Roadmap,
+	features: Feature[],
+	cascade: Map<string, MilestoneMove>,
+	target: string,
+): MilestoneMove[] {
+	let remapped = survivors;
+	for (const directory of cascade.keys()) {
+		remapped = withFeatureMilestone(remapped, directory, target);
+	}
+	const seeds = new Map(cascade);
+	for (const move of reconcileShippedPlacement(remapped, features)) {
+		const source = cascade.get(move.featureDirectory);
+		if (source !== undefined) seeds.set(move.featureDirectory, { ...move, from: source.from });
+	}
+	return [...seeds.values()];
+}
+
+/**
  * The store-write variant of the same rule: the milestone a completed, version-stamped feature
  * should occupy, or null when the current mapping already agrees, sits earlier (pull-back only —
  * see reconcileShippedPlacement), or the rule has no opinion.

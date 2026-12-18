@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import type { Feature } from '../../shared/src/metadata/features.ts';
 import type { MilestoneMove, ProjectMilestonePlan } from '../../frontend/src/api/types.ts';
 
 import {
@@ -9,8 +10,11 @@ import {
 	milestoneRequestTitle,
 	milestoneRequestVerb,
 	moveReasonLabel,
+	moveReasonText,
 	warningLabel,
 } from '../../frontend/src/pages/projects/detail/milestonesUtils.ts';
+import { roadmapSchema } from '../../shared/src/metadata/roadmap.ts';
+import { planMilestoneDelete } from '../../shared/src/metadata/roadmap-milestones.ts';
 
 function plan(overrides: Partial<ProjectMilestonePlan> = {}): ProjectMilestonePlan {
 	return {
@@ -95,6 +99,46 @@ describe('groupMovesByTarget', () => {
 
 	test('no moves means no groups', () => {
 		expect(groupMovesByTarget([])).toEqual([]);
+	});
+});
+
+describe('the delete preview words a shipped-placement move', () => {
+	// The plan dialog renders each move as `moveReasonText(move, request)`, grouped by destination.
+	const map = roadmapSchema.parse({
+		features: { open: { milestone: 'v2.0' }, shipped: { milestone: 'v2.0' } },
+		milestones: { 'v1.0': { priority: 1 }, 'v2.0': { priority: 2 }, 'v3.0': { priority: 3 } },
+	});
+	const shipped: Feature = {
+		id: 'shipped',
+		passes: true,
+		shippedVersion: '1.0.2',
+		status: 'completed',
+	};
+	const open: Feature = { id: 'open', status: 'backlog' };
+	const request = { input: {}, kind: 'delete', name: 'v2.0' } as const;
+
+	function rendered(features: Feature[]): string[] {
+		return groupMovesByTarget(planMilestoneDelete(map, features, 'v2.0').moves).flatMap(
+			(group) =>
+				group.moves.map(
+					(entry) =>
+						`${entry.featureDirectory} → ${group.milestone} (${moveReasonText(entry, request)})`,
+				),
+		);
+	}
+
+	test('a moved, completed record shipped earlier shows its own reason', () => {
+		expect(rendered([shipped, open])).toEqual([
+			'open → v3.0 (milestone deleted)',
+			'shipped → v1.0 (placed by shipped version)',
+		]);
+	});
+
+	test('a delete with no completed moved records shows only the cascade', () => {
+		expect(rendered([{ ...shipped, passes: false, status: 'in_progress' }, open])).toEqual([
+			'open → v3.0 (milestone deleted)',
+			'shipped → v3.0 (milestone deleted)',
+		]);
 	});
 });
 

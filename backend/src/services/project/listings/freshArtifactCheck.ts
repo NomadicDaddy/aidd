@@ -2,7 +2,7 @@ import { metadataPath } from 'aidd-shared/metadata/paths';
 import {
 	type ArtifactCheckResult,
 	computeArtifactCheck,
-	runArtifactCheck,
+	saveArtifactCheck,
 } from 'aidd-shared/metadata/store/artifacts';
 
 import type { ProjectArtifactCheckSummary, ProjectSummaryDto } from '../../../types.ts';
@@ -20,20 +20,25 @@ export interface FreshArtifactCheck {
  * `aidd --check-artifacts` rewrites it, so the list showed its own, lower figure.
  * @param projectDir The project root.
  * @param options How to run the check.
- * @param options.write Rewrite the cache file, as the detail view does. The list never writes: a
- *   listing must not change the project, and the file is part of the listing's cache key.
- * @returns The check and its health, or undefined when the check could not run.
+ * @param options.write Also save the check to the cache file, as the detail view does. The list
+ *   never writes: a listing must not change the project. A save that fails keeps the check.
+ * @returns The check and its health, or undefined when the check itself could not run.
  */
 export async function runFreshArtifactCheck(
 	projectDir: string,
 	options: { write: boolean },
 ): Promise<FreshArtifactCheck | undefined> {
-	const check = options.write ? runArtifactCheck : computeArtifactCheck;
+	const metadataDir = metadataPath(projectDir);
 	let raw: ArtifactCheckResult;
 	try {
-		raw = await check(projectDir, metadataPath(projectDir));
+		raw = await computeArtifactCheck(projectDir, metadataDir);
 	} catch {
 		return undefined;
+	}
+	if (options.write) {
+		// A failed save (a read-only checkout, a directory at the file's path) keeps the check just
+		// made: the detail still shows what is on disk, as the list does, and only the cache is old.
+		await saveArtifactCheck(projectDir, metadataDir, raw).catch(() => undefined);
 	}
 	return {
 		health: artifactHealthOf(raw.summary),

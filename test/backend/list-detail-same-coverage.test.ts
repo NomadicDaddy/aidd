@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { canonicalProjectPath, encodeProjectId } from '../../backend/src/paths.ts';
@@ -150,6 +150,40 @@ describe('the projects list and the project detail', () => {
 			expect(await stat(cache)).toBeTruthy();
 		} finally {
 			await removeTempTree(root);
+		}
+	});
+
+	test('a detail view whose save fails keeps the check it made', async () => {
+		const root = canonicalProjectPath(await testTempDir('aidd-list-savefail-'));
+		const catalogDir = await testTempDir('aidd-list-savefail-catalog-');
+		const projectDir = join(root, 'locked');
+		const cache = join(projectDir, '.aidd', '.artifacts-check.json');
+		try {
+			await mkdir(projectDir, { recursive: true });
+			await completeLadderProject(projectDir);
+			await writeAuditCatalog(catalogDir, [LADDER_AUDIT]);
+			const projects = service(root);
+			projects.setMaturityContext({
+				auditCatalogDir: catalogDir,
+				auditCatalogNames: [LADDER_AUDIT],
+			});
+			// The first view saves a snapshot; then it is made read-only, as in a read-only checkout.
+			const saved = await projects.getProjectDetail(encodeProjectId(projectDir));
+			await chmod(cache, 0o444);
+			// An artifact goes stale on disk, so the snapshot no longer says what is there.
+			const old = new Date(Date.now() - 60 * 86_400_000);
+			await utimes(join(projectDir, '.aidd', 'assertions.md'), old, old);
+			await expect(writeFile(cache, '{}')).rejects.toThrow();
+
+			const { detail, row } = await readBoth(projects, projectDir);
+			expect(detail.maturityDetail.coverage.stale).toBe(
+				saved.maturityDetail.coverage.stale + 1,
+			);
+			expect(row?.metadata.maturity.coverage).toEqual(detail.maturityDetail.coverage);
+		} finally {
+			await chmod(cache, 0o644).catch(() => undefined);
+			await removeTempTree(root);
+			await removeTempTree(catalogDir);
 		}
 	});
 });

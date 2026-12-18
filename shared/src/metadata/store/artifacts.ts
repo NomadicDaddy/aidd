@@ -92,6 +92,21 @@ export async function runArtifactCheck(
 	metadataDir: string,
 ): Promise<ArtifactCheckResult> {
 	const result = await computeArtifactCheck(projectDir, metadataDir);
+	await saveArtifactCheck(projectDir, metadataDir, result);
+	return result;
+}
+
+/**
+ * Writes a computed check to `.aidd/.artifacts-check.json`.
+ * @param projectDir The project root.
+ * @param metadataDir The project's `.aidd` directory.
+ * @param result The check to save, from computeArtifactCheck.
+ */
+export async function saveArtifactCheck(
+	projectDir: string,
+	metadataDir: string,
+	result: ArtifactCheckResult,
+): Promise<void> {
 	const file = {
 		artifacts: Object.fromEntries(
 			result.artifacts.map((artifact) => [
@@ -116,7 +131,6 @@ export async function runArtifactCheck(
 	};
 	await mkdir(metadataDir, { recursive: true });
 	await writeFile(result.path, `${JSON.stringify(file, null, 2)}\n`);
-	return result;
 }
 
 async function collectArtifactStatuses(

@@ -185,6 +185,11 @@ export async function makeStopHarness(workspace: string) {
 	});
 	const recipeService = new RecipeService(rootDir);
 	const runs = fakeRunService(db);
+	const telemetryService = new TelemetryService({
+		commands,
+		db,
+		journalPath: unusedJournalPath(),
+	});
 	const pipelineService = new PipelineService({
 		commands,
 		db,
@@ -193,7 +198,7 @@ export async function makeStopHarness(workspace: string) {
 		recipeService,
 		runService: runs.service,
 		skillService: new SkillService({ rootDir }),
-		telemetryService: new TelemetryService({ commands, db, journalPath: unusedJournalPath() }),
+		telemetryService,
 	});
 	const launch = async (recipe: Omit<RecipeDefinition, 'parameters'>, hold?: boolean) => {
 		await recipeService.writeRecipe({ ...recipe, parameters: [] });
@@ -222,6 +227,7 @@ export async function makeStopHarness(workspace: string) {
 		runs,
 		session,
 		steps,
+		telemetryService,
 	};
 }
 

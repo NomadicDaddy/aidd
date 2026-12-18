@@ -113,6 +113,9 @@ export class LaunchService {
 		const startedAt = Date.now();
 		const recipeSha256 = sha256Json(recipe);
 		const launchTarget = normalizeLaunchTarget(input.launchTarget);
+		// Shutdown can close admission while this launch prepares: it claims nothing then. Once its
+		// claim is written, the session is in flight like any other, and boot recovery resumes it.
+		if (this.admission.closed) throw new Error(SHUTTING_DOWN);
 		// One session per project at a time, claimed atomically: a session's steps share the live tree
 		// with anything else working there, and its write guard would charge their changes to it.
 		const claim = await this.commands.startPipelineSessionIfProjectIdle({

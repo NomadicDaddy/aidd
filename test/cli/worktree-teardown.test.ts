@@ -7,6 +7,7 @@ import type { Feature } from '../../shared/src/metadata/features.ts';
 import type { WorktreePlan } from '../../shared/src/plan/types.ts';
 
 import { writeKeptPointers } from '../../cli/src/orchestrator/run/kept-pointers.ts';
+import { acquireMetadataWriteClaim } from '../../shared/src/metadata/checkout-leases.ts';
 import { findKeptWork } from '../../cli/src/orchestrator/run/kept-work.ts';
 import { keptWorkNote, recoverySteps } from '../../cli/src/orchestrator/run/kept-work-text.ts';
 import { keepUncommittedWork } from '../../cli/src/orchestrator/run/worktree-keep.ts';
@@ -113,36 +114,77 @@ describe('removal proves the checkout is the one kept', () => {
 });
 
 describe('kept work reaches the record and the next run', () => {
-	test('the pointer is written without changing status, and a racing edit falls back', async () => {
-		await withRun(async ({ worktree }) => {
+	test('the pointer is written under the write claim without changing status', async () => {
+		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
 			const keep = await keepUncommittedWork(worktree.dir, trailers(['rec-1', 'rec-2']));
 			if (keep.kind !== 'kept') throw new Error('expected kept work');
 			const records = new Map<string, Feature>([
 				['rec-1', { id: 'rec-1', status: 'in_progress' }],
-				['rec-2', { id: 'rec-2', status: 'backlog' }],
+				['rec-2', { id: 'rec-2', status: 'completed' }],
 			]);
 			const written: Feature[] = [];
-			let reads = 0;
+			const claimHeld: boolean[] = [];
 			const store = {
-				readFeature: async (id: string) => {
-					reads += 1;
-					// rec-2 changes between its two reads.
-					if (id === 'rec-2' && reads === 4) return { id, status: 'in_progress' };
-					return records.get(id)!;
-				},
+				readFeature: async (id: string) => records.get(id)!,
 				writeFeature: async (feature: Feature) => {
+					// Another claiming writer is refused while the pointer is being written.
+					const rival = await acquireMetadataWriteClaim({
+						executionDir: projectDir,
+						pid: process.pid,
+						runId: 'rival',
+					});
+					claimHeld.push(rival !== 'unneeded' && !rival.acquired);
 					written.push(feature);
 				},
 			};
 			const unwritten = await writeKeptPointers(
 				store as unknown as Parameters<typeof writeKeptPointers>[0],
+				projectDir,
 				keep.kept,
 			);
-			expect(unwritten).toEqual(['rec-2']);
+			expect(unwritten).toEqual([]);
+			expect(claimHeld).toEqual([true]);
 			expect(written).toHaveLength(1);
 			expect(written[0]?.status).toBe('in_progress');
 			expect(written[0]?.blockingContext).toMatchObject({ kept: { ref: REF, runId: 'r1' } });
+		});
+	});
+
+	test('a claim another writer keeps leaves the record alone and names it for the ledger', async () => {
+		await withRun(async ({ projectDir, worktree }) => {
+			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
+			const keep = await keepUncommittedWork(worktree.dir, trailers(['rec-1']));
+			if (keep.kind !== 'kept') throw new Error('expected kept work');
+			const rival = await acquireMetadataWriteClaim({
+				executionDir: projectDir,
+				pid: process.pid,
+				runId: 'rival',
+			});
+			if (rival === 'unneeded' || !rival.acquired)
+				throw new Error('expected the rival claim');
+			const written: Feature[] = [];
+			const store = {
+				readFeature: async (id: string): Promise<Feature> => ({
+					id,
+					status: 'in_progress',
+				}),
+				writeFeature: async (feature: Feature) => {
+					written.push(feature);
+				},
+			};
+			try {
+				const unwritten = await writeKeptPointers(
+					store as unknown as Parameters<typeof writeKeptPointers>[0],
+					projectDir,
+					keep.kept,
+					100,
+				);
+				expect(unwritten).toEqual(['rec-1']);
+				expect(written).toEqual([]);
+			} finally {
+				await rival.release();
+			}
 		});
 	});
 

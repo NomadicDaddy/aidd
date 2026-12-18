@@ -98,6 +98,21 @@ export function keepsRunWork(exitCode: number): boolean {
 	);
 }
 
+/** What happened to the worktree, from teardown's own result: no teardown means evidence could
+ * not be persisted, so it was preserved without trying. */
+function worktreeFate(removal: { teardown?: Teardown }, removedWord: string): string {
+	switch (removal.teardown?.kind) {
+		case 'kept':
+			return 'kept';
+		case 'partial':
+			return 'partly removed';
+		case 'removed':
+			return removedWord;
+		case undefined:
+			return 'preserved (evidence unrecovered)';
+	}
+}
+
 export async function finalizeRunWorktree(input: {
 	exitCode: number;
 	/** The staged-reference merge check: the checked tip merge-back takes, and the guarded paths. */
@@ -131,7 +146,7 @@ export async function finalizeRunWorktree(input: {
 	if (!keepsRunWork(exitCode)) {
 		const removal = await removeOrPreserve();
 		console.log(
-			`[worktree] run failed (exit ${exitCode}); ${evidencePersisted ? 'discarded' : 'preserved (evidence unrecovered)'} worktree ${worktree.branch} (live tree untouched, ${evidenceFiles} evidence file(s) preserved).`,
+			`[worktree] run failed (exit ${exitCode}); ${worktreeFate(removal, 'discarded')} worktree ${worktree.branch} (live tree untouched, ${evidenceFiles} evidence file(s) preserved).`,
 		);
 		return { ...evidenceFlag, ...removal, evidenceFiles, mergeStatus: 'discarded' };
 	}
@@ -181,7 +196,7 @@ export async function finalizeRunWorktree(input: {
 		}
 		const removal = await removeOrPreserve();
 		console.log(
-			`[worktree] merge-back ${merge.status}; applied ${result.applied.length} metadata file(s) (${result.deleted.length} deleted), ${evidencePersisted ? 'removed' : 'preserved (evidence unrecovered)'} worktree ${worktree.branch}.`,
+			`[worktree] merge-back ${merge.status}; applied ${result.applied.length} metadata file(s) (${result.deleted.length} deleted), ${worktreeFate(removal, 'removed')} worktree ${worktree.branch}.`,
 		);
 		return {
 			...evidenceFlag,

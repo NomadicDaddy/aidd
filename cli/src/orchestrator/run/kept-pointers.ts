@@ -6,6 +6,8 @@
 import type { Feature, GateBlockingContext } from 'aidd-shared/metadata/features';
 import type { AiddStore } from 'aidd-shared/metadata/store';
 
+import { withMetadataWriteClaim } from 'aidd-shared/metadata/metadata-write-claim';
+
 import type { KeptWork } from './kept-work.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
@@ -13,11 +15,12 @@ import type { WorktreeFinalization } from './worktree-evidence.ts';
  * could not be written is named on it for the ledger line. */
 export async function withKeptPointers(
 	store: AiddStore,
+	projectDir: string,
 	finalized: WorktreeFinalization,
 ): Promise<WorktreeFinalization> {
 	const kept = finalized.teardown?.kept;
 	if (kept === undefined) return finalized;
-	const unwritten = await writeKeptPointers(store, kept);
+	const unwritten = await writeKeptPointers(store, projectDir, kept);
 	return unwritten.length === 0 ? finalized : { ...finalized, keptPointerUnwritten: unwritten };
 }
 
@@ -44,37 +47,45 @@ function withPointer(feature: Feature, kept: KeptWork, parkedAt: string): Featur
 }
 
 /**
- * Write the kept pointer onto each of `kept.records` that is still open. A record that changed
- * between the read and the write, is gone, or can't carry the pointer is left as it is, and its id
+ * Write the kept pointer onto each of `kept.records` that is still open. Each record's read and
+ * write happen under the project's metadata write claim, the one the panel, `aidd records` and a
+ * run's write-back take, so no claiming writer's edit lands between them. A record that is gone,
+ * can't carry the pointer, or whose claim stayed busy past the wait is left as it is, and its id
  * returned so the ledger line names it instead. Status is never changed.
+ * @param waitMs - How long to wait for another writer's claim; tests shorten it.
  * @returns The ids whose pointer was not written.
  */
-export async function writeKeptPointers(store: AiddStore, kept: KeptWork): Promise<string[]> {
+export async function writeKeptPointers(
+	store: AiddStore,
+	projectDir: string,
+	kept: KeptWork,
+	waitMs?: number,
+): Promise<string[]> {
 	const unwritten: string[] = [];
 	const parkedAt = new Date().toISOString();
 	for (const id of kept.records) {
-		if ((await writePointer(store, id, kept, parkedAt)) === 'unwritten') unwritten.push(id);
+		const outcome = await withMetadataWriteClaim(
+			projectDir,
+			() => writePointer(store, id, kept, parkedAt),
+			waitMs,
+		).catch(() => 'unwritten' as const);
+		if (outcome === 'unwritten') unwritten.push(id);
 	}
 	return unwritten;
 }
 
-/** One record's pointer: `skipped` for a completed record, which needs none. */
+/** One record's pointer, read and written inside the claim: `skipped` for a completed record,
+ * which needs none. */
 async function writePointer(
 	store: AiddStore,
 	id: string,
 	kept: KeptWork,
 	parkedAt: string,
 ): Promise<'skipped' | 'unwritten' | 'written'> {
-	const before = await store.readFeature(id).catch(() => undefined);
-	if (before?.status === 'completed') return 'skipped';
-	const next = before && withPointer(before, kept, parkedAt);
+	const record = await store.readFeature(id).catch(() => undefined);
+	if (record?.status === 'completed') return 'skipped';
+	const next = record && withPointer(record, kept, parkedAt);
 	if (next === undefined) return 'unwritten';
-	// Compare again just before the write: an edit made since the read wins, and this pointer
-	// falls back to the ledger line.
-	const now = await store.readFeature(id).catch(() => undefined);
-	if (JSON.stringify(now) !== JSON.stringify(before)) return 'unwritten';
-	return store.writeFeature(next).then(
-		() => 'written',
-		() => 'unwritten',
-	);
+	await store.writeFeature(next);
+	return 'written';
 }

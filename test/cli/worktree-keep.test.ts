@@ -129,6 +129,34 @@ describe('teardown keeps uncommitted work on a named ref', () => {
 		});
 	});
 
+	test('an edit hidden by assume-unchanged, and a force-added ignored file, are both kept', async () => {
+		await withRun(async ({ projectDir, worktree }) => {
+			await git(worktree.dir, ['update-index', '--assume-unchanged', '--', 'src/a.txt']);
+			await put(worktree.dir, 'src/a.txt', 'edited behind the flag\n');
+			await put(worktree.dir, '.gitignore', 'build/\n');
+			await mkdir(join(worktree.dir, 'build'), { recursive: true });
+			await put(worktree.dir, 'build/out.txt', 'forced\n');
+			await git(worktree.dir, ['add', '-f', '--', 'build/out.txt']);
+			const teardown = await removeRunWorktree(projectDir, worktree, ['rec-1']);
+			expect(teardown.kept?.ref).toBe(REF);
+			expect(await show(projectDir, `${REF}:src/a.txt`)).toBe('edited behind the flag');
+			expect(await show(projectDir, `${REF}:build/out.txt`)).toBe('forced');
+			expect(await show(projectDir, `${REF}^2:build/out.txt`)).toBe('forced');
+		});
+	});
+
+	test('a skip-worktree entry keeps the checkout, with its reason', async () => {
+		await withRun(async ({ projectDir, worktree }) => {
+			await git(worktree.dir, ['update-index', '--skip-worktree', '--', 'src/a.txt']);
+			const teardown = await removeRunWorktree(projectDir, worktree);
+			expect(teardown).toMatchObject({
+				kind: 'kept',
+				reason: 'the index has skip-worktree entries',
+			});
+			expect(existsSync(worktree.dir)).toBe(true);
+		});
+	});
+
 	test('an unmerged index keeps the checkout, with its reason', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			const blob = await git(worktree.dir, ['rev-parse', 'HEAD:src/a.txt']);

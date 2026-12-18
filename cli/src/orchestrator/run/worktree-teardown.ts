@@ -50,11 +50,17 @@ async function changedSinceKeep(
 ): Promise<null | string> {
 	const registration = await registrationChanged(projectDir, worktree, kept.head);
 	if (registration !== null) return registration;
+	// The registration read comes first, so the fresh snapshot's own HEAD is compared too.
 	const now = await snapshotCheckout(worktree.dir);
 	if ('refused' in now) return `it could not be read again before removal: ${now.refused}`;
+	if (now.head !== kept.head) return 'its HEAD moved after its work was kept';
 	if (now.indexTree !== kept.indexTree || now.workingTree !== kept.workingTree)
 		return 'its files changed after its work was kept';
 	return null;
+}
+
+function errorText(err: unknown): string {
+	return err instanceof Error ? err.message : String(err);
 }
 
 /** Delete the run branch only at the tip that was checked, once no worktree has it checked out. */
@@ -121,13 +127,30 @@ export async function tearDown(
 	});
 	if (keep.kind === 'refused') return { kind: 'kept', reason: keep.reason };
 	const kept = keep.kind === 'kept' ? keep.kept : undefined;
-	const changed = await changedSinceKeep(projectDir, worktree, keep.snapshot);
+	// Nothing has been removed before the removal call, so a failure up to it keeps everything;
+	// from that call on, anything that goes wrong may have removed part, so it is partial.
+	const changed = await changedSinceKeep(projectDir, worktree, keep.snapshot).catch(
+		(err: unknown) => `it could not be checked again before removal (${errorText(err)})`,
+	);
 	if (changed !== null) return { kept, kind: 'kept', reason: changed };
+	const outcome = await removeThenDeleteBranch(projectDir, worktree, keep.snapshot, remove).catch(
+		(err: unknown) => ({
+			kind: 'partial' as const,
+			reason: `removing it failed with an error (${errorText(err)}); ${PART_MAY_BE_DELETED}`,
+		}),
+	);
+	return { kept, ...outcome };
+}
+
+/** The removal and the branch delete, from the first call that may delete anything. */
+async function removeThenDeleteBranch(
+	projectDir: string,
+	worktree: WorktreePlan,
+	kept: Snapshot,
+	remove: RemoveWorktree,
+): Promise<{ kind: 'kept' | 'partial'; reason: string } | { kind: 'removed' }> {
 	const removed = await remove(projectDir, worktree.dir);
-	if (removed.code !== 0)
-		return { kept, ...(await removalFailed(projectDir, worktree, keep.snapshot, removed)) };
-	const branchLeft = await deleteBranchAtTip(projectDir, worktree.branch, keep.snapshot.head);
-	return branchLeft === null
-		? { kept, kind: 'removed' }
-		: { kept, kind: 'partial', reason: branchLeft };
+	if (removed.code !== 0) return removalFailed(projectDir, worktree, kept, removed);
+	const branchLeft = await deleteBranchAtTip(projectDir, worktree.branch, kept.head);
+	return branchLeft === null ? { kind: 'removed' } : { kind: 'partial', reason: branchLeft };
 }

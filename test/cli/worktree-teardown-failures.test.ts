@@ -131,14 +131,14 @@ describe('a removal that does not finish keeps what is left', () => {
 });
 
 describe('kept work is found again from its own trailers', () => {
-	test('removal throws after the keep: the checkout stays and the next run finds the ref', async () => {
+	test('removal throws after the keep: partial, with the kept ref, and the next run finds it', async () => {
 		await withDirtyRun(async (run) => {
 			const throwing: RemoveWorktree = async () => {
 				throw new Error('injected crash');
 			};
-			await expect(tearDown(run.projectDir, run.worktree, RUN, throwing)).rejects.toThrow(
-				'injected crash',
-			);
+			const teardown = await tearDown(run.projectDir, run.worktree, RUN, throwing);
+			expect(teardown).toMatchObject({ kept: { ref: REF }, kind: 'partial' });
+			expect('reason' in teardown ? teardown.reason : '').toContain('injected crash');
 			await everythingSurvives(run);
 			const note = keptWorkNote(await findKeptWork(run.projectDir), 'rec-1') ?? '';
 			expect(note).toContain(`\`${REF}\` holds work an earlier run (r1) left on your record`);

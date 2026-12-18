@@ -2,7 +2,7 @@
 
 import { comparablePath } from 'aidd-shared/lib/comparablePath';
 
-import { gitOutput } from './git-exec.ts';
+import { gitTimed } from './git-timed.ts';
 
 /** One `git worktree list --porcelain` entry. `branch` is the full ref, absent when detached;
  * `lockReason` is empty for a lock with no reason, absent when unlocked. */
@@ -31,8 +31,9 @@ export function parseWorktreeList(listing: string): WorktreeEntry[] {
 		}));
 }
 
-/** Every registered worktree, or undefined when the list can't be read. */
+/** Every registered worktree, read under teardown's deadline; undefined when the list can't be
+ * read in time, which callers treat as a reason to keep what they would remove. */
 export async function listWorktrees(projectDir: string): Promise<undefined | WorktreeEntry[]> {
-	const listing = await gitOutput(projectDir, ['worktree', 'list', '--porcelain']);
-	return listing === undefined ? undefined : parseWorktreeList(listing);
+	const listing = await gitTimed(projectDir, ['worktree', 'list', '--porcelain']);
+	return listing.code === 0 ? parseWorktreeList(listing.stdout) : undefined;
 }

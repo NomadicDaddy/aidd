@@ -65,6 +65,8 @@ export async function removeRunWorktree(
 	records: readonly string[] = [],
 ): Promise<Teardown> {
 	const blocked = await worktreeRemovalBlock(projectDir, worktree.dir);
+	// tearDown reports anything that goes wrong from the removal call on as partial itself, so an
+	// error reaching here came before anything was deleted, and the checkout is still whole.
 	const teardown: Teardown =
 		blocked === undefined
 			? await tearDown(projectDir, worktree, { records, runId: runIdOf(worktree) }).catch(

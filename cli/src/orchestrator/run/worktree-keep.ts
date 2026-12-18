@@ -64,14 +64,14 @@ async function must(
 	return result.stdout;
 }
 
-/** A copy of the worktree's real index, which is only ever read. */
-async function indexCopy(dir: string, tmp: string, name: string): Promise<string> {
+/** A copy of the worktree's real index, for exactly what is staged; the real one is only read. */
+async function indexCopy(dir: string, tmp: string): Promise<string> {
 	const real = await must(
 		dir,
 		['rev-parse', '--path-format=absolute', '--git-path', 'index'],
 		'finding the index',
 	);
-	const copy = join(tmp, name);
+	const copy = join(tmp, 'staged');
 	await copyFile(real, copy).catch((err: unknown) => {
 		throw new KeepRefusal(`copying the index failed (${String(err)})`);
 	});
@@ -86,21 +86,39 @@ async function treeWithoutMetadata(dir: string, index: string, what: string): Pr
 	return must(dir, ['write-tree'], `writing the ${what} tree`, { env });
 }
 
-/** The index tree and working tree of the checkout as it is now. Throws KeepRefusal on an
- * unmerged index or any failed step. */
-async function snapshot(dir: string): Promise<Snapshot> {
+/** Index states a snapshot can't capture faithfully: unmerged entries, and skip-worktree entries
+ * (a sparse checkout), whose files are absent from disk without being deleted. */
+async function refuseUnsupported(dir: string): Promise<void> {
 	if ((await must(dir, ['ls-files', '-u'], 'reading the index')) !== '')
 		throw new KeepRefusal('the index has unmerged entries');
+	const tagged = await must(dir, ['ls-files', '-t'], 'reading the index flags');
+	if (tagged.split('\n').some((line) => line.startsWith('S ')))
+		throw new KeepRefusal('the index has skip-worktree entries');
+}
+
+/** The on-disk state, read into a fresh index of the staged tree rather than a copy of the real
+ * index, so no index flag (assume-unchanged, fsmonitor-valid) can hide an edit: every file is
+ * hashed again. Starting from the staged tree keeps a force-added ignored file tracked. */
+async function workingTreeOf(dir: string, tmp: string, indexTree: string): Promise<string> {
+	const env = { GIT_INDEX_FILE: join(tmp, 'working') };
+	await must(dir, ['read-tree', indexTree], 'reading the staged tree into a fresh index', {
+		env,
+	});
+	const add = ['-c', 'core.fsmonitor=false', 'add', '-A', '--', '.'];
+	await must(dir, add, 'reading the working tree', { env });
+	return treeWithoutMetadata(dir, env.GIT_INDEX_FILE, 'working');
+}
+
+/** The index tree and working tree of the checkout as it is now. Throws KeepRefusal on an index
+ * it can't capture, or any failed step. */
+async function snapshot(dir: string): Promise<Snapshot> {
+	await refuseUnsupported(dir);
 	const tmp = await mkdtemp(join(tmpdir(), 'aidd-keep-'));
 	try {
 		const head = await must(dir, ['rev-parse', '--verify', 'HEAD^{commit}'], 'reading HEAD');
-		const staged = await indexCopy(dir, tmp, 'staged');
+		const staged = await indexCopy(dir, tmp);
 		const indexTree = await treeWithoutMetadata(dir, staged, 'index');
-		const working = await indexCopy(dir, tmp, 'working');
-		await must(dir, ['add', '-A', '--', '.'], 'reading the working tree', {
-			env: { GIT_INDEX_FILE: working },
-		});
-		const workingTree = await treeWithoutMetadata(dir, working, 'working');
+		const workingTree = await workingTreeOf(dir, tmp, indexTree);
 		return { head, indexTree, workingTree };
 	} finally {
 		await rm(tmp, { force: true, recursive: true }).catch(() => {});

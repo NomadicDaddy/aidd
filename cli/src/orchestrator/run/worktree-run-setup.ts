@@ -204,7 +204,11 @@ async function finalizeCodingWorktree(input: {
 		if (input.worktree.hold && keepsRunWork(input.exitCode))
 			return await finalizeHeldWorktree({ ...finalization, guarded });
 		// Still under the lease: point the run's open records at any work its teardown kept.
-		return await withKeptPointers(store, await finalizeRunWorktree(finalization));
+		return await withKeptPointers(
+			store,
+			input.projectDir,
+			await finalizeRunWorktree(finalization),
+		);
 	} finally {
 		await lease.release?.();
 	}

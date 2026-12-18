@@ -16,7 +16,7 @@ import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 
 // A failed coding run with uncommitted source, finalized end to end: the work is kept, and the
 // pointer reaches the run's open record while the checkout lease is still held, without changing
-// its status. A record edited between the pointer's read and its write is named for the ledger.
+// its status. A record that can't carry the pointer is named for the ledger.
 
 const FAILED = 1;
 const roots: string[] = [];
@@ -27,14 +27,14 @@ function git(cwd: string, ...args: string[]): string {
 	return new TextDecoder().decode(result.stdout).trim();
 }
 
-async function failedRunWithWork(runId: string) {
+async function failedRunWithWork(runId: string, status: Feature['status'] = 'in_progress') {
 	const root = await testTempDir('aidd-teardown-finalize-');
 	roots.push(root);
 	git(root, 'init');
 	git(root, 'config', 'user.email', 'test@example.com');
 	git(root, 'config', 'user.name', 'aidd test');
 	await mkdir(join(root, '.aidd', 'features', 'rec-1'), { recursive: true });
-	const record: Feature = { id: 'rec-1', passes: false, status: 'in_progress', title: 'Rec' };
+	const record: Feature = { id: 'rec-1', passes: false, status, title: 'Rec' };
 	await writeFile(
 		join(root, '.aidd', 'features', 'rec-1', 'feature.json'),
 		JSON.stringify(record),
@@ -100,16 +100,9 @@ describe('a finished run points its open records at the work it kept', () => {
 		expect(finalized?.keptPointerUnwritten).toBeUndefined();
 	});
 
-	test('a record edited between the read and the write is named for the ledger instead', async () => {
-		const { context, plan, root } = await failedRunWithWork('kept2');
+	test('a record waiting for approval gets no pointer and is named for the ledger', async () => {
+		const { context, plan, root } = await failedRunWithWork('kept2', 'waiting_approval');
 		const store = new FileAiddStore(root);
-		const readFeature = store.readFeature.bind(store);
-		let reads = 0;
-		store.readFeature = async (id) => {
-			const feature = await readFeature(id);
-			reads += 1;
-			return reads === 2 ? { ...feature, title: 'edited meanwhile' } : feature;
-		};
 		const deps = worktreeOrchestratorDeps(
 			plan,
 			context,

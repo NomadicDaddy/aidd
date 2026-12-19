@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,6 +8,7 @@ import {
 	headingIds,
 	runCheckScenarioCatalogs,
 } from '../../scripts/check-scenario-catalogs.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
 // Morticia #73398: the fleet check before 3.9.42 counted parsed items per catalogue and never
 // compared them with the catalogue's scenario headings, so wopr-decryptor's 58 scenarios parsing
@@ -64,7 +65,7 @@ describe('fleet scenario catalogue check', () => {
 		});
 	});
 
-	test('the gate passes an agreeing fleet, fails a disagreeing one, and fails on nothing found', () => {
+	test('the gate passes an agreeing fleet, fails a disagreeing one, and fails on nothing found', async () => {
 		const root = mkdtempSync(join(tmpdir(), 'scenario-catalogs-'));
 		try {
 			expect(runCheckScenarioCatalogs(root)).toBe(1);
@@ -80,7 +81,7 @@ describe('fleet scenario catalogue check', () => {
 			write('tests', '### Test 3 - A\n\n1. Step.\n');
 			expect(runCheckScenarioCatalogs(root)).toBe(1);
 		} finally {
-			rmSync(root, { force: true, recursive: true });
+			await removeTempTree(root);
 		}
 	});
 

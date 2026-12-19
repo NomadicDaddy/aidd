@@ -175,6 +175,7 @@
 			"scaffolding/scripts/require-bun.ts",
 			"scaffolding/tsconfig.json",
 			"scripts/smokestack/hooks/aidd-history-guard.sh",
+			"scripts/smokestack/hooks/commit-msg",
 			"scripts/smokestack/hooks/force-push-guard.sh",
 			"scripts/smokestack/hooks/hooks-outside-copy.ts",
 			"scripts/smokestack/hooks/hooks-outside-tree.ts",

@@ -1,5 +1,6 @@
 import type { WebDatabase } from '../../db/client.ts';
 import type { DbCommands } from '../../db/commands.ts';
+import type { TargetAppLease } from '../appLauncher/targetAppLease.ts';
 import type { AppWatchdog } from '../appLauncher/watchdog.ts';
 import type { ProjectService } from '../projectService.ts';
 import type { RecipeService } from '../recipeService.ts';
@@ -25,5 +26,7 @@ export interface LaunchServiceInput {
 	report: ReportBuilder;
 	stepExecutor: StepExecutor;
 	stopFlags: Set<string>;
+	/** Starts the project's app for the session if it is down, and stops it when the session ends. */
+	targetAppLease?: TargetAppLease;
 	telemetryService: TelemetryService;
 }

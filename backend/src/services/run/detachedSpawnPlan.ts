@@ -3,6 +3,7 @@ import type { AiddRunDriver } from 'aidd-shared/run-provenance';
 import { DETACHED_SPAWN_FLAG } from 'aidd-shared/lib/detachedSpawn';
 import {
 	type CliActiveRunSource,
+	EXT_APP_UNAVAILABLE_ENV,
 	EXT_APP_URL_ENV,
 	EXT_LOG_PATH_ENV,
 	EXT_RUN_DRIVER_ID_ENV,
@@ -66,6 +67,7 @@ export function buildHiddenStartProcessCommand(input: {
 }
 
 export function buildDetachedRunSpawnPlan(input: {
+	appUnavailableReason?: string;
 	appUrl?: null | string;
 	args: string[];
 	driver?: AiddRunDriver;
@@ -90,6 +92,9 @@ export function buildDetachedRunSpawnPlan(input: {
 			? { [EXT_RUN_DRIVER_SHA256_ENV]: input.driver.driverSha256 }
 			: {}),
 		...(input.appUrl ? { [EXT_APP_URL_ENV]: input.appUrl } : {}),
+		...(input.appUrl && input.appUnavailableReason
+			? { [EXT_APP_UNAVAILABLE_ENV]: input.appUnavailableReason }
+			: {}),
 	});
 	if (platform === 'win32' && input.payloadPath) {
 		const command = buildHiddenStartProcessCommand({

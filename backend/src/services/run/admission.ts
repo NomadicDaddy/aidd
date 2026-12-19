@@ -50,6 +50,7 @@ async function ensureHeartbeatWatcher(ctx: LaunchContext, projectPath: string): 
 		hub: ctx.hub,
 		onRunTerminal: () => {
 			if (ctx.isDisposed()) return;
+			void ctx.targetAppLease?.reap();
 			void admitQueuedRuns(ctx).catch((error: unknown) => {
 				webLogger.error({ error }, 'Queued-run admission after a terminal run failed');
 			});
@@ -126,8 +127,11 @@ async function spawnPromotedRun(
 			rootDir: ctx.rootDir,
 			runId,
 			source,
+			...(ctx.targetAppLease ? { targetAppLease: ctx.targetAppLease } : {}),
 		}));
 	} catch (err: unknown) {
+		// The run never started, so it gives back any hold it took on the project's app.
+		await ctx.targetAppLease?.releaseRun(runId);
 		if (runId === launchedRunId) {
 			// Nothing started for the caller's own launch: release the row and report the error,
 			// exactly as a direct launch that failed to spawn always has.

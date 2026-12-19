@@ -50,6 +50,10 @@ const REGISTRY: Record<string, { category: Category; why: string }> = {
 		category: 'toggle',
 		why: 'disables the flailing guard in tests',
 	},
+	AIDD_EXT_APP_UNAVAILABLE: {
+		category: 'handoff',
+		why: 'why the web could not bring up the app for a CLI run it launched',
+	},
 	AIDD_EXT_APP_URL: { category: 'handoff', why: 'web app URL passed to a CLI run it launched' },
 	AIDD_EXT_LOG_PATH: {
 		category: 'handoff',

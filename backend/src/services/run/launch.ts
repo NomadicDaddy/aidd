@@ -9,6 +9,7 @@ import type { WebDatabase } from '../../db/client.ts';
 import type { DbCommands } from '../../db/commands.ts';
 import type { RunContinuationReason, RunLaunchRequest } from '../../types.ts';
 import type { WebSocketHub } from '../../webSocketHub.ts';
+import type { TargetAppLease } from '../appLauncher/targetAppLease.ts';
 import type { TelemetryService } from '../telemetryService.ts';
 
 import { withSqliteRetry } from '../../db/retry.ts';
@@ -46,6 +47,8 @@ export interface LaunchContext {
 	resolveProjectPath(path: string): Promise<string>;
 	rootDir: string;
 	tailWatchers: Map<string, RunTailWatcher>;
+	/** Brings a down app up for a run that verifies against it; absent in tests and CLI paths. */
+	targetAppLease?: TargetAppLease;
 	telemetry: TelemetryService;
 }
 

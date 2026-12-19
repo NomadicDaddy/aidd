@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { probeAppUrl } from '../../cli/src/orchestrator/run/app-url-probe.ts';
+import { probeAppUrl } from '../../shared/src/lib/appUrlProbe.ts';
 
 describe('probeAppUrl', () => {
 	test('asserts nothing when there is no address to probe', async () => {

@@ -104,10 +104,11 @@ export async function startWebServer(
 		retention.request,
 	);
 	wireProjectExecutionState({ db: database.db, projectService, runService });
-	const { appLauncherService, appWatchdog } = createAppLauncher({
+	const { appLauncherService, appWatchdog, targetAppLease } = createAppLauncher({
 		db: database.db,
 		hub: webSocketHub,
 		projectService,
+		rootDir: options.rootDir,
 	});
 	const {
 		auditService,
@@ -124,6 +125,7 @@ export async function startWebServer(
 		projectService,
 		rootDir: options.rootDir,
 		runService,
+		targetAppLease,
 		telemetryService,
 	});
 	const diaryService = new DiaryService({

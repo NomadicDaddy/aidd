@@ -32,11 +32,11 @@ import {
 	type AppLaunchStatus,
 	type CommandArgs,
 	commandLabel,
+	isOtherInstance,
+	type LaunchInstance,
 } from './shared.ts';
 import { primarySpernakitPid } from './spernakitPidFiles.ts';
 import { allLaunchStatuses, persistRunningRow } from './statuses.ts';
-
-export type { AppLaunchRecord, AppLaunchStatus } from './shared.ts';
 
 const SPERNAKIT_START_COMMAND = ['bun', 'run', 'start'] as const;
 const SPERNAKIT_STOP_COMMAND = ['bun', 'run', 'stop'] as const;
@@ -59,11 +59,8 @@ export class AppLauncherService {
 	private readonly projectService: ProjectService;
 	private readonly exitDrainMs: number;
 	private readonly children = new LaunchedChildren();
-	/**
-	 * Project paths the launcher is deliberately stopping. The generic exit handler
-	 * consults this so a launcher-initiated stop is never transiently labelled 'crashed'
-	 * when the killed `bun run dev` exits non-zero without a signal (typical on Windows).
-	 */
+	/** Project paths the launcher is deliberately stopping, so the generic exit handler never labels
+	 * such a stop 'crashed' when the killed `bun run dev` exits non-zero without a signal (Windows). */
 	private readonly stopping = new Set<string>();
 	/** What each running app spawned, so an exit can sweep what it left behind. */
 	private readonly descendants = new DescendantSampler((path) => this.children.isRunning(path));
@@ -106,9 +103,9 @@ export class AppLauncherService {
 		return await withProjectLock(projectPath, () => this.startHeld(projectId));
 	}
 
-	async stop(projectId: string): Promise<AppLaunchRecord> {
+	async stop(projectId: string, expected?: LaunchInstance): Promise<AppLaunchRecord> {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
-		return await withProjectLock(projectPath, () => this.stopHeld(projectId));
+		return await withProjectLock(projectPath, () => this.stopHeld(projectId, expected));
 	}
 
 	/**
@@ -138,13 +135,16 @@ export class AppLauncherService {
 	/**
 	 * stop() for a caller already holding the project's lock, as a boot restart does.
 	 * @param projectId The project to stop.
+	 * @param expected The instance to stop. Checked here, under the lock the stop holds, so a
+	 * replacement started in between is left running.
 	 * @returns Its launch record.
 	 */
-	private async stopHeld(projectId: string): Promise<AppLaunchRecord> {
+	private async stopHeld(projectId: string, expected?: LaunchInstance): Promise<AppLaunchRecord> {
 		const projectPath = await this.projectService.resolveDiscoveredProject(projectId);
 		const current = await readRow(this.reconDeps, projectPath);
 		if (!current) throw new HttpError('No launch record for project', 404);
 		if (current.status !== 'running') return await this.settledRecord(projectPath, current);
+		if (isOtherInstance(current, expected)) return toRecord(current);
 		const startedAsSpernakit = current.command === commandLabel(SPERNAKIT_START_COMMAND);
 		this.stopping.add(projectPath);
 		let outcome: DrainOutcome = 'none';

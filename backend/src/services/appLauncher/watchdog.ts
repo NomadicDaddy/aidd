@@ -1,4 +1,4 @@
-import type { AppLaunchRecord, AppLaunchStatus } from './shared.ts';
+import type { AppLaunchRecord } from './shared.ts';
 
 import { webLogger } from '../../logger.ts';
 import { encodeProjectId } from '../../paths.ts';
@@ -15,6 +15,12 @@ export interface AppWatchdogLauncher {
 	getStatus(projectId: string): Promise<AppLaunchRecord>;
 	start(projectId: string): Promise<AppLaunchRecord>;
 }
+
+type RestartListener = (
+	projectPath: string,
+	crashed: AppLaunchRecord,
+	restarted: AppLaunchRecord,
+) => void;
 
 interface Supervision {
 	givenUp: boolean;
@@ -42,10 +48,17 @@ export class AppWatchdog {
 	private readonly supervised = new Map<string, Supervision>();
 	private timer: null | ReturnType<typeof setInterval> = null;
 	private ticking = false;
+	/** Told of each restart, so whoever owned the crashed instance owns its replacement. */
+	private readonly onRestart: RestartListener | undefined;
 
-	constructor(input: { intervalMs?: number; launcher: AppWatchdogLauncher }) {
+	constructor(input: {
+		intervalMs?: number;
+		launcher: AppWatchdogLauncher;
+		onRestart?: RestartListener;
+	}) {
 		this.launcher = input.launcher;
 		this.intervalMs = input.intervalMs ?? DEFAULT_INTERVAL_MS;
+		this.onRestart = input.onRestart;
 	}
 
 	/**
@@ -61,17 +74,17 @@ export class AppWatchdog {
 			existing.refCount += 1;
 			return;
 		}
-		const status = await this.readStatus(projectPath);
+		const current = await this.readRecord(projectPath);
 		// 'stopped' covers both a deliberately stopped app and a project that has never been
 		// launched through the panel at all. Neither is this session's to start.
-		if (status === undefined || status === 'stopped') return;
+		if (current === undefined || current.status === 'stopped') return;
 		const entry: Supervision = { givenUp: false, lastRestartAt: 0, refCount: 1, restarts: 0 };
 		this.supervised.set(projectPath, entry);
 		if (this.timer === null) {
 			this.timer = setInterval(() => void this.tick(), this.intervalMs);
 			this.timer.unref?.();
 		}
-		if (status === 'crashed') await this.restart(projectPath, entry);
+		if (current.status === 'crashed') await this.restart(projectPath, entry, current);
 	}
 
 	/**
@@ -96,10 +109,11 @@ export class AppWatchdog {
 		try {
 			for (const [projectPath, entry] of [...this.supervised]) {
 				if (entry.givenUp) continue;
-				const status = await this.readStatus(projectPath);
-				if (status === 'crashed') {
-					await this.restart(projectPath, entry);
-				} else if (status === 'stopped') {
+				const current = await this.readRecord(projectPath);
+				if (!current) continue;
+				if (current.status === 'crashed') {
+					await this.restart(projectPath, entry, current);
+				} else if (current.status === 'stopped') {
 					// Someone stopped it on purpose while the session ran. Restarting here would
 					// undo a deliberate act, so record it and stand down for this project.
 					webLogger.info(
@@ -126,9 +140,9 @@ export class AppWatchdog {
 		}
 	}
 
-	private async readStatus(projectPath: string): Promise<AppLaunchStatus | undefined> {
+	private async readRecord(projectPath: string): Promise<AppLaunchRecord | undefined> {
 		try {
-			return (await this.launcher.getStatus(encodeProjectId(projectPath))).status;
+			return await this.launcher.getStatus(encodeProjectId(projectPath));
 		} catch (err) {
 			webLogger.warn(
 				{ error: err, projectPath },
@@ -138,7 +152,11 @@ export class AppWatchdog {
 		}
 	}
 
-	private async restart(projectPath: string, entry: Supervision): Promise<void> {
+	private async restart(
+		projectPath: string,
+		entry: Supervision,
+		crashed: AppLaunchRecord,
+	): Promise<void> {
 		const now = Date.now();
 		if (entry.restarts >= MAX_RESTARTS) {
 			entry.givenUp = true;
@@ -152,7 +170,8 @@ export class AppWatchdog {
 		entry.restarts += 1;
 		entry.lastRestartAt = now;
 		try {
-			await this.launcher.start(encodeProjectId(projectPath));
+			const restarted = await this.launcher.start(encodeProjectId(projectPath));
+			this.onRestart?.(projectPath, crashed, restarted);
 			webLogger.info(
 				{ attempt: entry.restarts, projectPath },
 				'app watchdog restarted a crashed app for a running pipeline session',

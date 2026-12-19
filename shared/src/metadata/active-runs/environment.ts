@@ -13,6 +13,10 @@ export const EXT_RUN_DRIVER_SHA256_ENV = 'AIDD_EXT_RUN_DRIVER_SHA256';
 // launched a web/dogfood run). Handed to the detached CLI so the prompt can tell the agent to
 // reuse the already-running instance instead of bootstrapping its own server.
 export const EXT_APP_URL_ENV = 'AIDD_EXT_APP_URL';
+// Why the app at EXT_APP_URL_ENV was down when the panel launched this run and aidd could not bring
+// it up (no launcher command, the start failed, or it never answered). The prompt states it when
+// the address does not respond, so the agent knows aidd already tried instead of trying itself.
+export const EXT_APP_UNAVAILABLE_ENV = 'AIDD_EXT_APP_UNAVAILABLE';
 
 export function isCliActiveRunSuppressed(env: NodeJS.ProcessEnv = process.env): boolean {
 	return env[SUPPRESS_CLI_ACTIVE_RUN_ENV] === '1';

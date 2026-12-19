@@ -8,6 +8,7 @@ import type {
 	PipelineSessionStatus,
 } from '../types.ts';
 import type { WebSocketHub } from '../webSocketHub.ts';
+import type { TargetAppLease } from './appLauncher/targetAppLease.ts';
 import type { AppWatchdog } from './appLauncher/watchdog.ts';
 import type { CursorPage } from './pagination.ts';
 import type { LaunchPipelineInput, PipelineSessionRow } from './pipeline/types.ts';
@@ -49,6 +50,7 @@ export class PipelineService {
 		recipeService: RecipeService;
 		runService: RunService;
 		skillService: SkillService;
+		targetAppLease?: TargetAppLease;
 		telemetryService: TelemetryService;
 	}) {
 		this.recipeService = input.recipeService;
@@ -87,6 +89,7 @@ export class PipelineService {
 			activeExecutions: this.activeExecutions,
 			admission: this.admission,
 			...(input.appWatchdog ? { appWatchdog: input.appWatchdog } : {}),
+			...(input.targetAppLease ? { targetAppLease: input.targetAppLease } : {}),
 			broadcast,
 			commands: input.commands,
 			db: input.db,

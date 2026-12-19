@@ -1,20 +1,21 @@
-import { assertSafeAgentBaseUrl } from 'aidd-shared';
+import { assertSafeAgentBaseUrl } from '../security/ssrfGuard.ts';
 
-import type { AppUrlStatus } from '../../prompts/compile/launch-context.ts';
+/** Liveness of an app address. `unknown` means no probe ran (no address was supplied). */
+export type AppUrlStatus = 'live' | 'unknown' | 'unreachable';
 
 const PROBE_TIMEOUT_MS = 3000;
 
 type AppUrlFetcher = (input: string, init: RequestInit) => Promise<Response>;
 
 /**
- * Ask the launcher-managed app address whether it is still answering, immediately before an
- * iteration's prompt is compiled. A run that inherits a dead address would otherwise spend most
- * of an iteration rediscovering that fact; aidd establishes it in one request instead.
+ * Ask an app address whether it is answering. The orchestrator asks immediately before each
+ * iteration's prompt is compiled, so a run that inherits a dead address is told so up front instead
+ * of spending an iteration rediscovering it; the panel asks before a run starts, to decide whether
+ * to start the project's app for it.
  *
  * Any HTTP response counts as live — a 404 or 500 still proves a server is listening, and the
  * probe is about reachability, not health. Only a transport failure or the timeout means
- * unreachable. Without an address there is nothing to assert, so the status stays `unknown` and
- * the prompt says nothing about liveness.
+ * unreachable. Without an address there is nothing to assert, so the status stays `unknown`.
  */
 export async function probeAppUrl(
 	appUrl: string | undefined,

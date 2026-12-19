@@ -7,6 +7,7 @@ import type { WebDatabase } from '../db/client.ts';
 import type { DbCommands } from '../db/commands.ts';
 import type { RunLaunchRequest, WebRunStatus } from '../types.ts';
 import type { WebSocketHub } from '../webSocketHub.ts';
+import type { TargetAppLease } from './appLauncher/targetAppLease.ts';
 import type { HeartbeatWatcher } from './run/heartbeatWatcher.ts';
 import type { TelemetryService } from './telemetryService.ts';
 
@@ -70,6 +71,7 @@ export class RunService extends RunQueryService {
 		webConfig: () => this.config.web,
 	});
 	private disposed = false;
+	private targetAppLease: TargetAppLease | undefined;
 
 	constructor(
 		config: { web: ResolvedWebConfig } & ResolvedConfig,
@@ -113,6 +115,14 @@ export class RunService extends RunQueryService {
 		return resolveAiddRunProvenance(this.rootDir);
 	}
 
+	/**
+	 * Set at boot, once the app launcher exists (it is built after this service).
+	 * @param lease Brings a project's app up for the runs that verify against it.
+	 */
+	setTargetAppLease(lease: TargetAppLease): void {
+		this.targetAppLease = lease;
+	}
+
 	// Detached children intentionally outlive web shutdown — we close fs.watch handles
 	// here but never kill the spawned CLIs. On restart, heartbeat files surface them
 	// again through reconcileStaleRuns().
@@ -125,6 +135,8 @@ export class RunService extends RunQueryService {
 			orphanSweepTimer: this.orphanSweepTimer,
 			tailWatchers: this.tailWatchers,
 		});
+		// An app aidd started for a run stays up with the run it serves; only the reap timer stops.
+		this.targetAppLease?.dispose();
 	}
 
 	// Boot-time reconciliation of non-terminal rows; see activeRunReconcile.ts for mechanics.
@@ -226,6 +238,7 @@ export class RunService extends RunQueryService {
 			onProjectChanged: this.onProjectChanged,
 			onRunContinuation: this.continuation.onRunContinuation,
 			onRunTerminal: () => {
+				void this.targetAppLease?.reap();
 				void this.admitQueuedRuns().catch((error: unknown) => {
 					webLogger.error({ error }, 'Queued-run admission after a terminal run failed');
 				});
@@ -248,6 +261,7 @@ export class RunService extends RunQueryService {
 			resolveProjectPath: (path) => this.projectService.resolveProjectPath(path),
 			rootDir: this.rootDir,
 			tailWatchers: this.tailWatchers,
+			...(this.targetAppLease ? { targetAppLease: this.targetAppLease } : {}),
 			telemetry: this.telemetryService,
 		};
 	}

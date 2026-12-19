@@ -52,3 +52,21 @@ export interface AppLaunchRecord {
 	status: AppLaunchStatus;
 	stoppedAt: null | number;
 }
+
+/** One launched instance of an app, as the launcher records it. */
+export interface LaunchInstance {
+	pid: null | number;
+	startedAt: null | number;
+}
+
+/**
+ * Whether a launch row names an instance other than the one expected. A stop keyed to an instance
+ * leaves a replacement alone: the operator restarted it, so it is theirs.
+ * @param row The launch row as read under the project lock.
+ * @param expected The instance the caller means to stop; absent, any instance matches.
+ * @returns True when the row is a different instance.
+ */
+export function isOtherInstance(row: LaunchInstance, expected?: LaunchInstance): boolean {
+	if (!expected) return false;
+	return row.pid !== expected.pid || row.startedAt !== expected.startedAt;
+}

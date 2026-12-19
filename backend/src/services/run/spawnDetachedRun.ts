@@ -7,6 +7,8 @@ import { closeSync, openSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import type { TargetAppLease } from '../appLauncher/targetAppLease.ts';
+
 import { buildDetachedRunSpawnPlan } from './detachedSpawnPlan.ts';
 import { resolveDogfoodAppUrl, resolveTargetAppUrl } from './targetAppUrl.ts';
 
@@ -27,6 +29,8 @@ interface SpawnDetachedRunInput {
 	rootDir: string;
 	runId: string;
 	source: CliActiveRunSource;
+	/** Brings the project's app up for this run when it is down; absent, the address is passed as is. */
+	targetAppLease?: Pick<TargetAppLease, 'holdForRun'>;
 }
 
 interface SpawnedDetachedRun {
@@ -65,7 +69,14 @@ export async function spawnDetachedRun(input: SpawnDetachedRunInput): Promise<Sp
 		isDogfoodRun && input.source === 'web'
 			? resolveDogfoodAppUrl(input.hostname, input.port)
 			: await resolveTargetAppUrl(input.projectDir);
+	// Another project's app is brought up for the run if it is down, and the reason handed over if
+	// it cannot be. Never for a dogfood run: the panel doing the launching is that app.
+	const grant =
+		!isDogfoodRun && appUrl && input.targetAppLease
+			? await input.targetAppLease.holdForRun(input.projectDir, appUrl, input.runId)
+			: {};
 	const spawnPlan = buildDetachedRunSpawnPlan({
+		...(grant.unavailableReason ? { appUnavailableReason: grant.unavailableReason } : {}),
 		appUrl,
 		args: input.command.args,
 		...(input.driver ? { driver: input.driver } : {}),

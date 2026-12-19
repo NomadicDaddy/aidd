@@ -14,6 +14,7 @@ import {
 import { metadataPath } from './paths.ts';
 
 export {
+	EXT_APP_UNAVAILABLE_ENV,
 	EXT_APP_URL_ENV,
 	EXT_LOG_PATH_ENV,
 	EXT_RUN_DRIVER_ID_ENV,

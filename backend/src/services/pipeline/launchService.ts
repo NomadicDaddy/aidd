@@ -6,7 +6,6 @@ import { basename } from 'node:path';
 import type { WebDatabase } from '../../db/client.ts';
 import type { DbCommands } from '../../db/commands.ts';
 import type { PipelineSessionRecord, RecipeDefinition } from '../../types.ts';
-import type { AppWatchdog } from '../appLauncher/watchdog.ts';
 import type { ProjectService } from '../projectService.ts';
 import type { RecipeService } from '../recipeService.ts';
 import type { TelemetryService } from '../telemetryService.ts';
@@ -28,6 +27,7 @@ import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
 import { recipeHolds } from './heldRecipe.ts';
 import { createPipelineSessionId, parseSessionParameters, resolveParameters } from './helpers.ts';
 import { launchTargetFromSessionRow, normalizeLaunchTarget } from './launchTarget.ts';
+import { holdSessionApp } from './sessionApp.ts';
 import { PipelineSessionExecutor } from './sessionExecutor.ts';
 
 // Refusal for a launch or resume once shutdown has closed admission.
@@ -43,7 +43,7 @@ export class LaunchService {
 	private readonly telemetryService: TelemetryService;
 	private readonly activeExecutions: Map<string, Promise<void>>;
 	private readonly admission: { readonly closed: boolean };
-	private readonly appWatchdog: AppWatchdog | undefined;
+	private readonly sessionApp: Parameters<typeof holdSessionApp>[0];
 
 	constructor(input: LaunchServiceInput) {
 		this.commands = input.commands;
@@ -63,7 +63,7 @@ export class LaunchService {
 		this.telemetryService = input.telemetryService;
 		this.activeExecutions = input.activeExecutions;
 		this.admission = input.admission;
-		this.appWatchdog = input.appWatchdog;
+		this.sessionApp = { appWatchdog: input.appWatchdog, targetAppLease: input.targetAppLease };
 	}
 
 	async launchRecipe(input: LaunchPipelineInput): Promise<PipelineSessionRecord> {
@@ -176,8 +176,8 @@ export class LaunchService {
 		}
 		// Preflight and supervise the project's app before the first step runs. A session whose
 		// steps verify against a dead app does not fail — every step parks its feature and the
-		// session reports green — so the app has to be brought back up front and kept up.
-		await this.appWatchdog?.watch(projectDir);
+		// session reports green — so the app has to be brought up front and kept up.
+		const releaseApp = await holdSessionApp(this.sessionApp, projectDir, sessionId);
 		const execution = this.sessionExecutor
 			.execute(recipe, {
 				depth: 0,
@@ -203,7 +203,7 @@ export class LaunchService {
 			})
 			.finally(() => {
 				this.activeExecutions.delete(sessionId);
-				this.appWatchdog?.unwatch(projectDir);
+				void releaseApp();
 			});
 		this.activeExecutions.set(sessionId, execution);
 		return session;
@@ -248,7 +248,7 @@ export class LaunchService {
 		};
 		// resumeSession is synchronous by contract, so the preflight runs alongside the resumed
 		// execution rather than ahead of it; a crashed app is restarted a beat later either way.
-		void this.appWatchdog?.watch(context.projectDir);
+		const appHeld = holdSessionApp(this.sessionApp, context.projectDir, input.session.id);
 		const execution = this.resumeExecution(input.recipe, context, input.resolution)
 			.catch(() => {
 				// Mirrors launchRecipe — resumed executions also swallow post-shutdown DB
@@ -256,7 +256,7 @@ export class LaunchService {
 			})
 			.finally(() => {
 				this.activeExecutions.delete(input.session.id);
-				this.appWatchdog?.unwatch(context.projectDir);
+				void appHeld.then((releaseApp) => releaseApp());
 			});
 		this.activeExecutions.set(input.session.id, execution);
 	}

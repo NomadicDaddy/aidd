@@ -2,6 +2,7 @@ import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
 
 import type { WebDatabaseHandle } from '../db/client.ts';
 import type { WebSocketHub } from '../webSocketHub.ts';
+import type { TargetAppLease } from './appLauncher/targetAppLease.ts';
 import type { AppWatchdog } from './appLauncher/watchdog.ts';
 import type { ProjectService } from './projectService.ts';
 import type { RunService } from './runService.ts';
@@ -32,8 +33,11 @@ export function createExecutionServices(input: {
 	projectService: ProjectService;
 	rootDir: string;
 	runService: RunService;
+	targetAppLease?: TargetAppLease;
 	telemetryService: TelemetryService;
 }): ExecutionServices {
+	// Runs take the same lease as pipeline sessions, so a session's hold spans its step runs.
+	if (input.targetAppLease) input.runService.setTargetAppLease(input.targetAppLease);
 	const recipeService = new RecipeService(input.rootDir, input.config.web.dataDir);
 	const skillService = new SkillService({
 		allowedRoots: input.config.web.allowedRoots,
@@ -50,6 +54,7 @@ export function createExecutionServices(input: {
 	);
 	const pipelineService = new PipelineService({
 		...(input.appWatchdog ? { appWatchdog: input.appWatchdog } : {}),
+		...(input.targetAppLease ? { targetAppLease: input.targetAppLease } : {}),
 		commands: input.database.commands,
 		db: input.database.db,
 		hub: input.hub,

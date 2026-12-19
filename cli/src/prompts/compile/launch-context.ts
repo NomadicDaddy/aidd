@@ -1,11 +1,11 @@
-/** Liveness of the launcher-managed app address, as probed by the orchestrator just before the
- * iteration's prompt was compiled. `unknown` means no probe ran (the address was supplied but not
- * checked); the prompt then states the address without asserting whether it answers. */
-export type AppUrlStatus = 'live' | 'unknown' | 'unreachable';
+import type { AppUrlStatus } from 'aidd-shared/lib/appUrlProbe';
 
 export interface LaunchContextOptions {
 	aiddMetadataUntracked?: boolean;
+	appUnavailableReason?: string;
 	appUrl?: string;
+	/** As probed by the orchestrator just before the iteration's prompt was compiled. `unknown`
+	 * means no probe ran; the prompt then states the address without asserting whether it answers. */
 	appUrlStatus?: AppUrlStatus;
 	carryoverNote?: string;
 }
@@ -51,16 +51,21 @@ function renderLiveApp(appUrl: string): string {
 
 // A run that inherits a dead app address would otherwise spend most of an iteration rediscovering
 // that fact — probing, rebuilding, restarting — before parking. aidd already knows: it probed the address for
-// this iteration. State the failure up front and route straight to the park.
-function renderUnreachableApp(appUrl: string): string {
+// this iteration. State the failure up front and route straight to the park. When the panel that
+// launched the run tried to bring the app up and could not, its reason is stated too: the agent
+// then knows the start was already attempted, and why it failed.
+function renderUnreachableApp(appUrl: string, reason: string | undefined): string {
+	const tried = reason
+		? ` When aidd launched this run it could not bring the app up: ${reason.trim()}.`
+		: '';
 	return (
 		`The application under test for this project is at ${appUrl}, but aidd probed that address ` +
-		`immediately before this iteration and it did **not** respond. Live UI verification is ` +
-		`**blocked** for this iteration. Treat that as established fact, not something to ` +
+		`immediately before this iteration and it did **not** respond.${tried} Live UI verification ` +
+		`is **blocked** for this iteration. Treat that as established fact, not something to ` +
 		`re-investigate:\n\n` +
 		`- Do **not** start, restart, or rebuild a server to revive it, and do **not** scan other ` +
-		`ports or hunt for a listening process. This app was launched outside your session; no ` +
-		`other port is a substitute. A test, QC, or release script that manages a server as part ` +
+		`ports or hunt for a listening process. Starting the app is aidd's job, not this ` +
+		`session's, and no other port is a substitute. A test, QC, or release script that manages a server as part ` +
 		`of its own run is not an attempt to revive this address — run it when the task calls ` +
 		`for it.\n` +
 		`- One confirming \`curl\` is the entire budget for re-checking. If it answers now, proceed ` +
@@ -78,7 +83,7 @@ export function renderLaunchContext(options: LaunchContextOptions): string | und
 	if (options.appUrl) {
 		parts.push(
 			options.appUrlStatus === 'unreachable'
-				? renderUnreachableApp(options.appUrl)
+				? renderUnreachableApp(options.appUrl, options.appUnavailableReason)
 				: renderLiveApp(options.appUrl),
 		);
 	}

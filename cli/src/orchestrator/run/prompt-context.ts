@@ -1,6 +1,7 @@
 import type { AiddMode, PromptPlan, RunPlan } from 'aidd-shared/plan/types';
 
-import { EXT_APP_URL_ENV } from 'aidd-shared/metadata/active-runs';
+import { probeAppUrl } from 'aidd-shared/lib/appUrlProbe';
+import { EXT_APP_UNAVAILABLE_ENV, EXT_APP_URL_ENV } from 'aidd-shared/metadata/active-runs';
 import { readActiveFeatureLeases } from 'aidd-shared/metadata/feature-leases';
 import { runRepoDir } from 'aidd-shared/plan/types';
 
@@ -9,7 +10,6 @@ import type { CompiledPrompt } from '../../prompts/types.ts';
 import type { IterationDetails } from '../details/types.ts';
 
 import { compilePrompt } from '../../prompts/compile.ts';
-import { probeAppUrl } from './app-url-probe.ts';
 import { baselineVerifiedNote, windDownNote } from './carryover-notes.ts';
 import { gitWorktreeClean, readGitHead } from './git.ts';
 import { keptWorkNote } from './kept-work-text.ts';
@@ -94,6 +94,8 @@ export async function armBaselineNoteIfNeeded(
 // points in the loop; sharing a slot would let one silently clobber another.
 export class IterationPromptContext {
 	private aiddMetadataUntracked: boolean | undefined;
+	/** Why the panel could not bring the app up when it launched this run, if it tried and failed. */
+	private readonly appUnavailableOption: { appUnavailableReason?: string };
 	private readonly appUrl: string | undefined;
 	private baselineNote: string | undefined;
 	private carryoverNote: string | undefined;
@@ -115,6 +117,8 @@ export class IterationPromptContext {
 		// Fixed for the run, so it is decided once here rather than on every compile.
 		this.writeAllowlistOption = writeAllowlist ? { writeAllowlist } : {};
 		this.appUrl = process.env[EXT_APP_URL_ENV];
+		const appUnavailableReason = process.env[EXT_APP_UNAVAILABLE_ENV];
+		this.appUnavailableOption = appUnavailableReason ? { appUnavailableReason } : {};
 	}
 
 	setBaselineNote(note: string | undefined): void {
@@ -164,6 +168,7 @@ export class IterationPromptContext {
 			rootDir: this.rootDir,
 			...(this.aiddMetadataUntracked ? { aiddMetadataUntracked: true } : {}),
 			...(this.appUrl ? { appUrl: this.appUrl, appUrlStatus } : {}),
+			...this.appUnavailableOption,
 			...(carryoverNote ? { carryoverNote } : {}),
 			...(leasedFeatures.length > 0 ? { leasedFeatures } : {}),
 			...this.writeAllowlistOption,

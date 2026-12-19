@@ -24,8 +24,6 @@ export const SESSION_ID = 'pipe_boundary';
 
 /** A hook that writes outside .aidd/, from the project root. */
 export const WRITES_OUTSIDE = { command: 'printf leaked > outside.txt' };
-/** A hook that writes only under .aidd/. */
-export const WRITES_INSIDE = { command: 'mkdir -p .aidd && printf ok > .aidd/hook.txt' };
 
 export async function git(cwd: string, ...args: string[]): Promise<void> {
 	const proc = Bun.spawn(['git', ...args], {

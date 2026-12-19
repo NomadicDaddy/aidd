@@ -14,7 +14,13 @@
 	},
 	"workspaces": {
 		".": {
-			"entry": ["scripts/*.ts", "scripts/smokestack/*.ts", "test/**/*.test.ts"],
+			// A test helper a test spawns by path is a process entry, not an import.
+			"entry": [
+				"scripts/*.ts",
+				"scripts/smokestack/*.ts",
+				"test/**/*.test.ts",
+				"test/cli/_helpers/run-cli-without-call-log.ts",
+			],
 			"ignoreBinaries": ["netstat"],
 			// Knip's binary scanner treats this Bun spawn argument as an unresolved import. The
 			// target is a real entry script and is also covered by the project glob.
@@ -26,7 +32,9 @@
 			"project": ["src/**/*.ts"],
 		},
 		"cli": {
-			"entry": ["src/app.ts"],
+			// records-bundle-entry.ts is the bundler's entry for a consolidation run's records bundle,
+			// named by path in src/metadata/records-bundle.ts.
+			"entry": ["src/app.ts", "src/records-bundle-entry.ts"],
 			"project": ["src/**/*.ts"],
 		},
 		"frontend": {

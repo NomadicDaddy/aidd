@@ -23,8 +23,6 @@ import {
 	type AcquireRunOptions,
 	type HeldRun,
 	type RunAcquisition,
-	type RunEndpoint,
-	runEndpointsOf,
 } from './test-run/run-lock.ts';
 
 /** How long a process with a run token re-lists before refusing. */
@@ -85,21 +83,5 @@ function admitTestProcess(
 	});
 }
 
-/**
- * The live endpoints of checkout `key`'s runs, or undefined when the listing cannot be read (which
- * callers treat as held).
- */
-async function liveRunEndpoints(key: string): Promise<RunEndpoint[] | undefined> {
-	const listing = await listEndpoints();
-	return listing.kind === 'listed' ? runEndpointsOf(listing.names, key) : undefined;
-}
-
-export {
-	acquireTestRunLock,
-	admitTestProcess,
-	liveRunEndpoints,
-	repoRootKey,
-	runEnvFor,
-	takeTestRunLockForGate,
-};
+export { acquireTestRunLock, admitTestProcess, repoRootKey, runEnvFor, takeTestRunLockForGate };
 export type { HeldRun };

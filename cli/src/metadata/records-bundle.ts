@@ -15,9 +15,6 @@ import { dirname, join } from 'node:path';
 
 const ENTRY = join(import.meta.dir, '..', 'records-bundle-entry.ts');
 
-/** Where the bundle is staged, relative to the project. */
-export const RECORDS_BUNDLE_RELATIVE = '.aidd/bin/aidd-records.js';
-
 /**
  * Whether a run is a consolidate-features directive run, the only one the bundle is built for.
  * @param plan - The run's plan.

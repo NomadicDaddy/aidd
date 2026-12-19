@@ -27,7 +27,6 @@ export {
 } from './features/topology.ts';
 export {
 	type Feature,
-	type FeatureBlockingContext,
 	type FeatureQuery,
 	featureSchema,
 	type FeatureSelectionOptions,

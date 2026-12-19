@@ -58,7 +58,6 @@ const featureBlockingContextSchema = z.union([
 
 export type GateBlockingContext = z.infer<typeof gateBlockingContextSchema>;
 export type HeldBlockingContext = z.infer<typeof heldBlockingContextSchema>;
-export type FeatureBlockingContext = z.infer<typeof featureBlockingContextSchema>;
 
 /** The held branch pin of a record parked for review, or undefined for any other record. */
 export function heldForReview(feature: {

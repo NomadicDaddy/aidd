@@ -68,12 +68,10 @@ export type {
 	MaturityStage,
 	MaturityStageId,
 	MaturityStageStatus,
-	MaturityStageStatusSummary,
 	MaturityWaiver,
 	MaturityWaiverKind,
 	ReleaseEvidence,
 	ReleaseTag,
-	ReleaseTagPosition,
 } from './types/maturity.ts';
 export type {
 	ProjectArtifactCheckCounts,

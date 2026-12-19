@@ -205,6 +205,35 @@ describe('a run that ends without merging keeps its .aidd edits', () => {
 		expect(existsSync(join(run.worktree.dir, '.aidd', 'CHANGELOG.md'))).toBe(true);
 	});
 
+	test('keeps the worktree when its .aidd cannot be listed', async () => {
+		const run = await discardedRun('source-unlisted', false);
+		// A file where the folder was: listing it fails with ENOTDIR, not ENOENT, so it must not
+		// read as a run that changed nothing.
+		await rm(join(run.worktree.dir, '.aidd'), { force: true, recursive: true });
+		await writeFile(join(run.worktree.dir, '.aidd'), 'not a folder');
+
+		const finalization = await finalize(run);
+
+		expect(finalization.metadataKeepFailed?.dir).toBe(run.worktree.dir);
+		expect(finalization.keptMetadata).toBeUndefined();
+		expect(finalization.teardown).toBeUndefined();
+		expect(existsSync(run.worktree.dir)).toBe(true);
+	});
+
+	test('counts every seeded file deleted when the run removed its .aidd', async () => {
+		const run = await discardedRun('source-absent', false);
+		await rm(join(run.worktree.dir, '.aidd'), { force: true, recursive: true });
+
+		const finalization = await finalize(run);
+
+		const dir = keptMetadataDir(run.canonical.projectDir, 'run1');
+		expect(finalization.keptMetadata).toEqual({ changed: 0, deleted: 3, dir });
+		expect(await readFile(join(dir, 'deleted.txt'), 'utf8')).toBe(
+			`${featurePath}\nold-notes.md\nscreen-map.md\n`,
+		);
+		expect(finalization.teardown?.kind).toBe('removed');
+	});
+
 	test('a merged run writes back as before and keeps no copy', async () => {
 		const run = await discardedRun('merged');
 

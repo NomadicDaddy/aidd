@@ -25,22 +25,17 @@ import {
 	MetadataWriteBusyError,
 	withMetadataWriteClaim,
 } from 'aidd-shared/metadata/metadata-write-claim';
-import { metadataPath, STOP_FILE } from 'aidd-shared/metadata/paths';
+import { metadataPath } from 'aidd-shared/metadata/paths';
 import { readOptional } from 'aidd-shared/metadata/records/snapshot';
-import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-/** Top-level `.aidd` entries that are volatile per-run state: owned by the live project
- * (ledger, heartbeats, stop signal) or persisted separately as run evidence (iterations).
- * Never seeded into a worktree and never written back. */
-const volatileEntries = new Set([
-	'active-runs',
-	'findings-ledger.jsonl',
-	'iterations',
-	'runs.jsonl',
-	STOP_FILE,
-]);
+import {
+	collectRunChanges,
+	hashContent,
+	walkMetadataFiles,
+	type WorktreeRunChanges,
+} from './worktree-metadata-delta.ts';
 
 export interface WorktreeMetadataSession {
 	/** sha256 per metadata file (path relative to `.aidd`, `/`-separated), captured at seed
@@ -64,29 +59,6 @@ export interface WorktreeMetadataConflict {
 	/** `.aidd` paths the run changed or deleted whose canonical hash no longer matches the seed
 	 * baseline — applying them would overwrite a concurrent edit. */
 	conflicted: string[];
-}
-
-function hashContent(content: Uint8Array): string {
-	return createHash('sha256').update(content).digest('hex');
-}
-
-async function walkMetadataFiles(root: string, relative = ''): Promise<string[]> {
-	let entries;
-	try {
-		entries = await readdir(relative === '' ? root : join(root, relative), {
-			withFileTypes: true,
-		});
-	} catch {
-		return [];
-	}
-	const files: string[] = [];
-	for (const entry of entries) {
-		if (relative === '' && volatileEntries.has(entry.name)) continue;
-		const rel = relative === '' ? entry.name : `${relative}/${entry.name}`;
-		if (entry.isDirectory()) files.push(...(await walkMetadataFiles(root, rel)));
-		else if (entry.isFile()) files.push(rel);
-	}
-	return files.sort();
 }
 
 // Parity compares feature MANIFESTS (feature.json files), not directories: seeding copies
@@ -140,31 +112,6 @@ export async function clearWorktreeMetadata(worktreeDir: string): Promise<void> 
 		await rm(join(root, rel), { force: true });
 		await pruneEmptyParents(root, rel);
 	}
-}
-
-/** The run's metadata delta relative to the seed baseline: files whose worktree content differs
- * (rel → hash of the run's new content) and baseline files the run removed. */
-interface WorktreeRunChanges {
-	changed: Map<string, string>;
-	deleted: string[];
-}
-
-// Only files the run changed or deleted are subject to conflict detection; untouched files are
-// never checked and never block write-back.
-export async function collectRunChanges(
-	sourceRoot: string,
-	session: WorktreeMetadataSession,
-): Promise<WorktreeRunChanges> {
-	const files = await walkMetadataFiles(sourceRoot);
-	const present = new Set(files);
-	const changed = new Map<string, string>();
-	for (const rel of files) {
-		const hash = hashContent(await readFile(join(sourceRoot, rel)));
-		if ((session.shown?.get(rel) ?? session.baseline.get(rel)) === hash) continue;
-		changed.set(rel, hash);
-	}
-	const deleted = [...session.baseline.keys()].filter((rel) => !present.has(rel));
-	return { changed, deleted };
 }
 
 // Conflict check: for each file the run changed or deleted, compare the CURRENT canonical hash

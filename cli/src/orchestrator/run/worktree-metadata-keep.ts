@@ -8,7 +8,9 @@ import { metadataPath } from 'aidd-shared/metadata/paths';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { collectRunChanges, type WorktreeMetadataSession } from './worktree-metadata-session.ts';
+import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
+
+import { collectRunChanges } from './worktree-metadata-delta.ts';
 
 /** Where a run's kept metadata went: changed files under `files/`, deletions in `deleted.txt`. */
 export interface KeptMetadata {
@@ -25,7 +27,8 @@ export function keptMetadataDir(projectDir: string, runId: string): string {
 /**
  * Copy the run's `.aidd` delta against its seed baseline (volatile entries excluded, as for
  * write-back) into `keptMetadataDir`. Undefined when the run changed and deleted nothing.
- * Throws when the copy fails, so the caller keeps the worktree instead of removing it.
+ * Throws when a source folder can't be listed or the copy fails, so the caller keeps the worktree
+ * instead of removing it.
  */
 export async function keepRunMetadata(
 	projectDir: string,
@@ -34,7 +37,8 @@ export async function keepRunMetadata(
 	runId: string,
 ): Promise<KeptMetadata | undefined> {
 	const sourceRoot = metadataPath(worktreeDir);
-	const changes = await collectRunChanges(sourceRoot, session);
+	// Strict: a folder that can't be listed fails the copy, so teardown keeps the only copy.
+	const changes = await collectRunChanges(sourceRoot, session, true);
 	if (changes.changed.size === 0 && changes.deleted.length === 0) return undefined;
 	const dir = keptMetadataDir(projectDir, runId);
 	for (const rel of changes.changed.keys()) {

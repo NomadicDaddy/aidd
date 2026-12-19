@@ -419,7 +419,7 @@ You are in AUDIT mode performing a comprehensive codebase audit.
 2. **Report findings only through the final `AIDD_RESULT` structured output**
 3. **Do NOT create, edit, stage, or commit `feature.json` files directly**
 4. **Do NOT fix issues directly** - only document them as findings for later resolution
-5. **Generate audit report markdown inside `AIDD_RESULT`**
+5. **Generate audit report markdown inside `AIDD_RESULT`** for a completed audit (a blocked one ends with the could-not-run result instead, as the hard constraints below say)
 6. **Be thorough and systematic** - cover all areas specified in the audit
 
 ### QUICK REFERENCES
@@ -705,7 +705,7 @@ Do not edit `/.aidd/CHANGELOG.md`. Put the full audit report markdown in the `re
 
 ### STEP 7: EXIT WITHOUT COMMITTING
 
-Do not stage files or create commits. Finish by emitting the final `AIDD_RESULT` with structured findings and report markdown.
+Do not stage files or create commits. Finish by emitting the final `AIDD_RESULT`: for a completed audit, with structured findings and report markdown; for an audit blocked on a check it requires, the could-not-run result (COULD-NOT-RUN in the result contract), even after other checks have run.
 
 ---
 
@@ -1435,7 +1435,7 @@ Record every candidate pattern that looked like a finding but was intentionally 
 
 ### STEP 8: POST-AUDIT REVIEW RECOMMENDATION
 
-After assembling all findings and the report markdown:
+For a completed audit, after assembling all findings and the report markdown:
 
 1. Report the total findings created in the audit report summary
 2. If **more than 5 findings** were created, include this in the audit report's "Immediate Actions" section:
@@ -1451,7 +1451,7 @@ Begin by running Step 0 now.
 
 ## aidd RESULT CONTRACT
 
-After completing the audit, include exactly one final result marker in your assistant response:
+After completing the audit, include exactly one final result marker in your assistant response (an audit blocked on a check it requires ends with the COULD-NOT-RUN result below instead):
 
 ```text
 AIDD_RESULT: {"auditName":"SECURITY","auditFindings":[{"title":"Brief issue title","description":"Verified: path:line - evidence","spec":"Concrete remediation steps","severity":"High","affectedFiles":["path/to/file.ts"]}],"reportMarkdown":"# SECURITY Audit Report\n\nSummary..."}
@@ -1459,20 +1459,20 @@ AIDD_RESULT: {"auditName":"SECURITY","auditFindings":[{"title":"Brief issue titl
 
 This session covers exactly one audit. `auditName` is required and must be exactly `SECURITY`; a result naming any other audit is rejected. Only include verified findings. Do not include speculative, stale, duplicate, or unverifiable findings. Severity must be one of Critical, High, Medium, or Low.
 
-EVIDENCE CONTRACT — the result must prove the audit actually ran:
+EVIDENCE CONTRACT — a completed audit's result must prove the audit actually ran (a COULD-NOT-RUN result needs no `noFindingsJustification` or `reportMarkdown`):
 
 - If `auditFindings` is non-empty, each finding's `description` must carry a `Verified:` line citing a `path:line`, a scoped search and its result, or a measured artifact and its value (`measured src/lib/archive-lock.ts at 297 lines`), per the audit workflow verification gate. Size, count, and duration findings have no single line to point at — use the measurement form for those rather than inventing a line number.
 - If `auditFindings` is empty, the result MUST include a `noFindingsJustification` string of at least one full sentence naming the specific files, globs, or commands you inspected for this audit **and what came back** — a named scope with no stated result reads as an assertion, not evidence. For example: `"noFindingsJustification":"Inspected backend/src/routes/*.ts and frontend/src/pages/* with rg for unreferenced exports; every match is registered in create-api-app.ts or routes.tsx, so nothing qualified."` Boilerplate such as "no issues", "looks clean", or "code is fine" is not acceptable — cite concrete, audit-specific evidence.
 - A result returning empty `auditFindings` without genuine justification is rejected and the audit remains pending — no report from it is persisted, so it cannot count as fresh audit evidence. Do the investigation before reporting zero.
 - aidd validates every finding entry's shape. An entry that is not an object, or lacks a title, spec, recognized severity, or at least one affected file, causes the ENTIRE report to be rejected and the audit to remain pending for retry. Its `Verified:` evidence must be non-empty and cite a `path:line`, a scoped grep/search result, or a measured artifact and its value. No findings or report from a rejected result are persisted.
 
-COULD-NOT-RUN — when the audit cannot be performed at all (for example: no Lighthouse artifact exists and none can be produced; a check the audit requires must test an app address that does not respond; a required fixture could not be written; the audit definition is missing), declare that in the result instead of returning an ordinary result whose report says SKIPPED or INCOMPLETE:
+COULD-NOT-RUN — when the audit cannot be performed at all, or cannot be finished because a check it requires cannot run, even after other checks have run (for example: no Lighthouse artifact exists and none can be produced; a check the audit requires must test an app address that does not respond; a required fixture could not be written; the audit definition is missing), declare that in the result instead of returning an ordinary result whose report says SKIPPED or INCOMPLETE:
 
 ```text
 AIDD_RESULT: {"auditName":"SECURITY","auditStatus":"unavailable","unavailableReason":"No Lighthouse artifact exists under logs/ and no browser is installed to produce one.","auditFindings":[]}
 ```
 
-`unavailableReason` is required and must say concretely what was missing. `auditFindings` is normally empty. The one finding that belongs in a could-not-run result is the missing instrument itself, and only when that is a defect of this project: a project that should be measurable has no way to produce the measurement. File it as a High finding under the evidence contract above and aidd keeps it. When the target simply has nothing for this audit to measure, file nothing. A `reportMarkdown` is optional here; if you include one it records what you attempted and carries no score, issue counts, or recommendations. aidd records the audit as could-not-run with that reason, does not retry it in this run, and leaves it stale so a later run performs it. Use this only when the audit genuinely cannot run — never to skip an audit that can be performed, and never fabricate findings or an empty report to satisfy the contract.
+`unavailableReason` is required and must say concretely what was missing: for a blocked check, name the check and why it could not run. `auditFindings` is normally empty. The one finding that belongs in a could-not-run result is the missing instrument itself, and only when that is a defect of this project: a project that should be measurable has no way to produce the measurement. File it as a High finding under the evidence contract above and aidd keeps it. When the target simply has nothing for this audit to measure, file nothing. A `reportMarkdown` is optional here; if you include one it records what you attempted and carries no score, issue counts, or recommendations. aidd records the audit as could-not-run with that reason, does not retry it in this run, and leaves it stale so a later run performs it. Use this only when the audit genuinely cannot run — never to skip an audit that can be performed, and never fabricate findings or an empty report to satisfy the contract.
 
 This is an unattended run. Do not ask interactive questions.
 

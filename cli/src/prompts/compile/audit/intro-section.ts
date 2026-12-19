@@ -15,7 +15,7 @@ You are in AUDIT mode performing a comprehensive codebase audit.
 2. **Report findings only through the final \`AIDD_RESULT\` structured output**
 3. **Do NOT create, edit, stage, or commit \`feature.json\` files directly**
 4. **Do NOT fix issues directly** - only document them as findings for later resolution
-5. **Generate audit report markdown inside \`AIDD_RESULT\`**
+5. **Generate audit report markdown inside \`AIDD_RESULT\`** for a completed audit (a blocked one ends with the could-not-run result instead, as the hard constraints below say)
 6. **Be thorough and systematic** - cover all areas specified in the audit
 
 ### QUICK REFERENCES

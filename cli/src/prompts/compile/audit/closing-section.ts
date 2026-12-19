@@ -1,7 +1,7 @@
 export function renderAuditClosingSection(auditGuidelines: string): string {
 	return `### STEP 7: EXIT WITHOUT COMMITTING
 
-Do not stage files or create commits. Finish by emitting the final \`AIDD_RESULT\` with structured findings and report markdown.
+Do not stage files or create commits. Finish by emitting the final \`AIDD_RESULT\`: for a completed audit, with structured findings and report markdown; for an audit blocked on a check it requires, the could-not-run result (COULD-NOT-RUN in the result contract), even after other checks have run.
 
 ---
 
@@ -54,7 +54,7 @@ ${auditGuidelines}---
 
 ### STEP 8: POST-AUDIT REVIEW RECOMMENDATION
 
-After assembling all findings and the report markdown:
+For a completed audit, after assembling all findings and the report markdown:
 
 1. Report the total findings created in the audit report summary
 2. If **more than 5 findings** were created, include this in the audit report's "Immediate Actions" section:

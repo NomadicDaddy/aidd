@@ -74,9 +74,37 @@ describe('an audit blocked from a check it requires', () => {
 		expect(text).not.toContain('do not emit `AIDD_RESULT`');
 		expect(text).not.toContain('instead of emitting `AIDD_RESULT`');
 		// "below" holds: both instructions come before the contract they point at.
-		const contract = text.indexOf('COULD-NOT-RUN');
+		const contract = text.indexOf('COULD-NOT-RUN — when the audit');
 		expect(text.indexOf('AUDIT MODE ADJUSTMENT')).toBeLessThan(contract);
 		expect(text.indexOf('a check you cannot run')).toBeLessThan(contract);
+	});
+
+	test('the ordinary output instructions cover a completed audit, and a blocked one after partial work ends unavailable', async () => {
+		const auditPlan = plan('.', ['--audit', 'WEB_DESIGN_GUIDELINES']).prompt;
+		const { text } = await compilePrompt(auditPlan, { rootDir: repoRoot });
+
+		// Findings, report markdown and a zero-findings justification are asked of a completed audit.
+		expect(text).toContain(
+			'for a completed audit, with structured findings and report markdown; for an audit blocked on a check it requires, the could-not-run result',
+		);
+		expect(text).not.toContain(
+			'Finish by emitting the final `AIDD_RESULT` with structured findings and report markdown.',
+		);
+		expect(text).toContain(
+			'**Generate audit report markdown inside `AIDD_RESULT`** for a completed audit',
+		);
+		expect(text).toContain(
+			'For a completed audit, after assembling all findings and the report markdown:',
+		);
+		expect(text).toContain(
+			"EVIDENCE CONTRACT — a completed audit's result must prove the audit actually ran (a COULD-NOT-RUN result needs no `noFindingsJustification` or `reportMarkdown`)",
+		);
+		// Blocked after partial work still ends unavailable, with the check named and an optional report.
+		expect(text).toContain(
+			'or cannot be finished because a check it requires cannot run, even after other checks have run',
+		);
+		expect(text).toContain('for a blocked check, name the check and why it could not run');
+		expect(text).toContain('A `reportMarkdown` is optional here');
 	});
 
 	test('ends unavailable with its reason, is not retried, and the next audit goes on', async () => {

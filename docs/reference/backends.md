@@ -162,6 +162,13 @@ itself. To use one:
     { "backends": { "opencode": { "model": "zai-coding-plan/glm-5.3" } }, "cli": "opencode" }
     ```
 
+**Provider keys an external CLI receives.** These CLIs run their agent's shell outside aidd's
+policy, so aidd gives each one only the provider key it reads itself. Codex gets `OPENAI_API_KEY`,
+Grok gets `XAI_API_KEY`, and every other external CLI (Claude Code, Cline, OpenCode, KiloCode) gets
+neither. `NATIVE_API_KEY` and `ZHIPU_API_KEY` reach no external CLI; only the native backend reads
+them. The key follows the backend aidd is starting, not the command's name or path. A CLI's own
+credentials, such as `ANTHROPIC_API_KEY` or `CLINE_API_KEY`, pass through unchanged.
+
 > **Cline (`cline`).** Install `cline`, run `cline auth`, and leave provider selection in Cline.
 > aidd runs Cline non-interactively with JSON output and tool auto-approval, pipes the prompt over
 > stdin, and passes only optional model and reasoning overrides. Cline 3.0.47 requires a fixed

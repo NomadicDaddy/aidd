@@ -72,7 +72,7 @@ export async function* runProcessBackend(
 			// The agent marker goes under the caller's overrides, never over them: a backend that
 			// needs it unset has no such need today, and the hook that reads it must be able to
 			// trust that every CLI aidd starts carries it.
-			env: buildExternalCliEnv({ ...agentMarkerEnv(), ...options.env }),
+			env: buildExternalCliEnv(options.backend, { ...agentMarkerEnv(), ...options.env }),
 			stderr: 'pipe',
 			stdin: 'pipe',
 			stdout: 'pipe',

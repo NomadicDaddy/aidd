@@ -6,7 +6,6 @@ import { TELEGRAM_BOT_TOKEN_ENV, WEB_AUTH_TOKEN_ENV } from '../../shared/src/con
 import {
 	buildAiddScriptEnv,
 	buildBackendSubprocessEnv,
-	buildExternalCliEnv,
 	buildProjectCommandEnv,
 } from '../../shared/src/subprocess-env.ts';
 
@@ -49,27 +48,8 @@ describe('the environment given to a project-owned command', () => {
 		});
 	});
 
-	test('an external coding CLI gets no native-only key, and keeps the keys it uses', () => {
-		const env = buildExternalCliEnv(
-			{ AIDD_AGENT: '1' },
-			{
-				ANTHROPIC_API_KEY: 'anthropic',
-				NATIVE_API_KEY: 'native',
-				OPENAI_API_KEY: 'openai',
-				PATH: '/usr/bin',
-				UNLISTED: 'dropped',
-				XAI_API_KEY: 'xai',
-				ZHIPU_API_KEY: 'zhipu',
-			},
-		);
-
-		expect(env).toEqual({
-			AIDD_AGENT: '1',
-			ANTHROPIC_API_KEY: 'anthropic',
-			OPENAI_API_KEY: 'openai',
-			PATH: '/usr/bin',
-			XAI_API_KEY: 'xai',
-		});
+	// Which provider key reaches which external CLI is test/shared/external-cli-env.test.ts.
+	test("the native backend's process keeps the native-only keys", () => {
 		expect(buildBackendSubprocessEnv({}, { ZHIPU_API_KEY: 'zhipu' })).toEqual({
 			ZHIPU_API_KEY: 'zhipu',
 		});

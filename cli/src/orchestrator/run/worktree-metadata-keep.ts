@@ -1,7 +1,7 @@
 // What a run that ends without merging keeps of its `.aidd` edits. `.aidd` is gitignored, so a
 // run's record, changelog and doc edits live only in its worktree until write-back, and write-back
 // runs only after a merge. Without this copy, every other exit removed the worktree and deleted
-// them. The copy goes beside the run's evidence, in a folder `clean.ps1 -Aidd` keeps, and never
+// them. The copy goes beside the run's evidence, in a folder the reports cleanup keeps, and never
 // into the canonical store: the run did not land, so nothing canonical may claim it did.
 
 import { metadataPath } from 'aidd-shared/metadata/paths';

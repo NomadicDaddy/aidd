@@ -209,7 +209,7 @@ describe('a run that ends without merging keeps its .aidd edits', () => {
 		const run = await discardedRun('source-unlisted', false);
 		// A file where the folder was: listing it fails with ENOTDIR, not ENOENT, so it must not
 		// read as a run that changed nothing.
-		await rm(join(run.worktree.dir, '.aidd'), { force: true, recursive: true });
+		await removeTempTree(join(run.worktree.dir, '.aidd'));
 		await writeFile(join(run.worktree.dir, '.aidd'), 'not a folder');
 
 		const finalization = await finalize(run);
@@ -222,7 +222,7 @@ describe('a run that ends without merging keeps its .aidd edits', () => {
 
 	test('counts every seeded file deleted when the run removed its .aidd', async () => {
 		const run = await discardedRun('source-absent', false);
-		await rm(join(run.worktree.dir, '.aidd'), { force: true, recursive: true });
+		await removeTempTree(join(run.worktree.dir, '.aidd'));
 
 		const finalization = await finalize(run);
 

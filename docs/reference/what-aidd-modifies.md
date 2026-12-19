@@ -257,10 +257,14 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   removed, unless its evidence could not be saved, in which case the worktree is kept. Before
   removing it, aidd keeps any uncommitted source on `refs/aidd/kept/<run id>`, and any commits not
   already on the branch the project checkout had when the run started. The run's `runs.jsonl` line
-  and the record it worked on name that ref. `git log refs/aidd/kept/<run id>^1` shows the
-  commits, `git branch <name> refs/aidd/kept/<run id>^1` takes them up, and
+  always names that ref. A record the run worked on that is still open also gets a pointer to it
+  in its blocking context. A completed record is left alone, and an open one that can't take the
+  pointer (one waiting for approval with no blocking context, a held park, or one aidd couldn't
+  write) is named under
+  `keptPointerUnwritten` in that line. `git log refs/aidd/kept/<run id>^1`
+  shows the commits, `git branch <name> refs/aidd/kept/<run id>^1` takes them up, and
   `git update-ref -d refs/aidd/kept/<run id>` removes the ref once you no longer need it. If aidd
-  can't write the ref, it keeps the branch and worktree instead.
+  can't write the ref, or it doesn't read back as the run's commits, the branch and worktree stay.
 - **Held for review (`--hold`):** a coding, validate or directive run with `--worktree --hold` never merges. When it
   succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and publishes the
   hold: it writes the run's record changes to the project, then pins the run's base, head, branch,

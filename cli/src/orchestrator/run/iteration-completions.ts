@@ -27,10 +27,12 @@ function acceptedCompletion(input: {
 	return featureId;
 }
 
-/** Award what an iteration completed, or park it when the work was never committed. The caller
- * skips this whole step for an iteration the consolidation guard stopped. The accepted completion
- * is left undated here: the run-close stamp dates it once the run's outcome is known, so a run
- * that later stops, fails or parks never leaves aidd's date on it (run-close-stamp.ts). */
+/** Award what an iteration completed, or park it when the work was never committed, and return
+ * the scope audit with owed-acceptance completions removed, which the iteration artifact records
+ * (Roger #108216). The caller skips this whole step for an iteration the consolidation guard
+ * stopped. The accepted completion is left undated here: the run-close stamp dates it once the
+ * run's outcome is known, so a run that later stops, fails or parks never leaves aidd's date on it
+ * (run-close-stamp.ts). */
 export async function awardIterationCompletions(input: {
 	acc: RunAccumulator;
 	completedResultFeature: string | undefined;
@@ -39,12 +41,13 @@ export async function awardIterationCompletions(input: {
 	featureScope: FeatureScopeAudit;
 	snapshotBefore: FeatureCompletionSnapshot;
 	store: AiddStore;
-}): Promise<void> {
+}): Promise<FeatureScopeAudit> {
 	const { acc, completionPendingCommit, details, featureScope, snapshotBefore, store } = input;
 	// A claimed completion that still owes its acceptance goes back to awaiting it first, so nothing
 	// below credits it, parks it as a red gate's, or lets it return another record's gate park.
 	const owed = await returnOwedAcceptance(store, featureScope.completedFeatures);
 	const completed = featureScope.completedFeatures.filter((featureId) => !owed.has(featureId));
+	const awarded = { ...featureScope, completedFeatures: completed };
 	if (completionPendingCommit) {
 		const parkedAt = new Date().toISOString();
 		await parkCompletionsPendingCommit({
@@ -58,7 +61,7 @@ export async function awardIterationCompletions(input: {
 			snapshotBefore,
 			store,
 		});
-		return;
+		return awarded;
 	}
 	for (const featureId of completed) acc.completedFeatures.add(featureId);
 	const accepted = acceptedCompletion(input);
@@ -67,4 +70,5 @@ export async function awardIterationCompletions(input: {
 		store,
 		completed.filter((featureId) => featureId !== accepted),
 	);
+	return awarded;
 }

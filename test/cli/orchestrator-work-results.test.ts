@@ -1285,6 +1285,74 @@ describe('orchestrator work results', () => {
 		expect(runSummary.exitCode).toBe(orchestratorExitCodes.success);
 	});
 
+	// Roger #108216: an agent that marks a record still owing its acceptance completed earns no
+	// completion. It is written back as awaiting acceptance, and neither the persisted iteration nor
+	// the run summary lists it; the attempt stays visible as the iteration's extra completion.
+	test('a completion that still owes acceptance is not persisted as completed', async () => {
+		const store = await makeStore('owed-acceptance-completion');
+		const acceptanceContext = {
+			acceptor: 'Phillip',
+			commits: ['e7d331e'],
+			gate: 'smoke:qc:fast 8/8',
+			owed: 'native acceptance in the Codex CLI',
+		};
+		await store.writeFeature({
+			acceptanceContext,
+			id: 'feature-owed',
+			passes: false,
+			priority: 2,
+			status: 'backlog',
+			title: 'feature-owed',
+		});
+		const exitCode = await runOrchestrator(plan(store.projectDir), {
+			rootDir,
+			store,
+			backend: new FakeBackend(
+				[
+					{
+						type: 'assistant_text',
+						chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
+					},
+					{ type: 'done', exitCode: 0, filesModified: [] },
+				],
+				async () => {
+					await completeFeature(store, 'feature-core');
+					// The agent edits feature.json itself; the store would refuse this write.
+					const path = join(
+						store.metadataDir,
+						'features',
+						'feature-owed',
+						'feature.json',
+					);
+					const record = JSON.parse(await readFile(path, 'utf8')) as Record<
+						string,
+						unknown
+					>;
+					await writeFile(
+						path,
+						JSON.stringify({ ...record, passes: true, status: 'completed' }),
+					);
+				},
+			),
+		});
+
+		expect(exitCode).toBe(orchestratorExitCodes.success);
+		const iteration = JSON.parse(
+			await readFile(join(store.metadataDir, 'iterations', '001.json'), 'utf8'),
+		) as { completedFeatures: string[]; extraCompletedFeatures: string[] };
+		expect(iteration.completedFeatures).toEqual(['feature-core']);
+		expect(iteration.extraCompletedFeatures).toEqual(['feature-owed']);
+		const runSummary = JSON.parse(
+			(await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8')).trim(),
+		) as { completedFeatures: string[] };
+		expect(runSummary.completedFeatures).toEqual(['feature-core']);
+		expect(await store.readFeature('feature-owed')).toMatchObject({
+			acceptanceContext,
+			passes: false,
+			status: 'awaiting_acceptance',
+		});
+	});
+
 	test(
 		'attributes a markerless queued-feature completion to the overrun, not the marker check',
 		async () => {

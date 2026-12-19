@@ -155,17 +155,17 @@ export async function finalizeIteration(
 		before: gitHeadBefore,
 		notBeforeMs: startedAtMs,
 	});
-	if (!guardStopped) {
-		await awardIterationCompletions({
-			acc,
-			completedResultFeature,
-			completionPendingCommit,
-			details,
-			featureScope,
-			snapshotBefore: featureSnapshotBefore,
-			store: deps.store,
-		});
-	}
+	const awardedScope = guardStopped
+		? featureScope
+		: await awardIterationCompletions({
+				acc,
+				completedResultFeature,
+				completionPendingCommit,
+				details,
+				featureScope,
+				snapshotBefore: featureSnapshotBefore,
+				store: deps.store,
+			});
 	acc.scopeOverrun = acc.scopeOverrun || featureScope.scopeOverrun;
 	const unexpectedReadOnlyCommits = accumulateIterationCommits({
 		acc,
@@ -244,7 +244,7 @@ export async function finalizeIteration(
 		durationMs,
 		endedAt,
 		endedWithKilledBackgroundTasks,
-		featureScope,
+		featureScope: awardedScope,
 		findingsContractDropped,
 		idleWarningTimestamps,
 		iteration,
@@ -291,7 +291,7 @@ export async function finalizeIteration(
 		completedResultFeature,
 		details: detailsWithModeFileChanges,
 		displayedSummary,
-		featureScope,
+		featureScope: awardedScope,
 		modeResult,
 		planningRecovery,
 		recordedExitCode,

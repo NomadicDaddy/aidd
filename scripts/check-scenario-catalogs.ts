@@ -19,19 +19,19 @@ import { join, resolve } from 'node:path';
 import { exit } from 'node:process';
 import { parseArgs } from 'node:util';
 
-import { parseScenarios } from '../cli/src/orchestrator/run/scenario-catalog-parse.ts';
+import { markFences, parseScenarios } from '../cli/src/orchestrator/run/scenario-catalog-parse.ts';
 
 // `## 3. Title`, `#### Scenario 1.2: Title`, `### Test 4 - Title`, `## J21 — Title`.
 const SCENARIO_HEADING =
 	/^#{1,6}[ \t]+(?:(?:scenario|test|case)[ \t]+)?([a-z]?\d+(?:\.\d+)*)[ \t]*[.:)\-–—]/i;
-const FENCE = /^\s*(`{3,}|~{3,})/;
 
-/** A catalogue's scenario heading ids, fences skipped, lowercased as the guard keys them. */
+/**
+ * A catalogue's scenario heading ids, lowercased as the guard keys them. Fenced lines are skipped
+ * with the parser's own fence tracking, so a ```sh example inside a ````md block stays fenced.
+ */
 export function headingIds(text: string): string[] {
-	let fenced = false;
 	const ids: string[] = [];
-	for (const line of text.split(/\r?\n/)) {
-		if (FENCE.test(line)) fenced = !fenced;
+	for (const [line, fenced] of markFences(text.split(/\r?\n/))) {
 		const id = fenced ? undefined : SCENARIO_HEADING.exec(line)?.[1];
 		if (id !== undefined) ids.push(id.toLowerCase());
 	}

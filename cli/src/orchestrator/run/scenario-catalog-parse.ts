@@ -101,7 +101,7 @@ function closesFence(line: string, opener: string): boolean {
  * Each line with whether it sits in a fenced code block (the fence lines included), so a shell
  * comment such as `# start the server` inside a fence is never read as a heading or a rule.
  */
-function markFences(lines: readonly string[]): [string, boolean][] {
+export function markFences(lines: readonly string[]): [string, boolean][] {
 	let opener: string | undefined;
 	return lines.map((line): [string, boolean] => {
 		if (opener !== undefined) {

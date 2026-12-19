@@ -28,6 +28,22 @@ describe('fleet scenario catalogue check', () => {
 		expect(headingIds(text)).toEqual(['1', '1.2', '4', 'j21']);
 	});
 
+	// Roger #107682: a three-backtick line inside a four-backtick block neither closes it nor
+	// flips the checker out of step, so the example heading stays out and the real one after counts.
+	test('a shorter fence inside a longer one does not close it', () => {
+		const text = [
+			'## 1. Real',
+			'````md',
+			'```sh',
+			'## 7. example heading',
+			'```',
+			'````',
+			'## 2. Also real',
+		].join('\n');
+
+		expect(headingIds(text)).toEqual(['1', '2']);
+	});
+
 	test('names headings the guard does not key, and keyed ids no heading carries', () => {
 		// A shape the parser reads (`Scenario 1.2:`) agrees with its headings.
 		const keyed = '#### Scenario 1.1: A\n\n1. Step.\n\n#### Scenario 1.2: B\n\n1. Step.\n';

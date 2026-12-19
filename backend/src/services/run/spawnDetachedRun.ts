@@ -29,15 +29,24 @@ interface SpawnDetachedRunInput {
 	rootDir: string;
 	runId: string;
 	source: CliActiveRunSource;
+	/**
+	 * Asked immediately before the spawn: bringing the app up can take a minute, and the run may
+	 * have been killed, or the panel shut down, meanwhile. False spawns nothing.
+	 */
+	stillWanted?: () => Promise<boolean>;
 	/** Brings the project's app up for this run when it is down; absent, the address is passed as is. */
 	targetAppLease?: Pick<TargetAppLease, 'holdForRun'>;
 }
 
-interface SpawnedDetachedRun {
-	/** The pid to persist, or null when the spawned process is not the run itself (Windows,
-	 * where the spawned pwsh bridge exits as soon as it has handed off to the relauncher). */
-	recordPid: null | number;
-}
+type SpawnedDetachedRun =
+	/** Nothing was spawned: the run stopped being wanted while its app was brought up. */
+	| { cancelled: true }
+	| {
+			cancelled?: false;
+			/** The pid to persist, or null when the spawned process is not the run itself (Windows,
+			 * where the spawned pwsh bridge exits as soon as it has handed off to the relauncher). */
+			recordPid: null | number;
+	  };
 
 function normalizedPath(path: string): string {
 	return path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
@@ -75,6 +84,10 @@ export async function spawnDetachedRun(input: SpawnDetachedRunInput): Promise<Sp
 		!isDogfoodRun && appUrl && input.targetAppLease
 			? await input.targetAppLease.holdForRun(input.projectDir, appUrl, input.runId)
 			: {};
+	if (input.stillWanted && !(await input.stillWanted())) {
+		if (payloadPath) await rm(payloadPath, { force: true }).catch(() => {});
+		return { cancelled: true };
+	}
 	const spawnPlan = buildDetachedRunSpawnPlan({
 		...(grant.unavailableReason ? { appUnavailableReason: grant.unavailableReason } : {}),
 		appUrl,

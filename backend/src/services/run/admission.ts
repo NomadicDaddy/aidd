@@ -98,6 +98,18 @@ async function failAdmittedRun(
 	});
 }
 
+/**
+ * Whether a promoted run should still be spawned: the panel is up and its row is still running,
+ * not killed or stopped while it waited for its app.
+ * @param ctx The launch context.
+ * @param runId The promoted run.
+ * @returns True when the spawn should go ahead.
+ */
+async function stillWanted(ctx: LaunchContext, runId: string): Promise<boolean> {
+	if (ctx.isDisposed()) return false;
+	return (await getRun(ctx.db, runId))?.status === 'running';
+}
+
 async function spawnPromotedRun(
 	ctx: LaunchContext,
 	runId: string,
@@ -110,9 +122,9 @@ async function spawnPromotedRun(
 	const driver = driverFromRow(row);
 	const initiator: RunInitiator = asRunInitiator(row.initiator) ?? 'operator';
 	const source = row.source as CliActiveRunSource;
-	let recordPid: null | number;
+	let spawned: Awaited<ReturnType<typeof spawnDetachedRun>>;
 	try {
-		({ recordPid } = await spawnDetachedRun({
+		spawned = await spawnDetachedRun({
 			command: {
 				args: parseCommandArgs(row.commandArgsJson),
 				launcherPrefix: ['bun', entrypoint],
@@ -127,8 +139,9 @@ async function spawnPromotedRun(
 			rootDir: ctx.rootDir,
 			runId,
 			source,
+			stillWanted: () => stillWanted(ctx, runId),
 			...(ctx.targetAppLease ? { targetAppLease: ctx.targetAppLease } : {}),
-		}));
+		});
 	} catch (err: unknown) {
 		// The run never started, so it gives back any hold it took on the project's app.
 		await ctx.targetAppLease?.releaseRun(runId);
@@ -142,6 +155,13 @@ async function spawnPromotedRun(
 		await failAdmittedRun(ctx, row, err);
 		return;
 	}
+	if (spawned.cancelled) {
+		// Killed (or the panel shut down) while its app was brought up: the row keeps the state
+		// that ended it, and the run gives its app hold back.
+		await ctx.targetAppLease?.releaseRun(runId);
+		return;
+	}
+	const { recordPid } = spawned;
 	if (recordPid !== null) await recordSpawnedPid(ctx.commands, runId, recordPid);
 	await ensureHeartbeatWatcher(ctx, row.projectPath);
 	if (!ctx.tailWatchers.has(runId)) {

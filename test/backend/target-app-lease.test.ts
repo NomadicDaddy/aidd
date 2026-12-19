@@ -60,11 +60,12 @@ function fakeApp(options: FakeOptions = {}) {
 			state.live = options.answersWhenRunning !== false;
 			return record();
 		},
-		// Like the launcher, stops only the instance named; a replacement is left running.
+		// Like the launcher, stops only the running instance named: a replacement is left
+		// running, and a crashed row is left as it is.
 		async stop(_projectId: string, expected: LaunchInstance): Promise<AppLaunchRecord> {
 			await Bun.sleep(5);
-			if (state.pid !== expected.pid || state.startedAt !== expected.startedAt)
-				return record();
+			const named = state.pid === expected.pid && state.startedAt === expected.startedAt;
+			if (state.status !== 'running' || !named) return record();
 			state.stops++;
 			state.status = 'stopped';
 			state.live = false;
@@ -177,6 +178,29 @@ describe('TargetAppLease', () => {
 		finished.add('run-1');
 		await lease.reap();
 		expect(state.stops).toBe(1);
+		lease.dispose();
+	});
+
+	test('a session that ends while a watchdog restart is in flight still has it stopped', async () => {
+		const { lease, record, state } = fakeApp();
+		const release = await holdSessionApp(
+			{ appWatchdog: undefined, targetAppLease: lease },
+			projectPath,
+			'session-1',
+		);
+		state.status = 'crashed';
+		const crashed = record();
+		// The last holder goes while the watchdog's start is still running: the keyed stop finds
+		// only the crashed row and does nothing.
+		await release();
+		expect(state.stops).toBe(0);
+		state.status = 'running';
+		state.pid = 300;
+		state.startedAt = 3000;
+		state.live = true;
+		await lease.adoptRestart(projectPath, crashed, record());
+		expect(state.stops).toBe(1);
+		expect(record().status).toBe('stopped');
 		lease.dispose();
 	});
 

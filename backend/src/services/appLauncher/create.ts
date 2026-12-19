@@ -50,7 +50,7 @@ export function createAppLauncher(input: {
 		appWatchdog: new AppWatchdog({
 			launcher: appLauncherService,
 			onRestart: (projectPath, crashed, restarted) =>
-				void targetAppLease.adoptRestart(projectPath, crashed, restarted),
+				targetAppLease.adoptRestart(projectPath, crashed, restarted),
 		}),
 		targetAppLease,
 	};

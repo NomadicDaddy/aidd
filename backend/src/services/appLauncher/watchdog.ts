@@ -20,7 +20,7 @@ type RestartListener = (
 	projectPath: string,
 	crashed: AppLaunchRecord,
 	restarted: AppLaunchRecord,
-) => void;
+) => Promise<void>;
 
 interface Supervision {
 	givenUp: boolean;
@@ -171,7 +171,7 @@ export class AppWatchdog {
 		entry.lastRestartAt = now;
 		try {
 			const restarted = await this.launcher.start(encodeProjectId(projectPath));
-			this.onRestart?.(projectPath, crashed, restarted);
+			await this.onRestart?.(projectPath, crashed, restarted);
 			webLogger.info(
 				{ attempt: entry.restarts, projectPath },
 				'app watchdog restarted a crashed app for a running pipeline session',

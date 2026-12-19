@@ -6,6 +6,7 @@ import { comparablePath } from 'aidd-shared/lib/comparablePath';
 import { webLogger } from '../../logger.ts';
 import { encodeProjectId } from '../../paths.ts';
 import { resolveTargetAppUrl } from '../run/targetAppUrl.ts';
+import { KeyedQueue } from './keyedQueue.ts';
 import { type AppLaunchRecord, isOtherInstance, type LaunchInstance } from './shared.ts';
 
 /** How long a start waits for the app's address to answer before reporting it unavailable. */
@@ -78,8 +79,11 @@ function errorText(err: unknown): string {
 export class TargetAppLease {
 	private readonly deps: TargetAppLeaseDeps;
 	private readonly leases = new Map<string, ProjectLease>();
-	private readonly chains = new Map<string, Promise<unknown>>();
+	/** Per project, acquire, release and restart adoption run one at a time. */
+	private readonly queue = new KeyedQueue();
 	private readonly holderProjects = new Map<string, string>();
+	/** The instance aidd owned when a project's last holder released it. */
+	private readonly retired = new Map<string, LaunchInstance>();
 	private reapTimer: null | ReturnType<typeof setInterval> = null;
 
 	constructor(deps: TargetAppLeaseDeps) {
@@ -149,7 +153,7 @@ export class TargetAppLease {
 		appUrl: string,
 		holder: string,
 	): Promise<TargetAppGrant> {
-		return await this.serialized(projectPath, async () => {
+		return await this.queue.run(projectPath, async () => {
 			const lease = this.leases.get(projectPath) ?? {
 				appUrl,
 				holders: new Set(),
@@ -216,13 +220,16 @@ export class TargetAppLease {
 		const projectPath = this.holderProjects.get(holder);
 		if (projectPath === undefined) return;
 		this.holderProjects.delete(holder);
-		await this.serialized(projectPath, async () => {
+		await this.queue.run(projectPath, async () => {
 			const lease = this.leases.get(projectPath);
 			if (!lease) return;
 			lease.holders.delete(holder);
 			if (lease.holders.size > 0) return;
 			this.leases.delete(projectPath);
-			if (lease.started) await this.stopIfStillOurs(projectPath, lease.started);
+			if (!lease.started) return;
+			// Kept so a watchdog restart of this instance still in flight is stopped when it lands.
+			this.retired.set(projectPath, lease.started);
+			await this.stopIfStillOurs(projectPath, lease.started);
 		});
 	}
 
@@ -250,11 +257,14 @@ export class TargetAppLease {
 		crashed: AppLaunchRecord,
 		restarted: AppLaunchRecord,
 	): Promise<void> {
-		await this.serialized(projectPath, async () => {
+		await this.queue.run(projectPath, async () => {
 			const lease = this.leases.get(projectPath);
-			if (lease?.started && !isOtherInstance(crashed, lease.started)) {
-				lease.started = instanceOf(restarted);
-			}
+			const owned = [lease?.started, this.retired.get(projectPath)];
+			if (!owned.some((instance) => instance && !isOtherInstance(crashed, instance))) return;
+			this.retired.delete(projectPath);
+			// Still held: the holders keep it. Released meanwhile: nobody wants it, so stop it.
+			if (lease) lease.started = instanceOf(restarted);
+			else await this.stopIfStillOurs(projectPath, instanceOf(restarted));
 		});
 	}
 
@@ -270,18 +280,6 @@ export class TargetAppLease {
 
 	private async probe(appUrl: string): Promise<AppUrlStatus> {
 		return await (this.deps.probe ?? probeAppUrl)(appUrl);
-	}
-
-	private async serialized<T>(projectPath: string, work: () => Promise<T>): Promise<T> {
-		const previous = this.chains.get(projectPath) ?? Promise.resolve();
-		const next = previous.then(work, work);
-		const settled = next.catch(() => undefined);
-		this.chains.set(projectPath, settled);
-		try {
-			return await next;
-		} finally {
-			if (this.chains.get(projectPath) === settled) this.chains.delete(projectPath);
-		}
 	}
 
 	private ensureReapTimer(): void {

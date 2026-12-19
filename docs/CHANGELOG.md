@@ -6,7 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- A project that aidd guards with its commit hook can commit again. The installed hook loads two leak-guard modules from beside itself, `leak-guard-scan.sh` and `leak-guard-private.sh`, and aidd didn't install them, so every commit stopped with "leak-guard-scan.sh is missing, so nothing was checked." aidd now installs every file the hook loads, and `check:hook-parity` follows what the pinned hooks load and fails when aidd's list doesn't match (record remediation-20261218-history-guard-installs-a-broken-commit-hook).
+- When aidd newly guards a project with its commit hook, the project can commit. The hook loads two leak-guard modules from beside itself, `leak-guard-scan.sh` and `leak-guard-private.sh`, and aidd didn't install them, so every commit stopped with "leak-guard-scan.sh is missing, so nothing was checked." aidd now installs every file the hook loads, and `check:hook-parity` follows what the pinned hooks load and fails when aidd's list doesn't match. A project already guarded with the incomplete set isn't changed by upgrading aidd, which leaves a smokestack-managed hooks folder alone; smokestack's fleet delivery repairs it (record remediation-20261218-history-guard-installs-a-broken-commit-hook).
 
 ## [3.11.37] - 2026-12-19
 

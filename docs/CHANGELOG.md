@@ -8,6 +8,10 @@ All notable public aidd releases are documented here.
 
 - When aidd newly guards a project with its commit hook, the project can commit. The hook loads two leak-guard modules from beside itself, `leak-guard-scan.sh` and `leak-guard-private.sh`, and aidd didn't install them, so every commit stopped with "leak-guard-scan.sh is missing, so nothing was checked." aidd now installs every file the hook loads, and `check:hook-parity` follows what the pinned hooks load and fails when aidd's list doesn't match. A project already guarded with the incomplete set isn't changed by upgrading aidd, which leaves a smokestack-managed hooks folder alone; smokestack's fleet delivery repairs it (record remediation-20261218-history-guard-installs-a-broken-commit-hook).
 
+### Security
+
+- An external coding CLI now starts with only the provider key it reads itself: Codex gets `OPENAI_API_KEY`, Grok gets `XAI_API_KEY`, and Claude Code, Cline, OpenCode and KiloCode get neither. Before, every external CLI received both, so an agent in one of them could print a key meant for another. `NATIVE_API_KEY` and `ZHIPU_API_KEY` still reach no external CLI. The rule covers the whole environment the CLI starts with, including variables aidd sets for that command, with names compared regardless of case. OpenCode or KiloCode set up for an OpenAI provider through `OPENAI_API_KEY` in the environment no longer receive it, so keep that key in the CLI's own configuration instead (record remediation-20261217-external-clis-get-other-providers-keys).
+
 ## [3.11.37] - 2026-12-19
 
 ### Fixed

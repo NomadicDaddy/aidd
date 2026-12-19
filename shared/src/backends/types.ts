@@ -5,9 +5,9 @@ export interface PromptInput {
 	heuristicMode?: 'default' | 'planning';
 	model?: string;
 	reasoningEffort?: string;
-	/** The work's result contract needs an AIDD_RESULT marker (coding, audit and directive work,
-	 * not phases), so the native loop asks once for a final answer that has none. Other backends
-	 * cannot be asked mid-turn and do not read it. */
+	/** Directive work (not a phase), whose marker reports unfinished work too, so the native loop
+	 * asks once for a final answer that has none. Other backends cannot be asked mid-turn and do
+	 * not read it. */
 	resultRequired?: true;
 	simulation?: boolean;
 	text: string;

@@ -171,13 +171,12 @@ export async function runBackendStreamLoop(
 	};
 }
 
-// The work whose result contract needs an AIDD_RESULT marker: the same modes the outcome check
-// records missing_aidd_result for, less the phases (initializer and onboarding) that never emit
-// one. The native loop then asks once for a final answer that has none.
-const resultMarkerModes: ReadonlySet<RunPlan['mode']> = new Set(['audit', 'coding', 'directive']);
-
+// Directive work, not a phase, is the one kind the native loop asks once for a missing marker: its
+// marker reports unfinished work too (`directiveCompleted: false`), so asking can't push a false
+// completion. Coding and audit are left alone: coding's contract forbids the marker for blocked or
+// unverified work, so a missing one there is a contract outcome, not a lost run (#108674).
 export function promptInputFor(plan: RunPlan, text: string, work: SelectedWork): PromptInput {
 	const input = buildPromptInput(plan, text);
-	if (resultMarkerModes.has(plan.mode) && work.kind !== 'phase') input.resultRequired = true;
+	if (plan.mode === 'directive' && work.kind !== 'phase') input.resultRequired = true;
 	return input;
 }

@@ -139,16 +139,33 @@ describe('which work asks the native loop for its marker', () => {
 		return promptInputFor(plan, 'prompt', work);
 	}
 
-	test('coding, audit and directive work sets resultRequired', () => {
-		for (const mode of ['audit', 'coding', 'directive'] as const) {
-			expect(inputFor(mode, generic).resultRequired).toBe(true);
-		}
+	test('directive work sets resultRequired', () => {
+		expect(inputFor('directive', generic).resultRequired).toBe(true);
 	});
 
-	test('phases and other modes leave it unset', () => {
-		expect(inputFor('coding', phase).resultRequired).toBeUndefined();
-		for (const mode of ['interview', 'todo', 'validate', 'triumvirate'] as const) {
-			expect(inputFor(mode, generic).resultRequired).toBeUndefined();
-		}
+	test('a directive phase, coding, audit and every other mode leave it unset', () => {
+		expect(inputFor('directive', phase).resultRequired).toBeUndefined();
+		const modes = ['audit', 'coding', 'interview', 'todo', 'triumvirate', 'validate'] as const;
+		for (const mode of modes) expect(inputFor(mode, generic).resultRequired).toBeUndefined();
+	});
+
+	// Coding's contract forbids the marker for blocked or unverified work (result-contract.ts), and
+	// the outcome check treats its absence there as compliance, so such a turn must not be asked.
+	test('a coding turn that ends on a stated blocker is not asked for a marker', async () => {
+		const feature: SelectedWork = {
+			description: 'feature',
+			id: 'people-page',
+			kind: 'feature',
+		};
+		const plan = { mode: 'coding', projectDir: 'D:/applications/demo' } as RunPlan;
+		const blocker =
+			'STOP-AND-PARK: live verification is blocked, the app does not start. Parked people-page.';
+		const { client, requests } = scripted([blocker, marker]);
+		const events = await collect(
+			runAgentLoop(promptInputFor(plan, 'prompt', feature), { client }),
+		);
+		expect(requests).toHaveLength(1);
+		expect(events.some((event) => event.type === 'raw_log')).toBe(false);
+		expect(extractStructuredResult(events)).toBeUndefined();
 	});
 });

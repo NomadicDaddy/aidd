@@ -1,3 +1,4 @@
+import { default as ArrowRight } from 'lucide-react/dist/esm/icons/arrow-right';
 import { default as Copy } from 'lucide-react/dist/esm/icons/copy';
 import { default as Play } from 'lucide-react/dist/esm/icons/play';
 import { useState } from 'react';
@@ -23,11 +24,18 @@ import {
 import { microLabelClass } from '../../../lib/typography.ts';
 import { MaturityCoverageSummary } from './MaturityCoverageSummary.tsx';
 import { defaultExpandedMaturityStageIds } from './maturityExpansion.ts';
-import { nextActionLabel, stageCountLabel } from './maturityOverviewUtils.ts';
+import { nextActionIconKind, nextActionLabel, stageCountLabel } from './maturityOverviewUtils.ts';
 import { MaturityRefreshActions } from './MaturityRefreshActions.tsx';
 import { MaturityStageBlock } from './MaturityStageBlock.tsx';
 import { reintakeCardLocation } from './projectDetailNavigation.ts';
 import { useMaturityWaiverFlow } from './useMaturityWaiverFlow.tsx';
+
+// Re-run intake opens the Management card and launches nothing, so it gets an arrow, not play.
+const NEXT_ACTION_ICON: Record<ReturnType<typeof nextActionIconKind>, typeof Play> = {
+	copy: Copy,
+	navigate: ArrowRight,
+	play: Play,
+};
 
 export function MaturityOverview({
 	maturity,
@@ -135,6 +143,9 @@ export function MaturityOverview({
 	const unavailable = maturity.state === 'unavailable';
 	// "Fully matured" claims more than a settled checklist; isFullyMatured says what.
 	const fullyMatured = isFullyMatured(maturity);
+	const nextAction = maturity.nextAction;
+	const nextActionStage = maturity.stages.find((stage) => stage.id === nextAction?.stageId);
+	const NextActionIcon = NEXT_ACTION_ICON[nextAction ? nextActionIconKind(nextAction) : 'play'];
 	return (
 		<Card>
 			{/* The header is the card's first flow child at every width, not the first child of the
@@ -198,11 +209,7 @@ export function MaturityOverview({
 									maturity.nextAction && runNextAction(maturity.nextAction)
 								}
 								variant="primary">
-								{maturity.nextAction.invocation === 'manual' ? (
-									<Copy className="h-4 w-4" />
-								) : (
-									<Play className="h-4 w-4" />
-								)}
+								<NextActionIcon className="h-4 w-4" />
 								{nextActionLabel(maturity.nextAction)}
 							</Button>
 						</div>
@@ -240,9 +247,9 @@ export function MaturityOverview({
 								auditProfileLabel={maturity.auditProfileLabel}
 								disabled={disabled}
 								expanded={expandedStageIds.has(stage.id)}
-								hasOverallAction={maturity.nextAction?.stageId === stage.id}
 								isAuditStage={stage.id === 'audited'}
 								key={stage.id}
+								nextActionStage={nextActionStage}
 								onRunAudit={runAudit}
 								onToggle={() => toggleStage(stage.id)}
 								onToggleSkip={waiverFlow.onToggleSkip}

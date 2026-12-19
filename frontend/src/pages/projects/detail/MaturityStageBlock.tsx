@@ -9,6 +9,7 @@ import {
 	coverageCountsLine,
 	STAGE_ICON_BY_STATUS,
 	stageCountLabel,
+	stageHint,
 	stageTone,
 } from './maturityOverviewUtils.ts';
 import { MaturityReleaseEvidence } from './MaturityReleaseEvidence.tsx';
@@ -19,8 +20,9 @@ interface MaturityStageBlockProps {
 	auditProfileLabel: null | string;
 	disabled: boolean;
 	expanded: boolean;
-	hasOverallAction: boolean;
 	isAuditStage: boolean;
+	/** The stage holding the overall next step, if there is one; it sets the hint under the rows. */
+	nextActionStage: MaturityStage | undefined;
 	onRunAudit: (auditName: string) => void;
 	onToggle: () => void;
 	onToggleSkip: (slug: string, skip: boolean) => void;
@@ -34,8 +36,8 @@ export function MaturityStageBlock({
 	auditProfileLabel,
 	disabled,
 	expanded,
-	hasOverallAction,
 	isAuditStage,
+	nextActionStage,
 	onRunAudit,
 	onToggle,
 	onToggleSkip,
@@ -49,6 +51,7 @@ export function MaturityStageBlock({
 			)
 		: [];
 	const applicableCount = auditRows.filter(({ entry }) => !entry.skipped).length;
+	const hint = stageHint(stage, nextActionStage);
 	const panelId = `maturity-stage-panel-${stage.id}`;
 	const headerId = `maturity-stage-header-${stage.id}`;
 	return (
@@ -137,11 +140,7 @@ export function MaturityStageBlock({
 							evidence={release.evidence}
 						/>
 					) : null}
-					{stage.status === 'complete' || hasOverallAction ? null : (
-						<p className="pt-1 text-xs text-muted-foreground">
-							Nothing to run — all required artifacts are complete or marked N/A.
-						</p>
-					)}
+					{hint ? <p className="pt-1 text-xs text-muted-foreground">{hint}</p> : null}
 				</div>
 			) : null}
 		</div>

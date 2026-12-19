@@ -166,6 +166,50 @@ export function nextActionLabel(action: MaturityNextAction): string {
 	return `Run: ${action.command ?? action.slug}`;
 }
 
+/** Which icon the next-step button carries: copy, navigate (it opens a card) or play (it runs). */
+export function nextActionIconKind(action: MaturityNextAction): 'copy' | 'navigate' | 'play' {
+	if (action.invocation === 'manual') return 'copy';
+	if (action.invocation === 'feature') return 'navigate';
+	return 'play';
+}
+
+const STAGE_NEEDS_WORK: ReadonlySet<MaturityArtifact['status']> = new Set([
+	'fail',
+	'missing',
+	'stale',
+]);
+
+/**
+ * The line under an expanded stage's rows, or null for none. A stage whose required items still
+ * need work never reads as all clear: it names the earlier stage that holds the overall next step,
+ * or says nothing. "Nothing to run" is kept for a stage whose required items are all fresh or not
+ * applicable. A deferred item is neither, so it gets no line.
+ */
+export function stageHint(
+	stage: MaturityStage,
+	nextActionStage: MaturityStage | undefined,
+): null | string {
+	if (stage.status === 'complete') return null;
+	if (nextActionStage?.id === stage.id) return null;
+	const required = stage.artifacts.filter((artifact) => artifact.required);
+	if (required.some((artifact) => STAGE_NEEDS_WORK.has(artifact.status))) {
+		return earlierStepHint(stage, nextActionStage);
+	}
+	const settled = required.every(
+		(artifact) => artifact.status === 'fresh' || artifact.status === 'skipped',
+	);
+	return settled ? 'Nothing to run — all required artifacts are complete or marked N/A.' : null;
+}
+
+/** Names the stage holding the next step, using its heading text, only when it comes earlier. */
+function earlierStepHint(
+	stage: MaturityStage,
+	nextActionStage: MaturityStage | undefined,
+): null | string {
+	if (!nextActionStage || nextActionStage.order >= stage.order) return null;
+	return `The next step is in ${nextActionStage.order}. ${nextActionStage.label}.`;
+}
+
 /**
  * The stage an action belongs to, named only when it isn't the current stage, so a step from an
  * earlier stage says where it comes from.

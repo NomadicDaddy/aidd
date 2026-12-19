@@ -1,5 +1,6 @@
-// Work a run's teardown kept on `refs/aidd/kept/<runId>` (worktree-keep.ts): its shape, the
-// trailers that make the ref self-describing, and reading it back. The trailers are data only:
+// Work a run's teardown kept on `refs/aidd/kept/<runId>` (worktree-keep.ts), uncommitted source or
+// commits only its run branch held: its shape, the trailers that make the ref self-describing, and
+// reading it back. The trailers are data only:
 // they are parsed as plain `Key: value` lines, never run or interpolated into a command, and a ref
 // is trusted only when its run trailer matches its own name and its commits have the kept shape
 // (W's parents are the run head and I, and I's only parent is the run head).
@@ -61,10 +62,13 @@ function oneLine(value: string): string {
 	return value.replace(/[\r\n]+/g, ' ');
 }
 
-export function keptMessage(trailers: KeptTrailers): string {
+/** What a keep saved: source the run never committed, or only commits its branch alone held. */
+export type KeptKind = 'commits' | 'uncommitted work';
+
+export function keptMessage(trailers: KeptTrailers, kind: KeptKind): string {
 	const records = trailers.records.length === 0 ? 'none' : trailers.records.join(',');
 	return [
-		`aidd: uncommitted work kept from run ${oneLine(trailers.runId)}`,
+		`aidd: ${kind} kept from run ${oneLine(trailers.runId)}`,
 		'',
 		`${TRAILER_KEYS.runId}: ${oneLine(trailers.runId)}`,
 		`${TRAILER_KEYS.branch}: ${oneLine(trailers.branch)}`,

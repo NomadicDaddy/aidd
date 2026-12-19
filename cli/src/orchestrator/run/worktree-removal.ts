@@ -88,9 +88,9 @@ export async function removeRunWorktree(
 	return teardown;
 }
 
-// Prune checkpoint refs so a discarded (rolled-back) run leaves nothing keeping its commits
-// reachable; on a merged run the commits are already reachable from the project branch. Kept work
-// lives under refs/aidd/kept/, outside this namespace, so pruning never reaches it.
+// Prune a removed run's checkpoint refs. On a merged run the commits are reachable from the project
+// branch; on a discarded one, teardown has already kept any commits only its branch held, with its
+// uncommitted work, under refs/aidd/kept/, outside this namespace, so pruning never reaches it.
 async function pruneCheckpointRefs(projectDir: string, worktree: WorktreePlan): Promise<void> {
 	const namespace = checkpointNamespace(worktree);
 	const refs =

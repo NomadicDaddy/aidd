@@ -1,8 +1,9 @@
-// The deleting part of a run's teardown: keep the run's uncommitted work, check the checkout is
-// still the one kept, remove it, then delete the branch only at the commit that was checked. It
-// follows the orphan reaper's rules (backend worktreeReapRemoval.ts): a refusal git gives before
-// deleting anything leaves the checkout intact, any other failure or an overrun is partial and
-// keeps whatever is left, and nothing here deletes files outside git.
+// The deleting part of a run's teardown: keep the run's uncommitted work, or commits only its
+// branch holds, check the checkout is still the one kept, remove it, then delete the branch only at
+// the commit that was checked. It follows the orphan reaper's rules (backend
+// worktreeReapRemoval.ts): a refusal git gives before deleting anything leaves the checkout
+// intact, any other failure or an overrun is partial and keeps whatever is left, and nothing here
+// deletes files outside git.
 
 import type { WorktreePlan } from 'aidd-shared/plan/types';
 
@@ -13,7 +14,7 @@ import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 import type { KeptWork } from './kept-work.ts';
 
 import { gitTimed, type GitTimedResult } from './git-timed.ts';
-import { keepUncommittedWork, type Snapshot, snapshotCheckout } from './worktree-keep.ts';
+import { keepRunWork, type Snapshot, snapshotCheckout } from './worktree-keep.ts';
 import { listWorktrees } from './worktree-list.ts';
 
 /** What teardown did. `kept`: nothing was removed. `partial`: removal started and did not finish,
@@ -119,13 +120,17 @@ export async function tearDown(
 	run: { records: readonly string[]; runId: string },
 	remove: RemoveWorktree = removeWorktree,
 ): Promise<Teardown> {
-	const keep = await keepUncommittedWork(worktree.dir, {
-		branch: worktree.branch,
-		keptAt: new Date().toISOString(),
-		records: [...run.records],
-		runId: run.runId,
-		worktree: worktree.dir,
-	});
+	const keep = await keepRunWork(
+		worktree.dir,
+		{
+			branch: worktree.branch,
+			keptAt: new Date().toISOString(),
+			records: [...run.records],
+			runId: run.runId,
+			worktree: worktree.dir,
+		},
+		{ dir: projectDir, ref: worktree.target },
+	);
 	if (keep.kind === 'refused') return { kind: 'kept', reason: keep.reason };
 	const kept = keep.kind === 'kept' ? keep.kept : undefined;
 	// Nothing has been removed before the removal call, so a failure up to it keeps everything;

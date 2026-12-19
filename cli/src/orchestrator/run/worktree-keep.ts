@@ -1,6 +1,7 @@
-// Keeping a run's uncommitted work before its worktree is removed. A run can end with staged,
-// modified or untracked source it never committed (a refused commit, a crash, a failed gate), and
-// teardown force-removes the checkout. So before anything is removed, the work is saved the way
+// Keeping a run's work before its worktree is removed. A run can end with staged, modified or
+// untracked source it never committed (a refused commit, a crash, a failed gate), or with commits
+// no branch but its own holds, and teardown force-removes the checkout and deletes that branch.
+// So before anything is removed, the work is saved the way
 // git keeps a work-in-progress pair, without `git stash`: commit I holds exactly what was staged,
 // commit W holds what was on disk on top of it, and `refs/aidd/kept/<runId>` names W. Metadata
 // under `.aidd/` is left out of both, since the run's write-back owns it. W's message carries
@@ -12,10 +13,11 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { gitTimed, type GitTimedOptions } from './git-timed.ts';
+import { gitTimed, type GitTimedOptions, type GitTimedResult } from './git-timed.ts';
 import {
 	type KeptChange,
 	type KeptCommit,
+	type KeptKind,
 	keptMessage,
 	keptRefOf,
 	type KeptTrailers,
@@ -198,40 +200,83 @@ async function reuseExisting(
 	return keptWork(dir, existing, existing.trailers, now.head);
 }
 
-/**
- * Save a worktree's uncommitted source to `refs/aidd/kept/<runId>` before teardown.
- * `none` when nothing outside `.aidd` differs from HEAD; `refused` (the checkout must stay) when
- * any step fails, the index is unmerged, or a different kept ref already exists.
- */
-export async function keepUncommittedWork(
+/** The branch the run merges into: the project checkout, and the branch it had when the run
+ * started (`WorktreePlan.target`), undefined when it was detached. */
+export interface KeepTarget {
+	dir: string;
+	ref: string | undefined;
+}
+
+/** Whether the run's merge target already holds the run head, so deleting the run branch loses no
+ * commit: a run that made none, or whose commits merged. The branch is the one recorded at start,
+ * not the checkout's HEAD now, which an operator may have switched. Another ref holding the head
+ * doesn't count, since its lifetime isn't this run's (another run's branch or kept ref), and a
+ * target that was detached or is gone holds nothing. Anything but git's yes or no refuses, so the
+ * checkout stays. */
+async function targetHolds(target: KeepTarget, head: string): Promise<boolean> {
+	if (target.ref === undefined) return false;
+	const exists = await gitTimed(target.dir, ['rev-parse', '--verify', '-q', target.ref]);
+	if (exists.code === 1) return false;
+	if (exists.code !== 0) throw targetUnreadable(target.ref, exists);
+	const held = await gitTimed(target.dir, ['merge-base', '--is-ancestor', head, target.ref]);
+	if (held.code === 0 || held.code === 1) return held.code === 0;
+	throw targetUnreadable(target.ref, held);
+}
+
+function targetUnreadable(ref: string, result: GitTimedResult): KeepRefusal {
+	const said = result.code === null ? 'it overran its deadline' : result.stderr || 'no message';
+	return new KeepRefusal(`checking whether ${ref} holds the run head failed (${said})`);
+}
+
+/** Write the W/I pair and name it, then read the ref back: it must be that pair, with the run head
+ * as its first parent, before anything that held the commits is removed. */
+async function writeKept(
 	dir: string,
 	trailers: KeptTrailers,
+	now: Snapshot,
+	kind: KeptKind,
+): Promise<KeptWork> {
+	const ref = keptRefOf(trailers.runId);
+	const indexMessage = `aidd: staged state of run ${trailers.runId}`;
+	const index = await must(
+		dir,
+		['commit-tree', now.indexTree, '-p', now.head, '-m', indexMessage],
+		'saving the index',
+		{ env: KEPT_IDENTITY },
+	);
+	const commit = await must(
+		dir,
+		['commit-tree', now.workingTree, '-p', now.head, '-p', index, '-F', '-'],
+		'saving the working tree',
+		{ env: KEPT_IDENTITY, stdin: keptMessage(trailers, kind) },
+	);
+	const created = await gitTimed(dir, ['update-ref', ref, commit, '']);
+	if (created.code !== 0) return reuseExisting(dir, ref, trailers, now);
+	const readBack = await readKeptCommit(dir, ref);
+	if (readBack?.commit !== commit || readBack.parent !== now.head)
+		throw new KeepRefusal(`${ref} did not read back as the kept pair on the run head`);
+	return keptWork(dir, { commit, index }, trailers, now.head);
+}
+
+/**
+ * Save a run's work to `refs/aidd/kept/<runId>` before teardown: its uncommitted source, or, on a
+ * clean checkout, the commits only its branch holds (a W/I pair with no changes whose first parent
+ * is the run head). `none` when the checkout is clean and the run's merge target holds the head;
+ * `refused` (the checkout must stay) when any step fails, the index is unmerged, or a different
+ * kept ref already exists.
+ */
+export async function keepRunWork(
+	dir: string,
+	trailers: KeptTrailers,
+	target: KeepTarget,
 ): Promise<KeepResult> {
 	try {
 		const now = await snapshot(dir);
 		const headTree = await must(dir, ['rev-parse', `${now.head}^{tree}`], 'reading HEAD');
-		if (now.indexTree === headTree && now.workingTree === headTree)
-			return { kind: 'none', snapshot: now };
-		const ref = keptRefOf(trailers.runId);
-		const indexMessage = `aidd: staged state of run ${trailers.runId}`;
-		const index = await must(
-			dir,
-			['commit-tree', now.indexTree, '-p', now.head, '-m', indexMessage],
-			'saving the index',
-			{ env: KEPT_IDENTITY },
-		);
-		const commit = await must(
-			dir,
-			['commit-tree', now.workingTree, '-p', now.head, '-p', index, '-F', '-'],
-			'saving the working tree',
-			{ env: KEPT_IDENTITY, stdin: keptMessage(trailers) },
-		);
-		const created = await gitTimed(dir, ['update-ref', ref, commit, '']);
-		const kept =
-			created.code === 0
-				? await keptWork(dir, { commit, index }, trailers, now.head)
-				: await reuseExisting(dir, ref, trailers, now);
-		return { kept, kind: 'kept', snapshot: now };
+		const clean = now.indexTree === headTree && now.workingTree === headTree;
+		if (clean && (await targetHolds(target, now.head))) return { kind: 'none', snapshot: now };
+		const kind: KeptKind = clean ? 'commits' : 'uncommitted work';
+		return { kept: await writeKept(dir, trailers, now, kind), kind: 'kept', snapshot: now };
 	} catch (err) {
 		if (err instanceof KeepRefusal) return { kind: 'refused', reason: err.message };
 		throw err;

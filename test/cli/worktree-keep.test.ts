@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { WorktreePlan } from '../../shared/src/plan/types.ts';
 
 import { findKeptWork } from '../../cli/src/orchestrator/run/kept-work.ts';
-import { keepUncommittedWork } from '../../cli/src/orchestrator/run/worktree-keep.ts';
+import { keepRunWork } from '../../cli/src/orchestrator/run/worktree-keep.ts';
 import { createRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
 import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
@@ -114,10 +114,15 @@ describe('teardown keeps uncommitted work on a named ref', () => {
 			await put(worktree.dir, '.aidd/note.md', 'tracked metadata\n');
 			await git(worktree.dir, ['add', '-f', '--', '.aidd/note.md']);
 			await git(worktree.dir, ['commit', '-m', 'track metadata']);
+			// The live branch takes that commit, so only the .aidd edits below could count as work.
+			await git(projectDir, ['merge', '-q', '--ff-only', worktree.branch]);
 			await put(worktree.dir, '.aidd/note.md', 'changed metadata\n');
 			await git(worktree.dir, ['add', '-f', '--', '.aidd/note.md']);
 			await put(worktree.dir, '.aidd/ignored.md', 'ignored\n');
-			const onlyMetadata = await keepUncommittedWork(worktree.dir, trailers());
+			const onlyMetadata = await keepRunWork(worktree.dir, trailers(), {
+				dir: projectDir,
+				ref: worktree.target,
+			});
 			expect(onlyMetadata).toMatchObject({ kind: 'none' });
 			await put(worktree.dir, 'src/a.txt', 'source\n');
 			await git(worktree.dir, ['add', '--', 'src/a.txt']);

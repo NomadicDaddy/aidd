@@ -254,7 +254,13 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   run each park the run (exit 77) and keep the branch and worktree for you to finish. If such a
   record change lands just after the code merge, the merged code stays and the run's metadata
   changes are withheld for you to reconcile. Any other failed run is not merged: its worktree is
-  removed, unless its evidence could not be saved, in which case the worktree is kept.
+  removed, unless its evidence could not be saved, in which case the worktree is kept. Before
+  removing it, aidd keeps any uncommitted source on `refs/aidd/kept/<run id>`, and any commits not
+  already on the branch the project checkout had when the run started. The run's `runs.jsonl` line
+  and the record it worked on name that ref. `git log refs/aidd/kept/<run id>^1` shows the
+  commits, `git branch <name> refs/aidd/kept/<run id>^1` takes them up, and
+  `git update-ref -d refs/aidd/kept/<run id>` removes the ref once you no longer need it. If aidd
+  can't write the ref, it keeps the branch and worktree instead.
 - **Held for review (`--hold`):** a coding, validate or directive run with `--worktree --hold` never merges. When it
   succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and publishes the
   hold: it writes the run's record changes to the project, then pins the run's base, head, branch,

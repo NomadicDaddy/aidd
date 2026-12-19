@@ -73,7 +73,8 @@ export async function createRunWorktree(
 	}
 	// Disable auto-gc in the worktree so a sibling run's gc can't prune our in-flight objects.
 	await gitSuccess(dir, ['config', 'gc.auto', '0']);
-	return { baseSha, branch, dir };
+	const target = (await gitOutput(projectDir, ['symbolic-ref', '-q', 'HEAD']))?.trim();
+	return { baseSha, branch, dir, ...(target ? { target } : {}) };
 }
 
 /** Record a restorable per-iteration checkpoint at the worktree's current HEAD. Lightweight

@@ -2,7 +2,7 @@
 // the next run's launch context. Recovery runs only in a fresh detached checkout of the run's own
 // parent commit, so the steps can't be mistaken for restoring over the project's current branch.
 
-import type { FoundKeptWork, KeptChange, KeptCommit, KeptWork } from './kept-work.ts';
+import type { FoundKeptWork, KeptChange, KeptCommit, KeptKind, KeptWork } from './kept-work.ts';
 
 function changeText(change: KeptChange): string {
 	return change.from === undefined
@@ -26,9 +26,20 @@ export function recoverySteps(kept: Pick<KeptWork, 'commit' | 'index' | 'parent'
 	];
 }
 
+/** What a keep saved: a pair with no changed paths holds only the commits its branch held. */
+export function keptKindOf(kept: KeptWork): KeptKind {
+	return keptPaths(kept).length === 0 ? 'commits' : 'uncommitted work';
+}
+
 /** One sentence for the run's summary and console. */
 export function keptSentence(kept: KeptWork): string {
 	const count = keptPaths(kept).length;
+	if (count === 0)
+		return (
+			`kept the run's commits on ${kept.ref}, since the branch the run started from does not hold them ` +
+			`(run head ${kept.parent.slice(0, 10)}): inspect with \`git log ${kept.ref}^1\`; ` +
+			`to take them up, \`git branch <name> ${kept.ref}^1\``
+		);
 	return (
 		`kept ${count} uncommitted change(s) on ${kept.ref} (run parent ${kept.parent.slice(0, 10)}): ` +
 		`inspect with \`git show --stat ${kept.ref}\`; to recover, run in a scratch checkout ` +
@@ -67,7 +78,7 @@ export function keptWorkNote(
 	const others = verified.filter((item) => !mine.includes(item));
 	const unverified = found.filter((item): item is Unverified => item.kind === 'unverified');
 	const parts = [
-		'**Uncommitted work kept by earlier runs.** A run that ended with uncommitted source had it kept on a ref before its worktree was removed.',
+		'**Work kept by earlier runs.** A run that ended with uncommitted source, or with commits the branch it started from did not hold, had it kept on a ref before its worktree was removed.',
 	];
 	for (const { commit, ref } of mine) {
 		const steps = recoveryFor(commit, ref)

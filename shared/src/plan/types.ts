@@ -152,6 +152,10 @@ export interface WorktreePlan {
 	joined?: HeldRunPin;
 	/** Dependency setup cannot vouch for child cleanup; rollback must retain this checkout. */
 	setupCleanupIncomplete?: true;
+	/** The branch the project checkout had at start (`refs/heads/…`), absent when it was detached.
+	 * A discarded run's commits are kept unless this branch holds them, whatever the checkout has
+	 * switched to since. */
+	target?: string;
 }
 
 export interface PromptFragmentRef {

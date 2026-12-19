@@ -10,7 +10,7 @@ import { writeKeptPointers } from '../../cli/src/orchestrator/run/kept-pointers.
 import { acquireMetadataWriteClaim } from '../../shared/src/metadata/checkout-leases.ts';
 import { findKeptWork } from '../../cli/src/orchestrator/run/kept-work.ts';
 import { keptWorkNote, recoverySteps } from '../../cli/src/orchestrator/run/kept-work-text.ts';
-import { keepUncommittedWork } from '../../cli/src/orchestrator/run/worktree-keep.ts';
+import { keepRunWork } from '../../cli/src/orchestrator/run/worktree-keep.ts';
 import { createRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
 import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
@@ -60,7 +60,10 @@ describe('removal proves the checkout is the one kept', () => {
 	test('a retry reuses a matching kept ref and completes', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
-			const first = await keepUncommittedWork(worktree.dir, trailers());
+			const first = await keepRunWork(worktree.dir, trailers(), {
+				dir: projectDir,
+				ref: worktree.target,
+			});
 			expect(first.kind).toBe('kept');
 			const teardown = await removeRunWorktree(projectDir, worktree);
 			expect(teardown.kind).toBe('removed');
@@ -71,7 +74,7 @@ describe('removal proves the checkout is the one kept', () => {
 	test('a retry with a different kept ref keeps the checkout', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
-			await keepUncommittedWork(worktree.dir, trailers());
+			await keepRunWork(worktree.dir, trailers(), { dir: projectDir, ref: worktree.target });
 			await writeFile(join(worktree.dir, 'file.txt'), 'changed since\n');
 			const teardown = await removeRunWorktree(projectDir, worktree);
 			expect(teardown).toMatchObject({ kind: 'kept' });
@@ -117,7 +120,10 @@ describe('kept work reaches the record and the next run', () => {
 	test('the pointer is written under the write claim without changing status', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
-			const keep = await keepUncommittedWork(worktree.dir, trailers(['rec-1', 'rec-2']));
+			const keep = await keepRunWork(worktree.dir, trailers(['rec-1', 'rec-2']), {
+				dir: projectDir,
+				ref: worktree.target,
+			});
 			if (keep.kind !== 'kept') throw new Error('expected kept work');
 			const records = new Map<string, Feature>([
 				['rec-1', { id: 'rec-1', status: 'in_progress' }],
@@ -154,7 +160,10 @@ describe('kept work reaches the record and the next run', () => {
 	test('a claim another writer keeps leaves the record alone and names it for the ledger', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
-			const keep = await keepUncommittedWork(worktree.dir, trailers(['rec-1']));
+			const keep = await keepRunWork(worktree.dir, trailers(['rec-1']), {
+				dir: projectDir,
+				ref: worktree.target,
+			});
 			if (keep.kind !== 'kept') throw new Error('expected kept work');
 			const rival = await acquireMetadataWriteClaim({
 				executionDir: projectDir,

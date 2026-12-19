@@ -11,6 +11,8 @@ import { withMetadataWriteClaim } from 'aidd-shared/metadata/metadata-write-clai
 import type { KeptWork } from './kept-work.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
+import { keptKindOf } from './kept-work-text.ts';
+
 /** A finalization with its kept work pointed at from the run's open records; any pointer that
  * could not be written is named on it for the ledger line. */
 export async function withKeptPointers(
@@ -40,10 +42,18 @@ function withPointer(feature: Feature, kept: KeptWork, parkedAt: string): Featur
 					kept: pointer,
 					outputExcerpt: '',
 					parkedAt,
-					reason: `the run ended with uncommitted work, kept on ${kept.ref}`,
+					reason: keptReason(kept),
 				}
 			: { ...context, kept: pointer };
 	return { ...feature, blockingContext };
+}
+
+function keptReason(kept: KeptWork): string {
+	const what =
+		keptKindOf(kept) === 'commits'
+			? 'commits the branch it started from did not hold'
+			: 'uncommitted work';
+	return `the run ended with ${what}, kept on ${kept.ref}`;
 }
 
 /**

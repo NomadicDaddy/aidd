@@ -253,6 +253,11 @@ describe('a consolidate-features run that completes an open finding', () => {
 				);
 				expect(exit).toBe(orchestratorExitCodes.consolidationGuard);
 				expect(ledger.completedFeatures).toEqual([]);
+				// No award ran, so the persisted iteration credits nothing either (Roger #108248).
+				const iteration = JSON.parse(
+					await readFile(join(projectDir, '.aidd', 'iterations', '001.json'), 'utf8'),
+				) as { completedFeatures: string[] };
+				expect(iteration.completedFeatures).toEqual([]);
 				expect(ledger.summary).toContain(`${id} (${kind})`);
 				const record = JSON.parse(await readFile(featurePath(projectDir, id), 'utf8'));
 				expect(record.completedAt).toBeUndefined();

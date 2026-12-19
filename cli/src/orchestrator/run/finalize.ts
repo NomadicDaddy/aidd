@@ -149,14 +149,14 @@ export async function finalizeIteration(
 	});
 	for (const featureId of featureScope.selectedFeatures) acc.selectedFeatures.add(featureId);
 	// The run guards' first check point: after a violation nothing this iteration completed is
-	// awarded, parked or stamped, the recovery below is skipped, and the run ends.
+	// awarded, parked, stamped or recorded as completed, recovery is skipped, and the run ends.
 	const guardStopped = await checkRunGuards(acc, plan, deps, {
 		after: gitHeadAfter,
 		before: gitHeadBefore,
 		notBeforeMs: startedAtMs,
 	});
 	const awardedScope = guardStopped
-		? featureScope
+		? { ...featureScope, completedFeatures: [] }
 		: await awardIterationCompletions({
 				acc,
 				completedResultFeature,

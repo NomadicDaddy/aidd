@@ -13,12 +13,16 @@ import type { WorktreeFinalization } from './worktree-evidence.ts';
 import { finalizationOutcome } from './finalization-outcome.ts';
 import { keptSentence } from './kept-work-text.ts';
 import { stagedReferenceMergeCheck } from './staged-reference-guard.ts';
+import { keptMetadataSentence } from './worktree-metadata-keep.ts';
 
 export interface WorktreeOutcome {
 	checkoutUnheld: boolean;
 	exitCode: number;
 	/** Fields the run's ledger line carries about its worktree. */
 	ledgerFields: Record<string, unknown>;
+	/** Where a discarded run's `.aidd` edits are. The AI summary is written before finalization,
+	 * so the run's end adds this to it as well as to `summary`, for the finish notice. */
+	metadataNote?: string;
 	stopReason: StopReason;
 	summary: string;
 	/** The worktree's merge status, for the final observer; undefined for a run without one. */
@@ -62,13 +66,24 @@ function teardownFields(finalization: WorktreeFinalization): Record<string, unkn
 	};
 }
 
-/** The sentence the run's end message adds when teardown kept work or kept the checkout. */
+/** Where a discarded run's `.aidd` edits are: copied beside its evidence, or still in its kept
+ * worktree when the copy failed. Undefined when the run left none. */
+function metadataSentence(finalization: WorktreeFinalization): string | undefined {
+	const { keptMetadata, metadataKeepFailed } = finalization;
+	if (keptMetadata !== undefined) return keptMetadataSentence(keptMetadata);
+	if (metadataKeepFailed === undefined) return undefined;
+	return `Its .aidd edits could not be copied (${metadataKeepFailed.reason}), so its worktree was kept at ${metadataKeepFailed.dir}.`;
+}
+
+/** What the run's end message adds about its worktree: where its `.aidd` edits are, and any work
+ * or checkout teardown kept. */
 function teardownSentence(finalization: WorktreeFinalization): string | undefined {
 	const teardown = finalization.teardown;
-	if (teardown === undefined) return undefined;
+	const metadata = metadataSentence(finalization);
 	const sentences = [
-		...(teardown.kept === undefined ? [] : [`Teardown ${keptSentence(teardown.kept)}.`]),
-		...('reason' in teardown
+		...(metadata === undefined ? [] : [metadata]),
+		...(teardown?.kept === undefined ? [] : [`Teardown ${keptSentence(teardown.kept)}.`]),
+		...(teardown !== undefined && 'reason' in teardown
 			? [
 					`Its worktree was ${teardown.kind === 'partial' ? 'partly removed' : 'kept'}: ${teardown.reason}.`,
 				]
@@ -107,9 +122,11 @@ export async function settleWorktreeOutcome(
 		keptSentenceText === undefined
 			? run
 			: { ...run, summary: `${run.summary} ${keptSentenceText}` };
+	const metadataNote = metadataSentence(finalization);
 	const settled = {
 		checkoutUnheld: finalization.checkoutUnheld === true,
 		ledgerFields: ledgerFieldsOf(plan, finalization),
+		...(metadataNote === undefined ? {} : { metadataNote }),
 		worktreeMergeStatus: finalization.mergeStatus,
 	};
 	const exitCode = finalization.overrideExitCode;

@@ -8,6 +8,7 @@
 
 import type { WorktreePlan } from 'aidd-shared/plan/types';
 
+import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 import { removeTempTree } from 'aidd-shared/lib/remove-temp-tree';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -65,7 +66,7 @@ export async function createRunWorktree(
 		);
 	}
 	if (!(await gitSuccess(dir, ['switch', '-c', branch]))) {
-		await gitSuccess(projectDir, ['worktree', 'remove', '--force', dir]);
+		await gitSuccess(projectDir, [...worktreeRemoveArgs, '--force', dir]);
 		throw new Error(
 			`Could not create branch ${branch} in the run's worktree. Not falling back to the live tree.`,
 		);
@@ -118,7 +119,7 @@ async function buildMergeCommit(
 		const commit = (await gitOutput(scratch, ['rev-parse', '--verify', 'HEAD']))?.trim();
 		return commit ? { commit, resolved: !clean } : undefined;
 	} finally {
-		await gitSuccess(projectDir, ['worktree', 'remove', '--force', scratch]);
+		await gitSuccess(projectDir, [...worktreeRemoveArgs, '--force', scratch]);
 		await removeTempTree(scratch).catch(() => {});
 	}
 }

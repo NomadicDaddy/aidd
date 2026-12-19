@@ -18,11 +18,12 @@ import type { Teardown } from './worktree-teardown.ts';
 
 import { persistRunEvidence } from './iteration-evidence.ts';
 import { type MergeBackStatus, mergeRunBack } from './worktree-manager.ts';
+import { keepRunMetadata, type KeptMetadata } from './worktree-metadata-keep.ts';
 import {
 	detectWorktreeMetadataConflicts,
 	writeBackWorktreeMetadata,
 } from './worktree-metadata-session.ts';
-import { removeRunWorktree } from './worktree-removal.ts';
+import { removeRunWorktree, runIdOf } from './worktree-removal.ts';
 
 export interface WorktreeFinalization {
 	/** Audit source changes are never merged; diff failures also fail closed. */
@@ -38,6 +39,8 @@ export interface WorktreeFinalization {
 	evidencePersistFailed?: true;
 	/** Present on a held run: the immutable pin `aidd land` lands, recorded in the ledger. */
 	held?: HeldRunPin;
+	/** A discarded run's `.aidd` delta, copied beside its evidence before teardown. */
+	keptMetadata?: KeptMetadata;
 	/** Records whose kept-work pointer could not be written; the ledger line names them instead. */
 	keptPointerUnwritten?: string[];
 	/** Present when merge-back refused commits that touch staged-reference paths: every one, with its
@@ -53,6 +56,9 @@ export interface WorktreeFinalization {
 	/** `.aidd` paths the run changed or deleted that ALSO changed canonically mid-run, forcing
 	 * a park. Present only on a metadata-conflict park (canonical metadata left untouched). */
 	metadataConflict?: string[];
+	/** Present when copying a discarded run's `.aidd` delta failed: its worktree, the only copy,
+	 * was kept instead of removed. */
+	metadataKeepFailed?: { dir: string; reason: string };
 	/** Present when the run must surface a non-success code (parked merge, exit 77). */
 	overrideExitCode?: number;
 	/** Present when teardown ran: whether the checkout went, and any uncommitted work it kept. */
@@ -96,6 +102,25 @@ export function keepsRunWork(exitCode: number): boolean {
 	return (
 		exitCode === orchestratorExitCodes.success || exitCode === orchestratorExitCodes.flailing
 	);
+}
+
+/** Copy a discarded run's `.aidd` delta beside its evidence. A failure is returned, not thrown:
+ * the worktree then holds the only copy, so the caller keeps it. */
+async function keepDiscardedMetadata(
+	projectDir: string,
+	worktree: WorktreePlan,
+	session: WorktreeMetadataSession,
+): Promise<Pick<WorktreeFinalization, 'keptMetadata' | 'metadataKeepFailed'>> {
+	try {
+		const kept = await keepRunMetadata(projectDir, worktree.dir, session, runIdOf(worktree));
+		return kept === undefined ? {} : { keptMetadata: kept };
+	} catch (err) {
+		const reason = err instanceof Error ? err.message : String(err);
+		console.warn(
+			`[worktree] keeping the run's .aidd edits FAILED (${reason}); preserving worktree ${worktree.dir} so they are not deleted.`,
+		);
+		return { metadataKeepFailed: { dir: worktree.dir, reason } };
+	}
 }
 
 /** What happened to the worktree, from teardown's own result: no teardown means evidence could
@@ -144,11 +169,23 @@ export async function finalizeRunWorktree(input: {
 			: {};
 	const evidenceFlag = evidencePersisted ? {} : ({ evidencePersistFailed: true } as const);
 	if (!keepsRunWork(exitCode)) {
-		const removal = await removeOrPreserve();
+		// The run's .aidd edits are copied out before teardown; a failed copy keeps the worktree.
+		const metadata = await keepDiscardedMetadata(projectDir, worktree, session);
+		const uncopied = 'metadataKeepFailed' in metadata;
+		const removal = uncopied ? {} : await removeOrPreserve();
+		const fate = uncopied
+			? 'preserved (.aidd edits uncopied)'
+			: worktreeFate(removal, 'discarded');
 		console.log(
-			`[worktree] run failed (exit ${exitCode}); ${worktreeFate(removal, 'discarded')} worktree ${worktree.branch} (live tree untouched, ${evidenceFiles} evidence file(s) preserved).`,
+			`[worktree] run failed (exit ${exitCode}); ${fate} worktree ${worktree.branch} (live tree untouched, ${evidenceFiles} evidence file(s) preserved).`,
 		);
-		return { ...evidenceFlag, ...removal, evidenceFiles, mergeStatus: 'discarded' };
+		return {
+			...evidenceFlag,
+			...metadata,
+			...removal,
+			evidenceFiles,
+			mergeStatus: 'discarded',
+		};
 	}
 	// Metadata-conflict check BEFORE the merge: a park must mean nothing reached the live tree.
 	// Checking after mergeRunBack would land the run's code and THEN report a park — leaving the

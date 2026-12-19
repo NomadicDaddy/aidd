@@ -7,6 +7,7 @@
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
 import { comparablePath } from 'aidd-shared/lib/comparablePath';
+import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 import { existsSync } from 'node:fs';
 
 import { parseWorktreeList, type WorktreeEntry } from '../run/worktree-list.ts';
@@ -49,13 +50,7 @@ async function removeWorktree(projectDir: string, pin: HeldRunPin): Promise<[str
 	const keep = identityGap(entry, pin) ?? (await cleanGap(pin.dir));
 	if (keep !== undefined) return [`kept worktree ${pin.dir}: ${keep}`, false];
 	await changeGit(projectDir, ['worktree', 'unlock', pin.dir]);
-	const removed = await changeGit(projectDir, [
-		'-c',
-		'core.longpaths=true',
-		'worktree',
-		'remove',
-		pin.dir,
-	]);
+	const removed = await changeGit(projectDir, [...worktreeRemoveArgs, pin.dir]);
 	if (removed.code === 0) return [`removed worktree ${pin.dir}`, true];
 	// Put the lock back, so nothing else removes what this couldn't.
 	const reason = holdLockReason(pin.runId, pin.branch);

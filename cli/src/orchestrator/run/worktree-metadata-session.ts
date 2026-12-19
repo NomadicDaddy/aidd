@@ -151,7 +151,7 @@ interface WorktreeRunChanges {
 
 // Only files the run changed or deleted are subject to conflict detection; untouched files are
 // never checked and never block write-back.
-async function collectRunChanges(
+export async function collectRunChanges(
 	sourceRoot: string,
 	session: WorktreeMetadataSession,
 ): Promise<WorktreeRunChanges> {

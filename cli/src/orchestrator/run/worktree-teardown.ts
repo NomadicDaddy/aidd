@@ -8,6 +8,7 @@ import type { WorktreePlan } from 'aidd-shared/plan/types';
 
 import { comparablePath } from 'aidd-shared/lib/comparablePath';
 import { refusedBeforeDeleting } from 'aidd-shared/lib/git-worktree-refusal';
+import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 
 import type { KeptWork } from './kept-work.ts';
 
@@ -109,7 +110,7 @@ async function removalFailed(
 export type RemoveWorktree = (projectDir: string, dir: string) => Promise<GitTimedResult>;
 
 function removeWorktree(projectDir: string, dir: string): Promise<GitTimedResult> {
-	return gitTimed(projectDir, ['worktree', 'remove', '--force', dir]);
+	return gitTimed(projectDir, [...worktreeRemoveArgs, '--force', dir]);
 }
 
 export async function tearDown(

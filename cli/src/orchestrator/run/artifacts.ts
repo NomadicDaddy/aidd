@@ -205,6 +205,12 @@ export async function writeRunSummary(
 		summary: effectiveSummary,
 		worktreeMergeStatus,
 	} = worktreeOutcome;
+	// The finish notice reads the AI summary first, and it was written before finalization.
+	const { metadataNote } = worktreeOutcome;
+	const endAiSummary =
+		aiSummary === null || metadataNote === undefined
+			? aiSummary
+			: `${aiSummary} ${metadataNote}`;
 	// One canonical ledger line per run (a worktree store dies with its checkout). The one write a
 	// run makes without the checkout lease, when it parked unheld: a single whole-line append that
 	// concurrent appenders can't tear (run-ledger-concurrent-append.test.ts), never index or source.
@@ -214,7 +220,7 @@ export async function writeRunSummary(
 			aiddRevision: null,
 			aiddVersion: null,
 		}),
-		aiSummary,
+		aiSummary: endAiSummary,
 		durationMs: endedAtMs - acc.runStartedAtMs,
 		endedAt: new Date(endedAtMs).toISOString(),
 		runId: acc.runId,
@@ -259,7 +265,7 @@ export async function writeRunSummary(
 	// death never reaches here; the web orphan reap deletes those leases by dead run id.
 	await deps.featureLeases?.releaseAll();
 	await deps.observer?.onFinalSummary?.({
-		aiSummary,
+		aiSummary: endAiSummary,
 		backendExitCode: acc.lastBackendExitCode ?? null,
 		commitsCreated: attributedCommits,
 		completedFeatures: [...acc.completedFeatures],

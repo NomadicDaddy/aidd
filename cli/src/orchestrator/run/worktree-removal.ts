@@ -22,7 +22,7 @@ export function holdLockReason(runId: string, branch: string): string {
 }
 
 /** The run id a worktree's refs are named by: the run branch without its `aidd/run-` prefix. */
-function runIdOf(worktree: WorktreePlan): string {
+export function runIdOf(worktree: WorktreePlan): string {
 	return worktree.branch.startsWith('aidd/run-')
 		? worktree.branch.slice('aidd/run-'.length)
 		: worktree.branch.replaceAll('/', '-');

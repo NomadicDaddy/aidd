@@ -7,6 +7,7 @@
  */
 import { gitExecutable } from 'aidd-shared/lib/executables';
 import { refusedBeforeDeleting } from 'aidd-shared/lib/git-worktree-refusal';
+import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 
 import { branchCheckedOut, KEPT_UNCHECKED, linkedWorktree } from './worktreeReapChecks.ts';
@@ -113,7 +114,7 @@ async function removeCheckout(
 	if (!plan.linked) return null;
 	const changed = await checkoutChanged(projectPath, plan, timeoutMs);
 	if (changed !== null) return outcome(plan, 'kept', changed);
-	const removed = await git(projectPath, ['worktree', 'remove', plan.worktreePath], timeoutMs);
+	const removed = await git(projectPath, [...worktreeRemoveArgs, plan.worktreePath], timeoutMs);
 	if (removed.code === null) return partial(plan, STOPPED_PART_WAY);
 	if (removed.code === 0) return null;
 	return removalFailed(projectPath, plan, removed.stderr, timeoutMs);

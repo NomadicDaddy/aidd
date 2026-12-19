@@ -1,5 +1,6 @@
 // Pure parsing for scenario-catalog-guard: read a testing-scenarios.md catalogue, find the existing
 // scenarios a new version drops or changes, and find the ones the run's changelog entry documents.
+// A change to how catalogues are keyed runs `bun run check:scenario-catalogs` over the fleet first.
 
 export interface ScenarioLoss {
 	/** The scenario's number, or a table row's first cell. */
@@ -48,9 +49,11 @@ function tableRows(text: string): [string, string][] {
 }
 
 // `## N. Title`: a catalogue that numbers its scenarios as headings (farwake, g5), each with its own
-// steps that restart at 1.
+// steps that restart at 1. `#### Scenario 1.2: Title` at any level is the same thing with a dotted
+// id, under unnumbered group headings (wopr-decryptor); read without it, the catalogue was keyed
+// by the steps inside its scenarios, so deleting a whole scenario went unseen (Roger #73376).
 const HEADING = /^(#{1,6})[ \t]+(.*)$/;
-const NUMBERED_TITLE = /^(\d+)\.[ \t]+(.*)$/;
+const NUMBERED_TITLE = /^(?:(\d+)\.|Scenario[ \t]+(\d+(?:\.\d+)*):)[ \t]+(.*)$/;
 
 interface Section {
 	id: string;
@@ -63,10 +66,11 @@ function headingLevel(line: string): number {
 	return HEADING.exec(line)?.[1]?.length ?? 0;
 }
 
-/** The scenario a heading opens, when its title is numbered (`## 3. Title`). */
+/** The scenario a heading opens: `## 3. Title`, or `#### Scenario 1.2: Title`. */
 function numberedSection(line: string, level: number): Section | undefined {
 	const title = NUMBERED_TITLE.exec(HEADING.exec(line)?.[2] ?? '');
-	return title === null ? undefined : { id: title[1] ?? '', level, parts: [title[2] ?? ''] };
+	if (title === null) return undefined;
+	return { id: title[1] ?? title[2] ?? '', level, parts: [title[3] ?? ''] };
 }
 
 /**

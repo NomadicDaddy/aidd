@@ -180,6 +180,61 @@ describe('scenario catalogue parsing', () => {
 		]);
 	});
 
+	// wopr-decryptor's shape: `#### Scenario 1.2: Title` under unnumbered `### Group` headings.
+	const GROUPED = [
+		'## Scenario Groups',
+		'',
+		'### Group 1: Core Initialization (core-initialization)',
+		'',
+		'#### Scenario 1.1: Default instantiation',
+		'',
+		'1. Open `bare.html` in browser',
+		'2. **Pass**: All elements visible',
+		'',
+		'#### Scenario 1.2: Missing container throws error',
+		'',
+		'1. In browser console: `new WOPRDecryptor({})`',
+		'2. **Pass**: `Error: container is required` is thrown',
+		'',
+		'##### Notes',
+		'',
+		'Runs in any browser.',
+		'',
+		'### Group 2: Decryption Animation (decryption-animation)',
+		'',
+		'Group 2 covers the animation.',
+		'',
+		'#### Scenario 2.1: Animation starts and progresses',
+		'',
+		'1. Call `start()`',
+		'',
+	].join('\n');
+
+	test('`Scenario 1.2:` headings at any level key their whole sections (Roger #73376)', () => {
+		expect([...parseScenarios(GROUPED).keys()]).toEqual(['1.1', '1.2', '2.1']);
+		expect(parseScenarios('## Scenario 7: Top level\n\n1. Step.\n').get('7')).toBe(
+			'Top level 1. Step.',
+		);
+
+		// Deleting a whole scenario is reported as that scenario lost.
+		const start = GROUPED.indexOf('#### Scenario 1.2');
+		const dropped = GROUPED.slice(0, start) + GROUPED.slice(GROUPED.indexOf('### Group 2'));
+		expect(findScenarioLosses(GROUPED, dropped)).toEqual([
+			{
+				id: '1.2',
+				kind: 'omitted',
+				lostValues: ['new WOPRDecryptor({})', 'Error: container is required'],
+			},
+		]);
+
+		// A deeper heading stays in its scenario; a group heading ends it and opens nothing, so the
+		// group's own text belongs to no scenario.
+		expect(parseScenarios(GROUPED).get('1.2')).toContain('Runs in any browser.');
+		expect(
+			findScenarioLosses(GROUPED, GROUPED.replace('covers the animation', 'is animation')),
+		).toEqual([]);
+	});
+
 	test('a documented item that wraps onto a second line still counts', () => {
 		const before = '## [2026-11-27]\n\nOlder entry.\n';
 		const entry = [

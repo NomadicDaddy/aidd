@@ -130,6 +130,7 @@ export async function* runAgentLoop(
 						? evaluateTruncatedResponse(heuristicState)
 						: evaluateTextOnlyResponse(response.text, heuristicState, {
 								mode: heuristicMode,
+								resultRequired: input.resultRequired === true,
 							});
 				if (heuristic.action === 'nudge') {
 					heuristicState = heuristic.state;

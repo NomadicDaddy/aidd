@@ -4,6 +4,8 @@ export interface AgentHeuristicState {
 	consecutiveBashCalls: number;
 	continuationNudges: number;
 	hallucinationNudges: number;
+	/** Whether a final answer has already been asked for its missing AIDD_RESULT marker. */
+	resultMarkerNudged: boolean;
 	stuckNudges: number;
 }
 
@@ -11,6 +13,8 @@ export type AgentHeuristicMode = 'default' | 'planning';
 
 export interface AgentHeuristicOptions {
 	mode?: AgentHeuristicMode;
+	/** The work's result contract needs an AIDD_RESULT marker (PromptInput.resultRequired). */
+	resultRequired?: boolean;
 }
 
 export type AgentHeuristicResult =
@@ -38,11 +42,21 @@ const malformedResultMarkerNudge =
 	'summarized. Do not use ellipses, placeholders, or abbreviations. Emit the corrected ' +
 	'marker; nothing else is required.';
 
+// Asked once of a final prose answer with no marker when the work's contract needs one, which would
+// otherwise record missing_aidd_result though the work is done. Mode-agnostic as above; it asks
+// for the work as it stands, so unfinished work reports itself unfinished.
+const missingResultMarkerNudge =
+	'You ended your turn without the AIDD_RESULT marker your result contract requires, so this ' +
+	'run has no result yet. Emit the marker now as a single complete, valid JSON object with ' +
+	'every field your contract requires, reporting the work exactly as it stands, including ' +
+	'anything left unfinished. Emit the marker; nothing else is required.';
+
 export function initialHeuristicState(): AgentHeuristicState {
 	return {
 		consecutiveBashCalls: 0,
 		continuationNudges: 0,
 		hallucinationNudges: 0,
+		resultMarkerNudged: false,
 		stuckNudges: 0,
 	};
 }
@@ -157,7 +171,28 @@ export function evaluateTextOnlyResponse(
 		};
 	}
 
-	return { action: 'complete' };
+	return missingResultMarker(state, options) ?? { action: 'complete' };
+}
+
+/** A final answer here has no marker at all. When the work needs one, ask once, from the
+ * continuation budget (planning has its own nudge); then it completes as before. */
+function missingResultMarker(
+	state: AgentHeuristicState,
+	options: AgentHeuristicOptions,
+): AgentHeuristicResult | undefined {
+	if (options.resultRequired !== true || options.mode === 'planning') return undefined;
+	if (state.resultMarkerNudged || state.continuationNudges >= maxContinuationNudges)
+		return undefined;
+	return {
+		action: 'nudge',
+		prompt: missingResultMarkerNudge,
+		reason: 'missing_result_marker',
+		state: {
+			...state,
+			continuationNudges: state.continuationNudges + 1,
+			resultMarkerNudged: true,
+		},
+	};
 }
 
 /**

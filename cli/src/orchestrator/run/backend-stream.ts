@@ -1,4 +1,4 @@
-import type { AgentEvent } from 'aidd-shared/backends/types';
+import type { AgentEvent, PromptInput } from 'aidd-shared/backends/types';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
@@ -82,7 +82,7 @@ export async function runBackendStreamLoop(
 
 	const stream = monitorBackend(
 		deps.backend,
-		buildPromptInput(plan, compiled.text),
+		promptInputFor(plan, compiled.text, work),
 		controller.signal,
 		{
 			idleNudgeTimeoutMs: plan.outputPolicy.idleNudgeTimeoutSeconds * 1000,
@@ -169,4 +169,15 @@ export async function runBackendStreamLoop(
 		...(acceptedCompletionFeature !== undefined ? { acceptedCompletionFeature } : {}),
 		progress,
 	};
+}
+
+// The work whose result contract needs an AIDD_RESULT marker: the same modes the outcome check
+// records missing_aidd_result for, less the phases (initializer and onboarding) that never emit
+// one. The native loop then asks once for a final answer that has none.
+const resultMarkerModes: ReadonlySet<RunPlan['mode']> = new Set(['audit', 'coding', 'directive']);
+
+export function promptInputFor(plan: RunPlan, text: string, work: SelectedWork): PromptInput {
+	const input = buildPromptInput(plan, text);
+	if (resultMarkerModes.has(plan.mode) && work.kind !== 'phase') input.resultRequired = true;
+	return input;
 }

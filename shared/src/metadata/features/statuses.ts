@@ -100,6 +100,16 @@ export function acceptanceDropIssue(
 	return 'its acceptanceContext stays with the record; acceptance owed is given with aidd records close --accepted-by and --evidence';
 }
 
+/** Throws when a store write would drop the acceptance the record on disk waits for. */
+export function assertAcceptanceKept(
+	previous: Feature | undefined,
+	next: Feature,
+	id: string,
+): void {
+	const dropped = acceptanceDropIssue(previous, next);
+	if (dropped !== undefined) throw new Error(`Cannot write '${id}': ${dropped}`);
+}
+
 const PARK_WAITS_ON: Readonly<Record<FeatureParkKind, string>> = {
 	'blocked-verification':
 		'Someone runs the live verification the agent could not, then completes the record or returns it to backlog.',

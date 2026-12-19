@@ -96,7 +96,7 @@ store and `aidd records change` refuse a write that drops it, by unset or patch,
 two, and a completed record that carries one must carry its `acceptance` too. So neither the panel,
 a records change nor any other writer can complete it without the acceptance. A record sent back
 for rework still owes its acceptance, so no run selects it; if an agent marks it completed anyway,
-the run writes it back as `awaiting_acceptance`. The panel refuses every inline change to a record
+the run writes it back as `awaiting_acceptance` and counts no completion for it. The panel refuses every inline change to a record
 awaiting acceptance.
 
 A `deferred` record is kept with its spec and its milestone, but it is not work:

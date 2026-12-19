@@ -116,6 +116,27 @@ export async function parkCompletionsPendingCommit(input: {
 	}
 }
 
+/** Completions this iteration claimed on records that still owe their acceptance, written back as
+ * `awaiting_acceptance` before anything credits them (Roger #108168, Morticia #108171). No run
+ * selects such a record, but an agent can still mark one completed on disk. Its acceptance is owed,
+ * so the run counts no completion for it, and nothing it awards or returns cites it. Returns the
+ * ids written back. */
+export async function returnOwedAcceptance(
+	store: AiddStore,
+	featureIds: readonly string[],
+): Promise<Set<string>> {
+	const owed = new Set<string>();
+	for (const featureId of featureIds) {
+		const feature = await readFeatureIfPresent(store, featureId);
+		if (feature?.status !== 'completed') continue;
+		const waiting = awaitingAcceptanceInstead(feature);
+		if (waiting === undefined) continue;
+		await store.writeFeature({ ...waiting, updatedAt: new Date().toISOString() });
+		owed.add(featureId);
+	}
+	return owed;
+}
+
 /** Stamp the run's completion instant onto features this iteration actually finished.
  *
  * `writeFeature` stamps `completedAt` for every write that flows through the store, but the normal
@@ -133,22 +154,13 @@ export async function stampCompletedFeatures(
 	featureIds: readonly string[],
 	completedAt = new Date().toISOString(),
 ): Promise<void> {
-	for (const featureId of featureIds) await stampCompletedFeature(store, featureId, completedAt);
-}
-
-/** One record of `stampCompletedFeatures`. A completion of a record that still owes its acceptance
- * is written back as awaiting it instead (Morticia #108115). */
-async function stampCompletedFeature(
-	store: AiddStore,
-	featureId: string,
-	completedAt: string,
-): Promise<void> {
-	const feature = await store.readFeature(featureId).catch(() => undefined);
-	if (feature?.status !== 'completed' || feature.passes !== true) return;
-	const owed = awaitingAcceptanceInstead(feature);
-	if (owed !== undefined) return store.writeFeature({ ...owed, updatedAt: completedAt });
-	if (typeof feature.completedAt === 'string' && feature.completedAt.length > 0) return;
-	await store.writeFeature({ ...feature, completedAt });
+	for (const featureId of featureIds) {
+		const feature = await store.readFeature(featureId).catch(() => undefined);
+		if (feature === undefined) continue;
+		if (feature.status !== 'completed' || feature.passes !== true) continue;
+		if (typeof feature.completedAt === 'string' && feature.completedAt.length > 0) continue;
+		await store.writeFeature({ ...feature, completedAt });
+	}
 }
 
 /** Simulation runs have no real agent to write the feature back, so the orchestrator applies the

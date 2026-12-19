@@ -1,7 +1,9 @@
+import type { Feature } from 'aidd-shared/metadata/features';
 import type { AiddStore } from 'aidd-shared/metadata/store';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 
 import { resolveProgramCommand } from 'aidd-shared/lib/executables';
+import { awaitingAcceptanceInstead } from 'aidd-shared/metadata/features';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { isAbsolute, join, relative } from 'node:path';
 
@@ -32,6 +34,13 @@ export interface CompletionRecoveryInput {
 	work: SelectedWork;
 }
 
+/** Whether the record on disk is a completion recovery may commit: completed and passing, and not
+ * still owing its acceptance, which the run neither commits nor credits (Roger #108168). */
+function isRecoverableCompletion(feature: Feature | undefined): feature is Feature {
+	if (feature?.status !== 'completed' || feature.passes !== true) return false;
+	return awaitingAcceptanceInstead(feature) === undefined;
+}
+
 /**
  * Last-chance recovery for a run whose backend died between finishing the work and committing it
  * (observed: claude-code exited mid-`smoke:qc` twice in one run, stranding 16 finished files as
@@ -54,9 +63,7 @@ export async function attemptCompletionMarkerRecovery(
 	if (input.work.kind !== 'feature') return undefined;
 	if (!input.featureScope.unacceptedCompletedFeatures.includes(input.work.id)) return undefined;
 	const feature = await input.store.readFeature(input.work.id).catch(() => undefined);
-	if (feature === undefined || feature.status !== 'completed' || feature.passes !== true) {
-		return undefined;
-	}
+	if (!isRecoverableCompletion(feature)) return undefined;
 	const stagePaths = await attributableDirtyPaths(input);
 	if (stagePaths === undefined || stagePaths.length === 0) return undefined;
 	const gate = await resolveRecoveryGate(input.projectDir);

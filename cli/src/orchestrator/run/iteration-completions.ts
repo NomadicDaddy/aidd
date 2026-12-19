@@ -5,7 +5,11 @@ import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts
 import type { FeatureScopeAudit, RunAccumulator } from './types.ts';
 
 import { buildFeatureBlockingContext } from './blocking-context.ts';
-import { parkCompletionsPendingCommit, stampCompletedFeatures } from './completion-persistence.ts';
+import {
+	parkCompletionsPendingCommit,
+	returnOwedAcceptance,
+	stampCompletedFeatures,
+} from './completion-persistence.ts';
 import { runCloseEvidence } from './run-close-evidence.ts';
 
 /** The completion aidd accepted this iteration: the one the mode result named, taken by the scope
@@ -37,6 +41,10 @@ export async function awardIterationCompletions(input: {
 	store: AiddStore;
 }): Promise<void> {
 	const { acc, completionPendingCommit, details, featureScope, snapshotBefore, store } = input;
+	// A claimed completion that still owes its acceptance goes back to awaiting it first, so nothing
+	// below credits it, parks it as a red gate's, or lets it return another record's gate park.
+	const owed = await returnOwedAcceptance(store, featureScope.completedFeatures);
+	const completed = featureScope.completedFeatures.filter((featureId) => !owed.has(featureId));
 	if (completionPendingCommit) {
 		const parkedAt = new Date().toISOString();
 		await parkCompletionsPendingCommit({
@@ -45,18 +53,18 @@ export async function awardIterationCompletions(input: {
 				'completion_pending_commit',
 				parkedAt,
 			),
-			completedFeatures: featureScope.completedFeatures,
+			completedFeatures: completed,
 			parkedAt,
 			snapshotBefore,
 			store,
 		});
 		return;
 	}
-	for (const featureId of featureScope.completedFeatures) acc.completedFeatures.add(featureId);
+	for (const featureId of completed) acc.completedFeatures.add(featureId);
 	const accepted = acceptedCompletion(input);
-	if (accepted !== undefined) runCloseEvidence(acc).accepted.add(accepted);
+	if (accepted !== undefined && !owed.has(accepted)) runCloseEvidence(acc).accepted.add(accepted);
 	await stampCompletedFeatures(
 		store,
-		featureScope.completedFeatures.filter((featureId) => featureId !== accepted),
+		completed.filter((featureId) => featureId !== accepted),
 	);
 }

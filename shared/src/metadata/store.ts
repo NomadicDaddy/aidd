@@ -20,7 +20,7 @@ import {
 	isValidFeatureStatus,
 	summarizeFeatures,
 } from './features.ts';
-import { acceptanceDropIssue, assertStatusContext } from './features/statuses.ts';
+import { assertAcceptanceKept, assertStatusContext } from './features/statuses.ts';
 import { type IterationRecord } from './iterations.ts';
 import { metadataPath, STOP_FILE } from './paths.ts';
 import { type Roadmap, serializeRoadmap } from './roadmap.ts';
@@ -145,8 +145,7 @@ export class FileAiddStore implements AiddStore {
 		// record that waits for acceptance keeps that context until it carries the acceptance.
 		assertStatusContext(feature, id);
 		const existingFeature = await readExistingFeature(this.metadataDir, id);
-		const dropped = acceptanceDropIssue(existingFeature, feature);
-		if (dropped !== undefined) throw new Error(`Cannot write '${id}': ${dropped}`);
+		assertAcceptanceKept(existingFeature, feature, id);
 		const resolved = await applyCreationStatusPolicy(feature, {
 			featureExists: () =>
 				stat(featureFilePath(this.metadataDir, id)).then(

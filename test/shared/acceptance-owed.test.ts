@@ -4,16 +4,16 @@ import { join } from 'node:path';
 
 import type { Feature } from '../../shared/src/metadata/features.ts';
 
-import { stampCompletedFeatures } from '../../cli/src/orchestrator/run/completion-persistence.ts';
+import { extractIterationDetails } from '../../cli/src/orchestrator/details.ts';
+import { returnGateParkedRecords } from '../../cli/src/orchestrator/run/gate-park-return.ts';
+import { awardIterationCompletions } from '../../cli/src/orchestrator/run/iteration-completions.ts';
+import { createRunAccumulator } from '../../cli/src/orchestrator/run/run-accumulator.ts';
 import { isRemovableFeatureStatus } from '../../shared/src/contracts/finding-dispositions.ts';
-import {
-	awaitingAcceptanceInstead,
-	selectFeatureCandidates,
-	summarizeFeatures,
-} from '../../shared/src/metadata/features.ts';
+import { selectFeatureCandidates, summarizeFeatures } from '../../shared/src/metadata/features.ts';
 import { planChange, planClose } from '../../shared/src/metadata/records/plan-change.ts';
 import { readProjectSnapshot } from '../../shared/src/metadata/records/snapshot.ts';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
+import { orchestratorExitCodes } from '../../shared/src/orchestrator/result.ts';
 import { NOW, recordsProject } from '../_helpers/records-project.ts';
 
 // Roger #108117 and Morticia #108115: a record that waits for acceptance keeps its
@@ -28,6 +28,12 @@ const CONTEXT = {
 	owed: 'native acceptance in the Codex CLI',
 };
 const DROPPED = /acceptanceContext stays with the record/u;
+const GATE_PARK = {
+	commands: ['bun run smoke:qc'],
+	outputExcerpt: 'lint failed',
+	parkedAt: '2026-11-01T00:00:00.000Z',
+	reason: 'completion_pending_commit',
+};
 
 async function awaitingStore(): Promise<{ project: string; store: FileAiddStore }> {
 	const project = await recordsProject();
@@ -35,6 +41,66 @@ async function awaitingStore(): Promise<{ project: string; store: FileAiddStore 
 	const pin = await store.readFeature('pin-notes');
 	await store.writeFeature({ ...pin, acceptanceContext: CONTEXT, status: 'awaiting_acceptance' });
 	return { project, store };
+}
+
+// One iteration where the agent marks pin-notes completed on disk, awarded on the run's own
+// accumulator, then the run-end gate-park return reading that same tally.
+async function awardOnce(owesAcceptance: boolean) {
+	const project = await recordsProject();
+	const store = new FileAiddStore(project);
+	const pin = await store.readFeature('pin-notes');
+	if (owesAcceptance) {
+		await store.writeFeature({
+			...pin,
+			acceptanceContext: CONTEXT,
+			status: 'awaiting_acceptance',
+		});
+	}
+	await store.writeFeature({
+		blockingContext: { ...GATE_PARK, kind: 'failed-gate', waitsOn: 'a green run' },
+		dependencies: [],
+		description: 'Parked by a red gate.',
+		id: 'gate-parked',
+		passes: false,
+		status: 'blocked',
+		title: 'gate-parked',
+	});
+	const path = join(project, '.aidd', 'features', 'pin-notes', 'feature.json');
+	const onDisk = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+	await writeFile(path, JSON.stringify({ ...onDisk, passes: true, status: 'completed' }));
+	const acc = createRunAccumulator('run_owed', NOW.getTime());
+	const completed = ['pin-notes'];
+	await awardIterationCompletions({
+		acc,
+		completedResultFeature: 'pin-notes',
+		completionPendingCommit: false,
+		details: extractIterationDetails([], 0),
+		featureScope: {
+			allowedFeatureIds: completed,
+			completedFeatures: completed,
+			completionMarkerIssue: undefined,
+			extraCompletedFeatures: [],
+			invalidFeatureMetadata: [],
+			scopeOverrun: false,
+			selectedFeatures: completed,
+			unacceptedCompletedFeatures: [],
+		},
+		snapshotBefore: { completed: new Map(), status: new Map(), unreadable: [] },
+		store,
+	});
+	const returned = await returnGateParkedRecords(
+		{ store },
+		{ mode: 'coding' },
+		{ ...acc, commitsCreated: [{ hash: 'own' }] },
+		orchestratorExitCodes.success,
+		[],
+	);
+	return {
+		acc,
+		gatePark: await store.readFeature('gate-parked'),
+		record: await store.readFeature('pin-notes'),
+		returned,
+	};
 }
 
 function withoutContext(feature: Feature): Feature {
@@ -84,22 +150,26 @@ describe('a record keeps the acceptance it waits for', () => {
 		expect(summarizeFeatures(features)).toMatchObject({ failing: 1, open: 2 });
 	});
 
-	test('a run that finds such a record completed writes it back awaiting acceptance', async () => {
-		const { project, store } = await awaitingStore();
-		const path = join(project, '.aidd', 'features', 'pin-notes', 'feature.json');
-		const onDisk = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
-		// The agent edits feature.json itself; the run only sees the result.
-		await writeFile(path, JSON.stringify({ ...onDisk, passes: true, status: 'completed' }));
-		await stampCompletedFeatures(store, ['pin-notes'], NOW.toISOString());
-		const after = await store.readFeature('pin-notes');
-		expect(after).toMatchObject({
+	// Roger #108168, Morticia #108171: the run's tally decides what it reports and which gate parks
+	// return, so an owed record must leave it before the award. The control is the same run with the
+	// record owing nothing: it is credited and does return the gate park.
+	test('a run that finds such a record completed credits nothing and returns no gate park', async () => {
+		const owed = await awardOnce(true);
+		expect(owed.record).toMatchObject({
 			acceptanceContext: CONTEXT,
 			passes: false,
 			status: 'awaiting_acceptance',
 		});
-		expect(after.completedAt).toBeUndefined();
-		const accepted = { ...after, acceptance: { at: 'x', by: 'Phillip', evidence: '#1' } };
-		expect(awaitingAcceptanceInstead({ ...accepted, status: 'completed' })).toBeUndefined();
+		expect(owed.record.completedAt).toBeUndefined();
+		expect([...owed.acc.completedFeatures]).toEqual([]);
+		expect([...(owed.acc.runClose?.accepted ?? [])]).toEqual([]);
+		expect(owed.returned).toEqual([]);
+		expect(owed.gatePark.status).toBe('blocked');
+
+		const control = await awardOnce(false);
+		expect([...control.acc.completedFeatures]).toEqual(['pin-notes']);
+		expect([...(control.acc.runClose?.accepted ?? [])]).toEqual(['pin-notes']);
+		expect(control.returned).toEqual(['gate-parked']);
 	});
 
 	test('a blocked finding can be dismissed; work awaiting acceptance cannot', () => {

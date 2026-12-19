@@ -114,14 +114,8 @@ export interface PipelineTopLevelProgress {
 	completedTopLevelSteps: number;
 }
 
-export const terminalRunStatuses = new Set<WebRunStatus>([
-	'completed',
-	'failed',
-	'killed',
-	'stopped',
-]);
 // The step status a terminal run leaves behind: its own for completed and stopped, failed otherwise
-// (a killed run reads as a failed step).
+// (a killed or parked run reads as a failed step).
 export function stepStatusForRun(status: WebRunStatus): PipelineStepStatus {
 	if (status === 'completed' || status === 'stopped') return status;
 	return 'failed';

@@ -69,10 +69,16 @@ function holdOutcome(
 	projectDir: string,
 ): FinalizationOutcome | undefined {
 	if (finalization.held !== undefined) {
-		const { branch, dir, head, runId } = finalization.held;
+		const { branch, dir, head, runId, session } = finalization.held;
+		// A session's steps may still join its hold, so its land waits for the session's end, where
+		// the session report names it; a lone held run names its own.
+		const close =
+			session === undefined
+				? `main unchanged. Land it with ${landCommand(projectDir, runId)} (exit ${exitCode}).`
+				: `main unchanged (exit ${exitCode}).`;
 		return {
 			stopReason: 'held_for_review',
-			summary: `${summary}; held on branch ${branch} at ${head} for review in locked worktree ${dir}; main unchanged. Land it with ${landCommand(projectDir, runId)} (exit ${exitCode}).`,
+			summary: `${summary}; held on branch ${branch} at ${head} for review in locked worktree ${dir}; ${close}`,
 		};
 	}
 	if (finalization.withheldReason === undefined) return undefined;

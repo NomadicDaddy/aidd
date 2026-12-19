@@ -82,6 +82,21 @@ describe('a held run in the ledger', () => {
 		);
 	});
 
+	test("a session's held step names no land: the session lands its hold when it ends", async () => {
+		const { line } = await runFinalizing('held-session', {
+			evidenceFiles: 0,
+			held: { ...pin, session: 'pipe_1' },
+			mergeStatus: 'held',
+			overrideExitCode: orchestratorExitCodes.mergeConflictParked,
+		});
+		expect(line['stopReason']).toBe('held_for_review');
+		const summary = String(line['summary']);
+		expect(summary).not.toContain('aidd land');
+		expect(summary).toMatch(
+			/held on branch aidd\/run-r1 at h+ .*; main unchanged \(exit 77\)\.$/u,
+		);
+	});
+
 	test('a withheld hold records its reason and parks without a pin', async () => {
 		const { line } = await runFinalizing('withheld', {
 			evidenceFiles: 0,

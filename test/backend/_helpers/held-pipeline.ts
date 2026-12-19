@@ -24,9 +24,11 @@ import { type FakeRunRow, makeStopHarness, waitFor } from './pipeline-stop-harne
 
 export type HeldPipeline = Awaited<ReturnType<typeof makeStopHarness>>;
 
+// What the panel records for a held run: a parked exit 77 ingests as waiting_approval
+// (terminalStatusFromHeartbeat), never as failed.
 const HELD: Partial<FakeRunRow> = {
 	exitCode: 77,
-	status: 'failed',
+	status: 'waiting_approval',
 	stopReason: 'held_for_review',
 	worktreeMergeStatus: 'held',
 };

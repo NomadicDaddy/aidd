@@ -2,18 +2,21 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { WebRunStatus } from '../../types.ts';
 import type { RunService } from '../runService.ts';
+import type { RunRow } from './types.ts';
 
 import { terminalAgentMessage } from '../run/staleResultRecovery.ts';
+import { TERMINAL_STATUSES } from '../run/types.ts';
 import { RUN_WAIT_MAX_MS } from './constants.ts';
 import { formatForwardedAgentMessage, formatOutputSummary } from './helpers.ts';
-import { type RunRow, terminalRunStatuses } from './types.ts';
 
 // Isolate run polling and backstop logic so it can be tested independently of StepExecutor. A
 // session stop does not end the wait: it asks the run to stop (the stop file ends it at its next
 // iteration boundary) and keeps waiting, so the step records what the run actually did and the
 // session holds its place until then. A force stop kills the run instead, escalating a graceful
 // request this waiter already sent. The deadline only exists so a step cannot block a session
-// forever on a run row that never becomes terminal.
+// forever on a run row that never becomes terminal. A run is finished by the run layer's own list,
+// which counts a parked run (waiting_approval: held for review, or parked on a merge conflict) as
+// finished: its CLI has exited, so nothing it waits on can change.
 type StopRequest = 'force' | 'graceful';
 
 export class RunWaiter {
@@ -37,7 +40,7 @@ export class RunWaiter {
 		let sent: StopRequest | undefined;
 		for (;;) {
 			const run = await this.runService.getRun(runId);
-			if (run && terminalRunStatuses.has(run.status as WebRunStatus)) return run;
+			if (run && TERMINAL_STATUSES.has(run.status as WebRunStatus)) return run;
 			// The backstop bounds execution, not admission: time spent queued behind the run
 			// ceiling must not fail the step, so the clock starts once the run is admitted.
 			if (run?.status === 'queued') deadline = Date.now() + RUN_WAIT_MAX_MS;

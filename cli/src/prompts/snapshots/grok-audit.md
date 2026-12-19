@@ -584,7 +584,7 @@ For each candidate finding, perform ALL of the following checks BEFORE including
 
 Do not create the feature directory or write `feature.json` yourself. aidd converts each accepted structured finding into a `feature.json` file, assigns it to the project roadmap when `roadmap.json` is present, and writes the audit report.
 
-**Zero findings is a claim that must be earned, not a default.** If this audit produced no findings, your `AIDD_RESULT` must still carry a `noFindingsJustification` naming the specific files, patterns, or commands you actually inspected for this audit and why nothing qualified. Report prose with an empty findings array and no concrete evidence is a dropped contract: aidd rejects the result, persists nothing from it, and the audit stays pending. Investigate first, then report.
+**Zero findings is a claim that must be earned, not a default.** If this audit completed with no findings, your `AIDD_RESULT` must still carry a `noFindingsJustification` naming the specific files, patterns, or commands you actually inspected for this audit and why nothing qualified. Report prose with an empty findings array and no concrete evidence is a dropped contract: aidd rejects the result, persists nothing from it, and the audit stays pending. Investigate first, then report. This does not apply to an audit blocked on a check it requires: that one ends with the could-not-run result, which needs no `noFindingsJustification`.
 
 **Issue IDs:** aidd generates each finding's id and directory as `audit-security-{unix_timestamp}-{descriptive-slug}` (with a numeric suffix on collisions); you do not emit ids. Because ids are assigned only AFTER your report is parsed, never link or guess `feature.json` paths anywhere in the report — reference findings by title and affected files instead.
 
@@ -632,7 +632,7 @@ This ensures audit fixes propagate back to the original feature specs, preventin
 
 ### STEP 5: COMPOSE THE AUDIT REPORT
 
-**Compose the audit report and return it in the `reportMarkdown` field of `AIDD_RESULT`; aidd writes it to `/.aidd/audit-reports/SECURITY-{timestamp}.md`.**
+**For a completed audit, compose the audit report and return it in the `reportMarkdown` field of `AIDD_RESULT`; aidd writes it to `/.aidd/audit-reports/SECURITY-{timestamp}.md`.** A blocked audit ends with the could-not-run result instead, where a report is optional.
 
 **Date discipline:** Substitute every `{YYYY-MM-DD}` placeholder below with the actual current local system date (for example, `date +%F`). Do NOT pick a future date, a recommended-next-audit date, or a placeholder year. The harness writes filenames using UTC, from `new Date().toISOString().slice(0,10)`. The `check:audit-artifact-hygiene` gate in `smoke:qc` checks filenames against the current UTC date and headings and `**Date:**` fields against the current local date.
 
@@ -699,7 +699,7 @@ This ensures audit fixes propagate back to the original feature specs, preventin
 
 ### STEP 6: INCLUDE REPORT MARKDOWN IN AIDD_RESULT
 
-Do not edit `/.aidd/CHANGELOG.md`. Put the full audit report markdown in the `reportMarkdown` field of `AIDD_RESULT`; aidd will write `/.aidd/audit-reports/SECURITY-{timestamp}.md`.
+Do not edit `/.aidd/CHANGELOG.md`. For a completed audit, put the full audit report markdown in the `reportMarkdown` field of `AIDD_RESULT`; aidd will write `/.aidd/audit-reports/SECURITY-{timestamp}.md`.
 
 ---
 

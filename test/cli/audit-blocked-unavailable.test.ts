@@ -96,6 +96,20 @@ describe('an audit blocked from a check it requires', () => {
 		expect(text).toContain(
 			'For a completed audit, after assembling all findings and the report markdown:',
 		);
+		// The standalone zero-findings and report steps (findings-section.ts) carry the same scope.
+		expect(text).toContain(
+			'If this audit completed with no findings, your `AIDD_RESULT` must still carry a `noFindingsJustification`',
+		);
+		expect(text).toContain(
+			'This does not apply to an audit blocked on a check it requires: that one ends with the could-not-run result, which needs no `noFindingsJustification`.',
+		);
+		expect(text).not.toContain('If this audit produced no findings');
+		expect(text).toContain(
+			'**For a completed audit, compose the audit report and return it in the `reportMarkdown` field',
+		);
+		expect(text).toContain(
+			'For a completed audit, put the full audit report markdown in the `reportMarkdown` field',
+		);
 		expect(text).toContain(
 			"EVIDENCE CONTRACT — a completed audit's result must prove the audit actually ran (a COULD-NOT-RUN result needs no `noFindingsJustification` or `reportMarkdown`)",
 		);

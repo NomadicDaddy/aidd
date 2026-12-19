@@ -54,7 +54,10 @@ describe('ensureHistoryGuard', () => {
 		// (Phillip #74778), so it writes nothing and the first call's install stands.
 		const dir = await makeRepo('twice');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
+		const index = git(dir, ['ls-files', '-s']);
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('smokestack-managed');
+		expect(git(dir, ['ls-files', '-s'])).toBe(index);
+		expect(git(dir, ['config', '--local', 'core.hooksPath'])).toBe(HOOKS_DIR);
 		expect(indexMode(dir)).toBe('100755');
 	});
 
@@ -121,6 +124,7 @@ describe('ensureHistoryGuard', () => {
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('foreign-hooks-path');
 		expect(git(dir, ['config', 'core.hooksPath'])).toBe('.husky');
 		expect(existsSync(join(dir, 'scripts'))).toBe(false);
+		expect(git(dir, ['diff', '--cached', '--name-only'])).toBe('');
 	});
 
 	test('refuses to orphan real hooks living in .git/hooks', async () => {
@@ -131,6 +135,7 @@ describe('ensureHistoryGuard', () => {
 		await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\necho existing\n');
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('foreign-hooks-path');
 		expect(git(dir, ['config', 'core.hooksPath'])).toBe('');
+		expect(git(dir, ['diff', '--cached', '--name-only'])).toBe('');
 	});
 
 	test('git ships inert *.sample hooks — those must not block installation', async () => {

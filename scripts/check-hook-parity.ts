@@ -9,10 +9,11 @@
  * hooks, the folder the fleet sync holds byte-identical with smokestack. Until 2026-11-06 it read a
  * separate scaffolding/.githooks copy instead, and this gate held the two byte-identical. That copy
  * drifted anyway: its leak guard sourced a decoder the scaffold never shipped. With one source there
- * is nothing left to compare, so two assertions remain:
+ * is nothing left to compare, so three assertions remain:
  *   1. Every file `ensureHistoryGuard` installs exists in `scripts/smokestack/hooks/` — a hook copied
  *      without a guard it sources fails on first run under `set -euo pipefail`.
  *   2. A hook installed under a DIFFERENT name has not collapsed into the file it lands on.
+ *   3. The guard-only hook's file list is exactly the files that hook loads from its own folder.
  *
  * Assertion 2 exists because one file does not keep its name on install: `pre-commit-leak-guard-only`
  * lands as `pre-commit`. From 2026-08-09 `ensureHistoryGuard` wrote it over the full hook in every
@@ -79,6 +80,58 @@ export function findHookParityProblems(ownerDir: string): string[] {
 		}
 	}
 
+	problems.push(...findGuardListProblems(ownerDir));
+	return problems;
+}
+
+/**
+ * A file a hook runs from its own folder: `bash "$hooks_dir/x"` in the wrapper, and
+ * `x="$(dirname "$0")/x"` in the leak guard and its modules. The name stops at the closing quote,
+ * so `hooks_dir="$(dirname "$0")"` and a project's own `.githooks/…` hook are not references.
+ */
+const LOCAL_REFERENCE = /"\$hooks_dir\/(\w[\w.-]*)"|\$\(dirname "\$0"\)\/(\w[\w.-]*)"/g;
+
+function localReferences(ownerDir: string, name: string): string[] {
+	const code = (read(ownerDir, name)?.toString('utf8') ?? '')
+		.split('\n')
+		.filter((line) => !line.trimStart().startsWith('#'))
+		.join('\n');
+	return [...code.matchAll(LOCAL_REFERENCE)].map((match) => match[1] ?? match[2] ?? '');
+}
+
+/**
+ * Assertion 3: the guard-only hook's file list is exactly what that hook loads from its own folder,
+ * followed through each file it loads in turn. One it lacks stops every commit in a project aidd
+ * guards (remediation-20261218-history-guard-installs-a-broken-commit-hook); one nothing loads is
+ * delivered for nothing. Read from the pinned copies, so a smokestack delivery that changes what
+ * the hooks load fails here until the list follows.
+ */
+function findGuardListProblems(ownerDir: string): string[] {
+	// A missing wrapper is assertion 1's problem, and leaves nothing here to compare.
+	if (read(ownerDir, GUARD_ONLY_SOURCE) === null) return [];
+	const loaded = new Set<string>();
+	const pending = [GUARD_ONLY_SOURCE];
+	for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+		for (const file of localReferences(ownerDir, name)) {
+			if (loaded.has(file)) continue;
+			loaded.add(file);
+			pending.push(file);
+		}
+	}
+	const listed = new Set(GUARD_ONLY_FILES);
+	const problems = [...loaded]
+		.filter((file) => !listed.has(file))
+		.map(
+			(file) =>
+				`scripts/smokestack/hooks/${file} — ${GUARD_ONLY_SOURCE} loads it, but ensureHistoryGuard does not install it (COMMIT_GUARDS). The installed hook stops every commit without it.`,
+		);
+	for (const file of GUARD_ONLY_FILES) {
+		if (!loaded.has(file)) {
+			problems.push(
+				`scripts/smokestack/hooks/${file} — ensureHistoryGuard installs it (COMMIT_GUARDS), but ${GUARD_ONLY_SOURCE} never loads it.`,
+			);
+		}
+	}
 	return problems;
 }
 

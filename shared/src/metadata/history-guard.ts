@@ -64,14 +64,22 @@ export const COMMIT_HOOK = 'pre-commit';
  */
 export const COMMIT_SOURCE = 'pre-commit-leak-guard-only';
 /**
- * Every guard the guard-only hook sources, directly or through the leak guard, which reads
- * binary-reported files with `leak-guard-decode.sh` beside it. Deliberately shorter than the
- * `leak-guard-hooks` file list in scripts/smokestack/shared-core-manifest.json: the fleet sync also
- * carries `leak-guard-setup.sh`, which seeds the tier-2 pattern file from a `prepare` script, and a
- * scaffolded package.json has no `prepare` to run it. Copying it here would deliver a file nothing
- * invokes.
+ * Every guard the guard-only hook sources, directly or through the leak guard, which loads
+ * `leak-guard-scan.sh` and `leak-guard-private.sh` from beside itself and reads binary-reported
+ * files with `leak-guard-decode.sh`. Each one it lacks stops every commit, so `check:hook-parity`
+ * follows those references in the pinned copies and holds this list to them. The private tier only
+ * warns when no pattern file is configured, as in a scaffolded project. Deliberately shorter than
+ * the `leak-guard-hooks` file list in scripts/smokestack/shared-core-manifest.json: the fleet sync
+ * also carries `leak-guard-setup.sh`, which seeds the tier-2 pattern file from a `prepare` script,
+ * and a scaffolded package.json has no `prepare` to run it. Copying it here would deliver a file
+ * nothing invokes.
  */
-export const COMMIT_GUARDS = ['leak-guard.sh', 'leak-guard-decode.sh'];
+export const COMMIT_GUARDS = [
+	'leak-guard.sh',
+	'leak-guard-decode.sh',
+	'leak-guard-private.sh',
+	'leak-guard-scan.sh',
+];
 /**
  * What marks a commit hook as ours. Smokestack 0.6.x hooks find their guard beside themselves
  * (`"$hooks_dir/leak-guard.sh"`); hooks installed before that ran `.githooks/leak-guard.sh` by path.

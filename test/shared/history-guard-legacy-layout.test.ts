@@ -44,6 +44,7 @@ describe('ensureHistoryGuard leaves an old-layout repository for the sweep', () 
 		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
 		expect(existsSync(join(dir, '.githooks', 'pre-commit'))).toBe(false);
 		expect(git(dir, ['diff', '--cached', '--name-only'])).toBe('');
+		expect(git(dir, ['diff', '--cached', '--name-only'])).toBe('');
 	});
 
 	test('a fresh clone, with no hooksPath yet, is left alone too', async () => {

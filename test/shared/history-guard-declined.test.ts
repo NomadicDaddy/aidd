@@ -37,6 +37,8 @@ async function commitFile(dir: string, path: string, body: string, message: stri
 }
 
 const staged = (dir: string): string => git(dir, ['diff', '--cached', '--name-only']);
+// Criterion 3 of the history-guard hook fix: a decline writes nothing, the local hooks path included.
+const hooksPath = (dir: string): string => git(dir, ['config', '--local', 'core.hooksPath']);
 
 describe('ensureHistoryGuard leaves a repository that declined it alone', () => {
 	test('the github-profile shape: hooks committed, then removed, hooksPath still set', async () => {
@@ -49,6 +51,7 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		expect(existsSync(join(dir, '.githooks'))).toBe(false);
 		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
 		expect(staged(dir)).toBe('');
+		expect(hooksPath(dir)).toBe('.githooks');
 	});
 
 	test('a push hook removed from the managed folder is a decline too', async () => {
@@ -59,6 +62,7 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('removed-by-project');
 		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
 		expect(staged(dir)).toBe('');
+		expect(hooksPath(dir)).toBe('');
 	});
 
 	test('a repository that ignores .aidd/ gets no guard', async () => {
@@ -67,6 +71,7 @@ describe('ensureHistoryGuard leaves a repository that declined it alone', () => 
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('aidd-ignored');
 		expect(existsSync(join(dir, HOOKS_DIR))).toBe(false);
 		expect(staged(dir)).toBe('');
+		expect(hooksPath(dir)).toBe('');
 	});
 
 	test('a fresh scaffold, which ignores only some .aidd subfolders, is still guarded', async () => {

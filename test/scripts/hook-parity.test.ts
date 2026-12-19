@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { findHookParityProblems } from '../../scripts/check-hook-parity.ts';
@@ -17,11 +17,20 @@ import { testTempDirSync } from '../_helpers/temp.ts';
 
 const INSTALLED = [HOOK, ...GUARDS, GUARD_ONLY_SOURCE, ...GUARD_ONLY_FILES];
 
+// What the guard-only hook and the leak guard load from their own folder, in the forms they use.
+const LOADS: Record<string, string> = {
+	[GUARD_ONLY_SOURCE]: 'hooks_dir="$(dirname "$0")"\nbash "$hooks_dir/leak-guard.sh"\n',
+	'leak-guard.sh': GUARD_ONLY_FILES.filter((file) => file !== 'leak-guard.sh')
+		.map((file) => `m="$(dirname "$0")/${file}"\n`)
+		.join(''),
+};
+
 /** A hooks directory carrying every installed file, before a case perturbs it. */
 function hooksDir(): string {
 	const owner = join(testTempDirSync('hook-parity-'), 'scripts', 'smokestack', 'hooks');
 	mkdirSync(owner, { recursive: true });
-	for (const name of INSTALLED) writeFileSync(join(owner, name), `# ${name}\n`);
+	for (const name of INSTALLED)
+		writeFileSync(join(owner, name), `# ${name}\n${LOADS[name] ?? ''}`);
 	return owner;
 }
 
@@ -62,7 +71,7 @@ describe('hook parity checker', () => {
 		// variants carry the marker that copy is guarded by, so nothing refused it. The collision is
 		// on the DESTINATION name, and only this case looks at destinations.
 		const owner = hooksDir();
-		writeFileSync(join(owner, COMMIT_HOOK), `# ${GUARD_ONLY_SOURCE}\n`);
+		writeFileSync(join(owner, COMMIT_HOOK), readFileSync(join(owner, GUARD_ONLY_SOURCE)));
 		const problems = findHookParityProblems(owner);
 		expect(problems).toHaveLength(1);
 		expect(problems[0]).toContain('byte-identical');
@@ -76,6 +85,50 @@ describe('hook parity checker', () => {
 		// files as the same file.
 		const owner = hooksDir();
 		writeFileSync(join(owner, COMMIT_HOOK), `# ${GUARD_ONLY_SOURCE}\nbun run check:licenses\n`);
+		expect(findHookParityProblems(owner)).toEqual([]);
+	});
+});
+
+// remediation-20261218-history-guard-installs-a-broken-commit-hook: the list ensureHistoryGuard
+// installs with the guard-only hook is held to what that hook loads, so a smokestack delivery that
+// adds a module fails here instead of in every project aidd guards.
+describe('hook parity: the guard-only file list follows what the hook loads', () => {
+	test('the pinned hooks load exactly the installed list', () => {
+		expect(
+			findHookParityProblems(
+				join(import.meta.dir, '..', '..', 'scripts', 'smokestack', 'hooks'),
+			),
+		).toEqual([]);
+	});
+
+	test('a module the leak guard loads by assignment, and the list lacks, fails', () => {
+		const owner = hooksDir();
+		const guard = join(owner, 'leak-guard.sh');
+		writeFileSync(
+			guard,
+			`${readFileSync(guard, 'utf8')}extra="$(dirname "$0")/leak-guard-extra.sh"\n`,
+		);
+		const problems = findHookParityProblems(owner);
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toContain('leak-guard-extra.sh');
+		expect(problems[0]).toContain('does not install it');
+	});
+
+	test('a listed file nothing loads fails', () => {
+		const owner = hooksDir();
+		writeFileSync(join(owner, 'leak-guard.sh'), '# leak-guard.sh\n');
+		const problems = findHookParityProblems(owner);
+		expect(problems).toHaveLength(GUARD_ONLY_FILES.length - 1);
+		expect(problems.every((problem) => problem.includes('never loads it'))).toBe(true);
+	});
+
+	test("the project's own .githooks hook, the folder variable and comments are not references", () => {
+		const owner = hooksDir();
+		const wrapper = join(owner, GUARD_ONLY_SOURCE);
+		writeFileSync(
+			wrapper,
+			`${readFileSync(wrapper, 'utf8')}first_hook=".githooks/pre-commit-first"\nown=".githooks/$(basename "$0")"\n# bash "$hooks_dir/leak-guard-old.sh"\n`,
+		);
 		expect(findHookParityProblems(owner)).toEqual([]);
 	});
 });

@@ -118,7 +118,8 @@ gate (see §8) and, if blocked, returns a no-work result. `selectFeatureCandidat
 (`shared/src/metadata/features/query.ts`) then filters and ranks the backlog:
 
 - **Filter**: drop features where `passes === true`, where `status === 'completed'`, where
-  `status === 'waiting_approval'`, where `status === 'deferred'`, or whose dependencies aren't
+  a parked status (`waiting_approval`, `blocked` or `awaiting_acceptance`), where
+  `status === 'deferred'`, or whose dependencies aren't
   all satisfied. Audit findings are excluded unless `includeAudit` is set (see §7).
 - **Sort**: `in_progress` first (so started work resumes), then ascending numeric
   `priority` (default 999), then feature directory as a stable tiebreak.
@@ -128,7 +129,7 @@ Selection is **lease-aware**, not simply top-of-list: `selectLeasableFeature`
 one whose exclusive per-feature lease it can acquire, so a concurrent run against the same
 project never gets handed a feature another live run holds. If every candidate is leased the
 run reports lease-blocked; if none survive the filter at all, the result explains why
-(dependency-blocked vs. pending-approval). `selectNextFeature` is the single-pick wrapper over
+(dependency-blocked vs. parked). `selectNextFeature` is the single-pick wrapper over
 the same ranking, used by the non-lease-aware modes in `cli/src/modes/base.ts`. See
 [feature-fields.md](../reference/feature-fields.md).
 
@@ -139,9 +140,9 @@ trust the agent's claim alone**: the `AIDD_RESULT` marker must name the selected
 `status: completed` / `passes: true`, **and** the on-disk `feature.json` must actually show
 the same. If the marker claims completion but the metadata wasn't updated, the completion is
 ignored and the run continues. A completion claim whose own prose admits required live verification was
-blocked or skipped is likewise rejected, and the feature is parked as `waiting_approval`
+blocked or skipped is likewise rejected, and the feature is parked as `blocked`
 rather than counted (`cli/src/modes/coding/completion.ts`). It then computes a work breakdown
-(eligible, dependency-blocked, pending-approval, incoherent-passing, remaining); when
+(eligible, dependency-blocked, parked, incoherent-passing, remaining); when
 `eligible` is zero the run completes even if other features remain, since they're all blocked,
 awaiting approval, or deferred. A separate missing-marker recovery path can accept completed
 metadata only after attributing dirty source paths to the run, passing the project gate, and

@@ -75,7 +75,7 @@ Read only the project's own data; do not scan other projects. Gather, scoped to 
     ```
 
 6. **Feature changes**: `.aidd/features/*/feature.json` whose status or metadata changed on the
-   day (created, completed, moved to waiting_approval, etc.).
+   day (created, completed, parked as waiting_approval or blocked, awaiting acceptance, etc.).
 7. **Changelog**: `.aidd/CHANGELOG.md` entries dated for the day, if present.
 
 ### Phase 3: Decide whether to write

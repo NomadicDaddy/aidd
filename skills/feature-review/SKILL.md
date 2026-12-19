@@ -163,6 +163,7 @@ that is under way or done produces noise. Classify each issue found:
     In the Spernakit template repository itself there is no resident-leak question at all: the process records there are the template's own.
 
 - **Status value**: Must be one of `backlog`, `in_progress`, `completed`, `waiting_approval`,
+  `blocked` (its park's `kind` and `waitsOn`), `awaiting_acceptance` (its `acceptanceContext`),
   `deferred`. `deferred` is the owner's decision to set scope aside; never set or clear it
 - **Priority**: Must be a number (1 = most urgent)
 - **Timestamps**: If present, must be valid ISO 8601 with timezone
@@ -430,7 +431,7 @@ After presenting the report, automatically rewrite every feature.json that has i
 - **Do not change**: `id`, `status`, `passes`, `createdAt`, `completedAt`, `justFinishedAt`,
   `spernakit_version`
 - **Only backlog records are rewritten**, except under Fix Rule 15. A wider `--status` scope widens what is checked and
-  reported, never what is fixed: an `in_progress`, `waiting_approval` or `completed` record found
+  reported, never what is fixed: an `in_progress`, parked or `completed` record found
   stale or wrongly marked goes in the report with its correction, for the project's lead to apply.
 - **Completed features are out of scope for fixes**, except under Fix Rule 15: removing a one-off record, or removing a mixed record's one-off steps. Fix Rule 13 does NOT amend them: source-feature `spec`/`notes` amendments belong to the coding run that ships the fix, not to this review. If a backlog spec depends on a contract being recorded on a completed feature, leave the step in place and report it — do not pre-apply it.
 - **Never modify template features**: Features with `spernakit_version` are template-owned and must not be auto-fixed in derived apps

@@ -98,10 +98,11 @@ roadmap milestones. Milestones belong in `roadmap.json` under `features[director
 Every feature needs a valid defined milestone when that roadmap exists. Preserve the manual
 `.aidd/roadmap.md` companion and the independence of feature priority from milestone placement.
 
-Existing `backlog`, `in_progress`, `waiting_approval`, `deferred`, and completed history retain their states and
-restrictions. A new undecided proposal stays `waiting_approval` with `passes: false` and appropriate
-future placement. Planning migration does not approve implementation. Only the operator changes
-the human-controlled deferred state or releases an approval hold.
+Existing `backlog`, `in_progress`, `waiting_approval`, `blocked`, `awaiting_acceptance`, `deferred`,
+and completed history retain their states and restrictions. A new undecided proposal stays
+`waiting_approval` with `passes: false` and appropriate future placement. Planning migration does
+not approve implementation. Only the operator changes the human-controlled deferred state or
+releases an approval hold.
 
 A checked TODO is historical evidence, not proof of completed source or live acceptance. An
 unchecked item may already have an implemented parent with outstanding acceptance. Keep source

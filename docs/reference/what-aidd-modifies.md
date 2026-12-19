@@ -263,8 +263,8 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   crash partway can be finished. The run's `runs.jsonl` line carries the same pin, and is read only
   when the pin file is gone. Both files name the project folder they were written from, and aidd
   refuses to read them from another checkout of the repository. The run stops as
-  `held_for_review` (exit 77), and the feature it worked on is written back as `waiting_approval`
-  with a held-for-review blocking context naming the branch and head. The panel shows it as held
+  `held_for_review` (exit 77), and the feature it worked on is written back as `blocked`
+  with a held-for-review blocking context naming the branch and head, and a `waitsOn` sentence. The panel shows it as held
   and refuses to approve it or change its status (409) until it is landed. A held flailing run
   (exit 75) is kept the same way. A run with no commits leaves nothing to hold: aidd writes its
   metadata back and removes its worktree, unless the worktree has uncommitted source changes. In

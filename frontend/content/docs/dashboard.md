@@ -22,7 +22,7 @@ Each tile opens its corresponding Director, Projects, or Runs page.
 Below the metrics:
 
 Waiting Approval
-: up to six Director suggestions, `waiting_approval` features, and user-blocked runs. Suggestions are shown first and project-scoped suggestions can be approved or dismissed here. Fleet-wide suggestions must be handled on the Director page.
+: up to six Director suggestions, parked features (`waiting_approval`, `blocked` and `awaiting_acceptance`, each with what it waits on), and user-blocked runs. Suggestions are shown first and project-scoped suggestions can be approved or dismissed here. Fleet-wide suggestions must be handled on the Director page.
 Director Queue
 : up to four pending suggestions queued behind those already shown in Waiting Approval.
 Feature Queue

@@ -87,11 +87,11 @@ whose ignore rules reject the metadata paths, still returns a successful submiss
 The list view derives a report `status` from the underlying feature
 (`featureMapping.ts`):
 
-| Report status | Feature state                                                         |
-| ------------- | --------------------------------------------------------------------- |
-| `resolved`    | `feature.status === 'completed'`, or `passes === true` at any status. |
-| `in_progress` | `feature.status === 'in_progress'`.                                   |
-| `open`        | Everything else, including `backlog` and `waiting_approval`.          |
+| Report status | Feature state                                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `resolved`    | `feature.status === 'completed'`, or `passes === true` at any status.                                                |
+| `in_progress` | `feature.status === 'in_progress'`.                                                                                  |
+| `open`        | Everything else, including `backlog` and the parked statuses (`waiting_approval`, `blocked`, `awaiting_acceptance`). |
 
 Only features whose `aiddReport.source` is `aidd-web-report` and whose report metadata parses
 appear in the list; every other feature in the backlog is skipped.

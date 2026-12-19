@@ -44,7 +44,7 @@ Recipe and skill launches appear as **Pipeline** or **Skill** rows alongside run
 
 ## Reviewing a result
 
-Read the console or pipeline report alongside the file changes and validation output. For coding work, aidd checks the agent's completion result against the selected feature's recorded status and `passes` value. Recognized reports of blocked or skipped required verification can leave the feature in `waiting_approval`.
+Read the console or pipeline report alongside the file changes and validation output. For coding work, aidd checks the agent's completion result against the selected feature's recorded status and `passes` value. Recognized reports of blocked or skipped required verification park the feature as `blocked`.
 
 These checks do not independently prove that every required test ran or that the changes are correct. Review the evidence before accepting the work.
 

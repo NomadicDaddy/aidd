@@ -21,6 +21,7 @@ export {
 	unsatisfiedDependencies,
 } from './features/query.ts';
 export {
+	awaitingAcceptanceInstead,
 	FEATURE_STATUSES,
 	type FeatureStatus,
 	heldWaitsOn,

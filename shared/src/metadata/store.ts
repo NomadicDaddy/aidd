@@ -20,7 +20,7 @@ import {
 	isValidFeatureStatus,
 	summarizeFeatures,
 } from './features.ts';
-import { assertStatusContext } from './features/statuses.ts';
+import { acceptanceDropIssue, assertStatusContext } from './features/statuses.ts';
 import { type IterationRecord } from './iterations.ts';
 import { metadataPath, STOP_FILE } from './paths.ts';
 import { type Roadmap, serializeRoadmap } from './roadmap.ts';
@@ -142,9 +142,11 @@ export class FileAiddStore implements AiddStore {
 		// (see store/status-policy.ts); updates to existing features never restatus.
 		const id = feature.directory ?? feature.id;
 		// A parked or accepted status carries its own context: blocked names what clears it, and a
-		// completed record that waited for acceptance carries the acceptance (statuses.ts).
+		// record that waits for acceptance keeps that context until it carries the acceptance.
 		assertStatusContext(feature, id);
 		const existingFeature = await readExistingFeature(this.metadataDir, id);
+		const dropped = acceptanceDropIssue(existingFeature, feature);
+		if (dropped !== undefined) throw new Error(`Cannot write '${id}': ${dropped}`);
 		const resolved = await applyCreationStatusPolicy(feature, {
 			featureExists: () =>
 				stat(featureFilePath(this.metadataDir, id)).then(

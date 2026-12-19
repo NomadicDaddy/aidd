@@ -1,7 +1,7 @@
 import type { AiddStore } from 'aidd-shared/metadata/store';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 
-import { parkWaitsOn } from 'aidd-shared/metadata/features';
+import { awaitingAcceptanceInstead, parkWaitsOn } from 'aidd-shared/metadata/features';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -133,13 +133,22 @@ export async function stampCompletedFeatures(
 	featureIds: readonly string[],
 	completedAt = new Date().toISOString(),
 ): Promise<void> {
-	for (const featureId of featureIds) {
-		const feature = await store.readFeature(featureId).catch(() => undefined);
-		if (feature === undefined) continue;
-		if (feature.status !== 'completed' || feature.passes !== true) continue;
-		if (typeof feature.completedAt === 'string' && feature.completedAt.length > 0) continue;
-		await store.writeFeature({ ...feature, completedAt });
-	}
+	for (const featureId of featureIds) await stampCompletedFeature(store, featureId, completedAt);
+}
+
+/** One record of `stampCompletedFeatures`. A completion of a record that still owes its acceptance
+ * is written back as awaiting it instead (Morticia #108115). */
+async function stampCompletedFeature(
+	store: AiddStore,
+	featureId: string,
+	completedAt: string,
+): Promise<void> {
+	const feature = await store.readFeature(featureId).catch(() => undefined);
+	if (feature?.status !== 'completed' || feature.passes !== true) return;
+	const owed = awaitingAcceptanceInstead(feature);
+	if (owed !== undefined) return store.writeFeature({ ...owed, updatedAt: completedAt });
+	if (typeof feature.completedAt === 'string' && feature.completedAt.length > 0) return;
+	await store.writeFeature({ ...feature, completedAt });
 }
 
 /** Simulation runs have no real agent to write the feature back, so the orchestrator applies the

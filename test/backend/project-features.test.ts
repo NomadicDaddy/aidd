@@ -139,7 +139,7 @@ describe('project feature dispositions', () => {
 
 		expect(response.status).toBe(409);
 		expect(await response.text()).toContain(
-			'Only backlog or waiting_approval features can be deleted',
+			'Only backlog, blocked or waiting_approval features can be deleted',
 		);
 		expect(await pathExists(join(projectDir, '.aidd', 'features', featureId))).toBe(true);
 		expect(await pathExists(join(projectDir, '.aidd', 'findings-ledger.jsonl'))).toBe(false);

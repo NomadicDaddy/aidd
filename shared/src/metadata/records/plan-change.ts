@@ -1,3 +1,4 @@
+import { acceptanceDropIssue } from '../features/statuses.ts';
 import {
 	shippedMilestoneOverride,
 	withFeatureMilestone,
@@ -117,6 +118,8 @@ export function planChange(
 		directory,
 		now,
 	);
+	const dropped = acceptanceDropIssue(current, record);
+	if (dropped !== undefined) throw new RecordRefusal(`${directory}: ${dropped}`);
 	const change = recordChange(snapshot, directory, record);
 	requireDifferent(change);
 	const roadmap = readRoadmapState(snapshot);

@@ -100,6 +100,36 @@ describe('a green, committed coding run returns records a red gate alone parked'
 		}
 	});
 
+	// Roger #108117: a run park made before `blocked` existed is `waiting_approval` with its kind,
+	// until its project's one-time move. A typed failed-gate one still returns by itself; other kinds
+	// stay.
+	test('a legacy waiting_approval park with the failed-gate kind returns too', async () => {
+		const legacy = (feature: Feature): Feature => {
+			const { waitsOn: _waitsOn, ...context } = feature.blockingContext ?? {};
+			return {
+				...feature,
+				blockingContext: context as GateBlockingContext,
+				status: 'waiting_approval',
+			};
+		};
+		await store.writeFeature(legacy(parked('legacy-gate', { kind: 'failed-gate' })));
+		await store.writeFeature(
+			legacy(parked('legacy-verification', { kind: 'blocked-verification' })),
+		);
+		const returned = await returnGateParkedRecords(
+			{ store },
+			{ mode: 'coding' },
+			green,
+			orchestratorExitCodes.success,
+			[],
+		);
+		expect(returned).toEqual(['legacy-gate']);
+		const back = await store.readFeature('legacy-gate');
+		expect(back.status).toBe('backlog');
+		expect(back.blockingContext).toBeUndefined();
+		expect((await store.readFeature('legacy-verification')).status).toBe('waiting_approval');
+	});
+
 	// Morticia #47608: a record parked during this run has had no later green, committed run.
 	test('a record parked during this run stays parked; a park with no failing command says so', async () => {
 		await store.writeFeature(

@@ -208,7 +208,7 @@ describe('aidd findings dismiss', () => {
 
 		expect(result.code).toBe(1);
 		expect(result.errors.join('\n')).toContain(
-			'Only backlog or waiting_approval features can be deleted',
+			'Only backlog, blocked or waiting_approval features can be deleted',
 		);
 		expect(await pathExists(featureDir)).toBe(true);
 	});

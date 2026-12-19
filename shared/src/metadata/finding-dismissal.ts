@@ -41,7 +41,7 @@ export function assertFeatureRemovable(feature: Feature): void {
 	if (!isRemovableFeatureStatus(feature.status)) {
 		throw new FindingDismissalRefusedError(
 			'status',
-			'Only backlog or waiting_approval features can be deleted',
+			'Only backlog, blocked or waiting_approval features can be deleted',
 		);
 	}
 }

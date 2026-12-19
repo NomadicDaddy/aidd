@@ -84,16 +84,20 @@ Dashboard queue a blocked record can be returned to `backlog`, which removes its
 a held one can't be moved there at all. Approval applies only to `waiting_approval`, so the approve
 route answers 409 for the other two parked statuses. A record a run parked before `blocked` existed
 may still be `waiting_approval` with a park kind, or none, and stays valid until its project's
-one-time move.
+one-time move. Until then a `waiting_approval` park of the `failed-gate` kind still returns to
+`backlog` by itself.
 
 An `awaiting_acceptance` record carries an `acceptanceContext`: `acceptor`, `owed` (the acceptance
 due, such as native acceptance in a named CLI, an installed-window check, a live update or a
 real-account run), `commits` and `gate`. It is completed only with
 `aidd records close --accepted-by <who> --evidence <text>`, which writes `acceptance` (`by`, `at`,
-`evidence`) beside the context. The context stays through any later status change, and a completed
-record that carries one must carry its `acceptance` too, so neither the panel, a records change nor
-any other writer can complete it without the acceptance. The panel refuses every inline change to a
-record awaiting acceptance.
+`evidence`) beside the context. The context stays with the record through every later change: the
+store and `aidd records change` refuse a write that drops it, by unset or patch, in one step or
+two, and a completed record that carries one must carry its `acceptance` too. So neither the panel,
+a records change nor any other writer can complete it without the acceptance. A record sent back
+for rework still owes its acceptance, so no run selects it; if an agent marks it completed anyway,
+the run writes it back as `awaiting_acceptance`. The panel refuses every inline change to a record
+awaiting acceptance.
 
 A `deferred` record is kept with its spec and its milestone, but it is not work:
 

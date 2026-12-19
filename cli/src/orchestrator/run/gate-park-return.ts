@@ -9,7 +9,8 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * #11009; narrowed to that evidence by Phillip #48435).
  *
  * A completion a failing gate kept from committing is parked as `blocked` with a `failed-gate`
- * blocking context, and nothing used to return it: it sat until someone looked. A run
+ * blocking context (`waiting_approval` for a park made before `blocked` existed, until its project's
+ * one-time move), and nothing used to return it: it sat until someone looked. A run
  * whose commits went through the same gate is the evidence the gate is green again. Only that kind
  * returns: a blocked-verification park, an agent's question, a record born waiting for approval
  * and a park with no kind all keep waiting for a person. Only a record parked before this run
@@ -46,7 +47,7 @@ export async function returnGateParkedRecords(
 	const startedAt = Date.parse(acc.runStartedAt);
 	const parked = (await deps.store.listFeatures({ includeAudit: true })).filter(
 		(feature) =>
-			feature.status === 'blocked' &&
+			(feature.status === 'blocked' || feature.status === 'waiting_approval') &&
 			feature.blockingContext?.kind === 'failed-gate' &&
 			Date.parse(feature.blockingContext.parkedAt) < startedAt,
 	);

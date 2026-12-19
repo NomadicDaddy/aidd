@@ -49,8 +49,55 @@ export const OPEN_FEATURE_STATUSES: ReadonlySet<string> = new Set([
 	...PARKED_FEATURE_STATUSES,
 ]);
 
-export function isFeatureParked(feature: { status?: string | undefined }): boolean {
-	return feature.status !== undefined && PARKED_FEATURE_STATUSES.has(feature.status);
+interface ParkableFeature {
+	acceptance?: unknown;
+	acceptanceContext?: unknown;
+	status?: string | undefined;
+}
+
+/**
+ * Whether a run must leave the record alone: a parked status, or acceptance still owed. A record
+ * sent back from `awaiting_acceptance` for rework keeps its acceptanceContext, and only
+ * `aidd records close --accepted-by --evidence` completes it, so no run selects it.
+ */
+export function isFeatureParked(feature: ParkableFeature): boolean {
+	if (feature.status !== undefined && PARKED_FEATURE_STATUSES.has(feature.status)) return true;
+	return isAcceptanceOwed(feature);
+}
+
+/**
+ * A run's completion of a record that still owes its acceptance, as the run writes it back: no run
+ * selects such a record, but an agent can still mark it completed on disk, and it then waits for the
+ * acceptance again rather than failing the run's write. Undefined when the record owes none.
+ */
+export function awaitingAcceptanceInstead(feature: Feature): Feature | undefined {
+	if (feature.acceptanceContext === undefined || feature.acceptance !== undefined)
+		return undefined;
+	const { completedAt: _completedAt, ...rest } = feature;
+	return { ...rest, passes: false, status: 'awaiting_acceptance' };
+}
+
+function isAcceptanceOwed(feature: ParkableFeature): boolean {
+	return (
+		feature.acceptanceContext !== undefined &&
+		feature.acceptance === undefined &&
+		feature.status !== 'completed'
+	);
+}
+
+/**
+ * Why a write would drop the acceptance a record waits for, or undefined. Once a record carries an
+ * acceptanceContext it keeps it, in every later change: dropping it, in one write or across two,
+ * would let the record complete without the acceptance it owes.
+ */
+export function acceptanceDropIssue(
+	previous: { acceptanceContext?: unknown } | undefined,
+	next: { acceptanceContext?: unknown },
+): string | undefined {
+	if (previous?.acceptanceContext === undefined || next.acceptanceContext !== undefined) {
+		return undefined;
+	}
+	return 'its acceptanceContext stays with the record; acceptance owed is given with aidd records close --accepted-by and --evidence';
 }
 
 const PARK_WAITS_ON: Readonly<Record<FeatureParkKind, string>> = {

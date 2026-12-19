@@ -2,6 +2,7 @@ import type { Feature } from 'aidd-shared/metadata/features';
 import type { StopReason } from 'aidd-shared/orchestrator/result';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
+import { awaitingAcceptanceInstead } from 'aidd-shared/metadata/features';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { runRepoDir } from 'aidd-shared/plan/types';
 import { existsSync } from 'node:fs';
@@ -111,7 +112,8 @@ function withAffectedFiles(
 }
 
 /** Stamp one accepted record, if it still reads completed and passing. Returns whether it now
- * carries a file list, or undefined when it was left alone. */
+ * carries a file list, or undefined when it was left alone. A completion of a record that
+ * still owes its acceptance is written back as awaiting it instead (Morticia #108115). */
 async function stampFeature(input: {
 	acc: RunAccumulator;
 	deps: Pick<OrchestratorDeps, 'store'>;
@@ -123,6 +125,11 @@ async function stampFeature(input: {
 	const { acc, deps, evidence, featureId, plan, stampedAt } = input;
 	const feature = await deps.store.readFeature(featureId).catch(() => undefined);
 	if (feature?.status !== 'completed' || feature.passes !== true) return undefined;
+	const owed = awaitingAcceptanceInstead(feature);
+	if (owed !== undefined) {
+		await deps.store.writeFeature({ ...owed, updatedAt: stampedAt });
+		return undefined;
+	}
 	const committed = await featurePaths(plan, acc, evidence, featureId);
 	const filed = withAffectedFiles(feature, committed, runRepoDir(plan));
 	await deps.store.writeFeature({ ...filed, completedAt: stampedAt, updatedAt: stampedAt });

@@ -957,6 +957,19 @@ describe('orchestrator work results', () => {
 				status: 'blocked',
 				passes: false,
 			});
+			// Sent back from awaiting_acceptance for rework: it still owes its acceptance, so no run selects
+			// it and no run's completion can write it completed without one (Morticia #108115).
+			await store.writeFeature({
+				acceptanceContext: {
+					acceptor: 'Phillip',
+					commits: ['e7d331e'],
+					gate: 'smoke:qc:fast 8/8',
+					owed: 'native acceptance in the Codex CLI',
+				},
+				id: 'feature-rework',
+				status: 'backlog',
+				passes: false,
+			});
 			const backend = new FakeBackend([{ type: 'error', reason: 'provider' }]);
 
 			const exitCode = await runOrchestrator(plan(store.projectDir), {
@@ -977,10 +990,10 @@ describe('orchestrator work results', () => {
 			expect(structured.summary).toContain(
 				'No selectable incomplete coding features are available',
 			);
-			expect(structured.summary).toContain('2 feature(s) are parked');
+			expect(structured.summary).toContain('3 feature(s) are parked');
 			expect(structured.selectedWork.kind).toBe('none');
-			expect(structured.selectedWork.data.parked).toBe(2);
-			expect(structured.remainingParkedFeatures).toBe(2);
+			expect(structured.selectedWork.data.parked).toBe(3);
+			expect(structured.remainingParkedFeatures).toBe(3);
 		},
 		slowOrchestratorTestTimeoutMs,
 	);

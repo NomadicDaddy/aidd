@@ -118,7 +118,7 @@ function assertNotHeld(feature: Feature): void {
 	const held = heldForReview(feature)?.held;
 	if (held === undefined) return;
 	throw new HttpError(
-		`Held for review on ${held.branch} at ${held.head}; land it with aidd land, then complete it with aidd records change`,
+		`Held for review on ${held.branch} at ${held.head}; land its held work (with aidd land, or, for a pipeline session, the command its report gives once it ends), then complete it with aidd records change`,
 		409,
 	);
 }

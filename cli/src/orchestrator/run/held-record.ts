@@ -26,8 +26,13 @@ function parseRecord(content: Buffer | null): Feature | undefined {
 	}
 }
 
+// A session's later steps may still add to its hold, so a record held by one of its steps names no
+// land command: the session report gives it once the session ends.
 function parkReason(pin: HeldRunPin): string {
-	return `held for review on ${pin.branch} at ${pin.head}; land it with aidd land, then complete it with aidd records change`;
+	const held = `held for review on ${pin.branch} at ${pin.head}`;
+	if (pin.session === undefined)
+		return `${held}; land it with aidd land, then complete it with aidd records change`;
+	return `${held} by pipeline session ${pin.session}; once the session ends, land it with the command its report gives, then complete it with aidd records change`;
 }
 
 /** The record a held run completed, parked for review: never completed, passing or shipped. */

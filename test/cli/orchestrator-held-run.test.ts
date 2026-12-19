@@ -82,7 +82,7 @@ describe('a held run in the ledger', () => {
 		);
 	});
 
-	test("a session's held step names no land: the session lands its hold when it ends", async () => {
+	test("a session's held step names no land: the session report gives it once the session ends", async () => {
 		const { line } = await runFinalizing('held-session', {
 			evidenceFiles: 0,
 			held: { ...pin, session: 'pipe_1' },

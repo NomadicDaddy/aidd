@@ -62,6 +62,8 @@ describe('the panel refuses to move a held record', () => {
 		expect(err.status).toBe(409);
 		expect(err.message).toContain(`aidd/run-r1 at ${head}`);
 		expect(err.message).toContain('aidd land');
+		// True for a session's hold too, whose land command its report gives once it ends.
+		expect(err.message).toContain('for a pipeline session, the command its report gives');
 		expect(err.message).toContain('aidd records change');
 	});
 

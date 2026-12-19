@@ -85,6 +85,33 @@ describe('a session whose run parks', () => {
 		});
 	}, 60_000);
 
+	test('a held session force stopped after its run parked stops, and the run stays parked', async () => {
+		await withHeldPipeline(async (h) => {
+			const session = await h.launch(twoSteps('stop'), true);
+			await launched(h, 1);
+			// Hold the waiter's next poll, so the force stop finds the run already parked.
+			const service = h.runs.service as unknown as {
+				getRun: (id: string) => Promise<unknown>;
+			};
+			const getRun = service.getRun;
+			const poll = Promise.withResolvers<void>();
+			service.getRun = async (id) => {
+				await poll.promise;
+				return getRun(id);
+			};
+			await holdWork(h, 1, ONE);
+			const stopped = h.pipelineService.stopSession(session.id, { force: true });
+			await waitFor(() => h.runs.calls.includes('kill:run_1'), 'the kill');
+			poll.resolve();
+			await stopped;
+			await ended(h, session.id, 'stopped');
+			expect(h.runs.options).toHaveLength(1);
+			expect((await h.steps(session.id))[0]?.status).not.toBe('running');
+			expect(h.runs.runs.get('run_1')?.row.status).toBe('waiting_approval');
+			expect(await pinOf(h, 'run_1')).toMatchObject({ runId: 'run_1' });
+		});
+	}, 60_000);
+
 	for (const onFailure of ['stop', 'continue'] as const) {
 		test(`without hold, a merge-conflict park needs a person (onFailure ${onFailure})`, async () => {
 			await withHeldPipeline(async (h) => {

@@ -18,6 +18,8 @@
 			"entry": [
 				"scripts/*.ts",
 				"scripts/smokestack/*.ts",
+				// Smokestack's hook helpers, which the delivered hooks run with bun by path.
+				"scripts/smokestack/hooks/*.ts",
 				"test/**/*.test.ts",
 				"test/cli/_helpers/run-cli-without-call-log.ts",
 			],

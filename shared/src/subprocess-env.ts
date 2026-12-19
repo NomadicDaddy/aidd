@@ -183,9 +183,11 @@ const CLI_PROVIDER_KEY: Partial<Record<BackendName, string>> = {
 
 /**
  * The environment for the external coding CLI `backend` (Claude Code, Codex, Grok and the rest):
- * the backend allowlist with no provider key except the one that CLI reads (`CLI_PROVIDER_KEY`).
- * Those CLIs run their agent's shell outside aidd's policy, so a key there is a key that agent can
- * print. The key is chosen by the backend being started, never by its command name or path.
+ * the backend allowlist plus the caller's overrides, with no provider key except the one that CLI
+ * reads (`CLI_PROVIDER_KEY`). Those CLIs run their agent's shell outside aidd's policy, so a key
+ * there is a key that agent can print. The rule applies to the merged environment, so an override
+ * cannot carry a foreign key either, and names compare case-insensitively, as Windows reads them.
+ * The key is chosen by the backend being started, never by its command name or path.
  */
 export function buildExternalCliEnv(
 	backend: BackendName,
@@ -193,11 +195,8 @@ export function buildExternalCliEnv(
 	source: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
 	const ownKey = CLI_PROVIDER_KEY[backend];
-	const env = pickEnv(
-		backendEnvKeys.filter((key) => key === ownKey || !PROVIDER_SECRET_ENV.includes(key)),
-		source,
-	);
-	return { ...env, ...overrideEnv };
+	const foreignKeys = new Set(PROVIDER_SECRET_ENV.filter((key) => key !== ownKey));
+	return withoutNames({ ...pickEnv(backendEnvKeys, source), ...overrideEnv }, foreignKeys);
 }
 
 /** Variables no project command has a use for: aidd's own tokens and the provider keys. */

@@ -54,6 +54,28 @@ describe('the provider keys an external coding CLI is given', () => {
 		expect(env.XAI_API_KEY).toBeUndefined();
 	});
 
+	// Roger #107306, Morticia #107308: the rule holds on the environment handed to spawn, so a
+	// command's own `env` override cannot carry a foreign key, in either case.
+	test('a foreign key passed as an override is dropped, in either case', () => {
+		const env = buildExternalCliEnv(
+			'claude-code',
+			{ openai_api_key: 'lower', SHELL: '/usr/bin/bash', XAI_API_KEY: 'upper' },
+			{ PATH: '/usr/bin' },
+		);
+
+		expect(env).toEqual({ PATH: '/usr/bin', SHELL: '/usr/bin/bash' });
+	});
+
+	test("the backend's own key passed as an override is kept, and a foreign one dropped", () => {
+		const env = buildExternalCliEnv(
+			'codex',
+			{ openai_api_key: 'own', SHELL: '/usr/bin/bash', Xai_Api_Key: 'foreign' },
+			{ PATH: '/usr/bin' },
+		);
+
+		expect(env).toEqual({ openai_api_key: 'own', PATH: '/usr/bin', SHELL: '/usr/bin/bash' });
+	});
+
 	test('the key is chosen by the backend being started, which the process runner passes', async () => {
 		const runner = await readFile(join(repoRoot, 'shared/src/backends/process.ts'), 'utf8');
 

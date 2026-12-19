@@ -339,7 +339,7 @@ skills or recipes.
 
 ### AUDIT MODE ADJUSTMENT (overrides the blocked-state flow above)
 
-This is a read-only audit session with no selected feature. Where the constraints above say to document a blocker in `/.aidd/CHANGELOG.md` or set a feature to `"status": "waiting_approval"`, do neither — audit mode never writes `/.aidd/` files or git. If the audit is genuinely blocked, describe the blocker in your normal response and do not emit `AIDD_RESULT`; aidd records the failed audit and retries or surfaces it.
+This is a read-only audit session with no selected feature. Where the constraints above say to document a blocker in `/.aidd/CHANGELOG.md` or set a feature to `"status": "waiting_approval"`, do neither — audit mode never writes `/.aidd/` files or git. If the audit is genuinely blocked, for example because a check it requires must test an app address that does not respond, end with the could-not-run `AIDD_RESULT` the result contract below describes (`"auditStatus":"unavailable"` with an `unavailableReason` naming the check and why). aidd records the reason, does not retry the audit in this run, goes on to the next audit and leaves this one stale. Never end a blocked audit without `AIDD_RESULT`: aidd reads that as an audit that produced nothing, and retries it.
 
 ---
 
@@ -530,7 +530,7 @@ You are in AUDIT mode performing a comprehensive codebase audit.
 ### HARD CONSTRAINTS
 
 1. **Do not run** `scripts/setup.ts` or any other setup scripts.
-2. If there is a **blocking ambiguity** or missing requirements, **stop** and report the blocker in your final response instead of emitting `AIDD_RESULT`. Do not record it in `/.aidd/CHANGELOG.md` — audit mode never writes that file.
+2. If a **blocking ambiguity**, a missing requirement or a check you cannot run (such as an app address that does not respond) stops the audit, **stop** and end with the could-not-run `AIDD_RESULT` (`"auditStatus":"unavailable"` with an `unavailableReason` naming what blocked it and why), as the result contract below shows. Do not end without `AIDD_RESULT`, and do not record the blocker in `/.aidd/CHANGELOG.md` — audit mode never writes that file.
 3. Do not run any blocking processes (no dev servers inline).
 4. **Do NOT fix issues** - only document them as structured findings in `AIDD_RESULT`.
 5. **Do NOT write directly to `/.aidd/features/`, `/.aidd/audit-reports/`, `/.aidd/CHANGELOG.md`, or git.** aidd will persist accepted findings and reports after parsing `AIDD_RESULT`.
@@ -1547,7 +1547,7 @@ EVIDENCE CONTRACT — the result must prove the audit actually ran:
 - A result returning empty `auditFindings` without genuine justification is rejected and the audit remains pending — no report from it is persisted, so it cannot count as fresh audit evidence. Do the investigation before reporting zero.
 - aidd validates every finding entry's shape. An entry that is not an object, or lacks a title, spec, recognized severity, or at least one affected file, causes the ENTIRE report to be rejected and the audit to remain pending for retry. Its `Verified:` evidence must be non-empty and cite a `path:line`, a scoped grep/search result, or a measured artifact and its value. No findings or report from a rejected result are persisted.
 
-COULD-NOT-RUN — when the audit cannot be performed at all (for example: no Lighthouse artifact exists and none can be produced; a required fixture could not be written; the audit definition is missing), declare that in the result instead of returning an ordinary result whose report says SKIPPED or INCOMPLETE:
+COULD-NOT-RUN — when the audit cannot be performed at all (for example: no Lighthouse artifact exists and none can be produced; a check the audit requires must test an app address that does not respond; a required fixture could not be written; the audit definition is missing), declare that in the result instead of returning an ordinary result whose report says SKIPPED or INCOMPLETE:
 
 ```text
 AIDD_RESULT: {"auditName":"SECURITY","auditStatus":"unavailable","unavailableReason":"No Lighthouse artifact exists under logs/ and no browser is installed to produce one.","auditFindings":[]}

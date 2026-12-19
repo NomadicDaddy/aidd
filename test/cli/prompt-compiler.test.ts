@@ -982,7 +982,10 @@ describe('prompt compiler — audit guardrail adjustment', () => {
 			'AUDIT MODE ADJUSTMENT (overrides the blocked-state flow above)',
 			'## YOUR ROLE - AUDIT AGENT',
 		]);
-		expect(compiled.text).toContain('do not emit `AIDD_RESULT`');
+		// A blocked audit ends could-not-run rather than without a result
+		// (test/cli/audit-blocked-unavailable.test.ts holds the rest).
+		expect(compiled.text).toContain('could-not-run `AIDD_RESULT`');
+		expect(compiled.text).not.toContain('do not emit `AIDD_RESULT`');
 		// The intro's own HARD CONSTRAINTS no longer instruct writing the changelog.
 		expect(compiled.text).not.toContain('**stop** and record in `/.aidd/CHANGELOG.md`');
 	});

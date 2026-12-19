@@ -42,7 +42,7 @@ EVIDENCE CONTRACT — the result must prove the audit actually ran:
 - A result returning empty \`auditFindings\` without genuine justification is rejected and the audit remains pending — no report from it is persisted, so it cannot count as fresh audit evidence. Do the investigation before reporting zero.
 - aidd validates every finding entry's shape. An entry that is not an object, or lacks a title, spec, recognized severity, or at least one affected file, causes the ENTIRE report to be rejected and the audit to remain pending for retry. Its \`Verified:\` evidence must be non-empty and cite a \`path:line\`, a scoped grep/search result, or a measured artifact and its value. No findings or report from a rejected result are persisted.
 
-COULD-NOT-RUN — when the audit cannot be performed at all (for example: no Lighthouse artifact exists and none can be produced; a required fixture could not be written; the audit definition is missing), declare that in the result instead of returning an ordinary result whose report says SKIPPED or INCOMPLETE:
+COULD-NOT-RUN — when the audit cannot be performed at all (for example: no Lighthouse artifact exists and none can be produced; a check the audit requires must test an app address that does not respond; a required fixture could not be written; the audit definition is missing), declare that in the result instead of returning an ordinary result whose report says SKIPPED or INCOMPLETE:
 
 \`\`\`text
 AIDD_RESULT: {"auditName":"${auditName}","auditStatus":"unavailable","unavailableReason":"No Lighthouse artifact exists under logs/ and no browser is installed to produce one.","auditFindings":[]}

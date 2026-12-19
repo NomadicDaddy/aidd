@@ -16,7 +16,7 @@ const guardrailFragments = [
 // feature that does not exist. Rendered after the shared fragments so it wins.
 const auditModeAdjustment = `### AUDIT MODE ADJUSTMENT (overrides the blocked-state flow above)
 
-This is a read-only audit session with no selected feature. Where the constraints above say to document a blocker in \`/.aidd/CHANGELOG.md\` or set a feature to \`"status": "waiting_approval"\`, do neither — audit mode never writes \`/.aidd/\` files or git. If the audit is genuinely blocked, describe the blocker in your normal response and do not emit \`AIDD_RESULT\`; aidd records the failed audit and retries or surfaces it.`;
+This is a read-only audit session with no selected feature. Where the constraints above say to document a blocker in \`/.aidd/CHANGELOG.md\` or set a feature to \`"status": "waiting_approval"\`, do neither — audit mode never writes \`/.aidd/\` files or git. If the audit is genuinely blocked, for example because a check it requires must test an app address that does not respond, end with the could-not-run \`AIDD_RESULT\` the result contract below describes (\`"auditStatus":"unavailable"\` with an \`unavailableReason\` naming the check and why). aidd records the reason, does not retry the audit in this run, goes on to the next audit and leaves this one stale. Never end a blocked audit without \`AIDD_RESULT\`: aidd reads that as an audit that produced nothing, and retries it.`;
 
 export async function applyGuardrails(
 	plan: PromptPlan,

@@ -211,7 +211,7 @@ describe('joining a held worktree', () => {
 			await step.finish(0, { seam: dieAt('journal') });
 			await put(held.projectDir, recordPath('one'), '{"id":"one","status":"backlog"}\n');
 			await expect(joinStep(held.projectDir, 'run3')).rejects.toThrow(
-				`${recordPath('one')} changed since; settle it with aidd land`,
+				`${recordPath('one')} changed since; once pipeline session ${SESSION} has ended, land run ${HOLD} to settle it`,
 			);
 			expect((await pinNow(held.projectDir)).head).toBe(held.head);
 		},

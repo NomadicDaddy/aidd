@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { finalizeJoinedHold } from '../../../cli/src/orchestrator/run/joined-hold.ts';
+import { finalizeHeldWorktree } from '../../../cli/src/orchestrator/run/worktree-hold.ts';
 import {
 	prepareWorktreeRun,
 	worktreeOrchestratorDeps,
@@ -40,7 +41,8 @@ export interface Step {
 
 export interface StepRequest {
 	holdRunId?: string;
-	holdSession?: string;
+	/** Null holds the run on its own, outside any session. */
+	holdSession?: null | string;
 	mode?: RunPlan['mode'];
 	plan?: RunPlan;
 }
@@ -73,7 +75,8 @@ export async function startStep(
 	runId: string,
 	request: StepRequest = {},
 ): Promise<Step> {
-	const { holdRunId, holdSession = SESSION, mode = 'coding' } = request;
+	const { holdRunId, mode = 'coding' } = request;
+	const holdSession = request.holdSession === null ? undefined : (request.holdSession ?? SESSION);
 	const plan = request.plan ?? ({ mode, projectDir } as RunPlan);
 	const context = await prepareWorktreeRun({
 		hold: true,
@@ -97,7 +100,6 @@ export async function startStep(
 	return {
 		finish: (exitCode = 0, { guarded = [], mergeCheck, seam } = {}) => {
 			if (seam === undefined) return deps.finalizeWorktree!(exitCode, mergeCheck, guarded);
-			if (worktree.joined === undefined) throw new Error('only a joined step takes a seam');
 			const { session } = context;
 			const input: HoldInput = {
 				exitCode,
@@ -108,6 +110,7 @@ export async function startStep(
 				session,
 				worktree,
 			};
+			if (worktree.joined === undefined) return finalizeHeldWorktree(input);
 			return finalizeJoinedHold(input, worktree.joined);
 		},
 		plan,

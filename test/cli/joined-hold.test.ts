@@ -213,6 +213,11 @@ describe('a joined step whose publication is cut short', () => {
 		const result = await step.finish(0, { seam: dieAt(at, nth) });
 		expect(result.mergeStatus).toBe('withheld');
 		expect(result.withheldReason).toContain(`died at ${at} ${nth}`);
+		// The session may still add to the hold, so the reason names no land command.
+		expect(result.withheldReason).toContain(
+			`once pipeline session ${SESSION} has ended, land run`,
+		);
+		expect(result.withheldReason).not.toContain('aidd land');
 		expect(await lockedWorktrees(projectDir)).toBe(1);
 		const fixture = { pin: { ...before, head }, projectDir, root: '' };
 		const refused = await land(fixture);

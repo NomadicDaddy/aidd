@@ -173,8 +173,13 @@ async function withholdUnpublished(
 	evidence: { evidenceFiles: number },
 ): Promise<WorktreeFinalization> {
 	if ('pending' in published) {
-		const finish = landCommand(input.projectDir, pin.runId);
-		const reason = `publishing the hold stopped (${published.pending}); finish it with ${finish}`;
+		// A session's later steps may still add to the hold, so its landing waits for the session.
+		const session = input.worktree.holdSession;
+		const finish =
+			session === undefined
+				? `finish it with ${landCommand(input.projectDir, pin.runId)}`
+				: `once pipeline session ${session} has ended, land run ${pin.runId} to finish it`;
+		const reason = `publishing the hold stopped (${published.pending}); ${finish}`;
 		return withhold(input, reason, true, evidence);
 	}
 	await releaseHold(input);

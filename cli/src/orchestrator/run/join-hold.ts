@@ -13,7 +13,6 @@ import { sourceChanges } from 'aidd-shared/runs/held-branch';
 import { readHeldPinFile, writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { readLandings } from 'aidd-shared/runs/held-runs';
-import { landCommand } from 'aidd-shared/runs/land-command';
 
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
@@ -42,11 +41,17 @@ async function landingGap({ holdRunId, projectDir }: JoinRequest): Promise<strin
 }
 
 // The hold's pin once any publication cut short is finished, or why there is none to join.
-async function settledPin({ holdRunId, projectDir }: JoinRequest): Promise<HeldRunPin | string> {
+// A join is always a session's step, and the session may still add to the hold, so its landing
+// waits for the session.
+async function settledPin({
+	holdRunId,
+	holdSession,
+	projectDir,
+}: JoinRequest): Promise<HeldRunPin | string> {
 	const unfinished = await recoverPublication(projectDir, holdRunId);
 	if (unfinished !== undefined) {
 		const paths = unfinished.stopped.map(({ path }) => path).join(', ');
-		return `publishing it was cut short, and ${paths} changed since; settle it with ${landCommand(projectDir, holdRunId)}`;
+		return `publishing it was cut short, and ${paths} changed since; once pipeline session ${holdSession} has ended, land run ${holdRunId} to settle it`;
 	}
 	return (await readHeldPinFile(projectDir, holdRunId)) ?? 'it has no held pin';
 }

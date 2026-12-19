@@ -19,8 +19,7 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * verification-only completion in a project that ignores `.aidd` does (Morticia #47656). The limit:
  * a completion that needed no commit, beside another session's commit made during the run, still
  * passes, because the run can't yet tell its own commits from others' (Roger #47693). That closes
- * when remediation-20261113-completion-gate-counts-concurrent-commits gives the run its own-commit
- * evidence (its clause 5).
+ * when run-credits-only-its-own-commits gives the run its own-commit evidence.
  * writeRunSummary calls this before the run's metadata commit, so the returned records ride in it.
  * @param deps The run's store.
  * @param plan The run's mode.

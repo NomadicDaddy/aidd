@@ -122,6 +122,17 @@ describe('commits only the run branch holds are kept before it is deleted', () =
 		});
 	});
 
+	test('a run with no target and no commits of its own, like a joined hold, keeps nothing', async () => {
+		await withRun(async ({ projectDir, worktree }) => {
+			const joined = { ...worktree };
+			delete joined.target;
+			const teardown = await removeRunWorktree(projectDir, joined);
+			expect(teardown).toMatchObject({ kind: 'removed' });
+			expect(teardown.kept).toBeUndefined();
+			expect(await refExists(projectDir, REF)).toBe(false);
+		});
+	});
+
 	test('a run started on a detached checkout keeps its commits', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			const tip = await commitFile(worktree.dir, 'src/feature.ts', 'export const x = 1;\n');

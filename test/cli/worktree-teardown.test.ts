@@ -61,6 +61,7 @@ describe('removal proves the checkout is the one kept', () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
 			const first = await keepRunWork(worktree.dir, trailers(), {
+				base: worktree.baseSha,
 				dir: projectDir,
 				ref: worktree.target,
 			});
@@ -74,7 +75,11 @@ describe('removal proves the checkout is the one kept', () => {
 	test('a retry with a different kept ref keeps the checkout', async () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
-			await keepRunWork(worktree.dir, trailers(), { dir: projectDir, ref: worktree.target });
+			await keepRunWork(worktree.dir, trailers(), {
+				base: worktree.baseSha,
+				dir: projectDir,
+				ref: worktree.target,
+			});
 			await writeFile(join(worktree.dir, 'file.txt'), 'changed since\n');
 			const teardown = await removeRunWorktree(projectDir, worktree);
 			expect(teardown).toMatchObject({ kind: 'kept' });
@@ -121,6 +126,7 @@ describe('kept work reaches the record and the next run', () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
 			const keep = await keepRunWork(worktree.dir, trailers(['rec-1', 'rec-2']), {
+				base: worktree.baseSha,
 				dir: projectDir,
 				ref: worktree.target,
 			});
@@ -161,6 +167,7 @@ describe('kept work reaches the record and the next run', () => {
 		await withRun(async ({ projectDir, worktree }) => {
 			await writeFile(join(worktree.dir, 'file.txt'), 'work\n');
 			const keep = await keepRunWork(worktree.dir, trailers(['rec-1']), {
+				base: worktree.baseSha,
 				dir: projectDir,
 				ref: worktree.target,
 			});

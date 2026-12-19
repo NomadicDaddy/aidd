@@ -129,7 +129,7 @@ export async function tearDown(
 			runId: run.runId,
 			worktree: worktree.dir,
 		},
-		{ dir: projectDir, ref: worktree.target },
+		{ base: worktree.baseSha, dir: projectDir, ref: worktree.target },
 	);
 	if (keep.kind === 'refused') return { kind: 'kept', reason: keep.reason };
 	const kept = keep.kind === 'kept' ? keep.kept : undefined;

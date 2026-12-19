@@ -120,6 +120,7 @@ describe('teardown keeps uncommitted work on a named ref', () => {
 			await git(worktree.dir, ['add', '-f', '--', '.aidd/note.md']);
 			await put(worktree.dir, '.aidd/ignored.md', 'ignored\n');
 			const onlyMetadata = await keepRunWork(worktree.dir, trailers(), {
+				base: worktree.baseSha,
 				dir: projectDir,
 				ref: worktree.target,
 			});

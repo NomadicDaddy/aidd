@@ -200,27 +200,35 @@ async function reuseExisting(
 	return keptWork(dir, existing, existing.trailers, now.head);
 }
 
-/** The branch the run merges into: the project checkout, and the branch it had when the run
+/** Where the run started and the branch it merges into: the commit its worktree was made from
+ * (`WorktreePlan.baseSha`), the project checkout, and the branch the checkout had when the run
  * started (`WorktreePlan.target`), undefined when it was detached. */
 export interface KeepTarget {
+	base: string;
 	dir: string;
 	ref: string | undefined;
 }
 
-/** Whether the run's merge target already holds the run head, so deleting the run branch loses no
- * commit: a run that made none, or whose commits merged. The branch is the one recorded at start,
- * not the checkout's HEAD now, which an operator may have switched. Another ref holding the head
- * doesn't count, since its lifetime isn't this run's (another run's branch or kept ref), and a
- * target that was detached or is gone holds nothing. Anything but git's yes or no refuses, so the
- * checkout stays. */
-async function targetHolds(target: KeepTarget, head: string): Promise<boolean> {
+/** Whether deleting the run branch loses no commit of the run's own. A head at or behind the base
+ * made none, whatever the target (a joined hold, a detached start). Otherwise the run's merge
+ * target must hold the head: its commits merged. The branch is the one recorded at start, not the
+ * checkout's HEAD now, which an operator may have switched. Another ref holding the head doesn't
+ * count, since its lifetime isn't this run's (another run's branch or kept ref), and a target that
+ * was detached or is gone holds nothing. Anything but git's yes or no refuses, so the checkout
+ * stays. */
+async function nothingOfItsOwn(target: KeepTarget, head: string): Promise<boolean> {
+	if (await isAncestor(target.dir, head, target.base)) return true;
 	if (target.ref === undefined) return false;
 	const exists = await gitTimed(target.dir, ['rev-parse', '--verify', '-q', target.ref]);
 	if (exists.code === 1) return false;
 	if (exists.code !== 0) throw targetUnreadable(target.ref, exists);
-	const held = await gitTimed(target.dir, ['merge-base', '--is-ancestor', head, target.ref]);
+	return await isAncestor(target.dir, head, target.ref);
+}
+
+async function isAncestor(dir: string, head: string, ref: string): Promise<boolean> {
+	const held = await gitTimed(dir, ['merge-base', '--is-ancestor', head, ref]);
 	if (held.code === 0 || held.code === 1) return held.code === 0;
-	throw targetUnreadable(target.ref, held);
+	throw targetUnreadable(ref, held);
 }
 
 function targetUnreadable(ref: string, result: GitTimedResult): KeepRefusal {
@@ -274,7 +282,8 @@ export async function keepRunWork(
 		const now = await snapshot(dir);
 		const headTree = await must(dir, ['rev-parse', `${now.head}^{tree}`], 'reading HEAD');
 		const clean = now.indexTree === headTree && now.workingTree === headTree;
-		if (clean && (await targetHolds(target, now.head))) return { kind: 'none', snapshot: now };
+		if (clean && (await nothingOfItsOwn(target, now.head)))
+			return { kind: 'none', snapshot: now };
 		const kind: KeptKind = clean ? 'commits' : 'uncommitted work';
 		return { kept: await writeKept(dir, trailers, now, kind), kind: 'kept', snapshot: now };
 	} catch (err) {

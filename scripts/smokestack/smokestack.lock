@@ -1,5 +1,5 @@
 {
-	"commit": "058964f3492ba211303600f2c8a10ffef874971e",
+	"commit": "ce086f420bb68ccf839c3fc24ad40e4693869854",
 	"groups": {
 		"gate-conventions": {
 			"files": {
@@ -57,12 +57,16 @@
 			"files": {
 				"scripts/smokestack/hooks/pre-commit-leak-guard-only": {
 					"mode": "100644",
-					"sha256": "9a6c6ff30900967d3af2afa1620af63ef7ee5b3ca6b23c576e8792af93af273d"
+					"sha256": "4357b64be2f98e09ed78090f491e4cc4726ca02b8a890e0328fafd7d3d93b0d9"
 				}
 			}
 		},
 		"leak-guard-hooks": {
 			"files": {
+				"scripts/smokestack/hooks/commit-msg": {
+					"mode": "100755",
+					"sha256": "b755e72862bbedff5e6ea06b4a20b33568ddeb2b9b89a1231b28218356bd8018"
+				},
 				"scripts/smokestack/hooks/hooks-outside-copy.ts": {
 					"mode": "100644",
 					"sha256": "2f7852fae3761ac015ae17beeba55be2ba589045ca7e5b4681f0d1fba95b971f"
@@ -101,7 +105,7 @@
 				},
 				"scripts/smokestack/hooks/pre-commit": {
 					"mode": "100755",
-					"sha256": "a91c198841239ddabcf8448c07716c1cbe39ce9963c52d4672d3560c4d08dc0e"
+					"sha256": "190d11f6f28d5580acedcdbf00881ededd1451fc090b678978cd15bd65081aec"
 				},
 				"scripts/smokestack/hooks/reference-transaction": {
 					"mode": "100755",
@@ -657,7 +661,7 @@
 				},
 				"scripts/smokestack/shared-core-manifest.json": {
 					"mode": "100644",
-					"sha256": "f16a41b577b0a100613b509af69e270ae348b1f68c97e14347370cf0775a8fa9"
+					"sha256": "b4b5efe755af0e24a96708dcff37e1be7544ceb6fe2b50b5e93ffc866c838142"
 				},
 				"scripts/smokestack/sync-shared-core.ts": {
 					"mode": "100644",
@@ -668,5 +672,5 @@
 	},
 	"owner": "smokestack",
 	"self": "aidd",
-	"version": "1.3.10"
+	"version": "1.3.11"
 }

@@ -37,6 +37,7 @@
 				{ "disposition": "synced", "source": "leak-guard-setup.sh" },
 				{ "disposition": "synced", "source": "hooks-outside-tree.ts" },
 				{ "disposition": "synced", "source": "hooks-outside-copy.ts" },
+				{ "disposition": "synced", "source": "commit-msg" },
 				{ "disposition": "synced", "source": "post-checkout" },
 				{ "disposition": "synced", "source": "post-merge" },
 				{ "disposition": "synced", "source": "reference-transaction" }

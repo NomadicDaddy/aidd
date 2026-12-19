@@ -107,7 +107,9 @@ describe('a session that holds its work', () => {
 		});
 	}, 60_000);
 
-	test('leaves out a step marked for it, and says what to run after landing', async () => {
+	// Later steps may still add to the hold, so the skip points to the session report, which gives
+	// the land command once the session has ended, and offers none itself.
+	test('leaves out a step marked for it, and says to run it once the session is landed', async () => {
 		const steps = [coding('first'), coding('tidy', { whenHeld: 'skip' })];
 		await withHeldPipeline(async (h) => {
 			const session = await h.launch({ ...TWO_STEPS, steps }, true);
@@ -116,9 +118,11 @@ describe('a session that holds its work', () => {
 			await ended(h, session.id, 'completed');
 			const skipped = (await h.steps(session.id)).find((row) => row.stepName === 'tidy');
 			expect(skipped?.status).toBe('skipped');
-			expect(skipped?.outputSummary ?? skipped?.errorMessage).toContain(
-				`${landLine(h)}, run`,
+			const reason = skipped?.outputSummary ?? skipped?.errorMessage ?? '';
+			expect(reason).toContain(
+				'its work is landed, run "tidy". The session report gives the land command.',
 			);
+			expect(reason).not.toContain('aidd land');
 			expect(h.runs.options).toHaveLength(1);
 		});
 	}, 60_000);

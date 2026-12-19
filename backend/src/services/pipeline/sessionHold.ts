@@ -1,6 +1,5 @@
 import { describeHeldBranch } from 'aidd-shared/runs/held-branch';
 import { readSessionHold, sessionPin } from 'aidd-shared/runs/held-session';
-import { landCommand } from 'aidd-shared/runs/land-command';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -190,7 +189,8 @@ export class SessionHolds {
 		const what = skill === undefined ? `"${step.name}"` : `the ${skill} skill`;
 		if (pin === undefined)
 			return `Skipped: this session holds its work for review. It has held nothing so far; run ${what} yourself if it is still needed.`;
-		return `Skipped: this session holds its work for review. After landing it with ${landCommand(context.projectDir, pin.runId)}, run ${what}.`;
+		// Later steps may still add to the hold, so the land command waits for the session report.
+		return `Skipped: this session holds its work for review. Once the session ends and its work is landed, run ${what}. The session report gives the land command.`;
 	}
 
 	// A hold that was closed, or can't be read, is left to the step: it fails there, on its own row.

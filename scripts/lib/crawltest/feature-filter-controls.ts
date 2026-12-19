@@ -30,6 +30,24 @@ export function featureFilterSelect(label: string): string {
 	})()`;
 }
 
+/**
+ * Opens a project's Features tab once the project has loaded, and says whether it could. The
+ * crawl's content wait is satisfied by the navigation text alone, so it can return while the page
+ * still reads "Loading project…", and a check that then found no tab skipped itself as a pass.
+ */
+export async function openFeaturesTab(page: Page): Promise<boolean> {
+	const features = `Array.from(document.querySelectorAll('button')).find(
+		(button) => button.textContent?.trim() === 'Features')`;
+	const loaded = await page
+		.waitForFunction(`Boolean(${features})`, { timeout: FEATURE_FILTER_TIMEOUT_MS })
+		.then(
+			() => true,
+			() => false,
+		);
+	if (loaded) await page.evaluate(`(${features}).click()`);
+	return loaded;
+}
+
 export async function waitForFeatureSearch(page: Page): Promise<void> {
 	await page.waitForFunction(`Boolean(${featureSearch})`, {
 		timeout: FEATURE_FILTER_TIMEOUT_MS,

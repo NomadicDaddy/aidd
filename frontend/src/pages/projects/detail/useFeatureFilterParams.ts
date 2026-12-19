@@ -45,26 +45,28 @@ export function useFeatureFilterParams(resetPage: () => void) {
 		milestoneFilter !== 'all' ||
 		sourceFilter !== 'all';
 
-	// Each of these reads the current params and writes a modified copy, so they take the
-	// updater form rather than the `searchParams` this render closed over. Typing in the
-	// metadata filter fires one call per keystroke, and keystrokes that land in the same
-	// batch all read the same stale copy, so every character but the last was discarded.
+	// Every writer starts from the address bar, not from a copy of the params. react-router's
+	// updater form hands the updater the `searchParams` of the last render (react-router 8.5.4,
+	// `useSearchParams`), so two writes that land before React re-renders both start from that
+	// copy and the second erases the first. At phone width the crawl set Status and then Source
+	// inside that window, and one of the two filters vanished from the URL. The router updates the
+	// address bar before the write returns, so `location.search` already holds the earlier write.
+	function writeParams(update: (live: URLSearchParams) => URLSearchParams): void {
+		setSearchParams(update(new URLSearchParams(window.location.search)), { replace: true });
+	}
+
 	function updateFilterParam(key: string, value: string): void {
 		resetPage();
-		setSearchParams(
-			(previous) => {
-				const next = new URLSearchParams(previous);
-				if (value === '' || value === 'all') next.delete(key);
-				else next.set(key, value);
-				return next;
-			},
-			{ replace: true },
-		);
+		writeParams((next) => {
+			if (value === '' || value === 'all') next.delete(key);
+			else next.set(key, value);
+			return next;
+		});
 	}
 
 	function showUnassigned(): void {
 		resetPage();
-		setSearchParams((previous) => withUnassignedMilestoneFilter(previous), { replace: true });
+		writeParams(withUnassignedMilestoneFilter);
 	}
 
 	// `FEATURE_FILTER_PARAMS` holds only the filters, so a reset clears what the filter bar shows
@@ -72,14 +74,10 @@ export function useFeatureFilterParams(resetPage: () => void) {
 	// non-default sort onto its freshly emptied params.
 	function resetFilters(): void {
 		resetPage();
-		setSearchParams(
-			(previous) => {
-				const next = new URLSearchParams(previous);
-				for (const key of FEATURE_FILTER_PARAMS) next.delete(key);
-				return next;
-			},
-			{ replace: true },
-		);
+		writeParams((next) => {
+			for (const key of FEATURE_FILTER_PARAMS) next.delete(key);
+			return next;
+		});
 	}
 
 	/**
@@ -93,17 +91,13 @@ export function useFeatureFilterParams(resetPage: () => void) {
 	 */
 	function toggleSort(key: FeatureSortKey): void {
 		const nextDir = key === sortKey && sortDir === 'asc' ? 'desc' : 'asc';
-		setSearchParams(
-			(previous) => {
-				const next = new URLSearchParams(previous);
-				if (key === DEFAULT_FEATURE_SORT) next.delete('featureSort');
-				else next.set('featureSort', key);
-				if (nextDir === DEFAULT_FEATURE_SORT_DIR) next.delete('featureDir');
-				else next.set('featureDir', nextDir);
-				return next;
-			},
-			{ replace: true },
-		);
+		writeParams((next) => {
+			if (key === DEFAULT_FEATURE_SORT) next.delete('featureSort');
+			else next.set('featureSort', key);
+			if (nextDir === DEFAULT_FEATURE_SORT_DIR) next.delete('featureDir');
+			else next.set('featureDir', nextDir);
+			return next;
+		});
 	}
 
 	return {

@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import type { Page } from 'puppeteer';
 
 import {
 	featureFilterSelect,
 	featureSearch,
 } from '../../scripts/lib/crawltest/feature-filter-controls.ts';
 import {
+	assertProjectFeatureFilters,
 	featureRowControlsVisible,
 	featureRowSourceLabel,
 	filterValueForLabel,
@@ -156,5 +158,30 @@ describe('crawltest project feature filters', () => {
 		expect(visible([new Select(false)])).toBe(false);
 		expect(visible([new Select(false), new Select(true)])).toBe(true);
 		expect(featureTableSource).toContain('.waitForFunction(featureRowControlsVisible, {');
+	});
+
+	// 2026-12-19: the crawl's content wait passes on the navigation text alone, so the check ran
+	// while the project still read "Loading project…", found no tab, and skipped itself as a pass.
+	test('reports a project page that never offers its Features tab', async () => {
+		const evaluated: string[] = [];
+		const page = {
+			evaluate: async (script: string) => evaluated.push(script),
+			waitForFunction: async () => {
+				throw new Error('Waiting failed: 10000ms exceeded');
+			},
+		} as unknown as Page;
+
+		expect(await assertProjectFeatureFilters(page, '/projects/p1')).toEqual([
+			'/projects/p1 never offered its Features tab',
+		]);
+		expect(evaluated).toEqual([]);
+		expect(await assertProjectFeatureFilters(page, '/runs')).toEqual([]);
+	});
+
+	test('names the step a failed wait belonged to', () => {
+		expect(featureTableSource).toContain('project feature filter checks failed at ${step}: ');
+		for (const step of ['status filter', 'source filter', 'show results']) {
+			expect(featureTableSource).toContain(`step = '${step}';`);
+		}
 	});
 });

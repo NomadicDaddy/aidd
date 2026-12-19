@@ -5,12 +5,13 @@ import {
 	FEATURE_FILTER_TIMEOUT_MS,
 	featureFilterSelect,
 	openFeatureFilters,
+	openFeaturesTab,
 	resetFeatureFilters,
 	setFeatureSearch,
 	visibleFeatureControl,
 	waitForFeatureSearch,
 } from './feature-filter-controls.ts';
-import { clickButtonByText, isProjectDetailRoute } from './page-assertions.ts';
+import { isProjectDetailRoute } from './page-assertions.ts';
 
 interface FeatureFilterOption {
 	label: string;
@@ -106,16 +107,19 @@ async function actionableFeatureFilterTarget(
 export async function assertProjectFeatureFilters(page: Page, route: string): Promise<string[]> {
 	if (!isProjectDetailRoute(route)) return [];
 	const errors: string[] = [];
-	const opened = await clickButtonByText(page, 'Features');
-	if (!opened) return errors;
+	if (!(await openFeaturesTab(page))) return [`${route} never offered its Features tab`];
 
+	// The step a failure happened in. A bare "10000ms exceeded" named none of eight waits.
+	let step = 'search';
 	try {
 		await waitForFeatureSearch(page);
 		await setFeatureSearch(page, 'crawltest-no-feature-match');
+		step = 'no-match message';
 		await page.waitForFunction(
 			"document.body.innerText.includes('No features match the active filters.')",
 			{ timeout: FEATURE_FILTER_TIMEOUT_MS },
 		);
+		step = 'first reset';
 		await resetFeatureFilters(page);
 		await page.waitForFunction(
 			"!document.body.innerText.includes('No features match the active filters.')",
@@ -128,6 +132,7 @@ export async function assertProjectFeatureFilters(page: Page, route: string): Pr
 		if ((await featureRowCount(page)) === 0) return errors;
 
 		const target = await actionableFeatureFilterTarget(page);
+		step = 'open filters';
 		await openFeatureFilters(page);
 		const options = await featureFilterOptions(page);
 		const status = target
@@ -157,14 +162,17 @@ export async function assertProjectFeatureFilters(page: Page, route: string): Pr
 			return errors;
 		}
 
+		step = 'status filter';
 		await selectFeatureFilter(page, 'Status', status);
 		await page.waitForFunction("new URLSearchParams(location.search).has('featureStatus')", {
 			timeout: FEATURE_FILTER_TIMEOUT_MS,
 		});
+		step = 'source filter';
 		await selectFeatureFilter(page, 'Source', source);
 		await page.waitForFunction("new URLSearchParams(location.search).has('featureSource')", {
 			timeout: FEATURE_FILTER_TIMEOUT_MS,
 		});
+		step = 'show results';
 		await closeFeatureFilters(page);
 		await page.waitForFunction(
 			"new URLSearchParams(location.search).has('featureStatus') && new URLSearchParams(location.search).has('featureSource')",
@@ -186,10 +194,11 @@ export async function assertProjectFeatureFilters(page: Page, route: string): Pr
 		if (!controlsVisible) {
 			errors.push(`${route} feature filters hid all row mutation controls`);
 		}
+		step = 'final reset';
 		await resetFeatureFilters(page);
 	} catch (err) {
 		errors.push(
-			`${route} project feature filter checks failed: ${
+			`${route} project feature filter checks failed at ${step}: ${
 				err instanceof Error ? err.message : String(err)
 			}`,
 		);
@@ -203,8 +212,7 @@ export async function assertProjectFeaturesActionsAffordance(
 ): Promise<string[]> {
 	if (!isProjectDetailRoute(route)) return [];
 	const errors: string[] = [];
-	const opened = await clickButtonByText(page, 'Features');
-	if (!opened) return errors;
+	if (!(await openFeaturesTab(page))) return errors;
 
 	try {
 		await waitForFeatureSearch(page);

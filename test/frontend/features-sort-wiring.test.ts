@@ -45,6 +45,18 @@ describe('features tab sort parameters', () => {
 	});
 });
 
+// 2026-12-19: react-router's updater form hands over the last render's params, so at phone width
+// a Source write that landed before the Status write had re-rendered erased it, or the reverse.
+describe('features tab filter writers', () => {
+	test('start from the address bar, not the last render', async () => {
+		const source = await detail('useFeatureFilterParams.ts');
+		expect(source).toContain('update(new URLSearchParams(window.location.search))');
+		expect(source).not.toContain('(previous) =>');
+		// Every writer goes through writeParams, the one call that reaches the router.
+		expect(source.match(/setSearchParams\(/g)).toHaveLength(1);
+	});
+});
+
 describe('features tab sort affordances', () => {
 	test('the wide table sorts through the shared header, Actions excepted', async () => {
 		const header = await detail('FeaturesTableHeader.tsx');

@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- An expanded maturity stage that still has missing, stale or failed required items no longer says "Nothing to run". It names the earlier stage holding the project's next step, as in "The next step is in 3. Mapped.", or shows nothing, so an Audited stage with 22 missing audits no longer reads as finished. "Nothing to run" now appears only when every required item is fresh or not applicable, and a stage with a deferred item gets no line. The **Re-run intake** button shows an arrow instead of a play icon, since it opens the Management card and launches nothing (record maturity-stage-hint-matches-its-items).
+
 ## [3.11.36] - 2026-12-19
 
 ### Added

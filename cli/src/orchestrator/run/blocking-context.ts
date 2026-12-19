@@ -46,7 +46,8 @@ export function buildFeatureBlockingContext(
 // codes, claude-code's exit-code marker) get no fallback: their silence is trustworthy, and guessing
 // would resurrect the false positives that made passing gates look like failures.
 function blockingCommands(details: IterationDetails): string[] {
-	const failed = gateCommands(details.failedCommands);
+	// Only a gate whose last run failed: one that went red and then green didn't block anything.
+	const failed = gateCommands(details.commandsFailingAtEnd);
 	if (failed.length > 0 || details.commandStatusEvidence) return failed;
 	return gateCommands(details.commands);
 }
@@ -65,4 +66,16 @@ function blockingExcerpt(details: IterationDetails): string {
 		)}`.slice(0, OUTPUT_EXCERPT_LIMIT);
 	}
 	return '';
+}
+
+/** What the run summary blames for an unaccepted completion: the backend's own stop first, when
+ * one ended the iteration (a provider's turn limit or error), then each gate whose last run
+ * failed. A turn-limit stop after green gates reads as that stop, never as a red gate. */
+export function blockedCauseNote(details: IterationDetails, gates: readonly string[]): string {
+	const stop = details.providerError?.message;
+	const parts = [
+		...(stop === undefined ? [] : [`backend stopped: ${stop}`]),
+		...(gates.length === 0 ? [] : [`blocking gate(s): ${gates.join(', ')}`]),
+	];
+	return parts.map((part) => `; ${part}`).join('');
 }

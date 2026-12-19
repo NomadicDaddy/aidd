@@ -39,6 +39,8 @@ export interface EventAccumulator {
 	filesEdited: string[];
 	filesRead: string[];
 	finalChecks: FinalCheckSummary;
+	/** Each command's last known verdict, true when that run failed. */
+	lastVerdict: Map<string, boolean>;
 	/** The last bash command issued, awaiting its tool_result. */
 	pendingCommand: string | undefined;
 	providerError: { message: string; requestId?: string } | undefined;
@@ -60,6 +62,7 @@ export function createEventAccumulator(): EventAccumulator {
 		filesEdited: [],
 		filesRead: [],
 		finalChecks: {},
+		lastVerdict: new Map(),
 		pendingCommand: undefined,
 		providerError: undefined,
 		providerErrorPriority: -1,
@@ -125,17 +128,30 @@ function commandFailed(
 	);
 }
 
+// A command's result: whether any status evidence came with it, its failure in the history, and
+// its latest verdict, which a later pass of the same command replaces.
+function recordCommandVerdict(
+	acc: EventAccumulator,
+	command: string,
+	failed: boolean,
+	verdictKnown: boolean,
+): void {
+	if (verdictKnown) acc.commandStatusEvidence = true;
+	if (failed) acc.failedCommands.push(command);
+	if (failed || verdictKnown) acc.lastVerdict.set(command, failed);
+}
+
 export function recordToolResult(acc: EventAccumulator, event: ToolResultEvent): void {
 	const text = eventTextForClassification(event);
 	if (text === undefined) return;
 	const resultCommand = acc.pendingCommand;
-	if (resultCommand !== undefined) recordFinalCheck(acc, resultCommand, text, event.exitCode);
-	if (resultCommand !== undefined && (event.exitCode !== undefined || commandStatusKnown(text))) {
-		acc.commandStatusEvidence = true;
-	}
 	const errorType = classifyErrorText(text);
 	const failed = commandFailed(text, event.exitCode, resultCommand, errorType);
-	if (resultCommand !== undefined && failed) acc.failedCommands.push(resultCommand);
+	if (resultCommand !== undefined) {
+		recordFinalCheck(acc, resultCommand, text, event.exitCode);
+		const verdictKnown = event.exitCode !== undefined || commandStatusKnown(text);
+		recordCommandVerdict(acc, resultCommand, failed, verdictKnown);
+	}
 	if (failed && errorType !== undefined) {
 		acc.errors.push({ message: text.slice(0, 500), type: errorType });
 	}

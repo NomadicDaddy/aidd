@@ -10,7 +10,7 @@ import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts
 import type { FinalizeIterationResult, MoveFn, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { writeRunSummary } from './artifacts.ts';
-import { buildFeatureBlockingContext } from './blocking-context.ts';
+import { blockedCauseNote, buildFeatureBlockingContext } from './blocking-context.ts';
 import {
 	destroyedLeasedFeaturesNote,
 	featureContractIssuesNote,
@@ -252,19 +252,16 @@ export async function endRunIfIterationGuardTripped(input: {
 			recoverySummary,
 		);
 	}
-	// Point the run summary at the same gate evidence the feature record carries, so an
-	// unaccepted completion reads as "these gate(s) blocked it" instead of only the opaque
-	// completion_marker_missing_or_unaccepted code.
+	// Point the run summary at what ended the iteration, the backend's own stop first, then the gate
+	// evidence the feature record carries, so an unaccepted completion reads as its cause instead of
+	// only the opaque completion_marker_missing_or_unaccepted code.
 	const markerEvidence = buildFeatureBlockingContext(
 		finalize.details,
 		finalize.featureScope.completionMarkerIssue,
 		new Date().toISOString(),
 	);
-	const gateNote =
-		markerEvidence.commands.length > 0
-			? `; blocking gate(s): ${markerEvidence.commands.join(', ')}`
-			: '';
-	const markerSummary = `${finalize.displayedSummary}; ${finalize.featureScope.completionMarkerIssue}: completed allowed feature(s): ${finalize.featureScope.unacceptedCompletedFeatures.join(', ')}${gateNote}`;
+	const causeNote = blockedCauseNote(finalize.details, markerEvidence.commands);
+	const markerSummary = `${finalize.displayedSummary}; ${finalize.featureScope.completionMarkerIssue}: completed allowed feature(s): ${finalize.featureScope.unacceptedCompletedFeatures.join(', ')}${causeNote}`;
 	move({ summary: markerSummary, type: 'complete' });
 	return await writeRunSummary(
 		deps,

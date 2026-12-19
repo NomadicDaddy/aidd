@@ -55,11 +55,15 @@ export interface IterationDetails {
 	 * is not silently discarded along with the noise. */
 	advisories?: string[];
 	commands: string[];
+	/** Commands whose last run with a known verdict failed: a gate that failed and then passed is
+	 * not here, so it is never named as what blocked the iteration. */
+	commandsFailingAtEnd: string[];
 	/** True when at least one command result carried a definitive pass/fail verdict (an exit code or
 	 * a [PASS]/[FAIL] marker). False means this backend gave us no way to tell gates apart, so an
 	 * empty failedCommands is "unknown", not "nothing failed". */
 	commandStatusEvidence: boolean;
 	errors: IterationError[];
+	/** Every command that failed at any point in the iteration, kept as its history. */
 	failedCommands: string[];
 	featureDescription?: string;
 	featureSlug?: string;

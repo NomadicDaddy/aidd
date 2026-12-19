@@ -54,6 +54,7 @@ export function extractIterationDetails(
 		filesEdited,
 		filesRead,
 		finalChecks,
+		lastVerdict,
 		providerError,
 	} = acc;
 
@@ -74,6 +75,9 @@ export function extractIterationDetails(
 	};
 	const details: IterationDetails = {
 		commands,
+		commandsFailingAtEnd: [...lastVerdict]
+			.filter(([, failed]) => failed)
+			.map(([command]) => command),
 		commandStatusEvidence,
 		errors,
 		failedCommands: uniqueOrdered(failedCommands),

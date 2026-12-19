@@ -553,6 +553,10 @@ a gap that both the database and the journal fail to take is lost; the panel log
 while coverage is unknown), and the `windowStart` it applied. A window's counts are complete only
 when `coveredSince` is at or before `windowStart`. The `catalog-usage` skill reads these.
 
+So after upgrading, a window reads unknown until it starts after the boundary that first start
+set: for the default 90-day window, that is 90 days after upgrading. A crash, a stop that could
+not finish cleanly, or a purge moves the boundary again, with the same wait.
+
 ## Stopping a run
 
 - **CLI:** press `Ctrl+C`. aidd writes `<project>/.aidd/.stop`, finishes the current iteration, and

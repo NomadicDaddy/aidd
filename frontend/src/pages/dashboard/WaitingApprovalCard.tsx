@@ -11,7 +11,8 @@ import { Badge } from '../../components/ui/badge.tsx';
 import { Card, CardHeader, cardHeaderLinkClass } from '../../components/ui/card.tsx';
 import { useDirector } from '../../hooks/useDirector.ts';
 import { toneText } from '../../lib/tones.ts';
-import { BlockedRunRow, SuggestionRow, WaitingFeatureRow } from './WaitingApprovalRows.tsx';
+import { BlockedRunRow, SuggestionRow } from './WaitingApprovalRows.tsx';
+import { WaitingFeatureRow } from './WaitingFeatureRow.tsx';
 
 /**
  * Rows this card will show, and the boundary the Director Queue card reads to find its own content.

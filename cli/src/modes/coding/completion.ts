@@ -25,9 +25,9 @@ export interface CompletionEvaluation {
 	declaredPark: boolean;
 	selectedFeatureId: string | undefined;
 	shouldComplete: boolean;
-	/** The selected feature ended the iteration parked as waiting_approval because its live
-	 * verification was blocked — either rejected from a false completion claim, or parked by the
-	 * agent itself. Either way the iteration produced a correct outcome, not nothing. */
+	/** The selected feature ended the iteration parked because its live verification was blocked:
+	 * either rejected from a false completion claim (as blocked), or parked by the agent itself (as
+	 * waiting_approval). Either way the iteration produced a correct outcome, not nothing. */
 	verificationBlockedParked: boolean;
 }
 
@@ -73,8 +73,8 @@ export async function evaluateFeatureCompletion(
 
 	if (reportedCompletion && selectedFeatureId !== undefined) {
 		// "Could not verify" is "not done": a completed/passes:true claim whose own prose admits the
-		// feature's live verification was blocked or skipped is rejected and the feature routed to
-		// waiting_approval, never counted as a completion.
+		// feature's live verification was blocked or skipped is rejected and the feature parked as
+		// blocked, never counted as a completion.
 		const admission = detectBlockedVerificationAdmission(result.events);
 		if (
 			admission &&
@@ -89,7 +89,7 @@ export async function evaluateFeatureCompletion(
 			return {
 				...base,
 				completionMarkerIgnored: parked
-					? `${blocked}; feature parked as waiting_approval`
+					? `${blocked}; feature parked as blocked`
 					: `${blocked}; ${vanishedFeatureNote(selectedFeatureId)} so it could not be parked`,
 				verificationBlockedParked: parked,
 			};

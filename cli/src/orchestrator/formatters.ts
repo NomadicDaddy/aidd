@@ -95,7 +95,7 @@ export function formatRecoverySummary(
 ): string {
 	const recovery = details.outcome.activeVerificationRecovery;
 	if (!recovery) return summary;
-	return `${summary}; active_verification_recovery: ${recovery.timedOutCommand}; targeted verification passed; status set to waiting_approval`;
+	return `${summary}; active_verification_recovery: ${recovery.timedOutCommand}; targeted verification passed; status set to blocked`;
 }
 
 export function formatToolArgs(args: unknown): string {

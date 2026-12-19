@@ -16,7 +16,7 @@ import { SessionHolds } from '../../backend/src/services/pipeline/sessionHold.ts
 import { StepExecutor } from '../../backend/src/services/pipeline/stepExecutor.ts';
 
 const NO_WORK_SUMMARY =
-	'No eligible incomplete coding features are available; 2 feature(s) are dependency-blocked; 1 feature(s) are pending approval';
+	'No eligible incomplete coding features are available; 2 feature(s) are dependency-blocked; 1 feature(s) are parked (waiting on approval, a named condition or acceptance)';
 
 interface StepRow {
 	id: string;

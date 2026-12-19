@@ -7,6 +7,7 @@ import type {
 } from './types.ts';
 
 import { indexFeaturesByRef } from './indexByRef.ts';
+import { isFeatureParked } from './statuses.ts';
 
 export function featureMatchesQuery(feature: Feature, query: FeatureQuery = {}): boolean {
 	const directory = feature.directory ?? feature.id;
@@ -86,6 +87,9 @@ function escapeRegExp(value: string): string {
 
 export function summarizeFeatures(features: Feature[]): FeatureStats {
 	const stats: FeatureStats = {
+		awaitingAcceptance: features.filter((feature) => feature.status === 'awaiting_acceptance')
+			.length,
+		blocked: features.filter((feature) => feature.status === 'blocked').length,
 		byCategoryPriority: [],
 		closed: features.filter(isFeatureComplete).length,
 		// Resolved within the array handed in, which every caller populates with the whole inventory.
@@ -95,14 +99,14 @@ export function summarizeFeatures(features: Feature[]): FeatureStats {
 		dependencyBlocked: features.filter(
 			(feature) =>
 				isFeatureOutstanding(feature) &&
-				feature.status !== 'waiting_approval' &&
+				!isFeatureParked(feature) &&
 				!dependenciesAreSatisfied(feature, features),
 		).length,
 		failing: features.filter(
 			(feature) =>
 				!isFeatureComplete(feature) &&
 				!isFeatureDeferred(feature) &&
-				feature.status !== 'waiting_approval',
+				!isFeatureParked(feature),
 		).length,
 		open: features.filter(
 			(feature) => feature.status !== 'completed' && isFeatureOutstanding(feature),
@@ -141,7 +145,7 @@ export function selectFeatureCandidates(
 	return features
 		.filter((feature) => feature.passes !== true)
 		.filter((feature) => feature.status !== 'completed')
-		.filter((feature) => feature.status !== 'waiting_approval')
+		.filter((feature) => !isFeatureParked(feature))
 		.filter((feature) => !isFeatureDeferred(feature))
 		.filter((feature) => options.includeAudit || !isAuditFinding(feature))
 		.filter((feature) => dependenciesAreSatisfied(feature, allFeatures))

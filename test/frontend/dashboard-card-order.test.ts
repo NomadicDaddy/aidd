@@ -25,10 +25,10 @@ describe('dashboard project summary contract', () => {
 	});
 
 	test('feature cards consume only the server-projected preview', async () => {
-		const [featureStatusCard, waitingApprovalCard, waitingApprovalRows] = await Promise.all([
+		const [featureStatusCard, waitingApprovalCard, waitingFeatureRow] = await Promise.all([
 			readDashboardSource('FeatureStatusCard.tsx'),
 			readDashboardSource('WaitingApprovalCard.tsx'),
-			readDashboardSource('WaitingApprovalRows.tsx'),
+			readDashboardSource('WaitingFeatureRow.tsx'),
 		]);
 		// The projection moved to the server. These cards take bounded previews and their true
 		// totals; flattening every project's feature records in the browser is what made the page
@@ -38,7 +38,7 @@ describe('dashboard project summary contract', () => {
 		expect(featureStatusCard).not.toContain('ProjectDetail');
 		expect(waitingApprovalCard).toContain('features: DashboardWaitingFeature[]');
 		expect(waitingApprovalCard).not.toContain('project.featureStatus');
-		expect(waitingApprovalRows).toContain('feature: FeatureStatusEntry');
+		expect(waitingFeatureRow).toContain('feature: FeatureStatusEntry');
 	});
 });
 

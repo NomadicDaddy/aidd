@@ -1,3 +1,4 @@
+import { PARKED_FEATURE_STATUSES } from 'aidd-shared/metadata/features';
 import { recentActivityEntries } from 'aidd-shared/runs/activity';
 
 import type { ProjectSummaryDto } from '../../types.ts';
@@ -193,7 +194,8 @@ function waitingApproval(projects: ProjectSummaryDto[]): {
 	let total = 0;
 	for (const project of projects) {
 		for (const feature of project.featureStatus) {
-			if (feature.status !== 'waiting_approval') continue;
+			// Every parked status: waiting on approval, blocked on a named condition, or awaiting acceptance.
+			if (feature.status === null || !PARKED_FEATURE_STATUSES.has(feature.status)) continue;
 			total += 1;
 			if (features.length < DASHBOARD_PREVIEW_ROWS) {
 				features.push({ feature, projectId: project.id, projectName: project.name });

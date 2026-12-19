@@ -1,4 +1,8 @@
-import type { ProjectFeature, ProjectRoadmapSummary } from '../../../api/types.ts';
+import type {
+	ProjectFeature,
+	ProjectFeatureStatus,
+	ProjectRoadmapSummary,
+} from '../../../api/types.ts';
 import type { Tone } from '../../../lib/tones.ts';
 
 import { featureMatchesPriorityFilter } from './featurePriorityFilters.ts';
@@ -15,9 +19,18 @@ export const FEATURE_STATUS_OPTIONS = [
 	'backlog',
 	'in_progress',
 	'waiting_approval',
+	'blocked',
+	'awaiting_acceptance',
 	'completed',
 	'deferred',
 ] as const;
+
+/** The statuses the panel may set inline. A run parks a record as blocked, and only `aidd records`
+ * moves one into or out of awaiting acceptance, so neither is offered. */
+export const INLINE_FEATURE_STATUS_OPTIONS = FEATURE_STATUS_OPTIONS.filter(
+	(option): option is ProjectFeatureStatus =>
+		option !== 'blocked' && option !== 'awaiting_acceptance',
+);
 
 export type FeatureStatusFilter = 'all' | 'incomplete' | (typeof FEATURE_STATUS_OPTIONS)[number];
 

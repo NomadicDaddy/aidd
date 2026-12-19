@@ -1,4 +1,8 @@
-import type { GateBlockingContext } from 'aidd-shared/metadata/features';
+import {
+	type FeatureParkKind,
+	type GateBlockingContext,
+	parkWaitsOn,
+} from 'aidd-shared/metadata/features';
 
 import type { IterationDetails } from '../details/types.ts';
 
@@ -13,11 +17,13 @@ const gateCommandPattern =
 // Assemble the blocking context persisted onto a feature at parking time. The evidence is
 // best-effort — drawn from the iteration details already computed for the run — so an operator (and
 // the next run's agent) can see WHICH gate failed and a slice of its output instead of approving a
-// blind bounce.
+// blind bounce. Given the park's kind, it also names what clears the park (waitsOn), as a `blocked`
+// record must.
 export function buildFeatureBlockingContext(
 	details: IterationDetails,
 	reason: string,
 	parkedAt: string,
+	kind?: FeatureParkKind,
 ): GateBlockingContext {
 	const recovery = details.outcome.activeVerificationRecovery;
 	const commands = recovery
@@ -29,6 +35,7 @@ export function buildFeatureBlockingContext(
 		outputExcerpt: blockingExcerpt(details),
 		parkedAt,
 		reason,
+		...(kind === undefined ? {} : { kind, waitsOn: parkWaitsOn(kind) }),
 	};
 }
 

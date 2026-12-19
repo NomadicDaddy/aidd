@@ -92,7 +92,7 @@ describe('finalizeHeldWorktree', () => {
 		// The durable pin, written before the record was published as held.
 		expect(await readHeldPinFile(canonical.projectDir, 'run1')).toEqual(result.held);
 		const record = await canonicalRecord(canonical.projectDir);
-		expect(record).toMatchObject({ passes: false, status: 'waiting_approval' });
+		expect(record).toMatchObject({ passes: false, status: 'blocked' });
 		expect(record['completedAt']).toBeUndefined();
 		expect(record['shippedVersion']).toBeUndefined();
 		expect(record['blockingContext']).toMatchObject({

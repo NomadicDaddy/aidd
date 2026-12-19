@@ -38,6 +38,9 @@ export interface FeatureStatusEntry {
 	title: string;
 	type: FeatureStatusType;
 	updatedAt: null | string;
+	/** What a parked record waits on: a blocked record's waitsOn, or who accepts one awaiting acceptance
+	 * and what they owe. Absent for every other record. */
+	waitsOn?: string;
 }
 
 export type ProjectFeatureStatus =
@@ -50,9 +53,9 @@ export interface ProjectFeatureApproval {
 	source: string;
 }
 
-// Why a feature was parked as waiting_approval — the failing gate command(s), an output excerpt,
-// and the machine reason. Persisted by the orchestrator at parking time (see the CLI
-// buildFeatureBlockingContext helper) so the operator sees what they are approving past.
+// Why a run parked a feature as blocked — the failing gate command(s), an output excerpt, the
+// machine reason and what clears it. Persisted by the orchestrator at parking time (see the CLI
+// buildFeatureBlockingContext helper) so the operator sees what the park waits on.
 /** Why a record is parked. A gate park carries the failing commands and output; a record held for
  * review ('held-for-review') carries the branch pin instead. */
 export interface ProjectFeatureBlockingContext {
@@ -63,6 +66,8 @@ export interface ProjectFeatureBlockingContext {
 	outputExcerpt?: string;
 	parkedAt: string;
 	reason: string;
+	/** Who or what clears the park. */
+	waitsOn?: string;
 }
 
 export interface ProjectFeature {

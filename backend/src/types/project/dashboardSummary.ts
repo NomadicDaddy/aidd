@@ -95,8 +95,9 @@ export interface DashboardFeatureStatusBucketDto {
 }
 
 /**
- * A feature parked on `waiting_approval`. `projectId` is the opaque project id the approve and
- * dismiss mutations take, not the route id the Feature Status rows link with.
+ * A parked feature (`waiting_approval`, `blocked` or `awaiting_acceptance`). `projectId` is the
+ * opaque project id the approve and dismiss mutations take, not the route id the Feature Status
+ * rows link with.
  */
 export interface DashboardWaitingFeatureDto {
 	feature: WebFeatureStatusEntryDto;

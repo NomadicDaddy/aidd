@@ -82,7 +82,7 @@ describe('an edit between two of its writes', () => {
 		});
 		expect(result).toEqual({ pending: `${NOTES} changed while it was written` });
 		expect(await readFile(aidd(projectDir, NOTES), 'utf8')).toBe('someone else\n');
-		expect(await readFile(aidd(projectDir, RECORD), 'utf8')).toContain('waiting_approval');
+		expect(await readFile(aidd(projectDir, RECORD), 'utf8')).toContain('blocked');
 		expect(await readHeldPinFile(projectDir, pin.runId)).toBeUndefined();
 		const report = await checkPending(projectDir, pin.runId);
 		expect(report?.lines.join('\n')).toContain(`--keep "${NOTES}=`);

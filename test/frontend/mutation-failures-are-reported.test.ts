@@ -60,8 +60,8 @@ describe('mutation failures are reported', () => {
 	test.each([
 		['pages/dashboard/WaitingApprovalRows.tsx', 'launchSuggestion.mutate('],
 		['pages/dashboard/WaitingApprovalRows.tsx', 'dismissSuggestion.mutate('],
-		['pages/dashboard/WaitingApprovalRows.tsx', 'approveMutation.mutate('],
-		['pages/dashboard/WaitingApprovalRows.tsx', 'dismissMutation.mutate('],
+		['pages/dashboard/WaitingFeatureRow.tsx', 'approveMutation.mutate('],
+		['pages/dashboard/WaitingFeatureRow.tsx', 'statusMutation.mutate('],
 		['pages/recipes/RecipesPage.tsx', 'recipes.launchRecipe.mutate('],
 		['pages/runs/useRunsPage.ts', 'pipelineSessions.stopSession.mutate('],
 	])('%s %s reports at the call site', (file, marker) => {

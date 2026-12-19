@@ -13,8 +13,9 @@ import { returnGateParkedRecords } from '../../cli/src/orchestrator/run/gate-par
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
-// A completion a red gate kept from committing was parked as waiting_approval and nothing returned
-// it once the gate was green again (parked-records-wait-on-a-named-condition, Phillip #11009).
+// A completion a red gate kept from committing was parked and nothing returned it once the gate was
+// green again. A run park is now `blocked` with its kind; one with no kind is a record parked before
+// that, still `waiting_approval`, and a person moves it (parked-records-wait-on-a-named-condition, Phillip #11009).
 
 let dir = '';
 let store: FileAiddStore;
@@ -39,13 +40,14 @@ function parked(id: string, context?: Partial<GateBlockingContext>): Feature {
 					parkedAt: '2026-11-01T00:00:00.000Z',
 					reason: 'completion_pending_commit',
 					...context,
+					...(context.kind === undefined ? {} : { waitsOn: 'whatever clears it' }),
 				};
 	return {
 		description: id,
 		id,
 		notes: ['earlier note'],
 		passes: false,
-		status: 'waiting_approval',
+		status: blockingContext?.kind === undefined ? 'waiting_approval' : 'blocked',
 		title: id,
 		...(blockingContext ? { blockingContext } : {}),
 	};
@@ -92,7 +94,8 @@ describe('a green, committed coding run returns records a red gate alone parked'
 		expect(notes[1]).toContain(
 			'parked because bun run smoke:qc kept its completion from committing',
 		);
-		for (const id of ['verification-parked', 'no-kind-parked', 'born-waiting']) {
+		expect((await store.readFeature('verification-parked')).status).toBe('blocked');
+		for (const id of ['no-kind-parked', 'born-waiting']) {
 			expect((await store.readFeature(id)).status).toBe('waiting_approval');
 		}
 	});
@@ -114,7 +117,7 @@ describe('a green, committed coding run returns records a red gate alone parked'
 			[],
 		);
 		expect(returned).toEqual(['never-committed']);
-		expect((await store.readFeature('parked-this-run')).status).toBe('waiting_approval');
+		expect((await store.readFeature('parked-this-run')).status).toBe('blocked');
 		const notes = (await store.readFeature('never-committed'))['notes'] as string[];
 		expect(notes[1]).toContain('parked because its completion was never committed');
 	});
@@ -138,7 +141,7 @@ describe('a green, committed coding run returns records a red gate alone parked'
 				await returnGateParkedRecords({ store }, { mode }, acc, exitCode, residual),
 			).toEqual([]);
 		}
-		expect((await store.readFeature('gate-parked')).status).toBe('waiting_approval');
+		expect((await store.readFeature('gate-parked')).status).toBe('blocked');
 	});
 });
 
@@ -162,6 +165,13 @@ describe('each park site records its kind', () => {
 		await parkBlockedVerificationFeature(store, 'unverified', {
 			excerpt: 'could not verify',
 			phrase: 'could not verify',
+		});
+		expect(await store.readFeature('finished')).toMatchObject({
+			blockingContext: {
+				kind: 'failed-gate',
+				waitsOn: expect.stringContaining('returns to backlog'),
+			},
+			status: 'blocked',
 		});
 		expect((await store.readFeature('finished')).blockingContext?.kind).toBe('failed-gate');
 		expect((await store.readFeature('unverified')).blockingContext?.kind).toBe(

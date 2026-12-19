@@ -23,11 +23,12 @@ const heldRecord = {
 		kind: 'held-for-review',
 		parkedAt: '2026-12-17T00:00:00.000Z',
 		reason: 'held for review',
+		waitsOn: 'aidd land of branch aidd/run-r1',
 	},
 	dependencies: [],
 	id: 'held-feature',
 	passes: false,
-	status: 'waiting_approval',
+	status: 'blocked',
 	title: 'Held feature',
 };
 
@@ -68,22 +69,29 @@ describe('the panel refuses to move a held record', () => {
 	});
 
 	test('an inline status change answers 409, and the record is unchanged', async () => {
-		const context = await contextWith(heldRecord);
-		for (const status of ['backlog', 'deferred']) {
-			const err = await refusal(
-				updateFeatureStatus(context, 'p', 'held-feature', status, () =>
-					Promise.resolve(false),
-				),
-			);
-			expect(err.status).toBe(409);
+		// A record held before `blocked` existed is still waiting_approval until its one-time move.
+		for (const record of [heldRecord, { ...heldRecord, status: 'waiting_approval' }]) {
+			const context = await contextWith(record);
+			for (const status of ['backlog', 'deferred']) {
+				const err = await refusal(
+					updateFeatureStatus(context, 'p', 'held-feature', status, () =>
+						Promise.resolve(false),
+					),
+				);
+				expect(err.status).toBe(409);
+			}
+			const store = await context.storeForProject('p');
+			expect((await store.readFeature('held-feature')).status).toBe(record.status);
 		}
-		const store = await context.storeForProject('p');
-		expect((await store.readFeature('held-feature')).status).toBe('waiting_approval');
 	});
 
 	test('a waiting record that is not held still approves', async () => {
 		const { blockingContext: _held, ...plain } = heldRecord;
-		const context = await contextWith({ ...plain, id: 'plain-feature' });
+		const context = await contextWith({
+			...plain,
+			id: 'plain-feature',
+			status: 'waiting_approval',
+		});
 		const approved = await approveFeature(context, 'p', 'plain-feature', {
 			decision: null,
 			decisionRequired: false,
@@ -97,6 +105,7 @@ describe('the panel refuses to move a held record', () => {
 			{ ...heldRecord, blockingContext: undefined, id: 'z-plain' } as never,
 		]);
 		expect(held?.heldBranch).toBe('aidd/run-r1');
+		expect(held?.waitsOn).toBe('aidd land of branch aidd/run-r1');
 		expect(plain).not.toHaveProperty('heldBranch');
 	});
 });

@@ -2097,7 +2097,7 @@ describe('orchestrator triumvirate safety envelope', () => {
 			expect(backend.calls).toBe(2);
 			expect(backend.inputs[1]?.text).toContain('previous attempt was stopped for flailing');
 			expect(exitCode).toBe(orchestratorExitCodes.flailing);
-			expect((await store.readFeature('feature-core')).status).toBe('waiting_approval');
+			expect((await store.readFeature('feature-core')).status).toBe('blocked');
 			const [runSummary] = (await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8'))
 				.trim()
 				.split(/\r?\n/)

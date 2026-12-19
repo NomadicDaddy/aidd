@@ -109,7 +109,7 @@ describe('aidd land --close-session', () => {
 		await step.finish(0, { seam: dieAt('file', 1) });
 		expect((await close(projectDir)).ok).toBe(true);
 		expect(await pinNow(projectDir)).toMatchObject({ closedBy: {}, head });
-		expect((await readRecord(projectDir, 'two'))['status']).toBe('waiting_approval');
+		expect((await readRecord(projectDir, 'two'))['status']).toBe('blocked');
 	});
 
 	test('leaves the session open when that publication needs settling', async () => {

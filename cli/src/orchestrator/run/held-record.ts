@@ -1,8 +1,8 @@
 // The held write-back rule (Alice #102050): a held run's feature-record changes reach the canonical
 // store as a merged run's do, except that a record the run moved to `completed` is written back as
-// `waiting_approval`, parked `held-for-review` with the branch pin. Its code hasn't reached main,
-// so nothing may read it as landed, and agents skip `waiting_approval` so nobody re-picks it. A
-// person completes it after `aidd land`, through `aidd records change`.
+// `blocked`, parked `held-for-review` with the branch pin. Its code hasn't reached main, so nothing
+// may read it as landed, and no run selects a `blocked` record, so nobody re-picks it. A person
+// completes it after `aidd land`, through `aidd records change`.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
@@ -11,6 +11,7 @@ import {
 	HELD_FOR_REVIEW_PARK_KIND,
 	type HeldBlockingContext,
 	heldForReview,
+	heldWaitsOn,
 } from 'aidd-shared/metadata/features';
 import { serializeFeatureFile } from 'aidd-shared/metadata/store/serialize';
 
@@ -52,9 +53,10 @@ export function heldRecord(record: Feature, pin: HeldRunPin, parkedAt: string): 
 			kind: HELD_FOR_REVIEW_PARK_KIND,
 			parkedAt,
 			reason: parkReason(pin),
+			waitsOn: heldWaitsOn(pin.branch),
 		},
 		passes: false,
-		status: 'waiting_approval',
+		status: 'blocked',
 	};
 }
 

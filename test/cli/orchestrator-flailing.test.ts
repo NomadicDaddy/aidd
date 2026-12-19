@@ -105,6 +105,6 @@ describe('flailing nudge at the orchestration level', () => {
 				'utf8',
 			),
 		) as { status: string };
-		expect(feature.status).toBe('waiting_approval');
+		expect(feature.status).toBe('blocked');
 	});
 });

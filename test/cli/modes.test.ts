@@ -1146,7 +1146,7 @@ describe('mode handlers', () => {
 		expect(result.artifacts?.verificationBlockedParked).toBe('feature-live');
 		expect(result.artifacts?.completionMarkerIgnored).toContain('blocked or skipped');
 		expect(result.summary).toContain('completion marker ignored');
-		expect(feature.status).toBe('waiting_approval');
+		expect(feature.status).toBe('blocked');
 		expect(feature.passes).toBe(false);
 		expect(feature.blockingContext?.reason).toBe('verification_blocked_claimed_complete');
 		expect(feature.blockingContext).toMatchObject({
@@ -1198,10 +1198,12 @@ describe('mode handlers', () => {
 		const feature = await store.readFeature('feature-live');
 		expect(result.artifacts?.verificationBlockedParked).toBe('feature-live');
 		expect(result.artifacts?.completedFeature).toBeNull();
-		expect(result.summary).toContain('parked feature-live as waiting_approval');
+		expect(result.summary).toContain('parked feature-live (live verification blocked)');
 		// The run still exits 0 with stopReason 'completed', so the summary marker is the only
 		// thing that stops the runs row — and any pipeline session built from it — reading green.
 		expect(result.summary).toContain(parkedWorkMarker);
+		// The agent's own STOP-AND-PARK stays waiting_approval; only a run's park is blocked.
+		expect(feature.status).toBe('waiting_approval');
 		expect(feature.blockingContext?.reason).toBe('verification_blocked_self_parked');
 		expect(feature.blockingContext).toMatchObject({
 			outputExcerpt: expect.stringContaining('remains unavailable'),
@@ -1261,7 +1263,7 @@ describe('mode handlers', () => {
 		expect(feature.blockingContext?.parkedAt).not.toBe('2026-07-20T15:44:16.150Z');
 		// Parking the only eligible feature routes through the no-work branch, whose bare text
 		// ("no approved incomplete feature work") reads as if the run found nothing to do.
-		expect(result.summary).toContain('parked feature-live as waiting_approval');
+		expect(result.summary).toContain('parked feature-live (live verification blocked)');
 	});
 
 	// run_1784560908095_4a64746b: `--feature <id>` re-dispatched a feature the previous run had

@@ -5,16 +5,12 @@ import { type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 
-import type { FeatureStatusEntry, RunRecord, SuggestionRecord } from '../../api/types.ts';
+import type { RunRecord, SuggestionRecord } from '../../api/types.ts';
 
 import { ExecutionIdentityBadges } from '../../components/shared/ExecutionIdentityBadges.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { useDirector } from '../../hooks/useDirector.ts';
-import {
-	useApproveProjectFeature,
-	useUpdateProjectFeatureStatus,
-} from '../../hooks/useProjectFeatures.ts';
 import { riskLabel, riskTone } from '../../lib/directorConstants.ts';
 import { reportFailure } from '../../lib/failureToast.ts';
 import { formatRelativeAge } from '../../lib/formatters.ts';
@@ -28,10 +24,10 @@ export type WaitingApprovalKind = 'run' | 'suggestion' | 'waiting_feature';
 const WAITING_KIND_LABEL: Record<WaitingApprovalKind, string> = {
 	run: 'Run awaiting action',
 	suggestion: 'Director suggestion',
-	waiting_feature: 'Feature awaiting approval',
+	waiting_feature: 'Parked feature',
 };
 
-const ROW_CLASS = 'rounded-md border border-border bg-card/75 p-3 ';
+export const ROW_CLASS = 'rounded-md border border-border bg-card/75 p-3 ';
 
 /** The suggestion row reads its own width, so it is its own query container. */
 const SUGGESTION_ROW_CLASS = `${ROW_CLASS}@container`;
@@ -51,7 +47,7 @@ const SUGGESTION_ROW_CLASS = `${ROW_CLASS}@container`;
  * divider would make that emptiness read as a gap rather than as margin. On the title line they sit
  * at the card's right edge, which is where the eye already is when it finishes the description.
  */
-function RowHeader({
+export function RowHeader({
 	action,
 	age,
 	badge,
@@ -185,74 +181,6 @@ export function SuggestionRow({
 					</Button>
 				</div>
 			</div>
-		</li>
-	);
-}
-
-/** A waiting_approval feature row — manages its own approve/status-change mutation state. */
-export function WaitingFeatureRow({
-	feature,
-	projectId,
-	projectName,
-	showKind,
-}: {
-	feature: FeatureStatusEntry;
-	projectId: string;
-	projectName: string;
-	showKind: boolean;
-}) {
-	const approveMutation = useApproveProjectFeature(projectId);
-	const dismissMutation = useUpdateProjectFeatureStatus(projectId);
-	const pending = approveMutation.isPending || dismissMutation.isPending;
-	const title = feature.title ?? feature.id;
-	// A record held for review waits on a branch, not on this queue: approving or dismissing it here
-	// would erase the branch pin (the backend refuses both), so the row says where it waits instead.
-	const held = feature.heldBranch;
-	return (
-		<li className={ROW_CLASS}>
-			<RowHeader
-				action={
-					held !== undefined ? (
-						<Badge tone="amber">Held for review on {held}</Badge>
-					) : (
-						<>
-							<Button
-								aria-label={`Approve feature: ${title}`}
-								disabled={pending}
-								onClick={() =>
-									approveMutation.mutate(
-										{ decisionRequired: false, featureId: feature.id },
-										{ onError: reportFailure('Approving the feature') },
-									)
-								}
-								size="compact"
-								variant="secondary">
-								<Check className="h-3.5 w-3.5" />
-								Approve
-							</Button>
-							<Button
-								aria-label={`Dismiss feature: ${title}`}
-								disabled={pending}
-								onClick={() =>
-									dismissMutation.mutate(
-										{ featureId: feature.id, status: 'backlog' },
-										{ onError: reportFailure('Dismissing the feature') },
-									)
-								}
-								size="compact"
-								variant="ghost">
-								<X className="h-3.5 w-3.5" />
-								Dismiss
-							</Button>
-						</>
-					)
-				}
-				age={formatRelativeAge(feature.updatedAt)}
-				kind="waiting_feature"
-				project={projectName}
-				showKind={showKind}
-				title={title}
-			/>
 		</li>
 	);
 }

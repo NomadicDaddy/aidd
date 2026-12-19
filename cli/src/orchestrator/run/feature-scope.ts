@@ -2,6 +2,7 @@ import type { AgentEvent } from 'aidd-shared/backends/types';
 import type { AiddStore, FeatureReadFailure } from 'aidd-shared/metadata/store';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 
+import { isFeatureParked } from 'aidd-shared/metadata/features';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 import { extractStructuredResult } from 'aidd-shared/orchestrator/result';
 
@@ -36,9 +37,9 @@ export async function claimSelectedFeatureForIteration(
 	if (feature.status === 'in_progress') return { featureId: work.id, vanished: false };
 	// A parked feature is waiting on a human decision, so claiming it must never silently un-park it
 	// — that would erase the decision and orphan the blockingContext the queue renders. Selection
-	// already filters waiting_approval (selectNextFeature), so this is unreachable today; it is here
+	// already filters every parked status (selectNextFeature), so this is unreachable today; it is here
 	// so a future selection change cannot quietly turn a park back into open work.
-	if (feature.status === 'waiting_approval') return { featureId: work.id, vanished: false };
+	if (isFeatureParked(feature)) return { featureId: work.id, vanished: false };
 	// Deferred is the owner's decision, and selection filters it the same way. Claiming one must
 	// not turn it back into open work either.
 	if (feature.status === 'deferred') return { featureId: work.id, vanished: false };

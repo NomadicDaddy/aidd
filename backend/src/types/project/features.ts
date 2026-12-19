@@ -33,6 +33,9 @@ export interface WebFeatureStatusEntryDto {
 	title: string;
 	type: WebFeatureStatusType;
 	updatedAt: null | string;
+	/** What a parked record waits on: a blocked record's waitsOn, or who accepts one awaiting acceptance
+	 * and what they owe. Absent for every other record. */
+	waitsOn?: string;
 }
 
 export interface ProjectFeatureDto {

@@ -35,7 +35,7 @@ async function expectUntouched({ before, dir, projectDir }: Awaited<ReturnType<t
 	expect(await pinNow(projectDir)).toEqual(before);
 	expect(await readRecord(projectDir, 'one')).toMatchObject({
 		blockingContext: { held: { head: before.head } },
-		status: 'waiting_approval',
+		status: 'blocked',
 	});
 	expect(await lockedWorktrees(projectDir)).toBe(1);
 	expect(existsSync(dir)).toBe(true);
@@ -61,7 +61,7 @@ describe('a step that adds to the hold', () => {
 			const parked = await readRecord(projectDir, id);
 			expect(parked).toMatchObject({
 				blockingContext: { held: { head, runId: HOLD } },
-				status: 'waiting_approval',
+				status: 'blocked',
 			});
 			expect(JSON.stringify(parked)).not.toContain(first);
 		}
@@ -78,7 +78,7 @@ describe('a step that adds to the hold', () => {
 		await put(dir, recordPath('two'), record('two', 'completed'));
 		expect((await step.finish()).mergeStatus).toBe('held');
 		expect((await pinNow(projectDir)).head).toBe(head);
-		expect((await readRecord(projectDir, 'two'))['status']).toBe('waiting_approval');
+		expect((await readRecord(projectDir, 'two'))['status']).toBe('blocked');
 	});
 
 	test('a record reopened by validate goes back reopened', async () => {
@@ -106,7 +106,7 @@ describe('a step that adds to the hold', () => {
 		expect(result.mergeStatus).toBe('noop');
 		expect(result.overrideExitCode).toBeUndefined();
 		expect(await pinNow(projectDir)).toMatchObject({ head, session: SESSION });
-		expect((await readRecord(projectDir, 'one'))['status']).toBe('waiting_approval');
+		expect((await readRecord(projectDir, 'one'))['status']).toBe('blocked');
 		const next = await joinStep(projectDir, 'run3');
 		expect(next.worktree.dir).toBe(dir);
 	});
@@ -236,6 +236,6 @@ describe('a joined step whose publication is cut short', () => {
 		await writeLog(dir, '001.log', 'first step\n');
 		await step.finish(0, { seam: dieAt('journal') });
 		await land({ pin: before, projectDir, root: '' });
-		expect((await readRecord(projectDir, 'two'))['status']).toBe('waiting_approval');
+		expect((await readRecord(projectDir, 'two'))['status']).toBe('blocked');
 	});
 });

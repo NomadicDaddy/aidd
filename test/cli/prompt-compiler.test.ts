@@ -217,7 +217,7 @@ describe('prompt compiler', () => {
 		expect(compiled.text).toContain(
 			'do not satisfy a criterion that requires driving the runtime surface',
 		);
-		expect(compiled.text).toContain('parks the feature as waiting_approval');
+		expect(compiled.text).toContain('parks the feature as blocked');
 	});
 
 	test('coding prompt requires verification to drive the shipped compile/render/serve layer', async () => {

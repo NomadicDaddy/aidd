@@ -20,6 +20,7 @@ import {
 	isValidFeatureStatus,
 	summarizeFeatures,
 } from './features.ts';
+import { assertStatusContext } from './features/statuses.ts';
 import { type IterationRecord } from './iterations.ts';
 import { metadataPath, STOP_FILE } from './paths.ts';
 import { type Roadmap, serializeRoadmap } from './roadmap.ts';
@@ -140,6 +141,9 @@ export class FileAiddStore implements AiddStore {
 		// Brand-new roadmap-planned work mapped beyond MVP is born waiting_approval
 		// (see store/status-policy.ts); updates to existing features never restatus.
 		const id = feature.directory ?? feature.id;
+		// A parked or accepted status carries its own context: blocked names what clears it, and a
+		// completed record that waited for acceptance carries the acceptance (statuses.ts).
+		assertStatusContext(feature, id);
 		const existingFeature = await readExistingFeature(this.metadataDir, id);
 		const resolved = await applyCreationStatusPolicy(feature, {
 			featureExists: () =>

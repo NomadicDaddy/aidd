@@ -173,7 +173,7 @@ export function activeVerificationRecoveryFor(
 	}
 	return {
 		commands: timeout.commands,
-		decision: 'waiting_approval',
+		decision: 'blocked',
 		failurePhase: 'verification',
 		reason: 'targeted_verification_passed_broad_gate_timed_out',
 		targetedEvidence: timeout.targetedEvidence,

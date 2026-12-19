@@ -1210,7 +1210,7 @@ describe('orchestrator transitions and exit mapping', () => {
 
 		expect(exitCode).toBe(orchestratorExitCodes.success);
 		await expect(store.readFeature('feature-core')).resolves.toMatchObject({
-			status: 'waiting_approval',
+			status: 'blocked',
 			passes: false,
 		});
 		const iterationJson = await readFile(
@@ -1219,7 +1219,7 @@ describe('orchestrator transitions and exit mapping', () => {
 		);
 		expect(iterationJson).toContain('"exitCode": 71');
 		expect(iterationJson).toContain('"status": "active_verification_recovery"');
-		expect(iterationJson).toContain('"decision": "waiting_approval"');
+		expect(iterationJson).toContain('"decision": "blocked"');
 		expect(iterationJson).toContain('Targeted route checks passed');
 		expect(iterationJson).toContain('bun run smoke:dev');
 		const runs = await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8');

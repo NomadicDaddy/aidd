@@ -13,7 +13,7 @@ import {
 	featureLaunchGate,
 	featurePassesDisagrees,
 } from './featureLaunchEligibility.ts';
-import { FEATURE_STATUS_OPTIONS } from './featuresUtils.ts';
+import { FEATURE_STATUS_OPTIONS, INLINE_FEATURE_STATUS_OPTIONS } from './featuresUtils.ts';
 import { stringValue } from './shared.ts';
 
 export interface FeatureDetailsActionProps {
@@ -121,7 +121,7 @@ export function FeatureStatusSelect({
 					{humanizeEnum(status)} (invalid)
 				</option>
 			) : null}
-			{FEATURE_STATUS_OPTIONS.map((option) => (
+			{INLINE_FEATURE_STATUS_OPTIONS.map((option) => (
 				<option key={option} value={option}>
 					{humanizeEnum(option)}
 				</option>

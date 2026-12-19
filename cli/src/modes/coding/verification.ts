@@ -3,6 +3,7 @@ import type { AiddStore } from 'aidd-shared/metadata/store';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 import type { AgentRunResult } from 'aidd-shared/orchestrator/result';
 
+import { parkWaitsOn } from 'aidd-shared/metadata/features';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 
 export interface BlockedVerificationAdmission {
@@ -12,7 +13,7 @@ export interface BlockedVerificationAdmission {
 
 // Admissions that the feature's designated live/runtime verification was blocked or skipped.
 // These only run against a response that simultaneously claims completed/passes:true, and a match
-// parks the feature as waiting_approval, so every pattern must be an unambiguous admission of
+// parks the feature as blocked, so every pattern must be an unambiguous admission of
 // "could not verify" — not general verification chatter. An agent that genuinely verified never
 // needs these phrasings; one that could not must not claim passes:true (see the
 // verification-blocked-should-park feature and the coding result contract's live-verification
@@ -128,7 +129,7 @@ export function detectBlockedVerificationAdmission(
 
 /**
  * Route a completed/passes:true claim whose response admitted blocked live verification to
- * waiting_approval instead: "could not verify" is "not done", not "done with a caveat". The
+ * blocked instead: "could not verify" is "not done", not "done with a caveat". The
  * admission is persisted as the feature's blockingContext so the decision queue (and the next
  * run's agent) sees exactly which verification never happened.
  *
@@ -154,9 +155,10 @@ export async function parkBlockedVerificationFeature(
 			outputExcerpt: admission.excerpt,
 			parkedAt,
 			reason: 'verification_blocked_claimed_complete',
+			waitsOn: parkWaitsOn('blocked-verification'),
 		},
 		passes: false,
-		status: 'waiting_approval',
+		status: 'blocked',
 		updatedAt: parkedAt,
 	});
 	return true;

@@ -233,8 +233,8 @@ export async function handlePostIteration(input: {
 		};
 	}
 	// Flailing stop: the run gave up after repeated non-productive iterations. Park the selected
-	// feature as waiting_approval (mirroring the active-verification recovery idiom) so the outcome is
-	// a clean "needs a human glance", not a silent failure leaving the feature stuck in_progress.
+	// feature as blocked (kind flailing, mirroring the active-verification recovery idiom) so the outcome
+	// is a clean "needs a human glance", not a silent failure leaving the feature stuck in_progress.
 	if (continuation.stopReason === 'flailing') {
 		const recoveredFeatureId = featureRecoveryTarget(work);
 		if (recoveredFeatureId !== undefined) {
@@ -251,9 +251,10 @@ export async function handlePostIteration(input: {
 						finalize.details,
 						'flailing',
 						parkedAt,
+						'flailing',
 					),
 					passes: false,
-					status: 'waiting_approval',
+					status: 'blocked',
 					updatedAt: parkedAt,
 				});
 			}

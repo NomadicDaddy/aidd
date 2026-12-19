@@ -21,12 +21,28 @@ export {
 	unsatisfiedDependencies,
 } from './features/query.ts';
 export {
+	FEATURE_STATUSES,
+	type FeatureStatus,
+	heldWaitsOn,
+	isFeatureParked,
+	isValidFeatureStatus,
+	OPEN_FEATURE_STATUSES,
+	PARKED_FEATURE_STATUSES,
+	parkWaitsOn,
+} from './features/statuses.ts';
+export {
 	buildDependencyTopology,
 	type FeatureDependencyTopology,
 	featureDependencyTopologySchema,
 } from './features/topology.ts';
 export {
+	type Acceptance,
+	type AcceptanceContext,
+	acceptanceContextSchema,
+	acceptanceSchema,
 	type Feature,
+	FEATURE_PARK_KINDS,
+	type FeatureParkKind,
 	type FeatureQuery,
 	featureSchema,
 	type FeatureSelectionOptions,
@@ -37,9 +53,4 @@ export {
 	type HeldBlockingContext,
 	heldForReview,
 } from './features/types.ts';
-export {
-	FEATURE_STATUSES,
-	isValidFeatureStatus,
-	validateFeatureCollection,
-	validateFeatureContract,
-} from './features/validation.ts';
+export { validateFeatureCollection, validateFeatureContract } from './features/validation.ts';

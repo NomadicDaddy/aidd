@@ -110,7 +110,7 @@ export function hasUnfinalizedAgentResultMarker(summary: null | string | undefin
 }
 
 // Marker the coding mode embeds in the run summary when it parked its selected feature instead
-// of completing it — live verification was blocked, so the feature moved to waiting_approval and
+// of completing it — live verification was blocked, so the feature was parked and
 // the eligible queue emptied. The run itself exits 0 with stopReason 'completed', so without this
 // the row classifies as a clean success and a pipeline session made of such runs reads fully done
 // while every feature it touched still needs a human.

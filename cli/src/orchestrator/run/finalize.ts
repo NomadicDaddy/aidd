@@ -200,9 +200,10 @@ export async function finalizeIteration(
 					details,
 					'active_verification_recovery',
 					parkedAt,
+					'verification-recovery',
 				),
 				passes: false,
-				status: 'waiting_approval',
+				status: 'blocked',
 				updatedAt: parkedAt,
 			});
 		}

@@ -89,7 +89,7 @@ describe('a session that holds its work', () => {
 			for (const id of ['one', 'two'])
 				expect(await readRecord(h.projectDir, id)).toMatchObject({
 					blockingContext: { held: { head: second, runId: 'run_1' } },
-					status: 'waiting_approval',
+					status: 'blocked',
 				});
 		});
 	}, 60_000);

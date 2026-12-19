@@ -96,7 +96,7 @@ export type FinalizeWorktree = (
  */
 // Which run outcomes keep what the run built. Success obviously; flailing too — the guard stops a
 // run whose LAST iterations went in circles, and earlier ones may have landed real commits. Those
-// are merged back and the feature parks as waiting_approval for a human, exactly as when flailing
+// are merged back and the feature parks as blocked (flailing) for a human, exactly as when flailing
 // reported exit 0. Every other non-zero code means the run failed and its checkout is discarded.
 export function keepsRunWork(exitCode: number): boolean {
 	return (

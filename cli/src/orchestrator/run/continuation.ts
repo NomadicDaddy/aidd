@@ -141,7 +141,7 @@ export function determineRunContinuation(input: {
 		};
 	}
 	// Flailing guardrail: the first trip nudges (recompile the next iteration with a corrective
-	// note); a second consecutive trip stops the run and parks the feature as waiting_approval, so a
+	// note); a second consecutive trip stops the run and parks the feature as blocked (flailing), so a
 	// stuck agent ends in minutes with a useful status instead of looping the nudge forever.
 	// The nudge iteration is not charged against maxIterations (see post-iteration.ts), so the run's
 	// total nudge budget is bounded here by maxFlailNudgeGrants instead.
@@ -169,7 +169,7 @@ export function determineRunContinuation(input: {
 			kind: 'final',
 			move: 'complete',
 			stopReason: 'flailing',
-			summary: `${displayedSummary}; stopped ${exhaustion}: the agent repeated non-productive actions (e.g. hunting for or starting a server) without progress — feature parked as waiting_approval`,
+			summary: `${displayedSummary}; stopped ${exhaustion}: the agent repeated non-productive actions (e.g. hunting for or starting a server) without progress — feature parked as blocked`,
 		};
 	}
 	let nextConsecutiveAborts: number;

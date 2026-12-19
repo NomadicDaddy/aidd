@@ -294,7 +294,7 @@ describe('extractIterationDetails', () => {
 		expect(details.outcome.status).toBe('active_verification_recovery');
 		expect(details.outcome.activeVerificationRecovery).toEqual({
 			commands: ['bun run smoke:dev'],
-			decision: 'waiting_approval',
+			decision: 'blocked',
 			failurePhase: 'verification',
 			reason: 'targeted_verification_passed_broad_gate_timed_out',
 			targetedEvidence: ['Targeted route checks passed with zero console errors.'],

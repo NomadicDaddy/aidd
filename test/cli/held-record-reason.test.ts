@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { Feature } from 'aidd-shared/metadata/features/types';
 
-import { heldRecord } from '../../cli/src/orchestrator/run/held-record.ts';
+import { heldRecord, isParkedByHold } from '../../cli/src/orchestrator/run/held-record.ts';
 
 // The reason a held record shows in its details. A record held by a session's step names no land
 // command while the session may still add to the hold; a lone held run's record names its own.
@@ -30,5 +30,21 @@ describe("a held record's reason", () => {
 		expect(reason).not.toContain('aidd land');
 		expect(reason).toContain('pipeline session pipe_1');
 		expect(reason).toContain('the command its report gives');
+	});
+});
+
+describe('a held record is parked as blocked, and aidd land still finds it', () => {
+	test('it is blocked held-for-review, with a waitsOn naming its branch', () => {
+		const held = heldRecord(record, pin, at);
+		expect(held).toMatchObject({ passes: false, status: 'blocked' });
+		expect(held.blockingContext).toMatchObject({ kind: 'held-for-review' });
+		expect(held.blockingContext?.waitsOn).toContain('`aidd land` of branch aidd/run-r1');
+	});
+
+	test('the hold recognises the record it parked by its run, not by its status', () => {
+		const held = Buffer.from(JSON.stringify(heldRecord(record, pin, at)));
+		expect(isParkedByHold('.aidd/features/one/feature.json', held, 'r1')).toBe(false);
+		expect(isParkedByHold('features/one/feature.json', held, 'r1')).toBe(true);
+		expect(isParkedByHold('features/one/feature.json', held, 'r2')).toBe(false);
 	});
 });

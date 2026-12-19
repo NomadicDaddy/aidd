@@ -25,7 +25,7 @@ import { featureWorkBreakdown, noWorkDescription, noWorkSummary } from './coding
 
 // When an iteration is skipped because selectWork returned no actionable work, that call has
 // already computed a *specific* reason (e.g. the requested feature is outside the active roadmap
-// milestone, or every candidate is dependency-blocked / pending approval) and stored it on the
+// milestone, or every candidate is dependency-blocked / parked) and stored it on the
 // skipped work's description. Surface it so the runs page and launch toast explain *why* nothing
 // ran, instead of collapsing every case to the generic "no incomplete feature work" breakdown
 // summary. Returns undefined for a genuinely empty backlog (where the breakdown summary is right).
@@ -129,7 +129,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 				incoherentPassingFeatures: breakdown.incoherentPassing,
 				remainingDependencyBlockedFeatures: breakdown.dependencyBlocked,
 				remainingFeatures: breakdown.remaining,
-				remainingPendingApproval: breakdown.pendingApproval,
+				remainingParkedFeatures: breakdown.parked,
 				...(completionOutcome ? { completionOutcome } : {}),
 				...(completionMarkerIgnored ? { completionMarkerIgnored } : {}),
 				...(verificationBlockedParked && selectedFeatureId !== undefined
@@ -171,7 +171,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 					// do" — hiding that this run did the parking. Lead with what the run did.
 					summary:
 						verificationBlockedParked && selectedFeatureId !== undefined
-							? `coding parked ${selectedFeatureId} as waiting_approval (live verification blocked); ${noWork}${parkedNote}`
+							? `coding parked ${selectedFeatureId} (live verification blocked); ${noWork}${parkedNote}`
 							: noWork,
 				};
 			}
@@ -187,7 +187,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 					: completionMarkerIgnored
 						? `coding completion marker ignored: ${completionMarkerIgnored}; ${breakdown.remaining} incomplete feature(s) remain${parkedNote}`
 						: verificationBlockedParked
-							? `coding parked ${selectedFeatureId} as waiting_approval (live verification blocked); ${breakdown.remaining} incomplete feature(s) remain${parkedNote}`
+							? `coding parked ${selectedFeatureId} (live verification blocked); ${breakdown.remaining} incomplete feature(s) remain${parkedNote}`
 							: `coding finished with exit code ${result.exitCode}; ${breakdown.remaining} incomplete feature(s) remain`,
 			};
 		},
@@ -244,7 +244,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 						eligible: breakdown.eligible,
 						incoherentPassing: breakdown.incoherentPassing,
 						incomplete: breakdown.remaining,
-						pendingApproval: breakdown.pendingApproval,
+						parked: breakdown.parked,
 						totalCandidates: features.length,
 					},
 					description: noWorkDescription(breakdown),

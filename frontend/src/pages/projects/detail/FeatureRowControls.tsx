@@ -274,7 +274,10 @@ export function FeatureActions({
 	if (status === 'in_progress') return <InProgressFeatureActions {...inProgressProps} />;
 	// A record held for review moves on only through aidd land and aidd records change; the backend
 	// refuses approval and inline status changes for it, so it offers none.
-	if (status === 'waiting_approval' && feature.blockingContext?.kind !== 'held-for-review') {
+	const held = feature.blockingContext?.kind === 'held-for-review';
+	// Any other blocked record waits on a person's decision, and returning it to backlog is one.
+	if (status === 'blocked' && !held) return <DeferredFeatureActions {...statusOnlyProps} />;
+	if (status === 'waiting_approval' && !held) {
 		const waitingApprovalProps: WaitingApprovalFeatureActionsProps = {
 			decision,
 			disabled,

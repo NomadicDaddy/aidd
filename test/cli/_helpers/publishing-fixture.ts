@@ -76,7 +76,7 @@ export async function expectPublished({ pin, projectDir }: HeldRunFixture): Prom
 	expect(record).toMatchObject({
 		blockingContext: { held: { head: pin.head, runId: pin.runId } },
 		passes: false,
-		status: 'waiting_approval',
+		status: 'blocked',
 	});
 	expect(await readFile(aidd(projectDir, NOTES), 'utf8')).toBe('after\n');
 	expect(existsSync(aidd(projectDir, GONE))).toBe(false);

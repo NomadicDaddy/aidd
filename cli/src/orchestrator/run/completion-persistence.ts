@@ -1,6 +1,7 @@
 import type { AiddStore } from 'aidd-shared/metadata/store';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 
+import { parkWaitsOn } from 'aidd-shared/metadata/features';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -69,7 +70,7 @@ async function ignoredMetadataCompletionSatisfiesCommitGate(
 	for (const path of dirtySourcePaths) {
 		// Attribution decides, not dirtiness. A worktree is shared with whoever else is working in
 		// it, and an operator editing an unrelated file mid-run must not sink the whole run by
-		// demoting the completion to waiting_approval and exiting 7 over a file the agent
+		// parking the completion as blocked and exiting 7 over a file the agent
 		// never opened. Residue the run cannot account for is reported at run end (see
 		// classifyResidualDirtySourcePaths) and charged to nobody.
 		if (!runTouchedPath(input.evidence, input.projectDir, path)) continue;
@@ -84,8 +85,8 @@ async function ignoredMetadataCompletionSatisfiesCommitGate(
 }
 
 /** An iteration that finished a feature but never committed it has not completed anything aidd can
- * stand behind, so every completion it recorded is demoted to `waiting_approval` carrying the
- * failing-gate context. Only features this iteration actually flipped are touched — one that was
+ * stand behind, so every completion it recorded is parked as `blocked` carrying the failing-gate
+ * context. Only features this iteration actually flipped are touched — one that was
  * already completed+passing when the iteration started keeps its status. */
 export async function parkCompletionsPendingCommit(input: {
 	blockingContext: ReturnType<typeof buildFeatureBlockingContext>;
@@ -103,9 +104,13 @@ export async function parkCompletionsPendingCommit(input: {
 		await input.store.writeFeature({
 			...feature,
 			// A red gate parked it, so a later green, committed run returns it (gate-park-return.ts).
-			blockingContext: { ...input.blockingContext, kind: 'failed-gate' },
+			blockingContext: {
+				...input.blockingContext,
+				kind: 'failed-gate',
+				waitsOn: parkWaitsOn('failed-gate'),
+			},
 			passes: false,
-			status: 'waiting_approval',
+			status: 'blocked',
 			updatedAt: input.parkedAt,
 		});
 	}
@@ -118,7 +123,7 @@ export async function parkCompletionsPendingCommit(input: {
  * it — so on the common success path no store write happens at all and nothing would be stamped.
  * This reads each newly-completed record back and rewrites it through the store, which applies the
  * timestamp. Called only from the branch where completions survive the commit gate, so a completion
- * `parkCompletionsPendingCommit` demoted to `waiting_approval` is never dated as finished. The
+ * `parkCompletionsPendingCommit` parked as `blocked` is never dated as finished. The
  * iteration's accepted completion is not passed here: `stampRunClose` dates it at the run's close.
  *
  * Idempotent per feature: an already-stamped record is left alone, so a re-finalize does not

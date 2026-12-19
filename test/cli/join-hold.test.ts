@@ -57,7 +57,7 @@ describe('joining a held worktree', () => {
 		const held = await heldFirstStep();
 		expect(await readRecord(held.projectDir, 'one')).toMatchObject({
 			blockingContext: { held: { completedAt: COMPLETED_AT, shippedVersion: '1.2.3' } },
-			status: 'waiting_approval',
+			status: 'blocked',
 		});
 		await put(held.dir, 'left-behind.md', 'from step one\n');
 		await put(held.projectDir, 'notes.md', 'written between the steps\n');
@@ -73,7 +73,7 @@ describe('joining a held worktree', () => {
 		expect(await readFile(aidd(held.dir, 'notes.md'), 'utf8')).toContain('between the steps');
 		expect(existsSync(aidd(held.dir, 'left-behind.md'))).toBe(false);
 		expect(existsSync(aidd(held.dir, 'iterations/001.log'))).toBe(false);
-		expect((await readRecord(held.projectDir, 'one'))['status']).toBe('waiting_approval');
+		expect((await readRecord(held.projectDir, 'one'))['status']).toBe('blocked');
 	});
 
 	test('an owner whose process is gone does not stop a join', async () => {

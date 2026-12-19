@@ -936,12 +936,25 @@ describe('orchestrator work results', () => {
 	);
 
 	test(
-		'reports pending approval when coding mode has no approved work',
+		'reports parked records when coding mode has no selectable work',
 		async () => {
 			const store = await makeStore('pending-approval-no-work');
 			await store.writeFeature({
 				id: 'feature-core',
 				status: 'waiting_approval',
+				passes: false,
+			});
+			await store.writeFeature({
+				blockingContext: {
+					commands: [],
+					kind: 'flailing',
+					outputExcerpt: '',
+					parkedAt: '2026-12-19T00:00:00.000Z',
+					reason: 'flailing',
+					waitsOn: 'A person decides.',
+				},
+				id: 'feature-stuck',
+				status: 'blocked',
 				passes: false,
 			});
 			const backend = new FakeBackend([{ type: 'error', reason: 'provider' }]);
@@ -957,17 +970,17 @@ describe('orchestrator work results', () => {
 			const structured = JSON.parse(
 				await readFile(join(store.metadataDir, 'iterations', '001.json'), 'utf8'),
 			) as {
-				remainingPendingApproval: number;
+				remainingParkedFeatures: number;
 				summary: string;
-				selectedWork: { data: { pendingApproval: number }; kind: string };
+				selectedWork: { data: { parked: number }; kind: string };
 			};
 			expect(structured.summary).toContain(
-				'No approved incomplete coding features are available',
+				'No selectable incomplete coding features are available',
 			);
-			expect(structured.summary).toContain('1 feature(s) are pending approval');
+			expect(structured.summary).toContain('2 feature(s) are parked');
 			expect(structured.selectedWork.kind).toBe('none');
-			expect(structured.selectedWork.data.pendingApproval).toBe(1);
-			expect(structured.remainingPendingApproval).toBe(1);
+			expect(structured.selectedWork.data.parked).toBe(2);
+			expect(structured.remainingParkedFeatures).toBe(2);
 		},
 		slowOrchestratorTestTimeoutMs,
 	);
@@ -1591,7 +1604,7 @@ describe('orchestrator work results', () => {
 
 			const parked = await store.readFeature('feature-core');
 			expect(parked).toMatchObject({
-				status: 'waiting_approval',
+				status: 'blocked',
 				passes: false,
 			});
 			// The failing-gate context is persisted onto the parked feature so the decision queue
@@ -1697,7 +1710,7 @@ describe('orchestrator work results', () => {
 			});
 
 			await expect(store.readFeature('feature-core')).resolves.toMatchObject({
-				status: 'waiting_approval',
+				status: 'blocked',
 				passes: false,
 			});
 			const iterationJson = await readFile(
@@ -1750,7 +1763,7 @@ describe('orchestrator work results', () => {
 			});
 
 			await expect(store.readFeature('feature-core')).resolves.toMatchObject({
-				status: 'waiting_approval',
+				status: 'blocked',
 				passes: false,
 			});
 			const iterationJson = await readFile(
@@ -1846,7 +1859,7 @@ describe('orchestrator work results', () => {
 			});
 
 			await expect(store.readFeature('feature-core')).resolves.toMatchObject({
-				status: 'waiting_approval',
+				status: 'blocked',
 				passes: false,
 			});
 			const iterationJson = await readFile(

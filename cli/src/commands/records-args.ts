@@ -29,7 +29,9 @@ Operations:
          [--patch <merge-patch.json>] [--milestone <name>]
       edit fields, append notes or move the record's milestone; nothing else changes
   close --feature <id> --commit <sha> [--shipped-version <version>] [--note <text>]
-      completed, passing, shippedVersion and a dated note naming the merge commit
+        [--accepted-by <who> --evidence <text>]
+      completed, passing, shippedVersion and a dated note naming the merge commit; a record
+      that waits for acceptance needs who accepted it and the evidence, and keeps both
   fold --finding <id> --into <id> --spec-file <file>
       give the target the merged spec, then remove the completed finding and its mapping
   remove --feature <id>
@@ -41,7 +43,7 @@ Exit codes: 0 checked or applied, 1 refused or failed (the project is as it was)
 /** The value-taking flags each operation accepts; `*` marks a flag that may repeat. */
 const OPERATION_FLAGS: Record<RecordOperation, string[]> = {
 	change: ['feature', 'milestone', 'note*', 'patch', 'set*', 'unset*'],
-	close: ['commit', 'feature', 'note', 'shipped-version'],
+	close: ['accepted-by', 'commit', 'evidence', 'feature', 'note', 'shipped-version'],
 	fold: ['finding', 'into', 'spec-file'],
 	intake: ['from', 'milestone'],
 	remove: ['feature'],

@@ -151,6 +151,7 @@ export function FeatureBlockingContextSection({
 }) {
 	if (!blockingContext) return null;
 	const rows: { key: string; value: string }[] = [
+		...(blockingContext.waitsOn ? [{ key: 'waits on', value: blockingContext.waitsOn }] : []),
 		{ key: 'reason', value: blockingContext.reason || '—' },
 		{ key: 'outcome', value: blockingContext.outcomeStatus || '—' },
 		{

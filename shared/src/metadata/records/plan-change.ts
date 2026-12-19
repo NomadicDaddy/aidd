@@ -140,7 +140,11 @@ export function planChange(
 
 /** What `close` records: the merge commit, and the version that shipped it when there is one. */
 export interface CloseOptions {
+	/** Who accepted the work, for a record that waits for acceptance. */
+	acceptedBy?: string;
 	commit: string;
+	/** The evidence of that acceptance. */
+	evidence?: string;
 	feature: string;
 	note?: string;
 	shippedVersion?: string;
@@ -149,8 +153,36 @@ export interface CloseOptions {
 function closeNote(options: CloseOptions, now: Date): string {
 	const shipped =
 		options.shippedVersion === undefined ? '' : `, shipped in ${options.shippedVersion}`;
+	const accepted = options.acceptedBy === undefined ? '' : `, accepted by ${options.acceptedBy}`;
 	const extra = options.note === undefined ? '' : ` ${options.note}`;
-	return `${noteDate(now)}: completed in ${options.commit}${shipped}.${extra}`;
+	return `${noteDate(now)}: completed in ${options.commit}${shipped}${accepted}.${extra}`;
+}
+
+/**
+ * The acceptance a record that waits for one is closed with. A record carrying an
+ * acceptanceContext is closed only with both --accepted-by and --evidence, and the flags are refused
+ * for any other record, so acceptance is never recorded for work that did not wait for it.
+ */
+function closeAcceptance(
+	current: RawRecord,
+	options: CloseOptions,
+	now: Date,
+): RawRecord | undefined {
+	const given = options.acceptedBy !== undefined || options.evidence !== undefined;
+	if (current.acceptanceContext === undefined) {
+		if (given) {
+			throw new RecordRefusal(
+				`${options.feature} does not wait for acceptance, so --accepted-by and --evidence do not apply`,
+			);
+		}
+		return undefined;
+	}
+	if (options.acceptedBy === undefined || options.evidence === undefined) {
+		throw new RecordRefusal(
+			`${options.feature} waits for acceptance: close it with --accepted-by and --evidence`,
+		);
+	}
+	return { at: now.toISOString(), by: options.acceptedBy, evidence: options.evidence };
 }
 
 /** Plan `close`: completed, passing, shippedVersion, and a dated note naming the merge commit. */
@@ -169,6 +201,8 @@ export function planClose(snapshot: ProjectSnapshot, options: CloseOptions, now:
 	}
 	const set: RawRecord = { passes: true, status: 'completed' };
 	if (options.shippedVersion !== undefined) set.shippedVersion = options.shippedVersion;
+	const acceptance = closeAcceptance(current, options, now);
+	if (acceptance !== undefined) set.acceptance = acceptance;
 	return planChange(
 		snapshot,
 		{

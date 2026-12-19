@@ -1,20 +1,32 @@
 import { z } from 'zod/v4';
 
-// Why a feature was parked as waiting_approval: which gate command(s) failed, an excerpt of the
-// failing output, and the machine reason. Persisted onto the feature record at parking time so the
-// decision queue and the next run's agent can see what they are approving past instead of a blind
-// bounce (see the waiting-approval-gate-context feature).
+// Why a run parked a feature as `blocked`: which gate command(s) failed, an excerpt of the failing
+// output, and the machine reason. Persisted onto the feature record at parking time so the people
+// clearing the park (and the next run's agent) see what it waits on instead of a blind bounce (see
+// the waiting-approval-gate-context and blocked-status-for-condition-parked-records features).
 /**
- * Why a record was parked, so its return never string-matches `reason`: `failed-gate` for a
- * completion a red gate kept from committing (it returns to backlog once a coding run ends green
- * with its work committed), `blocked-verification` for a claimed completion the agent could not
- * verify (it waits for a person). A park with no kind is left alone.
+ * Why a run parked a record, so its return never string-matches `reason`. Each kind names what
+ * clears it, in the context's `waitsOn` sentence:
+ * - `failed-gate`: a completion a red gate kept from committing. It returns to backlog by itself
+ *   once a coding run ends green with its work committed (gate-park-return.ts).
+ * - `blocked-verification`: a claimed completion whose live verification never ran.
+ * - `flailing`: a run that stopped after repeated non-productive iterations.
+ * - `verification-recovery`: a completion whose active verification timed out.
+ * The last three wait for a person, who returns the record to backlog, revises it or drops it.
+ * Records parked before these statuses existed may carry no kind and stay `waiting_approval` until
+ * their project's one-time move.
  */
-export const FEATURE_PARK_KINDS = ['blocked-verification', 'failed-gate'] as const;
+export const FEATURE_PARK_KINDS = [
+	'blocked-verification',
+	'failed-gate',
+	'flailing',
+	'verification-recovery',
+] as const;
+
+export type FeatureParkKind = (typeof FEATURE_PARK_KINDS)[number];
 
 /** The park kind of a record whose completing run kept its commits on a held branch for review:
- * it carries the branch pin instead of gate output, and only a person moves it on (after
- * `aidd land`, through `aidd records change`). */
+ * it carries the branch pin instead of gate output, and waits for `aidd land` of that branch. */
 export const HELD_FOR_REVIEW_PARK_KIND = 'held-for-review';
 
 /** Uncommitted work a run's teardown kept for this record on `refs/aidd/kept/<runId>`. It is a
@@ -34,6 +46,8 @@ const gateBlockingContextSchema = z.object({
 	outputExcerpt: z.string(),
 	parkedAt: z.string(),
 	reason: z.string(),
+	/** Who or what clears the park, in one sentence. Required while the record is `blocked`. */
+	waitsOn: z.string().optional(),
 });
 
 const heldBlockingContextSchema = z.object({
@@ -49,7 +63,28 @@ const heldBlockingContextSchema = z.object({
 	kind: z.literal(HELD_FOR_REVIEW_PARK_KIND),
 	parkedAt: z.string(),
 	reason: z.string(),
+	waitsOn: z.string().optional(),
 });
+
+/** What finished work in `awaiting_acceptance` waits for: who accepts it, the acceptance owed
+ * (native acceptance in a named CLI, an installed-window check, a live update, a real-account
+ * run), the commits that implement it and the gate that covers them. */
+export const acceptanceContextSchema = z.object({
+	acceptor: z.string().min(1),
+	commits: z.array(z.string().min(1)).min(1),
+	gate: z.string().min(1),
+	owed: z.string().min(1),
+});
+
+/** The acceptance given, recorded when a record leaves `awaiting_acceptance` for `completed`. */
+export const acceptanceSchema = z.object({
+	at: z.string().min(1),
+	by: z.string().min(1),
+	evidence: z.string().min(1),
+});
+
+export type AcceptanceContext = z.infer<typeof acceptanceContextSchema>;
+export type Acceptance = z.infer<typeof acceptanceSchema>;
 
 const featureBlockingContextSchema = z.union([
 	heldBlockingContextSchema,
@@ -69,6 +104,10 @@ export function heldForReview(feature: {
 
 export const featureSchema = z
 	.object({
+		/** The acceptance given when the record left `awaiting_acceptance` for `completed`. */
+		acceptance: acceptanceSchema.optional(),
+		/** What the record waits for while `awaiting_acceptance`, kept through later status changes. */
+		acceptanceContext: acceptanceContextSchema.optional(),
 		auditSource: z.string().optional(),
 		blockingContext: featureBlockingContextSchema.optional(),
 		category: z.string().optional(),
@@ -112,6 +151,10 @@ export interface FeatureSelectionOptions {
 }
 
 export interface FeatureStats {
+	/** Finished work waiting on a named person's acceptance (`awaiting_acceptance`). */
+	awaitingAcceptance: number;
+	/** Records a run parked on a named condition (`blocked`). */
+	blocked: number;
 	byCategoryPriority: {
 		category: string;
 		p1: number;
@@ -122,11 +165,12 @@ export interface FeatureStats {
 	}[];
 	closed: number;
 	/** Records the owner has set aside. They are in `total` and in none of `open`, `failing`,
-	 * `dependencyBlocked` or `waitingApproval`. */
+	 * `dependencyBlocked`, `waitingApproval`, `blocked` or `awaitingAcceptance`. */
 	deferred: number;
 	/** Unfinished features that selection would otherwise be free to pick but cannot, because their own
-	 * dependencies are not all passing. Excludes `waiting_approval`, matching the eligibility test in
-	 * `selectFeatureCandidates`: those are held by approval rather than topology, and counting them
+	 * dependencies are not all passing. Excludes the parked statuses (`waiting_approval`, `blocked`,
+	 * `awaiting_acceptance`), matching the eligibility test in `selectFeatureCandidates`: those are held
+	 * by a person or a condition rather than topology, and counting them
 	 * here would overstate how much work is unblockable by finishing prerequisites. Counted separately
 	 * from `open` (which includes them) because a backlog that is large but mostly dependency-blocked
 	 * needs unblocking work, not more features — a distinction invisible from the other counts. */

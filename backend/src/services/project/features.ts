@@ -42,24 +42,36 @@ function assertProjectFeatureStatus(status: string): ProjectFeatureStatus {
 
 function updatePassStateForStatus(feature: Feature, status: ProjectFeatureStatus): Feature {
 	if (status === 'completed') return { ...feature, passes: true, status };
+	if (feature.status === 'blocked' && status === 'backlog') {
+		const { blockingContext: _cleared, ...rest } = feature;
+		return { ...rest, passes: false, status };
+	}
 	return { ...feature, passes: false, status };
 }
 
 // Which inline status changes the panel may make. A backlog record, or one whose stored status is
 // not a status at all, may take any status. `deferred` is the owner setting scope aside: it can be
-// applied to a record that is waiting on approval as well, and a deferred record can only go back
-// to backlog, where the ordinary rules pick it up again.
+// applied to a record that is waiting on approval or blocked as well, and a deferred record can
+// only go back to backlog. A blocked record (a held one is refused first) may go back to backlog,
+// dropping its park. Acceptance is given only by `aidd records close`, never completed here.
 function assertInlineStatusChange(feature: Feature, next: ProjectFeatureStatus): void {
 	const current = feature.status;
+	if (current === 'awaiting_acceptance' || (next === 'completed' && feature.acceptanceContext)) {
+		throw new HttpError(
+			'A feature that waits for acceptance is completed with aidd records close --accepted-by and --evidence',
+			409,
+		);
+	}
 	if (current === 'backlog') return;
 	if (typeof current === 'string' && !isValidFeatureStatus(current)) return;
 	if (current === 'waiting_approval' && next === 'deferred') return;
+	if (current === 'blocked' && (next === 'backlog' || next === 'deferred')) return;
 	if (current === 'deferred') {
 		if (next === 'backlog') return;
 		throw new HttpError('A deferred feature can only be returned to backlog', 409);
 	}
 	throw new HttpError(
-		'Only backlog or invalid-status features can be updated inline; a feature waiting on approval can only be deferred',
+		'Only backlog or invalid-status features can be updated inline; a feature waiting on approval can only be deferred, and a blocked one deferred or returned to backlog',
 		409,
 	);
 }

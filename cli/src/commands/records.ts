@@ -93,10 +93,14 @@ async function changePlan(
 function closePlan(snapshot: ProjectSnapshot, args: RecordsArgs, now: Date): RecordPlan {
 	const note = flag(args, 'note');
 	const shippedVersion = flag(args, 'shipped-version');
+	const acceptedBy = flag(args, 'accepted-by');
+	const evidence = flag(args, 'evidence');
 	return planClose(
 		snapshot,
 		{
+			...(acceptedBy === undefined ? {} : { acceptedBy }),
 			commit: required(args, 'commit'),
+			...(evidence === undefined ? {} : { evidence }),
 			feature: required(args, 'feature'),
 			...(note === undefined ? {} : { note }),
 			...(shippedVersion === undefined ? {} : { shippedVersion }),

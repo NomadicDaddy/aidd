@@ -98,7 +98,7 @@ export interface ActiveVerificationTimeout {
 
 export interface ActiveVerificationRecovery {
 	commands: string[];
-	decision: 'waiting_approval';
+	decision: 'blocked';
 	failurePhase: 'verification';
 	reason: 'targeted_verification_passed_broad_gate_timed_out';
 	targetedEvidence: string[];

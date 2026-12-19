@@ -4,6 +4,7 @@ import { notesSizeWarnings } from './notes-size.ts';
 import { openFeatureWarnings } from './open-features.ts';
 import { isAuditFinding, isFeatureComplete, isRemediationFeature } from './query.ts';
 import { retiredFieldIssues } from './retired-fields.ts';
+import { isValidFeatureStatus, OPEN_FEATURE_STATUSES, statusContextIssues } from './statuses.ts';
 import { templateTimestampWarnings, timestampIssues } from './timestamps.ts';
 import {
 	type Feature,
@@ -11,24 +12,6 @@ import {
 	type FeatureCollectionValidationResult,
 	type FeatureValidationIssue,
 } from './types.ts';
-
-// The full canonical status vocabulary. 'completed' is the only completion status —
-// strays like 'done' or 'verified' are invalid data, never aliases. 'deferred' is recorded scope
-// the owner has set aside: kept, never selected, not waiting on anyone, and set or cleared only by
-// a person (see isFeatureDeferred).
-export const FEATURE_STATUSES = [
-	'backlog',
-	'in_progress',
-	'completed',
-	'waiting_approval',
-	'deferred',
-] as const;
-
-export type FeatureStatus = (typeof FEATURE_STATUSES)[number];
-
-export function isValidFeatureStatus(status: string): status is FeatureStatus {
-	return (FEATURE_STATUSES as readonly string[]).includes(status);
-}
 
 function requiresCompletionResolutionNote(feature: Feature): boolean {
 	return feature.status === 'completed' && feature.passes === true
@@ -85,6 +68,7 @@ export function validateFeatureContract(
 	if (feature.status !== undefined && !isValidFeatureStatus(feature.status)) {
 		issues.push({ id, message: `Invalid status: ${feature.status}` });
 	}
+	issues.push(...statusContextIssues(feature, id));
 	if (feature.dependencies !== undefined && !Array.isArray(feature.dependencies)) {
 		issues.push({ id, message: 'dependencies must be an array' });
 	}
@@ -144,14 +128,13 @@ export function validateFeatureCollection(features: Feature[]): FeatureCollectio
 		});
 	}
 
-	const openStatuses = new Set(['backlog', 'in_progress', 'waiting_approval']);
 	const byNormalizedTitle = new Map<string, Feature[]>();
 	for (const feature of features) {
 		const title = typeof feature.title === 'string' ? feature.title : '';
 		const normalized = normalizeFeatureTitle(title);
 		if (!normalized) continue;
 		const status = feature.status ?? 'backlog';
-		if (!openStatuses.has(status)) continue;
+		if (!OPEN_FEATURE_STATUSES.has(status)) continue;
 		const group = byNormalizedTitle.get(normalized) ?? [];
 		group.push(feature);
 		byNormalizedTitle.set(normalized, group);

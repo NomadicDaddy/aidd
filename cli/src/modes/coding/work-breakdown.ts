@@ -3,13 +3,15 @@ import {
 	type Feature,
 	isAuditFinding,
 	isFeatureOutstanding,
+	isFeatureParked,
 } from 'aidd-shared/metadata/features';
 
 export interface FeatureWorkBreakdown {
 	dependencyBlocked: number;
 	eligible: number;
 	incoherentPassing: string[];
-	pendingApproval: number;
+	/** Waiting on approval, a named condition or acceptance: no run selects these. */
+	parked: number;
 	remaining: number;
 }
 
@@ -26,11 +28,9 @@ export function featureWorkBreakdown(
 		.filter((feature) => feature.passes === true && feature.status !== 'completed')
 		.map((feature) => feature.directory ?? feature.id)
 		.sort();
-	const pendingApproval = remainingFeatures.filter(
-		(feature) => feature.status === 'waiting_approval',
-	);
+	const parked = remainingFeatures.filter(isFeatureParked);
 	const otherwiseEligible = remainingFeatures
-		.filter((feature) => feature.status !== 'waiting_approval')
+		.filter((feature) => !isFeatureParked(feature))
 		.filter((feature) => includeAudit || !isAuditFinding(feature));
 	const dependencyBlocked = otherwiseEligible.filter(
 		(feature) => !dependenciesAreSatisfied(feature, allFeatures),
@@ -39,7 +39,7 @@ export function featureWorkBreakdown(
 		dependencyBlocked: dependencyBlocked.length,
 		eligible: otherwiseEligible.length - dependencyBlocked.length,
 		incoherentPassing,
-		pendingApproval: pendingApproval.length,
+		parked: parked.length,
 		remaining: remainingFeatures.length,
 	};
 }
@@ -51,17 +51,13 @@ function incoherentPassingDescription(featureIds: string[]): string {
 export function noWorkDescription(breakdown: FeatureWorkBreakdown): string {
 	if (breakdown.incoherentPassing.length > 0)
 		return incoherentPassingDescription(breakdown.incoherentPassing);
-	if (
-		breakdown.pendingApproval > 0 &&
-		breakdown.eligible === 0 &&
-		breakdown.dependencyBlocked === 0
-	) {
-		return `No approved incomplete coding features are available; ${breakdown.pendingApproval} feature(s) are pending approval`;
+	if (breakdown.parked > 0 && breakdown.eligible === 0 && breakdown.dependencyBlocked === 0) {
+		return `No selectable incomplete coding features are available; ${breakdown.parked} feature(s) are parked (waiting on approval, a named condition or acceptance)`;
 	}
 	if (breakdown.dependencyBlocked > 0) {
 		const pendingSuffix =
-			breakdown.pendingApproval > 0
-				? `; ${breakdown.pendingApproval} feature(s) are pending approval`
+			breakdown.parked > 0
+				? `; ${breakdown.parked} feature(s) are parked (waiting on approval, a named condition or acceptance)`
 				: '';
 		return `No eligible incomplete coding features are available; ${breakdown.dependencyBlocked} feature(s) are dependency-blocked${pendingSuffix}`;
 	}
@@ -72,17 +68,13 @@ export function noWorkSummary(breakdown: FeatureWorkBreakdown): string {
 	if (breakdown.incoherentPassing.length > 0)
 		return incoherentPassingDescription(breakdown.incoherentPassing);
 	if (breakdown.remaining === 0) return 'coding has no incomplete feature work';
-	if (
-		breakdown.pendingApproval > 0 &&
-		breakdown.eligible === 0 &&
-		breakdown.dependencyBlocked === 0
-	) {
-		return `coding has no approved incomplete feature work; ${breakdown.pendingApproval} feature(s) pending approval`;
+	if (breakdown.parked > 0 && breakdown.eligible === 0 && breakdown.dependencyBlocked === 0) {
+		return `coding has no selectable incomplete feature work; ${breakdown.parked} feature(s) parked (waiting on approval, a named condition or acceptance)`;
 	}
 	if (breakdown.dependencyBlocked > 0) {
 		const pendingSuffix =
-			breakdown.pendingApproval > 0
-				? `; ${breakdown.pendingApproval} feature(s) pending approval`
+			breakdown.parked > 0
+				? `; ${breakdown.parked} feature(s) parked (waiting on approval, a named condition or acceptance)`
 				: '';
 		return `coding has no eligible incomplete feature work; ${breakdown.dependencyBlocked} feature(s) dependency-blocked${pendingSuffix}`;
 	}

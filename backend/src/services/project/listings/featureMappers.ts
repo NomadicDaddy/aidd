@@ -67,6 +67,17 @@ function heldBranchField(feature: Feature): { heldBranch?: string } {
 	return held === undefined ? {} : { heldBranch: held.branch };
 }
 
+// What a parked record waits on, for the approval queue row: the park's own sentence, or the acceptor
+// and the acceptance owed.
+function waitsOnField(feature: Feature): { waitsOn?: string } {
+	if (feature.status === 'awaiting_acceptance' && feature.acceptanceContext) {
+		const { acceptor, owed } = feature.acceptanceContext;
+		return { waitsOn: `${acceptor}: ${owed}` };
+	}
+	const waitsOn = feature.status === 'blocked' ? feature.blockingContext?.waitsOn : undefined;
+	return waitsOn ? { waitsOn } : {};
+}
+
 export function toWebFeatureStatusEntries(features: Feature[]): WebFeatureStatusEntryDto[] {
 	return features
 		.map((feature) => {
@@ -81,6 +92,7 @@ export function toWebFeatureStatusEntries(features: Feature[]): WebFeatureStatus
 				title: feature.title ?? directory,
 				type: classifyFeatureStatusType(feature),
 				updatedAt: typeof feature.updatedAt === 'string' ? feature.updatedAt : null,
+				...waitsOnField(feature),
 			};
 		})
 		.sort((left, right) => left.directory.localeCompare(right.directory));

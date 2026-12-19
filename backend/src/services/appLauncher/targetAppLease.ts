@@ -70,19 +70,19 @@ function errorText(err: unknown): string {
  * the app was launched outside its session, so whenever the app happened to be down every record
  * needing live UI verification parked. An app that was already running is reused and never stopped;
  * one the operator stops or restarts while aidd holds it is theirs again, and is not stopped either.
- *
- * Per project, acquire and release run one at a time, so two runs that both find the app down start
- * it once. Holders are counted, so a pipeline session keeps the app up between its step runs.
- * Leases live in memory: if the panel restarts, an app aidd started stays up and the launcher's own
- * boot reconcile owns it.
+ * Holders are counted, so a pipeline session keeps the app up between its step runs. Leases live in
+ * memory: if the panel restarts, an app aidd started stays up and the launcher's boot reconcile owns it.
  */
 export class TargetAppLease {
 	private readonly deps: TargetAppLeaseDeps;
 	private readonly leases = new Map<string, ProjectLease>();
-	/** Per project, acquire, release and restart adoption run one at a time. */
+	/** Per project, acquire, release and watchdog restarts run one at a time: two runs that find the
+	 * app down start it once, and nothing sees a restarted instance before its owner is decided. */
 	private readonly queue = new KeyedQueue();
 	private readonly holderProjects = new Map<string, string>();
-	/** The instance aidd owned when a project's last holder released it. */
+	/** The instance aidd owned when a project's last holder released it, so a watchdog restart of it
+	 * queued behind that release is still aidd's. Kept, one per project, since nothing says whether a
+	 * restart is pending; a stopped instance's pid and startedAt never match a later crash. */
 	private readonly retired = new Map<string, LaunchInstance>();
 	private reapTimer: null | ReturnType<typeof setInterval> = null;
 
@@ -245,26 +245,28 @@ export class TargetAppLease {
 	}
 
 	/**
-	 * The pipeline watchdog restarted a crashed app. If the instance that crashed was the one aidd
-	 * started, aidd owns the restart too, so the last release still stops it; a crashed operator
-	 * instance stays the operator's, and so does its restart.
-	 * @param projectPath The project whose app was restarted.
+	 * The watchdog's restart of a crashed app, run in the project's queue. A restart of aidd's
+	 * instance is aidd's: kept for its holders, or stopped with none left. An operator's stays theirs.
+	 * @param projectPath The project whose app crashed.
 	 * @param crashed The launcher's record of the instance that crashed.
-	 * @param restarted The launcher's record of the new instance.
+	 * @param start Starts the new instance.
+	 * @returns The launcher's record of the new instance.
 	 */
-	async adoptRestart(
+	async restartCrashed(
 		projectPath: string,
 		crashed: AppLaunchRecord,
-		restarted: AppLaunchRecord,
-	): Promise<void> {
-		await this.queue.run(projectPath, async () => {
+		start: () => Promise<AppLaunchRecord>,
+	): Promise<AppLaunchRecord> {
+		return await this.queue.run(projectPath, async () => {
+			const restarted = await start();
 			const lease = this.leases.get(projectPath);
 			const owned = [lease?.started, this.retired.get(projectPath)];
-			if (!owned.some((instance) => instance && !isOtherInstance(crashed, instance))) return;
-			this.retired.delete(projectPath);
-			// Still held: the holders keep it. Released meanwhile: nobody wants it, so stop it.
-			if (lease) lease.started = instanceOf(restarted);
-			else await this.stopIfStillOurs(projectPath, instanceOf(restarted));
+			if (owned.some((instance) => instance && !isOtherInstance(crashed, instance))) {
+				this.retired.delete(projectPath);
+				if (lease) lease.started = instanceOf(restarted);
+				else await this.stopIfStillOurs(projectPath, instanceOf(restarted));
+			}
+			return restarted;
 		});
 	}
 

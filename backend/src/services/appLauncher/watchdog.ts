@@ -16,11 +16,12 @@ export interface AppWatchdogLauncher {
 	start(projectId: string): Promise<AppLaunchRecord>;
 }
 
-type RestartListener = (
+/** Runs a restart for whoever owns the crashed instance, so they own its replacement. */
+type RestartRunner = (
 	projectPath: string,
 	crashed: AppLaunchRecord,
-	restarted: AppLaunchRecord,
-) => Promise<void>;
+	start: () => Promise<AppLaunchRecord>,
+) => Promise<AppLaunchRecord>;
 
 interface Supervision {
 	givenUp: boolean;
@@ -48,17 +49,17 @@ export class AppWatchdog {
 	private readonly supervised = new Map<string, Supervision>();
 	private timer: null | ReturnType<typeof setInterval> = null;
 	private ticking = false;
-	/** Told of each restart, so whoever owned the crashed instance owns its replacement. */
-	private readonly onRestart: RestartListener | undefined;
+	/** Runs each restart, so whoever owned the crashed instance owns its replacement. */
+	private readonly restartThrough: RestartRunner | undefined;
 
 	constructor(input: {
 		intervalMs?: number;
 		launcher: AppWatchdogLauncher;
-		onRestart?: RestartListener;
+		restartThrough?: RestartRunner;
 	}) {
 		this.launcher = input.launcher;
 		this.intervalMs = input.intervalMs ?? DEFAULT_INTERVAL_MS;
-		this.onRestart = input.onRestart;
+		this.restartThrough = input.restartThrough;
 	}
 
 	/**
@@ -170,8 +171,9 @@ export class AppWatchdog {
 		entry.restarts += 1;
 		entry.lastRestartAt = now;
 		try {
-			const restarted = await this.launcher.start(encodeProjectId(projectPath));
-			await this.onRestart?.(projectPath, crashed, restarted);
+			const start = (): Promise<AppLaunchRecord> =>
+				this.launcher.start(encodeProjectId(projectPath));
+			await (this.restartThrough?.(projectPath, crashed, start) ?? start());
 			webLogger.info(
 				{ attempt: entry.restarts, projectPath },
 				'app watchdog restarted a crashed app for a running pipeline session',

@@ -8,6 +8,7 @@ import type {
 import { EXT_APP_UNAVAILABLE_ENV, EXT_APP_URL_ENV } from 'aidd-shared/metadata/active-runs';
 
 import { TargetAppLease } from '../../backend/src/services/appLauncher/targetAppLease.ts';
+import { AppWatchdog } from '../../backend/src/services/appLauncher/watchdog.ts';
 import { holdSessionApp } from '../../backend/src/services/pipeline/sessionApp.ts';
 import { buildDetachedRunSpawnPlan } from '../../backend/src/services/run/detachedSpawnPlan.ts';
 import { renderLaunchContext } from '../../cli/src/prompts/compile/launch-context.ts';
@@ -51,6 +52,8 @@ function fakeApp(options: FakeOptions = {}) {
 			return record();
 		},
 		async start(): Promise<AppLaunchRecord> {
+			// Like the launcher, a second start of a running app is refused (its 409).
+			if (state.status === 'running') throw new Error('App is already running for project');
 			state.starts++;
 			await Bun.sleep(5);
 			if (options.failStart) throw new Error(options.failStart);
@@ -82,7 +85,7 @@ function fakeApp(options: FakeOptions = {}) {
 		resolveAppUrl: async () => appUrl,
 		rootDir,
 	});
-	return { finished, lease, record, state };
+	return { finished, launcher, lease, record, state };
 }
 
 describe('TargetAppLease', () => {
@@ -167,14 +170,11 @@ describe('TargetAppLease', () => {
 	});
 
 	test("a watchdog restart of aidd's crashed app stays aidd's to stop", async () => {
-		const { finished, lease, record, state } = fakeApp();
+		const { finished, launcher, lease, record, state } = fakeApp();
 		await lease.holdForRun(projectPath, appUrl, 'run-1');
 		state.status = 'crashed';
-		const crashed = record();
-		state.status = 'running';
-		state.pid = 300;
-		state.startedAt = 3000;
-		await lease.adoptRestart(projectPath, crashed, record());
+		await lease.restartCrashed(projectPath, record(), () => launcher.start());
+		expect(state.starts).toBe(2);
 		finished.add('run-1');
 		await lease.reap();
 		expect(state.stops).toBe(1);
@@ -182,7 +182,7 @@ describe('TargetAppLease', () => {
 	});
 
 	test('a session that ends while a watchdog restart is in flight still has it stopped', async () => {
-		const { lease, record, state } = fakeApp();
+		const { launcher, lease, record, state } = fakeApp();
 		const release = await holdSessionApp(
 			{ appWatchdog: undefined, targetAppLease: lease },
 			projectPath,
@@ -190,35 +190,72 @@ describe('TargetAppLease', () => {
 		);
 		state.status = 'crashed';
 		const crashed = record();
-		// The last holder goes while the watchdog's start is still running: the keyed stop finds
-		// only the crashed row and does nothing.
+		// The last holder goes just before the watchdog's restart: the keyed stop finds only the
+		// crashed row and does nothing, and the restart that follows is stopped.
 		await release();
 		expect(state.stops).toBe(0);
-		state.status = 'running';
-		state.pid = 300;
-		state.startedAt = 3000;
-		state.live = true;
-		await lease.adoptRestart(projectPath, crashed, record());
+		await lease.restartCrashed(projectPath, crashed, () => launcher.start());
+		expect(state.starts).toBe(2);
 		expect(state.stops).toBe(1);
 		expect(record().status).toBe('stopped');
 		lease.dispose();
 	});
 
+	for (const restartFirst of [true, false]) {
+		const order = restartFirst ? 'after the restart starts' : 'before the restart';
+		test(`a step run acquiring ${order} leaves the restart aidd's, stopped at the end`, async () => {
+			const { finished, launcher, lease, record, state } = fakeApp();
+			const release = await holdSessionApp(
+				{ appWatchdog: undefined, targetAppLease: lease },
+				projectPath,
+				'session-1',
+			);
+			// The real watchdog, wired as the panel wires it.
+			const watchdog = new AppWatchdog({
+				intervalMs: 60_000,
+				launcher,
+				restartThrough: (path, crashed, start) =>
+					lease.restartCrashed(path, crashed, start),
+			});
+			await watchdog.watch(projectPath);
+			state.status = 'crashed';
+			state.live = false;
+			let acquired: Promise<unknown>;
+			if (restartFirst) {
+				const ticked = watchdog.tick();
+				await Bun.sleep(1);
+				acquired = lease.holdForRun(projectPath, appUrl, 'step-1');
+				await ticked;
+			} else {
+				acquired = lease.holdForRun(projectPath, appUrl, 'step-1');
+				await watchdog.tick();
+			}
+			expect(await acquired).toEqual({});
+			expect(record().status).toBe('running');
+			expect(state.starts).toBe(2);
+			finished.add('step-1');
+			await lease.reap();
+			expect(state.stops).toBe(0);
+			watchdog.unwatch(projectPath);
+			await release();
+			expect(state.stops).toBe(1);
+			expect(state.live).toBe(false);
+			lease.dispose();
+		});
+	}
+
 	test("a watchdog restart of the operator's crashed replacement stays theirs", async () => {
-		const { finished, lease, record, state } = fakeApp();
+		const { finished, launcher, lease, record, state } = fakeApp();
 		await lease.holdForRun(projectPath, appUrl, 'run-1');
 		state.pid = 999;
 		state.startedAt = 5000;
 		state.status = 'crashed';
-		const crashed = record();
-		state.status = 'running';
-		state.pid = 300;
-		state.startedAt = 3000;
-		await lease.adoptRestart(projectPath, crashed, record());
+		await lease.restartCrashed(projectPath, record(), () => launcher.start());
+		expect(state.starts).toBe(2);
 		finished.add('run-1');
 		await lease.reap();
 		expect(state.stops).toBe(0);
-		expect(state.status).toBe('running');
+		expect(record().status).toBe('running');
 		lease.dispose();
 	});
 

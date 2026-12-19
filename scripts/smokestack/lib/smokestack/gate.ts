@@ -21,7 +21,7 @@
  * smokestack; every repository that takes it holds a byte-identical copy.
  */
 import type { CacheSession } from './cache.ts';
-import type { StepRecord } from './result-file.ts';
+import type { StepOutcome } from './result-file.ts';
 
 import { skipReason, type Step } from './config.ts';
 import { note, settleExit0 } from './gate-settle.ts';
@@ -30,6 +30,7 @@ import { HEAVY_HELD, type HeavyPolicy } from './heavy-config.ts';
 import { describeBlocking, takeSlot } from './heavy.ts';
 import { isFree, openSkipReports, removeReport, SKIP_REPORT } from './skip-report.ts';
 import { type Ended, runProcess } from './spawn.ts';
+import { openStepLog } from './step-log.ts';
 
 export type Mode = 'fast' | 'qc';
 
@@ -49,7 +50,7 @@ export interface GateResult {
 	/** Another repository's steps (`onlyIn`) and steps whose gate reported a skip. */
 	skipped: number;
 	/** Selected steps, preflight first. runGate always sets it; a consumer's literal may not. */
-	steps?: StepRecord[];
+	steps?: StepOutcome[];
 }
 
 /** A check made before the steps and reported as the first of them. */
@@ -117,12 +118,17 @@ async function runHolding(
 	const extra: Record<string, string> = { [SKIP_REPORT]: report };
 	if (held !== null) extra[HEAVY_HELD] = held.slot;
 	const { root, signal } = options;
+	const log =
+		step.log === undefined || step.log === null ? undefined : openStepLog(root, step.log);
+	if (log !== undefined && 'refused' in log)
+		return { reason: log.refused, state: 'could-not-start' };
+	const record = held?.recordChild;
 	if (options.env !== undefined) {
-		return runProcess(step.run, root, { ...options.env, ...extra }, signal, held?.recordChild);
+		return runProcess(step.run, root, { ...options.env, ...extra }, signal, record, log);
 	}
 	Object.assign(process.env, extra);
 	try {
-		return await runProcess(step.run, root, undefined, signal, held?.recordChild);
+		return await runProcess(step.run, root, undefined, signal, record, log);
 	} finally {
 		for (const name of Object.keys(extra)) delete process.env[name];
 	}

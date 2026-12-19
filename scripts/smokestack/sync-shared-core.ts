@@ -57,6 +57,7 @@ import {
 	USAGE,
 } from './lib/shared-core/sync-args.ts';
 import { resolveTargets } from './lib/shared-core/targets.ts';
+import { sweepUnreached } from './lib/shared-core/unreached.ts';
 import { unmatchedOnly } from './lib/shared-core/vacuity.ts';
 import { runRecord, type RunRecord } from './lib/shared-core/worktree-record.ts';
 import { repoIdentity } from './lib/shared-core/write.ts';
@@ -181,13 +182,13 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 	);
 
 	if (options.check) {
+		sweepUnreached(reports, groups, fleetRoot, options.only); // The check's alone: unreached.ts.
 		const scope = [
 			...scopeFindings(reports, manifest, deliveries ?? {}, fleetRoot, read, options.only),
 			...membership,
 		];
-		// Rows already known (an end date) and repositories that keep their own gate (a decision),
-		// from lib/shared-core/known-drift.ts. Untracked, so a branch worktree reads the main
-		// checkout's.
+		// Rows already known (an end date) and repositories keeping their own gate (a decision),
+		// from lib/shared-core/known-drift.ts; untracked, so a worktree reads the main checkout's.
 		const held = holdListedRows(configRoot(root), reports, scope, localToday());
 		if (typeof held === 'string') {
 			console.error(`[FAIL] ${held}`);
@@ -203,8 +204,7 @@ export function runSharedCoreSync(options: SharedCoreOptions, place: SyncPlace =
 		);
 		for (const line of held.lines) console.info(line);
 		for (const line of dispatchPartsLines(reports, groups, root, fleetRoot)) console.info(line);
-		// Read against a delivery the write made and the target has not yet been shown to keep
-		// (lib/shared-core/worktree-record.ts). Not a failure: the files were held to it above.
+		// Held above to a write's delivery not yet shown kept (worktree-record.ts); not a failure.
 		for (const [directory, version] of run.pendingHeld) {
 			if (options.only !== undefined && !options.only.has(directory)) continue;
 			console.info(

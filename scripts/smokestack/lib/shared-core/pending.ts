@@ -46,9 +46,9 @@ function git(cwd: string, args: string[]): null | string {
  * them (rootKey), never as typed, so a subst drive or a junction spelling is the same checkout.
  */
 export function canonicalOf(target: string): Canonical | null {
-	const common = git(target, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
-	const own = git(target, ['rev-parse', '--absolute-git-dir']);
-	if (common === null || own === null || rootKey(common) === rootKey(own)) return null;
+	const flags = ['--path-format=absolute', '--git-common-dir', '--absolute-git-dir'];
+	const [common, own] = git(target, ['rev-parse', ...flags])?.split(/\r?\n/u) ?? [];
+	if (common === undefined || own === undefined || rootKey(common) === rootKey(own)) return null;
 	// A linked worktree of a bare repository has no canonical checkout to record it against.
 	if (basename(common) !== '.git') {
 		throw new Error(

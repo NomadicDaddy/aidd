@@ -7,6 +7,11 @@
  * tree there is no commit to record a result against, and nothing is written. After each write the
  * staging folder is removed if no writer is using it, so a run leaves none behind.
  *
+ * Each step keeps its last passing time (`lastPassMs`). The started entry takes it, under the lock,
+ * from the mode's entry it replaces, and the end writes the step's own time where it passed and
+ * keeps the started one where it did not: a replay, a skip, a failure or an interruption loses no
+ * time.
+ *
  * smokestack owns this file and delivers it with `bun run shared-core:write`. Change it in
  * smokestack; every repository that takes it holds a byte-identical copy.
  */
@@ -18,8 +23,10 @@ import {
 	type Entry,
 	nextSequence,
 	type Outcome,
+	passTimes,
 	RESULT_FILE,
 	type RunPoint,
+	type StepRecord,
 	tidyStaging,
 	writeEntry,
 } from './result-file.ts';
@@ -81,6 +88,24 @@ function outcomeOf(result: GateResult): Outcome {
 	return result.failures.length > 0 ? 'fail' : 'pass';
 }
 
+/**
+ * The gate's steps with their last passing times: their own where they passed, else the started
+ * one. Only a pass did the whole work: a skip its gate reported, a fail and an early failure all
+ * take less, and would hide the time the next full run needs (Roger #105019).
+ */
+function withTimes(result: GateResult, started: Entry): StepRecord[] {
+	// A result built without steps reports none: each keeps its started not-run.
+	if (result.steps === undefined) return started.steps;
+	const carried = new Map(started.steps.map((step) => [step.name, step.lastPassMs]));
+	return result.steps.map((step) => ({
+		...step,
+		lastPassMs:
+			step.status === 'pass' && step.durationMs !== null
+				? step.durationMs
+				: (carried.get(step.name) ?? null),
+	}));
+}
+
 function finisher(root: string, who: Identity, started: Entry): ResultRun {
 	return {
 		finish: (result, exitCode) => {
@@ -92,8 +117,7 @@ function finisher(root: string, who: Identity, started: Entry): ResultRun {
 					end,
 					exitCode,
 					outcome: outcomeOf(result),
-					// A result built without steps reports none: each keeps its started not-run.
-					steps: result.steps ?? started.steps,
+					steps: withTimes(result, started),
 				};
 				const written = writeThenTidy(root, () => writeEntry(root, who, () => entry));
 				if (written !== null && !written.published) {
@@ -118,24 +142,29 @@ export function startResult(root: string, mode: Mode, version: string, names: st
 		if (start === null) return NOTHING;
 		const who = ownIdentity();
 		const runId = randomUUID();
+		const resultMode = mode === 'fast' ? 'fast' : 'full';
 		const written = writeThenTidy(root, () =>
-			writeEntry(root, who, (highest) => ({
-				end: null,
-				exitCode: null,
-				mode: mode === 'fast' ? 'fast' : 'full',
-				outcome: null,
-				runId,
-				runner: who,
-				sequence: nextSequence(highest),
-				start,
-				steps: names.map((name) => ({
-					durationMs: null,
-					name,
-					reason: null,
-					status: 'not-run',
-				})),
-				version,
-			})),
+			writeEntry(root, who, (highest, file) => {
+				const passed = passTimes(file, resultMode);
+				return {
+					end: null,
+					exitCode: null,
+					mode: resultMode,
+					outcome: null,
+					runId,
+					runner: who,
+					sequence: nextSequence(highest),
+					start,
+					steps: names.map((name) => ({
+						durationMs: null,
+						lastPassMs: passed?.get(name) ?? null,
+						name,
+						reason: null,
+						status: 'not-run',
+					})),
+					version,
+				};
+			}),
 		);
 		// A start that failed to publish writes no end.
 		if (written === null) return NOTHING;

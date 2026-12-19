@@ -13,6 +13,7 @@
  */
 import type { Finding, GroupReport } from './check.ts';
 
+import { cleanProbeLine } from './decline-probe.ts';
 import { noRecord } from './deliveries.ts';
 import { isFatal } from './fatal.ts';
 import { LOCK_FILE } from './lock.ts';
@@ -26,6 +27,10 @@ function order(findings: Finding[]): Finding[] {
 		'diverged-hook': 1,
 		drift: 0,
 		'foreign-hook': 2,
+		'hooks-not-run-on-branch': 3,
+		'hooks-outside-not-selected': 3,
+		'hooks-outside-source-missing': 4,
+		'hooks-outside-stale': 1,
 		'known-drift': 4,
 		'local-chain': 6,
 		'lost-delivery': 1,
@@ -33,6 +38,7 @@ function order(findings: Finding[]): Finding[] {
 		'not-run': 2,
 		'old-path': 1,
 		'own-gate': 4,
+		'stale-hooks-path': 1,
 		'stale-layout': 5,
 		'stale-lock': 2,
 		uncovered: 5,
@@ -41,11 +47,23 @@ function order(findings: Finding[]): Finding[] {
 		unignored: 5,
 		'unmanaged-dispatch': 7,
 		unnamed: 2,
+		unreached: 1,
+		'unreadable-decline': 2,
+		'unreadable-folder': 2,
+		'unreadable-hooks': 2,
 		'unreadable-membership': 2,
 		'unreadable-remote': 2,
 		unwired: 4,
 	};
 	return [...findings].sort((a, b) => rank[a.kind] - rank[b.kind]);
+}
+
+/**
+ * A finding's target as printed. The target stays raw for matching (the hold lists, the writer);
+ * a nested folder's name is repository-controlled (unreached.ts), so the shown form is cleaned.
+ */
+function shownTarget(finding: Finding): string {
+	return cleanProbeLine(finding.target);
 }
 
 export function printReport(report: GroupReport): void {
@@ -57,7 +75,7 @@ export function printReport(report: GroupReport): void {
 	);
 	for (const finding of findings) {
 		const label = finding.kind === 'drift' ? 'DRIFT' : finding.kind.toUpperCase();
-		console.info(`  ${label.padEnd(19)} ${finding.target}: ${finding.detail}`);
+		console.info(`  ${label.padEnd(19)} ${shownTarget(finding)}: ${finding.detail}`);
 	}
 	for (const skip of report.skipped) console.info(`  ${'SKIPPED'.padEnd(19)} ${skip}`);
 }
@@ -77,7 +95,7 @@ export function reportCheck(
 		console.info(`\n${LOCK_FILE}, by repository — ${scope.length} finding(s) no group covers.`);
 		for (const finding of order(scope)) {
 			const label = finding.kind.toUpperCase().padEnd(19);
-			console.info(`  ${label} ${finding.target}: ${finding.detail}`);
+			console.info(`  ${label} ${shownTarget(finding)}: ${finding.detail}`);
 		}
 	}
 

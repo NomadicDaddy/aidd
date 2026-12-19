@@ -32,7 +32,7 @@ import { dropStagingIfEmpty, stageWhole, stagingOf, takeLock } from './result-lo
 
 export const RESULT_FILE = '.smokestack-result.json';
 const RESULT_LOCK = `${RESULT_FILE}.lock`;
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 
 /**
  * Every path the runner writes at the root, each of which git must ignore: the file, its lock, the
@@ -55,13 +55,23 @@ export type ResultMode = 'fast' | 'full';
 export type StepStatus = 'cached' | 'fail' | 'not-run' | 'pass' | 'skip';
 export type Outcome = 'fail' | 'interrupted' | 'pass';
 
-export interface StepRecord {
+/** What the gate says happened to one step (gate.ts). */
+export interface StepOutcome {
 	/** How long the step ran; null for a step that did not run (cached, not run, an onlyIn skip). */
 	durationMs: null | number;
 	name: string;
 	/** Why it was skipped, or why a step that exited 0 failed (gate-settle.ts); otherwise null. */
 	reason: null | string;
 	status: StepStatus;
+}
+
+export interface StepRecord extends StepOutcome {
+	/**
+	 * The step's time when it last passed in this mode: `durationMs` when it passed now, otherwise
+	 * what the mode's previous entry carried, so a replay, a skip or a failure does not lose it;
+	 * null when it has never passed (projection.ts).
+	 */
+	lastPassMs: null | number;
 }
 
 export interface RunPoint {
@@ -132,6 +142,36 @@ function notCounting(held: unknown): null | string {
 	return isSequence(sequence) ? null : 'has a sequence that is not a non-negative whole number';
 }
 
+/** A time as a run writes one: null, or a finite, non-negative number of milliseconds. */
+function isTime(value: unknown): value is null | number {
+	return value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0);
+}
+
+/**
+ * Each step's last passing time (`lastPassMs`) in `mode`'s stored entry, by name, leaving out one
+ * with none. Null when there is no entry, or it does not count, or any step is not as a run writes
+ * it: a time that cannot be trusted projects nothing (Roger #104978).
+ */
+export function passTimes(file: null | ResultFile, mode: ResultMode): Map<string, number> | null {
+	const held: unknown = file?.entries[mode];
+	if (held === undefined || notCounting(held) !== null) return null;
+	const { steps } = held as { steps?: unknown };
+	if (!Array.isArray(steps)) return null;
+	const times = new Map<string, number>();
+	for (const step of steps as unknown[]) {
+		if (typeof step !== 'object' || step === null) return null;
+		const { durationMs, lastPassMs, name } = step as Record<string, unknown>;
+		if (typeof name !== 'string' || !isTime(durationMs) || !isTime(lastPassMs)) return null;
+		if (lastPassMs !== null) times.set(name, lastPassMs);
+	}
+	return times;
+}
+
+/** `passTimes` for the file at `root` as it is now, read without the lock: a write is a rename. */
+export function readPassTimes(root: string, mode: ResultMode): Map<string, number> | null {
+	return passTimes(readResult(root), mode);
+}
+
 /** The highest sequence among the stored entries that count, or -1 when none does. */
 function highestSequence(file: ResultFile): number {
 	let highest = -1;
@@ -187,19 +227,19 @@ function publish(root: string, file: ResultFile): void {
 
 /**
  * Under the lock: reads the file (an unreadable one or another version starts afresh), lets `make`
- * build this run's entry from the highest sequence number in it, and publishes the entry if it may
- * replace its mode's. A stored entry that does not count (`notCounting`) is left out of the
- * highest. Returns the entry, and whether it was published.
+ * build this run's entry from the highest sequence number in it and the file as read, and
+ * publishes the entry if it may replace its mode's. A stored entry that does not count
+ * (`notCounting`) is left out of the highest. Returns the entry, and whether it was published.
  */
 export function writeEntry(
 	root: string,
 	who: Identity,
-	make: (highest: number) => Entry,
+	make: (highest: number, file: ResultFile) => Entry,
 ): { entry: Entry; published: boolean } {
 	const held = takeLock(join(root, RESULT_LOCK), who);
 	try {
 		const file = readResult(root) ?? { entries: {}, version: FORMAT_VERSION };
-		const entry = make(highestSequence(file));
+		const entry = make(highestSequence(file), file);
 		if (!mayReplace(file, entry)) return { entry, published: false };
 		file.entries[entry.mode] = entry;
 		publish(root, file);

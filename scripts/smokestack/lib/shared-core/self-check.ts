@@ -26,7 +26,7 @@ import { dirname, join } from 'node:path';
 
 import type { SharedCoreGroup } from './manifest.ts';
 
-import { DECLINE_FILE, declineState, unknownRemoteDetail } from './decline-probe.ts';
+import { DECLINE_FILE, declineState, unknownDeclineDetail } from './decline-probe.ts';
 import { skipDecision } from './eligibility.ts';
 import { groupState, lockDifferences, syncedPaths } from './expected.ts';
 import {
@@ -52,15 +52,16 @@ export interface Examined {
 	 */
 	undelivered: string[];
 	/**
-	 * Set when this repository declines but its remote list could not be read. Also in `findings`;
-	 * kept apart so the zero-files exit, which prints no findings, still shows it.
+	 * Set when this repository's decline file, or its remote list when it declines, could not be
+	 * read. Also in `findings`; kept apart so the zero-files exit, which prints no findings, still
+	 * shows it.
 	 */
-	unknownRemote: null | string;
+	unknownDecline: null | string;
 }
 
 /** What this repository holds against its lock, as findings, with nothing printed. */
 export function examine(root: string, manifest: SharedCoreGroup[], lock: Lock): Examined {
-	const result: Examined = { files: 0, findings: [], undelivered: [], unknownRemote: null };
+	const result: Examined = { files: 0, findings: [], undelivered: [], unknownDecline: null };
 	const byName = new Map(manifest.map((group) => [group.name, group]));
 	const self = { directory: '.', path: root };
 	const scripts = readScripts(root);
@@ -68,8 +69,8 @@ export function examine(root: string, manifest: SharedCoreGroup[], lock: Lock): 
 	// every group's decision below uses (decline-probe.ts).
 	const decline = declineState(root);
 	if (decline.kind === 'unknown') {
-		result.unknownRemote = `${DECLINE_FILE}:0 ${unknownRemoteDetail(decline)}`;
-		result.findings.push(result.unknownRemote);
+		result.unknownDecline = `${DECLINE_FILE}:0 ${unknownDeclineDetail(decline)}`;
+		result.findings.push(result.unknownDecline);
 	}
 	// Read so that it is named, not passed: a lock at the root is one no write has moved yet.
 	if (lockFileIn(root) === PREVIOUS_LOCK_FILE) {
@@ -148,10 +149,10 @@ function selfCheck(root: string, manifest: SharedCoreGroup[], lock: Lock | null)
 		return 1;
 	}
 	const groups = Object.keys(lock.groups).length;
-	const { files, findings, unknownRemote } = examine(root, manifest, lock);
+	const { files, findings, unknownDecline } = examine(root, manifest, lock);
 	// A lock that names nothing, or names groups and holds no file, would pass over zero items.
 	if (lock.version === undefined || files === 0) {
-		if (unknownRemote !== null) console.error(`- ${unknownRemote}`);
+		if (unknownDecline !== null) console.error(`- ${unknownDecline}`);
 		const state = groups === 0 ? 'declares nothing' : 'records no delivered file';
 		console.error(
 			`[FAIL] ${LOCK_FILE} ${state}, so nothing was examined (0 file(s) in ${groups} ` +

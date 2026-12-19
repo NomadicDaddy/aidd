@@ -163,19 +163,24 @@ function fold(name: string): string {
  * GIT_INDEX_FILE and the rest `git rev-parse --local-env-vars` names), folded, or null when git
  * cannot name them. The list is git's own and does not change while a process runs, so git is
  * asked once: every read through `targetEnv` asking again doubled the spawns of a sweep. A failure
- * is not kept, so the next call asks again.
+ * is not kept, so the next call asks again. A git that cannot start is a failure too, never a
+ * throw: callers turn null into their own finding (Roger #102404).
  */
 let knownVariables: null | Set<string> = null;
 function hookRepoVariables(): null | Set<string> {
 	if (knownVariables !== null) return knownVariables;
-	const asked = Bun.spawnSync(['git', 'rev-parse', '--local-env-vars'], {
-		stderr: 'pipe',
-		stdout: 'pipe',
-		windowsHide: true,
-	});
-	if (asked.exitCode !== 0) return null;
-	knownVariables = new Set(asked.stdout.toString().split(/\s+/u).filter(Boolean).map(fold));
-	return knownVariables;
+	try {
+		const asked = Bun.spawnSync(['git', 'rev-parse', '--local-env-vars'], {
+			stderr: 'pipe',
+			stdout: 'pipe',
+			windowsHide: true,
+		});
+		if (asked.exitCode !== 0) return null;
+		knownVariables = new Set(asked.stdout.toString().split(/\s+/u).filter(Boolean).map(fold));
+		return knownVariables;
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -216,6 +221,13 @@ export function targetEnv(): null | Record<string, string> {
 	return env;
 }
 
+/** What a read of another repository passes git first: no optional locks, no fsmonitor. */
+export const READ_ONLY_GIT_FLAGS: readonly string[] = [
+	'--no-optional-locks',
+	'-c',
+	'core.fsmonitor=false',
+];
+
 /**
  * Run git in `root` without taking optional locks, running a configured fsmonitor, or inheriting
  * another repository's git variables.
@@ -223,8 +235,7 @@ export function targetEnv(): null | Record<string, string> {
 export function readOnlyGit(root: string, args: string[]): null | string {
 	const env = targetEnv();
 	if (env === null) return null;
-	const flags = ['--no-optional-locks', '-c', 'core.fsmonitor=false'];
-	const result = Bun.spawnSync(['git', '-C', root, ...flags, ...args], {
+	const result = Bun.spawnSync(['git', '-C', root, ...READ_ONLY_GIT_FLAGS, ...args], {
 		env,
 		stderr: 'pipe',
 		stdout: 'pipe',

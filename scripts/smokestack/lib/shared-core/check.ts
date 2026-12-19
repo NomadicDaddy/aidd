@@ -22,7 +22,7 @@ import type { Deliveries } from './deliveries.ts';
 import type { SharedCoreGroup } from './manifest.ts';
 
 import { classifyBehind } from './behind.ts';
-import { unknownRemoteDetail } from './decline-probe.ts';
+import { unknownDeclineDetail } from './decline-probe.ts';
 import { departedFindings } from './delivery-check.ts';
 import { runByGit } from './dispatch.ts';
 import { skipDecision } from './eligibility.ts';
@@ -37,6 +37,7 @@ import {
 import { lockFindings } from './lock-check.ts';
 import { keepsLock } from './lock.ts';
 import { type Membership, membershipReader } from './membership.ts';
+import { outsideFindings, type OutsideKind } from './outside-hooks.ts';
 import {
 	assertHookChainIsCarried,
 	assertSourcesExist,
@@ -45,7 +46,7 @@ import {
 	readShared,
 	resolveSource,
 } from './owner.ts';
-import { ownerSelfProblems } from './self-record.ts';
+import { ownerSelfFindings } from './self-record.ts';
 import { readScripts, resolveTargets } from './targets.ts';
 import { wiringFindings } from './wiring.ts';
 
@@ -61,6 +62,7 @@ export type FindingKind =
 	| 'not-run'
 	| 'old-path'
 	| 'own-gate'
+	| 'stale-hooks-path'
 	| 'stale-layout'
 	| 'stale-lock'
 	| 'uncovered'
@@ -69,9 +71,14 @@ export type FindingKind =
 	| 'unignored'
 	| 'unmanaged-dispatch'
 	| 'unnamed'
+	| 'unreached'
+	| 'unreadable-decline'
+	| 'unreadable-folder'
+	| 'unreadable-hooks'
 	| 'unreadable-membership'
 	| 'unreadable-remote'
-	| 'unwired';
+	| 'unwired'
+	| OutsideKind;
 
 /**
  * `destination` and `source` are absolute paths, set only on kinds a write path may act on:
@@ -106,7 +113,8 @@ export interface GroupReport {
 	owner: string;
 	/** The directory of every target compared, which is every target the group reaches. */
 	reached: string[];
-	skipped: string[];
+	skipped: string[]; // As printed: `<directory> (<reason>)`.
+	skippedDirectories: string[];
 	targets: number;
 }
 
@@ -143,28 +151,28 @@ export function checkGroup(
 		owner: group.owner,
 		reached: [],
 		skipped: [],
+		skippedDirectories: [],
 		targets: 0,
 	};
 
 	const skipReasons = new Map<string, string>();
+	const unknownDecline = new Set<string>();
 	for (const target of resolveTargets(group, fleetRoot, only, read)) {
 		const scripts = readScripts(target.path);
 		// A skipped target produces no writable finding, and the write path takes its worklist from
 		// findings, so every exclusion eligibility.ts makes is unwritable by the same construction that
 		// makes a foreign hook unwritable — not by a second copy of the rule kept in the writer. A
-		// decline honoured on an unreadable remote list also fails the gate, from the same probe.
+		// decline honoured on an unreadable file or remote list also fails the gate (same probe).
 		const { decline, reason: skip } = skipDecision(group, target, scripts);
 		if (skip !== null) {
 			report.skipped.push(`${target.directory} (${skip})`);
+			report.skippedDirectories.push(target.directory);
 			skipReasons.set(target.directory, skip);
 			if (decline.kind === 'unknown') {
-				const detail = unknownRemoteDetail(decline);
-				report.findings.push({
-					detail,
-					group: group.name,
-					kind: 'unreadable-remote',
-					target: target.directory,
-				});
+				unknownDecline.add(target.directory);
+				const detail = unknownDeclineDetail(decline);
+				const at = { group: group.name, target: target.directory };
+				report.findings.push({ ...at, detail, kind: decline.finding });
 			}
 			continue;
 		}
@@ -273,19 +281,17 @@ export function checkGroup(
 		report.findings.push(
 			...lockFindings(group, target, ownerRoot, report.findings.slice(first), entry),
 		);
-		// The leak guard's verified own name, written with that group's delivery: self-record.ts.
-		for (const detail of ownerSelfProblems(group, target))
-			report.findings.push({
-				detail,
-				group: group.name,
-				kind: 'unnamed',
-				target: target.directory,
-			});
+		// The leak guard's verified own name (self-record.ts) and a fork's copy (outside-hooks.ts).
+		report.findings.push(
+			...ownerSelfFindings(group, target),
+			...outsideFindings(group, target),
+		);
 	}
 
 	// A repository the record says was delivered this group, and which was not reached above.
-	// Suppressed only where this run emits the unreadable-membership finding (Roger #99478).
-	const unknown = (directory: string): boolean => unknownMembership.has(directory);
+	// Suppressed only where this run emits its unreadable-* finding (Roger #99478, Morticia #103210).
+	const unknown = (name: string): boolean =>
+		unknownMembership.has(name) || unknownDecline.has(name);
 	report.findings.push(
 		...departedFindings(group, recorded, fleetRoot, report.reached, skipReasons, only, unknown),
 	);

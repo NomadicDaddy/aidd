@@ -35,6 +35,8 @@
 				{ "disposition": "synced", "source": "leak-guard-private.sh" },
 				{ "disposition": "synced", "source": "leak-guard-scan.sh" },
 				{ "disposition": "synced", "source": "leak-guard-setup.sh" },
+				{ "disposition": "synced", "source": "hooks-outside-tree.ts" },
+				{ "disposition": "synced", "source": "hooks-outside-copy.ts" },
 				{ "disposition": "synced", "source": "post-checkout" },
 				{ "disposition": "synced", "source": "post-merge" },
 				{ "disposition": "synced", "source": "reference-transaction" }
@@ -316,6 +318,8 @@
 				{ "disposition": "synced", "source": "lib/shared-core/move.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/old-path.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/origin.ts" },
+				{ "disposition": "synced", "source": "lib/shared-core/outside-hooks.ts" },
+				{ "disposition": "synced", "source": "lib/shared-core/outside-source.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/owner.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/path-words.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/pending.ts" },
@@ -336,10 +340,13 @@
 				{ "disposition": "synced", "source": "lib/shared-core/sync-args.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/tag.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/targets.ts" },
+				{ "disposition": "synced", "source": "lib/shared-core/unreached.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/vacuity.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/wiring.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/worktree-record.ts" },
+				{ "disposition": "synced", "source": "lib/shared-core/write-check.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/write-close.ts" },
+				{ "disposition": "synced", "source": "lib/shared-core/write-modes.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/write.ts" }
 			],
 			"gates": [
@@ -382,13 +389,16 @@
 				{ "disposition": "synced", "source": "lib/smokestack/omits.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/preflight.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/process-start.ts" },
+				{ "disposition": "synced", "source": "lib/smokestack/projection.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/result-file.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/result-identity.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/result-lock.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/result-run.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/result-tree.ts" },
 				{ "disposition": "synced", "source": "lib/smokestack/skip-report.ts" },
-				{ "disposition": "synced", "source": "lib/smokestack/spawn.ts" }
+				{ "disposition": "synced", "source": "lib/smokestack/spawn.ts" },
+				{ "disposition": "synced", "source": "lib/smokestack/step-log.ts" },
+				{ "disposition": "synced", "source": "lib/smokestack/step-output.ts" }
 			],
 			"gitignore": {
 				"lines": ["/.smokestack-result.json", "/.smokestack-result.json.*"],
@@ -435,15 +445,6 @@
 			"wiring": {
 				"check:cached-step-entries": "bun scripts/smokestack/check-cached-step-entries.ts"
 			}
-		},
-		{
-			"files": [{ "disposition": "synced", "source": "record-release-states.ts" }],
-			"name": "release-states-recorder",
-			"owner": "smokestack",
-			"requiresPackageJson": true,
-			"sourceRoot": "scripts",
-			"targetRoot": "scripts/smokestack",
-			"targets": { "model": "declared" }
 		},
 		{
 			"files": [{ "disposition": "synced", "source": "pre-commit-leak-guard-only" }],

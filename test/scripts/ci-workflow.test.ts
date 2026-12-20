@@ -57,9 +57,11 @@ describe('CI workflow', () => {
 		) as PackageManifest;
 
 		expect(workflow).toContain('pull_request:\n        branches: [main]');
-		// The owner accepted exactly these three for 3.7.0. Adding an ID here is a loosening.
+		// The owner accepted the first three for 3.7.0. semver's GHSA-rfgr-cjwv-66j6 is reached only
+		// through lint and build tooling, so the fleet's dev-tooling rule accepts it. Adding an ID
+		// here is a loosening.
 		expect(manifest.scripts?.['audit:dependencies']).toBe(
-			'bun audit --ignore=GHSA-rmxm-3fg6-px4f --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-6pq8-jhm2-2vcw',
+			'bun audit --ignore=GHSA-rmxm-3fg6-px4f --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-6pq8-jhm2-2vcw --ignore=GHSA-rfgr-cjwv-66j6',
 		);
 		expect([...quality.matchAll(/^\s+run: (.+)$/gm)].map((match) => match[1])).toEqual([
 			'bun install --frozen-lockfile',

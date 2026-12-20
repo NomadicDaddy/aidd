@@ -83,9 +83,6 @@ export const acceptanceSchema = z.object({
 	evidence: z.string().min(1),
 });
 
-export type AcceptanceContext = z.infer<typeof acceptanceContextSchema>;
-export type Acceptance = z.infer<typeof acceptanceSchema>;
-
 const featureBlockingContextSchema = z.union([
 	heldBlockingContextSchema,
 	gateBlockingContextSchema,

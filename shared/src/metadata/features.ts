@@ -23,11 +23,9 @@ export {
 export {
 	awaitingAcceptanceInstead,
 	FEATURE_STATUSES,
-	type FeatureStatus,
 	heldWaitsOn,
 	isFeatureParked,
 	isValidFeatureStatus,
-	OPEN_FEATURE_STATUSES,
 	PARKED_FEATURE_STATUSES,
 	parkWaitsOn,
 } from './features/statuses.ts';
@@ -37,12 +35,7 @@ export {
 	featureDependencyTopologySchema,
 } from './features/topology.ts';
 export {
-	type Acceptance,
-	type AcceptanceContext,
-	acceptanceContextSchema,
-	acceptanceSchema,
 	type Feature,
-	FEATURE_PARK_KINDS,
 	type FeatureParkKind,
 	type FeatureQuery,
 	featureSchema,

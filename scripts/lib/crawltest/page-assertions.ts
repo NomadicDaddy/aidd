@@ -4,7 +4,6 @@ export { assertAuditSidebarNavigation } from './page-assertions/audit-sidebar.ts
 export {
 	assert404,
 	classifyPageContent,
-	clickButtonByText,
 	isIgnorableConsoleError,
 	isIgnorableRequestFailure,
 	isNotFoundPage,

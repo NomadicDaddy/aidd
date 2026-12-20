@@ -14,6 +14,7 @@ import {
 	completeFeature,
 	config,
 	createOrchestratorTestContext,
+	gitHeavyPlan,
 	initializeGitProject,
 	plan,
 	rootDir,
@@ -62,6 +63,11 @@ async function lastRun(store: FileAiddStore): Promise<{ exitCode: number; summar
 }
 
 describe('the staged-reference guard through a real run', () => {
+	// The next two tests' scripted backends make real git commits before their first event. Alone,
+	// that silence was at most 345 ms on d9e6c442 (682 ms beside a loaded test/cli run), and the
+	// shared 1 s idle limit ended the first test with exit 71 under load
+	// (real-work-tests-carry-measured-limits, criterion 1), so both run on gitHeavyPlan's 15 s.
+	//
 	// The agent adds a .gitignore negation mid-run and commits a staged copy with its own work.
 	// The run isn't accepted: it ends with exit 80, names the path and commit, awards nothing, and
 	// the worktree finalizer is handed exit 80, which discards the worktree instead of merging it.
@@ -89,7 +95,7 @@ describe('the staged-reference guard through a real run', () => {
 
 			const exitCode = await runOrchestrator(
 				{
-					...plan(store.projectDir),
+					...gitHeavyPlan(store.projectDir),
 					worktree: { baseSha, branch: 'aidd/guard', dir: store.projectDir },
 				},
 				{
@@ -127,7 +133,7 @@ describe('the staged-reference guard through a real run', () => {
 				await completeFeature(store, 'feature-core');
 			});
 
-			const exitCode = await runOrchestrator(plan(store.projectDir), {
+			const exitCode = await runOrchestrator(gitHeavyPlan(store.projectDir), {
 				backend,
 				rootDir,
 				stagedReferences,

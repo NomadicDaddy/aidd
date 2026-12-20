@@ -171,7 +171,31 @@ describe('hook parity: the hooks git runs after the guard-only pre-commit', () =
 		const owner = hooksDir();
 		writeFileSync(join(owner, 'commit-msg'), `# commit-msg\n# ${VERDICT}`);
 		const problems = findHookParityProblems(owner);
-		expect(problems).toHaveLength(1);
+		expect(problems).toHaveLength(2);
 		expect(problems[0]).toContain('reads nothing');
+		expect(problems[1]).toContain('commit-msg — it does not contain');
+	});
+
+	test('a reference-transaction hook that reads the verdict, and the list lacks, fails', () => {
+		const owner = hooksDir();
+		writeFileSync(join(owner, 'reference-transaction'), `# reference-transaction\n${VERDICT}`);
+		const problems = findHookParityProblems(owner);
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toContain('reference-transaction');
+	});
+
+	test('a verdict renamed in both hooks fails, though each still reads what the other writes', () => {
+		// The installer finds the verdict by its exact text, so the rename would install nothing.
+		const owner = hooksDir();
+		for (const name of [GUARD_ONLY_SOURCE, 'commit-msg']) {
+			const path = join(owner, name);
+			writeFileSync(
+				path,
+				readFileSync(path, 'utf8').replace('leak-guard-verdict', 'leak-guard-outcome'),
+			);
+		}
+		const problems = findHookParityProblems(owner);
+		expect(problems).toHaveLength(2);
+		expect(problems.every((problem) => problem.includes('does not contain'))).toBe(true);
 	});
 });

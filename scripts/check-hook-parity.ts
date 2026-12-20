@@ -30,6 +30,7 @@ import {
 	GUARD_ONLY_COMPANIONS,
 	GUARD_ONLY_FILES,
 	GUARD_ONLY_SOURCE,
+	GUARD_ONLY_VERDICT,
 } from './lib/leak-guard/contract.ts';
 import { GUARDS, HOOK } from './lib/push-guards/contract.ts';
 
@@ -50,8 +51,13 @@ const INSTALLED = [
 	...GUARD_ONLY_COMPANIONS,
 ];
 
-/** The hooks git runs after pre-commit within the same commit. */
-const LATER_COMMIT_HOOKS = ['prepare-commit-msg', 'commit-msg', 'post-commit'];
+/** The hooks git runs after pre-commit within the same commit, the ref update's included. */
+const LATER_COMMIT_HOOKS = [
+	'prepare-commit-msg',
+	'commit-msg',
+	'reference-transaction',
+	'post-commit',
+];
 
 /**
  * The installs where the delivered file does not keep its name, source -> destination. A source and
@@ -154,6 +160,15 @@ function findCompanionProblems(ownerDir: string, companions: readonly string[]):
 		if (!needed.includes(hook)) {
 			problems.push(
 				`scripts/smokestack/hooks/${hook} — ensureHistoryGuard installs it (COMMIT_COMPANIONS), but it reads nothing ${GUARD_ONLY_SOURCE} writes.`,
+			);
+		}
+	}
+	// The installer finds the verdict by this exact text, in the pre-commit to decide whether to
+	// install and in a companion to know it as ours; a rewording would install nothing, silently.
+	for (const hook of [GUARD_ONLY_SOURCE, ...companions]) {
+		if (read(ownerDir, hook) !== null && !code(ownerDir, hook).includes(GUARD_ONLY_VERDICT)) {
+			problems.push(
+				`scripts/smokestack/hooks/${hook} — it does not contain \`${GUARD_ONLY_VERDICT}\`, the text ensureHistoryGuard finds the verdict by (COMMIT_VERDICT), so no companion would be installed.`,
 			);
 		}
 	}

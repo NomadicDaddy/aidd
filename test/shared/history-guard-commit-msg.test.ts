@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { ensureHistoryGuard, HOOKS_DIR } from '../../shared/src/metadata/history-guard.ts';
+import { installCommitCompanions } from '../../shared/src/metadata/history-guard/commit-companions.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
 // remediation-20261219-history-guard-installs-commit-msg: a project aidd guards gets smokestack's
@@ -89,6 +90,28 @@ describe('ensureHistoryGuard installs commit-msg beside the guard-only pre-commi
 			'#!/bin/sh\nhooks_dir="$(dirname "$0")"\nbash "$hooks_dir/leak-guard.sh"\n',
 		);
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('installed');
+		expect(await Bun.file(join(dir, HOOKS_DIR, 'commit-msg')).exists()).toBe(false);
+	});
+});
+
+// The incomplete-install paths (Roger #109041): reported as 'skipped', never thrown, since the
+// scaffold and import callers don't catch.
+describe('an install that cannot place commit-msg reports itself incomplete', () => {
+	test('a source without commit-msg, beside a pre-commit that writes the verdict', async () => {
+		const root = join(tmpRoot, 'root-without-commit-msg');
+		await cp(join(AIDD_ROOT, HOOKS_DIR), join(root, HOOKS_DIR), { recursive: true });
+		await rm(join(root, HOOKS_DIR, 'commit-msg'));
+		const dir = await freshRepository('no-companion-source');
+		expect(await ensureHistoryGuard(dir, root)).toBe('skipped');
+		expect(await Bun.file(join(dir, HOOKS_DIR, 'commit-msg')).exists()).toBe(false);
+	});
+
+	test('a commit hook that cannot be read', async () => {
+		// A directory where the hook should be: it exists, and reading it fails.
+		const dir = await freshRepository('unreadable-pre-commit');
+		await mkdir(join(dir, HOOKS_DIR, 'pre-commit'), { recursive: true });
+		const source = join(AIDD_ROOT, HOOKS_DIR);
+		expect(await installCommitCompanions(dir, source, HOOKS_DIR, 'pre-commit')).toBe('skipped');
 		expect(await Bun.file(join(dir, HOOKS_DIR, 'commit-msg')).exists()).toBe(false);
 	});
 });

@@ -12,10 +12,12 @@ import { readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { git, type HeldRunFixture, makeHeldRun } from './_helpers/held-run-fixture.ts';
 
-// A held run, an interrupted landing and the refused retry are a dozen git commands. Alone and
-// unloaded, the half-changed read-tree test took 2.27 to 2.59 s on e834c66d; it hit the runner's
-// 15 s default while another aidd run was going
-// (remediation-20261217-short-limit-tests-fail-under-load), so it carries over ten times that.
+// A held run, an interrupted landing and the retry are a dozen git commands. Unloaded, three runs
+// each on 49c51c61, every test here took 2.07 to 2.94 s. The half-changed read-tree test, and then
+// the one after the landing line, hit the runner's 15 s default while another run was going
+// (remediation-20261217-short-limit-tests-fail-under-load,
+// remediation-20261218-land-tests-fail-under-load), so each test carries over ten times the
+// slowest of them.
 const recoveryTestTimeoutMs = 60_000;
 
 interface Interrupted extends HeldRunFixture {
@@ -90,35 +92,47 @@ async function using(
 }
 
 describe('aidd land recovery', () => {
-	test('after read-tree: update-ref, one landing, cleanup', async () => {
-		await using('tree-updated', async (fixture) => {
-			expect(await git(fixture.projectDir, ['rev-parse', 'refs/heads/main'])).toBe(
-				fixture.base,
-			);
-			await recovered(fixture);
-		});
-	});
+	test(
+		'after read-tree: update-ref, one landing, cleanup',
+		async () => {
+			await using('tree-updated', async (fixture) => {
+				expect(await git(fixture.projectDir, ['rev-parse', 'refs/heads/main'])).toBe(
+					fixture.base,
+				);
+				await recovered(fixture);
+			});
+		},
+		recoveryTestTimeoutMs,
+	);
 
-	test('after update-ref: the landing line once, then cleanup', async () => {
-		await using('ref-updated', async (fixture) => {
-			expect(await readLandings(fixture.projectDir)).toEqual([]);
-			await recovered(fixture);
-		});
-	});
+	test(
+		'after update-ref: the landing line once, then cleanup',
+		async () => {
+			await using('ref-updated', async (fixture) => {
+				expect(await readLandings(fixture.projectDir)).toEqual([]);
+				await recovered(fixture);
+			});
+		},
+		recoveryTestTimeoutMs,
+	);
 
-	test('after the landing line: main untouched, one line, cleanup only once the worktree is clean', async () => {
-		await using('landed', async (fixture) => {
-			const { pin, projectDir } = fixture;
-			expect(await readLandings(projectDir)).toHaveLength(1);
-			await writeFile(join(pin.dir, 'scratch.txt'), 'dirty\n');
-			const kept = await landWith(fixture);
-			expect(kept.ok).toBe(true);
-			expect(kept.lines.join('\n')).toContain(`kept worktree ${pin.dir}`);
-			expect(existsSync(pin.dir)).toBe(true);
-			await git(pin.dir, ['clean', '-f', '--', 'scratch.txt']);
-			await recovered(fixture);
-		});
-	});
+	test(
+		'after the landing line: main untouched, one line, cleanup only once the worktree is clean',
+		async () => {
+			await using('landed', async (fixture) => {
+				const { pin, projectDir } = fixture;
+				expect(await readLandings(projectDir)).toHaveLength(1);
+				await writeFile(join(pin.dir, 'scratch.txt'), 'dirty\n');
+				const kept = await landWith(fixture);
+				expect(kept.ok).toBe(true);
+				expect(kept.lines.join('\n')).toContain(`kept worktree ${pin.dir}`);
+				expect(existsSync(pin.dir)).toBe(true);
+				await git(pin.dir, ['clean', '-f', '--', 'scratch.txt']);
+				await recovered(fixture);
+			});
+		},
+		recoveryTestTimeoutMs,
+	);
 
 	test(
 		'partway through read-tree (index at previous, tree half-changed): refused, nothing touched',
@@ -131,28 +145,36 @@ describe('aidd land recovery', () => {
 		recoveryTestTimeoutMs,
 	);
 
-	test('a different ref checked out after the crash: refused', async () => {
-		await using('tree-updated', async (fixture) => {
-			await git(fixture.projectDir, ['symbolic-ref', 'HEAD', 'refs/heads/elsewhere']);
-			await git(fixture.projectDir, ['update-ref', 'refs/heads/elsewhere', fixture.base]);
-			await refusedUnchanged(fixture);
-		});
-	});
+	test(
+		'a different ref checked out after the crash: refused',
+		async () => {
+			await using('tree-updated', async (fixture) => {
+				await git(fixture.projectDir, ['symbolic-ref', 'HEAD', 'refs/heads/elsewhere']);
+				await git(fixture.projectDir, ['update-ref', 'refs/heads/elsewhere', fixture.base]);
+				await refusedUnchanged(fixture);
+			});
+		},
+		recoveryTestTimeoutMs,
+	);
 
-	test('the ref moved by someone else after the crash: refused', async () => {
-		await using('tree-updated', async (fixture) => {
-			const { base, projectDir } = fixture;
-			const tree = await git(projectDir, ['rev-parse', `${base}^{tree}`]);
-			const other = await git(projectDir, [
-				'commit-tree',
-				tree,
-				'-p',
-				base,
-				'-m',
-				'someone else',
-			]);
-			await git(projectDir, ['update-ref', 'refs/heads/main', other]);
-			await refusedUnchanged(fixture);
-		});
-	});
+	test(
+		'the ref moved by someone else after the crash: refused',
+		async () => {
+			await using('tree-updated', async (fixture) => {
+				const { base, projectDir } = fixture;
+				const tree = await git(projectDir, ['rev-parse', `${base}^{tree}`]);
+				const other = await git(projectDir, [
+					'commit-tree',
+					tree,
+					'-p',
+					base,
+					'-m',
+					'someone else',
+				]);
+				await git(projectDir, ['update-ref', 'refs/heads/main', other]);
+				await refusedUnchanged(fixture);
+			});
+		},
+		recoveryTestTimeoutMs,
+	);
 });

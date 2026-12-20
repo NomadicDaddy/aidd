@@ -200,12 +200,18 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
     repository with no commits yet (a fresh project) has decided nothing, so it takes the hooks,
     subject to the other checks.
 
-    aidd never writes a hook or guard through what is already at its name. It reports the install
-    as incomplete and writes nothing for that hook when the hooks folder, or a folder above it
-    inside the repository, is a link or junction, or when a name it would write holds a link, a
-    directory, a file with a second hard link or anything it can't inspect. A guard already present
-    beside a hook aidd keeps is not written, so it is left as it is, whatever it is. The push hook
-    is installed first, so a refusal at the commit hook leaves the push hook installed on its own.
+    aidd never writes a hook or guard through what is already at its name. A hook already there is
+    never written: aidd keeps one of its own and leaves any other alone. aidd reports the install as
+    incomplete and writes nothing for that hook when:
+    - the hooks folder, or a folder above it inside the repository, is a link or junction;
+    - a guard's name holds a link whose target is gone, a directory, or anything aidd can't
+      inspect;
+    - on a fresh install, with no hook there yet, a guard's name holds any link or a file with a
+      second hard link.
+
+    Beside a hook aidd keeps, a guard already present as an ordinary file, a hard-linked file or a
+    link that resolves is not written, so it is left as it is. The push hook is installed first,
+    so a refusal at the commit hook leaves the push hook installed on its own.
     A new hook or guard is put in place by a hard link, so on a volume without hard links (FAT,
     exFAT and some network shares) aidd installs no hooks and reports the install as incomplete.
 

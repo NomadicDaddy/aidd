@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import * as fsp from 'node:fs/promises';
 import { link, lstat, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -220,6 +221,22 @@ describe('writeEntry never writes through what is at its destination', () => {
 		await writeEntry(join(SOURCE, FIRST), to, 'create');
 		expect(await readdir(join(tmpRoot, 'excl-new'))).toEqual(['guard.sh']);
 		expect((await lstat(to)).nlink).toBe(1);
+	});
+
+	test('a copy that fails part-way leaves nothing behind', async () => {
+		await mkdir(join(tmpRoot, 'copy-fails'), { recursive: true });
+		const to = join(tmpRoot, 'copy-fails', 'guard.sh');
+		// A full disk: some bytes reach the copy beside the name, then the copy throws.
+		const copy = spyOn(fsp, 'copyFile').mockImplementation(async (_from, dest) => {
+			await writeFile(String(dest), 'partial');
+			throw new Error('injected: no space left on device');
+		});
+		try {
+			await expect(writeEntry(join(SOURCE, FIRST), to, 'create')).rejects.toThrow('injected');
+		} finally {
+			copy.mockRestore();
+		}
+		expect(await readdir(join(tmpRoot, 'copy-fails'))).toEqual([]);
 	});
 
 	test('an exclusive create fails on a link whose target is gone', async () => {

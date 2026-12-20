@@ -110,8 +110,9 @@ function fileWrite(entry: Stats, keep: boolean): EntryWrite | undefined {
  */
 export async function writeEntry(from: string, to: string, write: PlacedWrite): Promise<void> {
 	const tmp = `${to}.${process.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
-	await copyFile(from, tmp);
 	try {
+		// Inside the try: a copy that fails part-way, on a full disk say, leaves bytes to remove.
+		await copyFile(from, tmp);
 		if (write === 'create') await link(tmp, to);
 		else await renameWithRetry(tmp, to);
 	} finally {

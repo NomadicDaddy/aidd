@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { ensureHistoryGuard } from '../../shared/src/metadata/history-guard.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
-// remediation-20261218-history-guard-installs-a-broken-commit-hook, criterion 2: the commit hook aidd
+// aidd-history-guard, "Guard-only commit hook can run" criterion 2: the commit hook aidd
 // installs in a fresh project runs. Smokestack's leak-guard.sh gained modules it loads from beside
 // itself, the install kept copying the old two files, and every commit in such a project failed with
 // "leak-guard-scan.sh is missing, so nothing was checked". check:hook-parity holds the file list to

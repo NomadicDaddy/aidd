@@ -141,7 +141,7 @@ function gitPaths(ownerDir: string, name: string): string[] {
  * Assertion 4: the hooks installed beside the guard-only pre-commit are exactly the pinned hooks git
  * runs later in the same commit that read a git-directory file the guard-only hook names. The
  * verdict it writes is read by commit-msg; without commit-msg installed, a killed pre-commit still
- * lets its commit through (remediation-20261219-history-guard-installs-commit-msg). Nothing loads
+ * lets its commit through (aidd-history-guard, "Commit-msg companion" 3). Nothing loads
  * these hooks by path, because git runs them, so assertion 3 cannot see them.
  */
 function findCompanionProblems(ownerDir: string, companions: readonly string[]): string[] {
@@ -178,7 +178,7 @@ function findCompanionProblems(ownerDir: string, companions: readonly string[]):
 /**
  * Assertion 3: the guard-only hook's file list is exactly what that hook loads from its own folder,
  * followed through each file it loads in turn. One it lacks stops every commit in a project aidd
- * guards (remediation-20261218-history-guard-installs-a-broken-commit-hook); one nothing loads is
+ * guards (aidd-history-guard, "Guard-only commit hook can run" 1); one nothing loads is
  * delivered for nothing. Read from the pinned copies, so a smokestack delivery that changes what
  * the hooks load fails here until the list follows.
  */

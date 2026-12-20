@@ -7,7 +7,7 @@ import { installCommitCompanions } from '../../shared/src/metadata/history-guard
 import { readExistingHook } from '../../shared/src/metadata/history-guard/install-hook.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
-// remediation-20261219-history-guard-installs-commit-msg: a project aidd guards gets smokestack's
+// aidd-history-guard, "Commit-msg companion": a project aidd guards gets smokestack's
 // commit-msg beside the guard-only pre-commit, so a commit whose pre-commit was killed before the
 // leak guard finished is refused. Git for Windows reads a killed hook as a pass; a pre-commit that
 // exits 0 and writes no verdict is the state such a kill leaves, as smokestack's own tests model it.

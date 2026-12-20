@@ -101,7 +101,7 @@ describe('hook parity checker', () => {
 	});
 });
 
-// remediation-20261218-history-guard-installs-a-broken-commit-hook: the list ensureHistoryGuard
+// aidd-history-guard, "Guard-only commit hook can run" criterion 1: the list ensureHistoryGuard
 // installs with the guard-only hook is held to what that hook loads, so a smokestack delivery that
 // adds a module fails here instead of in every project aidd guards.
 describe('hook parity: the guard-only file list follows what the hook loads', () => {
@@ -145,7 +145,7 @@ describe('hook parity: the guard-only file list follows what the hook loads', ()
 	});
 });
 
-// remediation-20261219-history-guard-installs-commit-msg, criterion 2: the hooks installed beside the
+// aidd-history-guard, "Commit-msg companion" criterion 3: the hooks installed beside the
 // guard-only pre-commit are exactly the later commit hooks that read what it writes, both ways.
 describe('hook parity: the hooks git runs after the guard-only pre-commit', () => {
 	const pinned = join(import.meta.dir, '..', '..', 'scripts', 'smokestack', 'hooks');

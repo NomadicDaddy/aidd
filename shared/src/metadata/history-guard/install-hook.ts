@@ -46,6 +46,21 @@ interface HookSpec {
 	sourceFile: string;
 }
 
+/**
+ * A hook already in the hooks folder: its text, null when there is none, or undefined when it is
+ * there and can't be read. Only a confirmed ENOENT counts as none. Any other failure may be a
+ * hook someone else owns, which must be neither overwritten nor read as ours.
+ */
+export async function readExistingHook(path: string): Promise<null | string | undefined> {
+	try {
+		return await readFile(path, 'utf8');
+	} catch (error) {
+		return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+			? null
+			: undefined;
+	}
+}
+
 export const git = async (
 	cwd: string,
 	args: string[],
@@ -85,12 +100,9 @@ export async function installHook(
 	// core.hooksPath allows exactly one hook of each name. Overwriting one we did not write would
 	// silently disable whatever it was doing, so refuse and leave it to a human to chain.
 	const hookPath = join(hooksDir, spec.hook);
-	let existing: null | string = null;
-	try {
-		existing = await readFile(hookPath, 'utf8');
-	} catch {
-		/* No hook yet — the normal case. */
-	}
+	const existing = await readExistingHook(hookPath);
+	// A hook that is there but can't be read is left as it is: the install is incomplete.
+	if (existing === undefined) return 'skipped';
 	const ours = (text: string) => spec.markers.some((marker) => text.includes(marker));
 	if (existing !== null && !ours(existing)) return 'foreign-hook';
 	const keep = existing !== null && spec.keepExisting === true;

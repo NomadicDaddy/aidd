@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { ensureHistoryGuard, HOOKS_DIR } from '../../shared/src/metadata/history-guard.ts';
 import { installCommitCompanions } from '../../shared/src/metadata/history-guard/commit-companions.ts';
+import { readExistingHook } from '../../shared/src/metadata/history-guard/install-hook.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
 // remediation-20261219-history-guard-installs-commit-msg: a project aidd guards gets smokestack's
@@ -113,5 +114,27 @@ describe('an install that cannot place commit-msg reports itself incomplete', ()
 		const source = join(AIDD_ROOT, HOOKS_DIR);
 		expect(await installCommitCompanions(dir, source, HOOKS_DIR, 'pre-commit')).toBe('skipped');
 		expect(await Bun.file(join(dir, HOOKS_DIR, 'commit-msg')).exists()).toBe(false);
+	});
+
+	test('a commit-msg that is there but cannot be read is left untouched (Roger #109069)', async () => {
+		// Only a missing hook may be installed over. A directory is the unreadable case a test can
+		// build on every platform; its contents show nothing was written over or into it.
+		const dir = await freshRepository('unreadable-commit-msg');
+		const inside = join(dir, HOOKS_DIR, 'commit-msg', 'theirs');
+		await mkdir(join(dir, HOOKS_DIR, 'commit-msg'), { recursive: true });
+		await writeFile(inside, 'not ours\n');
+		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('skipped');
+		expect(await readFile(inside, 'utf8')).toBe('not ours\n');
+	});
+});
+
+describe('readExistingHook', () => {
+	test('a missing hook is none, a readable one is its text, and any other failure is unreadable', async () => {
+		const dir = join(tmpRoot, 'read-existing');
+		await mkdir(join(dir, 'a-directory'), { recursive: true });
+		await writeFile(join(dir, 'a-hook'), '#!/bin/sh\n');
+		expect(await readExistingHook(join(dir, 'missing'))).toBeNull();
+		expect(await readExistingHook(join(dir, 'a-hook'))).toBe('#!/bin/sh\n');
+		expect(await readExistingHook(join(dir, 'a-directory'))).toBeUndefined();
 	});
 });

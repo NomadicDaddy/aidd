@@ -14,6 +14,7 @@
  *      without a guard it sources fails on first run under `set -euo pipefail`.
  *   2. A hook installed under a DIFFERENT name has not collapsed into the file it lands on.
  *   3. The guard-only hook's file list is exactly the files that hook loads from its own folder.
+ *   4. The hooks installed beside it are exactly the later commit hooks that read what it writes.
  *
  * Assertion 2 exists because one file does not keep its name on install: `pre-commit-leak-guard-only`
  * lands as `pre-commit`. From 2026-08-09 `ensureHistoryGuard` wrote it over the full hook in every
@@ -26,6 +27,7 @@ import { exit } from 'node:process';
 
 import {
 	HOOK as COMMIT_HOOK,
+	GUARD_ONLY_COMPANIONS,
 	GUARD_ONLY_FILES,
 	GUARD_ONLY_SOURCE,
 } from './lib/leak-guard/contract.ts';
@@ -35,12 +37,21 @@ const ROOT = resolve(import.meta.dir, '..');
 const OWNER = resolve(ROOT, 'scripts', 'smokestack', 'hooks');
 
 /**
- * Exactly what ensureHistoryGuard copies out of the source: both hooks and the guards they source.
+ * Exactly what ensureHistoryGuard copies out of the source: the hooks and the guards they source.
  *
  * Taken from the two contract modules rather than listed here, so adding a guard to a hook adds it
  * to this gate in the same change. A restated list would go stale the first time one of them grew.
  */
-const INSTALLED = [HOOK, ...GUARDS, GUARD_ONLY_SOURCE, ...GUARD_ONLY_FILES];
+const INSTALLED = [
+	HOOK,
+	...GUARDS,
+	GUARD_ONLY_SOURCE,
+	...GUARD_ONLY_FILES,
+	...GUARD_ONLY_COMPANIONS,
+];
+
+/** The hooks git runs after pre-commit within the same commit. */
+const LATER_COMMIT_HOOKS = ['prepare-commit-msg', 'commit-msg', 'post-commit'];
 
 /**
  * The installs where the delivered file does not keep its name, source -> destination. A source and
@@ -56,7 +67,14 @@ const read = (dir: string, name: string): Buffer | null => {
 	}
 };
 
-export function findHookParityProblems(ownerDir: string): string[] {
+/**
+ * @param companions the hooks installed beside the guard-only pre-commit; overridable so a test can
+ *   judge the installer as it stood before commit-msg was one of them.
+ */
+export function findHookParityProblems(
+	ownerDir: string,
+	companions: readonly string[] = GUARD_ONLY_COMPANIONS,
+): string[] {
 	const problems: string[] = [];
 
 	for (const name of INSTALLED) {
@@ -81,6 +99,7 @@ export function findHookParityProblems(ownerDir: string): string[] {
 	}
 
 	problems.push(...findGuardListProblems(ownerDir));
+	problems.push(...findCompanionProblems(ownerDir, companions));
 	return problems;
 }
 
@@ -91,12 +110,54 @@ export function findHookParityProblems(ownerDir: string): string[] {
  */
 const LOCAL_REFERENCE = /"\$hooks_dir\/(\w[\w.-]*)"|\$\(dirname "\$0"\)\/(\w[\w.-]*)"/g;
 
-function localReferences(ownerDir: string, name: string): string[] {
-	const code = (read(ownerDir, name)?.toString('utf8') ?? '')
+/** A file a hook names in the git directory: `git rev-parse --git-path <name>`. */
+const GIT_PATH = /git rev-parse --git-path ([\w.-]+)/g;
+
+/** A hook's lines that are not comments, so a reference only described is not counted. */
+function code(ownerDir: string, name: string): string {
+	return (read(ownerDir, name)?.toString('utf8') ?? '')
 		.split('\n')
 		.filter((line) => !line.trimStart().startsWith('#'))
 		.join('\n');
-	return [...code.matchAll(LOCAL_REFERENCE)].map((match) => match[1] ?? match[2] ?? '');
+}
+
+function localReferences(ownerDir: string, name: string): string[] {
+	return [...code(ownerDir, name).matchAll(LOCAL_REFERENCE)].map(
+		(match) => match[1] ?? match[2] ?? '',
+	);
+}
+
+function gitPaths(ownerDir: string, name: string): string[] {
+	return [...code(ownerDir, name).matchAll(GIT_PATH)].map((match) => match[1] ?? '');
+}
+
+/**
+ * Assertion 4: the hooks installed beside the guard-only pre-commit are exactly the pinned hooks git
+ * runs later in the same commit that read a git-directory file the guard-only hook names. The
+ * verdict it writes is read by commit-msg; without commit-msg installed, a killed pre-commit still
+ * lets its commit through (remediation-20261219-history-guard-installs-commit-msg). Nothing loads
+ * these hooks by path, because git runs them, so assertion 3 cannot see them.
+ */
+function findCompanionProblems(ownerDir: string, companions: readonly string[]): string[] {
+	if (read(ownerDir, GUARD_ONLY_SOURCE) === null) return [];
+	const written = new Set(gitPaths(ownerDir, GUARD_ONLY_SOURCE));
+	const needed = LATER_COMMIT_HOOKS.filter((hook) =>
+		gitPaths(ownerDir, hook).some((path) => written.has(path)),
+	);
+	const problems = needed
+		.filter((hook) => !companions.includes(hook))
+		.map(
+			(hook) =>
+				`scripts/smokestack/hooks/${hook} — git runs it after ${GUARD_ONLY_SOURCE} and it reads what that hook writes, but ensureHistoryGuard does not install it (COMMIT_COMPANIONS). A killed pre-commit then lets its commit through.`,
+		);
+	for (const hook of companions) {
+		if (!needed.includes(hook)) {
+			problems.push(
+				`scripts/smokestack/hooks/${hook} — ensureHistoryGuard installs it (COMMIT_COMPANIONS), but it reads nothing ${GUARD_ONLY_SOURCE} writes.`,
+			);
+		}
+	}
+	return problems;
 }
 
 /**

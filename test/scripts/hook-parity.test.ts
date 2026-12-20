@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { findHookParityProblems } from '../../scripts/check-hook-parity.ts';
 import {
 	HOOK as COMMIT_HOOK,
+	GUARD_ONLY_COMPANIONS,
 	GUARD_ONLY_FILES,
 	GUARD_ONLY_SOURCE,
 } from '../../scripts/lib/leak-guard/contract.ts';
@@ -15,11 +16,22 @@ import { testTempDirSync } from '../_helpers/temp.ts';
 // the real scripts/smokestack/hooks/ proves only the happy path. Every branch below is driven
 // against a synthetic directory.
 
-const INSTALLED = [HOOK, ...GUARDS, GUARD_ONLY_SOURCE, ...GUARD_ONLY_FILES];
+const INSTALLED = [
+	HOOK,
+	...GUARDS,
+	GUARD_ONLY_SOURCE,
+	...GUARD_ONLY_FILES,
+	...GUARD_ONLY_COMPANIONS,
+];
 
-// What the guard-only hook and the leak guard load from their own folder, in the forms they use.
+/** The verdict file, in the form the guard-only hook and commit-msg both name it. */
+const VERDICT = 'v="$(git rev-parse --git-path leak-guard-verdict)"\n';
+
+// What the guard-only hook and the leak guard load from their own folder, in the forms they use,
+// and the verdict the guard-only hook writes and commit-msg reads.
 const LOADS: Record<string, string> = {
-	[GUARD_ONLY_SOURCE]: 'hooks_dir="$(dirname "$0")"\nbash "$hooks_dir/leak-guard.sh"\n',
+	'commit-msg': VERDICT,
+	[GUARD_ONLY_SOURCE]: `hooks_dir="$(dirname "$0")"\nbash "$hooks_dir/leak-guard.sh"\n${VERDICT}`,
 	'leak-guard.sh': GUARD_ONLY_FILES.filter((file) => file !== 'leak-guard.sh')
 		.map((file) => `m="$(dirname "$0")/${file}"\n`)
 		.join(''),
@@ -130,5 +142,36 @@ describe('hook parity: the guard-only file list follows what the hook loads', ()
 			`${readFileSync(wrapper, 'utf8')}first_hook=".githooks/pre-commit-first"\nown=".githooks/$(basename "$0")"\n# bash "$hooks_dir/leak-guard-old.sh"\n`,
 		);
 		expect(findHookParityProblems(owner)).toEqual([]);
+	});
+});
+
+// remediation-20261219-history-guard-installs-commit-msg, criterion 2: the hooks installed beside the
+// guard-only pre-commit are exactly the later commit hooks that read what it writes, both ways.
+describe('hook parity: the hooks git runs after the guard-only pre-commit', () => {
+	const pinned = join(import.meta.dir, '..', '..', 'scripts', 'smokestack', 'hooks');
+
+	test('commit-msg is one of them, and the installer before this change fails', () => {
+		expect(GUARD_ONLY_COMPANIONS).toContain('commit-msg');
+		const problems = findHookParityProblems(pinned, []);
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toContain('commit-msg');
+		expect(problems[0]).toContain('does not install it');
+	});
+
+	test('a later commit hook that reads the verdict, and the list lacks, fails', () => {
+		const owner = hooksDir();
+		writeFileSync(join(owner, 'post-commit'), `# post-commit\n${VERDICT}`);
+		const problems = findHookParityProblems(owner);
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toContain('post-commit');
+		expect(problems[0]).toContain('does not install it');
+	});
+
+	test('a listed hook that only mentions the verdict in a comment reads nothing, and fails', () => {
+		const owner = hooksDir();
+		writeFileSync(join(owner, 'commit-msg'), `# commit-msg\n# ${VERDICT}`);
+		const problems = findHookParityProblems(owner);
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toContain('reads nothing');
 	});
 });

@@ -34,3 +34,5 @@ export {
 	COMMIT_SOURCE as GUARD_ONLY_SOURCE,
 	COMMIT_HOOK as HOOK,
 } from '../../../shared/src/metadata/history-guard.ts';
+/** The hooks git runs later in the same commit that the guard-only variant depends on. */
+export { COMMIT_COMPANIONS as GUARD_ONLY_COMPANIONS } from '../../../shared/src/metadata/history-guard/commit-companions.ts';

@@ -1,6 +1,7 @@
 import { chmod, copyFile, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { entryAt } from '../../git/owned-git-file.ts';
 import { gitExecutable } from '../../lib/executables.ts';
 import { buildProjectCommandEnv } from '../../subprocess-env.ts';
 
@@ -48,16 +49,20 @@ interface HookSpec {
 
 /**
  * A hook already in the hooks folder: its text, null when there is none, or undefined when it is
- * there and can't be read. Only a confirmed ENOENT counts as none. Any other failure may be a
- * hook someone else owns, which must be neither overwritten nor read as ours.
+ * there and can't be read. The entry itself is inspected first, no link followed, and only a
+ * confirmed ENOENT there counts as none. Once an entry exists, any failure to read it, including
+ * the ENOENT a link whose target is gone reports, means it can't be read. Such a hook may be
+ * someone else's, and must be neither overwritten nor read as ours. A link that resolves is read
+ * through, as before.
  */
 export async function readExistingHook(path: string): Promise<null | string | undefined> {
+	const entry = entryAt(path);
+	if (entry === 'absent') return null;
+	if (entry === 'unknown') return undefined;
 	try {
 		return await readFile(path, 'utf8');
-	} catch (error) {
-		return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-			? null
-			: undefined;
+	} catch {
+		return undefined;
 	}
 }
 

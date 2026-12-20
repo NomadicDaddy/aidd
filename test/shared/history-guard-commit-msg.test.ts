@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { ensureHistoryGuard, HOOKS_DIR } from '../../shared/src/metadata/history-guard.ts';
@@ -126,15 +126,30 @@ describe('an install that cannot place commit-msg reports itself incomplete', ()
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('skipped');
 		expect(await readFile(inside, 'utf8')).toBe('not ours\n');
 	});
+
+	test('a commit-msg link whose target is gone is left in place (Roger #109099)', async () => {
+		// Reading through the link reports ENOENT, as for no hook at all; the entry itself is there.
+		const dir = await freshRepository('dangling-commit-msg');
+		const link = join(dir, HOOKS_DIR, 'commit-msg');
+		await mkdir(join(dir, HOOKS_DIR), { recursive: true });
+		await symlink(join(dir, 'nowhere'), link, 'file');
+		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('skipped');
+		expect((await lstat(link)).isSymbolicLink()).toBe(true);
+		expect(await Bun.file(join(dir, 'nowhere')).exists()).toBe(false);
+	});
 });
 
 describe('readExistingHook', () => {
-	test('a missing hook is none, a readable one is its text, and any other failure is unreadable', async () => {
+	test('only a missing entry is none; one there that cannot be read is unreadable', async () => {
 		const dir = join(tmpRoot, 'read-existing');
 		await mkdir(join(dir, 'a-directory'), { recursive: true });
 		await writeFile(join(dir, 'a-hook'), '#!/bin/sh\n');
+		await symlink(join(dir, 'a-hook'), join(dir, 'a-link'), 'file');
+		await symlink(join(dir, 'nowhere'), join(dir, 'a-dangling-link'), 'file');
 		expect(await readExistingHook(join(dir, 'missing'))).toBeNull();
 		expect(await readExistingHook(join(dir, 'a-hook'))).toBe('#!/bin/sh\n');
+		expect(await readExistingHook(join(dir, 'a-link'))).toBe('#!/bin/sh\n');
 		expect(await readExistingHook(join(dir, 'a-directory'))).toBeUndefined();
+		expect(await readExistingHook(join(dir, 'a-dangling-link'))).toBeUndefined();
 	});
 });

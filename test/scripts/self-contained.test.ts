@@ -9,7 +9,7 @@ import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
 // The scan reads every file git lists, about 3,900. The first read of a freshly added worktree's
 // files is the slow part: 32.6 s on e834c66d against 1.0 s for the second read, unloaded
-// (remediation-20261217-short-limit-tests-fail-under-load). The runner's 15 s default cut that run
+// (real-work-tests-carry-measured-limits, criteria 1 and 8). The runner's 15 s default cut that run
 // short, so the whole-checkout test carries its own limit, over five times that first read.
 const wholeCheckoutTimeoutMs = 180_000;
 

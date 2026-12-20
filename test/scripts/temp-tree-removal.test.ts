@@ -25,7 +25,7 @@ const REMOVAL = /\brm(Sync)?\([^;\n]*recursive:\s*true/;
 // The scan itself is quick: 0.3 s warm on e834c66d, 167 ms as a plain script. But `test/` is not in
 // self-contained's scan, so in a freshly added worktree this is the first read of its ~1,100 files,
 // which took 14.9 s unloaded and ran past the runner's 15 s default under load
-// (remediation-20261217-short-limit-tests-fail-under-load). The limit covers that first read.
+// (real-work-tests-carry-measured-limits, criterion 1). The limit covers that first read.
 const scanTimeoutMs = 120_000;
 
 describe('temp tree removal', () => {

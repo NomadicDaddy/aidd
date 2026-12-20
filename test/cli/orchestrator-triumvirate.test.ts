@@ -1703,7 +1703,7 @@ const planningMarker = (planText: string): AgentEvent[] => [
 // two without one; the 2 s delay is over ten times either and inside the drain's 5 s wait). The
 // idle watchdog's limits come from the plan, not the backend's idleDefaults, and the fixture
 // config's 1 s would cut that delay short, so this plan sits far above the delay and the backend's
-// git work (remediation-20261217-short-limit-tests-fail-under-load). Under load heavy enough to
+// git work (real-work-tests-carry-measured-limits, criterion 10). Under load heavy enough to
 // push the commit check past the delay, these tests can still pass without reaching the drain.
 const usageDelayMs = 2_000;
 

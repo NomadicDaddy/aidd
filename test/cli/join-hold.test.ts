@@ -32,7 +32,7 @@ const noRetake = (): Promise<undefined> => Promise.resolve(undefined);
 
 // A held step, a join and a cut-short publication are a few dozen git commands. Alone and
 // unloaded, the changed-since refusal took 2.45 s on e834c66d; it hit the runner's 15 s default
-// while another aidd run was going (remediation-20261217-short-limit-tests-fail-under-load), so it
+// while another aidd run was going (real-work-tests-carry-measured-limits, criterion 1), so it
 // carries over ten times that.
 const joinTestTimeoutMs = 60_000;
 

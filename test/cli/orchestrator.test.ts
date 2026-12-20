@@ -39,7 +39,7 @@ const { cleanup, makeStore } = createOrchestratorTestContext('core');
 // watchdog counts the fake backend's git work as well as the delay. Its limits come from the plan's
 // outputPolicy, which overrides the backend's idleDefaults, and the shared fixture config's 1 s
 // would cut the 2 s delay short, so these plans carry their own limits, far above both
-// (remediation-20261217-short-limit-tests-fail-under-load). Under load heavy enough to push the
+// (real-work-tests-carry-measured-limits, criterion 10). Under load heavy enough to push the
 // commit check past the delay, these tests can still pass without reaching the drain.
 const drainTestIdleLimits = { idleNudgeTimeoutSeconds: 30, idleTimeoutSeconds: 60 };
 const usageDelayMs = 2_000;

@@ -15,7 +15,7 @@ import { git, type HeldRunFixture, makeHeldRun } from './_helpers/held-run-fixtu
 // A held run, an interrupted landing and the retry are a dozen git commands. Unloaded, three runs
 // each on 49c51c61, every test here took 2.07 to 2.94 s. The half-changed read-tree test, and then
 // the one after the landing line, hit the runner's 15 s default while another run was going
-// (remediation-20261217-short-limit-tests-fail-under-load,
+// (real-work-tests-carry-measured-limits, criterion 1;
 // remediation-20261218-land-tests-fail-under-load), so each test carries over ten times the
 // slowest of them.
 const recoveryTestTimeoutMs = 60_000;

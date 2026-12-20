@@ -21,7 +21,7 @@ type Landable = { base: string } & HeldRunFixture;
 
 // A held run and its landing are a dozen git commands. Alone and unloaded, the pin-file test took
 // 3.15 s on e834c66d; it hit the runner's 15 s default while another aidd run was going
-// (remediation-20261217-short-limit-tests-fail-under-load), so it carries over ten times that.
+// (real-work-tests-carry-measured-limits, criterion 1), so it carries over ten times that.
 const landTestTimeoutMs = 60_000;
 
 const roots: string[] = [];

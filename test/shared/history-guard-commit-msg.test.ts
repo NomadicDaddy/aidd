@@ -32,6 +32,20 @@ async function freshRepository(name: string): Promise<string> {
 	return dir;
 }
 
+/**
+ * File symlinks need Developer Mode or elevation on Windows; report and skip where they can't be
+ * made, as agent-tools-symlink-glob-dangling.test.ts does.
+ */
+async function fileLink(target: string, path: string): Promise<boolean> {
+	try {
+		await symlink(target, path, 'file');
+		return true;
+	} catch (error) {
+		console.warn(`file symlinks unavailable, case skipped: ${String(error)}`);
+		return false;
+	}
+}
+
 /** A tier-2 pattern file whose one pattern cannot match, so tier 1 alone decides. */
 async function quietPatterns(): Promise<Record<string, string>> {
 	const patterns = join(tmpRoot, 'patterns');
@@ -132,7 +146,7 @@ describe('an install that cannot place commit-msg reports itself incomplete', ()
 		const dir = await freshRepository('dangling-commit-msg');
 		const link = join(dir, HOOKS_DIR, 'commit-msg');
 		await mkdir(join(dir, HOOKS_DIR), { recursive: true });
-		await symlink(join(dir, 'nowhere'), link, 'file');
+		if (!(await fileLink(join(dir, 'nowhere'), link))) return;
 		expect(await ensureHistoryGuard(dir, AIDD_ROOT)).toBe('skipped');
 		expect((await lstat(link)).isSymbolicLink()).toBe(true);
 		expect(await Bun.file(join(dir, 'nowhere')).exists()).toBe(false);
@@ -140,16 +154,22 @@ describe('an install that cannot place commit-msg reports itself incomplete', ()
 });
 
 describe('readExistingHook', () => {
-	test('only a missing entry is none; one there that cannot be read is unreadable', async () => {
-		const dir = join(tmpRoot, 'read-existing');
+	const dir = join(tmpRoot, 'read-existing');
+
+	test('only a missing entry is none; a directory there is unreadable', async () => {
 		await mkdir(join(dir, 'a-directory'), { recursive: true });
 		await writeFile(join(dir, 'a-hook'), '#!/bin/sh\n');
-		await symlink(join(dir, 'a-hook'), join(dir, 'a-link'), 'file');
-		await symlink(join(dir, 'nowhere'), join(dir, 'a-dangling-link'), 'file');
 		expect(await readExistingHook(join(dir, 'missing'))).toBeNull();
 		expect(await readExistingHook(join(dir, 'a-hook'))).toBe('#!/bin/sh\n');
-		expect(await readExistingHook(join(dir, 'a-link'))).toBe('#!/bin/sh\n');
 		expect(await readExistingHook(join(dir, 'a-directory'))).toBeUndefined();
+	});
+
+	test('a link is read through to its target, and one whose target is gone is unreadable', async () => {
+		await mkdir(dir, { recursive: true });
+		await writeFile(join(dir, 'a-target'), '#!/bin/sh\n');
+		if (!(await fileLink(join(dir, 'a-target'), join(dir, 'a-link')))) return;
+		if (!(await fileLink(join(dir, 'nowhere'), join(dir, 'a-dangling-link')))) return;
+		expect(await readExistingHook(join(dir, 'a-link'))).toBe('#!/bin/sh\n');
 		expect(await readExistingHook(join(dir, 'a-dangling-link'))).toBeUndefined();
 	});
 });

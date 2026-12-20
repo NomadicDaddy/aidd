@@ -1,9 +1,10 @@
-import { chmod, copyFile, mkdir, readFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { entryAt } from '../../git/owned-git-file.ts';
 import { gitExecutable } from '../../lib/executables.ts';
 import { buildProjectCommandEnv } from '../../subprocess-env.ts';
+import { hooksFolderInside, planGuards, writeEntry } from './guard-entries.ts';
 
 // The mechanics of putting one hook into a project: what a hook is made of (HookSpec), how git
 // is invoked, and the copy-then-stage sequence itself. Split out of ../history-guard.ts, which
@@ -101,6 +102,9 @@ export async function installHook(
 	const hooksDir = join(projectDir, hooksRel);
 	const hookSource = join(source, spec.sourceFile);
 	if (!(await Bun.file(hookSource).exists())) return 'no-source';
+	// A hooks folder reached through a link or junction would take every write, the hook's
+	// included, wherever it leads: nothing is read or written there.
+	if (!hooksFolderInside(projectDir, hooksRel)) return 'skipped';
 
 	// core.hooksPath allows exactly one hook of each name. Overwriting one we did not write would
 	// silently disable whatever it was doing, so refuse and leave it to a human to chain.
@@ -115,22 +119,19 @@ export async function installHook(
 	// Guards are still delivered when the hook is kept, but only the ones that are ABSENT: a
 	// repository missing a body its hook sources fails every commit, so healing that is worth doing,
 	// while rewriting a guard already on disk is how a stale scaffold copy reverted a fixed
-	// screenshot-guard.sh on 2026-08-03. Updating guard bodies belongs to the fleet sync.
+	// screenshot-guard.sh on 2026-08-03. Updating guard bodies belongs to the fleet sync. Every
+	// guard is decided before the first write, so a refused one leaves the install untouched.
+	const plan = await planGuards(source, hooksDir, spec.guards, keep);
+	if (plan === undefined) return 'skipped';
 	const delivered: string[] = [];
 	try {
 		await mkdir(hooksDir, { recursive: true });
-		for (const guard of spec.guards) {
-			const guardSource = join(source, guard);
-			// A guard the source does not ship is not an error: only guards the wrapper actually
-			// sources are present, and copying a missing one would fail the whole install.
-			if (!(await Bun.file(guardSource).exists())) continue;
-			const guardPath = join(hooksDir, guard);
-			if (keep && (await Bun.file(guardPath).exists())) continue;
-			await copyFile(guardSource, guardPath);
+		for (const { guard, write } of plan) {
+			await writeEntry(join(source, guard), join(hooksDir, guard), write);
 			delivered.push(guard);
 		}
 		if (!keep) {
-			await copyFile(hookSource, hookPath);
+			await writeEntry(hookSource, hookPath, existing === null ? 'create' : 'replace');
 			// The source may be recorded 100644 and the copy keeps that mode, so on POSIX the hook on
 			// disk would not run, and would differ from the +x index entry staged below.
 			await chmod(hookPath, 0o755);

@@ -23,7 +23,9 @@
  *      not as a pass, because the script cannot then prove the overwrite is recoverable. git is
  *      asked once per target, and its answer for a file is used only while that file, the index
  *      and HEAD are as they were when it answered; otherwise git is asked about that file again
- *      just before it is written (write-check.ts).
+ *      just before it is written (write-check.ts). A destination inside a submodule or another
+ *      nested repository, which the target's git does not look into, is never written
+ *      (write-nested.ts).
  *
  * smokestack owns this file and delivers it with `bun run shared-core:write`. Change it in
  * smokestack; every repository that takes it holds a byte-identical copy.
@@ -38,6 +40,7 @@ import { applyIgnores } from './ignores.ts';
 import { type Delivery, taggedBatches } from './tag.ts';
 import { batchAnswer, type Checked, checkTargets, onDiskSpelling } from './write-check.ts';
 import { pendingMode, type PendingMode, recordModes } from './write-modes.ts';
+import { nestedRefusal } from './write-nested.ts';
 
 export interface WriteOutcome {
 	blocked: Finding[];
@@ -117,17 +120,21 @@ function targetRootOf(finding: Finding, fleetRoot: string): string {
 }
 
 /**
- * Whether a destination holds uncommitted work: the batch's answer while it still holds, and git's
- * own answer for this file when it may not. Throws when git cannot answer.
+ * Why a destination may not be written, or null when it may. A destination another repository holds
+ * is refused (write-nested.ts). Otherwise uncommitted work is: the batch's answer while it still
+ * holds, and git's own answer for this file when it may not. Throws when git cannot answer.
  */
-function isDirty(checked: Checked, root: string, relativePath: string): boolean {
+function writeRefusal(checked: Checked, root: string, relativePath: string): null | string {
 	const check = checked.get(root);
 	if (check !== undefined && 'failed' in check) {
 		throw inspectFailure(relativePath, root, check.failed);
 	}
+	const nested = nestedRefusal(root, relativePath, hasUncommittedChanges);
+	if (nested !== null) return nested;
 	const answer = check === undefined ? null : batchAnswer(check, root, relativePath);
 	// Asked under the name the file has on disk: a case alias names the same file there.
-	return answer ?? hasUncommittedChanges(root, onDiskSpelling(root, relativePath));
+	const dirty = answer ?? hasUncommittedChanges(root, onDiskSpelling(root, relativePath));
+	return dirty ? `${relativePath} has uncommitted changes this write would destroy` : null;
 }
 
 /**
@@ -213,19 +220,16 @@ export function writeChecked(
 			const targetRoot = targetRootOf(finding, fleetRoot);
 			const relativePath = relative(targetRoot, finding.destination).replaceAll('\\', '/');
 
-			let dirty: boolean;
+			let refusal: null | string;
 			try {
-				dirty = isDirty(checked, targetRoot, relativePath);
+				refusal = writeRefusal(checked, targetRoot, relativePath);
 			} catch (err) {
 				const why = err instanceof Error ? err.message : String(err);
 				outcome.blocked.push({ ...finding, detail: `${finding.detail} — ${why}` });
 				continue;
 			}
-			if (dirty) {
-				outcome.blocked.push({
-					...finding,
-					detail: `${relativePath} has uncommitted changes this write would destroy`,
-				});
+			if (refusal !== null) {
+				outcome.blocked.push({ ...finding, detail: refusal });
 				continue;
 			}
 

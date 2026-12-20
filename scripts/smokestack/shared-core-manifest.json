@@ -348,6 +348,7 @@
 				{ "disposition": "synced", "source": "lib/shared-core/write-check.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/write-close.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/write-modes.ts" },
+				{ "disposition": "synced", "source": "lib/shared-core/write-nested.ts" },
 				{ "disposition": "synced", "source": "lib/shared-core/write.ts" }
 			],
 			"gates": [

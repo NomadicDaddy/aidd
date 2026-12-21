@@ -16,9 +16,9 @@
 		"@types/mdast": "4.0.4",
 		"@types/node": "26.6.12",
 		"drizzle-orm": "0.45.4",
-		"elysia": "1.4.32",
+		"elysia": "1.4.34",
 		"eslint": "10.17.0",
-		"eslint-plugin-jsdoc": "65.8.2",
+		"eslint-plugin-jsdoc": "65.9.0",
 		"eslint-plugin-perfectionist": "5.14.0",
 		"eslint-plugin-react-hooks": "7.1.1",
 		"eslint-plugin-react-refresh": "0.5.8",
@@ -26,13 +26,13 @@
 		"globals": "17.15.0",
 		"knip": "6.56.0",
 		"mdast-util-from-markdown": "2.1.0",
-		"prettier": "3.10.2",
+		"prettier": "3.10.3",
 		"prettier-plugin-organize-attributes": "1.0.0",
 		"prettier-plugin-sort-json": "4.3.0",
 		"prettier-plugin-tailwindcss": "0.8.1",
 		"puppeteer": "25.17.0",
 		"typescript": "6.0.3",
-		"typescript-eslint": "8.75.0"
+		"typescript-eslint": "8.76.0"
 	},
 	"engines": {
 		"bun": ">=1.4.5"

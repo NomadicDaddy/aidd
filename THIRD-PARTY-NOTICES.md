@@ -622,7 +622,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @modelcontextprotocol/sdk@1.32.2
+### @modelcontextprotocol/sdk@1.32.3
 
 License: MIT
 
@@ -1186,7 +1186,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @tanstack/query-core@5.108.7
+### @tanstack/query-core@5.108.9
 
 License: MIT
 
@@ -1214,7 +1214,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tanstack/react-query@5.108.7
+### @tanstack/react-query@5.108.9
 
 License: MIT
 
@@ -1990,7 +1990,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### croner@11.1.0
+### croner@11.2.0
 
 License: MIT
 
@@ -2189,7 +2189,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### elysia@1.4.32
+### elysia@1.4.34
 
 License: MIT
 
@@ -3242,7 +3242,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### lucide-react@1.91.0
+### lucide-react@1.94.0
 
 License: ISC
 
@@ -4105,7 +4105,7 @@ SOFTWARE.
 
 License: MIT
 
-### react-router@8.5.4
+### react-router@8.5.5
 
 License: MIT
 

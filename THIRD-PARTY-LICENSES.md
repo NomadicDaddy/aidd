@@ -21,13 +21,13 @@ the repository material distributed outside the npm graph.
 
 | Package                                                                              | Version | License    |
 | ------------------------------------------------------------------------------------ | ------- | ---------- |
-| [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk) | 1.32.2  | MIT        |
+| [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk) | 1.32.3  | MIT        |
 | [@xterm/addon-serialize](https://www.npmjs.com/package/@xterm/addon-serialize)       | 0.14.0  | MIT        |
 | [@xterm/headless](https://www.npmjs.com/package/@xterm/headless)                     | 6.0.0   | MIT        |
 | [bun-pty](https://www.npmjs.com/package/bun-pty)                                     | 0.6.3   | MIT        |
-| [croner](https://www.npmjs.com/package/croner)                                       | 11.1.0  | MIT        |
+| [croner](https://www.npmjs.com/package/croner)                                       | 11.2.0  | MIT        |
 | [drizzle-orm](https://www.npmjs.com/package/drizzle-orm)                             | 0.45.4  | Apache-2.0 |
-| [elysia](https://www.npmjs.com/package/elysia)                                       | 1.4.32  | MIT        |
+| [elysia](https://www.npmjs.com/package/elysia)                                       | 1.4.34  | MIT        |
 | [pino](https://www.npmjs.com/package/pino)                                           | 10.4.0  | MIT        |
 | [zod](https://www.npmjs.com/package/zod)                                             | 4.6.7   | MIT        |
 
@@ -41,17 +41,17 @@ the repository material distributed outside the npm graph.
 | [@fontsource-variable/geist](https://www.npmjs.com/package/@fontsource-variable/geist)                 | 5.3.1   | OFL-1.1    |
 | [@fontsource-variable/geist-mono](https://www.npmjs.com/package/@fontsource-variable/geist-mono)       | 5.3.1   | OFL-1.1    |
 | [@fontsource-variable/space-grotesk](https://www.npmjs.com/package/@fontsource-variable/space-grotesk) | 5.3.1   | OFL-1.1    |
-| [@tanstack/react-query](https://www.npmjs.com/package/@tanstack/react-query)                           | 5.108.7 | MIT        |
+| [@tanstack/react-query](https://www.npmjs.com/package/@tanstack/react-query)                           | 5.108.9 | MIT        |
 | [@xterm/addon-fit](https://www.npmjs.com/package/@xterm/addon-fit)                                     | 0.11.0  | MIT        |
 | [@xterm/addon-search](https://www.npmjs.com/package/@xterm/addon-search)                               | 0.16.0  | MIT        |
 | [@xterm/addon-web-links](https://www.npmjs.com/package/@xterm/addon-web-links)                         | 0.12.0  | MIT        |
 | [@xterm/addon-webgl](https://www.npmjs.com/package/@xterm/addon-webgl)                                 | 0.19.0  | MIT        |
 | [@xterm/xterm](https://www.npmjs.com/package/@xterm/xterm)                                             | 6.0.0   | MIT        |
 | [cmdk](https://www.npmjs.com/package/cmdk)                                                             | 1.1.1   | MIT        |
-| [lucide-react](https://www.npmjs.com/package/lucide-react)                                             | 1.91.0  | ISC        |
+| [lucide-react](https://www.npmjs.com/package/lucide-react)                                             | 1.94.0  | ISC        |
 | [react](https://www.npmjs.com/package/react)                                                           | 19.3.1  | MIT        |
 | [react-dom](https://www.npmjs.com/package/react-dom)                                                   | 19.3.1  | MIT        |
-| [react-router](https://www.npmjs.com/package/react-router)                                             | 8.5.4   | MIT        |
+| [react-router](https://www.npmjs.com/package/react-router)                                             | 8.5.5   | MIT        |
 | [sonner](https://www.npmjs.com/package/sonner)                                                         | 2.0.8   | MIT        |
 | [tailwind-merge](https://www.npmjs.com/package/tailwind-merge)                                         | 3.7.3   | MIT        |
 | [web-vitals](https://www.npmjs.com/package/web-vitals)                                                 | 6.2.3   | Apache-2.0 |

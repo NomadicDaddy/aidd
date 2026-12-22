@@ -8,7 +8,7 @@ import type {
 } from './types.ts';
 
 import { logAiCallSync } from '../../lib/aiCallLog.ts';
-import { scrubSecrets } from '../../lib/secretScrubber.ts';
+import { scrubSecrets, SECRET_REDACTED } from '../../lib/secretScrubber.ts';
 import { assertSafeAgentBaseUrl } from '../../security/ssrfGuard.ts';
 import { boundErrorText, readBoundedProviderBody } from './boundedBody.ts';
 import { buildChatCompletionBody, shouldStream } from './request.ts';
@@ -45,6 +45,12 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 	constructor(config: OpenAICompatibleClientConfig) {
 		this.config = config;
 		this.fetchImpl = config.fetch ?? fetch;
+	}
+
+	/** Remove this client's own key as well as anything key-shaped: a reply can echo it. */
+	private scrub(text: string): string {
+		const { apiKey } = this.config;
+		return scrubSecrets(apiKey ? text.replaceAll(apiKey, SECRET_REDACTED) : text);
 	}
 
 	async complete(
@@ -89,7 +95,7 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 			);
 
 			if (!response.ok) {
-				const scrubbedBody = scrubSecrets(await readBoundedProviderBody(response));
+				const scrubbedBody = this.scrub(await readBoundedProviderBody(response));
 				const body = boundErrorText(scrubbedBody);
 				// A throttle is the one failure the run should wait out rather than fail on, so it
 				// is thrown as its own class with the reset time the header named. Z.ai also sends
@@ -130,6 +136,7 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 							? { idleTimeoutMs: this.config.streamIdleTimeoutMs }
 							: {}),
 						...(onDelta !== undefined ? { onDelta } : {}),
+						scrub: (text) => this.scrub(text),
 					})
 				: (JSON.parse(await readBoundedProviderBody(response)) as ChatCompletionResponse);
 			const choice = responseBody.choices?.[0];
@@ -173,8 +180,8 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 			success = true;
 			return result;
 		} catch (error) {
-			errorMessage = scrubSecrets(error instanceof Error ? error.message : String(error));
-			errorDiag = describeError(error);
+			errorMessage = this.scrub(error instanceof Error ? error.message : String(error));
+			errorDiag = describeError(error, (text) => this.scrub(text));
 			throw error;
 		} finally {
 			logAiCallSync({
@@ -209,7 +216,7 @@ interface ErrorDiagnostics {
 // Transport failures (e.g. Bun's socket timeout) surface a bare "The operation timed out"
 // in error.message while the real diagnosis lives in error.name/.code and the .cause chain.
 // Capture all three so a repeat failure is triageable without another repro.
-function describeError(error: unknown): ErrorDiagnostics {
+function describeError(error: unknown, scrub: (text: string) => string): ErrorDiagnostics {
 	if (!(error instanceof Error)) return {};
 	const diag: ErrorDiagnostics = {};
 	if (error.name) diag.name = error.name;
@@ -227,7 +234,7 @@ function describeError(error: unknown): ErrorDiagnostics {
 		cause = cause instanceof Error ? cause.cause : undefined;
 		depth++;
 	}
-	if (causeChain.length > 0) diag.cause = scrubSecrets(causeChain.join(' <- '));
+	if (causeChain.length > 0) diag.cause = scrub(causeChain.join(' <- '));
 	return diag;
 }
 

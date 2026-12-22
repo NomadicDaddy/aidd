@@ -205,6 +205,10 @@ export const configSchema = z
 				z.string(),
 				z.object({
 					apiKey: z.string().optional(),
+					// A file holding the key, and the endpoint it is for. Read from this file only:
+					// the settings API refuses both (see agent/client/providerKeyFile.ts).
+					apiKeyFile: z.string().optional(),
+					apiKeyFileBaseUrl: z.string().optional(),
 					baseUrl: z.string().optional(),
 					model: z.string().optional(),
 					reasoningEffort: z.enum(persistedReasoningEffortValues).optional(),

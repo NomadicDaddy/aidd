@@ -8,8 +8,8 @@ import {
 	OpenAICompatibleAgentClient,
 	type OpenAICompatibleClientConfig,
 	providerDefaults,
-	providerEnvApiKey,
 	providerEnvVar,
+	resolveProviderKey,
 } from './client.ts';
 
 // ---------------------------------------------------------------------------
@@ -155,7 +155,7 @@ export function resolveDirectAiCall(
 	// one operator credentials follow. Reading the file alone would reject a provider whose key is
 	// deliberately kept out of `config.json`, which is the arrangement `config/env-secrets.ts`
 	// asks operators to adopt.
-	const apiKey = providerEnvApiKey(provider, env) ?? cleanString(providerConfig?.apiKey);
+	const { apiKey, problem } = resolveProviderKey(provider, providerConfig, baseUrl, env);
 
 	if (!baseUrl) {
 		throw new DirectAiConfigError(
@@ -179,8 +179,9 @@ export function resolveDirectAiCall(
 	if (defaults?.apiKeyRequired === true && !apiKey) {
 		const envVar = providerEnvVar(provider);
 		throw new DirectAiConfigError(
-			`Direct AI provider "${provider}" requires an API key. ` +
-				`Set ${envVar ? `${envVar} (or NATIVE_API_KEY)` : 'NATIVE_API_KEY'} ` +
+			`Direct AI provider "${provider}" requires an API key. ${
+				problem ? `${problem}. ` : ''
+			}Set ${envVar ? `${envVar} (or NATIVE_API_KEY)` : 'NATIVE_API_KEY'} ` +
 				`in the environment, or add providers.${provider}.apiKey to the config file.`,
 		);
 	}

@@ -30,7 +30,7 @@ instead of being read with a fallback. Public releases are documented in
 - **Provider settings live under `providers.<provider>.*`** in the user config, e.g.
   `providers.zhipu.baseUrl`. Prefer provider-scoped environment variables such as `ZHIPU_API_KEY`
   for credentials; native runs also accept `NATIVE_API_KEY`, with environment keys taking
-  precedence over `providers.<provider>.apiKey`. Project config cannot supply providers or
+  precedence over `providers.<provider>.apiKeyFile` and `providers.<provider>.apiKey`. Project config cannot supply providers or
   credentials. Top-level `apiKey` / `baseUrl` are not accepted provider settings. See
   [configuration.md](../reference/configuration.md#provider-settings) for the resolution rules.
 - **The native backend is named `native`** in CLI flags, config files, the runs and settings route

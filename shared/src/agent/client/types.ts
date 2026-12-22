@@ -42,6 +42,8 @@ export interface NativeFileConfig {
 		string,
 		{
 			apiKey?: string;
+			apiKeyFile?: string;
+			apiKeyFileBaseUrl?: string;
 			baseUrl?: string;
 			model?: string;
 			/** Force streaming on/off for this provider (escape hatch for non-SSE endpoints). */

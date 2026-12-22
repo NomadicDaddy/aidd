@@ -1,4 +1,4 @@
-import { hasProviderEnvCredential } from 'aidd-shared/agent/client';
+import { providerBaseUrl, resolveProviderKey } from 'aidd-shared/agent/client';
 import {
 	defaultDirectorAutoLaunchAllowedRecipes,
 	defaultDirectorAutoLaunchEnabled,
@@ -57,11 +57,16 @@ function directAiDto(config: PartialAiddConfig): DirectAiSettingsDto {
 	const enabled = directAi?.enabled ?? false;
 	const provider = optionalString(directAi?.provider ?? config.defaultProvider ?? null);
 	const providerConfig = provider ? config.providers?.[provider] : undefined;
-	// A key supplied by the provider's environment variable is configured just as much as one in
-	// the file, and reporting it as unset would push the operator to paste it into config.json --
+	// A key supplied by the provider's environment variable or its key file is configured just as
+	// much as one in the config file, and reporting it as unset would push the operator to paste it into config.json --
 	// the exact arrangement `shared/src/config/env-secrets.ts` exists to move away from.
 	const apiKeyConfigured = Boolean(
-		optionalString(providerConfig?.apiKey) ?? (provider && hasProviderEnvCredential(provider)),
+		provider &&
+		resolveProviderKey(
+			provider,
+			providerConfig,
+			optionalString(directAi?.baseUrl) ?? providerBaseUrl(provider, providerConfig),
+		).apiKey,
 	);
 	const surfaces = defaultDirectAiSurfaces(enabled);
 	return {
@@ -113,7 +118,8 @@ export function buildSettingsDto(
 	for (const [name, providerConfig] of Object.entries(config.providers ?? {})) {
 		providers[name] = {
 			apiKeyConfigured: Boolean(
-				optionalString(providerConfig?.apiKey) ?? hasProviderEnvCredential(name),
+				resolveProviderKey(name, providerConfig, providerBaseUrl(name, providerConfig))
+					.apiKey,
 			),
 			baseUrl: providerConfig?.baseUrl ?? null,
 			model: providerConfig?.model ?? null,

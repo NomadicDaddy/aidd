@@ -5,7 +5,8 @@ import type { AiCallSurface } from '../../lib/aiCallLog.ts';
 
 import { metadataPath } from '../../metadata/paths.ts';
 import { OpenAICompatibleAgentClient } from './openai.ts';
-import { isProviderName, providerCredentials } from './providerKeys.ts';
+import { resolveProviderKey } from './providerKeyFile.ts';
+import { isProviderName, providerEnvVar } from './providerKeys.ts';
 import { SimulationAgentClient } from './simulation.ts';
 import {
 	type AgentClient,
@@ -75,6 +76,17 @@ export async function createDefaultNativeClient(
 	});
 }
 
+/** The variable named comes from the table the resolver reads, so it is one that would be accepted. */
+function missingKeyError(provider: ProviderName, problem: string | undefined): Error {
+	const envVar = providerEnvVar(provider);
+	return new Error(
+		`Native ${provider} provider has no API key configured. ${
+			problem ? `${problem}. ` : ''
+		}Set NATIVE_API_KEY${envVar ? ` (or ${envVar})` : ''}, ` +
+			`add providers.${provider}.apiKey to ~/.aidd/config.json, or set AIDD_NATIVE_SIMULATION=1 to explicitly run the simulation stub.`,
+	);
+}
+
 export async function resolveDefaultNativeClientConfig(
 	env: NodeJS.ProcessEnv = process.env,
 	configOverride?: NativeFileConfig,
@@ -89,23 +101,14 @@ export async function resolveDefaultNativeClientConfig(
 		providerOverride ?? normalizeProvider(env.NATIVE_PROVIDER ?? fileConfig.defaultProvider);
 	const defaults = providerDefaults[provider];
 	const providerConfig = fileConfig.providers?.[provider] ?? {};
-	// NATIVE_API_KEY is the deliberate provider-agnostic override and keeps the head of the chain.
-	// Everything after it is scoped to this provider: `providerCredentials` yields only the
-	// variable this provider accepts, so an ambient key belonging to another provider is not a
-	// candidate at all and cannot be transmitted to an endpoint that never issued it.
-	const credential = providerCredentials(env)[provider];
-	const apiKey = env.NATIVE_API_KEY ?? credential?.value ?? providerConfig.apiKey;
 	const baseUrl = env.NATIVE_BASE_URL ?? providerConfig.baseUrl ?? defaults.baseUrl;
+	// Only the variable this provider accepts is a candidate, so an ambient key belonging to another
+	// provider cannot be transmitted to an endpoint that never issued it.
+	const { apiKey, problem } = resolveProviderKey(provider, providerConfig, baseUrl, env);
 	const model = env.NATIVE_MODEL ?? providerConfig.model ?? defaults.model;
 
 	if (defaults.apiKeyRequired && !apiKey) {
-		// The variable named here is the one the resolver just read, taken from the same table, so
-		// the message cannot come to advertise a variable that would not in fact be accepted.
-		throw new Error(
-			`Native ${provider} provider has no API key configured. ` +
-				`Set NATIVE_API_KEY${credential ? ` (or ${credential.envVar})` : ''}, ` +
-				`add providers.${provider}.apiKey to ~/.aidd/config.json, or set AIDD_NATIVE_SIMULATION=1 to explicitly run the simulation stub.`,
-		);
+		throw missingKeyError(provider, problem);
 	}
 
 	const clientConfig: OpenAICompatibleClientConfig = {

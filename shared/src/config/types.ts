@@ -87,6 +87,8 @@ export interface ResolvedDirectorConfig {
 
 export interface ResolvedProviderConfig {
 	apiKey?: string | undefined;
+	apiKeyFile?: string | undefined;
+	apiKeyFileBaseUrl?: string | undefined;
 	baseUrl?: string | undefined;
 	model?: string | undefined;
 	reasoningEffort?: PersistedReasoningEffortValue | undefined;

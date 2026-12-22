@@ -87,6 +87,9 @@ Supply the key through the environment so an agent reading the config file does 
 $env:ZHIPU_API_KEY = "sk-…"   # or XAI_API_KEY; NATIVE_API_KEY works for any provider
 ```
 
+Or name a file that holds the key in `providers.<name>.apiKeyFile`, which works whichever way the
+panel is started. See [where a provider key comes from](configuration.md#where-a-provider-key-comes-from).
+
 Resolution precedence for each setting is **environment → `providers.<name>` → built-in default**
 (`NATIVE_PROVIDER`, `NATIVE_API_KEY` or the provider's own `OPENAI_API_KEY`/`ZHIPU_API_KEY`/
 `XAI_API_KEY`, `NATIVE_BASE_URL`, `NATIVE_MODEL`). A missing required key fails fast with a message naming the variable to set. API

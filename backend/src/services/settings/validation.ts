@@ -1,9 +1,15 @@
 import type { PartialAiddConfig } from 'aidd-shared/config';
 
 import { assertSafeAgentBaseUrl } from 'aidd-shared';
-import { hasProviderEnvCredential, providerDefaults } from 'aidd-shared/agent/client';
+import { providerDefaults, resolveProviderKey } from 'aidd-shared/agent/client';
 import { applicationRootSyntaxError } from 'aidd-shared/application-roots';
 import { statSync } from 'node:fs';
+
+import type {
+	DirectAiSettingsInput,
+	ProviderSettingsInput,
+	WebConfigSettingsInput,
+} from './types.ts';
 
 import { optionalString } from './normalization.ts';
 
@@ -48,6 +54,26 @@ function knownDirectAiDefaults(
 	return undefined;
 }
 
+/**
+ * Refuse a settings write that names a provider key file. The panel admits loopback callers without
+ * a token, and one who could set the path could have any file sent to a provider as its key.
+ * @param input The settings update.
+ */
+export function assertNoKeyFileInput(input: WebConfigSettingsInput): void {
+	const entries: [string, DirectAiSettingsInput | ProviderSettingsInput][] = Object.entries(
+		input.providers ?? {},
+	).map(([name, entry]) => [`providers.${name}`, entry]);
+	if (input.directAi) entries.push(['directAi', input.directAi]);
+	for (const [path, entry] of entries) {
+		for (const field of ['apiKeyFile', 'apiKeyFileBaseUrl'] as const) {
+			if (entry[field] === undefined) continue;
+			throw new Error(
+				`${path}.${field} can't be set here. A key file is accepted only from ~/.aidd/config.json.`,
+			);
+		}
+	}
+}
+
 export function assertDirectAiResolvable(next: PartialAiddConfig, provider: string): void {
 	const directAi = next.directAi;
 	if (!directAi?.enabled) return;
@@ -71,13 +97,13 @@ export function assertDirectAiResolvable(next: PartialAiddConfig, provider: stri
 		);
 	}
 	if (defaults?.apiKeyRequired === true) {
-		// The environment counts, and takes precedence at call time. Keeping the key out of
+		// The environment and a key file count, as they do at call time. Keeping the key out of
 		// config.json is the recommended arrangement (see `shared/src/config/env-secrets.ts`),
 		// so rejecting a save for a "missing" key that resolves fine would punish it.
-		const apiKey = optionalString(providerConfig?.apiKey);
-		if (!apiKey && !hasProviderEnvCredential(provider)) {
+		const { apiKey, problem } = resolveProviderKey(provider, providerConfig, baseUrl);
+		if (!apiKey) {
 			throw new Error(
-				`Direct AI provider "${provider}" requires an API key. Add it under Settings > AI & Director > Providers, or set the provider's API key environment variable.`,
+				`Direct AI provider "${provider}" requires an API key. ${problem ? `${problem}. ` : ''}Add it under Settings > AI & Director > Providers, or set the provider's API key environment variable.`,
 			);
 		}
 	}

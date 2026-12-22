@@ -238,14 +238,44 @@ Per provider, the following keys are accepted:
 
 Each `providers.<provider>` entry accepts every path below:
 
-| Config path                                | Type             | Default                      | Purpose                                                                                                |
-| ------------------------------------------ | ---------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `providers.<provider>.apiKey`              | string           | none                         | Provider API key. Required for providers that need authentication.                                     |
-| `providers.<provider>.baseUrl`             | string           | provider-specific            | OpenAI-compatible base URL for the provider.                                                           |
-| `providers.<provider>.model`               | string           | provider-specific            | Default model used when no narrower model override is supplied.                                        |
-| `providers.<provider>.reasoningEffort`     | reasoning effort | top-level value (`low`)      | Per-provider reasoning effort for native-family backends.                                              |
-| `providers.<provider>.stream`              | boolean          | remote `true`; local `false` | Enables SSE streaming; disable it for an endpoint with incompatible streaming.                         |
-| `providers.<provider>.streamIdleTimeoutMs` | positive integer | `180000`                     | No-bytes stream stall timeout in milliseconds. JSON-only; there is no environment-variable equivalent. |
+| Config path                                | Type             | Default                      | Purpose                                                                                                 |
+| ------------------------------------------ | ---------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `providers.<provider>.apiKey`              | string           | none                         | Provider API key. Required for providers that need authentication.                                      |
+| `providers.<provider>.apiKeyFile`          | string           | none                         | Absolute path of a file holding only the key. Set it in this file by hand; the settings API refuses it. |
+| `providers.<provider>.apiKeyFileBaseUrl`   | string           | provider's default base URL  | The only endpoint the file's key is sent to. Set by hand too.                                           |
+| `providers.<provider>.baseUrl`             | string           | provider-specific            | OpenAI-compatible base URL for the provider.                                                            |
+| `providers.<provider>.model`               | string           | provider-specific            | Default model used when no narrower model override is supplied.                                         |
+| `providers.<provider>.reasoningEffort`     | reasoning effort | top-level value (`low`)      | Per-provider reasoning effort for native-family backends.                                               |
+| `providers.<provider>.stream`              | boolean          | remote `true`; local `false` | Enables SSE streaming; disable it for an endpoint with incompatible streaming.                          |
+| `providers.<provider>.streamIdleTimeoutMs` | positive integer | `180000`                     | No-bytes stream stall timeout in milliseconds. JSON-only; there is no environment-variable equivalent.  |
+
+### Where a provider key comes from
+
+Every start of the panel and every native run looks in the same order, so a key set up by the second
+route works from a plain `bun run start:web` as well as from a launcher script:
+
+1. **The environment:** `NATIVE_API_KEY`, or the provider's own variable such as `ZHIPU_API_KEY`.
+2. **A key file:** the file `providers.<provider>.apiKeyFile` names.
+3. **Inline:** `providers.<provider>.apiKey`. Any agent that reads the config file reads this one too.
+
+```json
+{
+	"providers": {
+		"zhipu": { "apiKeyFile": "C:/keys/zhipu.txt" }
+	}
+}
+```
+
+The file holds one key on one line. aidd reads it at each call, so a changed key is used on the next
+one, and never logs it, returns it or copies it into a config file. If the file is missing, empty or
+holds anything else, the provider has no key; aidd doesn't fall back to an inline one.
+
+The key goes only to the provider's default endpoint, or to `apiKeyFileBaseUrl` if you set it. If
+`directAi.baseUrl`, `providers.<provider>.baseUrl` or `NATIVE_BASE_URL` points anywhere else, the
+file's key isn't used. A provider without a default endpoint needs `apiKeyFileBaseUrl`.
+
+When the panel starts and a provider it would call has no key, it logs one line naming the provider
+and both fixes, and starts anyway.
 
 Recognized provider names and their defaults:
 

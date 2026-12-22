@@ -26,6 +26,7 @@ import {
 } from './normalization.ts';
 import {
 	assertDirectAiResolvable,
+	assertNoKeyFileInput,
 	assertSafeAgentBaseUrl,
 	assertValidApplicationRoots,
 } from './validation.ts';
@@ -185,6 +186,7 @@ export function buildUpdatedConfig(
 	existing: PartialAiddConfig,
 	currentConfig: WebRuntimeConfig,
 ): PartialAiddConfig {
+	assertNoKeyFileInput(input);
 	const next = createBaseConfig(existing, input);
 	if (input.applicationsRoot !== undefined) {
 		const applicationsRoot = optionalString(input.applicationsRoot);

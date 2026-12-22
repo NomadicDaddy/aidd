@@ -35,6 +35,9 @@ export interface DirectAiSurfaceSettingsInput {
 
 export interface DirectAiSettingsInput {
 	apiKey?: null | string;
+	/** Declared only so a write naming it is refused; see `assertNoKeyFileInput`. */
+	apiKeyFile?: unknown;
+	apiKeyFileBaseUrl?: unknown;
 	baseUrl?: null | string;
 	enabled?: boolean;
 	model?: null | string;
@@ -46,6 +49,9 @@ export interface DirectAiSettingsInput {
 
 export interface ProviderSettingsInput {
 	apiKey?: null | string;
+	/** Declared only so a write naming it is refused; see `assertNoKeyFileInput`. */
+	apiKeyFile?: unknown;
+	apiKeyFileBaseUrl?: unknown;
 	baseUrl?: null | string;
 	model?: null | string;
 	reasoningEffort?: null | ReasoningEffort;

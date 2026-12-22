@@ -50,8 +50,9 @@ export function isProviderName(name: string | undefined): name is ProviderName {
  * bound to this provider counts. An unknown provider name has no bound variable and so has no
  * environment credential, which keeps a custom provider from picking up a key it was never issued.
  *
- * Every caller that needs a key reads it here, so the answer to "is one configured" and the value
- * that gets sent cannot disagree: `hasProviderEnvCredential` is this function's emptiness.
+ * `resolveProviderKey` in `providerKeyFile.ts` adds the config file's routes after this one. Every
+ * caller that needs a key, or only asks whether there is one, goes through it, so the two answers
+ * cannot disagree.
  */
 export function providerEnvApiKey(
 	provider: string,
@@ -74,20 +75,4 @@ export function providerEnvApiKey(
 export function providerEnvVar(provider: string): string | undefined {
 	if (!isProviderName(provider)) return undefined;
 	return providerCredentials({})[provider]?.envVar;
-}
-
-/**
- * True when a provider credential is available from the environment rather than from
- * `providers.<name>.apiKey` in the config file.
- *
- * The settings layer needs this because a key kept out of the config file is exactly the
- * arrangement `config/env-secrets.ts` argues for, and a check that only reads the file would
- * report a working provider as unconfigured -- blocking a Direct AI save on a credential that
- * resolves fine at call time.
- */
-export function hasProviderEnvCredential(
-	provider: string,
-	env: NodeJS.ProcessEnv = process.env,
-): boolean {
-	return providerEnvApiKey(provider, env) !== undefined;
 }

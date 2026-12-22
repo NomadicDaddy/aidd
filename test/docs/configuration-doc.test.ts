@@ -150,6 +150,8 @@ function expectedDocumentedDefaults(): Record<string, string> {
 		'backends.<backend>.reasoningEffort': `top-level value (${code(defaults.reasoningEffort)})`,
 		'backends.<backend>.timeoutSeconds': `top-level value (${code(defaults.timeoutSeconds)})`,
 		'providers.<provider>.apiKey': 'none',
+		'providers.<provider>.apiKeyFile': 'none',
+		'providers.<provider>.apiKeyFileBaseUrl': "provider's default base URL",
 		'providers.<provider>.baseUrl': 'provider-specific',
 		'providers.<provider>.model': 'provider-specific',
 		'providers.<provider>.reasoningEffort': `top-level value (${code(defaults.reasoningEffort)})`,

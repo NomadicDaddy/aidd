@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createWorkerWebDatabase } from './db/client.ts';
 import { warnIfFrontendStale } from './frontendStaleness.ts';
 import { webLogger } from './logger.ts';
+import { warnMissingProviderKeys } from './providerKeyWarnings.ts';
 import { createRestartHandoff } from './restartHandoff.ts';
 import { createWebServer } from './server.ts';
 import { createAppLauncher } from './services/appLauncher/create.ts';
@@ -269,6 +270,7 @@ export async function startWebServer(
 	// would silently serve the old bundle, so warn loudly (silent where frontend/src is absent,
 	// since the dist is then prebuilt and intended).
 	await warnIfFrontendStale(options.rootDir);
+	warnMissingProviderKeys(config);
 	app.listen({ hostname: config.web.hostname, port: config.web.port });
 	await writeWebPidFile(options.rootDir);
 	webLogger.info(

@@ -63,6 +63,8 @@ export interface StreamReadOptions {
 	maxChars?: number;
 	/** Called synchronously per content/reasoning fragment, for live-progress consumers. */
 	onDelta?: (delta: StreamDelta) => void;
+	/** Removes secrets from a provider's error text; `scrubSecrets` by default. */
+	scrub?: (text: string) => string;
 }
 
 interface StreamedToolCall {
@@ -145,7 +147,7 @@ export async function readChatCompletionStream(
 				}
 				if (parsed.error !== undefined) {
 					throw new Error(
-						`${provider} stream error: ${scrubSecrets(JSON.stringify(parsed.error))}`,
+						`${provider} stream error: ${(options.scrub ?? scrubSecrets)(JSON.stringify(parsed.error))}`,
 					);
 				}
 				if (parsed.usage) usage = parsed.usage;

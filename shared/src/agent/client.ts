@@ -4,11 +4,8 @@ export {
 	resolveDefaultNativeClientConfig,
 } from './client/config.ts';
 export { OpenAICompatibleAgentClient, ProviderRateLimitError } from './client/openai.ts';
-export {
-	hasProviderEnvCredential,
-	providerEnvApiKey,
-	providerEnvVar,
-} from './client/providerKeys.ts';
+export { providerBaseUrl, resolveProviderKey } from './client/providerKeyFile.ts';
+export { isProviderName, providerEnvVar } from './client/providerKeys.ts';
 export { SimulationAgentClient } from './client/simulation.ts';
 export {
 	type AgentClient,

@@ -49,8 +49,15 @@ const directAiSurfacesBody = t.Object({
 	projectAdvisor: t.Optional(t.Boolean()),
 	runSummaries: t.Optional(t.Boolean()),
 });
+// Elysia drops a field its schema doesn't name, so these are named for the service to refuse. A
+// caller who could choose the file could have any file's contents sent out as a key.
+const keyFileFields = {
+	apiKeyFile: t.Optional(t.Unknown()),
+	apiKeyFileBaseUrl: t.Optional(t.Unknown()),
+};
 const directAiBody = t.Object({
 	apiKey: t.Optional(nullableString),
+	...keyFileFields,
 	baseUrl: t.Optional(nullableAgentBaseUrl),
 	enabled: t.Optional(t.Boolean()),
 	model: t.Optional(nullableString),
@@ -62,6 +69,7 @@ const directAiBody = t.Object({
 
 const providerBody = t.Object({
 	apiKey: t.Optional(nullableString),
+	...keyFileFields,
 	baseUrl: t.Optional(nullableAgentBaseUrl),
 	model: t.Optional(nullableString),
 	reasoningEffort: t.Optional(t.Union([reasoningEffortBody, t.Null()])),

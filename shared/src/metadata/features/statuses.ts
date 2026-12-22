@@ -35,6 +35,13 @@ export function isValidFeatureStatus(status: string): status is FeatureStatus {
 	return (FEATURE_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * The one status the panel may set inline on a record waiting for approval: a person sets it aside.
+ * The backend's inline status check and the Dashboard's waiting row both read it, so the button
+ * can't ask for a change the route refuses.
+ */
+export const WAITING_APPROVAL_INLINE_STATUS = 'deferred' satisfies FeatureStatus;
+
 /** Statuses no run, planner or launch-eligibility check may select. */
 export const PARKED_FEATURE_STATUSES: ReadonlySet<string> = new Set([
 	'awaiting_acceptance',

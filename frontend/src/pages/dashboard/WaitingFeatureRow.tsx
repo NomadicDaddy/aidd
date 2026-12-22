@@ -1,6 +1,7 @@
+import { WAITING_APPROVAL_INLINE_STATUS } from 'aidd-shared/metadata/features/statuses';
 import { default as Check } from 'lucide-react/dist/esm/icons/check';
+import { default as PauseCircle } from 'lucide-react/dist/esm/icons/circle-pause';
 import { default as Undo } from 'lucide-react/dist/esm/icons/undo-2';
-import { default as X } from 'lucide-react/dist/esm/icons/x';
 import { type ReactNode } from 'react';
 
 import type { FeatureStatusEntry } from '../../api/types.ts';
@@ -39,6 +40,14 @@ export function WaitingFeatureRow({
 		statusMutation.mutate(
 			{ featureId: feature.id, status: 'backlog' },
 			{ onError: reportFailure(label) },
+		);
+	}
+
+	// The one inline change the backend allows from waiting_approval: keep the record, stop asking.
+	function defer(): void {
+		statusMutation.mutate(
+			{ featureId: feature.id, status: WAITING_APPROVAL_INLINE_STATUS },
+			{ onError: reportFailure('Deferring the feature') },
 		);
 	}
 
@@ -83,13 +92,14 @@ export function WaitingFeatureRow({
 					Approve
 				</Button>
 				<Button
-					aria-label={`Dismiss feature: ${title}`}
+					aria-label={`Defer feature: ${title}`}
 					disabled={pending}
-					onClick={() => toBacklog('Dismissing the feature')}
+					onClick={defer}
 					size="compact"
+					title="Defer: keep the record, stop asking for approval"
 					variant="ghost">
-					<X className="h-3.5 w-3.5" />
-					Dismiss
+					<PauseCircle className="h-3.5 w-3.5" />
+					Defer
 				</Button>
 			</>
 		);

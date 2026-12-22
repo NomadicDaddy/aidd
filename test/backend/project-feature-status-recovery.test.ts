@@ -1,6 +1,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
+import { WAITING_APPROVAL_INLINE_STATUS } from 'aidd-shared/metadata/features/statuses';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import {
@@ -94,6 +95,15 @@ describe('deferring a feature from the panel', () => {
 		await expect(
 			updateFeatureStatus(approving.context, 'project-id', id, 'backlog'),
 		).rejects.toThrow('a feature waiting on approval can only be deferred');
+	});
+
+	// The Dashboard row and the Features tab send this shared status for a waiting record
+	// (remediation-20261219-dashboard-dismiss-refused-for-waiting-approval), so the route must take it.
+	test('the shared inline status for a waiting record is the one the route accepts', async () => {
+		const { context, featurePath } = await contextWithFeature('waiting_approval');
+		await updateFeatureStatus(context, 'project-id', id, WAITING_APPROVAL_INLINE_STATUS);
+		const persisted = JSON.parse(await readFile(featurePath, 'utf-8')) as { status: string };
+		expect(persisted.status).toBe('deferred');
 	});
 
 	test('a deferred feature returns to backlog and to nothing else', async () => {

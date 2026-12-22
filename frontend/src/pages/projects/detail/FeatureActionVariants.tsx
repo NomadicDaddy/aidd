@@ -1,4 +1,5 @@
 import { isDismissableFinding } from 'aidd-shared/contracts/finding-dispositions';
+import { WAITING_APPROVAL_INLINE_STATUS } from 'aidd-shared/metadata/features/statuses';
 import { default as Check } from 'lucide-react/dist/esm/icons/check';
 import { default as PauseCircle } from 'lucide-react/dist/esm/icons/circle-pause';
 import { default as ClipboardCheck } from 'lucide-react/dist/esm/icons/clipboard-check';
@@ -182,7 +183,7 @@ export function WaitingApprovalFeatureActions({
 			<Button
 				aria-label={`Defer ${id}`}
 				disabled={disabled}
-				onClick={() => onStatusChange(feature, 'deferred')}
+				onClick={() => onStatusChange(feature, WAITING_APPROVAL_INLINE_STATUS)}
 				size="compact"
 				title="Defer: keep the record, stop asking for approval"
 				variant="ghost">

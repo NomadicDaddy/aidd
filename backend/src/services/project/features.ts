@@ -1,6 +1,7 @@
 import type { Roadmap } from 'aidd-shared/metadata/roadmap';
 
 import { type Feature, heldForReview, isValidFeatureStatus } from 'aidd-shared/metadata/features';
+import { WAITING_APPROVAL_INLINE_STATUS } from 'aidd-shared/metadata/features/statuses';
 import { type FileAiddStore } from 'aidd-shared/metadata/store';
 import { join } from 'node:path';
 
@@ -64,7 +65,7 @@ function assertInlineStatusChange(feature: Feature, next: ProjectFeatureStatus):
 	}
 	if (current === 'backlog') return;
 	if (typeof current === 'string' && !isValidFeatureStatus(current)) return;
-	if (current === 'waiting_approval' && next === 'deferred') return;
+	if (current === 'waiting_approval' && next === WAITING_APPROVAL_INLINE_STATUS) return;
 	if (current === 'blocked' && (next === 'backlog' || next === 'deferred')) return;
 	if (current === 'deferred') {
 		if (next === 'backlog') return;

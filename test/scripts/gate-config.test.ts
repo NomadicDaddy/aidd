@@ -18,6 +18,11 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 const ROOT = join(import.meta.dir, '..', '..');
 
+function git(root: string, ...args: string[]): void {
+	const run = Bun.spawnSync(['git', '-C', root, ...args], { stderr: 'pipe', windowsHide: true });
+	if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+}
+
 /** The files under root that check:licenses requires a classification for. */
 function requiredByLicenceCheck(root: string): Promise<string[]> {
 	return discoverDistributedPaths(root, expectedPackagedTrackedSurfaces(), []);
@@ -103,9 +108,27 @@ describe('the gate config', () => {
 				`${folder}/plain/.hidden`,
 			]);
 			for (const path of planted) await Bun.write(join(root, path), '');
-			Bun.spawnSync(['git', '-C', root, 'init', '-q'], { windowsHide: true });
+			git(root, 'init', '-q');
 
 			expect(await requiredByLicenceCheck(root)).toEqual(planted.sort());
+			expect(await unhashedByLicenceCheck(root)).toEqual([]);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
+	test('check:licenses hashes an ignored file once git tracks it, though nothing on disk changed', async () => {
+		const root = await testTempDir('aidd-licence-membership-');
+		try {
+			const path = 'skills/example/notes.txt';
+			await Bun.write(join(root, '.gitignore'), 'notes.txt\n');
+			await Bun.write(join(root, path), 'unchanged');
+			git(root, 'init', '-q');
+			expect(await requiredByLicenceCheck(root)).toEqual([]);
+			expect((await hashedInputs('check:licenses', root)).has(path)).toBe(false);
+
+			git(root, 'add', '--force', path);
+			expect(await requiredByLicenceCheck(root)).toEqual([path]);
 			expect(await unhashedByLicenceCheck(root)).toEqual([]);
 		} finally {
 			await removeTempTree(root);

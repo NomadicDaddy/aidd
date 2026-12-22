@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 
 import { parseStepCache } from '../../scripts/smokestack/lib/smokestack/cache-config.ts';
 import { collectInputs } from '../../scripts/smokestack/lib/smokestack/cache-inputs.ts';
 import { qcStep, stepInputs } from '../_helpers/gate-config.ts';
+import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 
 // build:frontend is cached on the hash of its declared inputs and is not keyed on the revision,
 // so a file that shapes the bundle but is missing from the list can change while the cached PASS
@@ -95,7 +96,7 @@ describe('the frontend build cache covers the public folder the build copies', (
 				'frontend/public/.well-known/security.txt',
 			]);
 		} finally {
-			rmSync(root, { force: true, recursive: true });
+			await removeTempTree(root);
 		}
 	});
 });

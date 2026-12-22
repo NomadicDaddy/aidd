@@ -35,6 +35,8 @@ import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 import { allowLoadedMachine, waitForState } from './_helpers/wait-for-state.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
+// This file alone passed 45 of 45 three times, at 40 to 45 s each
+// (real-work-tests-carry-measured-limits, the backend-timing fold).
 allowLoadedMachine();
 
 function makeConfig(web: ResolvedWebConfig): { web: ResolvedWebConfig } & ResolvedConfig {

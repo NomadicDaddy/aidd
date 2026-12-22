@@ -22,9 +22,10 @@ import { repoRoot, sourceFiles, stripComments } from '../_helpers/source-scan.ts
 // judgement calls per call site, not a blanket rule.
 const REMOVAL = /\brm(Sync)?\([^;\n]*recursive:\s*true/;
 
-// The scan itself is quick: 0.3 s warm on e834c66d, 167 ms as a plain script. But `test/` is not in
-// self-contained's scan, so in a freshly added worktree this is the first read of its ~1,100 files,
-// which took 14.9 s unloaded and ran past the runner's 15 s default under load
+// The scan itself is quick: 0.29 to 0.35 s warm on e834c66d, 167 ms as a plain script. But `test/`
+// is not in self-contained's scan, so in a freshly added worktree this is the first read of its
+// ~1,100 files, which took 14.9 s unloaded (15.3 s on 5d11617c) and ran past the runner's 15 s
+// default under load
 // (real-work-tests-carry-measured-limits, criterion 1). The limit covers that first read.
 const scanTimeoutMs = 120_000;
 

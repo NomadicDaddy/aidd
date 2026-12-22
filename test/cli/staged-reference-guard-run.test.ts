@@ -64,8 +64,9 @@ async function lastRun(store: FileAiddStore): Promise<{ exitCode: number; summar
 
 describe('the staged-reference guard through a real run', () => {
 	// The next two tests' scripted backends make real git commits before their first event. Alone,
-	// that silence was at most 345 ms on d9e6c442 (682 ms beside a loaded test/cli run), and the
-	// shared 1 s idle limit ended the first test with exit 71 under load
+	// that silence was at most 345 ms on d9e6c442: 345.1, 325.5 and 296.4 ms in the first test, and
+	// 148.6, 178.8 and 171.9 ms in the second. Beside a loaded test/cli run it was 682.7 and
+	// 322.9 ms, and the shared 1 s idle limit ended the first test with exit 71 under load
 	// (real-work-tests-carry-measured-limits, criterion 1), so both run on gitHeavyPlan's 15 s.
 	//
 	// The agent adds a .gitignore negation mid-run and commits a staged copy with its own work.

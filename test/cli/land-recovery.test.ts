@@ -17,7 +17,8 @@ import { git, type HeldRunFixture, makeHeldRun } from './_helpers/held-run-fixtu
 // the one after the landing line, hit the runner's 15 s default while another run was going
 // (real-work-tests-carry-measured-limits, criterion 1;
 // remediation-20261218-land-tests-fail-under-load), so each test carries over ten times the
-// slowest of them.
+// slowest of them. The first measurement, on e834c66d, gave 2.3 to 3.2 s for the three land test
+// files together: this one, land-revise and join-hold.
 const recoveryTestTimeoutMs = 60_000;
 
 interface Interrupted extends HeldRunFixture {

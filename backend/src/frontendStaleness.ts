@@ -49,22 +49,35 @@ export const FRONTEND_BUILD_INPUTS = [
 	'shared/tsconfig.json',
 ] as const;
 
-/** The build inputs under `rootDir` modified strictly after `builtAtMs`, newest first. */
-async function inputsNewerThan(
+/** The build inputs under `rootDir` whose modification time `counts`, newest first. */
+async function inputsWhere(
 	rootDir: string,
-	builtAtMs: number,
+	counts: (mtimeMs: number) => boolean,
 ): Promise<{ at: number; path: string }[]> {
 	const newer: { at: number; path: string }[] = [];
 	for (const pattern of FRONTEND_BUILD_INPUTS) {
 		for await (const path of new Bun.Glob(pattern).scan({ cwd: rootDir, onlyFiles: true })) {
 			// A file removed mid-walk just doesn't count.
 			const info = await stat(join(rootDir, path)).catch(() => null);
-			if (info && info.mtimeMs > builtAtMs) {
+			if (info && counts(info.mtimeMs)) {
 				newer.push({ at: info.mtimeMs, path: path.replaceAll('\\', '/') });
 			}
 		}
 	}
 	return newer.sort((left, right) => right.at - left.at);
+}
+
+/**
+ * The build inputs modified at or after `sinceMs`, newest first. start:web takes the time before
+ * a build begins and asks this afterwards: an input edited while the build ran is older than the
+ * index.html the build writes at its end, so only the start time reveals it.
+ */
+export async function frontendInputsChangedSince(
+	rootDir: string,
+	sinceMs: number,
+): Promise<string[]> {
+	const changed = await inputsWhere(rootDir, (mtimeMs) => mtimeMs >= sinceMs);
+	return changed.map((input) => input.path);
 }
 
 /**
@@ -85,7 +98,7 @@ export async function evaluateFrontendStaleness(
 	const built = await stat(join(distDir, 'index.html')).catch(() => null);
 	if (!built) return { distDir, status: 'missing' };
 
-	const newer = await inputsNewerThan(rootDir, built.mtimeMs);
+	const newer = await inputsWhere(rootDir, (mtimeMs) => mtimeMs > built.mtimeMs);
 	const newest = newer[0];
 	if (newest === undefined) return { status: 'fresh' };
 	return {

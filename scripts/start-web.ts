@@ -28,6 +28,7 @@ import {
 	type StartWebOptions,
 } from './lib/start-web/args.ts';
 import {
+	defaultChangedSince,
 	defaultEvaluate,
 	retainStartLine,
 	runFrontendBuild,
@@ -37,7 +38,7 @@ import { rotateBackendLogs } from './lib/start-web/log-rotation.ts';
 import {
 	awaitSpawnedBackend,
 	type BackendReadiness,
-	waitForPortReleased,
+	handOverFromRestartingBackend,
 } from './lib/start-web/readiness.ts';
 import { acquireStartLock } from './lib/start-web/start-lock.ts';
 
@@ -130,14 +131,18 @@ async function runForegroundBackend(port: number, onReady: () => void): Promise<
 	}
 }
 
-/** Stops the backend this start replaces, or waits for it to go; false when it is still there. */
+/** Stops the backend this start replaces; false when it is still there. */
 async function stopOldBackend(options: StartWebOptions, port: number): Promise<boolean> {
 	const releasePort = resolveReleasePort(options, port);
 	if (options.waitForRelease) {
-		console.log(`Waiting for existing aidd web listener on port ${releasePort} to stop...`);
+		console.log(`Asking the restarting aidd web listener on port ${releasePort} to stop...`);
 		const seconds = PORT_RELEASE_TIMEOUT_MS / 1000;
 		if (
-			await waitForPortReleased(releasePort, PORT_PROBE_INTERVAL_MS, PORT_RELEASE_TIMEOUT_MS)
+			await handOverFromRestartingBackend(
+				releasePort,
+				PORT_PROBE_INTERVAL_MS,
+				PORT_RELEASE_TIMEOUT_MS,
+			)
 		) {
 			return true;
 		}
@@ -170,6 +175,7 @@ function startWithLock(
 ): Promise<number> {
 	return runStartSteps(repoRoot, logsDir, {
 		build: runFrontendBuild(repoRoot, logsDir, buildAiddScriptEnv()),
+		changedSince: defaultChangedSince,
 		evaluate: defaultEvaluate,
 		start: () =>
 			options.foreground ? runForegroundBackend(port, releaseLock) : runDetachedBackend(port),

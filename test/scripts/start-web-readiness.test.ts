@@ -4,7 +4,11 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
-import { recordedBackendPid, waitForOwnBackend } from '../../scripts/lib/start-web/readiness.ts';
+import {
+	handOverFromRestartingBackend,
+	recordedBackendPid,
+	waitForOwnBackend,
+} from '../../scripts/lib/start-web/readiness.ts';
 import { stopBlocksStart } from '../../scripts/start-web.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
@@ -69,5 +73,42 @@ describe('start-web readiness', () => {
 		expect(existsSync(path)).toBe(true);
 		await writeFile(path, '{"pid":1234,"startId":"x"}\n', 'utf8');
 		expect(recordedBackendPid(logs)).toBe(1234);
+	});
+});
+
+describe('handOverFromRestartingBackend', () => {
+	test('asks the restarting backend to shut down, then waits for its port', async () => {
+		// A stand-in for the panel that asked for the restart: it keeps serving until start:web
+		// calls its shutdown endpoint, and then releases the port.
+		const requests: string[] = [];
+		const panel = Bun.serve({
+			fetch(request) {
+				const { pathname } = new URL(request.url);
+				requests.push(`${request.method} ${pathname}`);
+				if (pathname === '/api/v1/admin/shutdown')
+					setTimeout(() => void panel.stop(true), 50);
+				return new Response(null, { status: 202 });
+			},
+			hostname: '127.0.0.1',
+			port: 0,
+		});
+		const port = panel.port;
+		if (port === undefined) throw new Error('the stand-in panel has no port');
+		expect(await handOverFromRestartingBackend(port, 50, 5_000)).toBe(true);
+		expect(requests).toEqual(['POST /api/v1/admin/shutdown']);
+	});
+
+	test('a port that is already free hands over at once', async () => {
+		const asked: number[] = [];
+		const free = Bun.serve({ fetch: () => new Response(null), hostname: '127.0.0.1', port: 0 });
+		const port = free.port;
+		await free.stop(true);
+		if (port === undefined) throw new Error('no port');
+		const handedOver = await handOverFromRestartingBackend(port, 50, 1_000, async (asking) => {
+			asked.push(asking);
+			return false;
+		});
+		expect(handedOver).toBe(true);
+		expect(asked).toEqual([port]);
 	});
 });

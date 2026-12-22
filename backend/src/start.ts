@@ -236,11 +236,9 @@ export async function startWebServer(
 		pipelineService,
 		projectService,
 		recipeService,
-		requestRestart: (reason) => {
-			if (!startRestartSupervisor(options.rootDir, config.web.port)) return false;
-			setTimeout(() => void shutdown(`${reason}-restart`), SHUTDOWN_RESPONSE_FLUSH_MS);
-			return true;
-		},
+		// The supervisor (start:web) asks this backend to stop once its frontend build is ready.
+		requestRestart: (reason) =>
+			startRestartSupervisor(options.rootDir, config.web.port, reason),
 		// Defer so the endpoint's 202 response flushes before the listener closes.
 		requestShutdown: (reason) => {
 			setTimeout(() => void shutdown(reason), SHUTDOWN_RESPONSE_FLUSH_MS);

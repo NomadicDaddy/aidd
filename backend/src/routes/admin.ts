@@ -14,9 +14,9 @@ import type { WebContext } from '../context.ts';
  *
  * Authorization follows the same model as the rest of `/api/*`: loopback callers
  * (the local stopper) are exempt from the bearer-token guard; off-host callers must
- * present the token. Restart first starts a detached supervisor that waits for
- * the current listener to release its port, then follows the same deferred
- * shutdown path.
+ * present the token. Restart starts a detached start:web supervisor and keeps
+ * serving: the supervisor builds a stale frontend first, then calls /shutdown on
+ * this backend and waits for the port, so a refused build leaves the panel up.
  */
 export function createAdminRoutes(context: WebContext) {
 	return new Elysia({ prefix: '/api/v1/admin' })

@@ -155,7 +155,16 @@ export function createRestartSupervisorSpawnOptions(
 	};
 }
 
-export function startRestartSupervisor(rootDir: string, currentPort: number): boolean {
+/**
+ * Spawns start:web to replace this backend. This backend keeps serving: start:web builds a stale
+ * frontend first and asks it to stop only once the build is ready, so a refused build leaves the
+ * panel up (scripts/lib/start-web/readiness.ts, handOverFromRestartingBackend).
+ */
+export function startRestartSupervisor(
+	rootDir: string,
+	currentPort: number,
+	reason: string,
+): boolean {
 	let stdoutFd: null | number = null;
 	let stderrFd: null | number = null;
 	try {
@@ -180,7 +189,7 @@ export function startRestartSupervisor(rootDir: string, currentPort: number): bo
 			webLogger.error('failed to spawn web restart supervisor');
 			return false;
 		}
-		webLogger.info({ pid: proc.pid }, 'spawned web restart supervisor');
+		webLogger.info({ pid: proc.pid, reason }, 'spawned web restart supervisor');
 		return true;
 	} catch (err) {
 		webLogger.error({ err }, 'failed to spawn web restart supervisor');

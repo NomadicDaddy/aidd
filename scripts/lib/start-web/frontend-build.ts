@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
 	describeFrontendStaleness,
 	evaluateFrontendStaleness,
+	frontendInputsChangedSince,
 	type FrontendStalenessResult,
 } from '../../../backend/src/frontendStaleness.ts';
 
@@ -23,12 +24,19 @@ const OLD_DIST = 'dist.old';
 const FRONTEND_BUILD_LOG = 'frontend-build.log';
 const BUILD_LOG_NOTE = `build output in logs/${FRONTEND_BUILD_LOG}`;
 
+/** A build is retried once when an input changes while it runs, then refused. */
+const BUILD_ATTEMPTS = 2;
+
 type FrontendPrepared =
-	{ kind: 'built'; line: string } | { kind: 'current' } | { kind: 'refused'; line: string };
+	| { builtFrom: number; kind: 'built'; line: string }
+	| { kind: 'current' }
+	| { kind: 'refused'; line: string };
 
 export interface FrontendBuildDeps {
 	/** Runs the frontend build into `frontend/<outDirName>`; resolves to its exit code. */
 	build: (outDirName: string) => Promise<number>;
+	/** Build inputs modified at or after `sinceMs`. */
+	changedSince: (rootDir: string, sinceMs: number) => Promise<string[]>;
 	evaluate: (rootDir: string, distDir?: string) => Promise<FrontendStalenessResult>;
 }
 
@@ -57,36 +65,74 @@ export function runFrontendBuild(
 }
 
 export const defaultEvaluate: FrontendBuildDeps['evaluate'] = evaluateFrontendStaleness;
+export const defaultChangedSince: FrontendBuildDeps['changedSince'] = frontendInputsChangedSince;
 
-/** Builds a fresh dist beside the live one when the live one is stale or missing. */
+const REMEDY = `${BUILD_LOG_NOTE}; fix the build, check it with bun run build:frontend`;
+
+/**
+ * One build into dist.next, checked: it must exit 0, leave a fresh dist.next, and no input may
+ * have changed since it began. A build's index.html is written after it reads its inputs, so an
+ * edit during the build is older than index.html and only the start time shows it. Resolves to
+ * the start time, the inputs that changed during the build, or why the build is refused.
+ */
+async function buildOnce(
+	rootDir: string,
+	deps: FrontendBuildDeps,
+): Promise<{ changed: string[]; startedAt: number } | { refused: string }> {
+	const nextDir = join(rootDir, 'frontend', NEXT_DIST);
+	rmSync(nextDir, { force: true, recursive: true });
+	const startedAt = Date.now();
+	const exitCode = await deps.build(NEXT_DIST);
+	if (exitCode !== 0) return { refused: `frontend build exited ${exitCode}` };
+	const built = await deps.evaluate(rootDir, nextDir);
+	if (built.status !== 'fresh') {
+		const unusable = describeFrontendStaleness(built);
+		return {
+			refused: `frontend build exited 0 but is not usable: ${unusable}; ${NEXT_DIST} kept`,
+		};
+	}
+	return { changed: await deps.changedSince(rootDir, startedAt), startedAt };
+}
+
+/** What a refused build leaves running, before or after the old backend stopped. */
+function panelOnRefusal(afterStop: boolean): string {
+	if (afterStop) {
+		return 'frontend/dist is unchanged, but the old backend has stopped, so the panel is down';
+	}
+	return 'the running panel and frontend/dist are unchanged';
+}
+
+/**
+ * Builds a fresh dist beside the live one when the live one is stale or missing. `afterStop`
+ * says the old backend has already stopped, so a refusal leaves the panel down.
+ */
 export async function prepareFrontend(
 	rootDir: string,
 	deps: FrontendBuildDeps,
+	afterStop = false,
 ): Promise<FrontendPrepared> {
 	const live = await deps.evaluate(rootDir);
 	if (live.status === 'fresh' || live.status === 'production') return { kind: 'current' };
 
 	const why = describeFrontendStaleness(live);
-	const unchanged = `the running panel and frontend/dist are unchanged (${why})`;
-	const remedy = `${BUILD_LOG_NOTE}; fix the build, check it with bun run build:frontend`;
-	const nextDir = join(rootDir, 'frontend', NEXT_DIST);
-	rmSync(nextDir, { force: true, recursive: true });
-	const exitCode = await deps.build(NEXT_DIST);
-	if (exitCode !== 0) {
-		return {
-			kind: 'refused',
-			line: `frontend build exited ${exitCode}; ${unchanged}; ${remedy}`,
-		};
+	const panel = panelOnRefusal(afterStop);
+	let changed: string[] = [];
+	for (let attempt = 0; attempt < BUILD_ATTEMPTS; attempt += 1) {
+		const result = await buildOnce(rootDir, deps);
+		if ('refused' in result) {
+			return { kind: 'refused', line: `${result.refused}; ${panel} (${why}); ${REMEDY}` };
+		}
+		if (result.changed.length === 0) {
+			return {
+				builtFrom: result.startedAt,
+				kind: 'built',
+				line: `rebuilt the frontend: ${why}`,
+			};
+		}
+		changed = result.changed;
 	}
-	const built = await deps.evaluate(rootDir, nextDir);
-	if (built.status !== 'fresh') {
-		const unusable = `frontend build exited 0 but is not usable: ${describeFrontendStaleness(built)}`;
-		return {
-			kind: 'refused',
-			line: `${unusable}; ${unchanged}; ${NEXT_DIST} is kept to inspect; ${remedy}`,
-		};
-	}
-	return { kind: 'built', line: `rebuilt the frontend: ${why}` };
+	const moving = `inputs changed during each of ${BUILD_ATTEMPTS} builds: ${changed.join(', ')}`;
+	return { kind: 'refused', line: `${moving}; ${panel}; start again once they settle` };
 }
 
 type FrontendSwap = { kind: 'failed'; line: string } | { kind: 'swapped'; line: null | string };
@@ -131,7 +177,8 @@ function removeOldDist(oldDir: string): FrontendSwap {
  */
 export async function swapFrontend(
 	rootDir: string,
-	evaluate: FrontendBuildDeps['evaluate'],
+	changedSince: FrontendBuildDeps['changedSince'],
+	builtFrom: number,
 ): Promise<FrontendSwap> {
 	const frontendDir = join(rootDir, 'frontend');
 	const dist = join(frontendDir, 'dist');
@@ -150,10 +197,11 @@ export async function swapFrontend(
 		const line = `could not move ${NEXT_DIST} into place (${errorCode(err)}); ${back}; ${down}`;
 		return { kind: 'failed', line };
 	}
-	const after = await evaluate(rootDir);
-	if (after.status !== 'fresh') {
-		const changed = `an input changed during the restart (${describeFrontendStaleness(after)})`;
-		return { kind: 'failed', line: `${changed}; the new dist stays in place; ${down}` };
+	// Since the build began, not since index.html: the build reads its inputs before writing it.
+	const changed = await changedSince(rootDir, builtFrom);
+	if (changed.length > 0) {
+		const during = `inputs changed since the build began: ${changed.join(', ')}`;
+		return { kind: 'failed', line: `${during}; the new dist stays in place; ${down}` };
 	}
 	return removeOldDist(oldDir);
 }
@@ -192,14 +240,32 @@ export async function runStartSteps(
 		);
 		return 1;
 	}
-	if (frontend.kind === 'built') {
-		const swap = await swapFrontend(rootDir, deps.evaluate);
-		if (swap.kind === 'failed') {
-			retainStartLine(logsDir, `refused: ${swap.line}`);
-			return 1;
-		}
-		retainStartLine(logsDir, frontend.line);
-		if (swap.line !== null) retainStartLine(logsDir, swap.line);
+	return (await settleAfterStop(rootDir, logsDir, deps, frontend)) ? deps.start() : 1;
+}
+
+/**
+ * After the old backend stops: swap a built dist in, or check again a dist that was current,
+ * since an input can change while the old backend stops. False when the start is refused.
+ */
+async function settleAfterStop(
+	rootDir: string,
+	logsDir: string,
+	deps: StartStepDeps,
+	prepared: Exclude<FrontendPrepared, { kind: 'refused' }>,
+): Promise<boolean> {
+	const frontend =
+		prepared.kind === 'current' ? await prepareFrontend(rootDir, deps, true) : prepared;
+	if (frontend.kind === 'refused') {
+		retainStartLine(logsDir, `refused: ${frontend.line}`);
+		return false;
 	}
-	return deps.start();
+	if (frontend.kind === 'current') return true;
+	const swap = await swapFrontend(rootDir, deps.changedSince, frontend.builtFrom);
+	if (swap.kind === 'failed') {
+		retainStartLine(logsDir, `refused: ${swap.line}`);
+		return false;
+	}
+	retainStartLine(logsDir, frontend.line);
+	if (swap.line !== null) retainStartLine(logsDir, swap.line);
+	return true;
 }

@@ -172,9 +172,11 @@ describe('a panel feature write and the listing read right after it', () => {
 		expect((await statusOf(probe, 'plain'))?.priority).toBe(1);
 	});
 
-	test("A milestone change clears that project's listing", async () => {
+	test('A milestone change: the next read counts the record in its new milestone', async () => {
 		const probe = await warmProbe();
+		expect((await summaryOf(probe)).metadata.roadmap?.milestones.v2?.total).toBe(0);
 		await probe.projects.features.updateFeatureMilestone(probe.id, 'plain', 'v2');
+		expect((await summaryOf(probe)).metadata.roadmap?.milestones.v2?.total).toBe(1);
 		expect(probe.invalidated).toEqual([probe.projectDir]);
 	});
 
@@ -201,16 +203,27 @@ describe('a listing read in flight when the write lands', () => {
 		const listing = (name: string) =>
 			({ prioritySummary: {}, summary: { name } }) as unknown as ProjectListingCacheValue;
 
+		// The order at the cache boundary: the old compute has entered (its fingerprint is read)
+		// before the write starts, and is released only after the write has finished.
+		let entered = () => {};
+		const computeEntered = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
 		let release = () => {};
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
 		});
 		const inFlight = cache.getOrCompute(projectDir, async () => {
+			entered();
 			await held;
 			return listing('before the write');
 		});
-		await features.updateFeatureStatus('probe', 'parked', 'deferred', noRuns);
-		release();
+		try {
+			await computeEntered;
+			await features.updateFeatureStatus('probe', 'parked', 'deferred', noRuns);
+		} finally {
+			release();
+		}
 		expect((await inFlight).summary.name).toBe('before the write');
 
 		const next = await cache.getOrCompute(projectDir, async () => listing('after the write'));

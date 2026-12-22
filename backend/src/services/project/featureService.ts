@@ -49,8 +49,10 @@ export class ProjectFeatureService {
 	}
 
 	// The Dashboard and project listings are cached per project. A write that succeeds clears
-	// that project's entry, so the read that follows it sees the change; a write that throws
-	// changed nothing and leaves the entry alone.
+	// that project's entry, so the read that follows it sees the change. A write that throws
+	// leaves the entry alone, even if it changed disk before failing (a dismissal can record its
+	// decision, or a delete remove the folder, before a later step throws). That old entry can be
+	// served even after the fingerprint memo expires, while the cache revalidates behind it.
 	private async guarded<T>(projectId: string, write: () => Promise<T>): Promise<T> {
 		const projectDir = await this.host.resolveDiscoveredProject(projectId);
 		const result = await withMetadataGuard(projectDir, write);

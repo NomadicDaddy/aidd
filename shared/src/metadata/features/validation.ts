@@ -4,7 +4,8 @@ import { notesSizeWarnings } from './notes-size.ts';
 import { openFeatureWarnings } from './open-features.ts';
 import { isAuditFinding, isFeatureComplete, isRemediationFeature } from './query.ts';
 import { retiredFieldIssues } from './retired-fields.ts';
-import { isValidFeatureStatus, OPEN_FEATURE_STATUSES, statusContextIssues } from './statuses.ts';
+import { statusContextIssues } from './status-context.ts';
+import { isValidFeatureStatus, OPEN_FEATURE_STATUSES } from './statuses.ts';
 import { templateTimestampWarnings, timestampIssues } from './timestamps.ts';
 import {
 	type Feature,

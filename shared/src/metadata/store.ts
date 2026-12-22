@@ -20,7 +20,8 @@ import {
 	isValidFeatureStatus,
 	summarizeFeatures,
 } from './features.ts';
-import { assertAcceptanceKept, assertStatusContext } from './features/statuses.ts';
+import { assertStatusContext } from './features/status-context.ts';
+import { assertAcceptanceKept } from './features/statuses.ts';
 import { type IterationRecord } from './iterations.ts';
 import { metadataPath, STOP_FILE } from './paths.ts';
 import { type Roadmap, serializeRoadmap } from './roadmap.ts';

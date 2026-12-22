@@ -9,7 +9,7 @@ import {
 	summarizeFeatures,
 	validateFeatureContract,
 } from '../../shared/src/metadata/features.ts';
-import { statusContextIssues } from '../../shared/src/metadata/features/statuses.ts';
+import { statusContextIssues } from '../../shared/src/metadata/features/status-context.ts';
 import { planChange, planClose } from '../../shared/src/metadata/records/plan-change.ts';
 import { readProjectSnapshot } from '../../shared/src/metadata/records/snapshot.ts';
 import { validatePlan } from '../../shared/src/metadata/records/validate.ts';

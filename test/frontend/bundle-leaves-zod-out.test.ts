@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 
 // The browser bundle has no use for zod, but one runtime import of a shared module that loads the
-// record schemas brings all of it in, about 35 KB of JavaScript. Only the size budget in the full
-// gate noticed when that happened (215eb03c). This follows the frontend's runtime imports instead,
+// record schemas brings all of it in. That put the bundle about 35 KB over its size budget
+// (215eb03c), and only the full gate noticed. This follows the frontend's runtime imports instead,
 // so it names the chain. Lazy pages count, because their chunks ship too.
 
 const ROOT = resolve(import.meta.dir, '..', '..');
@@ -65,17 +65,29 @@ function chainOf(file: string, importedBy: Map<string, string | undefined>): str
 	return chain.join(' > ');
 }
 
-describe('the browser bundle leaves zod out', () => {
-	test('the walk reaches lazy pages and shared modules, and finds a package they import', () => {
-		// A known positive, so an empty result below can't come from a walk that stopped early.
-		expect(chainsTo(ENTRY, 'sonner').length).toBeGreaterThan(0);
-		const contexts = join(ROOT, 'shared', 'src', 'metadata', 'features', 'status-context.ts');
-		expect(chainsTo(contexts, 'zod')).toEqual([
-			'shared/src/metadata/features/status-context.ts > shared/src/metadata/features/types.ts',
-		]);
-	});
+// The first read of the frontend's files in a fresh checkout took 11.5 s, past Bun's 5 s default
+// (Morticia #113053). Once they have been read, both tests finish in under a second.
+const WALK_TIMEOUT_MS = 30_000;
 
-	test('no runtime import from the frontend reaches zod', () => {
-		expect(chainsTo(ENTRY, 'zod')).toEqual([]);
-	});
+describe('the browser bundle leaves zod out', () => {
+	test(
+		'the walk reaches lazy pages and shared modules, and finds a package they import',
+		() => {
+			// A known positive, so an empty result below can't come from a walk that stopped early.
+			expect(chainsTo(ENTRY, 'sonner').length).toBeGreaterThan(0);
+			const contexts = join(ROOT, 'shared/src/metadata/features/status-context.ts');
+			expect(chainsTo(contexts, 'zod')).toEqual([
+				'shared/src/metadata/features/status-context.ts > shared/src/metadata/features/types.ts',
+			]);
+		},
+		WALK_TIMEOUT_MS,
+	);
+
+	test(
+		'no runtime import from the frontend reaches zod',
+		() => {
+			expect(chainsTo(ENTRY, 'zod')).toEqual([]);
+		},
+		WALK_TIMEOUT_MS,
+	);
 });

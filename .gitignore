@@ -55,6 +55,7 @@ data/provider-rest/
 data/run-logs/
 data/scheduled-no-project/
 data/scratch/
+data/skills/
 data/smoke-qc/
 data/Trace-*.json.gz
 data/uploads/

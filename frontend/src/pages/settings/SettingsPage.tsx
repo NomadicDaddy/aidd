@@ -37,7 +37,7 @@ import {
 	settingsTabSearchParams,
 } from './settingsNavigation.ts';
 import { createSettingsRecordActions } from './settingsRecordActions.ts';
-import { restartAndWait, type RuntimeAction } from './settingsRuntime.ts';
+import { restartAndWait, type RuntimeAction, showUnverifiedTarget } from './settingsRuntime.ts';
 import { getMaxConcurrentRunsError, settingsSaveBlockReason } from './settingsSaveValidation.ts';
 import { SettingsSectionTabs } from './SettingsSectionTabs.tsx';
 import { SettingsToolbar } from './SettingsToolbar.tsx';
@@ -206,16 +206,17 @@ export function SettingsPage() {
 			target: redirectUrl,
 		});
 		try {
-			const failure = await restartAndWait(redirectUrl, window.location.href, async () => {
+			const outcome = await restartAndWait(redirectUrl, window.location.href, async () => {
 				await requestWebRestart();
 				toast.success('Settings saved; restarting at the configured address');
 			});
-			if (failure !== null) {
-				toast.error(failure);
-				setRuntimePending(null);
+			if (outcome.kind === 'arrived') {
+				window.location.assign(redirectUrl);
 				return;
 			}
-			window.location.assign(redirectUrl);
+			if (outcome.kind === 'failed') toast.error(outcome.message);
+			else showUnverifiedTarget(outcome.message, redirectUrl);
+			setRuntimePending(null);
 		} catch (error) {
 			toast.error(
 				error instanceof Error

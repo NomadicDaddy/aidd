@@ -34,9 +34,10 @@ const GIVE_UP_MS = 15 * 60_000;
 /**
  * Claims the signal (one unlink, so a withdrawal by start:web either wins or finds it gone).
  * `stop` only when the claim is ours; `give-up` for something at the path that is not a plain
- * file; `wait` while there is none or it could not be read.
+ * file; `wait` while there is none or it could not be read. An unreadable signal is logged once
+ * per restart, not on every poll.
  */
-function takeSignal(signal: string): 'give-up' | 'stop' | 'wait' {
+function takeSignal(signal: string, reported: Set<string>): 'give-up' | 'stop' | 'wait' {
 	const claim = claimRestartSignal(signal);
 	if (claim === 'claimed') return 'stop';
 	if (claim === 'absent') return 'wait';
@@ -44,7 +45,10 @@ function takeSignal(signal: string): 'give-up' | 'stop' | 'wait' {
 		webLogger.warn({ signal }, 'restart signal is not a plain file; restart not completed');
 		return 'give-up';
 	}
-	webLogger.warn({ code: claim.error, signal }, 'could not read the restart signal');
+	if (!reported.has(signal)) {
+		reported.add(signal);
+		webLogger.warn({ code: claim.error, signal }, 'could not read the restart signal');
+	}
 	return 'wait';
 }
 
@@ -64,10 +68,11 @@ export async function createRestartHandoff(
 	const startId = options.startId === undefined ? await ownProcessStartId() : options.startId;
 	const now = options.now ?? Date.now;
 	let stopping = false;
+	const reported = new Set<string>();
 
 	/** True when the wait is over: this backend is stopping, or the signal cannot be used. */
 	function tick(signal: string, reason: string): boolean {
-		const outcome = takeSignal(signal);
+		const outcome = takeSignal(signal, reported);
 		if (outcome === 'stop') {
 			stopping = true;
 			shutdown(`${reason}-restart`);
@@ -79,7 +84,9 @@ export async function createRestartHandoff(
 		const signal = restartSignalPath(join(rootDir, 'logs'), id);
 		const giveUpAt = now() + (options.giveUpMs ?? GIVE_UP_MS);
 		const timer = setInterval(() => {
-			if (stopping || now() > giveUpAt || tick(signal, reason)) clearInterval(timer);
+			if (!stopping && now() <= giveUpAt && !tick(signal, reason)) return;
+			clearInterval(timer);
+			reported.delete(signal);
 		}, options.pollMs ?? POLL_MS);
 		timer.unref();
 	}

@@ -106,8 +106,11 @@ on Windows it refuses to force-kill by default: it exits 2 and tells you to re-r
 `bun run stop:web -- --force`.
 
 Listener settings changed from the Settings page persist to `~/.aidd/config.json`. Saving a new
-`hostname`, `port`, or `allowRemote` value restarts aidd-web and reloads the page at the configured
-address.
+`hostname`, `port`, or `allowRemote` value restarts aidd-web. When the address stays the same, the
+page reloads once a new panel answers there. When it changes, the page cannot confirm that what
+answers at the new address is aidd (the panel sends no CORS headers and refuses other origins), so
+once the old panel has stopped answering and something answers there it offers an **Open** link instead of
+moving on its own.
 
 The port comes from the user-level `~/.aidd/config.json`, not from the checkout you run the command
 in. By default `start:web` first runs `stop:web` against that port, which shuts down the aidd panel

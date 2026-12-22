@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
 	browserRestartWaitDeps,
 	restartAndWait,
+	type RestartOutcome,
 	type RestartWaitDeps,
 } from '../../frontend/src/pages/settings/settingsRuntime.ts';
 
@@ -43,12 +44,22 @@ function scripted(script: Script) {
 	return { asked, deps, elapsed: () => clock, requestRestart, restarts: () => restarts };
 }
 
+const ARRIVED: RestartOutcome = { kind: 'arrived' };
+
+/** The message of a non-arrived outcome of the given kind. */
+function messageOf(outcome: RestartOutcome, kind: 'failed' | 'unverified'): string {
+	expect(outcome.kind).toBe(kind);
+	return outcome.kind === 'arrived' ? '' : outcome.message;
+}
+
 describe('restartAndWait on the same address', () => {
 	test('a restart that falls between two polls is seen by its new instance', async () => {
 		// The old panel answers until 40 s and the new one from the very next poll: no poll ever
 		// sees the outage, and both answer the same health body apart from the instance id.
 		const run = scripted({ instanceAt: (ms) => (ms < 40_000 ? 'old' : 'new') });
-		expect(await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps)).toBeNull();
+		expect(await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps)).toEqual(
+			ARRIVED,
+		);
 		expect(run.elapsed()).toBe(40_000);
 		expect(run.restarts()).toBe(1);
 	});
@@ -57,33 +68,48 @@ describe('restartAndWait on the same address', () => {
 		// The save changed the token: the old panel accepted this page's token, the new one
 		// answers 401, and the reload asks for the new token.
 		const run = scripted({ instanceAt: (ms) => (ms < 40_000 ? 'old' : '401') });
-		expect(await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps)).toBeNull();
+		expect(await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps)).toEqual(
+			ARRIVED,
+		);
 		expect(run.elapsed()).toBe(40_000);
 	});
 
 	test('a panel that never stops, as after a refused build, is reported', async () => {
 		const run = scripted({ instanceAt: () => 'old' });
-		const failure = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
-		expect(failure).toContain('did not restart');
-		expect(failure).toContain('logs/start-web.log');
+		const outcome = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'failed')).toContain('did not restart');
+		expect(messageOf(outcome, 'failed')).toContain('logs/start-web.log');
 	});
 
 	test('a panel that stops and never comes back is reported', async () => {
 		const run = scripted({ instanceAt: (ms) => (ms < 40_000 ? 'old' : null) });
-		const failure = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
-		expect(failure).toContain('no new panel answered');
+		const outcome = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'failed')).toContain('no new panel answered');
 	});
 });
 
 describe('restartAndWait on a new address', () => {
-	test('a minute of rebuild is waited out, then the new port answers', async () => {
+	test('an answer there is opaque, so it is offered as unverified, never arrived', async () => {
+		// Another listener on that port would answer the same way as the new panel.
 		const run = scripted({
 			instanceAt: (ms) => (ms < 60_000 ? 'old' : null),
 			targetAt: (ms) => ms >= 62_000,
 		});
-		expect(await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps)).toBeNull();
+		const outcome = await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'unverified')).toContain('cannot confirm it is the new panel');
 		expect(run.elapsed()).toBe(62_000);
 		expect(run.asked.at(-1)).toBe('http://127.0.0.1:4555/api/v1/health');
+	});
+
+	test('a restart that uses start:web’s whole budget is still waited for', async () => {
+		// Gone at 10.5 s, then two 30 s waits for the old process and 30 s for the new backend.
+		const run = scripted({
+			instanceAt: (ms) => (ms < 10_000 ? 'old' : null),
+			targetAt: (ms) => ms >= 10_500 + 95_000,
+		});
+		const outcome = await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
+		expect(outcome.kind).toBe('unverified');
+		expect(run.elapsed()).toBe(105_500);
 	});
 
 	test('a new address that never answers is reported, not navigated to', async () => {
@@ -91,15 +117,25 @@ describe('restartAndWait on a new address', () => {
 			instanceAt: (ms) => (ms < 10_000 ? 'old' : null),
 			targetAt: () => false,
 		});
-		const failure = await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
-		expect(failure).toContain('nothing answered at 127.0.0.1:4555');
-		expect(run.elapsed()).toBe(35_000);
+		const outcome = await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'failed')).toContain('nothing answered at 127.0.0.1:4555');
+		expect(run.elapsed()).toBe(110_500);
+	});
+
+	test('one unanswered request from a busy panel is not taken for it stopping', async () => {
+		const run = scripted({
+			instanceAt: (ms) => (ms === 5_000 ? null : 'old'),
+			targetAt: () => true,
+		});
+		const outcome = await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'failed')).toContain('did not restart');
+		expect(run.asked).toEqual([]);
 	});
 
 	test('a refused build is reported without asking the new address', async () => {
 		const run = scripted({ instanceAt: () => 'old', targetAt: () => true });
-		const failure = await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
-		expect(failure).toContain('did not restart');
+		const outcome = await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'failed')).toContain('did not restart');
 		expect(run.asked).toEqual([]);
 	});
 });
@@ -107,15 +143,15 @@ describe('restartAndWait on a new address', () => {
 describe('restartAndWait before the restart', () => {
 	test('a panel that does not answer is not asked to restart', async () => {
 		const run = scripted({ instanceAt: () => null });
-		const failure = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
-		expect(failure).toContain('did not answer');
+		const outcome = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'failed')).toContain('did not answer');
 		expect(run.restarts()).toBe(0);
 	});
 
 	test('a panel that refuses this page token is not asked to restart', async () => {
 		const run = scripted({ instanceAt: () => '401' });
-		const failure = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
-		expect(failure).toContain('sign in again');
+		const outcome = await restartAndWait(CURRENT, CURRENT, run.requestRestart, run.deps);
+		expect(messageOf(outcome, 'failed')).toContain('sign in again');
 		expect(run.restarts()).toBe(0);
 	});
 });
@@ -128,7 +164,7 @@ describe('restartAndWait across origins', () => {
 			instanceAt: (ms) => (ms < 1_000 ? 'old' : null),
 			targetAt: (ms) => ms >= 2_000,
 		});
-		expect(await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps)).toBeNull();
+		await restartAndWait(NEW_PORT, CURRENT, run.requestRestart, run.deps);
 		expect(new Set(run.asked)).toEqual(new Set(['http://127.0.0.1:4555/api/v1/health']));
 	});
 });

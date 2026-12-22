@@ -4,9 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 
-import { parseStepCache } from '../../scripts/smokestack/lib/smokestack/cache-config.ts';
-import { collectInputs } from '../../scripts/smokestack/lib/smokestack/cache-inputs.ts';
-import { qcStep, stepInputs } from '../_helpers/gate-config.ts';
+import { hashedInputs, stepInputs } from '../_helpers/gate-config.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 
 // build:frontend is cached on the hash of its declared inputs and is not keyed on the revision,
@@ -61,9 +59,7 @@ function publicFiles(root: string): string[] {
 
 /** The public files the gate would not hash for build:frontend, by the gate's own file walk. */
 async function unhashedPublicFiles(root: string): Promise<string[]> {
-	const cache = parseStepCache(qcStep('build:frontend').cache, 'build:frontend');
-	if (cache.state !== 'cached') throw new Error('build:frontend is not a cached step');
-	const hashed = new Set(await collectInputs(root, cache, new Map()));
+	const hashed = await hashedInputs('build:frontend', root);
 	return publicFiles(root).filter((path) => !hashed.has(path));
 }
 

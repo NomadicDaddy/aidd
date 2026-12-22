@@ -152,13 +152,15 @@ Steps (in order):
 
 ## Fast gate (`bun run smoke:qc:fast`)
 
-The inner-loop gate: line limit, the function-size ratchet, types, formatting and lint, plus the
-two delivered gates smokestack's manifest marks fast (`check:gate-conventions` and
-`check:destructive-confirmation`; the runner refuses a fast lane that leaves either out). No test
-suite, no builds, no project checks. It's the normal gate: run it repeatedly while fixing errors,
+The inner-loop gate: line limit, licence classification, the function-size ratchet, types,
+formatting and lint, plus the two delivered gates smokestack's manifest marks fast
+(`check:gate-conventions` and `check:destructive-confirmation`; the runner refuses a fast lane that
+leaves either out). No test suite, no builds, no project checks. It's the normal gate: run it repeatedly while fixing errors,
 with the focused tests for what changed. The full gate is for a gate-pipeline change before merge
 and for a public release. The ratchet is here because it once ran only in the full gate, and a
 branch that passed this gate, both reviews and the full test still merged over it (3.9.4).
+`check:licenses` is here so that a commit adding, removing or renaming a file aidd distributes, such
+as a hook smokestack delivers, is refused until `licenses/distributed-materials.json` agrees.
 
 It stops at its first failure, so its order decides how long a failing commit waits. The order is
 measured rather than intuited: rank by cost ÷ P(fail), cheap-and-flaky first. P(fail) is a step's
@@ -171,6 +173,7 @@ Re-measure before changing it.
 | `check:gate-conventions`         | 0.2s      | 5 / 17       | 0.7            | 2026-12-14 |
 | `check:max-lines`                | 0.5s      | 9 / 101      | 6              | 2026-11-17 |
 | `check:destructive-confirmation` | 0.2s      | 0 / 89       | 17 or more     | 2026-12-14 |
+| `check:licenses`                 | 3.6s      | 0 / 2        | too few runs   | 2026-12-22 |
 | `check:function-size`            | 8.6s      | 2 / 11       | 47             | 2026-11-17 |
 | `typecheck`                      | 10.1s     | 8 / 105      | 133            | 2026-11-17 |
 | `lint` (`lint:fast`)             | 11.4s     | 6 / 124      | 236            | 2026-11-17 |
@@ -179,7 +182,8 @@ Re-measure before changing it.
 `format:check` still runs before lint. Its timing came from a fresh worktree, where Prettier's cache
 was two runs old; main's own runs time it at about 6.5s, level with lint. Moving them needs a
 measurement on main's checkout that separates the two. `destructive-confirmation`'s ratio uses one
-failure as a floor, since it has never failed.
+failure as a floor, since it has never failed. `check:licenses` has no ratio yet, since it only ran
+in the full gate before; it sits by cost, ahead of the slower steps.
 
 `lint` is replaced here by `lint:fast`, which uses ESLint's `--cache`. The runner never caches a
 replacement, so a fast pass can never satisfy the full gate's `lint`.
@@ -195,11 +199,13 @@ Steps (in order):
     - Source modules warn at 290 lines and fail above the 300-line modularity ceiling.
 3. `bun run check:destructive-confirmation`
     - Every destructive frontend action is confirmed before dispatch (WEB-007).
-4. `bun run check:function-size`
+4. `bun run check:licenses`
+    - Every package in the resolved closure has a recognized license and a notice.
+5. `bun run check:function-size`
     - No change adds functions over complexity 7 or over 40 lines beyond the committed baseline.
-5. `bun run typecheck`
+6. `bun run typecheck`
     - The root and frontend TypeScript projects compile with no errors.
-6. `bun run format:check`
+7. `bun run format:check`
     - Prettier reports no formatting drift.
-7. `bun run lint:fast`
+8. `bun run lint:fast`
     - Every workspace passes ESLint, uncached so the type-aware rules are authoritative.

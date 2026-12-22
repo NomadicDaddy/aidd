@@ -6,6 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { parseStepCache } from '../../scripts/smokestack/lib/smokestack/cache-config.ts';
+import { collectInputs } from '../../scripts/smokestack/lib/smokestack/cache-inputs.ts';
+
 export interface ConfigStep {
 	cache: Record<string, unknown>;
 	description: string;
@@ -42,6 +45,16 @@ export function qcStep(name: string): ConfigStep {
 export function stepInputs(name: string): string[] {
 	const inputs = qcStep(name).cache['inputs'];
 	return Array.isArray(inputs) ? inputs.filter((input) => typeof input === 'string') : [];
+}
+
+/**
+ * The files under root the gate hashes for a cached step, by the gate's own walk. Matching the
+ * globs instead would accept dot entries, which the walk's `**` skips (Morticia #112561).
+ */
+export async function hashedInputs(name: string, root: string): Promise<Set<string>> {
+	const cache = parseStepCache(qcStep(name).cache, name);
+	if (cache.state !== 'cached') throw new Error(`${name} is not a cached step`);
+	return new Set(await collectInputs(root, cache, new Map()));
 }
 
 /** Why a step is never replayed, or null when the runner caches it. */

@@ -1,6 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 
-import { gateConfig, qcStep, qcStepNames, uncacheableReason } from '../_helpers/gate-config.ts';
+import { join } from 'node:path';
+
+import {
+	discoverDistributedPaths,
+	expectedPackagedTrackedSurfaces,
+} from '../../scripts/lib/third-party-licenses/distributed-paths.ts';
+import {
+	gateConfig,
+	hashedInputs,
+	qcStep,
+	qcStepNames,
+	uncacheableReason,
+} from '../_helpers/gate-config.ts';
+
+const ROOT = join(import.meta.dir, '..', '..');
 
 // scripts/smokestack/smokestack.json is aidd's gate. The runner checks that the config is well
 // formed; these hold what aidd decided about its contents when the gate moved onto the runner.
@@ -14,6 +28,7 @@ describe('the gate config', () => {
 		expect(fast.steps).toEqual(
 			expect.arrayContaining([
 				'check:max-lines',
+				'check:licenses',
 				'check:function-size',
 				'typecheck',
 				'format:check',
@@ -50,6 +65,22 @@ describe('the gate config', () => {
 		const names = qcStepNames();
 		expect(names.indexOf('prepare:test-run')).toBe(names.indexOf('test') - 1);
 	});
+
+	// check:licenses refuses a distributed file nobody classified. A file its inputs miss can be
+	// added, removed or renamed while the gate replays an old pass, so the commit goes through: a
+	// delivered commit-msg hook once reached main unclassified (#107791).
+	test('check:licenses hashes every file it requires a classification for', async () => {
+		const required = await discoverDistributedPaths(
+			ROOT,
+			expectedPackagedTrackedSurfaces(),
+			[],
+		);
+		// A known positive for each kind the inputs once missed: a hook and a scaffold dot file.
+		expect(required).toContain('scripts/smokestack/hooks/pre-commit');
+		expect(required).toContain('scaffolding/.aidd/project.md');
+		const hashed = await hashedInputs('check:licenses', ROOT);
+		expect(required.filter((path) => !hashed.has(path))).toEqual([]);
+	}, 30_000);
 
 	test('the steps that read the frontend build key on what it wrote', () => {
 		for (const name of [

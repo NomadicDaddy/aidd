@@ -45,7 +45,10 @@ async function seedFeature(
 function createApp(projectDir: string) {
 	const context = {
 		projectService: {
-			features: new ProjectFeatureService(() => Promise.resolve(projectDir)),
+			features: new ProjectFeatureService({
+				invalidateProjectListing: () => {},
+				resolveDiscoveredProject: () => Promise.resolve(projectDir),
+			}),
 		},
 	} as unknown as WebContext;
 	return new Elysia().use(errorHandlerPlugin).use(createProjectFeatureRoutes(context));
@@ -148,11 +151,17 @@ describe('project feature dispositions', () => {
 	test('dismissal leaves the feature intact when the ledger append fails', async () => {
 		const { featureId, projectDir } = await seedFeature('backlog');
 		await mkdir(join(projectDir, '.aidd', 'findings-ledger.jsonl'));
-		const service = new ProjectFeatureService(() => Promise.resolve(projectDir));
+		const invalidated: string[] = [];
+		const service = new ProjectFeatureService({
+			invalidateProjectListing: (dir) => invalidated.push(dir),
+			resolveDiscoveredProject: () => Promise.resolve(projectDir),
+		});
 
 		await expect(
 			service.dismissFeature('fixture', featureId, { reason: 'other' }),
 		).rejects.toBeInstanceOf(Error);
+		// A write that failed changed nothing, so the cached listing stays.
+		expect(invalidated).toEqual([]);
 		expect(await pathExists(join(projectDir, '.aidd', 'features', featureId))).toBe(true);
 	});
 

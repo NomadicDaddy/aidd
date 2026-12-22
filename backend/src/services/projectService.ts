@@ -83,7 +83,7 @@ export class ProjectService {
 	// Public sub-services rather than pass-through methods for each of their operations: routes reach
 	// them as `projectService.features.*` / `.milestones.*`, and this facade keeps only what it owns —
 	// project discovery, the listing cache, and the id resolution both sub-services are built on.
-	readonly features = new ProjectFeatureService((id) => this.resolveDiscoveredProject(id));
+	readonly features = new ProjectFeatureService(this);
 	readonly milestones = new ProjectMilestoneService((id) => this.resolveDiscoveredProject(id));
 
 	constructor(config: ResolvedWebConfig) {

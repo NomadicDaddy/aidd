@@ -23,25 +23,39 @@ import {
 import { withRoadmapMilestone } from './listings/featureMappers.ts';
 import { withMetadataGuard } from './metadataGuard.ts';
 
+/** What the feature service needs from ProjectService: the project resolver, and the listing
+ * invalidation each successful write calls. */
+export interface ProjectFeatureHost {
+	invalidateProjectListing(projectDir: string): void;
+	resolveDiscoveredProject(projectId: string): Promise<string>;
+}
+
 // Feature CRUD delegators, split out of ProjectService so that facade stays within the
 // modularity budget. Builds its FeatureContext from the shared project resolver, and runs every
 // write inside the project's metadata guard.
 export class ProjectFeatureService {
-	private readonly resolveProject: (id: string) => Promise<string>;
+	private readonly host: ProjectFeatureHost;
 
-	constructor(resolveProject: (id: string) => Promise<string>) {
-		this.resolveProject = resolveProject;
+	constructor(host: ProjectFeatureHost) {
+		this.host = host;
 	}
 
 	private context(): FeatureContext {
 		return {
-			resolveDiscoveredProject: (id) => this.resolveProject(id),
-			storeForProject: async (id) => new FileAiddStore(await this.resolveProject(id)),
+			resolveDiscoveredProject: (id) => this.host.resolveDiscoveredProject(id),
+			storeForProject: async (id) =>
+				new FileAiddStore(await this.host.resolveDiscoveredProject(id)),
 		};
 	}
 
+	// The Dashboard and project listings are cached per project. A write that succeeds clears
+	// that project's entry, so the read that follows it sees the change; a write that throws
+	// changed nothing and leaves the entry alone.
 	private async guarded<T>(projectId: string, write: () => Promise<T>): Promise<T> {
-		return withMetadataGuard(await this.resolveProject(projectId), write);
+		const projectDir = await this.host.resolveDiscoveredProject(projectId);
+		const result = await withMetadataGuard(projectDir, write);
+		this.host.invalidateProjectListing(projectDir);
+		return result;
 	}
 
 	async approveFeature(

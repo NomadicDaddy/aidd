@@ -31,7 +31,10 @@ async function seed(): Promise<string> {
 }
 
 function service(dir: string): ProjectFeatureService {
-	return new ProjectFeatureService(() => Promise.resolve(dir));
+	return new ProjectFeatureService({
+		invalidateProjectListing: () => {},
+		resolveDiscoveredProject: () => Promise.resolve(dir),
+	});
 }
 
 const recordPath = (dir: string) => join(dir, '.aidd', 'features', FEATURE, 'feature.json');

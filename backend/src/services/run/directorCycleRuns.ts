@@ -109,6 +109,8 @@ function toDirectorCycleRunRecord(ctx: DirectorCycleRunContext, row: DirectorCyc
 		id: row.id,
 		initiator: asRunInitiator(row.initiator),
 		launchCommand: null,
+		// The cycle row records no launcher; the CLI fallback run a cycle may start records its own.
+		launcher: null,
 		logPath: null,
 		mode: 'director',
 		model: null,

@@ -28,14 +28,9 @@ const DECIDES: { expects: string; file: string; why: string }[] = [
 		why: 'the audits page Run button; the request body never says who pressed it',
 	},
 	{
-		expects: "initiator: 'operator'",
-		file: 'routes/projectInitFailures.ts',
-		why: 'retrying a failed project init is a person clicking retry',
-	},
-	{
-		expects: "initiator: 'operator'",
-		file: 'routes/projects.ts',
-		why: 'project creation and implementation launches, both operator-driven',
+		expects: "initiator: 'operator', launcher",
+		file: 'routes/projectLaunchers.ts',
+		why: 'project create, import, implementation and a retried init: a person at the panel, under the launcher the route parsed',
 	},
 	{
 		expects: "initiator: 'operator'",
@@ -58,9 +53,9 @@ const DECIDES: { expects: string; file: string; why: string }[] = [
 		why: 'the skill Run button',
 	},
 	{
-		expects: 'initiator,',
+		expects: "{ ...provenance, source: 'director' }",
 		file: 'services/director/cycleExecutor.ts',
-		why: 'threaded from the cycle entry point: Run Cycle is operator, the sweep is automatic',
+		why: 'threaded from the cycle entry point with its launcher: Run Cycle is operator, the sweep is automatic',
 	},
 	{
 		expects: "initiator: 'operator'",
@@ -68,24 +63,24 @@ const DECIDES: { expects: string; file: string; why: string }[] = [
 		why: 'an audit or skill invoked from the maturity panel; the dispatch names it, the route forwards',
 	},
 	{
-		expects: "initiator: RunInitiator = 'operator'",
-		file: 'services/director/suggestionService.ts',
-		why: 'a person clicking Launch unless the auto-launcher says otherwise; the default is the answer',
+		expects: "initiator: 'operator', launcher",
+		file: 'services/director/chatLaunchTools.ts',
+		why: 'the chat agent is a proxy for a person who asked a moment ago, under the launcher of their message',
 	},
 	{
-		expects: "initiator: 'operator'",
+		expects: "{ initiator: 'operator', launcher }",
 		file: 'services/directorService.ts',
-		why: 'the chat agent is a proxy for a person who asked a moment ago',
+		why: 'a person pressing Launch on a suggestion',
+	},
+	{
+		expects: 'launcher: derivedLauncher(`director-cycle:${cycleId}`)',
+		file: 'services/directorService.ts',
+		why: 'an auto-launched suggestion names the cycle that chose it as its launcher',
 	},
 	{
 		expects: 'asRunInitiator(input.session.initiator) ??',
 		file: 'services/pipeline/launchService.ts',
 		why: 'records the launcher answer on the session, and owns the only fallback there is: a session written before the column existed',
-	},
-	{
-		expects: 'initiator }',
-		file: 'services/runService.ts',
-		why: 'the continuation seam threads the caller value through rather than choosing one',
 	},
 	{
 		expects: "trigger === 'manual' ? 'operator' : 'automatic'",
@@ -123,6 +118,10 @@ const DELEGATES: { file: string; why: string }[] = [
 		why: 'declares that context method and no initiator, so a tool cannot invent one',
 	},
 	{
+		file: 'services/director/suggestionService.ts',
+		why: 'takes the provenance its caller decided (the Launch button, the chat tool, or the auto-launcher) and has no default to fall back on',
+	},
+	{
 		file: 'services/directiveLaunchService.ts',
 		why: 'the one place a directive becomes a run; it stamps the caller answer, so the Directive button stays operator and a scheduled occurrence keeps the trigger it derived',
 	},
@@ -145,6 +144,10 @@ const DELEGATES: { file: string; why: string }[] = [
 	{
 		file: 'services/project/implementation.ts',
 		why: 'calls the launcher the route injected, already carrying the route answer',
+	},
+	{
+		file: 'services/runService.ts',
+		why: 'the continuation seam threads the caller provenance through rather than choosing one',
 	},
 	{
 		file: 'services/run/launch.ts',
@@ -211,8 +214,62 @@ describe('run initiator launch sites', () => {
 	test('the launcher makes the field required, so nothing above it can stay silent', () => {
 		// The terminus of every chain above. If this stops being required, every delegate becomes
 		// free to omit the field and the compiler stops asking on their behalf.
-		expect(readFileSync(join(BACKEND_SRC, 'services/run/launch.ts'), 'utf8')).toContain(
-			'initiator: RunInitiator;',
+		const launcher = readFileSync(join(BACKEND_SRC, 'services/run/launch.ts'), 'utf8');
+		expect(launcher).toContain('initiator: RunInitiator;');
+		expect(launcher).toContain('launcher: RunLauncher;');
+	});
+});
+
+// A route handler that starts work: a run, a session, a cycle, a chat turn that may launch, or a
+// project whose creation launches its intake.
+const ROUTE_LAUNCHES =
+	/\.(launchRun|launchRecipe|launchSkill|launchAudits|launchDirective|runNow|runCycle|sendChatMessage|launchSuggestion|createProject|importProjects|startImplementation|continueRun)\(|launchTrackedRun\(|dispatchMaturityRunNext\(/;
+const PARSES_LAUNCHER = /requireCallerLauncher\(|projectLaunchers\(context/;
+
+/** Each POST handler in the route files, with its path, read from comment-free source. */
+function postHandlers(): { body: string; route: string }[] {
+	const handlers: { body: string; route: string }[] = [];
+	for (const file of backendSourceFiles(join(BACKEND_SRC, 'routes'))) {
+		const chunks = stripComments(readFileSync(file, 'utf8')).split(
+			/\.(?=(?:get|post|put|patch|delete)\()/,
 		);
+		for (const chunk of chunks.slice(1)) {
+			const match = /^post\(\s*'([^']*)'/.exec(chunk);
+			if (match)
+				handlers.push({ body: chunk, route: `${relative(BACKEND_SRC, file)} ${match[1]}` });
+		}
+	}
+	return handlers;
+}
+
+describe('run launcher at the launch routes', () => {
+	test('every route that launches work parses the caller\u2019s launcher', () => {
+		const launching = postHandlers().filter((handler) => ROUTE_LAUNCHES.test(handler.body));
+		// The fifteen the record names. A sixteenth shows up here before it ships without one.
+		expect(launching).toHaveLength(15);
+		const silent = launching.filter((handler) => !PARSES_LAUNCHER.test(handler.body));
+		expect(silent.map((handler) => handler.route)).toEqual([]);
+	});
+
+	test('aidd derives a launcher only where it started the work itself', () => {
+		const derived: [string, string][] = [
+			['services/scheduled/runtime.ts', 'derivedLauncher(`schedule:${task.id}`)'],
+			['services/run/continuation.ts', 'derivedLauncher(`chain:${runId}`)'],
+			['services/directorService.ts', 'derivedLauncher(`director-cycle:${cycleId}`)'],
+			[
+				'services/pipeline/launchTarget.ts',
+				'derivedLauncher(`pipeline-session:${session.id}`)',
+			],
+		];
+		const found = backendSourceFiles()
+			.filter((file) =>
+				stripComments(readFileSync(file, 'utf8')).includes('derivedLauncher('),
+			)
+			.map((file) => relative(BACKEND_SRC, file).replaceAll('\\', '/'))
+			.sort();
+		expect(found).toEqual(derived.map(([file]) => file).sort());
+		for (const [file, call] of derived) {
+			expect(readFileSync(join(BACKEND_SRC, file), 'utf8')).toContain(call);
+		}
 	});
 });

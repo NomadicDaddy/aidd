@@ -1,10 +1,9 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs/provenance';
 import type { AiddRunDriverKind } from 'aidd-shared/run-provenance';
-import type { SkillExecutionIntent } from 'aidd-shared/skill-execution-intent';
 
 import type { HoldOption, PipelineHeldWork } from './holds.ts';
-import type { LaunchTargetValue } from './launchDefaults.ts';
-import type { BackendInputName, BackendName } from './skills.ts';
+import type { BackendName } from './skills.ts';
 
 // Mirrors backend WebRunMode (backend/src/types/run.ts) and the ck_runs_mode CHECK constraint.
 // 'directive' is filterable and user-launchable through its dedicated operator route, but stays
@@ -135,6 +134,11 @@ export interface RunRecord {
 	 */
 	initiator: null | RunInitiator;
 	launchCommand: null | RunLaunchCommand;
+	/**
+	 * Who launched this run, by name, and whether the caller named itself or aidd recorded it for
+	 * work it started on its own. Null for a run that did not come through a launch route.
+	 */
+	launcher: null | RunLauncher;
 	logPath: null | string;
 	mode: RunMode;
 	model: null | string;
@@ -154,43 +158,6 @@ export interface RunRecord {
 	 * `=== true` — a payload from an older backend may omit the field. */
 	stopRequested: boolean;
 	summary: null | string;
-}
-
-export interface RunLaunchRequest {
-	auditAll?: boolean;
-	auditFindings?: boolean;
-	auditFindingsSource?: string;
-	auditNames?: string[];
-	backend?: BackendInputName;
-	checkArtifacts?: boolean;
-	execBackend?: BackendInputName;
-	execModel?: string;
-	extraArgs?: string;
-	feature?: string;
-	filterBy?: string;
-	filterValue?: string;
-	ignoreRest?: boolean;
-	interview?: boolean;
-	maxIterations?: number;
-	mode?: RunMode;
-	model?: string;
-	overseerBackend?: BackendInputName;
-	overseerModel?: string;
-	pipelineSessionId?: string;
-	projectDir: string;
-	prompt?: string;
-	reasoningEffort?: string;
-	secondaryBackend?: BackendInputName;
-	secondaryModel?: string;
-	simulation?: boolean;
-	validate?: boolean;
-}
-
-export interface DirectiveRunLaunchRequest extends LaunchTargetValue {
-	executionIntent: SkillExecutionIntent;
-	ignoreRest?: boolean;
-	projectDir: string;
-	prompt: string;
 }
 
 export interface RecipeParameterDefinition {

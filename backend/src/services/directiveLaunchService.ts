@@ -1,3 +1,4 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 import type { BackendInputName } from 'aidd-shared/plan/types';
 import type { SkillExecutionIntent } from 'aidd-shared/skill-execution-intent';
@@ -16,6 +17,8 @@ export interface DirectiveLaunchInput {
 	ignoreRest?: boolean;
 	/** Who is starting it. Threaded to the run; never inferred from `source`. */
 	initiator: RunInitiator;
+	/** Who launched it; the run records it. */
+	launcher: RunLauncher;
 	model?: string;
 	projectDir: string;
 	prompt: string;
@@ -63,6 +66,7 @@ export class DirectiveLaunchService {
 			{
 				...(input.backendChoice ? { backendChoice: input.backendChoice } : {}),
 				initiator: input.initiator,
+				launcher: input.launcher,
 				...(input.scheduledTaskExecutionId
 					? { scheduledTaskExecutionId: input.scheduledTaskExecutionId }
 					: {}),

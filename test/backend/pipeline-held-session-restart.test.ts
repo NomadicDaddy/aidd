@@ -12,6 +12,7 @@ import {
 	launched,
 	withHeldPipeline,
 } from './_helpers/held-pipeline.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // A web restart in the middle of a session that holds its work
 // (worktree-hold-launch-and-recipe-steps). The steps' work, pins and landing here are real.
@@ -40,7 +41,7 @@ describe('a web restart in a session that holds', () => {
 		await h.recipeService.writeRecipe({ ...recipe, parameters: [] });
 		await h.runs.service.launchRun(
 			{ mode: 'coding', projectDir: h.projectDir },
-			{ hold: { sessionId: SESSION }, initiator: 'operator' },
+			{ hold: { sessionId: SESSION }, initiator: 'operator', launcher: TEST_LAUNCHER },
 		);
 		const startedAt = Date.now();
 		await h.db.insert(pipelineSessions).values({

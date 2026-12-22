@@ -6,6 +6,7 @@ import type { TelemetryService } from '../../backend/src/services/telemetryServi
 import type { RecipeDefinition, RecipeStepDefinition } from '../../backend/src/types.ts';
 
 import { RecipeRefHandler } from '../../backend/src/services/pipeline/recipeRefHandler.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // A step nested in a recipe-ref marked `whenHeld: "only"` may use {heldBase}, so the child recipe's
 // context carries that, whether the wrapper runs now or resumes after a restart
@@ -17,6 +18,7 @@ const CONTEXT: ExecutionContext = {
 	depth: 0,
 	displayOrder: 0,
 	initiator: 'operator',
+	launcher: TEST_LAUNCHER,
 	lineage: ['outer'],
 	parameters: {},
 	projectDir: 'D:/nowhere',

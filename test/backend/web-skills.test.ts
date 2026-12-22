@@ -10,6 +10,7 @@ import { SkillService } from '../../backend/src/services/skillService.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 const demoSkill = {
 	body: '# Demo\n',
 	category: 'runtime',
@@ -110,6 +111,7 @@ describe('skills routes', () => {
 					args: 'sample',
 					backend: 'native',
 					executionIntent: 'review-only',
+					launcher: 'test',
 					model: 'demo-model',
 					projectDir: 'D:/applications/demo',
 					reasoningEffort: 'high',
@@ -125,6 +127,7 @@ describe('skills routes', () => {
 				// The session-level override carries the choice; the synthetic recipe
 				// parameters stay populated for pre-launchTarget session compatibility.
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				launchTarget: { backend: 'native', model: 'demo-model', reasoningEffort: 'high' },
 				parameters: {
 					args: 'sample',
@@ -160,6 +163,7 @@ describe('skills routes', () => {
 				body: JSON.stringify({
 					backend: 'nope',
 					executionIntent: 'review-only',
+					launcher: 'test',
 					projectDir: 'D:/applications/demo',
 				}),
 				headers: { 'content-type': 'application/json' },
@@ -188,7 +192,11 @@ describe('skills routes', () => {
 		for (const executionIntent of [undefined, 'audit', 'apply']) {
 			const response = await app.handle(
 				new Request('http://localhost/api/v1/skills/demo/run', {
-					body: JSON.stringify({ executionIntent, projectDir: 'D:/applications/demo' }),
+					body: JSON.stringify({
+						executionIntent,
+						launcher: 'test',
+						projectDir: 'D:/applications/demo',
+					}),
 					headers: { 'content-type': 'application/json' },
 					method: 'POST',
 				}),
@@ -230,7 +238,7 @@ describe('skills routes', () => {
 
 		const missingIntent = await app.handle(
 			new Request('http://localhost/api/v1/skills/demo/run', {
-				body: JSON.stringify({ projectDir: 'D:/applications/aidd' }),
+				body: JSON.stringify({ launcher: 'test', projectDir: 'D:/applications/aidd' }),
 				headers: { 'content-type': 'application/json' },
 				method: 'POST',
 			}),
@@ -254,6 +262,7 @@ describe('skills routes', () => {
 			new Request('http://localhost/api/v1/skills/missing/run', {
 				body: JSON.stringify({
 					executionIntent: 'review-only',
+					launcher: 'test',
 					projectDir: 'D:/applications/aidd',
 				}),
 				headers: { 'content-type': 'application/json' },
@@ -267,6 +276,7 @@ describe('skills routes', () => {
 			new Request('http://localhost/api/v1/skills/demo/run', {
 				body: JSON.stringify({
 					executionIntent: 'review-only',
+					launcher: 'test',
 					projectDir: 'D:/outside-allowed-root',
 				}),
 				headers: { 'content-type': 'application/json' },
@@ -280,7 +290,11 @@ describe('skills routes', () => {
 
 		const invalidIntentType = await app.handle(
 			new Request('http://localhost/api/v1/skills/demo/run', {
-				body: JSON.stringify({ executionIntent: 1, projectDir: 'D:/applications/aidd' }),
+				body: JSON.stringify({
+					executionIntent: 1,
+					launcher: 'test',
+					projectDir: 'D:/applications/aidd',
+				}),
 				headers: { 'content-type': 'application/json' },
 				method: 'POST',
 			}),

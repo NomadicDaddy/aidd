@@ -30,8 +30,8 @@ export async function wireDirectorScheduling(
 	scheduledTaskService: ScheduledTaskService,
 	directorService: DirectorService,
 ): Promise<void> {
-	scheduledTaskService.setDirectorCycleLauncher((executionId, initiator) =>
-		directorService.startScheduledCycle(executionId, initiator),
+	scheduledTaskService.setDirectorCycleLauncher((executionId, provenance) =>
+		directorService.startScheduledCycle(executionId, provenance),
 	);
 	await scheduledTaskService
 		.ensureDirectorTask({

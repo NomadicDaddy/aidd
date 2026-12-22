@@ -86,6 +86,7 @@ export class AutoFixRunner {
 				{
 					hold: await holdForNextRun(input.context),
 					initiator: input.context.initiator,
+					launcher: input.context.launcher,
 					...occurrence,
 				},
 			);

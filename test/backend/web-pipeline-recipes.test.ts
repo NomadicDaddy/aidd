@@ -34,6 +34,7 @@ import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 import { allowLoadedMachine, waitForState } from './_helpers/wait-for-state.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // This file alone passed 45 of 45 three times, at 40 to 45 s each
 // (real-work-tests-carry-measured-limits, the backend-timing fold).
@@ -533,6 +534,7 @@ describe('file-backed pipeline recipes', () => {
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					parameters: {},
 					projectDir,
 					recipeId: 'write_file',
@@ -612,6 +614,7 @@ describe('file-backed pipeline recipes', () => {
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					parameters: {},
 					projectDir,
 					recipeId: 'capture_dump',
@@ -665,6 +668,7 @@ describe('file-backed pipeline recipes', () => {
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					parameters: { sessionMetricsPath: 'decoy.json' },
 					projectDir,
 					recipeId: 'reserved_params',
@@ -738,6 +742,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					parameters: {},
 					projectDir,
 					recipeId: 'skill_recipe',
@@ -843,6 +848,7 @@ ${heartbeatTerminator()}
 			try {
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					parameters: {
 						args: 'sample',
 						backend: '',
@@ -924,6 +930,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'cwd_escape',
 				});
@@ -978,6 +985,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'fail_stop',
 				});
@@ -1029,6 +1037,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'fail_continue',
 				});
@@ -1085,6 +1094,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'partial_failure',
 				});
@@ -1166,6 +1176,7 @@ ${heartbeatTerminator()}
 				await expect(
 					pipelineService.launchRecipe({
 						initiator: 'operator',
+						launcher: TEST_LAUNCHER,
 						projectDir,
 						recipeId: 'needs_parameter',
 					}),
@@ -1188,6 +1199,7 @@ ${heartbeatTerminator()}
 				});
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'auto_fix',
 				});
@@ -1246,6 +1258,7 @@ ${heartbeatTerminator()}
 				});
 				const first = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'slow_shell',
 				});
@@ -1253,6 +1266,7 @@ ${heartbeatTerminator()}
 				await expect(
 					pipelineService.launchRecipe({
 						initiator: 'operator',
+						launcher: TEST_LAUNCHER,
 						projectDir,
 						recipeId: 'slow_shell',
 					}),
@@ -1263,6 +1277,7 @@ ${heartbeatTerminator()}
 				expect(report.session.status).toBe('completed');
 				const again = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'slow_shell',
 				});
@@ -1319,6 +1334,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'aidd_step',
 				});
@@ -1419,6 +1435,7 @@ ${heartbeatTerminator()}
 				// Without an override the step's own config applies, including the model.
 				const plain = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'pinned_step',
 				});
@@ -1439,6 +1456,7 @@ ${heartbeatTerminator()}
 				// The launch-time override wins over the step's pinned backend/model.
 				const overridden = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					launchTarget: { backend: 'codex', model: 'override-model' },
 					projectDir,
 					recipeId: 'pinned_step',
@@ -1528,6 +1546,7 @@ ${heartbeatTerminator()}
 				});
 				const mixed = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'mixed_targets',
 				});
@@ -1603,6 +1622,7 @@ ${heartbeatTerminator()}
 
 				const cycle = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'cycle_a',
 				});
@@ -1630,6 +1650,7 @@ ${heartbeatTerminator()}
 				}
 				const depth = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'depth_1',
 				});
@@ -1671,6 +1692,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'long_shell',
 				});
@@ -1722,6 +1744,7 @@ ${heartbeatTerminator()}
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'live_progress_recipe',
 				});
@@ -2465,7 +2488,7 @@ INSERT INTO pipeline_step_results (
 
 				const launchResponse = await app.handle(
 					new Request('http://localhost/api/v1/recipes/route_recipe/launch', {
-						body: JSON.stringify({ projectDir }),
+						body: JSON.stringify({ launcher: 'test', projectDir }),
 						headers: { 'content-type': 'application/json' },
 						method: 'POST',
 					}),
@@ -2524,7 +2547,7 @@ INSERT INTO pipeline_step_results (
 				});
 				const stopLaunchResponse = await app.handle(
 					new Request('http://localhost/api/v1/recipes/route_stop/launch', {
-						body: JSON.stringify({ projectDir }),
+						body: JSON.stringify({ launcher: 'test', projectDir }),
 						headers: { 'content-type': 'application/json' },
 						method: 'POST',
 					}),
@@ -2587,6 +2610,7 @@ INSERT INTO pipeline_step_results (
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'three_step',
 				});
@@ -2651,6 +2675,7 @@ INSERT INTO pipeline_step_results (
 				});
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectDir,
 					recipeId: 'deletable',
 				});
@@ -2868,6 +2893,7 @@ INSERT INTO pipeline_step_results (
 
 				const session = await pipelineService.launchRecipe({
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					parameters: {},
 					projectDir,
 					recipeId: 'carryover',

@@ -14,6 +14,7 @@ import type { RecipeConfigValue, RecipeDefinition } from '../../backend/src/type
 import { endsRecipeOnNoWork, noWorkSummary } from '../../backend/src/services/pipeline/noWork.ts';
 import { SessionHolds } from '../../backend/src/services/pipeline/sessionHold.ts';
 import { StepExecutor } from '../../backend/src/services/pipeline/stepExecutor.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 const NO_WORK_SUMMARY =
 	'No eligible incomplete coding features are available; 2 feature(s) are dependency-blocked; 1 feature(s) are parked (waiting on approval, a named condition or acceptance)';
@@ -116,6 +117,7 @@ async function runRecipe(firstStepConfig: Record<string, RecipeConfigValue>) {
 		depth: 0,
 		displayOrder: 0,
 		initiator: 'operator',
+		launcher: TEST_LAUNCHER,
 		lineage: [],
 		parameters: {},
 		projectDir: '/tmp/example',

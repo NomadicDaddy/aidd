@@ -7,6 +7,7 @@ import type { RecipeDefinition } from '../types.ts';
 import { HttpError } from '../services/errors.ts';
 import { recipeHoldOption } from '../services/pipeline/heldRecipe.ts';
 import { withHoldOptions } from '../services/pipeline/holdOptions.ts';
+import { launcherBodyField, requireCallerLauncher } from './launcherField.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const safeModelArg = t.String({ pattern: SAFE_BACKEND_ARG_PATTERN });
@@ -96,10 +97,12 @@ export function createRecipesRoutes(context: WebContext) {
 		)
 		.post(
 			'/:id/launch',
-			async ({ body, params }) => ({
-				session: await context.pipelineService.launchRecipe({
+			async ({ body, params }) => {
+				const launcher = requireCallerLauncher(body.launcher);
+				const session = await context.pipelineService.launchRecipe({
 					hold: body.hold,
 					initiator: 'operator',
+					launcher,
 					launchTarget: {
 						backend: body.backend,
 						model: body.model,
@@ -108,14 +111,16 @@ export function createRecipesRoutes(context: WebContext) {
 					parameters: body.parameters,
 					projectDir: body.projectDir,
 					recipeId: params.id,
-				}),
-			}),
+				});
+				return { session };
+			},
 			{
 				body: t.Object({
 					// Session-level launch override; wins over per-step backend/model config.
 					backend: t.Optional(backendNameBody),
 					// Keep the work on one branch for review instead of merging it.
 					hold: t.Optional(t.Boolean()),
+					launcher: launcherBodyField,
 					model: t.Optional(safeModelArg),
 					parameters: t.Optional(t.Record(t.String(), t.String())),
 					projectDir: t.String(),

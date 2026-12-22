@@ -1,3 +1,5 @@
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type {
 	AuditDefinition,
 	AuditLaunchRequest,
@@ -23,11 +25,10 @@ export async function getAuditDefinition(name: string): Promise<AuditDefinition>
 }
 
 export async function launchAudits(request: AuditLaunchRequest): Promise<AuditLaunchResult> {
-	const response = await apiSend<{ result: AuditLaunchResult }>(
-		'/api/v1/audits/launch',
-		'POST',
-		request,
-	);
+	const response = await apiSend<{ result: AuditLaunchResult }>('/api/v1/audits/launch', 'POST', {
+		...request,
+		launcher: PANEL_LAUNCHER,
+	});
 	return response.result;
 }
 

@@ -9,6 +9,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { makeLauncherRoot, makeProject, makeService } from './_helpers/admission-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // remediation-20261113-unlaunched-target-app-parks-ui-verification (Roger #107461): bringing a
 // run's app up can take a minute, and the run can be killed meanwhile. The spawn re-checks the
@@ -85,7 +86,10 @@ describe('a run killed while its app is brought up', () => {
 			});
 			service.setTargetAppLease(lease);
 			try {
-				const launching = service.launchRun({ projectDir }, { initiator: 'operator' });
+				const launching = service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				await until(() => app.startCalled);
 				const [row] = await db.select().from(runs);
 				if (!row) throw new Error('the launched run has no row');

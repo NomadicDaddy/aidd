@@ -1,5 +1,6 @@
 import type { BackendName } from 'aidd-shared/plan/types';
 
+import { storedLauncher } from 'aidd-shared/contracts/launcher';
 import { asRunInitiator } from 'aidd-shared/metadata/active-runs';
 import { isAiddRunDriverKind } from 'aidd-shared/run-provenance';
 
@@ -47,6 +48,7 @@ export function toWebRunRecord(run: WebRunRow): RunRecord {
 		id: run.id,
 		initiator: asRunInitiator(run.initiator),
 		launchCommand: storedOrReconstructedRunCommand(run.commandArgsJson, run),
+		launcher: storedLauncher(run.launcher, run.launcherSource),
 		logPath: run.logPath,
 		mode: run.mode as WebRunMode,
 		model: run.model,

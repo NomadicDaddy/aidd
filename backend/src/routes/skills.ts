@@ -5,6 +5,7 @@ import type { WebContext } from '../context.ts';
 
 import { HttpError } from '../services/errors.ts';
 import { SkillLaunchService } from '../services/skillLaunchService.ts';
+import { launcherBodyField, requireCallerLauncher } from './launcherField.ts';
 
 const skillIdParams = t.Object({ id: t.String({ maxLength: 64, minLength: 1 }) });
 const skillCategory = t.Union([
@@ -94,11 +95,12 @@ export function createSkillsRoutes(context: WebContext) {
 		)
 		.post(
 			'/:id/run',
-			async ({ body, params }) => ({
-				session: await (
+			async ({ body, params }) => {
+				const launcher = requireCallerLauncher(body.launcher);
+				const service =
 					context.skillLaunchService ??
-					new SkillLaunchService(context.pipelineService, context.skillService)
-				).launchSkill({
+					new SkillLaunchService(context.pipelineService, context.skillService);
+				const session = await service.launchSkill({
 					// Named field by field, never spread: launchSkill also takes server-only fields
 					// (the scheduled execution id) that a request body must not be able to set.
 					...(body.args !== undefined ? { args: body.args } : {}),
@@ -112,14 +114,17 @@ export function createSkillsRoutes(context: WebContext) {
 						? { reasoningEffort: body.reasoningEffort }
 						: {}),
 					initiator: 'operator',
+					launcher,
 					skillId: params.id,
-				}),
-			}),
+				});
+				return { session };
+			},
 			{
 				body: t.Object({
 					args: t.Optional(t.String()),
 					backend: t.Optional(t.String()),
 					executionIntent: t.Optional(t.String()),
+					launcher: launcherBodyField,
 					model: t.Optional(t.String()),
 					projectDir: t.String(),
 					reasoningEffort: t.Optional(t.String()),

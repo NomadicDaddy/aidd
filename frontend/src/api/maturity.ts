@@ -1,3 +1,5 @@
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type { MaturityWaiverKind } from './types/maturity.ts';
 import type { BackendName } from './types/skills.ts';
 
@@ -58,6 +60,6 @@ export async function runMaturityNext(
 	return await apiSend<MaturityRunNextResponse>(
 		`${projectApiPath(projectId)}/maturity/run-next`,
 		'POST',
-		body,
+		{ ...body, launcher: PANEL_LAUNCHER },
 	);
 }

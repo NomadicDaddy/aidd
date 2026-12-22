@@ -33,6 +33,8 @@ function makeRow(overrides: Partial<RunRow> = {}): RunRow {
 		id: 'run_command_record',
 		initiator: null,
 		inputTokens: null,
+		launcher: null,
+		launcherSource: null,
 		linesAdded: null,
 		linesRemoved: null,
 		logPath: null,

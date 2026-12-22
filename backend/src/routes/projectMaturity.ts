@@ -5,6 +5,7 @@ import type { WebContext } from '../context.ts';
 
 import { HttpError } from '../services/errors.ts';
 import { dispatchMaturityRunNext } from '../services/maturity/runNext.ts';
+import { launcherBodyField, requireCallerLauncher } from './launcherField.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const safeModelArg = t.String({ pattern: SAFE_BACKEND_ARG_PATTERN });
@@ -23,6 +24,7 @@ const runNextBody = t.Object({
 	auditName: t.Optional(t.String({ maxLength: 200, minLength: 1 })),
 	// Optional launch-target override for the run/session this action starts.
 	backend: t.Optional(backendNameBody),
+	launcher: launcherBodyField,
 	model: t.Optional(safeModelArg),
 	reasoningEffort: t.Optional(safeModelArg),
 	slug: t.String({ maxLength: 200, minLength: 1 }),
@@ -41,8 +43,9 @@ export function createProjectMaturityRoutes(context: WebContext) {
 		)
 		.post(
 			'/:id/maturity/run-next',
-			async ({ body, params }) =>
-				await dispatchMaturityRunNext(
+			async ({ body, params }) => {
+				const launcher = requireCallerLauncher(body.launcher);
+				return await dispatchMaturityRunNext(
 					{
 						ensureProfile: (projectId) =>
 							context.projectService.ensureProjectProfile(projectId),
@@ -60,6 +63,7 @@ export function createProjectMaturityRoutes(context: WebContext) {
 					},
 					{
 						auditName: body.auditName,
+						launcher,
 						launchTarget: {
 							...(body.backend !== undefined ? { backend: body.backend } : {}),
 							...(body.model !== undefined ? { model: body.model } : {}),
@@ -70,7 +74,8 @@ export function createProjectMaturityRoutes(context: WebContext) {
 						projectId: params.id,
 						slug: body.slug,
 					},
-				),
+				);
+			},
 			{
 				body: runNextBody,
 				params: projectIdParams,

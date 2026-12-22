@@ -8,6 +8,8 @@ import type {
 	ScheduledTaskWrite,
 } from 'aidd-shared/contracts/scheduled-tasks';
 
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import { apiGet, apiSend } from './client.ts';
 
 const base = '/api/v1/scheduled-tasks';
@@ -42,5 +44,7 @@ export async function scheduledTaskAction(
 	action: 'archive' | 'pause' | 'resume' | 'run',
 ) {
 	if (action === 'archive') return await apiSend(`${base}/${id}`, 'DELETE');
-	return await apiSend(`${base}/${id}/${action}`, 'POST', {});
+	// Run now starts work, so it names the panel as its launcher; pause and resume start nothing.
+	const body = action === 'run' ? { launcher: PANEL_LAUNCHER } : {};
+	return await apiSend(`${base}/${id}/${action}`, 'POST', body);
 }

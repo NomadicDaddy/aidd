@@ -31,6 +31,7 @@ function makeRun(overrides: Partial<RunRecord> = {}): RunRecord {
 		id: 'run_in_flight_ui',
 		initiator: null,
 		launchCommand: null,
+		launcher: null,
 		logPath: null,
 		mode: 'coding',
 		model: null,

@@ -55,8 +55,28 @@ function optionalNumber(args: Record<string, unknown>, key: string): number | un
 	return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
+/**
+ * The launcher a launching tool names. A caller may say who it is; one that says nothing is the MCP
+ * server itself. Whatever the caller gives goes to the API unchanged, so the API refuses a blank or
+ * malformed label rather than this module quietly replacing it.
+ *
+ * @param args - The tool call arguments.
+ * @returns The caller's `launcher` argument, or `mcp` when it gave none.
+ */
+function launcherArg(args: Record<string, unknown>): unknown {
+	return args.launcher === undefined ? 'mcp' : args.launcher;
+}
+
+const launcherProperty = {
+	description: 'Who is launching, recorded on the run (1 to 64 characters). Defaults to "mcp".',
+	type: 'string',
+};
+
 function buildLaunchBody(args: Record<string, unknown>): Record<string, unknown> {
-	const body: Record<string, unknown> = { projectDir: requireString(args, 'projectDir') };
+	const body: Record<string, unknown> = {
+		launcher: launcherArg(args),
+		projectDir: requireString(args, 'projectDir'),
+	};
 	for (const key of ['mode', 'feature', 'prompt', 'backend', 'model', 'reasoningEffort']) {
 		const value = optionalString(args, key);
 		if (value !== undefined) body[key] = value;
@@ -112,6 +132,7 @@ export const TOOLS: ToolDefinition[] = [
 					description: 'Feature directory/id to scope the run to.',
 					type: 'string',
 				},
+				launcher: launcherProperty,
 				maxIterations: { description: 'Maximum orchestrator iterations.', type: 'number' },
 				mode: {
 					description: 'Run mode (default coding).',
@@ -178,9 +199,13 @@ export const TOOLS: ToolDefinition[] = [
 		handler: (client, args) =>
 			client.post(
 				`/api/v1/director/suggestions/${encodeURIComponent(requireString(args, 'suggestionId'))}/launch`,
+				{ launcher: launcherArg(args) },
 			),
 		inputSchema: {
-			properties: { suggestionId: { description: 'Suggestion id.', type: 'string' } },
+			properties: {
+				launcher: launcherProperty,
+				suggestionId: { description: 'Suggestion id.', type: 'string' },
+			},
 			required: ['suggestionId'],
 			type: 'object',
 		},
@@ -189,7 +214,7 @@ export const TOOLS: ToolDefinition[] = [
 	{
 		description: 'Start a Director cycle and return its output.',
 		handler: (client, args) => {
-			const body: Record<string, unknown> = {};
+			const body: Record<string, unknown> = { launcher: launcherArg(args) };
 			const directive = optionalString(args, 'directive');
 			if (directive !== undefined) body.directive = directive;
 			const sessionId = optionalString(args, 'sessionId');
@@ -199,6 +224,7 @@ export const TOOLS: ToolDefinition[] = [
 		inputSchema: {
 			properties: {
 				directive: { description: 'Optional directive for the cycle.', type: 'string' },
+				launcher: launcherProperty,
 				sessionId: { description: 'Optional chat session id for context.', type: 'string' },
 			},
 			type: 'object',
@@ -221,13 +247,14 @@ export const TOOLS: ToolDefinition[] = [
 			}
 			const result = await client.post<{ messages: { assistant: { content: string } } }>(
 				`/api/v1/director/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
-				{ content: message },
+				{ content: message, launcher: launcherArg(args) },
 				{ timeoutMs: DIRECTOR_CHAT_TIMEOUT_MS },
 			);
 			return { reply: result.messages.assistant.content, sessionId };
 		},
 		inputSchema: {
 			properties: {
+				launcher: launcherProperty,
 				message: { description: 'Message to send to the Director.', type: 'string' },
 				sessionId: {
 					description:

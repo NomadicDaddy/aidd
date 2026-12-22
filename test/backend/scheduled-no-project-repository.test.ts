@@ -15,6 +15,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { noProjectHarness, settled } from './_helpers/no-project-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // scheduled-tasks, final block #21–25: the scheduler's no-project
 // directory sits under web.dataDir, often inside a Git checkout (aidd's own data/). It must be its
@@ -246,6 +247,7 @@ async function runInsideCheckout(cli: string) {
 	};
 	const result = await h.dispatcher.dispatch({
 		executionId: insertScheduledExecution(h.sqlite, 'none'),
+		launcher: TEST_LAUNCHER,
 		projectPaths: [],
 		scope: 'none',
 		target: { executionIntent: 'apply-changes', prompt: 'Work here.', type: 'directive' },

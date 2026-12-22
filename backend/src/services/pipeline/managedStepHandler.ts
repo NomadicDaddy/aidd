@@ -128,6 +128,7 @@ export class ManagedStepHandler {
 		const run = await this.runService.launchRun(request, {
 			hold: await holdForNextRun(context),
 			initiator: context.initiator,
+			launcher: context.launcher,
 			...(context.scheduledTaskExecutionId
 				? { scheduledTaskExecutionId: context.scheduledTaskExecutionId }
 				: {}),

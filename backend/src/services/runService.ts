@@ -1,4 +1,5 @@
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { AiddRunProvenance } from 'aidd-shared/run-provenance';
 
 import { resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
@@ -66,7 +67,7 @@ export class RunService extends RunQueryService {
 	// Thunks: this initializes before the ctor assigns db/telemetry, and config is hot-swapped.
 	private readonly continuation = createRunContinuationWiring({
 		db: () => this.db,
-		launch: (request, initiator) => this.launchRun(request, { initiator }),
+		launch: (request, provenance) => this.launchRun(request, provenance),
 		telemetry: () => this.telemetryService,
 		webConfig: () => this.config.web,
 	});
@@ -187,8 +188,8 @@ export class RunService extends RunQueryService {
 	}
 
 	// Launch a follow-up run for a continuation-eligible terminal run (Continue affordance).
-	async continueRun(id: string): Promise<typeof runs.$inferSelect> {
-		return this.continuation.continueRun(id);
+	async continueRun(id: string, launcher: RunLauncher): Promise<typeof runs.$inferSelect> {
+		return this.continuation.continueRun(id, launcher);
 	}
 
 	async killRun(id: string): Promise<void> {

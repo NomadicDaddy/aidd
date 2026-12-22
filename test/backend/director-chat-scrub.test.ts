@@ -21,6 +21,7 @@ import { maxChatMessageLength } from '../../backend/src/services/director/helper
 import { DirectorProfileService } from '../../backend/src/services/director/profileService.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // audit-secret-handling-retention-1793522799-pipeline-shell-step-and-director-text-reaches-storage-
 // and-later-prompts-unscrubb (Roger #70867): chat text is scrubbed before any length cap, so a
@@ -102,7 +103,11 @@ describe('Director chat scrubbing before the length cap', () => {
 		const chat = await chatHarness({ textReply: straddling('b') });
 		try {
 			const session = await chat.service.createChatSession();
-			await chat.service.sendChatMessage(session.id, { content: straddling('a') });
+			await chat.service.sendChatMessage(
+				session.id,
+				{ content: straddling('a') },
+				TEST_LAUNCHER,
+			);
 			const [user, assistant] = await chat.rows(session.id);
 			for (const row of [user, assistant]) {
 				expect(row?.content.length).toBeLessThanOrEqual(maxChatMessageLength);
@@ -128,9 +133,11 @@ describe('Director chat scrubbing before the length cap', () => {
 		});
 		try {
 			const session = await chat.service.createChatSession();
-			const { assistant } = await chat.service.sendChatMessage(session.id, {
-				content: 'Check the run.',
-			});
+			const { assistant } = await chat.service.sendChatMessage(
+				session.id,
+				{ content: 'Check the run.' },
+				TEST_LAUNCHER,
+			);
 			const stored = (await chat.rows(session.id))[1];
 			expect(stored?.content).not.toContain(fragment);
 			expect(stored?.content.startsWith('cccc')).toBe(true);

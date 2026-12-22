@@ -1,3 +1,5 @@
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type {
 	DirectiveRunLaunchRequest,
 	RunCommitsResponse,
@@ -59,7 +61,9 @@ export async function getRun(id: string, signal?: AbortSignal): Promise<null | R
 }
 
 export async function continueRun(id: string): Promise<RunRecord> {
-	const response = await apiSend<{ run: RunRecord }>(`/api/v1/runs/${id}/continue`, 'POST');
+	const response = await apiSend<{ run: RunRecord }>(`/api/v1/runs/${id}/continue`, 'POST', {
+		launcher: PANEL_LAUNCHER,
+	});
 	return response.run;
 }
 
@@ -68,12 +72,18 @@ export async function killRun(id: string): Promise<void> {
 }
 
 export async function launchDirectiveRun(request: DirectiveRunLaunchRequest): Promise<RunRecord> {
-	const response = await apiSend<{ run: RunRecord }>('/api/v1/runs/directive', 'POST', request);
+	const response = await apiSend<{ run: RunRecord }>('/api/v1/runs/directive', 'POST', {
+		...request,
+		launcher: PANEL_LAUNCHER,
+	});
 	return response.run;
 }
 
 export async function launchRun(request: RunLaunchRequest): Promise<RunRecord> {
-	const response = await apiSend<{ run: RunRecord }>('/api/v1/runs', 'POST', request);
+	const response = await apiSend<{ run: RunRecord }>('/api/v1/runs', 'POST', {
+		...request,
+		launcher: PANEL_LAUNCHER,
+	});
 	return response.run;
 }
 

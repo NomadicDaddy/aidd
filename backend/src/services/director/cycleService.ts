@@ -5,6 +5,7 @@ import type {
 	DirectorCycleStage,
 	DirectorOutput,
 } from 'aidd-shared';
+import type { LaunchProvenance, RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 
 import { desc } from 'drizzle-orm';
@@ -19,12 +20,12 @@ import type { CycleCollaborators } from './cycleDeps.ts';
 import type { ActiveCycleState, DirectorConfigProvider, FleetSummary } from './types.ts';
 
 import { directorCycles } from '../../db/schema.ts';
-import { webLogger } from '../../logger.ts';
 import { HttpError } from '../errors.ts';
 import { type RunService } from '../runService.ts';
 import { AutoLaunchRecovery } from './autoLaunchRecovery.ts';
 import { type DirectorChatService } from './chatService.ts';
 import { holdCycleSession, withCycleSession } from './chatSessionHolds.ts';
+import { beginCycle, type BegunCycle } from './cycleBegin.ts';
 import { notifyChatSession, runCycleInBackground } from './cycleChatNotify.ts';
 import { buildExecutorDeps } from './cycleDeps.ts';
 import { awaitAndPersistCycle, type CycleExecutorDeps, executeCycle } from './cycleExecutor.ts';
@@ -32,7 +33,6 @@ import { failCycle } from './cycleFailure.ts';
 import { broadcastCycle, cycleArtifactPaths, toCycleRecord } from './cyclePersistence.ts';
 import { reconcileStaleCycles } from './cycleReconcile.ts';
 import { type DirectorFleetSummaryService } from './fleetSummaryService.ts';
-import { createCycleId } from './helpers.ts';
 import { type DirectorProfileService } from './profileService.ts';
 
 const CYCLE_ALREADY_RUNNING = 'A Director cycle is already running.';
@@ -114,12 +114,14 @@ export class DirectorCycleService {
 	}
 
 	async runCycle(
+		launcher: RunLauncher,
 		input: DirectorCycleInput = {},
 	): Promise<{ cycleId: string; output: DirectorOutput | undefined }> {
 		return withCycleSession(input, async (cycleInput) => {
 			const begun = await this.beginCycle(null, 'operator');
 			if (begun.kind === 'busy') throw new HttpError(CYCLE_ALREADY_RUNNING, 409);
-			const output = await this.runCycleBody(begun, cycleInput, 'operator');
+			const provenance: LaunchProvenance = { initiator: 'operator', launcher };
+			const output = await this.runCycleBody(begun, cycleInput, provenance);
 			return { cycleId: begun.cycleId, output };
 		});
 	}
@@ -129,16 +131,21 @@ export class DirectorCycleService {
 	 * synchronously; the cycle body runs in the background and posts a completion (or failure)
 	 * message into the chat session when it finishes. Used by the agentic chat `run_cycle` tool so a
 	 * chat turn stays responsive.
+	 * @param launcher Who asked for the cycle; its CLI run records it.
 	 * @param input
 	 * @returns The cycle id.
 	 */
-	async startCycle(input: DirectorCycleInput = {}): Promise<{ cycleId: string }> {
+	async startCycle(
+		launcher: RunLauncher,
+		input: DirectorCycleInput = {},
+	): Promise<{ cycleId: string }> {
 		// The background run releases the hold after its last notice; any throw first releases it here.
 		const held = holdCycleSession(input);
 		try {
 			const begun = await this.beginCycle(null, 'operator');
 			if (begun.kind === 'busy') throw new HttpError(CYCLE_ALREADY_RUNNING, 409);
-			this.launchInBackground(begun, held.input, 'operator', held.release);
+			const provenance: LaunchProvenance = { initiator: 'operator', launcher };
+			this.launchInBackground(begun, held.input, provenance, held.release);
 			return { cycleId: begun.cycleId };
 		} catch (err) {
 			held.release();
@@ -153,76 +160,48 @@ export class DirectorCycleService {
 	 * occurrence that arrives while a cycle is still running is a skip, not a failure, and the
 	 * caller records it that way.
 	 * @param scheduledTaskExecutionId The occurrence claiming this cycle.
-	 * @param initiator Who the occurrence's trigger says started it. A parameter rather than a
-	 * constant 'automatic': Run now reaches this same method, and stamping every
-	 * scheduler-launched cycle automatic would tell the suggestion auto-launcher that a person watching
-	 * the cycle finish was nobody at all.
+	 * @param provenance Who the occurrence's trigger says started it, and its launcher. A parameter
+	 * rather than a constant 'automatic': Run now reaches this same method, and stamping every
+	 * scheduler-launched cycle automatic would tell the suggestion auto-launcher that a person
+	 * watching the cycle finish was nobody at all.
 	 * @returns The started cycle's id, or the reason nothing was started.
 	 */
 	async startScheduledCycle(
 		scheduledTaskExecutionId: string,
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 	): Promise<{ cycleId: string } | { skipped: string }> {
 		if (this.disposed) return { skipped: 'The control panel is shutting down.' };
-		const begun = await this.beginCycle(scheduledTaskExecutionId, initiator);
+		const begun = await this.beginCycle(scheduledTaskExecutionId, provenance.initiator);
 		if (begun.kind === 'busy') {
 			return { skipped: `${CYCLE_ALREADY_RUNNING} This occurrence was skipped.` };
 		}
-		this.launchInBackground(begun, {}, initiator, () => undefined);
+		this.launchInBackground(begun, {}, provenance, () => undefined);
 		return { cycleId: begun.cycleId };
 	}
 
 	private launchInBackground(
 		cycle: AdmittedCycle,
 		input: DirectorCycleInput,
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 		release: () => void,
 	): void {
-		const run = (): Promise<unknown> => this.runCycleBody(cycle, input, initiator);
+		const run = (): Promise<unknown> => this.runCycleBody(cycle, input, provenance);
 		runCycleInBackground(run, this.chatService, cycle.cycleId, input.sessionId, release);
 	}
 
-	// A director cycle is fleet-wide and read-only with respect to project trees —
-	// it builds its prompt from the fleet summary + context artifacts, not from any one
-	// project's files. It therefore runs in a neutral, controlled cwd (data/director), independent
-	// of project availability and foreign project git/encoding state.
-	//
-	// The row is inserted through the atomic idle gate rather than a plain insert, so the scheduled
-	// occurrence, the Run Cycle button, and the chat tool cannot each pass their own check and stack
-	// two cycles over one fleet. That running row is also the only liveness signal that survives a
-	// restart, which is why no in-memory stage map is consulted here.
-	private async beginCycle(
+	private beginCycle(
 		scheduledTaskExecutionId: null | string,
 		initiator: RunInitiator,
-	): Promise<{ cycleId: string; directorCwd: string; kind: 'started' } | { kind: 'busy' }> {
-		const cycleId = createCycleId();
-		const directorCwd = this.cycleDir();
-		await mkdir(directorCwd, { recursive: true });
-		const aiddProvenance = await this.runService.resolveRunProvenance();
-		const result = await this.commands.startDirectorCycleIfIdle({
-			values: {
-				...aiddProvenance,
-				id: cycleId,
-				initiator,
-				scheduledTaskExecutionId,
-				startedAt: Date.now(),
-				status: 'running',
-			},
-		});
-		if (result.kind === 'busy') {
-			webLogger.info(
-				{ cycleId: result.runningCycleId, scheduledTaskExecutionId },
-				'Director cycle start refused; another cycle is already running',
-			);
-			return { kind: 'busy' };
-		}
-		return { cycleId, directorCwd, kind: 'started' };
+	): Promise<BegunCycle> {
+		const { commands, runService } = this;
+		const deps = { commands, directorCwd: this.cycleDir(), runService };
+		return beginCycle(deps, scheduledTaskExecutionId, initiator);
 	}
 
 	private async runCycleBody(
 		{ cycleId, directorCwd }: AdmittedCycle,
 		input: DirectorCycleInput,
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 	): Promise<DirectorOutput | undefined> {
 		try {
 			this.setCycleStage(cycleId, 'starting');
@@ -241,7 +220,7 @@ export class DirectorCycleService {
 				fleetSummary,
 				input,
 				directorCwd,
-				initiator,
+				provenance,
 			);
 			await notifyChatSession(this.chatService, cycleId, cycleContext?.sessionId, output);
 			return output;

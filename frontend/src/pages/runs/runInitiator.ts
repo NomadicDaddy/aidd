@@ -47,6 +47,20 @@ function runInitiatorValue(run: Pick<RunRecord, 'initiator'>): 'unknown' | RunIn
 	return run.initiator ?? 'unknown';
 }
 
+/**
+ * The run's launcher as one line: its label, and who vouches for it. A caller's label is its own
+ * claim; aidd records a derived one (a schedule, a chain, a Director cycle) for work it started.
+ *
+ * @param run - The run record.
+ * @returns The sentence the detail panel shows.
+ */
+export function presentRunLauncher(run: Pick<RunRecord, 'launcher'>): string {
+	if (!run.launcher) return 'No launcher recorded';
+	return run.launcher.source === 'caller'
+		? `${run.launcher.label}, as named by the caller`
+		: `${run.launcher.label}, recorded by aidd`;
+}
+
 export function presentRunRecordInitiator(
 	run: Pick<RunRecord, 'initiator'>,
 ): RunInitiatorPresentation {

@@ -1,5 +1,7 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
+import { derivedLauncher, storedLauncher } from 'aidd-shared/contracts/launcher';
 import { normalizeBackendName } from 'aidd-shared/plan/types';
 
 import type { PipelineSessionRow } from './types.ts';
@@ -31,7 +33,7 @@ export function normalizeLaunchTarget(
  * @param session The persisted session row being resumed.
  * @returns The override to place on the resumed ExecutionContext, or undefined.
  */
-export function launchTargetFromSessionRow(
+function launchTargetFromSessionRow(
 	session: PipelineSessionRow,
 ): LaunchTargetOverrides | undefined {
 	return normalizeLaunchTarget({
@@ -39,4 +41,24 @@ export function launchTargetFromSessionRow(
 		model: session.launchModel ?? undefined,
 		reasoningEffort: session.launchReasoningEffort ?? undefined,
 	});
+}
+
+/**
+ * What a resumed session launches its next steps with, read back off its row: the launch override,
+ * and the launcher. A session from before the launcher columns has none, so its new steps record
+ * one derived from the session; the row itself stays as it was recorded, reading "no launcher
+ * recorded".
+ * @param session The persisted session row being resumed.
+ * @returns The launcher and launch override for the resumed ExecutionContext.
+ */
+export function resumedLaunch(session: PipelineSessionRow): {
+	launcher: RunLauncher;
+	launchTarget: LaunchTargetOverrides | undefined;
+} {
+	return {
+		launcher:
+			storedLauncher(session.launcher, session.launcherSource) ??
+			derivedLauncher(`pipeline-session:${session.id}`),
+		launchTarget: launchTargetFromSessionRow(session),
+	};
 }

@@ -8,6 +8,7 @@ import { isUnrecoverableDirectAiError } from '../../backend/src/services/directo
 import { HttpError } from '../../backend/src/services/errors.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // audit-ai-1790856991: every Direct AI error fell back to a full CLI Director run, including the
 // configuration and credential faults a CLI run cannot cure, so a persistent fault turned every
@@ -83,15 +84,10 @@ describe('Direct AI director cycle fallback', () => {
 		try {
 			const failure = new Error('test request failed: HTTP 401 Unauthorized');
 			await expect(
-				executeCycle(
-					deps(failure, launched),
-					'cycle',
-					dir,
-					fleetSummary,
-					{},
-					dir,
-					'automatic',
-				),
+				executeCycle(deps(failure, launched), 'cycle', dir, fleetSummary, {}, dir, {
+					initiator: 'automatic',
+					launcher: TEST_LAUNCHER,
+				}),
 			).rejects.toBe(failure);
 			expect(launched).toEqual([]);
 		} finally {

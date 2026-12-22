@@ -25,6 +25,7 @@ import {
 	seedSuggestion,
 	writeCoverageReport,
 } from './_helpers/coverage-cadence-harness.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // coverage-cadence (.aidd/features/coverage-cadence): the Director recommends a feature coverage
 // audit when a project's newest report is missing or 30 days old, and never launches it itself.
@@ -184,7 +185,9 @@ describe('the Director never launches it', () => {
 		const h = await cadenceHarness();
 		try {
 			await seedSuggestion(h.db, 'sug_cov', AUDIT);
-			await expect(h.chatTools.launchSuggestion('sug_cov')).rejects.toThrow(/press Launch/);
+			await expect(h.chatTools.launchSuggestion('sug_cov', TEST_LAUNCHER)).rejects.toThrow(
+				/press Launch/,
+			);
 			const [held] = await h.db
 				.select()
 				.from(suggestions)
@@ -192,7 +195,7 @@ describe('the Director never launches it', () => {
 			expect(held?.status).toBe('pending');
 			expect(h.launches).toEqual([]);
 
-			const outcome = await h.service.launchSuggestion('sug_cov');
+			const outcome = await h.service.launchSuggestion('sug_cov', TEST_LAUNCHER);
 			expect(outcome.launch?.kind).toBe('pipeline');
 			expect(h.launches.map((launch) => launch.recipeId)).toEqual([AUDIT]);
 			const recipe = await loadRecipe(AUDIT);
@@ -212,7 +215,7 @@ describe('the Director never launches it', () => {
 		const h = await cadenceHarness();
 		try {
 			await seedSuggestion(h.db, 'sug_other', 'codebase-analysis');
-			const launched = await h.chatTools.launchSuggestion('sug_other');
+			const launched = await h.chatTools.launchSuggestion('sug_other', TEST_LAUNCHER);
 			expect(launched.pipelineSessionId).toBe('pipe_1');
 			expect(h.launches.map((launch) => launch.recipeId)).toEqual(['codebase-analysis']);
 		} finally {

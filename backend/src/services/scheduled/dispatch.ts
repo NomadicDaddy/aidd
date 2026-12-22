@@ -1,3 +1,4 @@
+import type { LaunchProvenance, RunLauncher } from 'aidd-shared/contracts/launcher';
 import type {
 	ScheduledExecutionChild,
 	ScheduledExecutionTrigger,
@@ -24,6 +25,11 @@ export interface ScheduledDispatchResult {
 
 export interface ScheduledDispatchInput {
 	executionId: string;
+	/**
+	 * Who launched the occurrence: the caller who pressed Run now, or `schedule:<taskId>` for the
+	 * timer. Every run, session and cycle it starts records it.
+	 */
+	launcher: RunLauncher;
 	projectPaths: string[];
 	scope: ScheduledTaskProjectScope;
 	target: ScheduledTaskTarget;
@@ -65,7 +71,7 @@ interface DispatchSite {
  */
 export type DirectorCycleLauncher = (
 	scheduledTaskExecutionId: string,
-	initiator: RunInitiator,
+	provenance: LaunchProvenance,
 ) => Promise<{ cycleId: string } | { skipped: string }>;
 
 export class ScheduledTaskDispatcher {
@@ -99,11 +105,19 @@ export class ScheduledTaskDispatcher {
 	async dispatch(input: ScheduledDispatchInput): Promise<ScheduledDispatchResult> {
 		// Thread one trigger-derived initiator through every launch so the schedule history, runs,
 		// sessions, and Director cycles all agree about whether a person or aidd started the work.
-		const initiator = occurrenceInitiator(input.trigger);
+		const provenance: LaunchProvenance = {
+			initiator: occurrenceInitiator(input.trigger),
+			launcher: input.launcher,
+		};
 		if (input.target.type === 'director') {
-			return this.dispatchDirectorCycle(input.executionId, initiator);
+			return this.dispatchDirectorCycle(input.executionId, provenance);
 		}
-		return this.dispatchSites(input.executionId, input.target, this.sitesFor(input), initiator);
+		return this.dispatchSites(
+			input.executionId,
+			input.target,
+			this.sitesFor(input),
+			provenance,
+		);
 	}
 
 	// The cycle is the occurrence's only child. The fallback CLI run a cycle may start underneath is
@@ -111,7 +125,7 @@ export class ScheduledTaskDispatcher {
 	// would let the execution finalize while the cycle was still persisting its result.
 	private async dispatchDirectorCycle(
 		executionId: string,
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 	): Promise<ScheduledDispatchResult> {
 		if (!this.launchDirectorCycle) {
 			return {
@@ -120,7 +134,7 @@ export class ScheduledTaskDispatcher {
 			};
 		}
 		try {
-			const started = await this.launchDirectorCycle(executionId, initiator);
+			const started = await this.launchDirectorCycle(executionId, provenance);
 			if ('skipped' in started) return { children: [], errors: [], skipped: started.skipped };
 			return {
 				children: [
@@ -153,7 +167,7 @@ export class ScheduledTaskDispatcher {
 		executionId: string,
 		target: ScheduledTaskTarget,
 		sites: DispatchSite[],
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 	): Promise<ScheduledDispatchResult> {
 		const children: ScheduledExecutionChild[] = [];
 		const errors: string[] = [];
@@ -162,7 +176,7 @@ export class ScheduledTaskDispatcher {
 			try {
 				if (target.type === 'recipe') {
 					const session = await this.pipelineService.launchRecipe({
-						initiator,
+						...provenance,
 						launchTarget: target.launchTarget,
 						parameters: target.parameters,
 						projectDir: launchDir,
@@ -183,7 +197,7 @@ export class ScheduledTaskDispatcher {
 							? { backend: target.launchTarget.backend }
 							: {}),
 						executionIntent: target.executionIntent,
-						initiator,
+						...provenance,
 						...(target.launchTarget?.model ? { model: target.launchTarget.model } : {}),
 						projectDir: launchDir,
 						...(target.launchTarget?.reasoningEffort
@@ -205,7 +219,7 @@ export class ScheduledTaskDispatcher {
 							? { backend: target.launchTarget.backend }
 							: {}),
 						executionIntent: target.executionIntent,
-						initiator,
+						...provenance,
 						...(target.launchTarget?.model ? { model: target.launchTarget.model } : {}),
 						projectDir: launchDir,
 						prompt: target.prompt,
@@ -228,7 +242,7 @@ export class ScheduledTaskDispatcher {
 						...(target.launchTarget?.backend
 							? { backend: target.launchTarget.backend }
 							: {}),
-						initiator,
+						...provenance,
 						...(target.launchTarget?.model ? { model: target.launchTarget.model } : {}),
 						projectPaths: [launchDir],
 						...(target.launchTarget?.reasoningEffort

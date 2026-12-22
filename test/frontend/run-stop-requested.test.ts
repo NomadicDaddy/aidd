@@ -34,6 +34,7 @@ function makeRun(overrides: Partial<RunRecord> = {}): RunRecord {
 		id: 'run_stop_requested_ui',
 		initiator: null,
 		launchCommand: null,
+		launcher: null,
 		logPath: null,
 		mode: 'coding',
 		model: null,

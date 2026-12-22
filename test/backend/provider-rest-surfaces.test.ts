@@ -17,6 +17,7 @@ import { errorHandlerPlugin } from '../../backend/src/plugins/errorHandler.ts';
 import { resolveLaunchRest } from '../../backend/src/services/run/launchRest.ts';
 import { ScheduledTaskDispatcher } from '../../backend/src/services/scheduled/dispatch.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // The same refusal reaches every surface: a standing launch on native, resting for its weekly
 // limit, with no substitute allowed in config. On 353b586e each of these moved to codex instead.
@@ -130,6 +131,7 @@ describe('a standing launch on a resting backend with no substitute allowed', ()
 		const { config } = await restingNative();
 		const result = await dispatcherLaunching(config).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/one'],
 			scope: 'explicit',
 			target: { executionIntent: 'review-only', prompt: 'Report.', type: 'directive' },

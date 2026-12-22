@@ -1,5 +1,7 @@
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 
+import { launcherColumns } from 'aidd-shared/contracts/launcher';
 import { type CliActiveRunSource, type RunInitiator } from 'aidd-shared/metadata/active-runs';
 import { resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -73,6 +75,12 @@ export interface LaunchRunOptions {
 	 * compiler asks the question at each new call site instead.
 	 */
 	initiator: RunInitiator;
+	/**
+	 * Who launched the run: a caller's label from the launch route, or one aidd derived from what
+	 * started it (remediation-20261219-run-launches-record-no-launcher). Required for the same
+	 * reason as `initiator`: a new launch path has to say, not inherit a guess.
+	 */
+	launcher: RunLauncher;
 	scheduledTaskExecutionId?: string;
 	source?: CliActiveRunSource;
 }
@@ -211,6 +219,7 @@ export async function launchRun(
 					driverSha256: input.driver?.driverSha256 ?? null,
 					id: runId,
 					initiator: options.initiator,
+					...launcherColumns(options.launcher),
 					logPath,
 					mode,
 					model: effectiveModel ?? null,

@@ -42,6 +42,7 @@ function makeRun(overrides: Partial<RunRecord> = {}): RunRecord {
 		id: 'run_1',
 		initiator: null,
 		launchCommand: null,
+		launcher: null,
 		logPath: null,
 		mode: 'coding',
 		model: null,

@@ -45,6 +45,8 @@ describe('global directive launcher API', () => {
 		expect(capturedBody).toEqual({
 			backend: 'codex',
 			executionIntent: 'review-only',
+			// The panel names itself on every launch it sends.
+			launcher: 'panel',
 			model: 'gpt-6-astra',
 			projectDir: 'D:\\applications\\aidd',
 			prompt: 'Inspect the current implementation.',

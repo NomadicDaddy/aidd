@@ -28,6 +28,7 @@ function makeDirectiveRun(overrides: Partial<RunRecord> = {}): RunRecord {
 		id: 'run_mode_directive',
 		initiator: null,
 		launchCommand: null,
+		launcher: null,
 		logPath: null,
 		mode: 'directive',
 		model: null,

@@ -48,7 +48,11 @@ describe('a launch request cannot claim a scheduled occurrence', () => {
 			const post = (path: string, body: Record<string, string>) =>
 				server.app.handle(
 					new Request(`http://localhost/api/v1${path}`, {
-						body: JSON.stringify({ ...body, scheduledTaskExecutionId: executionId }),
+						body: JSON.stringify({
+							...body,
+							launcher: 'test',
+							scheduledTaskExecutionId: executionId,
+						}),
 						headers: { 'content-type': 'application/json' },
 						method: 'POST',
 					}),

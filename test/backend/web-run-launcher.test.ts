@@ -43,6 +43,7 @@ import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 function wait(ms: number): Promise<void> {
 	return Bun.sleep(ms);
 }
@@ -881,7 +882,10 @@ describe('web run launcher', () => {
 				rootDir,
 			});
 			try {
-				const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				expect(await Bun.file(join(projectDir, '.aidd', '.stop')).exists()).toBe(false);
 				const [row] = await service.listRunsForProject(projectDir);
 				expect(row?.id).toBe(run.id);
@@ -917,8 +921,14 @@ describe('web run launcher', () => {
 				// Every launch site names its own initiator; the launcher stores what it was told
 				// rather than deriving anything from `source`, which is why the same 'web' door can
 				// produce both values.
-				const byHand = await service.launchRun({ projectDir }, { initiator: 'operator' });
-				const byAidd = await service.launchRun({ projectDir }, { initiator: 'automatic' });
+				const byHand = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
+				const byAidd = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'automatic', launcher: TEST_LAUNCHER },
+				);
 
 				expect((await service.getRun(byHand.id))?.initiator).toBe('operator');
 				expect((await service.getRun(byAidd.id))?.initiator).toBe('automatic');
@@ -1763,6 +1773,7 @@ describe('web run launcher', () => {
 				body: JSON.stringify({
 					backend: 'native',
 					execBackend: 'native',
+					launcher: 'test',
 					mode: 'triumvirate',
 					overseerBackend: 'opencode',
 					projectDir: 'd:/applications/demo',
@@ -1776,6 +1787,7 @@ describe('web run launcher', () => {
 			new Request('http://localhost/api/v1/runs', {
 				body: JSON.stringify({
 					execBackend: 'native',
+					launcher: 'test',
 					mode: 'triumvirate',
 					overseerBackend: 'opencode',
 					projectDir: 'd:/applications/demo',
@@ -1789,6 +1801,7 @@ describe('web run launcher', () => {
 			new Request('http://localhost/api/v1/runs', {
 				body: JSON.stringify({
 					backend: 'internal',
+					launcher: 'test',
 					mode: 'triumvirate',
 					overseerBackend: 'opencode',
 					projectDir: 'd:/applications/demo',
@@ -1842,6 +1855,7 @@ describe('web run launcher', () => {
 					body: JSON.stringify({
 						...launchTarget,
 						executionIntent,
+						launcher: 'test',
 						projectDir: 'd:/applications/demo',
 						prompt,
 					}),
@@ -1905,7 +1919,7 @@ describe('web run launcher', () => {
 		const post = (body: Record<string, unknown>) =>
 			app.handle(
 				new Request('http://localhost/api/v1/runs/directive', {
-					body: JSON.stringify(body),
+					body: JSON.stringify({ ...body, launcher: 'test' }),
 					headers: { 'content-type': 'application/json' },
 					method: 'POST',
 				}),
@@ -1961,6 +1975,7 @@ describe('web run launcher', () => {
 			new Request('http://localhost/api/v1/runs/directive', {
 				body: JSON.stringify({
 					executionIntent: 'review-only',
+					launcher: 'test',
 					projectDir: 'd:/outside/demo',
 					prompt: 'Inspect',
 				}),
@@ -1982,6 +1997,7 @@ describe('web run launcher', () => {
 		const res = await app.handle(
 			new Request('http://localhost/api/v1/runs', {
 				body: JSON.stringify({
+					launcher: 'test',
 					model: 'foo & calc.exe',
 					projectDir: 'd:/applications/demo',
 				}),
@@ -2000,6 +2016,7 @@ describe('web run launcher', () => {
 		const res = await app.handle(
 			new Request('http://localhost/api/v1/runs', {
 				body: JSON.stringify({
+					launcher: 'test',
 					projectDir: 'd:/applications/demo',
 					secondaryModel: 'foo & calc.exe',
 				}),
@@ -2018,6 +2035,7 @@ describe('web run launcher', () => {
 		const res = await app.handle(
 			new Request('http://localhost/api/v1/runs', {
 				body: JSON.stringify({
+					launcher: 'test',
 					projectDir: 'd:/applications/demo',
 					reasoningEffort: 'low; rm -rf /',
 				}),
@@ -2045,7 +2063,11 @@ describe('web run launcher', () => {
 		]) {
 			const res = await app.handle(
 				new Request('http://localhost/api/v1/runs', {
-					body: JSON.stringify({ model, projectDir: 'd:/applications/demo' }),
+					body: JSON.stringify({
+						launcher: 'test',
+						model,
+						projectDir: 'd:/applications/demo',
+					}),
 					headers: { 'content-type': 'application/json' },
 					method: 'POST',
 				}),
@@ -2076,7 +2098,7 @@ describe('web run launcher', () => {
 						projectDir,
 						simulation: true,
 					},
-					{ initiator: 'operator' },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
 				);
 
 				const completed = await waitFor(
@@ -2152,7 +2174,7 @@ describe('web run launcher', () => {
 						projectDir,
 						simulation: true,
 					},
-					{ initiator: 'operator' },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
 				);
 				const completed = await waitFor(
 					() => service.getRun(run.id),
@@ -2192,7 +2214,11 @@ describe('web run launcher', () => {
 
 				const res = await app.handle(
 					new Request('http://localhost/api/v1/runs', {
-						body: JSON.stringify({ projectDir: ghostProject, simulation: true }),
+						body: JSON.stringify({
+							launcher: 'test',
+							projectDir: ghostProject,
+							simulation: true,
+						}),
 						headers: { 'content-type': 'application/json' },
 						method: 'POST',
 					}),
@@ -2235,7 +2261,10 @@ ${heartbeatTerminator()}`,
 					cli: 'codex',
 					sharedModel: 'shared-default',
 				});
-				const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				const completed = await waitFor(
 					() => service.getRun(run.id),
 					(value) => value.status === 'completed',
@@ -2278,7 +2307,10 @@ ${heartbeatTerminator()}`,
 				rootDir,
 			});
 			try {
-				const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				const completed = await waitFor(
 					() => service.getRun(run.id),
 					(value) => value.status === 'completed',
@@ -2317,7 +2349,10 @@ ${heartbeatTerminator()}`,
 				rootDir,
 			});
 			try {
-				const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				const completed = await waitFor(
 					() => service.getRun(run.id),
 					(value) => value.status === 'completed',
@@ -2355,7 +2390,7 @@ ${heartbeatTerminator()}`,
 			try {
 				const auditRun = await service.launchRun(
 					{ auditNames: ['CODE_QUALITY'], mode: 'audit', projectDir },
-					{ initiator: 'operator' },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
 				);
 				const audited = await waitFor(
 					() => service.getRun(auditRun.id),
@@ -2365,7 +2400,7 @@ ${heartbeatTerminator()}`,
 
 				const codingRun = await service.launchRun(
 					{ projectDir },
-					{ initiator: 'operator' },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
 				);
 				const coded = await waitFor(
 					() => service.getRun(codingRun.id),
@@ -2410,7 +2445,10 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				rootDir,
 			});
 			try {
-				const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				expect((await service.listRunsForProject(projectDir)).map((row) => row.id)).toEqual(
 					[run.id],
 				);
@@ -2450,7 +2488,10 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				rootDir,
 			});
 			try {
-				const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				await service.killRun(run.id);
 				const killed = await waitFor(
 					() => service.getRun(run.id),
@@ -2482,7 +2523,7 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 			try {
 				const run = await service.launchRun(
 					{ projectDir, simulation: true },
-					{ initiator: 'operator' },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
 				);
 				const completed = await waitFor(
 					() => service.getRun(run.id),
@@ -2518,7 +2559,10 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				rootDir,
 			});
 			try {
-				const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				await service.killRun(run.id);
 				const killed = await waitFor(
 					() => service.getRun(run.id),
@@ -2569,7 +2613,10 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				};
 
 				await expect(
-					service.launchRun({ projectDir }, { initiator: 'operator' }),
+					service.launchRun(
+						{ projectDir },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
+					),
 				).rejects.toThrow('forced insert failure');
 				serviceInternals.commands.insertQueuedRun = originalInsert;
 
@@ -2611,7 +2658,10 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 			const { service, sqlite } = makeService({ allowedRoot: workspace, dataDir, rootDir });
 			try {
 				await expect(
-					service.launchRun({ projectDir }, { initiator: 'operator' }),
+					service.launchRun(
+						{ projectDir },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
+					),
 				).rejects.toThrow();
 				expect(await service.listRuns()).toHaveLength(0);
 				expect(await runTranscriptCount(dataDir)).toBe(0);
@@ -2637,7 +2687,10 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				try {
 					process.env.PATH = join(workspace, 'missing-bin');
 					await expect(
-						service.launchRun({ projectDir }, { initiator: 'operator' }),
+						service.launchRun(
+							{ projectDir },
+							{ initiator: 'operator', launcher: TEST_LAUNCHER },
+						),
 					).rejects.toThrow();
 				} finally {
 					if (originalPath === undefined) delete process.env.PATH;
@@ -2667,10 +2720,16 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 			const projectDir = await makeProject(workspace);
 			const { service, sqlite } = makeService({ allowedRoot: workspace, dataDir, rootDir });
 			try {
-				const admitted = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const admitted = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				await waitForWitnessCount(witnessDir, 1);
 
-				const queued = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const queued = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 
 				await wait(400);
 				expect(await spawnWitnessCount(witnessDir)).toBe(1);
@@ -2711,13 +2770,22 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				web: { maxConcurrentRuns: 5, maxConcurrentRunsPerProject: 2, useWorktrees: true },
 			});
 			try {
-				const first = await service.launchRun({ projectDir }, { initiator: 'operator' });
-				const second = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const first = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
+				const second = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				expect(first.worktreePath).not.toBeNull();
 				expect(second.worktreePath).not.toBeNull();
 				await waitForWitnessCount(witnessDir, 2);
 
-				const queued = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const queued = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				expect(queued.status).toBe('queued');
 				expect(queued.worktreePath).toBeNull();
 				const rows = await service.listRuns();
@@ -2752,8 +2820,14 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				web: { maxConcurrentRuns: 5, maxConcurrentRunsPerProject: 2, useWorktrees: true },
 			});
 			try {
-				const first = await service.launchRun({ projectDir }, { initiator: 'operator' });
-				const second = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const first = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
+				const second = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				expect(first.worktreePath).toBeNull();
 				expect(second.status).toBe('queued');
 			} finally {
@@ -2784,8 +2858,14 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 				web: { maxConcurrentRuns: 5, maxConcurrentRunsPerProject: 2, useWorktrees: true },
 			});
 			try {
-				const first = await service.launchRun({ projectDir }, { initiator: 'operator' });
-				const second = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const first = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
+				const second = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				expect(first.worktreePath).toBeNull();
 				expect(second.status).toBe('queued');
 			} finally {

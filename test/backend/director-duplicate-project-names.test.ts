@@ -28,6 +28,7 @@ import { buildProjectWork } from '../../backend/src/services/director/priority/w
 import { stampSuggestionRanks } from '../../backend/src/services/director/suggestionRank.ts';
 import { autoLaunchCycleSuggestions } from '../../backend/src/services/director/suggestionAutoLaunch.ts';
 import { DirectorSuggestionService } from '../../backend/src/services/director/suggestionService.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 /**
  * Two checkouts named `sample`, all the way through the Director.
@@ -325,7 +326,10 @@ describe('launching a suggestion that names one of two sample checkouts', () => 
 				runService,
 			);
 
-			const launched = await service.launchSuggestion('s2');
+			const launched = await service.launchSuggestion('s2', {
+				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
+			});
 
 			expect(launched).toEqual({ kind: 'run', runId: 'run-1' });
 			// The second `sample`, not the first one a name match would have found.
@@ -352,9 +356,12 @@ describe('launching a suggestion that names one of two sample checkouts', () => 
 				runService,
 			);
 
-			await expect(service.launchSuggestion('legacy')).rejects.toThrow(
-				/Ambiguous project name/,
-			);
+			await expect(
+				service.launchSuggestion('legacy', {
+					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
+				}),
+			).rejects.toThrow(/Ambiguous project name/);
 			// Refused before the pending -> launching claim, so an operator can still act on it
 			// once they say which checkout they meant.
 			expect(await readStatus(db, 'legacy')).toBe('pending');

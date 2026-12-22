@@ -66,6 +66,8 @@ export function toCliRunRecord(run: CliActiveRunRecord): RunRecord {
 		id: run.id,
 		initiator: run.initiator,
 		launchCommand: exactOrReconstructedRunCommand(run.commandArgs, run),
+		// A run started from a terminal was not launched through the panel, so it names no launcher.
+		launcher: null,
 		logPath: run.logPath,
 		mode: run.mode as WebRunMode,
 		model: run.model,

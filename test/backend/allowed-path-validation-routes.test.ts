@@ -121,6 +121,7 @@ describe('allowed-path request validation', () => {
 			const createResponse = await app.handle(
 				new Request('http://localhost/api/v1/projects/', {
 					body: JSON.stringify({
+						launcher: 'test',
 						mode: 'fresh',
 						name: 'demo',
 						root: allowedRoot,

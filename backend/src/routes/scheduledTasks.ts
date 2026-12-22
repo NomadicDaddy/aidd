@@ -10,6 +10,7 @@ import { Elysia, t } from 'elysia';
 
 import type { WebContext } from '../context.ts';
 
+import { launcherOnlyBody, requireCallerLauncher } from './launcherField.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const idParams = t.Object({ id: t.String({ minLength: 1 }) });
@@ -142,10 +143,11 @@ export function createScheduledTaskRoutes(context: WebContext) {
 		)
 		.post(
 			'/:id/run',
-			async ({ params }) => ({
-				execution: await service().runNow(params.id),
-			}),
-			{ params: idParams },
+			async ({ body, params }) => {
+				const launcher = requireCallerLauncher(body?.launcher);
+				return { execution: await service().runNow(params.id, launcher) };
+			},
+			{ body: launcherOnlyBody, params: idParams },
 		)
 		.delete(
 			'/:id',

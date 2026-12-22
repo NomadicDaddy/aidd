@@ -25,6 +25,7 @@ import { executeStep } from '../../backend/src/services/pipeline/stepRunner.ts';
 import { isProcessAlive, killProcessTree } from '../../shared/src/lib/processTree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // The metadata-only step's write-boundary diff ran as soon as the shell exited, so a detached
 // child the step started wrote outside .aidd/ after the step had already completed
@@ -128,6 +129,7 @@ async function withPipeline(
 					depth: 0,
 					displayOrder: 0,
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					lineage: [],
 					metadataOnly: true,
 					parameters: {},

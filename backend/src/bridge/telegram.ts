@@ -200,9 +200,8 @@ export function createBridgeHandler(deps: BridgeHandlerDeps): BridgeHandler {
 					messages: { assistant: { content: string } };
 				}>(
 					`/api/v1/director/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
-					{
-						content: text,
-					},
+					// Every Director launch names who asked for it; a message from Telegram is this bridge.
+					{ content: text, launcher: 'telegram' },
 					{ ...requestOptions, timeoutMs: DIRECTOR_CHAT_TIMEOUT_MS },
 				);
 				deps.signal?.throwIfAborted();

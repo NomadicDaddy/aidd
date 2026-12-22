@@ -109,6 +109,7 @@ const EXPECTED_MIGRATION_VERSIONS = [
 	'0017_pipeline_step_failure_kind',
 	'0018_runs_worktree_merge_status',
 	'0019_pipeline_session_hold',
+	'0020_launcher_label',
 ];
 
 describe('web database and project APIs', () => {

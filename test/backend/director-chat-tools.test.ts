@@ -8,6 +8,7 @@ import {
 	dispatchChatTool,
 } from '../../backend/src/services/director/chatAgentTools.ts';
 import { TOOL_OUTPUT_IS_DATA } from '../../backend/src/services/director/chatAgentTools/argHelpers.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 function stubContext(overrides: Partial<ChatAgentToolContext> = {}): ChatAgentToolContext {
 	return {
@@ -29,7 +30,7 @@ function stubContext(overrides: Partial<ChatAgentToolContext> = {}): ChatAgentTo
 	};
 }
 
-const dispatch = { allowFileEdits: false, sessionId: 's1' };
+const dispatch = { allowFileEdits: false, launcher: TEST_LAUNCHER, sessionId: 's1' };
 
 describe('chat agent tool definitions', () => {
 	test('launch_run refuses to treat a custom prompt as a recipe substitute', () => {
@@ -91,14 +92,18 @@ describe('chat agent tool definitions', () => {
 describe('chat agent tool dispatch', () => {
 	test('run_cycle injects the current session id and starts in the background', async () => {
 		let seenSession: string | undefined;
+		let seenLauncher: unknown;
 		const ctx = stubContext({
-			startCycle: async (input) => {
+			startCycle: async (launcher, input) => {
+				seenLauncher = launcher;
 				seenSession = input.sessionId;
 				return { cycleId: 'cycle_9' };
 			},
 		});
 		const { action, resultText } = await dispatchChatTool('run_cycle', '{}', ctx, dispatch);
 		expect(seenSession).toBe('s1');
+		// The cycle names whoever sent the chat message, not the chat agent.
+		expect(seenLauncher).toEqual(TEST_LAUNCHER);
 		expect(action).toMatchObject({ kind: 'run_cycle', status: 'ok', cycleId: 'cycle_9' });
 		expect(resultText).toContain('cycle_9');
 	});

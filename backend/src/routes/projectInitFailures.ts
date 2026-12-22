@@ -3,7 +3,8 @@ import { Elysia } from 'elysia';
 import type { WebContext } from '../context.ts';
 
 import { HttpError } from '../services/errors.ts';
-import { launchProjectIntake } from '../services/project/intakeLaunch.ts';
+import { launcherOnlyBody } from './launcherField.ts';
+import { projectLaunchers } from './projectLaunchers.ts';
 import { projectInitFailureParams } from './projects.schemas.ts';
 
 // Init-failure management routes (4b) under /api/v1/projects, registered in server.ts.
@@ -22,21 +23,21 @@ export function createProjectInitFailureRoutes(context: WebContext) {
 		)
 		.post(
 			'/init-failures/:fid/retry',
-			async ({ params }) => {
+			async ({ body, params }) => {
+				const launch = projectLaunchers(context, body?.launcher);
 				const result = await context.initFailureService.retry(params.fid, (input) =>
 					context.projectService.createProject(
 						input,
-						(req) => context.runService.launchRun(req, { initiator: 'operator' }),
+						launch.run,
 						(projectPath) => context.runService.purgeProjectRuns(projectPath),
-						(projectDir, launchTarget) =>
-							launchProjectIntake(context.pipelineService, projectDir, launchTarget),
+						launch.intake,
 					),
 				);
 				if (!result)
 					throw new HttpError('Init failure not found or already dismissed', 404);
 				return { result };
 			},
-			{ params: projectInitFailureParams },
+			{ body: launcherOnlyBody, params: projectInitFailureParams },
 		)
 		.get(
 			'/init-failures/:fid/log',

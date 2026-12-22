@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { LaunchProvenance, RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 
 import { wrapWebDatabase } from '../../backend/src/db/client.ts';
@@ -23,6 +24,7 @@ import type { RunLaunchRequest } from '../../backend/src/types.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 function makeDb() {
 	const sqlite = new Database(':memory:');
 	sqlite.exec('PRAGMA foreign_keys = ON;');
@@ -294,10 +296,12 @@ function fakeLaunch(
 	db: ReturnType<typeof makeDb>['db'],
 	calls: RunLaunchRequest[],
 	initiators: RunInitiator[] = [],
+	launchers: RunLauncher[] = [],
 ) {
-	return async (input: RunLaunchRequest, initiator: RunInitiator) => {
+	return async (input: RunLaunchRequest, provenance: LaunchProvenance) => {
 		calls.push(input);
-		initiators.push(initiator);
+		initiators.push(provenance.initiator);
+		launchers.push(provenance.launcher);
 		return seedRun(db, {
 			chainedFromRunId: input.chainedFromRunId ?? null,
 			id: `follow_up_${calls.length}`,
@@ -311,6 +315,7 @@ describe('continueRun', () => {
 		const { db, sqlite } = makeDb();
 		const calls: RunLaunchRequest[] = [];
 		const initiators: RunInitiator[] = [];
+		const launchers: RunLauncher[] = [];
 		const started: string[] = [];
 		try {
 			await seedRun(db, {
@@ -325,12 +330,13 @@ describe('continueRun', () => {
 			const launched = await continueRun(
 				{
 					db,
-					launch: fakeLaunch(db, calls, initiators),
+					launch: fakeLaunch(db, calls, initiators, launchers),
 					recordStart: async (run) => {
 						started.push(run.id);
 					},
 				},
 				'run_parent',
+				TEST_LAUNCHER,
 			);
 			expect(calls).toHaveLength(1);
 			expect(calls[0]?.chainedFromRunId).toBe('run_parent');
@@ -340,6 +346,8 @@ describe('continueRun', () => {
 			// The Continue button is a person; the run it launches says so, even though the parent it
 			// copies its launch target from may itself have been automatic.
 			expect(initiators).toEqual(['operator']);
+			// And it names who clicked it: the caller's label, as the caller's claim.
+			expect(launchers).toEqual([TEST_LAUNCHER]);
 			expect(started).toEqual([launched.id]);
 		} finally {
 			sqlite.close();
@@ -351,17 +359,23 @@ describe('continueRun', () => {
 		const calls: RunLaunchRequest[] = [];
 		const deps = { db, launch: fakeLaunch(db, calls), recordStart: async () => {} };
 		try {
-			await expect(continueRun(deps, 'run_missing')).rejects.toBeInstanceOf(RunControlError);
+			await expect(continueRun(deps, 'run_missing', TEST_LAUNCHER)).rejects.toBeInstanceOf(
+				RunControlError,
+			);
 
 			await seedRun(db, {
 				continuationReason: 'wall_clock_timeout',
 				id: 'run_live',
 				status: 'running',
 			});
-			await expect(continueRun(deps, 'run_live')).rejects.toBeInstanceOf(RunControlError);
+			await expect(continueRun(deps, 'run_live', TEST_LAUNCHER)).rejects.toBeInstanceOf(
+				RunControlError,
+			);
 
 			await seedRun(db, { continuationReason: 'none', id: 'run_plain', status: 'completed' });
-			await expect(continueRun(deps, 'run_plain')).rejects.toBeInstanceOf(RunControlError);
+			await expect(continueRun(deps, 'run_plain', TEST_LAUNCHER)).rejects.toBeInstanceOf(
+				RunControlError,
+			);
 
 			await seedRun(db, {
 				continuationReason: 'wall_clock_timeout',
@@ -373,7 +387,9 @@ describe('continueRun', () => {
 				id: 'run_chained_child',
 				status: 'running',
 			});
-			await expect(continueRun(deps, 'run_chained')).rejects.toBeInstanceOf(RunControlError);
+			await expect(continueRun(deps, 'run_chained', TEST_LAUNCHER)).rejects.toBeInstanceOf(
+				RunControlError,
+			);
 			expect(calls).toHaveLength(0);
 		} finally {
 			sqlite.close();
@@ -411,7 +427,10 @@ describe('continueRun', () => {
 				},
 				recordStart: async () => {},
 			};
-			const attempts = [continueRun(deps, 'run_race'), continueRun(deps, 'run_race')];
+			const attempts = [
+				continueRun(deps, 'run_race', TEST_LAUNCHER),
+				continueRun(deps, 'run_race', TEST_LAUNCHER),
+			];
 			release();
 			const results = await Promise.allSettled(attempts);
 			expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
@@ -448,6 +467,7 @@ describe('continueRun', () => {
 			await continueRun(
 				{ db, launch: fakeLaunch(db, calls), recordStart: async () => {} },
 				'run_legacy',
+				TEST_LAUNCHER,
 			);
 			expect(calls).toHaveLength(1);
 		} finally {
@@ -465,13 +485,14 @@ describe('maybeAutoChainRun', () => {
 			autoChainLimit: number;
 			autoChainRuns: boolean;
 			initiators: RunInitiator[];
+			launchers: RunLauncher[];
 		}> = {},
 	) {
 		return {
 			autoChainLimit: overrides.autoChainLimit ?? 3,
 			autoChainRuns: overrides.autoChainRuns ?? true,
 			db,
-			launch: fakeLaunch(db, calls, overrides.initiators ?? []),
+			launch: fakeLaunch(db, calls, overrides.initiators ?? [], overrides.launchers ?? []),
 			recordStart: async () => {},
 		};
 	}
@@ -557,14 +578,17 @@ describe('maybeAutoChainRun', () => {
 		const { db, sqlite } = makeDb();
 		const calls: RunLaunchRequest[] = [];
 		const initiators: RunInitiator[] = [];
+		const launchers: RunLauncher[] = [];
 		try {
 			await seedRun(db, { id: 'run_parent_auto', initiator: 'operator', status: 'failed' });
 			await maybeAutoChainRun(
-				autoDeps(db, calls, { initiators }),
+				autoDeps(db, calls, { initiators, launchers }),
 				'run_parent_auto',
 				'wall_clock_timeout',
 			);
 			expect(initiators).toEqual(['automatic']);
+			// Its launcher is derived from the chain, never copied from the parent's caller.
+			expect(launchers).toEqual([{ label: 'chain:run_parent_auto', source: 'derived' }]);
 			expect(
 				(await db.select().from(runs).where(eq(runs.id, 'run_parent_auto')))[0]?.initiator,
 			).toBe('operator');

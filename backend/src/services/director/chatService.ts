@@ -4,6 +4,7 @@ import type {
 	DirectorChatMessageRecord,
 	DirectorChatSessionRecord,
 } from 'aidd-shared';
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 
 import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { desc, eq } from 'drizzle-orm';
@@ -115,11 +116,12 @@ export class DirectorChatService {
 	async sendChatMessage(
 		sessionId: string,
 		input: DirectorChatMessageInput,
+		launcher: RunLauncher,
 	): Promise<{ assistant: DirectorChatMessageRecord; user: DirectorChatMessageRecord }> {
 		const release = chatSessionHolds.hold(sessionId);
 		if (!release) throw new HttpError(`Director chat session not found: ${sessionId}`, 404);
 		try {
-			return await this.sendHeldChatMessage(sessionId, input);
+			return await this.sendHeldChatMessage(sessionId, input, launcher);
 		} finally {
 			release();
 		}
@@ -128,6 +130,7 @@ export class DirectorChatService {
 	private async sendHeldChatMessage(
 		sessionId: string,
 		input: DirectorChatMessageInput,
+		launcher: RunLauncher,
 	): Promise<{ assistant: DirectorChatMessageRecord; user: DirectorChatMessageRecord }> {
 		const session = await this.requireChatSession(sessionId);
 		const profile = await this.profileService.ensureDefaultProfile();
@@ -165,6 +168,7 @@ export class DirectorChatService {
 				recentMessages,
 				session.id,
 				recipeCatalog,
+				launcher,
 			);
 		} catch (err) {
 			// The user message is already persisted. Persist a system message so the
@@ -261,12 +265,14 @@ export class DirectorChatService {
 		messages: DirectorChatMessageRecord[],
 		sessionId: string,
 		recipeCatalog: DirectorRecipeSummary[],
+		launcher: RunLauncher,
 	): Promise<{ actions: ChatAgentAction[]; text: string }> {
 		if (this.directAiService.isSurfaceEnabled('directorChat')) {
 			try {
 				return await this.chatAgent.runTurn({
 					allowFileEdits: this.allowChatFileEdits(),
 					fleetSummary,
+					launcher,
 					messages,
 					profile,
 					recipeCatalog,

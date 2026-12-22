@@ -11,6 +11,7 @@ import { buildPromptInput } from '../../cli/src/orchestrator/run/git.ts';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { noProjectHarness, type NoProjectHarness, settled } from './_helpers/no-project-harness.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // remediation-20261216-native-no-project-run-reaches-fleet, criterion 2: the wider boundary comes
 // only from the scheduler's own no-project launch. A fake CLI records the argv it was given in the
@@ -42,6 +43,7 @@ async function launchedArgv(h: NoProjectHarness, scope: 'explicit' | 'none'): Pr
 	const executionId = insertScheduledExecution(h.sqlite, scope);
 	const result = await h.dispatcher.dispatch({
 		executionId,
+		launcher: TEST_LAUNCHER,
 		projectPaths: [h.project],
 		scope,
 		target: { executionIntent: 'review-only', prompt: 'Review the logs.', type: 'directive' },

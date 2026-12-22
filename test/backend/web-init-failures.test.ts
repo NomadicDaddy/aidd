@@ -138,6 +138,8 @@ describe('project init failures', () => {
 
 			const response = await app.handle(
 				new Request(`http://127.0.0.1:3210/api/v1/projects/init-failures/${id}/retry`, {
+					body: JSON.stringify({ launcher: 'test' }),
+					headers: { 'content-type': 'application/json' },
 					method: 'POST',
 				}),
 			);

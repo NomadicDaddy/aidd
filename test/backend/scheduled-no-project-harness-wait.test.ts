@@ -9,6 +9,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { noProjectHarness, runProcessesExited, settled } from './_helpers/no-project-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // Roger #66204, Morticia #66208: the harness's dispose must outwait a run process that still holds
 // the temp tree after the run reads as settled. The fixture reports itself finished, then stays
@@ -45,6 +46,7 @@ describe('the no-project harness', () => {
 		});
 		const result = await h.dispatcher.dispatch({
 			executionId: insertScheduledExecution(h.sqlite, 'none'),
+			launcher: TEST_LAUNCHER,
 			projectPaths: [],
 			scope: 'none',
 			target: { executionIntent: 'review-only', prompt: 'Summarize.', type: 'directive' },

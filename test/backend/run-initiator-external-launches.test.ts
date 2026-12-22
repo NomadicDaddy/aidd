@@ -28,7 +28,10 @@ function fakeClient(): { calls: { body?: unknown; path: string }[]; client: Aidd
 		},
 		post<T = unknown>(path: string, body?: unknown): Promise<T> {
 			calls.push({ body, path });
-			return Promise.resolve({ id: 'run_1' } as T);
+			return Promise.resolve({
+				id: 'run_1',
+				messages: { assistant: { content: 'ok' } },
+			} as T);
 		},
 	};
 	return { calls, client };
@@ -48,6 +51,31 @@ describe('MCP launches', () => {
 		expect(calls[0]?.path).toBe('/api/v1/runs');
 		expect(JSON.stringify(calls[0]?.body)).not.toContain('initiator');
 	});
+
+	// Every MCP tool that can start work names a launcher: the caller's, or `mcp` when it gives none.
+	const LAUNCHING_TOOLS: [string, Record<string, unknown>][] = [
+		['launch_run', { projectDir: 'D:/applications/demo' }],
+		['launch_suggestion', { suggestionId: 'sug_1' }],
+		['run_cycle', {}],
+		['director_chat', { message: 'hello', sessionId: 'session_1' }],
+	];
+
+	for (const [tool, args] of LAUNCHING_TOOLS) {
+		test(`${tool} names mcp as the launcher when the caller names nobody`, async () => {
+			const { calls, client } = fakeClient();
+			await createToolDispatcher(client).call(tool, args);
+			expect(calls.at(-1)?.body).toMatchObject({ launcher: 'mcp' });
+		});
+
+		test(`${tool} passes the caller's launcher on unchanged, for the API to judge`, async () => {
+			const { calls, client } = fakeClient();
+			await createToolDispatcher(client).call(tool, { ...args, launcher: 'nightly-agent' });
+			expect(calls.at(-1)?.body).toMatchObject({ launcher: 'nightly-agent' });
+			// A blank label is not swapped for the default: the route refuses it with a 400.
+			await createToolDispatcher(client).call(tool, { ...args, launcher: ' ' });
+			expect(calls.at(-1)?.body).toMatchObject({ launcher: ' ' });
+		});
+	}
 });
 
 describe('CLI runs', () => {

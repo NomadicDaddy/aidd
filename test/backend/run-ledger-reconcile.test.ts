@@ -30,6 +30,7 @@ function makeRun(overrides: { id: string; projectPath: string } & Partial<RunRec
 		heartbeatAt: null,
 		initiator: null,
 		launchCommand: null,
+		launcher: null,
 		logPath: null,
 		mode: 'coding',
 		model: null,

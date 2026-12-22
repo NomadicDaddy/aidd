@@ -1,3 +1,4 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 
 import { normalizeBackendName } from 'aidd-shared/plan/types';
@@ -16,6 +17,8 @@ export interface SkillLaunchInput {
 	executionIntent?: string;
 	/** Who is starting it. Threaded to the session's runs; never inferred from `source`. */
 	initiator: RunInitiator;
+	/** Who launched it; the session and its runs record it. */
+	launcher: RunLauncher;
 	model?: string;
 	projectDir: string;
 	reasoningEffort?: string;
@@ -46,6 +49,7 @@ export class SkillLaunchService {
 		await this.skillService.readSkill(input.skillId);
 		return await this.pipelineService.launchRecipe({
 			initiator: input.initiator,
+			launcher: input.launcher,
 			launchTarget: {
 				backend,
 				model: input.model,

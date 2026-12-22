@@ -183,7 +183,7 @@ test('Run Now exposes an active-occurrence conflict as HTTP 409', async () => {
 		.use(createScheduledTaskRoutes({ scheduledTaskService: service } as unknown as WebContext));
 	const response = await app.handle(
 		new Request('http://localhost/api/v1/scheduled-tasks/task/run', {
-			body: '{}',
+			body: JSON.stringify({ launcher: 'test' }),
 			headers: { 'content-type': 'application/json' },
 			method: 'POST',
 		}),

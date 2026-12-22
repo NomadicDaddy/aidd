@@ -1,4 +1,5 @@
 import type { DirectorCycleInput } from 'aidd-shared';
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
 
 import { Database } from 'bun:sqlite';
@@ -23,6 +24,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { writeFakeCliEntrypoint } from './_helpers/heartbeat-stub.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 const DAY = 24 * 60 * 60 * 1_000;
 const OUTPUT = {
@@ -146,7 +148,12 @@ async function harness() {
 	);
 	const internals = service as unknown as {
 		chatService: DirectorChatService;
-		cycleService: { startCycle(input: DirectorCycleInput): Promise<{ cycleId: string }> };
+		cycleService: {
+			startCycle(
+				launcher: RunLauncher,
+				input: DirectorCycleInput,
+			): Promise<{ cycleId: string }>;
+		};
 	};
 	cleanups.push(async () => {
 		runService.markDisposed();
@@ -188,7 +195,7 @@ describe('Director chat sessions held against the retention sweep', () => {
 	test('a foreground cycle holds its session until its notice', async () => {
 		const h = await harness();
 		const id = await h.idleSession();
-		const running = h.service.runCycle({ sessionId: id });
+		const running = h.service.runCycle(TEST_LAUNCHER, { sessionId: id });
 		await until(() => h.asked() > 0, 'the cycle to reach Direct AI');
 		expect((await h.sweep(Date.now())).chatSessions).toBe(0);
 		h.open();
@@ -201,7 +208,7 @@ describe('Director chat sessions held against the retention sweep', () => {
 		const h = await harness();
 		const id = await h.idleSession();
 		const turn = chatSessionHolds.hold(id);
-		await h.internals.cycleService.startCycle({ sessionId: id });
+		await h.internals.cycleService.startCycle(TEST_LAUNCHER, { sessionId: id });
 		await until(() => h.asked() > 0, 'the cycle to reach Direct AI');
 		turn?.();
 		expect((await h.sweep(Date.now())).chatSessions).toBe(0);
@@ -229,7 +236,7 @@ describe('Director chat sessions held against the retention sweep', () => {
 			await paused;
 			return real();
 		};
-		const sending = h.service.sendChatMessage(id, { content: 'hello' });
+		const sending = h.service.sendChatMessage(id, { content: 'hello' }, TEST_LAUNCHER);
 		await until(() => reached, 'the turn to reach the profile');
 		expect((await h.sweep(Date.now())).chatSessions).toBe(0);
 		resume();
@@ -242,11 +249,11 @@ describe('Director chat sessions held against the retention sweep', () => {
 		const id = await h.idleSession();
 		expect(chatSessionHolds.claimForPrune([id])).toEqual([id]);
 		try {
-			await expect(h.service.sendChatMessage(id, { content: 'hello' })).rejects.toThrow(
-				'not found',
-			);
+			await expect(
+				h.service.sendChatMessage(id, { content: 'hello' }, TEST_LAUNCHER),
+			).rejects.toThrow('not found');
 			h.open();
-			await h.service.runCycle({ sessionId: id });
+			await h.service.runCycle(TEST_LAUNCHER, { sessionId: id });
 			expect(h.notices(id)).toBe(0);
 		} finally {
 			chatSessionHolds.releasePrune([id]);
@@ -259,7 +266,9 @@ describe('Director chat sessions held against the retention sweep', () => {
 		// A file where the director folder belongs makes beginCycle's mkdir reject.
 		await mkdir(h.dataDir, { recursive: true });
 		await writeFile(join(h.dataDir, 'director'), 'not a folder');
-		await expect(h.internals.cycleService.startCycle({ sessionId: id })).rejects.toThrow();
+		await expect(
+			h.internals.cycleService.startCycle(TEST_LAUNCHER, { sessionId: id }),
+		).rejects.toThrow();
 		expect(chatSessionHolds.claimForPrune([id])).toEqual([id]);
 		chatSessionHolds.releasePrune([id]);
 		await unlink(join(h.dataDir, 'director'));
@@ -268,9 +277,9 @@ describe('Director chat sessions held against the retention sweep', () => {
 				"INSERT INTO director_cycles (id, status, started_at) VALUES ('busy', 'running', ?)",
 			)
 			.run(Date.now());
-		await expect(h.internals.cycleService.startCycle({ sessionId: id })).rejects.toThrow(
-			'already running',
-		);
+		await expect(
+			h.internals.cycleService.startCycle(TEST_LAUNCHER, { sessionId: id }),
+		).rejects.toThrow('already running');
 		expect(chatSessionHolds.claimForPrune([id])).toEqual([id]);
 		chatSessionHolds.releasePrune([id]);
 	});

@@ -11,6 +11,7 @@ import {
 	settled,
 } from './_helpers/no-project-harness.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // scheduled-tasks, final block #14 and #20: a scheduled occurrence with
 // no project works in <web data dir>/scheduled-no-project, decided from the server-set execution
@@ -40,6 +41,7 @@ async function dispatchNone(
 	// A project is named on purpose: scope none ignores it, and scope explicit runs there.
 	const result = await h.dispatcher.dispatch({
 		executionId,
+		launcher: TEST_LAUNCHER,
 		projectPaths: [h.project],
 		scope,
 		target,
@@ -225,17 +227,22 @@ describe('every other launch keeps both guards', () => {
 		const projectScoped = insertScheduledExecution(h.sqlite, 'all');
 		const outside = /outside allowed roots/u;
 		await expect(
-			h.runService.launchRun(directive(h.own), { initiator: 'operator' }),
+			h.runService.launchRun(directive(h.own), {
+				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
+			}),
 		).rejects.toThrow(outside);
 		await expect(
 			h.runService.launchRun(directive(h.own), {
 				initiator: 'automatic',
+				launcher: TEST_LAUNCHER,
 				scheduledTaskExecutionId: projectScoped,
 			}),
 		).rejects.toThrow(outside);
 		await expect(
 			h.pipelineService.launchRecipe({
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				projectDir: h.own,
 				recipeId: 'noop',
 			}),
@@ -243,6 +250,7 @@ describe('every other launch keeps both guards', () => {
 		await expect(
 			h.pipelineService.launchRecipe({
 				initiator: 'automatic',
+				launcher: TEST_LAUNCHER,
 				projectDir: h.own,
 				recipeId: 'noop',
 				scheduledTaskExecutionId: projectScoped,
@@ -253,7 +261,10 @@ describe('every other launch keeps both guards', () => {
 	test('a bare root named as the project is still refused', async () => {
 		const h = await harness();
 		await expect(
-			h.runService.launchRun(directive(h.fleet), { initiator: 'operator' }),
+			h.runService.launchRun(directive(h.fleet), {
+				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
+			}),
 		).rejects.toThrow(/project root/u);
 		expect(await exists(join(h.fleet, '.aidd'))).toBe(false);
 	});

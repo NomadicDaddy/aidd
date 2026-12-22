@@ -22,6 +22,7 @@ import { ShellCommandRunner } from '../../backend/src/services/pipeline/shellCom
 import { createDirectorMode } from '../../cli/src/modes/director.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // audit-secret-handling-retention-1793522799-pipeline-shell-step-and-director-text-reaches-storage-
 // and-later-prompts-unscrubb: each retained value is scrubbed where it is produced, and each test
@@ -174,7 +175,8 @@ describe('Director cycle persistence', () => {
 			// #70895), so only a scrub before the cut keeps the 12-character fragment out.
 			const directive = `${'f'.repeat(maxProfileTextLength - 13)} ${sentinel}`;
 			const input = { directive, sessionId: 'session_s' };
-			await executeCycle(deps, 'cycle_s', dir, fleetSummary, input, dir, 'operator');
+			const provenance = { initiator: 'operator', launcher: TEST_LAUNCHER } as const;
+			await executeCycle(deps, 'cycle_s', dir, fleetSummary, input, dir, provenance);
 			expect(prompts).toHaveLength(1);
 			expect(prompts[0]).toContain('use [REDACTED]');
 			expect(prompts[0]).not.toContain(sentinel.slice(0, 12));

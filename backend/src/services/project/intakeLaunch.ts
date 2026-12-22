@@ -1,3 +1,4 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
 import type { PipelineService } from '../pipelineService.ts';
@@ -8,10 +9,12 @@ import type { PipelineService } from '../pipelineService.ts';
 export async function launchProjectIntake(
 	pipelineService: Pick<PipelineService, 'launchRecipe'>,
 	projectDir: string,
+	launcher: RunLauncher,
 	launchTarget?: LaunchTargetOverrides,
 ): Promise<{ id: string }> {
 	const session = await pipelineService.launchRecipe({
 		initiator: 'operator',
+		launcher,
 		...(launchTarget === undefined ? {} : { launchTarget }),
 		metadataOnly: true,
 		projectDir,

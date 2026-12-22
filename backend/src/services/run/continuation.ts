@@ -1,6 +1,7 @@
-import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
+import type { LaunchProvenance, RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { BackendInputName } from 'aidd-shared/plan/types';
 
+import { derivedLauncher } from 'aidd-shared/contracts/launcher';
 import { hasWallClockTimeoutMarker } from 'aidd-shared/runs/outcome';
 import { eq } from 'drizzle-orm';
 
@@ -166,17 +167,22 @@ export function buildContinuationLaunchRequest(
 export interface ContinuationLaunchDeps {
 	db: WebDatabase;
 	/**
-	 * The initiator is a parameter rather than baked into the thunk because one wiring serves both
-	 * consumers: a Continue click is 'operator', the auto-chain hook is 'automatic'. Collapsing
-	 * them would file every auto-chained follow-up as work somebody asked for.
+	 * The provenance is a parameter rather than baked into the thunk because one wiring serves both
+	 * consumers: a Continue click is 'operator' with the caller's launcher, the auto-chain hook is
+	 * 'automatic' with `chain:<parentRunId>`. Collapsing them would file every auto-chained
+	 * follow-up as work somebody asked for.
 	 */
-	launch(input: RunLaunchRequest, initiator: RunInitiator): Promise<WebRunRow>;
+	launch(input: RunLaunchRequest, provenance: LaunchProvenance): Promise<WebRunRow>;
 	/** Telemetry start for the follow-up run (same shape as the direct launch route). */
 	recordStart(run: WebRunRow): Promise<void>;
 }
 
 // One-click Continue: relaunch a continuation-eligible terminal run under its launch target.
-export async function continueRun(deps: ContinuationLaunchDeps, runId: string): Promise<WebRunRow> {
+export async function continueRun(
+	deps: ContinuationLaunchDeps,
+	runId: string,
+	launcher: RunLauncher,
+): Promise<WebRunRow> {
 	const row = await getRun(deps.db, runId);
 	if (!row) throw new RunControlError('Run not found', 404);
 	if (!TERMINAL_STATUSES.has(row.status as WebRunStatus)) {
@@ -193,7 +199,8 @@ export async function continueRun(deps: ContinuationLaunchDeps, runId: string): 
 	if (followUpId !== null) {
 		throw new RunControlError(`Run already has a follow-up run (${followUpId})`, 409);
 	}
-	const launched = await deps.launch(buildContinuationLaunchRequest(row), 'operator');
+	const provenance: LaunchProvenance = { initiator: 'operator', launcher };
+	const launched = await deps.launch(buildContinuationLaunchRequest(row), provenance);
 	await deps.recordStart(launched);
 	return launched;
 }
@@ -253,7 +260,10 @@ export async function maybeAutoChainRun(
 			return;
 		}
 		if ((await findFollowUpRunId(deps.db, runId)) !== null) return;
-		const launched = await deps.launch(buildContinuationLaunchRequest(row), 'automatic');
+		const launched = await deps.launch(buildContinuationLaunchRequest(row), {
+			initiator: 'automatic',
+			launcher: derivedLauncher(`chain:${runId}`),
+		});
 		await deps.recordStart(launched);
 		webLogger.info({ followUpRunId: launched.id, reason, runId }, 'Auto-chained follow-up run');
 	} catch (err) {

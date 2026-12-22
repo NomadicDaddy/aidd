@@ -19,6 +19,7 @@ import { ReportBuilder } from '../../../backend/src/services/pipeline/reportBuil
 import { SessionLifecycle } from '../../../backend/src/services/pipeline/sessionLifecycle.ts';
 import { StepExecutor } from '../../../backend/src/services/pipeline/stepExecutor.ts';
 import { testTempDir } from '../../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './launcher.ts';
 
 export const SESSION_ID = 'pipe_boundary';
 
@@ -179,6 +180,7 @@ export function metadataContext(projectDir: string, displayOrder = 0): Execution
 		depth: 0,
 		displayOrder,
 		initiator: 'operator',
+		launcher: TEST_LAUNCHER,
 		lineage: ['recipe'],
 		metadataOnly: true,
 		parameters: {},

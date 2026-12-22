@@ -1,3 +1,4 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
@@ -20,6 +21,8 @@ export interface LaunchPipelineInput {
 	 * future launch path, and the wrong pick files somebody's work as aidd's.
 	 */
 	initiator: RunInitiator;
+	/** Who launched the session; recorded on it and on every run it starts. */
+	launcher: RunLauncher;
 	// Session-level backend/model/effort override chosen at launch time. Wins over
 	// per-step config (the visible at-launch choice must not be silently beaten by
 	// buried step config); unset fields resolve from step config, then project/global
@@ -45,6 +48,8 @@ export interface ExecutionContext {
 	/** Carried, not recomputed: `source` cannot tell Run now apart from the timer firing. */
 	initiator: RunInitiator;
 	invocationId?: string | undefined;
+	/** Carried like `initiator`: every step and auto-fix run records the session's launcher. */
+	launcher: RunLauncher;
 	launchTarget?: LaunchTargetOverrides | undefined;
 	lineage: string[];
 	metadataOnly?: boolean | undefined;

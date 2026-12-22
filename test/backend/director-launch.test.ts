@@ -48,6 +48,7 @@ import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 function makeConfig(web: ResolvedWebConfig): { web: ResolvedWebConfig } & ResolvedConfig {
 	return {
 		cli: 'native',
@@ -957,9 +958,11 @@ describe('DirectorService chat and profile', () => {
 				role: 'Fleet Strategist',
 			});
 			const session = await chatService.createChatSession();
-			const result = await chatService.sendChatMessage(session.id, {
-				content: 'Prioritize drift in aidd and spernakit.',
-			});
+			const result = await chatService.sendChatMessage(
+				session.id,
+				{ content: 'Prioritize drift in aidd and spernakit.' },
+				TEST_LAUNCHER,
+			);
 			expect(result.user.role).toBe('user');
 			expect(result.assistant.role).toBe('assistant');
 			expect(result.assistant.content).toContain('Codex');
@@ -1003,9 +1006,11 @@ describe('DirectorService chat and profile', () => {
 			);
 			await chatService.updateProfile({ model: 'gpt-5.6-terra' });
 			const session = await chatService.createChatSession();
-			const result = await chatService.sendChatMessage(session.id, {
-				content: 'What should the next cycle do?',
-			});
+			const result = await chatService.sendChatMessage(
+				session.id,
+				{ content: 'What should the next cycle do?' },
+				TEST_LAUNCHER,
+			);
 
 			expect(result.user.content).toBe('What should the next cycle do?');
 			expect(result.assistant.content).toBe('Direct director reply.');
@@ -1052,7 +1057,11 @@ describe('DirectorService chat and profile', () => {
 				direct.runner,
 			);
 			const session = await chatService.createChatSession();
-			await chatService.sendChatMessage(session.id, { content: `rotate ${sentinel} now` });
+			await chatService.sendChatMessage(
+				session.id,
+				{ content: `rotate ${sentinel} now` },
+				TEST_LAUNCHER,
+			);
 			const rows = await db
 				.select()
 				.from(directorChatMessages)
@@ -1100,7 +1109,11 @@ describe('DirectorService chat and profile', () => {
 				() => fakeBackend('reply'),
 			);
 			const session = await chatService.createChatSession('Old chat');
-			await chatService.sendChatMessage(session.id, { content: 'Archive this context.' });
+			await chatService.sendChatMessage(
+				session.id,
+				{ content: 'Archive this context.' },
+				TEST_LAUNCHER,
+			);
 
 			await chatService.deleteChatSession(session.id);
 
@@ -1145,7 +1158,11 @@ describe('DirectorService chat and profile', () => {
 			);
 			const session = await chatService.createChatSession();
 			expect(
-				chatService.sendChatMessage(session.id, { content: 'Change the repo.' }),
+				chatService.sendChatMessage(
+					session.id,
+					{ content: 'Change the repo.' },
+					TEST_LAUNCHER,
+				),
 			).rejects.toThrow(/attempted to modify files/);
 			await Bun.sleep(10);
 			const messages = await chatService.listChatMessages(session.id);
@@ -1191,7 +1208,11 @@ describe('DirectorService chat and profile', () => {
 			);
 			const session = await chatService.createChatSession();
 			await expect(
-				chatService.sendChatMessage(session.id, { content: 'Hello director.' }),
+				chatService.sendChatMessage(
+					session.id,
+					{ content: 'Hello director.' },
+					TEST_LAUNCHER,
+				),
 			).rejects.toThrow();
 
 			const messages = await chatService.listChatMessages(session.id);
@@ -1530,7 +1551,7 @@ describe('DirectorService.runCycle context', () => {
 				role: 'Fleet Director',
 			});
 
-			const result = await cycleService.runCycle();
+			const result = await cycleService.runCycle(TEST_LAUNCHER);
 
 			expect(result.output?.suggestions).toHaveLength(1);
 			expect(result.output?.fleetSummary.totalSuggestions).toBe(1);
@@ -1598,7 +1619,7 @@ describe('DirectorService.runCycle context', () => {
 			// project under allowed roots as its host project for the launched CLI.
 			expect(projectDir).toContain('sample-project');
 
-			const result1 = await cycleService.runCycle();
+			const result1 = await cycleService.runCycle(TEST_LAUNCHER);
 			const context1Path = join(
 				config.web.dataDir,
 				'director',
@@ -1623,8 +1644,12 @@ describe('DirectorService.runCycle context', () => {
 				role: 'Cycle Overseer',
 			});
 			const session = await cycleService.createChatSession();
-			await cycleService.sendChatMessage(session.id, { content: 'Focus on aidd first.' });
-			const result2 = await cycleService.runCycle({
+			await cycleService.sendChatMessage(
+				session.id,
+				{ content: 'Focus on aidd first.' },
+				TEST_LAUNCHER,
+			);
+			const result2 = await cycleService.runCycle(TEST_LAUNCHER, {
 				directive: 'Generate one focused suggestion.',
 				sessionId: session.id,
 			});
@@ -1816,7 +1841,7 @@ describe('director API routes', () => {
 				new Request(
 					`http://localhost/api/v1/director/chat/sessions/${session.id}/messages`,
 					{
-						body: JSON.stringify({ content: '   ' }),
+						body: JSON.stringify({ content: '   ', launcher: 'test' }),
 						headers: { 'content-type': 'application/json' },
 						method: 'POST',
 					},
@@ -1865,8 +1890,8 @@ describe('director API routes', () => {
 				async listChatSessions() {
 					return [];
 				},
-				async runCycle(input: unknown) {
-					cycleInputs.push(input);
+				async runCycle(launcher: unknown, input: unknown) {
+					cycleInputs.push([launcher, input]);
 					return { cycleId: 'cycle_1', output: undefined };
 				},
 				async sendChatMessage() {
@@ -1904,25 +1929,44 @@ describe('director API routes', () => {
 			},
 		} as unknown as WebContext);
 
-		const emptyCycle = await app.handle(
+		// A cycle names who starts it; a request with no launcher is refused before any cycle.
+		const unnamedCycle = await app.handle(
 			new Request('http://localhost/api/v1/director/cycles', { method: 'POST' }),
 		);
+		expect(unnamedCycle.status).toBe(400);
+		expect(await unnamedCycle.text()).toContain('launcher');
+		expect(cycleInputs).toEqual([]);
+
+		const emptyCycle = await app.handle(
+			new Request('http://localhost/api/v1/director/cycles', {
+				body: JSON.stringify({ launcher: 'test' }),
+				headers: { 'content-type': 'application/json' },
+				method: 'POST',
+			}),
+		);
 		expect(emptyCycle.status).toBe(200);
-		expect(cycleInputs[0]).toEqual({});
+		expect(cycleInputs[0]).toEqual([TEST_LAUNCHER, {}]);
 
 		const contextCycle = await app.handle(
 			new Request('http://localhost/api/v1/director/cycles', {
-				body: JSON.stringify({ directive: 'focus', sessionId: 'session_1' }),
+				body: JSON.stringify({
+					directive: 'focus',
+					launcher: 'test',
+					sessionId: 'session_1',
+				}),
 				headers: { 'content-type': 'application/json' },
 				method: 'POST',
 			}),
 		);
 		expect(contextCycle.status).toBe(200);
-		expect(cycleInputs[1]).toEqual({ directive: 'focus', sessionId: 'session_1' });
+		expect(cycleInputs[1]).toEqual([
+			TEST_LAUNCHER,
+			{ directive: 'focus', sessionId: 'session_1' },
+		]);
 
 		const chat = await app.handle(
 			new Request('http://localhost/api/v1/director/chat/sessions/session_1/messages', {
-				body: JSON.stringify({ content: 'hello' }),
+				body: JSON.stringify({ content: 'hello', launcher: 'test' }),
 				headers: { 'content-type': 'application/json' },
 				method: 'POST',
 			}),
@@ -1953,7 +1997,7 @@ describe('DirectorService.launchSuggestion', () => {
 		try {
 			await seedSuggestion(db, { id: 'sug_fleet', projectId: null });
 
-			expect(service.launchSuggestion('sug_fleet')).rejects.toThrow(
+			expect(service.launchSuggestion('sug_fleet', TEST_LAUNCHER)).rejects.toThrow(
 				/Fleet-wide suggestions cannot be launched directly/,
 			);
 
@@ -1977,7 +2021,7 @@ describe('DirectorService.launchSuggestion', () => {
 			const projectSlug = projectDir.split(/[\\/]/).pop()!;
 			await seedSuggestion(db, { id: 'sug_proj', projectId: projectSlug });
 
-			const outcome = await service.launchSuggestion('sug_proj');
+			const outcome = await service.launchSuggestion('sug_proj', TEST_LAUNCHER);
 
 			expect(outcome.claimedElsewhere).toBe(false);
 			const launch = outcome.launch;
@@ -2082,7 +2126,10 @@ describe('DirectorService.launchSuggestion', () => {
 				},
 			);
 
-			const launch = await suggestionService.launchSuggestion('sug_recipe');
+			const launch = await suggestionService.launchSuggestion('sug_recipe', {
+				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
+			});
 
 			expect(launch).toEqual({ kind: 'pipeline', pipelineSessionId: 'pipe_recipe' });
 			expect(launchedParameters).toEqual({ feature: 'archive-cli-command-suite' });
@@ -2138,9 +2185,12 @@ describe('DirectorService.launchSuggestion', () => {
 				},
 			);
 
-			await expect(suggestionService.launchSuggestion('sug_hostile')).rejects.toThrow(
-				'captured',
-			);
+			await expect(
+				suggestionService.launchSuggestion('sug_hostile', {
+					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
+				}),
+			).rejects.toThrow('captured');
 			expect(launchedParameters).toEqual({ feature: 'archive-cli-command-suite' });
 		} finally {
 			sqlite.close();
@@ -2172,9 +2222,12 @@ describe('DirectorService.launchSuggestion', () => {
 				},
 			);
 
-			expect(suggestionService.launchSuggestion('sug_missing_recipe')).rejects.toThrow(
-				'Suggested recipe not found: invented-recipe',
-			);
+			expect(
+				suggestionService.launchSuggestion('sug_missing_recipe', {
+					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
+				}),
+			).rejects.toThrow('Suggested recipe not found: invented-recipe');
 			const row = (
 				await db.select().from(suggestions).where(eq(suggestions.id, 'sug_missing_recipe'))
 			)[0];
@@ -2202,8 +2255,8 @@ describe('DirectorService.launchSuggestion', () => {
 			await seedSuggestion(db, { id: 'sug_race', projectId: projectSlug });
 
 			const outcomes = await Promise.allSettled([
-				service.launchSuggestion('sug_race'),
-				service.launchSuggestion('sug_race'),
+				service.launchSuggestion('sug_race', TEST_LAUNCHER),
+				service.launchSuggestion('sug_race', TEST_LAUNCHER),
 			]);
 			const fulfilled = outcomes.filter(
 				(

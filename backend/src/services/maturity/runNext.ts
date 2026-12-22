@@ -1,3 +1,4 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { LaunchTargetOverrides } from 'aidd-shared/plan/launch-target';
 
 import { MATURITY_INVOCATIONS, resolveInvocation } from 'aidd-shared/metadata/maturity';
@@ -26,6 +27,8 @@ export interface MaturityRunNextDeps {
 
 export interface MaturityRunNextInput {
 	auditName?: string | undefined;
+	/** Who asked; the runs or session the action starts record it. */
+	launcher: RunLauncher;
 	launchTarget?: LaunchTargetOverrides;
 	projectId: string;
 	slug: string;
@@ -92,6 +95,7 @@ export async function dispatchMaturityRunNext(
 			const { failures, runIds } = await deps.launchAudits({
 				auditNames: [auditName],
 				initiator: 'operator',
+				launcher: input.launcher,
 				projectIds: [input.projectId],
 				...(launchTarget.backend !== undefined ? { backend: launchTarget.backend } : {}),
 				...(launchTarget.model !== undefined ? { model: launchTarget.model } : {}),
@@ -136,6 +140,7 @@ export async function dispatchMaturityRunNext(
 		case 'skill': {
 			const session = await deps.launchRecipe({
 				initiator: 'operator',
+				launcher: input.launcher,
 				launchTarget,
 				parameters: {
 					args: invocation.args ?? '',

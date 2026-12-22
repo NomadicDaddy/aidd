@@ -10,6 +10,7 @@ import { ProviderRestingError } from '../../backend/src/services/errors.ts';
 import { makeProject, makeService } from './_helpers/admission-harness.ts';
 import { type HeldRuns, withHeldRuns } from './_helpers/held-runs.ts';
 import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // The harness config's default backend is native; resting it is what every case here turns on.
 // Each case names the substitutes its config allows; with none named, config leaves the key out.
@@ -55,7 +56,10 @@ describe('web launch under provider rest', () => {
 		await withRestingNative(async ({ db, projectDir, service }) => {
 			let refused: unknown;
 			try {
-				await service.launchRun({ projectDir }, { initiator: 'automatic' });
+				await service.launchRun(
+					{ projectDir },
+					{ initiator: 'automatic', launcher: TEST_LAUNCHER },
+				);
 			} catch (error) {
 				refused = error;
 			}
@@ -75,7 +79,10 @@ describe('web launch under provider rest', () => {
 	test('a standing launch moves to an allowed substitute, records why, and tells the CLI not to decide again', async () => {
 		await withRestingNative(
 			async ({ db, projectDir, service, held }) => {
-				const run = await service.launchRun({ projectDir }, { initiator: 'automatic' });
+				const run = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'automatic', launcher: TEST_LAUNCHER },
+				);
 				await held.waitForSpawned(1);
 				const row = await db.select().from(runs).where(eq(runs.id, run.id)).get();
 				expect(row?.backend).toBe('codex');
@@ -97,7 +104,7 @@ describe('web launch under provider rest', () => {
 				try {
 					await service.launchRun(
 						{ backend: 'native', projectDir },
-						{ backendChoice: 'person', initiator: 'operator' },
+						{ backendChoice: 'person', initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 				} catch (error) {
 					refused = error;
@@ -121,7 +128,7 @@ describe('web launch under provider rest', () => {
 			try {
 				await service.launchRun(
 					{ backend: 'native', projectDir },
-					{ backendChoice: 'person', initiator: 'operator' },
+					{ backendChoice: 'person', initiator: 'operator', launcher: TEST_LAUNCHER },
 				);
 			} catch (error) {
 				refused = error;
@@ -139,7 +146,7 @@ describe('web launch under provider rest', () => {
 		await withRestingNative(async ({ db, projectDir, service, held }) => {
 			const run = await service.launchRun(
 				{ backend: 'native', ignoreRest: true, projectDir },
-				{ backendChoice: 'person', initiator: 'operator' },
+				{ backendChoice: 'person', initiator: 'operator', launcher: TEST_LAUNCHER },
 			);
 			await held.waitForSpawned(1);
 			const row = await db.select().from(runs).where(eq(runs.id, run.id)).get();

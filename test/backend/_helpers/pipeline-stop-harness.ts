@@ -20,6 +20,7 @@ import { closeEndedSessionHolds } from '../../../backend/src/services/run/sessio
 import { SkillService } from '../../../backend/src/services/skillService.ts';
 import { TelemetryService } from '../../../backend/src/services/telemetryService.ts';
 import { WebSocketHub } from '../../../backend/src/webSocketHub.ts';
+import { TEST_LAUNCHER } from './launcher.ts';
 import { unusedJournalPath } from './telemetry-journal.ts';
 
 export interface FakeRunRow {
@@ -205,6 +206,7 @@ export async function makeStopHarness(workspace: string) {
 		return pipelineService.launchRecipe({
 			hold,
 			initiator: 'operator',
+			launcher: TEST_LAUNCHER,
 			projectDir,
 			recipeId: recipe.id,
 		});

@@ -10,13 +10,13 @@ import {
 	submitProjectInterviewAnswer,
 } from '../services/interviewService.ts';
 import { readProjectFile } from '../services/project/fileContent.ts';
-import { launchProjectIntake } from '../services/project/intakeLaunch.ts';
 import {
 	createProjectProfilePreview,
 	createProjectProfilePreviews,
 	type ProfilePreviewDeps,
 } from '../services/project/profilePreview.ts';
 import { listProjectReports, submitProjectReport } from '../services/projectReports.ts';
+import { projectLaunchers } from './projectLaunchers.ts';
 import { projectLaunchTarget } from './projectLaunchTarget.ts';
 import { projectRepositoryRouteGroup } from './projectRepository.ts';
 import {
@@ -79,32 +79,34 @@ export function createProjectsRoutes(context: WebContext) {
 			)
 			.post(
 				'/',
-				async ({ body }) =>
-					await context.projectService.createProject(
+				async ({ body }) => {
+					const { launcher, ...input } = body;
+					const launch = projectLaunchers(context, launcher);
+					return await context.projectService.createProject(
 						{
-							...body,
-							description: body.description ?? null,
-							launchTarget: projectLaunchTarget(body),
-							spec: body.spec ?? null,
+							...input,
+							description: input.description ?? null,
+							launchTarget: projectLaunchTarget(input),
+							spec: input.spec ?? null,
 						},
-						(input) => context.runService.launchRun(input, { initiator: 'operator' }),
+						launch.run,
 						(projectPath) => context.runService.purgeProjectRuns(projectPath),
-						(projectDir, launchTarget) =>
-							launchProjectIntake(context.pipelineService, projectDir, launchTarget),
-					),
-				{
-					body: projectCreateBody,
+						launch.intake,
+					);
 				},
+				{ body: projectCreateBody },
 			)
 			.post(
 				'/:id/start-implementation',
-				async ({ body, params }) =>
-					await context.projectService.startImplementation(
+				async ({ body, params }) => {
+					const launch = projectLaunchers(context, body.launcher);
+					return await context.projectService.startImplementation(
 						params.id,
 						projectLaunchTarget(body),
 						(projectPath) => context.runService.hasActiveRunForProject(projectPath),
-						(input) => context.runService.launchRun(input, { initiator: 'operator' }),
-					),
+						launch.run,
+					);
+				},
 				{
 					body: projectStartImplementationBody,
 					params: projectIdParams,
@@ -131,14 +133,15 @@ export function createProjectsRoutes(context: WebContext) {
 			)
 			.post(
 				'/import',
-				async ({ body }) =>
-					await context.projectService.importProjects(
+				async ({ body }) => {
+					const launch = projectLaunchers(context, body.launcher);
+					return await context.projectService.importProjects(
 						body.candidateIds,
 						body.action ?? 'register',
-						(projectDir, launchTarget) =>
-							launchProjectIntake(context.pipelineService, projectDir, launchTarget),
+						launch.intake,
 						projectLaunchTarget(body),
-					),
+					);
+				},
 				{
 					body: projectImportBody,
 				},

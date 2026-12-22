@@ -4,6 +4,7 @@ import type { WebContext } from '../context.ts';
 
 import { HttpError } from '../services/errors.ts';
 import { suggestionsWithHoldOptions } from '../services/pipeline/holdOptions.ts';
+import { launcherBodyField, requireCallerLauncher } from './launcherField.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const profileBody = t.Object({
@@ -29,11 +30,13 @@ const createSessionBody = t.Object({
 
 const messageBody = t.Object({
 	content: t.String(),
+	launcher: launcherBodyField,
 });
 
 const cycleBody = t.Optional(
 	t.Object({
 		directive: t.Optional(t.String()),
+		launcher: launcherBodyField,
 		sessionId: t.Optional(t.String()),
 	}),
 );
@@ -58,9 +61,11 @@ export function createDirectorRoutes(context: WebContext) {
 		}))
 		.post(
 			'/cycles',
-			async ({ body }) => ({
-				cycle: await context.directorService.runCycle(body ?? {}),
-			}),
+			async ({ body }) => {
+				const { launcher, ...input } = body ?? {};
+				const caller = requireCallerLauncher(launcher);
+				return { cycle: await context.directorService.runCycle(caller, input) };
+			},
 			{ body: cycleBody },
 		)
 		.get('/chat/sessions', async () => ({
@@ -90,9 +95,17 @@ export function createDirectorRoutes(context: WebContext) {
 		)
 		.post(
 			'/chat/sessions/:id/messages',
-			async ({ body, params }) => ({
-				messages: await context.directorService.sendChatMessage(params.id, body),
-			}),
+			async ({ body, params }) => {
+				const launcher = requireCallerLauncher(body.launcher);
+				const input = { content: body.content };
+				return {
+					messages: await context.directorService.sendChatMessage(
+						params.id,
+						input,
+						launcher,
+					),
+				};
+			},
 			{ body: messageBody, params: t.Object({ id: t.String() }) },
 		)
 		.post(
@@ -111,10 +124,18 @@ export function createDirectorRoutes(context: WebContext) {
 		)
 		.post(
 			'/suggestions/:id/launch',
-			async ({ body, params }) =>
-				await context.directorService.launchSuggestion(params.id, body?.hold),
+			async ({ body, params }) => {
+				const launcher = requireCallerLauncher(body?.launcher);
+				return await context.directorService.launchSuggestion(
+					params.id,
+					launcher,
+					body?.hold,
+				);
+			},
 			{
-				body: t.Optional(t.Object({ hold: t.Optional(t.Boolean()) })),
+				body: t.Optional(
+					t.Object({ hold: t.Optional(t.Boolean()), launcher: launcherBodyField }),
+				),
 				params: t.Object({ id: t.String() }),
 			},
 		);

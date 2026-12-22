@@ -12,6 +12,7 @@ import { launchesInWorktree } from '../../backend/src/services/run/launchHold.ts
 import { initProject } from '../cli/_helpers/held-run-fixture.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { makeLauncherRoot, makeService } from './_helpers/admission-harness.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // A run that holds its work never touches the live checkout, so admission treats it as isolated, and
 // none is queued or started for a session that has ended (worktree-hold-launch-and-recipe-steps).
@@ -139,7 +140,11 @@ describe('launching a run that holds its work', () => {
 		const dir = join(workspace, 'wt', 'first');
 		const run = await service.launchRun(
 			{ backend: 'codex', mode: 'validate', projectDir },
-			{ hold: { pin: pin(dir), sessionId: 'pipe' }, initiator: 'operator' },
+			{
+				hold: { pin: pin(dir), sessionId: 'pipe' },
+				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
+			},
 		);
 		const row = (await db.select().from(runs).where(eq(runs.id, run.id)))[0];
 		expect(row).toMatchObject({ worktreeBranch: 'aidd/run-first', worktreePath: dir });
@@ -156,7 +161,7 @@ describe('launching a run that holds its work', () => {
 
 		const plain = await service.launchRun(
 			{ backend: 'codex', mode: 'validate', projectDir },
-			{ initiator: 'operator' },
+			{ initiator: 'operator', launcher: TEST_LAUNCHER },
 		);
 		const unheld = (await db.select().from(runs).where(eq(runs.id, plain.id)))[0];
 		expect(unheld?.commandArgsJson).not.toContain('--hold');
@@ -177,7 +182,7 @@ describe('launching a run that holds its work', () => {
 		});
 		const late = service.launchRun(
 			{ backend: 'codex', mode: 'validate', pipelineSessionId: 'pipe', projectDir },
-			{ hold: { sessionId: 'pipe' }, initiator: 'operator' },
+			{ hold: { sessionId: 'pipe' }, initiator: 'operator', launcher: TEST_LAUNCHER },
 		);
 		await expect(late).rejects.toThrow('The pipeline session has ended');
 		service.markDisposed();

@@ -14,6 +14,7 @@ import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import { pipelineSessions, pipelineStepResults, runs } from '../../backend/src/db/schema.ts';
 import { ManagedStepHandler } from '../../backend/src/services/pipeline/managedStepHandler.ts';
 import { deriveResumeResolution } from '../../backend/src/services/pipeline/sessionReconciler.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 const PROJECT_PATH = 'd:/applications/example';
 
@@ -66,6 +67,7 @@ describe('managed pipeline run linkage', () => {
 			depth: 0,
 			displayOrder: 1,
 			initiator: 'operator',
+			launcher: TEST_LAUNCHER,
 			lineage: ['recipe'],
 			parameters: {},
 			projectDir: PROJECT_PATH,

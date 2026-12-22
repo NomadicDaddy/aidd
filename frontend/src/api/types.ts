@@ -186,8 +186,8 @@ export type {
 	WorkingTreeResponse,
 	WorkingTreeState,
 } from './types/repository.ts';
+export type { DirectiveRunLaunchRequest, RunLaunchRequest } from './types/runLaunch.ts';
 export type {
-	DirectiveRunLaunchRequest,
 	PipelineExecutionIdentity,
 	PipelineSessionRecord,
 	PipelineSessionReport,
@@ -203,7 +203,6 @@ export type {
 	RunContinuationReason,
 	RunInitiator,
 	RunLaunchCommand,
-	RunLaunchRequest,
 	RunMode,
 	RunOutputResponse,
 	RunOutputState,

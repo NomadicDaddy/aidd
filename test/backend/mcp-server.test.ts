@@ -92,7 +92,7 @@ describe('MCP tool dispatcher', () => {
 		expect(calls[0]).toEqual({
 			method: 'POST',
 			path: '/api/v1/runs',
-			body: { projectDir: 'D:/app', mode: 'coding', simulation: true },
+			body: { launcher: 'mcp', projectDir: 'D:/app', mode: 'coding', simulation: true },
 		});
 	});
 

@@ -82,7 +82,7 @@ describe('Telegram bridge handler', () => {
 
 		expect(posts[0]?.path).toBe('/api/v1/director/chat/sessions');
 		expect(posts[1]?.path).toBe('/api/v1/director/chat/sessions/sess-1/messages');
-		expect(posts[1]?.body).toEqual({ content: 'hi' });
+		expect(posts[1]?.body).toEqual({ content: 'hi', launcher: 'telegram' });
 		expect(telegram.sent).toEqual([{ chatId: 100, text: 'hello from director' }]);
 	});
 

@@ -6,6 +6,7 @@ import type { ChatAgentToolContext } from '../../backend/src/services/director/c
 import type { FleetSummary, ProfileRow } from '../../backend/src/services/director/types.ts';
 
 import { DirectorChatAgent } from '../../backend/src/services/director/chatAgent.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // A Director Chat turn accepted a provider reply without asking why it stopped, so a reply cut off
 // for length or withheld by a content filter was shown as finished and its tool calls ran: a
@@ -84,6 +85,7 @@ function agentFor(responses: unknown[]): { agent: DirectorChatAgent; cycles: () 
 async function turn(agent: DirectorChatAgent) {
 	return agent.runTurn({
 		allowFileEdits: false,
+		launcher: TEST_LAUNCHER,
 		fleetSummary: { projects: [] } as unknown as FleetSummary,
 		messages: [message],
 		profile,

@@ -1,3 +1,5 @@
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type {
 	DashboardSummary,
 	FindingDismissalInput,
@@ -68,7 +70,7 @@ export async function startProjectImplementation(
 	return await apiSend<ProjectStartImplementationResult>(
 		`${projectApiPath(id)}/start-implementation`,
 		'POST',
-		{},
+		{ launcher: PANEL_LAUNCHER },
 	);
 }
 
@@ -219,7 +221,9 @@ export async function dismissProjectInitFailure(id: string): Promise<void> {
 }
 
 export async function retryProjectInitFailure(id: string): Promise<void> {
-	await apiSend(`/api/v1/projects/init-failures/${encodeURIComponent(id)}/retry`, 'POST');
+	await apiSend(`/api/v1/projects/init-failures/${encodeURIComponent(id)}/retry`, 'POST', {
+		launcher: PANEL_LAUNCHER,
+	});
 }
 
 /** The failure's init log as plain text, fetched with the stored access token. */
@@ -237,11 +241,15 @@ export async function importProjects(
 		action,
 		...launchTarget,
 		candidateIds,
+		launcher: PANEL_LAUNCHER,
 	});
 }
 
 export async function createProject(input: ProjectCreateInput): Promise<ProjectCreateResult> {
-	return await apiSend<ProjectCreateResult>('/api/v1/projects', 'POST', input);
+	return await apiSend<ProjectCreateResult>('/api/v1/projects', 'POST', {
+		...input,
+		launcher: PANEL_LAUNCHER,
+	});
 }
 
 export async function recommendProjectMode(

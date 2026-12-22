@@ -10,6 +10,7 @@ import {
 } from '../../backend/src/services/scheduled/noProjectDir.ts';
 import { noProjectHarness, type NoProjectHarness } from './_helpers/no-project-harness.ts';
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // scheduled-tasks, final block #21–22 (Roger #64624): the
 // no-project directory is accepted only where the filesystem actually leads inside the data
@@ -54,6 +55,7 @@ describe('a redirected no-project directory', () => {
 		for (const target of targets) {
 			const result = await h.dispatcher.dispatch({
 				executionId: insertScheduledExecution(h.sqlite, 'none'),
+				launcher: TEST_LAUNCHER,
 				projectPaths: [],
 				scope: 'none',
 				target,
@@ -76,6 +78,7 @@ describe('a redirected no-project directory', () => {
 		await symlink(missing, scheduledNoProjectPath(h.dataDir), 'junction');
 		const result = await h.dispatcher.dispatch({
 			executionId: insertScheduledExecution(h.sqlite, 'none'),
+			launcher: TEST_LAUNCHER,
 			projectPaths: [],
 			scope: 'none',
 			target: { executionIntent: 'review-only', prompt: 'Summarize.', type: 'directive' },

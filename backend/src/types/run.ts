@@ -1,3 +1,4 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 import type { BackendInputName, BackendName } from 'aidd-shared/plan/types';
 import type { AiddRunDriver } from 'aidd-shared/run-provenance';
@@ -58,6 +59,8 @@ export interface RunRecord extends AiddRunDriver, AiddRunProvenance {
 	/** Null when not recorded; never inferred after the fact. */
 	initiator: null | RunInitiator;
 	launchCommand: null | RunLaunchCommand;
+	/** Who launched it, and whether a caller named that or aidd derived it; null when not recorded. */
+	launcher: null | RunLauncher;
 	logPath: null | string;
 	mode: WebRunMode;
 	model: null | string;

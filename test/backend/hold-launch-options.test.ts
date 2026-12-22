@@ -16,6 +16,7 @@ import { suggestionsWithHoldOptions } from '../../backend/src/services/pipeline/
 import { DirectorSuggestionService } from '../../backend/src/services/director/suggestionService.ts';
 import { normalizeRecipe, recipeFilePayload } from '../../backend/src/services/recipeNormalize.ts';
 import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // Where a hold is asked for: a launch, or a recipe's own steps
 // (worktree-hold-launch-and-recipe-steps criterion 1).
@@ -76,12 +77,13 @@ describe('asking a Director launch to hold', () => {
 		const { asked, service, sqlite } = await directorHarness();
 		const launch = (...args: Parameters<typeof service.launchSuggestion>) =>
 			service.launchSuggestion(...args).catch(() => undefined);
-		await launch('run', 'operator', true);
-		await launch('recipe', 'operator', true);
+		const byHand = { initiator: 'operator', launcher: TEST_LAUNCHER } as const;
+		await launch('run', byHand, true);
+		await launch('recipe', byHand, true);
 		expect(asked.splice(0)).toEqual([{}, true]);
 		for (const initiator of ['operator', 'automatic'] as const) {
-			await launch('run', initiator);
-			await launch('recipe', initiator);
+			await launch('run', { initiator, launcher: TEST_LAUNCHER });
+			await launch('recipe', { initiator, launcher: TEST_LAUNCHER });
 			expect(asked.splice(0)).toEqual([undefined, false]);
 		}
 		sqlite.close();
@@ -98,15 +100,15 @@ describe('asking a Director launch to hold', () => {
 			},
 		} as unknown as WebContext);
 		const path = '/director/suggestions/s/launch';
-		for (const body of [undefined, {}, { hold: true }, { hold: false }])
+		const launcher = 'test';
+		for (const body of [{ launcher }, { hold: true, launcher }, { hold: false, launcher }])
 			expect((await app.handle(post(path, body))).status).toBe(200);
 		expect(seen).toEqual([
-			['s', undefined],
-			['s', undefined],
-			['s', true],
-			['s', false],
+			['s', TEST_LAUNCHER, undefined],
+			['s', TEST_LAUNCHER, true],
+			['s', TEST_LAUNCHER, false],
 		]);
-		expect((await app.handle(post(path, { hold: 'yes' }))).status).not.toBe(200);
+		expect((await app.handle(post(path, { hold: 'yes', launcher }))).status).not.toBe(200);
 	});
 });
 
@@ -121,7 +123,11 @@ describe('asking a recipe launch to hold', () => {
 				},
 			},
 		} as unknown as WebContext);
-		for (const body of [{ hold: true, projectDir: 'D:/p' }, { projectDir: 'D:/p' }])
+		const launcher = 'test';
+		for (const body of [
+			{ hold: true, launcher, projectDir: 'D:/p' },
+			{ launcher, projectDir: 'D:/p' },
+		])
 			expect((await app.handle(post('/recipes/coding/launch', body))).status).toBe(200);
 		expect(seen).toEqual([true, undefined]);
 	});

@@ -1,3 +1,5 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
+
 import { describe, expect, test } from 'bun:test';
 
 import type { AuditService } from '../../backend/src/services/auditService.ts';
@@ -7,6 +9,7 @@ import type { SkillLaunchService } from '../../backend/src/services/skillLaunchS
 
 import { ProjectBusyError } from '../../backend/src/services/errors.ts';
 import { ScheduledTaskDispatcher } from '../../backend/src/services/scheduled/dispatch.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // What ScheduledTaskService passes: aidd's own no-project directory (scheduled/noProjectDir.ts).
 const NO_PROJECT_DIR = 'D:/applications/aidd/data/scheduled-no-project';
@@ -62,6 +65,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as PipelineService;
 		const result = await dispatcher({ pipeline }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/one', 'D:/two', 'D:/three'],
 			scope: 'all',
 			target: { applyChanges: true, recipeId: 'recipe', type: 'recipe' },
@@ -85,6 +89,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as PipelineService;
 		const result = await dispatcher({ pipeline }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/demo'],
 			scope: 'all',
 			target: { applyChanges: true, recipeId: 'recipe', type: 'recipe' },
@@ -106,6 +111,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as PipelineService;
 		const result = await dispatcher({ pipeline }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/busy', 'D:/free'],
 			scope: 'all',
 			target: { applyChanges: true, recipeId: 'recipe', type: 'recipe' },
@@ -127,6 +133,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as SkillLaunchService;
 		const result = await dispatcher({ skill }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/project'],
 			scope: 'explicit',
 			target: {
@@ -161,6 +168,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as DirectiveLaunchService;
 		const result = await dispatcher({ directive }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/one', 'D:/two'],
 			scope: 'all',
 			target: {
@@ -198,6 +206,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as DirectiveLaunchService;
 		const result = await dispatcher({ directive }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/one'],
 			scope: 'explicit',
 			target: {
@@ -221,6 +230,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as DirectiveLaunchService;
 		const result = await dispatcher({ directive }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			// The runtime resolves nothing for this scope, but a stray path must not fan it out:
 			// an instruction that reads the whole fleet would run once per repository.
 			projectPaths: ['D:/one', 'D:/two'],
@@ -248,6 +258,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as AuditService;
 		const result = await dispatcher({ audit }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/project'],
 			scope: 'explicit',
 			target: { auditAll: true, auditNames: [], review: true, type: 'audit' },
@@ -269,6 +280,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as SkillLaunchService;
 		const result = await dispatcher({ skill }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			// The runtime resolves nothing for this scope, but a stray path must not fan it out.
 			projectPaths: ['D:/one', 'D:/two'],
 			scope: 'none',
@@ -294,6 +306,7 @@ describe('scheduled target dispatch', () => {
 		} as unknown as SkillLaunchService;
 		const result = await dispatcher({ skill }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: [],
 			scope: 'none',
 			target: {
@@ -327,6 +340,7 @@ describe('scheduled dispatch availability', () => {
 		} as unknown as SkillLaunchService;
 		const result = await dispatcher({ skill }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/project'],
 			scope: 'explicit',
 			target: skillTarget,
@@ -345,6 +359,7 @@ describe('scheduled dispatch availability', () => {
 		});
 		const result = await dispatcherWithCycle.dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: [],
 			scope: 'none',
 			target: { type: 'director' },
@@ -366,6 +381,7 @@ describe('scheduled dispatch availability', () => {
 		} as unknown as SkillLaunchService;
 		const result = await dispatcher({ skill }).dispatch({
 			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
 			projectPaths: ['D:/project'],
 			scope: 'explicit',
 			target: skillTarget,
@@ -392,31 +408,33 @@ type DispatchInput = Parameters<ScheduledTaskDispatcher['dispatch']>[0];
  *
  * These tests keep provenance aligned across all four launch surfaces.
  */
-async function initiatorSeenBy(
+async function provenanceSeenBy(
 	target: DispatchInput['target'],
 	trigger: DispatchInput['trigger'],
-): Promise<unknown> {
-	const seen: unknown[] = [];
-	const captureSession = async (input: { initiator?: unknown }) => {
-		seen.push(input.initiator);
+	launcher: RunLauncher = TEST_LAUNCHER,
+): Promise<{ initiator?: unknown; launcher?: unknown } | undefined> {
+	const seen: { initiator?: unknown; launcher?: unknown }[] = [];
+	const captureSession = async (input: { initiator?: unknown; launcher?: unknown }) => {
+		seen.push({ initiator: input.initiator, launcher: input.launcher });
 		return { id: 'session', status: 'queued' };
 	};
 	const instance = dispatcher({
 		audit: {
-			launchAuditsForPaths: async (input: { initiator?: unknown }) => {
-				seen.push(input.initiator);
+			launchAuditsForPaths: async (input: { initiator?: unknown; launcher?: unknown }) => {
+				seen.push({ initiator: input.initiator, launcher: input.launcher });
 				return { failures: [], runIds: ['run-1'] };
 			},
 		} as unknown as AuditService,
 		pipeline: { launchRecipe: captureSession } as unknown as PipelineService,
 		skill: { launchSkill: captureSession } as unknown as SkillLaunchService,
 	});
-	instance.setDirectorCycleLauncher(async (_executionId, initiator) => {
-		seen.push(initiator);
+	instance.setDirectorCycleLauncher(async (_executionId, provenance) => {
+		seen.push(provenance);
 		return { cycleId: 'cycle-1' };
 	});
 	await instance.dispatch({
 		executionId: 'execution',
+		launcher,
 		projectPaths: ['D:/project'],
 		scope: 'explicit',
 		target,
@@ -446,21 +464,33 @@ const DISPATCH_TARGETS: { label: string; target: DispatchInput['target'] }[] = [
 describe('the initiator a scheduled occurrence stamps on its work', () => {
 	for (const { label, target } of DISPATCH_TARGETS) {
 		test(`Run now on ${label} is the operator's work`, async () => {
-			expect(await initiatorSeenBy(target, 'manual')).toBe('operator');
+			expect((await provenanceSeenBy(target, 'manual'))?.initiator).toBe('operator');
 		});
 
 		test(`the timer firing on ${label} is aidd's own`, async () => {
-			expect(await initiatorSeenBy(target, 'scheduled')).toBe('automatic');
+			expect((await provenanceSeenBy(target, 'scheduled'))?.initiator).toBe('automatic');
+		});
+
+		test(`${label} records the occurrence's launcher`, async () => {
+			// The runtime names it: `schedule:<taskId>` for the timer, the caller for Run now. The
+			// dispatcher passes it on unchanged to whatever the occurrence starts.
+			const timer: RunLauncher = { label: 'schedule:scheduled_task_1', source: 'derived' };
+			expect((await provenanceSeenBy(target, 'scheduled', timer))?.launcher).toEqual(timer);
+			expect((await provenanceSeenBy(target, 'manual'))?.launcher).toEqual(TEST_LAUNCHER);
 		});
 	}
 
 	test('a catch-up sweep is aidd deciding, because nobody asked for it', async () => {
 		// Work that came due while aidd was not running. It reaches the same launchers a Run now
 		// does, and must not borrow the operator's name on the way.
-		expect(await initiatorSeenBy({ type: 'director' }, 'catch_up')).toBe('automatic');
+		expect((await provenanceSeenBy({ type: 'director' }, 'catch_up'))?.initiator).toBe(
+			'automatic',
+		);
 	});
 
 	test('Run now is recorded as the person who pressed it', async () => {
-		expect(await initiatorSeenBy({ type: 'director' }, 'manual')).toBe('operator');
+		expect((await provenanceSeenBy({ type: 'director' }, 'manual'))?.initiator).toBe(
+			'operator',
+		);
 	});
 });

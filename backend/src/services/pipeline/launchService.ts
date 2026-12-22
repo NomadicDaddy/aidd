@@ -1,4 +1,5 @@
 import { sha256Json } from 'aidd-shared/content-hash';
+import { launcherColumns } from 'aidd-shared/contracts/launcher';
 import { asRunInitiator } from 'aidd-shared/metadata/active-runs';
 import { isGitRepository } from 'aidd-shared/pipeline/writeAllowlist';
 import { basename } from 'node:path';
@@ -26,7 +27,7 @@ import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
 import { recipeHolds } from './heldRecipe.ts';
 import { createPipelineSessionId, parseSessionParameters, resolveParameters } from './helpers.ts';
-import { launchTargetFromSessionRow, normalizeLaunchTarget } from './launchTarget.ts';
+import { normalizeLaunchTarget, resumedLaunch } from './launchTarget.ts';
 import { holdSessionApp } from './sessionApp.ts';
 import { PipelineSessionExecutor } from './sessionExecutor.ts';
 
@@ -125,6 +126,7 @@ export class LaunchService {
 				id: sessionId,
 				initiator: input.initiator,
 				launchBackend: launchTarget?.backend ?? null,
+				...launcherColumns(input.launcher),
 				launchModel: launchTarget?.model ?? null,
 				launchReasoningEffort: launchTarget?.reasoningEffort ?? null,
 				metadataOnly: metadataOnly ? 1 : 0,
@@ -185,6 +187,7 @@ export class LaunchService {
 				hold,
 				initiator: input.initiator,
 				invocationId,
+				launcher: input.launcher,
 				launchTarget,
 				lineage: [recipe.id],
 				metadataOnly,
@@ -237,7 +240,7 @@ export class LaunchService {
 			initiator:
 				asRunInitiator(input.session.initiator) ??
 				(input.session.scheduledTaskExecutionId ? 'automatic' : 'operator'),
-			launchTarget: launchTargetFromSessionRow(input.session),
+			...resumedLaunch(input.session),
 			lineage: [input.recipe.id],
 			metadataOnly: input.session.metadataOnly === 1,
 			parameters,
@@ -274,11 +277,11 @@ export class LaunchService {
 	/**
 	 * Recovers the session's root invocation, then resumes.
 	 *
-	 * The context above reads `initiator` and `launchTarget` back off the session row for one
-	 * reason: this is the same session, and what it recorded at launch stays true across a web
-	 * restart. Its root invocation is the same kind of fact, but it lives in the telemetry event
-	 * rather than on the row, so it is fetched here — before any step runs, because a step that
-	 * starts without it records a child event with a parent resource id and a NULL parent
+	 * The context above reads `initiator`, `launcher` and `launchTarget` back off the session row
+	 * for one reason: this is the same session, and what it recorded at launch stays true across a
+	 * web restart. Its root invocation is the same kind of fact, but it lives in the telemetry
+	 * event rather than on the row, so it is fetched here — before any step runs, because a step
+	 * that starts without it records a child event with a parent resource id and a NULL parent
 	 * invocation, which the nested/top-level split on /telemetry counts as a top-level launch.
 	 * @param recipe
 	 * @param context

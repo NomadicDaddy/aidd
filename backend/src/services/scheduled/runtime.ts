@@ -1,9 +1,11 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type {
 	ScheduledExecutionTrigger,
 	ScheduledTask,
 	ScheduledTaskTarget,
 } from 'aidd-shared/contracts/scheduled-tasks';
 
+import { derivedLauncher } from 'aidd-shared/contracts/launcher';
 import { eq } from 'drizzle-orm';
 
 import type { WebDatabaseHandle } from '../../db/client.ts';
@@ -94,12 +96,12 @@ export class ScheduledTaskRuntime {
 		this.runTick(false);
 	}
 
-	async runNow(task: ScheduledTask): Promise<void> {
+	async runNow(task: ScheduledTask, launcher: RunLauncher): Promise<void> {
 		const result = await this.claim(task, 'manual', null, null);
 		if (result.kind === 'active')
 			throw new HttpError('This task already has an active execution.', 409);
 		if (result.kind !== 'claimed') throw new HttpError('Scheduled task is unavailable.', 409);
-		await this.dispatchClaim(result, 'manual');
+		await this.dispatchClaim(result, 'manual', launcher);
 		// Run Now dispatches outside the timer, which was armed for a task that is not due yet and so
 		// can be sleeping for the best part of an hour. Re-arming here drops the runtime onto the
 		// active reconcile cadence, instead of leaving the occurrence reading "running" long after
@@ -154,15 +156,7 @@ export class ScheduledTaskRuntime {
 			);
 			for (const task of due) {
 				try {
-					const expected = task.nextRunAt!;
-					const trigger = catchUp ? 'catch_up' : 'scheduled';
-					const result = await this.claim(
-						task,
-						trigger,
-						expected,
-						nextOccurrence(task.schedule, now),
-					);
-					if (result.kind === 'claimed') await this.dispatchClaim(result, trigger);
+					await this.dispatchDue(task, catchUp ? 'catch_up' : 'scheduled', now);
 				} catch (err) {
 					failed = true;
 					webLogger.error(
@@ -180,15 +174,32 @@ export class ScheduledTaskRuntime {
 		}
 	}
 
+	// A timer-started occurrence names its schedule as the launcher; aidd derives it, no caller does.
+	private async dispatchDue(
+		task: ScheduledTask,
+		trigger: ScheduledExecutionTrigger,
+		now: number,
+	): Promise<void> {
+		const result = await this.claim(
+			task,
+			trigger,
+			task.nextRunAt!,
+			nextOccurrence(task.schedule, now),
+		);
+		if (result.kind !== 'claimed') return;
+		await this.dispatchClaim(result, trigger, derivedLauncher(`schedule:${task.id}`));
+	}
+
 	// The trigger travels with the claim rather than being re-derived downstream: the claim row
 	// already records it, and losing it here would make Run now look timer-started in run history.
 	private async dispatchClaim(
 		result: Extract<ClaimScheduledTaskResult, { kind: 'claimed' }>,
 		trigger: ScheduledExecutionTrigger,
+		launcher: RunLauncher,
 	): Promise<void> {
 		this.dispatching.add(result.executionId);
 		try {
-			await this.dispatchClaimed(result, trigger);
+			await this.dispatchClaimed(result, trigger, launcher);
 		} finally {
 			this.dispatching.delete(result.executionId);
 		}
@@ -197,6 +208,7 @@ export class ScheduledTaskRuntime {
 	private async dispatchClaimed(
 		result: Extract<ClaimScheduledTaskResult, { kind: 'claimed' }>,
 		trigger: ScheduledExecutionTrigger,
+		launcher: RunLauncher,
 	): Promise<void> {
 		await this.database.db
 			.update(scheduledTaskExecutions)
@@ -228,6 +240,7 @@ export class ScheduledTaskRuntime {
 		}
 		const dispatched = await this.dispatcher.dispatch({
 			executionId: result.executionId,
+			launcher,
 			projectPaths: result.projectPaths,
 			scope: result.projectScope,
 			target,

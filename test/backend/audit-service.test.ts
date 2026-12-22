@@ -10,6 +10,7 @@ import { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 function makeConfig(
 	auditsEnabled: boolean,
 	overrides: Partial<ResolvedConfig> = {},
@@ -322,6 +323,7 @@ describe('audit service', () => {
 				service.launchAudits({
 					auditNames: ['SECURITY'],
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					projectIds: [join(rootDir, 'project')],
 				}),
 			).rejects.toThrow('Audits are disabled.');
@@ -337,6 +339,7 @@ describe('audit service', () => {
 				auditNames: ['SECURITY'],
 				backend: 'codex',
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				model: 'override-model',
 				projectIds: ['p1', 'p2'],
 				reasoningEffort: 'high',
@@ -377,6 +380,7 @@ describe('audit service', () => {
 				{
 					auditNames: ['SECURITY'],
 					initiator,
+					launcher: TEST_LAUNCHER,
 					projectIds: ['p1'],
 					...(source ? { source } : {}),
 				},
@@ -406,6 +410,7 @@ describe('audit service', () => {
 				// Even a stray auditNames payload must be ignored when auditAll is set.
 				auditNames: ['SECURITY'],
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				projectIds: ['p1', 'p2'],
 			},
 			{
@@ -434,7 +439,12 @@ describe('audit service', () => {
 	test('auditAll launches all audits without requiring auditNames', async () => {
 		const requests: Record<string, unknown>[] = [];
 		const result = await launchAuditsImpl(
-			{ auditAll: true, initiator: 'operator', projectIds: ['only'] },
+			{
+				auditAll: true,
+				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
+				projectIds: ['only'],
+			},
 			{
 				auditsEnabled: true,
 				launchRun: (async (request: Record<string, unknown>) => {
@@ -456,6 +466,7 @@ describe('audit service', () => {
 			{
 				auditNames: ['SECURITY', 'HYGIENE'],
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				projectIds: ['p1'],
 				review: true,
 			},
@@ -496,7 +507,13 @@ describe('audit service', () => {
 	test('audit-all review stays a directive run and never becomes a fresh --audit-all run', async () => {
 		const requests: Record<string, unknown>[] = [];
 		const result = await launchAuditsImpl(
-			{ auditAll: true, initiator: 'operator', projectIds: ['p1'], review: true },
+			{
+				auditAll: true,
+				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
+				projectIds: ['p1'],
+				review: true,
+			},
 			{
 				auditsEnabled: true,
 				launchRun: (async (request: Record<string, unknown>) => {
@@ -519,7 +536,12 @@ describe('audit service', () => {
 	test('rejects a launch with neither auditAll nor audit names selected', async () => {
 		await expect(
 			launchAuditsImpl(
-				{ auditNames: [], initiator: 'operator', projectIds: ['p1'] },
+				{
+					auditNames: [],
+					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
+					projectIds: ['p1'],
+				},
 				{
 					auditsEnabled: true,
 					launchRun: (async () => ({ id: 'run_1' })) as unknown as Parameters<

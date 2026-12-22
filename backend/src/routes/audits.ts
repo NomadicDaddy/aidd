@@ -3,6 +3,7 @@ import { Elysia, t } from 'elysia';
 
 import type { WebContext } from '../context.ts';
 
+import { launcherBodyField, requireCallerLauncher } from './launcherField.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const safeModelArg = t.String({ pattern: SAFE_BACKEND_ARG_PATTERN });
@@ -19,6 +20,7 @@ const auditLaunchBody = t.Object({
 	auditNames: t.Optional(t.Array(t.String())),
 	// Optional launch-target override applied to every launched audit/review run.
 	backend: t.Optional(backendNameBody),
+	launcher: launcherBodyField,
 	model: t.Optional(safeModelArg),
 	projectIds: t.Array(t.String(), { minItems: 1 }),
 	reasoningEffort: t.Optional(safeModelArg),
@@ -90,13 +92,17 @@ export function createAuditsRoutes(context: WebContext) {
 		)
 		.post(
 			'/launch',
-			async ({ body }) => ({
-				// Stamped here rather than taken from the body: a client cannot be trusted to say
-				// who started something, and a request that reached this route came from a person
-				// on the audits page. The scheduler's audit sweeps go through
-				// `launchAuditsForPaths` and carry the occurrence's own answer.
-				result: await auditService().launchAudits({ ...body, initiator: 'operator' }),
-			}),
+			async ({ body }) => {
+				const { launcher, ...input } = body;
+				const caller = requireCallerLauncher(launcher);
+				// The initiator is stamped here rather than taken from the body: a client cannot be
+				// trusted to say who started something, and a request that reached this route came
+				// from a person on the audits page. The launcher is the caller's claim, kept as one.
+				// The scheduler's audit sweeps go through `launchAuditsForPaths` and carry the
+				// occurrence's own answer.
+				const request = { ...input, initiator: 'operator' as const, launcher: caller };
+				return { result: await auditService().launchAudits(request) };
+			},
 			{ body: auditLaunchBody },
 		);
 }

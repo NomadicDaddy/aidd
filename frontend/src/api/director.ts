@@ -1,3 +1,5 @@
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type {
 	DirectorChatMessage,
 	DirectorChatMessageInput,
@@ -36,7 +38,7 @@ export async function launchSuggestion(launch: {
 	return await apiSend<OperatorLaunchOutcome>(
 		`/api/v1/director/suggestions/${launch.id}/launch`,
 		'POST',
-		{ hold: launch.hold },
+		{ hold: launch.hold, launcher: PANEL_LAUNCHER },
 	);
 }
 
@@ -82,7 +84,10 @@ export async function sendChatMessage(
 ): Promise<{ assistant: DirectorChatMessage; user: DirectorChatMessage }> {
 	const response = await apiSend<{
 		messages: { assistant: DirectorChatMessage; user: DirectorChatMessage };
-	}>(`/api/v1/director/chat/sessions/${sessionId}/messages`, 'POST', { content });
+	}>(`/api/v1/director/chat/sessions/${sessionId}/messages`, 'POST', {
+		content,
+		launcher: PANEL_LAUNCHER,
+	});
 	return response.messages;
 }
 
@@ -90,7 +95,7 @@ export async function triggerDirectorCycle(input?: DirectorCycleInput): Promise<
 	const response = await apiSend<{ cycle: { cycleId: string } }>(
 		'/api/v1/director/cycles',
 		'POST',
-		input,
+		{ ...input, launcher: PANEL_LAUNCHER },
 	);
 	return response.cycle.cycleId;
 }

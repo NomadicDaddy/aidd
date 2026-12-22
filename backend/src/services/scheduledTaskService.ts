@@ -1,3 +1,4 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type {
 	ScheduledSchedulePreview,
 	ScheduledTask,
@@ -172,11 +173,11 @@ export class ScheduledTaskService {
 		this.runtime.wake();
 	}
 
-	async runNow(id: string): Promise<ScheduledTaskExecution> {
+	async runNow(id: string, launcher: RunLauncher): Promise<ScheduledTaskExecution> {
 		const task = await this.detail(id);
 		if (task.state === 'archived') throw new HttpError('Archived tasks cannot run.', 409);
 		await this.validator.validateTarget(task.target, true);
-		await this.runtime.runNow(task);
+		await this.runtime.runNow(task, launcher);
 		const execution = (await this.repository.executions(id, 1))[0];
 		if (!execution) throw new Error('Scheduled execution was not recorded.');
 		return execution;

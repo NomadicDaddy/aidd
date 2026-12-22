@@ -7,6 +7,7 @@ import { pipelineSessions } from '../../backend/src/db/schema.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { makeStopHarness, waitFor } from './_helpers/pipeline-stop-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // Web shutdown closes pipeline admission first, so no new or resumed session starts; a session
 // already running carries on, and any recording it makes after the seal journals its intent.
@@ -67,6 +68,7 @@ describe('pipeline admission at shutdown', () => {
 			};
 			const launch = harness.pipelineService.launchRecipe({
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				projectDir: harness.projectDir,
 				recipeId: oneRunStep.id,
 			});
@@ -96,6 +98,7 @@ describe('pipeline admission at shutdown', () => {
 			};
 			const launch = harness.pipelineService.launchRecipe({
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				projectDir: harness.projectDir,
 				recipeId: oneRunStep.id,
 			});

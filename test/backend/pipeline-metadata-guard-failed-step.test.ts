@@ -22,6 +22,7 @@ import {
 import { executeStep } from '../../backend/src/services/pipeline/stepRunner.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 const SESSION_ID = 'pipe_guard';
 
@@ -97,6 +98,7 @@ describe('metadata-only guard on a step that fails', () => {
 				depth: 0,
 				displayOrder: 0,
 				initiator: 'operator',
+				launcher: TEST_LAUNCHER,
 				lineage: [],
 				metadataOnly: true,
 				parameters: {},
@@ -187,6 +189,7 @@ describe('metadata-only guard on a step that is stopped', () => {
 					depth: 0,
 					displayOrder: 0,
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					lineage: [],
 					metadataOnly: true,
 					parameters: {},
@@ -246,6 +249,7 @@ describe('metadata-only guard on a step that is stopped', () => {
 					depth: 0,
 					displayOrder: 0,
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					lineage: [],
 					metadataOnly: true,
 					parameters: {},

@@ -71,6 +71,7 @@ export async function launchAuditsImpl(
 				// Stamped by whoever asked, never inferred from the surface: a Run now on a
 				// scheduled audit task arrives with source 'scheduled' and a person watching it.
 				initiator: input.initiator,
+				launcher: input.launcher,
 				...(input.scheduledTaskExecutionId
 					? { scheduledTaskExecutionId: input.scheduledTaskExecutionId }
 					: {}),

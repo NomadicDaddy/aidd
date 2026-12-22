@@ -31,6 +31,7 @@ function makeRun(overrides: Partial<RunRecord>): RunRecord {
 		id: 'run-output-copy',
 		initiator: 'operator',
 		launchCommand: null,
+		launcher: null,
 		logPath: 'D:\\logs\\run-output-copy.log',
 		mode: 'coding',
 		model: null,

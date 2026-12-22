@@ -8,9 +8,10 @@ import type {
 	DirectorProfileRecord,
 	DirectorProfileUpdate,
 } from 'aidd-shared';
-import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
+import type { LaunchProvenance, RunLauncher } from 'aidd-shared/contracts/launcher';
 
 import { createBackend } from 'aidd-shared/backends/factory';
+import { derivedLauncher } from 'aidd-shared/contracts/launcher';
 
 import type { WebDatabase } from '../db/client.ts';
 import type { DbCommands } from '../db/commands.ts';
@@ -28,13 +29,11 @@ import {
 	readDirtyFileCount,
 } from './director/autoLaunchWiring.ts';
 import { DirectorChatAgent } from './director/chatAgent.ts';
+import { chatLaunchTools } from './director/chatLaunchTools.ts';
 import { DirectorChatService } from './director/chatService.ts';
 import { DirectorCycleService } from './director/cycleService.ts';
 import { DirectorFleetSummaryService } from './director/fleetSummaryService.ts';
-import {
-	launchSuggestionForOperator,
-	refuseManualOnlyChatLaunch,
-} from './director/operatorLaunch.ts';
+import { launchSuggestionForOperator } from './director/operatorLaunch.ts';
 import { DirectorProfileService } from './director/profileService.ts';
 import { runCycleAutoLaunch } from './director/suggestionAutoLaunch.ts';
 import { DirectorSuggestionService } from './director/suggestionService.ts';
@@ -78,6 +77,12 @@ export class DirectorService {
 		// long after construction completes. This breaks the chatService <-> cycleService cycle
 		// without a hard constructor ordering dependency.
 		const toolContext: ChatAgentToolContext = {
+			...chatLaunchTools({
+				cycles: () => this.cycleService,
+				db,
+				runService,
+				suggestions: () => this.suggestionService,
+			}),
 			dismissSuggestion: async (id) => {
 				const dismissed = await this.suggestionService.dismissSuggestion(id);
 				if (!dismissed)
@@ -91,36 +96,11 @@ export class DirectorService {
 			},
 			getRun: (id) => runService.getRun(id),
 			killRun: (id) => runService.killRun(id),
-			launchRun: async (input) => {
-				// The chat agent launches on a request somebody made a moment ago: it is a proxy
-				// for a person, not a background trigger, so its runs are recorded as operator work.
-				const run = await runService.launchRun(input, { initiator: 'operator' });
-				return { id: run.id, mode: run.mode, projectName: run.projectName };
-			},
-			launchSuggestion: async (id) => {
-				// A manual-only recipe is refused here, before the claim; the web route is not.
-				await refuseManualOnlyChatLaunch(db, id);
-				// Same absorption a person gets on the web route: the agent is asking on somebody's
-				// behalf, so losing the race to the Director's own launcher is not a failure to
-				// report — but it is also not a launch to take credit for, hence alreadyRunning.
-				const outcome = await launchSuggestionForOperator(db, id, () =>
-					this.suggestionService.launchSuggestion(id),
-				);
-				return {
-					id,
-					...(outcome.claimedElsewhere ? { alreadyRunning: true as const } : {}),
-					...(outcome.launch?.kind === 'pipeline'
-						? { pipelineSessionId: outcome.launch.pipelineSessionId }
-						: {}),
-					...(outcome.launch?.kind === 'run' ? { runId: outcome.launch.runId } : {}),
-				};
-			},
 			listProjects: () => projectService.listProjects(),
 			listSuggestions: () => this.suggestionService.listSuggestions(),
 			readRunOutput: (id) => runService.readOutput(id),
 			resolveDiscoveredProject: (projectId) =>
 				projectService.resolveDiscoveredProject(projectId),
-			startCycle: (input) => this.cycleService.startCycle(input),
 			stopRun: (id) => runService.stopRun(id),
 		};
 		const chatAgent = new DirectorChatAgent({
@@ -171,7 +151,10 @@ export class DirectorService {
 							dirtyTreeThreshold: this.config.dirtyTreeThreshold,
 							hasActiveWorkForProject: projectBusy,
 							launch: (id) =>
-								this.suggestionService.launchSuggestion(id, 'automatic'),
+								this.suggestionService.launchSuggestion(id, {
+									initiator: 'automatic',
+									launcher: derivedLauncher(`director-cycle:${cycleId}`),
+								}),
 							listPending: (id) =>
 								this.suggestionService.listCyclePendingSuggestions(id),
 							readDirtyFileCount,
@@ -235,11 +218,12 @@ export class DirectorService {
 	async sendChatMessage(
 		sessionId: string,
 		input: DirectorChatMessageInput,
+		launcher: RunLauncher,
 	): Promise<{
 		assistant: DirectorChatMessageRecord;
 		user: DirectorChatMessageRecord;
 	}> {
-		return this.chatService.sendChatMessage(sessionId, input);
+		return this.chatService.sendChatMessage(sessionId, input, launcher);
 	}
 
 	async dismissSuggestion(id: string): Promise<boolean> {
@@ -258,12 +242,17 @@ export class DirectorService {
 	 * because it is, and shown no error for a race they could not have known about.
 	 *
 	 * @param id The suggestion being launched.
+	 * @param launcher Who asked; the run or session records it.
 	 * @param hold Whether to keep its work on a branch for review.
 	 * @returns What is in flight, and whether something else had already claimed it.
 	 */
-	async launchSuggestion(id: string, hold = false): Promise<OperatorLaunchOutcome> {
+	async launchSuggestion(
+		id: string,
+		launcher: RunLauncher,
+		hold = false,
+	): Promise<OperatorLaunchOutcome> {
 		return launchSuggestionForOperator(this.db, id, () =>
-			this.suggestionService.launchSuggestion(id, 'operator', hold),
+			this.suggestionService.launchSuggestion(id, { initiator: 'operator', launcher }, hold),
 		);
 	}
 
@@ -280,14 +269,15 @@ export class DirectorService {
 	// rather than in a private timer here.
 	startScheduledCycle(
 		scheduledTaskExecutionId: string,
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 	): Promise<{ cycleId: string } | { skipped: string }> {
-		return this.cycleService.startScheduledCycle(scheduledTaskExecutionId, initiator);
+		return this.cycleService.startScheduledCycle(scheduledTaskExecutionId, provenance);
 	}
 
 	async runCycle(
+		launcher: RunLauncher,
 		input: DirectorCycleInput = {},
 	): Promise<{ cycleId: string; output: DirectorOutput | undefined }> {
-		return this.cycleService.runCycle(input);
+		return this.cycleService.runCycle(launcher, input);
 	}
 }

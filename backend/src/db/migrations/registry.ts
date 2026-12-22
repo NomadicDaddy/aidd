@@ -19,6 +19,7 @@ import init0016 from './0016_runs_pid_start_id.sql' with { type: 'text' };
 import init0017 from './0017_pipeline_step_failure_kind.sql' with { type: 'text' };
 import init0018 from './0018_runs_worktree_merge_status.sql' with { type: 'text' };
 import init0019 from './0019_pipeline_session_hold.sql' with { type: 'text' };
+import init0020 from './0020_launcher_label.sql' with { type: 'text' };
 
 /**
  * Migration definitions bundled at module load time.
@@ -116,5 +117,9 @@ export const migrations: MigrationDefinition[] = [
 	{
 		sql: init0019,
 		version: '0019_pipeline_session_hold',
+	},
+	{
+		sql: init0020,
+		version: '0020_launcher_label',
 	},
 ];

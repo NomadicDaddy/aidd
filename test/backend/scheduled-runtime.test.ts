@@ -28,6 +28,7 @@ import {
 	ERROR_RETRY_FLOOR_MS,
 	ScheduledTaskRuntime,
 } from '../../backend/src/services/scheduled/runtime.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 test('startup coalesces an overdue task into one catch-up execution', async () => {
 	const sqlite = new Database(':memory:');
@@ -435,7 +436,7 @@ test('a tick does not finalize a Run Now execution that is still dispatching', a
 	} as unknown as ScheduledTaskValidator);
 
 	const task = (await repository.get('manual'))!;
-	const running = runtime.runNow(task);
+	const running = runtime.runNow(task, TEST_LAUNCHER);
 	for (let attempt = 0; attempt < 40; attempt += 1) {
 		if ((await wrapped.db.select().from(scheduledTaskExecutions))[0]?.status === 'running')
 			break;
@@ -506,7 +507,7 @@ test('Run Now re-arms the timer so its occurrence is reconciled', async () => {
 		validateTarget: async () => {},
 	} as unknown as ScheduledTaskValidator);
 
-	await runtime.runNow((await repository.get('director'))!);
+	await runtime.runNow((await repository.get('director'))!, TEST_LAUNCHER);
 	// No wake() here on purpose. Run Now dispatches outside the timer, so if it does not re-arm one
 	// itself the occurrence reads "running" until the next scheduled tick, which is an hour away.
 	for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -552,9 +553,11 @@ test('Run now dispatches with the manual trigger, and the timer with a scheduled
 		updatedAt: 1,
 	});
 	const triggers: string[] = [];
+	const launchers: unknown[] = [];
 	const dispatcher = {
-		dispatch: async (input: { trigger: string }) => {
+		dispatch: async (input: { launcher: unknown; trigger: string }) => {
 			triggers.push(input.trigger);
+			launchers.push(input.launcher);
 			return {
 				children: [
 					{ id: 'diary-session', projectPath: null, status: 'queued', type: 'session' },
@@ -568,7 +571,7 @@ test('Run now dispatches with the manual trigger, and the timer with a scheduled
 	const runtime = new ScheduledTaskRuntime(database, dispatcher, repository, validator);
 
 	const task = await repository.get('diary');
-	await runtime.runNow(task!);
+	await runtime.runNow(task!, TEST_LAUNCHER);
 	expect(triggers).toEqual(['manual']);
 	expect((await wrapped.db.select().from(scheduledTaskExecutions))[0]?.trigger).toBe('manual');
 
@@ -585,6 +588,8 @@ test('Run now dispatches with the manual trigger, and the timer with a scheduled
 	runtime.dispose();
 
 	expect(triggers).toEqual(['manual', 'scheduled']);
+	// Run now carries the caller's launcher; the timer's is derived from the task it fired for.
+	expect(launchers).toEqual([TEST_LAUNCHER, { label: 'schedule:diary', source: 'derived' }]);
 	await database.close();
 });
 

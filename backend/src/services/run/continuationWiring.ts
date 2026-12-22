@@ -1,5 +1,5 @@
 import type { ResolvedWebConfig } from 'aidd-shared/config';
-import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
+import type { LaunchProvenance, RunLauncher } from 'aidd-shared/contracts/launcher';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { RunContinuationReason, RunLaunchRequest } from '../../types.ts';
@@ -16,14 +16,14 @@ import { type ContinuationLaunchDeps, continueRun, maybeAutoChainRun } from './c
 // closure that never reads `this`, and method shorthand would both invite unbound-method warnings
 // at each call site that forwards one and type the parameters bivariantly.
 export interface RunContinuationWiring {
-	continueRun: (id: string) => Promise<WebRunRow>;
+	continueRun: (id: string, launcher: RunLauncher) => Promise<WebRunRow>;
 	/** Fire-and-forget heartbeat hook; all gating lives in maybeAutoChainRun (never throws). */
 	onRunContinuation: (runId: string, reason: RunContinuationReason) => void;
 }
 
 export function createRunContinuationWiring(input: {
 	db: () => WebDatabase;
-	launch: (request: RunLaunchRequest, initiator: RunInitiator) => Promise<WebRunRow>;
+	launch: (request: RunLaunchRequest, provenance: LaunchProvenance) => Promise<WebRunRow>;
 	telemetry: () => TelemetryService;
 	webConfig: () => Pick<ResolvedWebConfig, 'autoChainLimit' | 'autoChainRuns'>;
 }): RunContinuationWiring {
@@ -48,7 +48,7 @@ export function createRunContinuationWiring(input: {
 		},
 	});
 	return {
-		continueRun: (id) => continueRun(deps(), id),
+		continueRun: (id, launcher) => continueRun(deps(), id, launcher),
 		onRunContinuation: (runId, reason) => {
 			const web = input.webConfig();
 			void maybeAutoChainRun(

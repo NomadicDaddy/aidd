@@ -8,6 +8,7 @@ import { RunWaiter } from '../../backend/src/services/pipeline/runWaiter.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { makeStopHarness, waitFor } from './_helpers/pipeline-stop-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // Session Stop on pipe_1792021713018_b4e72e97 marked the session and its step stopped at once,
 // while run_1792021713214_70b584f0 worked on for five more minutes and then completed: the step
@@ -177,7 +178,7 @@ describe('Session Stop waits for its runs', () => {
 		await withHarness(async ({ projectDir, runs }) => {
 			await runs.service.launchRun(
 				{ mode: 'directive', projectDir },
-				{ initiator: 'operator' },
+				{ initiator: 'operator', launcher: TEST_LAUNCHER },
 			);
 			const forceStopFlags = new Set<string>();
 			const waiter = new RunWaiter({
@@ -211,7 +212,7 @@ describe('a stopping session across a restart', () => {
 			await recipeService.writeRecipe({ ...twoRunSteps, parameters: [] });
 			await runs.service.launchRun(
 				{ mode: 'directive', projectDir },
-				{ initiator: 'operator' },
+				{ initiator: 'operator', launcher: TEST_LAUNCHER },
 			);
 			const now = Date.now();
 			await db.insert(pipelineSessions).values({
@@ -269,7 +270,7 @@ describe('a stopping session across a restart', () => {
 			await recipeService.writeRecipe({ ...twoRunSteps, parameters: [] });
 			await runs.service.launchRun(
 				{ mode: 'directive', projectDir },
-				{ initiator: 'operator' },
+				{ initiator: 'operator', launcher: TEST_LAUNCHER },
 			);
 			const now = Date.now();
 			await db.insert(pipelineSessions).values({

@@ -3,6 +3,7 @@ import type {
 	AuditProfileMapping,
 	ProjectAssuranceBucket,
 } from 'aidd-shared';
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
 import type { AuditChangeCounts, AuditStaleReason } from 'aidd-shared/metadata/audit-freshness';
 import type { ChangePotential } from 'aidd-shared/metadata/audit-scoring';
@@ -79,6 +80,8 @@ export interface AuditLaunchInput {
 	 * of it, and inferring the initiator from the surface filed that person's work as aidd's.
 	 */
 	initiator: RunInitiator;
+	/** Who launched them; every run records it. */
+	launcher: RunLauncher;
 	model?: string;
 	projectIds: string[];
 	reasoningEffort?: string;

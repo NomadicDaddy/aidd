@@ -7,6 +7,7 @@ import { withHeldRuns } from './_helpers/held-runs.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 allowLoadedMachine();
 
@@ -25,15 +26,15 @@ describe('run admission queue', () => {
 				try {
 					const first = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 					const second = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 					const third = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 					await held.waitForSpawned(1);
 					expect(first.status).toBe('running');
@@ -62,13 +63,16 @@ describe('run admission queue', () => {
 				try {
 					const first = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 					const second = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
-					await service.launchRun({ projectDir }, { initiator: 'operator' });
+					await service.launchRun(
+						{ projectDir },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
+					);
 					await held.waitForSpawned(1);
 					await db
 						.update(runs)
@@ -100,11 +104,11 @@ describe('run admission queue', () => {
 				try {
 					const first = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 					const second = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 					await held.waitForSpawned(1);
 					expect(first.status).toBe('running');
@@ -128,9 +132,18 @@ describe('run admission queue', () => {
 				web: { maxConcurrentRuns: 1, maxConcurrentRunsPerProject: 2 },
 			});
 			try {
-				const first = await service.launchRun({ projectDir }, { initiator: 'operator' });
-				const queued = await service.launchRun({ projectDir }, { initiator: 'operator' });
-				const third = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const first = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
+				const queued = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
+				const third = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				await held.waitForSpawned(1);
 				await service.stopRun(queued.id);
 				expect((await service.getRun(queued.id))?.status).toBe('stopped');
@@ -165,7 +178,10 @@ describe('run admission queue', () => {
 				web: { maxConcurrentRuns: 0, maxConcurrentRunsPerProject: 2 },
 			});
 			try {
-				const queued = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const queued = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				expect(queued.status).toBe('queued');
 				await service.reconcileStaleRuns();
 				expect((await service.getRun(queued.id))?.status).toBe('queued');

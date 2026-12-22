@@ -1,5 +1,5 @@
 import type { DirectorOutput } from 'aidd-shared';
-import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
+import type { LaunchProvenance } from 'aidd-shared/contracts/launcher';
 
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -135,7 +135,7 @@ export async function executeCycle(
 	fleetSummary: FleetSummary,
 	input: { directive?: string; sessionId?: string },
 	directorCwd: string,
-	initiator: RunInitiator,
+	provenance: LaunchProvenance,
 ): Promise<{ cycleContext: CycleContext; output: DirectorOutput | undefined }> {
 	const { outputPath } = cycleArtifactPaths(cycleDir, cycleId);
 	await mkdir(cycleDir, { recursive: true });
@@ -192,7 +192,7 @@ export async function executeCycle(
 		},
 		// 'director' is the door, not the intent: the same CLI fallback carries a Run Cycle
 		// click and a scheduled sweep. The caller knows which, so it says.
-		{ initiator, source: 'director' },
+		{ ...provenance, source: 'director' },
 	);
 	const output = await awaitAndPersistCycle(deps, cycleId, outputPath, fleetSummary, {
 		directAiError,

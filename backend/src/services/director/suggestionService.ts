@@ -1,4 +1,4 @@
-import type { RunInitiator } from 'aidd-shared/metadata/active-runs';
+import type { LaunchProvenance } from 'aidd-shared/contracts/launcher';
 
 import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm';
 
@@ -120,14 +120,15 @@ export class DirectorSuggestionService {
 	 * Claims a pending suggestion and starts the work it describes.
 	 *
 	 * @param id The suggestion to launch.
-	 * @param initiator Who is starting it: 'operator' for a person, 'automatic' for the Director's
-	 * own auto-launcher. The value is carried onto the run so the record says which it was.
+	 * @param provenance Who is starting it: 'operator' for a person, 'automatic' for the Director's
+	 * own auto-launcher, with the caller's launcher or `director-cycle:<id>`. Both are carried onto
+	 * the run so the record says which it was.
 	 * @param hold Whether to keep the work on a branch for review. Only a person asks for it.
 	 * @returns The run or pipeline session that was started.
 	 */
 	async launchSuggestion(
 		id: string,
-		initiator: RunInitiator = 'operator',
+		provenance: LaunchProvenance,
 		hold = false,
 	): Promise<DirectorSuggestionLaunch> {
 		const suggestion = (
@@ -161,8 +162,8 @@ export class DirectorSuggestionService {
 		let launched: DirectorSuggestionLaunch;
 		try {
 			launched = suggestion.suggestedRecipe
-				? await this.launchRecipeSuggestion(suggestion, projectPath, initiator, hold)
-				: await this.launchRunSuggestion(suggestion, projectPath, initiator, hold);
+				? await this.launchRecipeSuggestion(suggestion, projectPath, provenance, hold)
+				: await this.launchRunSuggestion(suggestion, projectPath, provenance, hold);
 		} catch (err) {
 			// The spawn failed after we claimed the suggestion. Release the claim so the
 			// suggestion returns to the actionable 'pending' state and can be retried.
@@ -219,7 +220,7 @@ export class DirectorSuggestionService {
 	private async launchRunSuggestion(
 		suggestion: typeof suggestions.$inferSelect,
 		projectDir: string,
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 		hold: boolean,
 	): Promise<DirectorSuggestionLaunch> {
 		const run = await this.runService.launchRun(
@@ -227,7 +228,7 @@ export class DirectorSuggestionService {
 			// Threaded rather than constant: one method serves both a person clicking Launch and
 			// the Director launching its own suggestion overnight, and the run record has to be
 			// able to tell an operator which of the two started it.
-			{ initiator, ...(hold ? { hold: {} } : {}) },
+			{ ...provenance, ...(hold ? { hold: {} } : {}) },
 		);
 		return { kind: 'run', runId: run.id };
 	}
@@ -235,7 +236,7 @@ export class DirectorSuggestionService {
 	private async launchRecipeSuggestion(
 		suggestion: typeof suggestions.$inferSelect,
 		projectDir: string,
-		initiator: RunInitiator,
+		provenance: LaunchProvenance,
 		hold: boolean,
 	): Promise<DirectorSuggestionLaunch> {
 		if (!this.recipeLauncher) {
@@ -247,7 +248,7 @@ export class DirectorSuggestionService {
 		if (!recipe) throw new Error(`Suggested recipe not found: ${recipeName}`);
 		const pipelineSession = await this.recipeLauncher.launchRecipe({
 			hold,
-			initiator,
+			...provenance,
 			parameters: parseSuggestedArgs(suggestion.suggestedArgs),
 			projectDir,
 			recipeId: recipe.id,

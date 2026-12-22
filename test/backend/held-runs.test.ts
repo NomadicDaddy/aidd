@@ -7,6 +7,7 @@ import { makeLauncherRoot, makeProject, makeService } from './_helpers/admission
 import { withHeldRuns } from './_helpers/held-runs.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { allowLoadedMachine, STATE_WAIT_BACKSTOP_MS } from './_helpers/wait-for-state.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 allowLoadedMachine();
 
@@ -48,7 +49,10 @@ describe('held runs', () => {
 					rootDir,
 				});
 				try {
-					const run = await service.launchRun({ projectDir }, { initiator: 'operator' });
+					const run = await service.launchRun(
+						{ projectDir },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
+					);
 					expect(await rejection(held.release(500))).toContain(
 						`${run.id} not started yet`,
 					);

@@ -1,5 +1,7 @@
 import type { SkillExecutionIntent } from 'aidd-shared/skill-execution-intent';
 
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type { BackendName, PipelineSessionRecord } from './types.ts';
 import type {
 	SkillCategory,
@@ -72,6 +74,7 @@ export async function runSkill(input: SkillRunRequest): Promise<PipelineSessionR
 			args: input.args,
 			backend: input.backend,
 			executionIntent: input.executionIntent,
+			launcher: PANEL_LAUNCHER,
 			model: input.model,
 			projectDir: input.projectDir,
 			reasoningEffort: input.reasoningEffort,

@@ -1,3 +1,5 @@
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type { PipelineSessionRecord, RecipeDefinition } from './types.ts';
 import type { LaunchTargetValue } from './types/launchDefaults.ts';
 
@@ -25,6 +27,7 @@ export async function launchRecipe(input: {
 		{
 			backend: input.launchTarget?.backend,
 			hold: input.hold,
+			launcher: PANEL_LAUNCHER,
 			model: input.launchTarget?.model,
 			parameters: input.parameters ?? {},
 			projectDir: input.projectDir,

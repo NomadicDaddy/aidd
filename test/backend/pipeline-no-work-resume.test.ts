@@ -18,6 +18,7 @@ import { BroadcastService } from '../../backend/src/services/pipeline/broadcastS
 import { ReportBuilder } from '../../backend/src/services/pipeline/reportBuilder.ts';
 import { SessionLifecycle } from '../../backend/src/services/pipeline/sessionLifecycle.ts';
 import { StepExecutor } from '../../backend/src/services/pipeline/stepExecutor.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 const SESSION_ID = 'pipe_no_work_resume';
 const PROJECT_PATH = 'd:/applications/example';
@@ -150,6 +151,7 @@ function context(displayOrder: number): ExecutionContext {
 		depth: 0,
 		displayOrder,
 		initiator: 'operator',
+		launcher: TEST_LAUNCHER,
 		lineage: [],
 		parameters: {},
 		projectDir: PROJECT_PATH,

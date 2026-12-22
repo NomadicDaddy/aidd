@@ -1,3 +1,6 @@
+import type { LauncherSource } from 'aidd-shared/contracts/launcher';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+
 import { sql } from 'drizzle-orm';
 import {
 	check,
@@ -19,6 +22,22 @@ import { scheduledTaskExecutions } from './scheduledTables.ts';
 // foreign key. See assertion DATA-007 in .aidd/assertions.md before introducing
 // a projects table.
 //
+// The launcher label's two CHECKs, the same on runs and pipeline_sessions (0020): 1 to 64
+// characters with no leading or trailing ASCII whitespace and no NUL, and a source only beside a
+// label.
+function launcherChecks(tableName: string, launcher: SQLiteColumn, launcherSource: SQLiteColumn) {
+	return [
+		check(
+			`ck_${tableName}_launcher`,
+			sql`${launcher} IS NULL OR (length(${launcher}) BETWEEN 1 AND 64 AND ${launcher} = trim(${launcher}, char(9, 10, 11, 12, 13, 32)) AND instr(CAST(${launcher} AS BLOB), x'00') = 0)`,
+		),
+		check(
+			`ck_${tableName}_launcher_source`,
+			sql`(${launcherSource} IS NULL AND ${launcher} IS NULL) OR (${launcherSource} IS NOT NULL AND ${launcherSource} IN ('caller','derived') AND ${launcher} IS NOT NULL)`,
+		),
+	];
+}
+
 // pipeline_sessions is declared before runs because runs.pipeline_session_id
 // carries a foreign key to pipeline_sessions.id; the referenced table object
 // must exist at module-evaluation time.
@@ -37,6 +56,9 @@ export const pipelineSessions = sqliteTable(
 		// Session-level launch-target override chosen at launch time (nullable = no
 		// override). Persisted so resumed sessions keep the user's explicit choice.
 		launchBackend: text('launch_backend'),
+		// Who launched the session and where that label came from (0020); every step takes both.
+		launcher: text('launcher'),
+		launcherSource: text('launcher_source').$type<LauncherSource>(),
 		launchModel: text('launch_model'),
 		launchReasoningEffort: text('launch_reasoning_effort'),
 		metadataOnly: integer('metadata_only').notNull().default(0),
@@ -75,6 +97,7 @@ export const pipelineSessions = sqliteTable(
 			'ck_pipeline_sessions_status',
 			sql`${table.status} IN ('completed','completed_with_failures','failed','queued','running','stopped','stopping')`,
 		),
+		...launcherChecks('pipeline_sessions', table.launcher, table.launcherSource),
 		check(
 			'ck_pipeline_sessions_hold',
 			sql`${table.hold} IS NULL OR ${table.hold} IN ('closed','closing','open')`,
@@ -132,6 +155,10 @@ export const runs = sqliteTable(
 		// inference from chained_from_run_id / scheduled_task_execution_id.
 		initiator: text('initiator'),
 		inputTokens: integer('input_tokens'),
+		// Who launched the run, and whether a caller named it or aidd derived it (0020). NULL for rows
+		// from before the column and for runs the panel didn't launch.
+		launcher: text('launcher'),
+		launcherSource: text('launcher_source').$type<LauncherSource>(),
 		linesAdded: integer('lines_added'),
 		linesRemoved: integer('lines_removed'),
 		logPath: text('log_path'),
@@ -214,6 +241,7 @@ export const runs = sqliteTable(
 			'ck_runs_worktree_merge_status',
 			sql`${table.worktreeMergeStatus} IS NULL OR ${table.worktreeMergeStatus} IN ('blocked','conflict','discarded','held','merged','noop','refused','withheld')`,
 		),
+		...launcherChecks('runs', table.launcher, table.launcherSource),
 		check(
 			'ck_runs_initiator',
 			sql`${table.initiator} IS NULL OR ${table.initiator} IN ('automatic','operator')`,

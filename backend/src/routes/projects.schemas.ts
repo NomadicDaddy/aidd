@@ -18,6 +18,7 @@ import { t } from 'elysia';
 
 import { commitMessageMaxLength } from '../services/git/workingTreeCommit.ts';
 import { maxSelectedPaths } from '../services/git/workingTreeSelection.ts';
+import { launcherBodyField } from './launcherField.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 export const projectIdParams = t.Object({ id: t.String() });
@@ -176,6 +177,7 @@ export const projectImportBody = t.Object({
 	action: t.Optional(t.Union([t.Literal('ingest'), t.Literal('register')])),
 	backend: t.Optional(backendNameBody),
 	candidateIds: t.Array(t.String({ maxLength: 1000, minLength: 1 }), { minItems: 1 }),
+	launcher: launcherBodyField,
 	model: t.Optional(t.String({ maxLength: 200, pattern: SAFE_BACKEND_ARG_PATTERN })),
 	reasoningEffort: t.Optional(t.String({ maxLength: 20, pattern: '^[A-Za-z-]+$' })),
 });
@@ -189,6 +191,7 @@ export const projectCreateBody = t.Object({
 	// Optional launch-target override for the first run/intake session.
 	backend: t.Optional(backendNameBody),
 	description: t.Optional(t.String({ maxLength: 500, minLength: 0 })),
+	launcher: launcherBodyField,
 	mode: t.Union([t.Literal('fresh'), t.Literal('spernakit')]),
 	model: t.Optional(t.String({ maxLength: 200, pattern: SAFE_BACKEND_ARG_PATTERN })),
 	name: t.String({ maxLength: 100, minLength: 1 }),
@@ -202,6 +205,7 @@ export const projectCreateBody = t.Object({
 
 export const projectStartImplementationBody = t.Object({
 	backend: t.Optional(backendNameBody),
+	launcher: launcherBodyField,
 	model: t.Optional(t.String({ maxLength: 200, pattern: SAFE_BACKEND_ARG_PATTERN })),
 	reasoningEffort: t.Optional(t.String({ maxLength: 20, pattern: '^[A-Za-z-]+$' })),
 });

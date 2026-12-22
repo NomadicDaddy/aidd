@@ -28,6 +28,7 @@ import {
 	setStepRowFailureKind,
 } from '../../backend/src/services/pipeline/stepRowWriter.ts';
 import { executeStep } from '../../backend/src/services/pipeline/stepRunner.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 const SESSION_ID = 'pipe_attempts';
 const PROJECT_PATH = 'd:/applications/example';
@@ -65,6 +66,7 @@ function context(): ExecutionContext {
 		depth: 0,
 		displayOrder: 0,
 		initiator: 'operator',
+		launcher: TEST_LAUNCHER,
 		lineage: [],
 		parameters: {},
 		projectDir: PROJECT_PATH,

@@ -1,4 +1,5 @@
 import type { ChatAgentAction, DirectorChatMessageRecord } from 'aidd-shared';
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { AiCallSurface } from 'aidd-shared/lib/aiCallLog';
 
 import {
@@ -43,6 +44,8 @@ export class NoToolCallingProviderError extends Error {
 export interface ChatAgentTurnInput {
 	allowFileEdits: boolean;
 	fleetSummary: FleetSummary;
+	/** Who sent the message; the turn's launches record it as the caller's claim. */
+	launcher: RunLauncher;
 	messages: DirectorChatMessageRecord[];
 	profile: ProfileRow;
 	recipeCatalog?: DirectorRecipeSummary[];
@@ -155,7 +158,11 @@ export class DirectorChatAgent {
 					call.name,
 					call.arguments,
 					this.toolContext,
-					{ allowFileEdits: input.allowFileEdits, sessionId: input.sessionId },
+					{
+						allowFileEdits: input.allowFileEdits,
+						launcher: input.launcher,
+						sessionId: input.sessionId,
+					},
 				);
 				actions.push(action);
 				messages.push({ content: resultText, role: 'tool', toolCallId: call.id });

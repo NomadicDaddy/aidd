@@ -24,7 +24,7 @@ import { runSourceLabel } from '../../lib/runRowUtils.ts';
 import { microLabelClass } from '../../lib/typography.ts';
 import { RunFinalChecks } from './RunFinalChecks.tsx';
 import { resolveRunFinalCheckState } from './runFinalCheckState.ts';
-import { presentRunRecordInitiator } from './runInitiator.ts';
+import { presentRunLauncher, presentRunRecordInitiator } from './runInitiator.ts';
 import { isRunStopping } from './runsUtils.ts';
 
 export function RunDetailPanel({
@@ -115,6 +115,11 @@ export function RunDetailPanel({
 						className="col-span-full"
 						label="Triggered by"
 						value={presentRunRecordInitiator(selectedRun).sentence}
+					/>
+					<MetadataItem
+						className="col-span-full"
+						label="Launcher"
+						value={presentRunLauncher(selectedRun)}
 					/>
 					{selectedRun.summary ? (
 						<MetadataItem

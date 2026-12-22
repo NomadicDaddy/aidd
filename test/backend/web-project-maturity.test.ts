@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Elysia } from 'elysia';
 import { describe, expect, test } from 'bun:test';
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { WebContext } from '../../backend/src/context.ts';
 import type { TelemetryService } from '../../backend/src/services/telemetryService.ts';
 import { errorHandlerPlugin } from '../../backend/src/plugins/errorHandler.ts';
@@ -12,8 +13,10 @@ import { ensureProjectProfile } from '../../backend/src/services/project/profile
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 interface SkillLaunchCall {
 	initiator?: 'operator';
+	launcher?: RunLauncher;
 	launchTarget?: Record<string, string>;
 	parameters?: Record<string, string>;
 	projectDir: string;
@@ -112,7 +115,7 @@ async function postRunNext(
 ): Promise<Response> {
 	return await app.handle(
 		new Request('http://localhost/api/v1/projects/demo/maturity/run-next', {
-			body: JSON.stringify(body),
+			body: JSON.stringify({ ...body, launcher: 'test' }),
 			headers: { 'content-type': 'application/json' },
 			method: 'POST',
 		}),
@@ -173,6 +176,7 @@ describe('project maturity routes', () => {
 			expect(skillLaunches).toEqual([
 				{
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					launchTarget: {},
 					parameters: {
 						args: projectDir,
@@ -208,6 +212,7 @@ describe('project maturity routes', () => {
 			expect(skillLaunches).toEqual([
 				{
 					initiator: 'operator',
+					launcher: TEST_LAUNCHER,
 					launchTarget: {},
 					parameters: {
 						args: projectDir,

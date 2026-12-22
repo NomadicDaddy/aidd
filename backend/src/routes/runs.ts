@@ -1,3 +1,5 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
+
 import { SAFE_BACKEND_ARG_PATTERN } from 'aidd-shared/backends/safe-arg';
 import { Elysia, t } from 'elysia';
 
@@ -9,6 +11,7 @@ import { normalizeAuditNames } from '../services/audit/auditHelpers.ts';
 import { DirectiveLaunchService } from '../services/directiveLaunchService.ts';
 import { HttpError } from '../services/errors.ts';
 import { readRunCommits } from '../services/run/commits.ts';
+import { launcherBodyField, launcherOnlyBody, requireCallerLauncher } from './launcherField.ts';
 import { backendNameBody } from './schemas/backend.ts';
 
 const safeBackendArg = t.String({ pattern: SAFE_BACKEND_ARG_PATTERN });
@@ -32,6 +35,7 @@ const launchBody = t.Object({
 	// "Run anyway" after a refusal for a resting backend.
 	ignoreRest: t.Optional(t.Boolean()),
 	interview: t.Optional(t.Boolean()),
+	launcher: launcherBodyField,
 	maxIterations: t.Optional(t.Number()),
 	// Modes accepted by the generic launch route. Director and directive use dedicated entry
 	// points instead: director cycles, and directive recipe/skill/operator launchers.
@@ -62,18 +66,25 @@ const directiveLaunchBody = t.Object({
 	backend: t.Optional(backendNameBody),
 	executionIntent: t.Union([t.Literal('apply-changes'), t.Literal('review-only')]),
 	ignoreRest: t.Optional(t.Boolean()),
+	launcher: launcherBodyField,
 	model: t.Optional(safeBackendArg),
 	projectDir: t.String({ minLength: 1 }),
 	prompt: t.String(),
 	reasoningEffort: t.Optional(safeBackendArg),
 });
 
-async function launchTrackedRun(context: WebContext, input: RunLaunchRequest, mode: WebRunMode) {
+async function launchTrackedRun(
+	context: WebContext,
+	input: RunLaunchRequest,
+	mode: WebRunMode,
+	launcher: RunLauncher,
+) {
 	if (input.auditNames) input = { ...input, auditNames: normalizeAuditNames(input.auditNames) };
 	// The Runs launch surfaces: a backend in this request is somebody's pick for this run.
 	const run = await context.runService.launchRun(input, {
 		backendChoice: 'person',
 		initiator: 'operator',
+		launcher,
 	});
 	// Direct operator launches record telemetry with resourceType='run' so they
 	// appear on the telemetry dashboard alongside launches from the Runs page.
@@ -152,12 +163,14 @@ export function createRunsRoutes(context: WebContext) {
 		.post(
 			'/directive',
 			async ({ body }) => {
+				const launcher = requireCallerLauncher(body.launcher);
 				const run = await directives.launchDirective({
 					...(body.backend !== undefined ? { backend: body.backend } : {}),
 					backendChoice: 'person',
 					executionIntent: body.executionIntent,
 					...(body.ignoreRest === true ? { ignoreRest: true } : {}),
 					initiator: 'operator',
+					launcher,
 					...(body.model !== undefined ? { model: body.model } : {}),
 					projectDir: body.projectDir,
 					prompt: body.prompt,
@@ -203,8 +216,10 @@ export function createRunsRoutes(context: WebContext) {
 		.post(
 			'/',
 			async ({ body }) => {
-				const mode = body.mode ?? 'coding';
-				const run = await launchTrackedRun(context, body, mode);
+				const { launcher, ...request } = body;
+				const caller = requireCallerLauncher(launcher);
+				const mode = request.mode ?? 'coding';
+				const run = await launchTrackedRun(context, request, mode, caller);
 				return { run };
 			},
 			{
@@ -213,15 +228,16 @@ export function createRunsRoutes(context: WebContext) {
 		)
 		.post(
 			'/:id/continue',
-			async ({ params }) => {
+			async ({ body, params }) => {
+				const launcher = requireCallerLauncher(body?.launcher);
 				// Follow-up launch for a continuation-eligible terminal run (wall-clock timeout
 				// with work remaining, or initializer completion). Same launch target, plain
 				// coding mode; telemetry start is recorded inside the service so the manual and
 				// auto-chain paths stay identical.
-				const run = await context.runService.continueRun(params.id);
+				const run = await context.runService.continueRun(params.id, launcher);
 				return { run };
 			},
-			{ params: t.Object({ id: t.String() }) },
+			{ body: launcherOnlyBody, params: t.Object({ id: t.String() }) },
 		)
 		.post(
 			'/:id/stop',

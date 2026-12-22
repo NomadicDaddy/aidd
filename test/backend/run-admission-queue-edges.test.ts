@@ -7,6 +7,7 @@ import { withHeldRuns } from './_helpers/held-runs.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 const TWO_DAYS_MS = 2 * 86_400_000;
 
@@ -25,7 +26,10 @@ describe('run admission queue edges', () => {
 				web: { maxConcurrentRuns: 0, maxConcurrentRunsPerProject: 2 },
 			});
 			try {
-				const queued = await service.launchRun({ projectDir }, { initiator: 'operator' });
+				const queued = await service.launchRun(
+					{ projectDir },
+					{ initiator: 'operator', launcher: TEST_LAUNCHER },
+				);
 				await db
 					.update(runs)
 					.set({ startedAt: Date.now() - TWO_DAYS_MS })
@@ -58,13 +62,16 @@ describe('run admission queue edges', () => {
 				try {
 					const first = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
 					const broken = await service.launchRun(
 						{ projectDir },
-						{ initiator: 'operator' },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
 					);
-					const next = await service.launchRun({ projectDir }, { initiator: 'operator' });
+					const next = await service.launchRun(
+						{ projectDir },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
+					);
 					await held.waitForSpawned(1);
 					// Valid JSON (the CHECK allows it) that is not an argv array: promotion succeeds and
 					// the spawn step refuses it, which is the background spawn-failure path.

@@ -114,7 +114,7 @@ async function dispatchOrchestrateTool(
 			};
 		}
 		case 'launch_run': {
-			const run = await ctx.launchRun(buildLaunchInput(args));
+			const run = await ctx.launchRun(buildLaunchInput(args), dispatch.launcher);
 			return {
 				action: {
 					kind: 'launch_run',
@@ -130,7 +130,7 @@ async function dispatchOrchestrateTool(
 		}
 		case 'launch_suggestion': {
 			const suggestionId = requireString(args, 'suggestionId');
-			const launched = await ctx.launchSuggestion(suggestionId);
+			const launched = await ctx.launchSuggestion(suggestionId, dispatch.launcher);
 			return {
 				action: {
 					kind: 'launch_suggestion',
@@ -160,7 +160,7 @@ async function dispatchOrchestrateTool(
 		}
 		case 'run_cycle': {
 			const directive = optionalString(args, 'directive');
-			const started = await ctx.startCycle({
+			const started = await ctx.startCycle(dispatch.launcher, {
 				sessionId: dispatch.sessionId,
 				...(directive !== undefined ? { directive } : {}),
 			});

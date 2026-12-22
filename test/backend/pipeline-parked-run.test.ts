@@ -15,6 +15,7 @@ import {
 	withHeldPipeline,
 } from './_helpers/held-pipeline.ts';
 import { waitFor } from './_helpers/pipeline-stop-harness.ts';
+import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // A run that parks (exit 77) is recorded as waiting_approval once its CLI has exited. The pipeline
 // waited only for completed, failed, killed or stopped, so every parked run hung its step for six
@@ -168,7 +169,7 @@ async function restartedPark(h: HeldPipeline, onFailure: 'continue' | 'stop') {
 	await h.recipeService.writeRecipe({ ...recipe, parameters: [] });
 	await h.runs.service.launchRun(
 		{ mode: 'coding', projectDir: h.projectDir },
-		{ initiator: 'operator' },
+		{ initiator: 'operator', launcher: TEST_LAUNCHER },
 	);
 	const startedAt = Date.now();
 	const id = 'pipe_restart';

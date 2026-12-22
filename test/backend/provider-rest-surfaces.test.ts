@@ -21,7 +21,8 @@ import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // The same refusal reaches every surface: a standing launch on native, resting for its weekly
 // limit, with no substitute allowed in config. On 353b586e each of these moved to codex instead.
-const message = /^native is resting until \d\d:\d\d \(weekly limit\); no substitute is allowed/;
+const message =
+	/^native is resting until (?:\d{4}-\d\d-\d\d )?\d\d:\d\d \(weekly limit\); no substitute is allowed/;
 
 async function restingNative(
 	substitutes?: ResolvedConfig['providerRestSubstitutes'],

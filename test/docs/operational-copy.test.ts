@@ -33,7 +33,7 @@ describe('operational documentation contracts', () => {
 	test('write-scope documentation names where aidd installs no Git hooks', async () => {
 		const doc = await read('docs/reference/what-aidd-modifies.md');
 		expect(doc).toContain('scripts/smokestack/hooks/');
-		expect(doc).toContain('installs neither hook');
+		expect(doc).toContain('installs none of them');
 		expect(doc).toContain('ignores `.aidd/`');
 		expect(doc).toContain('its history deleted that hook');
 		expect(doc).toContain('`--write-allowlist` does not include `scripts/smokestack/hooks`');

@@ -6,6 +6,7 @@ import {
 	discoverDistributedPaths,
 	expectedPackagedTrackedSurfaces,
 } from '../../scripts/lib/third-party-licenses/distributed-paths.ts';
+import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import {
 	gateConfig,
 	hashedInputs,
@@ -13,8 +14,20 @@ import {
 	qcStepNames,
 	uncacheableReason,
 } from '../_helpers/gate-config.ts';
+import { testTempDir } from '../_helpers/temp.ts';
 
 const ROOT = join(import.meta.dir, '..', '..');
+
+/** The files under root that check:licenses requires a classification for. */
+function requiredByLicenceCheck(root: string): Promise<string[]> {
+	return discoverDistributedPaths(root, expectedPackagedTrackedSurfaces(), []);
+}
+
+/** Those of them the gate would not hash for the step, by the gate's own file walk. */
+async function unhashedByLicenceCheck(root: string): Promise<string[]> {
+	const hashed = await hashedInputs('check:licenses', root);
+	return (await requiredByLicenceCheck(root)).filter((path) => !hashed.has(path));
+}
 
 // scripts/smokestack/smokestack.json is aidd's gate. The runner checks that the config is well
 // formed; these hold what aidd decided about its contents when the gate moved onto the runner.
@@ -70,17 +83,34 @@ describe('the gate config', () => {
 	// added, removed or renamed while the gate replays an old pass, so the commit goes through: a
 	// delivered commit-msg hook once reached main unclassified (#107791).
 	test('check:licenses hashes every file it requires a classification for', async () => {
-		const required = await discoverDistributedPaths(
-			ROOT,
-			expectedPackagedTrackedSurfaces(),
-			[],
-		);
-		// A known positive for each kind the inputs once missed: a hook and a scaffold dot file.
+		const required = await requiredByLicenceCheck(ROOT);
 		expect(required).toContain('scripts/smokestack/hooks/pre-commit');
-		expect(required).toContain('scaffolding/.aidd/project.md');
-		const hashed = await hashedInputs('check:licenses', ROOT);
-		expect(required.filter((path) => !hashed.has(path))).toEqual([]);
+		expect(await unhashedByLicenceCheck(ROOT)).toEqual([]);
 	}, 30_000);
+
+	test('check:licenses hashes a new dot file or dot folder in any distributed folder', async () => {
+		const root = await testTempDir('aidd-licence-inputs-');
+		try {
+			const surfaces = expectedPackagedTrackedSurfaces();
+			const folders = [
+				...surfaces.catalogRoots,
+				...surfaces.publicDocumentRoots,
+				...surfaces.publicStaticAssetRoots,
+			];
+			const planted = folders.flatMap((folder) => [
+				`${folder}/.hidden`,
+				`${folder}/.folder/nested/file.txt`,
+				`${folder}/plain/.hidden`,
+			]);
+			for (const path of planted) await Bun.write(join(root, path), '');
+			Bun.spawnSync(['git', '-C', root, 'init', '-q'], { windowsHide: true });
+
+			expect(await requiredByLicenceCheck(root)).toEqual(planted.sort());
+			expect(await unhashedByLicenceCheck(root)).toEqual([]);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
 
 	test('the steps that read the frontend build key on what it wrote', () => {
 		for (const name of [

@@ -13,9 +13,8 @@ import {
 	type RunInitiator,
 } from 'aidd-shared/metadata/active-runs';
 import { metadataPath } from 'aidd-shared/metadata/paths';
+import { appendRunSummary } from 'aidd-shared/metadata/store/runHistory';
 import { isParkedStopReason } from 'aidd-shared/runs/outcome';
-import { appendFile, mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 
 import type { RunIterationArtifact } from './orchestrator.ts';
 import type { OrchestratorState } from './state.ts';
@@ -81,55 +80,50 @@ export function terminalStateFromStopReason(stopReason: string): string {
 }
 
 export async function appendFallbackRunSummary(record: CliActiveRunRecord): Promise<void> {
-	const ledgerPath = metadataPath(record.projectPath, 'runs.jsonl');
-	await mkdir(dirname(ledgerPath), { recursive: true });
-	await appendFile(
-		ledgerPath,
-		`${JSON.stringify({
-			aiddDirty: record.aiddDirty,
-			aiddRevision: record.aiddRevision,
-			aiddVersion: record.aiddVersion,
-			aiSummary: null,
-			backend: record.backend,
-			commitsCreated: [],
-			completedFeatures: [],
-			durationMs: record.durationMs,
-			endedAt: new Date(record.completedAt ?? record.heartbeatAt).toISOString(),
-			exitCode: record.exitCode,
-			fallbackSummary: true,
-			fileChangePathsTruncated: false,
-			filesCreated: [],
-			filesEdited: [],
-			mode: record.mode,
-			model: record.model,
-			provider: record.provider,
-			reasoningEffort: record.reasoningEffort,
-			runId: record.id,
-			runLedgerDirty: true,
-			scopeOverrun: false,
-			selectedFeatures: [],
-			source: record.source,
-			startedAt: new Date(record.startedAt).toISOString(),
-			stopReason: record.stopReason,
-			summary: record.summary,
-			toolBreakdown: {},
-			totals: {
-				cachedTokens: 0,
-				commitsCreated: 0,
-				costUsd: 0,
-				errors: record.exitCode === 0 ? 0 : 1,
-				filesCreated: 0,
-				filesEdited: 0,
-				idleWarnings: 0,
-				inputTokens: 0,
-				iterations: 0,
-				outputTokens: 0,
-				rateLimits: 0,
-				reasoningTokens: 0,
-				toolCalls: 0,
-			},
-		})}\n`,
-	);
+	await appendRunSummary(metadataPath(record.projectPath), {
+		aiddDirty: record.aiddDirty,
+		aiddRevision: record.aiddRevision,
+		aiddVersion: record.aiddVersion,
+		aiSummary: null,
+		backend: record.backend,
+		commitsCreated: [],
+		completedFeatures: [],
+		durationMs: record.durationMs,
+		endedAt: new Date(record.completedAt ?? record.heartbeatAt).toISOString(),
+		exitCode: record.exitCode,
+		fallbackSummary: true,
+		fileChangePathsTruncated: false,
+		filesCreated: [],
+		filesEdited: [],
+		mode: record.mode,
+		model: record.model,
+		provider: record.provider,
+		reasoningEffort: record.reasoningEffort,
+		runId: record.id,
+		runLedgerDirty: true,
+		scopeOverrun: false,
+		selectedFeatures: [],
+		source: record.source,
+		startedAt: new Date(record.startedAt).toISOString(),
+		stopReason: record.stopReason,
+		summary: record.summary,
+		toolBreakdown: {},
+		totals: {
+			cachedTokens: 0,
+			commitsCreated: 0,
+			costUsd: 0,
+			errors: record.exitCode === 0 ? 0 : 1,
+			filesCreated: 0,
+			filesEdited: 0,
+			idleWarnings: 0,
+			inputTokens: 0,
+			iterations: 0,
+			outputTokens: 0,
+			rateLimits: 0,
+			reasoningTokens: 0,
+			toolCalls: 0,
+		},
+	});
 }
 
 /** What a launcher handed this process about the run it is already tracking. */

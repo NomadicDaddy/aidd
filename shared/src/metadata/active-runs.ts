@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
 
 import { writeFileAtomic } from '../lib/atomicWrite.ts';
+import { scrubSecrets } from '../lib/secretScrubber.ts';
 import { runProcessLiveness } from './active-runs/liveness.ts';
 import { ACTIVE_RUNS_DIR, activeRunFilePath, activeRunsDir } from './active-runs/locate.ts';
 import {
@@ -50,13 +51,27 @@ function isMissingPathError(error: unknown): boolean {
 	);
 }
 
+function scrubText(text: null | string): null | string {
+	return text === null ? null : scrubSecrets(text);
+}
+
+/**
+ * Write a run's live record. Its two summaries are model-written text the panel stores, so they are
+ * scrubbed like the ledger's; every other field is written as given, because the recorded command
+ * arguments replay the run.
+ */
 export async function writeCliActiveRunRecord(record: CliActiveRunRecord): Promise<void> {
 	const dir = activeRunsDir(record.projectPath);
 	await mkdir(dir, { recursive: true });
+	const scrubbed: CliActiveRunRecord = {
+		...record,
+		aiSummary: scrubText(record.aiSummary),
+		summary: scrubText(record.summary),
+	};
 	// The CLI heartbeat and the web supervisor both write this record; each write lands whole.
 	await writeFileAtomic(
 		activeRunFilePath(record.projectPath, record.id),
-		`${JSON.stringify(record, null, 2)}\n`,
+		`${JSON.stringify(scrubbed, null, 2)}\n`,
 	);
 }
 

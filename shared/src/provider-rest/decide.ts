@@ -64,8 +64,6 @@ export type RestDecision =
 			message: string;
 			/** The requested backend's own rest, whatever else is resting. */
 			rest: ProviderRest;
-			/** When every allowed substitute rests too: the first of all those rests to end (ISO). */
-			retryAt?: string;
 	  }
 	| { backend: BackendName; kind: 'run'; substitution?: RestSubstitution };
 
@@ -133,8 +131,8 @@ function firstToEnd(
 
 /**
  * A default or standing launch that cannot move. Its `rest` stays the requested backend's own, so
- * every surface prints that reason and end; with substitutes allowed but all resting, `retryAt`
- * carries the first of their ends separately, as the earliest time a launch could run.
+ * every surface prints that reason and end; with substitutes allowed but all resting, the message
+ * adds when the first of those rests ends, as the earliest time a launch could run.
  */
 function refuseUnmoved(
 	allowed: readonly BackendName[],
@@ -162,7 +160,6 @@ function refuseUnmoved(
 		kind: 'refuse',
 		message: `${requested} is ${restText}; ${allResting} at ${ends} (${first})`,
 		rest,
-		retryAt: earliest.until,
 	};
 }
 

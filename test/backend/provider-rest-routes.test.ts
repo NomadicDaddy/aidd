@@ -89,7 +89,6 @@ describe('the launch refusal body', () => {
 				backend: 'codex',
 				code: 'provider_resting',
 				reason: 'quota',
-				retryAt: null,
 				until: '2026-10-09T22:40:00.000Z',
 			});
 		});
@@ -101,7 +100,6 @@ describe('the launch refusal body', () => {
 			code: 'provider_resting',
 			error: 'codex is resting until 17:40 (quota)',
 			reason: 'quota',
-			retryAt: null,
 			until: '2026-10-09T22:40:00.000Z',
 		});
 	});

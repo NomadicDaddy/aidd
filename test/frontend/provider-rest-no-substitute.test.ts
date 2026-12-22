@@ -45,7 +45,6 @@ const refusal = new ApiError(message, 409, {
 	code: 'provider_resting',
 	error: message,
 	reason: 'weekly limit',
-	retryAt: null,
 	until: '2026-10-09T22:40:00.000Z',
 });
 let thrown = '';

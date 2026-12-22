@@ -33,8 +33,6 @@ export interface ProviderRestingDetails {
 	backend: string;
 	code: 'provider_resting';
 	reason: string;
-	/** When every allowed substitute rests too: the first of all those rests to end (ISO). */
-	retryAt: null | string;
 	until: string;
 }
 

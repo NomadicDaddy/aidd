@@ -2,6 +2,7 @@ import type { ResolvedConfig } from 'aidd-shared/config';
 
 import { parseArgs } from 'aidd-shared/args/index';
 import { defaultWebConfig } from 'aidd-shared/config';
+import { formatRestUntil } from 'aidd-shared/provider-rest/decide';
 import { writeProviderRest } from 'aidd-shared/provider-rest/store';
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { Elysia } from 'elysia';
@@ -101,7 +102,6 @@ describe('a standing launch on a resting backend with no substitute allowed', ()
 			backend: 'native',
 			code: 'provider_resting',
 			reason: 'weekly limit',
-			retryAt: null,
 			until,
 		});
 		expect(String(body.error)).toMatch(message);
@@ -145,5 +145,38 @@ describe('a standing launch on a resting backend with no substitute allowed', ()
 		const launched = await standingLaunch(config);
 		expect(launched.target.backend).toBe('codex');
 		expect(launched.substitution?.from).toBe('native');
+	});
+
+	// codex's rest ends before native's, so the details must still describe native while the
+	// message names codex's earlier end as the first chance to run.
+	test('with every allowed substitute resting, the 409 keeps native and names the earlier end', async () => {
+		const { config, until } = await restingNative({ native: ['codex'] });
+		const now = Date.now();
+		const codexUntil = new Date(now + 20 * 60_000).toISOString();
+		await writeProviderRest(config.web.dataDir, {
+			backend: 'codex',
+			reason: 'quota',
+			source: 'rate_limit',
+			setAt: new Date(now).toISOString(),
+			until: codexUntil,
+		});
+		const app = new Elysia()
+			.use(errorHandlerPlugin)
+			.post('/launch', async () => await standingLaunch(config));
+		const response = await app.handle(
+			new Request('http://localhost/launch', { method: 'POST' }),
+		);
+		expect(response.status).toBe(409);
+		const body = (await response.json()) as Record<string, unknown>;
+		expect(body).toMatchObject({
+			alternative: null,
+			backend: 'native',
+			reason: 'weekly limit',
+			until,
+		});
+		const codexEnds = formatRestUntil(codexUntil, new Date());
+		expect(String(body.error)).toStartWith('native is resting until ');
+		expect(String(body.error)).toContain('(weekly limit); every substitute allowed for it');
+		expect(String(body.error)).toEndWith(`the first rest ends at ${codexEnds} (codex)`);
 	});
 });

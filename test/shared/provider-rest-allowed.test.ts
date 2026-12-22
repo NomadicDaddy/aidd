@@ -1,6 +1,7 @@
 import { configSchema } from 'aidd-shared/config';
 import {
 	decideRestedBackend,
+	formatRestUntil,
 	type ProviderRest,
 	type RestDecisionInput,
 } from 'aidd-shared/provider-rest/decide';
@@ -80,7 +81,6 @@ describe('a standing launch on a resting backend', () => {
 		if (decision.kind !== 'refuse') return;
 		expect(decision.alternative).toBeUndefined();
 		expect(decision.rest).toEqual(rest('native', 60, 'weekly limit'));
-		expect(decision.retryAt).toBeUndefined();
 		expect(decision.message).toMatch(
 			/^native is resting until \d\d:\d\d \(weekly limit\); no substitute is allowed for native in config \(providerRestSubstitutes\)$/,
 		);
@@ -103,7 +103,7 @@ describe('a standing launch on a resting backend', () => {
 		);
 	});
 
-	test('when every allowed substitute rests, the refusal keeps its own rest and carries the retry', () => {
+	test('when every allowed substitute rests, the refusal keeps its own rest and names the first end', () => {
 		// codex's rest ends before native's, so a refusal naming the earliest rest would wrongly
 		// describe codex; the requested backend's own rest must stay the one reported.
 		const decision = standing({
@@ -115,9 +115,9 @@ describe('a standing launch on a resting backend', () => {
 		expect(decision.rest.backend).toBe('native');
 		expect(decision.rest.reason).toBe('weekly limit');
 		expect(decision.rest.until).toBe(rest('native', 60).until);
-		expect(decision.retryAt).toBe(rest('codex', 20).until);
 		expect(decision.message).toStartWith('native is resting until ');
-		expect(decision.message).toEndWith(' (codex)');
+		const codexEnds = formatRestUntil(rest('codex', 20).until, now);
+		expect(decision.message).toEndWith(` the first rest ends at ${codexEnds} (codex)`);
 	});
 });
 

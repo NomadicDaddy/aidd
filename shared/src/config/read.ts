@@ -69,7 +69,9 @@ export async function readConfig(path: string): Promise<PartialAiddConfig> {
  * under the user's home) must only ever come from the user config. Silently dropped, not an
  * error: an untrusted repo declaring them is exactly the case this exists to neutralize.
  * Provider credentials and endpoint selection are also operator-only: a repository must not
- * redirect Direct AI to its own host while inheriting the operator's provider key.
+ * redirect Direct AI to its own host while inheriting the operator's provider key. Which backend a
+ * launch may move to while its own rests (`providerRestSubstitutes`) is the operator's too: it
+ * decides whose account and terms the project's work runs under.
  * Who may reach the panel is the operator's too. `channels` carries the Telegram bot token and the
  * chats allowed to drive it, and inside `web` the auth token, the remote switch, the listen
  * address and the allowed origins decide who gets in. A project file that set them was merged
@@ -82,6 +84,7 @@ export function restrictProjectConfig(config: PartialAiddConfig): PartialAiddCon
 		channels: _channels,
 		defaultProvider: _defaultProvider,
 		directAi,
+		providerRestSubstitutes: _providerRestSubstitutes,
 		providers: _providers,
 		sharedDirs: _sharedDirs,
 		sharedFiles: _sharedFiles,

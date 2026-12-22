@@ -227,11 +227,10 @@ export async function startWebServer(
 	// Defer so the endpoint's 202 response flushes before the listener closes.
 	const deferShutdown = (reason: string) =>
 		setTimeout(() => void shutdown(reason), SHUTDOWN_RESPONSE_FLUSH_MS);
-	const restart = createRestartHandoff(options.rootDir, config.web.port, deferShutdown);
+	const restart = await createRestartHandoff(options.rootDir, deferShutdown);
 	const app = createWebServer({
 		appLauncherService,
 		auditService,
-		completeRestartHandoff: restart.completeRestartHandoff,
 		config,
 		diaryService,
 		directAiService,

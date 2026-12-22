@@ -1,50 +1,94 @@
+import { ownProcessStartId } from 'aidd-shared/metadata/active-runs/liveness';
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 
+import { webLogger } from './logger.ts';
+import { claimRestartSignal, type RestartRequester, restartSignalPath } from './restartSignal.ts';
 import { startRestartSupervisor } from './startHelpers.ts';
 
-/** Spawns start:web with `--restart-handoff <id>`; false when it could not be started. */
+/** Spawns start:web naming this backend as the requester; false when it could not be started. */
 export type SpawnRestartSupervisor = (
 	rootDir: string,
-	port: number,
 	reason: string,
-	handoffId: string,
+	requester: RestartRequester,
 ) => boolean;
 
+export interface RestartHandoffOptions {
+	/** How long to keep watching for a restart's signal: a refused start never sends one. */
+	giveUpMs?: number;
+	now?: () => number;
+	pollMs?: number;
+	spawn?: SpawnRestartSupervisor;
+	/** This process's start id; read from the process table when omitted. */
+	startId?: null | string;
+}
+
 export interface RestartHandoff {
-	/**
-	 * Stops this backend for the restart that holds `handoffId`, and only for an id this backend
-	 * issued. A start:web that finds another listener on the port gets false and stops nothing.
-	 */
-	completeRestartHandoff: (handoffId: string) => boolean;
-	/** Starts the restart; this backend keeps serving until start:web completes the handoff. */
+	/** Starts the restart; this backend keeps serving until start:web signals it to stop. */
 	requestRestart: (reason: string) => boolean;
 }
 
+const POLL_MS = 250;
+const GIVE_UP_MS = 15 * 60_000;
+
 /**
- * The panel's restart: start:web builds any stale frontend while this backend keeps serving, then
- * asks it to stop with the id this backend gave it. A refused build never asks, so the panel stays
- * up; a different listener that took the port meanwhile does not know the id and is never stopped
- * (scripts/lib/start-web/restart-handoff.ts).
+ * Claims the signal (one unlink, so a withdrawal by start:web either wins or finds it gone).
+ * `stop` only when the claim is ours; `give-up` for something at the path that is not a plain
+ * file; `wait` while there is none or it could not be read.
  */
-export function createRestartHandoff(
+function takeSignal(signal: string): 'give-up' | 'stop' | 'wait' {
+	const claim = claimRestartSignal(signal);
+	if (claim === 'claimed') return 'stop';
+	if (claim === 'absent') return 'wait';
+	if (claim === 'not-a-file') {
+		webLogger.warn({ signal }, 'restart signal is not a plain file; restart not completed');
+		return 'give-up';
+	}
+	webLogger.warn({ code: claim.error, signal }, 'could not read the restart signal');
+	return 'wait';
+}
+
+/**
+ * The panel's restart. start:web is told this backend's pid, start id and a fresh restart id, and
+ * builds any stale frontend while this backend keeps serving. Once it is ready it creates the
+ * restart's signal file (restartSignal.ts); this backend stops when that appears, and start:web
+ * waits for this process to be gone. A refused build sends no signal, so the panel stays up, and
+ * no listener on any address is ever asked to stop (scripts/lib/start-web/restart-handoff.ts).
+ */
+export async function createRestartHandoff(
 	rootDir: string,
-	port: number,
 	shutdown: (reason: string) => void,
-	spawn: SpawnRestartSupervisor = startRestartSupervisor,
-): RestartHandoff {
-	const issued = new Map<string, string>();
-	return {
-		completeRestartHandoff: (handoffId) => {
-			const reason = issued.get(handoffId);
-			if (reason === undefined) return false;
-			issued.clear();
+	options: RestartHandoffOptions = {},
+): Promise<RestartHandoff> {
+	const spawn = options.spawn ?? startRestartSupervisor;
+	const startId = options.startId === undefined ? await ownProcessStartId() : options.startId;
+	const now = options.now ?? Date.now;
+	let stopping = false;
+
+	/** True when the wait is over: this backend is stopping, or the signal cannot be used. */
+	function tick(signal: string, reason: string): boolean {
+		const outcome = takeSignal(signal);
+		if (outcome === 'stop') {
+			stopping = true;
 			shutdown(`${reason}-restart`);
-			return true;
-		},
+		}
+		return outcome !== 'wait';
+	}
+
+	function watch(id: string, reason: string): void {
+		const signal = restartSignalPath(join(rootDir, 'logs'), id);
+		const giveUpAt = now() + (options.giveUpMs ?? GIVE_UP_MS);
+		const timer = setInterval(() => {
+			if (stopping || now() > giveUpAt || tick(signal, reason)) clearInterval(timer);
+		}, options.pollMs ?? POLL_MS);
+		timer.unref();
+	}
+
+	return {
 		requestRestart: (reason) => {
-			const handoffId = randomUUID();
-			if (!spawn(rootDir, port, reason, handoffId)) return false;
-			issued.set(handoffId, reason);
+			const id = randomUUID();
+			if (!spawn(rootDir, reason, { id, pid: process.pid, startId })) return false;
+			watch(id, reason);
 			return true;
 		},
 	};

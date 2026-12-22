@@ -1,61 +1,118 @@
+import {
+	runProcessLiveness,
+	type RunProcessLiveness,
+} from 'aidd-shared/metadata/active-runs/liveness';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import {
+	claimRestartSignal,
+	isRestartId,
+	RESTART_SIGNAL_PREFIX,
+	type RestartRequester,
+	restartSignalPath,
+} from '../../../backend/src/restartSignal.ts';
 import { resolveReleasePort, type StartWebOptions } from './args.ts';
-import { waitForPortReleased } from './readiness.ts';
-
-const HANDOFF_PATH = '/api/v1/admin/restart-handoff';
-
-/** How the listener on the port answered the handoff. */
-export type HandoffAnswer = 'accepted' | 'refused' | 'unreachable';
-
-/**
- * Posts the restart's id to the listener on `port`. Only the backend that issued the id accepts
- * it; any other listener refuses, or has no such route, and keeps running.
- */
-export async function postRestartHandoff(port: number, handoffId: string): Promise<HandoffAnswer> {
-	try {
-		const response = await fetch(`http://127.0.0.1:${port}${HANDOFF_PATH}`, {
-			body: JSON.stringify({ handoffId }),
-			headers: { 'content-type': 'application/json' },
-			method: 'POST',
-			signal: AbortSignal.timeout(3_000),
-		});
-		return response.status === 202 ? 'accepted' : 'refused';
-	} catch {
-		return 'unreachable';
-	}
-}
 
 export interface HandoffTiming {
 	intervalMs: number;
 	timeoutMs: number;
 }
 
+type Liveness = (pid: number, startId: null | string) => Promise<RunProcessLiveness>;
+
+function errorCode(err: unknown): string {
+	return err instanceof Error && 'code' in err ? String(err.code) : String(err);
+}
+
+/** Only `dead` lets a start go on; a liveness read that fails proves nothing. */
+async function isGone(requester: RestartRequester, liveness: Liveness): Promise<boolean> {
+	try {
+		return (await liveness(requester.pid, requester.startId)) === 'dead';
+	} catch {
+		return false;
+	}
+}
+
+async function waitUntilGone(
+	requester: RestartRequester,
+	timing: HandoffTiming,
+	liveness: Liveness,
+): Promise<boolean> {
+	const deadline = Date.now() + timing.timeoutMs;
+	while (Date.now() < deadline) {
+		if (await isGone(requester, liveness)) return true;
+		await Bun.sleep(timing.intervalMs);
+	}
+	return false;
+}
+
 /**
- * The panel restart's stop step (`--restart-handoff <id>`), run after any frontend build. The
- * backend that asked for the restart stops when given its id, and the port is waited on. A
- * listener that refuses the id is not the restarting backend, so nothing is stopped and the start
- * is refused. A port with no listener is free already. Resolves to null when the port is free,
- * otherwise why not.
+ * After the wait ran out: withdraw the signal in one step. If the backend claimed it first it is
+ * already stopping, so it gets one more wait; otherwise it never saw the signal and keeps serving.
+ */
+async function withdrawOrWait(
+	signal: string,
+	requester: RestartRequester,
+	timing: HandoffTiming,
+	liveness: Liveness,
+): Promise<null | string> {
+	const seconds = timing.timeoutMs / 1000;
+	const claim = claimRestartSignal(signal);
+	if (claim === 'claimed') {
+		return `the restarting panel (pid ${requester.pid}) did not take the signal within ${seconds}s; it was withdrawn and that panel keeps serving`;
+	}
+	if (claim !== 'absent') {
+		const what =
+			claim === 'not-a-file' ? 'is not a plain file' : `could not be read (${claim.error})`;
+		return `the restart signal ${what}; the restarting panel (pid ${requester.pid}) may still stop`;
+	}
+	if (await waitUntilGone(requester, timing, liveness)) return null;
+	return `the restarting panel (pid ${requester.pid}) took the signal but did not stop within ${2 * seconds}s; if it stops later no panel is left running`;
+}
+
+/**
+ * The panel restart's stop step, run after any frontend build. Creates the restart's signal file,
+ * which only the backend that issued the id watches for, then waits for that process (pid and
+ * start id) to be gone. Nothing is sent to any port, so whatever address the panel is bound to it
+ * is reached, and a different listener on the port is never touched. Resolves to null when the
+ * requester is gone, otherwise why not.
  */
 export async function handOverFromRestartingBackend(
-	port: number,
-	handoffId: string,
+	logsDir: string,
+	requester: RestartRequester,
 	timing: HandoffTiming,
-	post: typeof postRestartHandoff = postRestartHandoff,
+	liveness: Liveness = runProcessLiveness,
 ): Promise<null | string> {
-	const answer = await post(port, handoffId);
-	if (answer === 'refused') {
-		return `the listener on port ${port} is not the panel that asked for this restart; nothing was stopped`;
+	if (await isGone(requester, liveness)) return null;
+	const signal = restartSignalPath(logsDir, requester.id);
+	try {
+		writeFileSync(signal, `${requester.id}\n`, { encoding: 'utf8', flag: 'wx' });
+	} catch (err) {
+		return `could not signal the restarting panel (${errorCode(err)}); nothing was stopped`;
 	}
-	if (await waitForPortReleased(port, timing.intervalMs, timing.timeoutMs)) return null;
-	const seconds = timing.timeoutMs / 1000;
-	if (answer === 'accepted') {
-		return `the restarting panel did not release port ${port} within ${seconds}s`;
-	}
-	return `port ${port} is held by a listener that did not answer the handoff`;
+	if (await waitUntilGone(requester, timing, liveness)) return null;
+	return withdrawOrWait(signal, requester, timing, liveness);
+}
+
+/**
+ * Removes restart signals left by a start:web that died between creating one and its backend
+ * taking it. Runs under the start lock, before this start creates its own; returns the ones it
+ * could not remove.
+ */
+export function clearLeftoverRestartSignals(logsDir: string): string[] {
+	const names = readdirSync(logsDir).filter((name) => {
+		if (!name.startsWith(RESTART_SIGNAL_PREFIX) || !name.endsWith('.go')) return false;
+		return isRestartId(name.slice(RESTART_SIGNAL_PREFIX.length, -'.go'.length));
+	});
+	return names.filter((name) => {
+		const claim = claimRestartSignal(join(logsDir, name));
+		return claim !== 'claimed' && claim !== 'absent';
+	});
 }
 
 export interface StopOldDeps {
-	handOver: (port: number, handoffId: string) => Promise<null | string>;
+	handOver: (requester: RestartRequester) => Promise<null | string>;
 	/** Runs stop:web; true when the start may go on. */
 	runStopWeb: () => boolean;
 	waitReleased: (port: number) => Promise<boolean>;
@@ -63,20 +120,20 @@ export interface StopOldDeps {
 
 /**
  * Stops the backend this start replaces, after any frontend build; false when it is still there.
- * The panel restart hands over by id. `--wait-for-release` only waits for the port, stopping
- * nothing. Otherwise stop:web stops the panel on the port.
+ * The panel restart signals the backend that asked for it. `--wait-for-release` only waits for the
+ * port, stopping nothing. Otherwise stop:web stops the panel on the port.
  */
 export async function stopOldBackend(
 	options: StartWebOptions,
 	port: number,
 	deps: StopOldDeps,
 ): Promise<boolean> {
-	const releasePort = resolveReleasePort(options, port);
-	if (options.restartHandoff !== null) {
-		const why = await deps.handOver(releasePort, options.restartHandoff);
+	if (options.restartFrom !== null) {
+		const why = await deps.handOver(options.restartFrom);
 		if (why !== null) console.error(`start:web: ${why}`);
 		return why === null;
 	}
+	const releasePort = resolveReleasePort(options, port);
 	if (options.waitForRelease) {
 		console.log(`Waiting for existing aidd web listener on port ${releasePort} to stop...`);
 		if (await deps.waitReleased(releasePort)) return true;

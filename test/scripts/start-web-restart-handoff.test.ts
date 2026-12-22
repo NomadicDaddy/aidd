@@ -1,136 +1,178 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
-import { parseStartWebArgs } from '../../scripts/lib/start-web/args.ts';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { restartSignalPath } from '../../backend/src/restartSignal.ts';
 import {
+	clearLeftoverRestartSignals,
 	handOverFromRestartingBackend,
-	stopOldBackend,
-	type StopOldDeps,
 } from '../../scripts/lib/start-web/restart-handoff.ts';
+import { readProcessEntry } from '../../shared/src/lib/processTable.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { testTempDir } from '../_helpers/temp.ts';
 
-const TIMING = { intervalMs: 50, timeoutMs: 2_000 };
+const TIMING = { intervalMs: 50, timeoutMs: 5_000 };
+const SHORT = { intervalMs: 50, timeoutMs: 500 };
+const temps: string[] = [];
+const children: Bun.Subprocess[] = [];
 
-/**
- * A stand-in for a panel on a loopback port. `ownId` is the restart id it issued, or null for a
- * listener that asked for no restart: another panel that took the port while the build ran.
- */
-function standInPanel(ownId: null | string) {
-	const requests: string[] = [];
-	const server = Bun.serve({
-		async fetch(request) {
-			const { pathname } = new URL(request.url);
-			requests.push(`${request.method} ${pathname}`);
-			if (pathname !== '/api/v1/admin/restart-handoff')
-				return new Response(null, { status: 404 });
-			const { handoffId } = (await request.json()) as { handoffId: string };
-			if (handoffId !== ownId) return new Response(null, { status: 409 });
-			setTimeout(() => void server.stop(true), 50);
-			return new Response(null, { status: 202 });
-		},
-		hostname: '127.0.0.1',
-		port: 0,
-	});
-	const port = server.port;
-	if (port === undefined) throw new Error('the stand-in panel has no port');
-	return { port, requests, server };
+afterEach(async () => {
+	for (const child of children.splice(0)) child.kill();
+	for (const dir of temps.splice(0)) await removeTempTree(dir);
+});
+
+async function logsDir(): Promise<string> {
+	const dir = await testTempDir('aidd-restart-handoff-');
+	temps.push(dir);
+	return dir;
 }
 
-async function isServing(port: number): Promise<boolean> {
-	return fetch(`http://127.0.0.1:${port}/`).then(
-		() => true,
-		() => false,
-	);
+type Behaviour = 'claims-then-lingers' | 'ignores' | 'obeys';
+
+/**
+ * A stand-in for the backend that asked for the restart: a real process that, when its signal
+ * appears, removes it and exits (`obeys`), removes it and exits 700 ms later, or never looks.
+ */
+async function requester(logs: string, behaviour: Behaviour = 'obeys') {
+	const id = randomUUID();
+	const signal = restartSignalPath(logs, id);
+	const onSignal =
+		behaviour === 'obeys'
+			? 'process.exit(0);'
+			: 'clearInterval(t); setTimeout(() => process.exit(0), 700);';
+	const watch =
+		behaviour === 'ignores'
+			? 'setInterval(() => {}, 1000);'
+			: `const fs = require('node:fs'); const t = setInterval(() => { try { fs.unlinkSync(${JSON.stringify(signal)}); ${onSignal} } catch {} }, 20);`;
+	const child = Bun.spawn([process.execPath, '-e', watch], {
+		stdio: ['ignore', 'ignore', 'ignore'],
+	});
+	children.push(child);
+	const startId = (await readProcessEntry(child.pid))?.startId ?? null;
+	return { child, from: { id, pid: child.pid, startId }, signal };
 }
 
 describe('handOverFromRestartingBackend', () => {
-	test('the panel that issued the id stops, and its port is released', async () => {
-		const panel = standInPanel('id-1');
-		expect(await handOverFromRestartingBackend(panel.port, 'id-1', TIMING)).toBeNull();
-		expect(panel.requests).toEqual(['POST /api/v1/admin/restart-handoff']);
-		expect(await isServing(panel.port)).toBe(false);
+	test('signals the backend that asked, then waits until that process is gone', async () => {
+		const logs = await logsDir();
+		const asker = await requester(logs);
+		expect(await handOverFromRestartingBackend(logs, asker.from, TIMING)).toBeNull();
+		expect(await asker.child.exited).toBe(0);
+		expect(existsSync(asker.signal)).toBe(false);
 	});
 
-	test('a different panel that took the port meanwhile is not stopped', async () => {
-		const other = standInPanel(null);
+	test('a listener on the port is never contacted: nothing is sent to any address', async () => {
+		// Another panel took the port while the build ran. The hand-over only writes a file and
+		// watches the requester's process, so this listener sees no request and keeps serving.
+		const requests: string[] = [];
+		const other = Bun.serve({
+			fetch: (request) => {
+				requests.push(request.url);
+				return new Response('ok');
+			},
+			hostname: '127.0.0.1',
+			port: 0,
+		});
 		try {
-			const why = await handOverFromRestartingBackend(other.port, 'id-1', TIMING);
-			expect(why).toContain('not the panel that asked for this restart');
-			expect(why).toContain('nothing was stopped');
-			expect(other.requests).toEqual(['POST /api/v1/admin/restart-handoff']);
-			expect(await isServing(other.port)).toBe(true);
+			const logs = await logsDir();
+			const asker = await requester(logs);
+			expect(await handOverFromRestartingBackend(logs, asker.from, TIMING)).toBeNull();
+			expect(requests).toEqual([]);
+			expect((await fetch(`http://127.0.0.1:${other.port}/`)).ok).toBe(true);
 		} finally {
-			await other.server.stop(true);
+			await other.stop(true);
 		}
 	});
 
-	test('a panel with a restart of its own refuses another restart id', async () => {
-		const other = standInPanel('id-2');
-		try {
-			const why = await handOverFromRestartingBackend(other.port, 'id-1', TIMING);
-			expect(why).toContain('nothing was stopped');
-			expect(await isServing(other.port)).toBe(true);
-		} finally {
-			await other.server.stop(true);
-		}
+	test('a requester that never takes the signal: it is withdrawn and the panel keeps serving', async () => {
+		const logs = await logsDir();
+		const asker = await requester(logs, 'ignores');
+		const why = await handOverFromRestartingBackend(logs, asker.from, SHORT);
+		expect(why).toContain('it was withdrawn and that panel keeps serving');
+		expect(existsSync(asker.signal)).toBe(false);
+		expect(asker.child.exitCode).toBeNull();
 	});
 
-	test('a port with nothing on it is free already', async () => {
-		const gone = standInPanel(null);
-		await gone.server.stop(true);
-		expect(await handOverFromRestartingBackend(gone.port, 'id-1', TIMING)).toBeNull();
+	test('the withdrawal race: a requester that took the signal first is waited for', async () => {
+		// It removes the signal at once but exits only after start:web's first wait ran out. The
+		// withdrawal then finds the signal gone, so start:web knows it was taken and waits again.
+		const logs = await logsDir();
+		const asker = await requester(logs, 'claims-then-lingers');
+		expect(await handOverFromRestartingBackend(logs, asker.from, SHORT)).toBeNull();
+		expect(await asker.child.exited).toBe(0);
+	});
+
+	test('a requester already gone needs no signal', async () => {
+		const logs = await logsDir();
+		const asker = await requester(logs, 'ignores');
+		asker.child.kill();
+		await asker.child.exited;
+		expect(await handOverFromRestartingBackend(logs, asker.from, TIMING)).toBeNull();
+		expect(existsSync(asker.signal)).toBe(false);
+	});
+
+	test('a process that reuses the requester pid is not waited on', async () => {
+		// Same pid, a different start id: the requester itself is gone.
+		const logs = await logsDir();
+		const other = await requester(logs, 'ignores');
+		const from = { ...other.from, startId: 'not-this-process' };
+		const startedAt = Date.now();
+		expect(await handOverFromRestartingBackend(logs, from, TIMING)).toBeNull();
+		expect(Date.now() - startedAt).toBeLessThan(TIMING.timeoutMs);
+	});
+
+	test('liveness that is unknown or cannot be read never lets the start go on', async () => {
+		const logs = await logsDir();
+		const from = { id: randomUUID(), pid: 4321, startId: null };
+		const unknown = await handOverFromRestartingBackend(
+			logs,
+			from,
+			SHORT,
+			async () => 'unknown',
+		);
+		expect(unknown).toContain('withdrawn');
+		const failing = async (): Promise<'dead'> => {
+			throw new Error('process table unreadable');
+		};
+		const unreadable = await handOverFromRestartingBackend(
+			logs,
+			{ ...from, id: randomUUID() },
+			SHORT,
+			failing,
+		);
+		expect(unreadable).toContain('withdrawn');
+	});
+
+	test('a signal that cannot be created stops nothing', async () => {
+		const logs = await logsDir();
+		const asker = await requester(logs, 'ignores');
+		mkdirSync(asker.signal);
+		const why = await handOverFromRestartingBackend(logs, asker.from, TIMING);
+		expect(why).toContain('could not signal the restarting panel (EEXIST)');
+		expect(why).toContain('nothing was stopped');
 	});
 });
 
-/** Stop deps that record which way the old backend was stopped. */
-function recordingDeps(calls: string[]): StopOldDeps {
-	return {
-		handOver: async (port, handoffId) => {
-			calls.push(`handOver ${port} ${handoffId}`);
-			return null;
-		},
-		runStopWeb: () => {
-			calls.push('stop:web');
-			return true;
-		},
-		waitReleased: async (port) => {
-			calls.push(`wait ${port}`);
-			return true;
-		},
-	};
-}
-
-describe('stopOldBackend', () => {
-	test('--wait-for-release only waits for the port, stopping nothing', async () => {
-		const calls: string[] = [];
-		const options = parseStartWebArgs([
-			'--wait-for-release',
-			'--wait-for-release-port',
-			'3210',
+describe('clearLeftoverRestartSignals', () => {
+	test('removes restart signals left behind, and nothing else', async () => {
+		const logs = await logsDir();
+		const leftovers = [randomUUID(), randomUUID()].map((id) => restartSignalPath(logs, id));
+		for (const path of leftovers) writeFileSync(path, 'x', 'utf8');
+		writeFileSync(join(logs, 'restart-handoff-not-a-uuid.go'), 'x', 'utf8');
+		writeFileSync(join(logs, 'start-web.log'), 'x', 'utf8');
+		expect(clearLeftoverRestartSignals(logs)).toEqual([]);
+		expect(readdirSync(logs).sort()).toEqual([
+			'restart-handoff-not-a-uuid.go',
+			'start-web.log',
 		]);
-		expect(await stopOldBackend(options, 4555, recordingDeps(calls))).toBe(true);
-		expect(calls).toEqual(['wait 3210']);
 	});
 
-	test('the panel restart hands over by its id on its old port', async () => {
-		const calls: string[] = [];
-		const options = parseStartWebArgs([
-			'--restart-handoff',
-			'id-1',
-			'--wait-for-release-port',
-			'3210',
-		]);
-		expect(await stopOldBackend(options, 4555, recordingDeps(calls))).toBe(true);
-		expect(calls).toEqual(['handOver 3210 id-1']);
-	});
-
-	test('a refused handoff refuses the start', async () => {
-		const options = parseStartWebArgs(['--restart-handoff', 'id-1']);
-		const deps = { ...recordingDeps([]), handOver: async () => 'not the panel' };
-		expect(await stopOldBackend(options, 4555, deps)).toBe(false);
-	});
-
-	test('a plain start runs stop:web', async () => {
-		const calls: string[] = [];
-		expect(await stopOldBackend(parseStartWebArgs([]), 4555, recordingDeps(calls))).toBe(true);
-		expect(calls).toEqual(['stop:web']);
+	test('names a leftover it could not remove', async () => {
+		const logs = await logsDir();
+		const path = restartSignalPath(logs, randomUUID());
+		mkdirSync(path);
+		expect(clearLeftoverRestartSignals(logs)).toEqual([path.slice(logs.length + 1)]);
 	});
 });

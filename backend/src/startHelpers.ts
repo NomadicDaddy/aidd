@@ -9,6 +9,7 @@ import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 
+import type { RestartRequester } from './restartSignal.ts';
 import type { DirectorService } from './services/directorService.ts';
 import type { ProjectService } from './services/projectService.ts';
 import type { ScheduledTaskService } from './services/scheduledTaskService.ts';
@@ -156,14 +157,13 @@ export function createRestartSupervisorSpawnOptions(
 }
 
 /**
- * Spawns start:web to replace this backend, carrying the restart's handoff id. This backend keeps
- * serving until start:web hands the id back (restartHandoff.ts).
+ * Spawns start:web to replace this backend, naming this backend as the requester. This backend
+ * keeps serving until start:web signals it to stop (restartHandoff.ts).
  */
 export function startRestartSupervisor(
 	rootDir: string,
-	currentPort: number,
 	reason: string,
-	handoffId: string,
+	requester: RestartRequester,
 ): boolean {
 	let stdoutFd: null | number = null;
 	let stderrFd: null | number = null;
@@ -172,16 +172,19 @@ export function startRestartSupervisor(
 		stderrFd = openRestartLogFd(rootDir, 'backend-restart.error.log');
 		// Bun.spawn (not node:child_process.spawn) so the supervisor never inherits the
 		// listen socket — see appLauncher/launcher.ts for the full Windows rationale. A
-		// Node-spawned supervisor would hold port `currentPort` open and never see it
-		// released. Detached lifetime comes from unref().
+		// Node-spawned supervisor would keep this backend's port open after it exits.
+		// Detached lifetime comes from unref().
 		const proc = Bun.spawn(
 			[
 				process.execPath,
 				'scripts/start-web.ts',
 				'--restart-handoff',
-				handoffId,
-				'--wait-for-release-port',
-				String(currentPort),
+				requester.id,
+				'--restart-from-pid',
+				String(requester.pid),
+				...(requester.startId === null
+					? []
+					: ['--restart-from-start-id', requester.startId]),
 			],
 			createRestartSupervisorSpawnOptions(rootDir, stdoutFd, stderrFd),
 		);

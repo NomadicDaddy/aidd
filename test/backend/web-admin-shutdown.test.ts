@@ -14,19 +14,6 @@ function postRestart(app: ReturnType<typeof createAdminRoutes>): Promise<Respons
 	);
 }
 
-function postHandoff(
-	app: ReturnType<typeof createAdminRoutes>,
-	body: Record<string, string>,
-): Promise<Response> {
-	return app.handle(
-		new Request('http://127.0.0.1:3210/api/v1/admin/restart-handoff', {
-			body: JSON.stringify(body),
-			headers: { 'content-type': 'application/json' },
-			method: 'POST',
-		}),
-	);
-}
-
 describe('admin shutdown route', () => {
 	test('returns 202 and invokes requestShutdown with the api reason', async () => {
 		const reasons: string[] = [];
@@ -59,47 +46,6 @@ describe('admin shutdown route', () => {
 		expect(response.status).toBe(202);
 		expect(body.status).toBe('restarting');
 		expect(reasons).toEqual(['api']);
-	});
-
-	test('a restart handoff with the id this backend issued returns 202', async () => {
-		const ids: string[] = [];
-		const context = {
-			completeRestartHandoff: (handoffId: string) => {
-				ids.push(handoffId);
-				return handoffId === 'id-1';
-			},
-		} as unknown as WebContext;
-		const response = await postHandoff(createAdminRoutes(context), { handoffId: 'id-1' });
-		expect(response.status).toBe(202);
-		expect(ids).toEqual(['id-1']);
-	});
-
-	test('a restart handoff with another id returns 409', async () => {
-		const context = {
-			completeRestartHandoff: () => false,
-		} as unknown as WebContext;
-		const response = await postHandoff(createAdminRoutes(context), { handoffId: 'id-2' });
-		const body = (await response.json()) as { error: string };
-		expect(response.status).toBe(409);
-		expect(body.error).toContain('did not start that restart');
-	});
-
-	test('a restart handoff where none is wired returns 409', async () => {
-		const response = await postHandoff(createAdminRoutes({} as unknown as WebContext), {
-			handoffId: 'id-1',
-		});
-		expect(response.status).toBe(409);
-	});
-
-	test('a restart handoff with no id is rejected before it reaches the backend', async () => {
-		const ids: string[] = [];
-		const context = {
-			completeRestartHandoff: (handoffId: string) => ids.push(handoffId) > 0,
-		} as unknown as WebContext;
-		const response = await postHandoff(createAdminRoutes(context), {});
-		expect(response.status).toBeGreaterThanOrEqual(400);
-		expect(response.status).toBeLessThan(500);
-		expect(ids).toEqual([]);
 	});
 
 	test('returns 503 when restart is not wired', async () => {

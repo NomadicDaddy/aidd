@@ -6,13 +6,15 @@ import {
 	createBackendSpawnOptions,
 } from '../../scripts/start-web.ts';
 
+const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
 describe('start-web restart supervisor args', () => {
 	test('defaults release wait to the target configured port', () => {
 		const options = parseStartWebArgs(['--wait-for-release']);
 
 		expect(options).toEqual({
 			foreground: false,
-			restartHandoff: null,
+			restartFrom: null,
 			waitForRelease: true,
 			waitForReleasePort: null,
 		});
@@ -28,7 +30,7 @@ describe('start-web restart supervisor args', () => {
 
 		expect(options).toEqual({
 			foreground: false,
-			restartHandoff: null,
+			restartFrom: null,
 			waitForRelease: true,
 			waitForReleasePort: 3210,
 		});
@@ -40,30 +42,52 @@ describe('start-web restart supervisor args', () => {
 
 		expect(options).toEqual({
 			foreground: true,
-			restartHandoff: null,
+			restartFrom: null,
 			waitForRelease: false,
 			waitForReleasePort: null,
 		});
 	});
 
-	test('the panel restart passes its handoff id and its old port', () => {
+	test('the panel restart names the backend that asked for it', () => {
 		const options = parseStartWebArgs([
 			'--restart-handoff',
-			'id-1',
-			'--wait-for-release-port',
-			'3210',
+			ID,
+			'--restart-from-pid',
+			'4321',
+			'--restart-from-start-id',
+			'start-1',
 		]);
 
 		expect(options).toEqual({
 			foreground: false,
-			restartHandoff: 'id-1',
+			restartFrom: { id: ID, pid: 4321, startId: 'start-1' },
 			waitForRelease: false,
-			waitForReleasePort: 3210,
+			waitForReleasePort: null,
 		});
 	});
 
-	test('rejects an empty handoff id', () => {
-		expect(() => parseStartWebArgs(['--restart-handoff', ''])).toThrow(/restart-handoff/);
+	test('a requester with no start id is named by its pid alone', () => {
+		const options = parseStartWebArgs(['--restart-handoff', ID, '--restart-from-pid', '4321']);
+		expect(options.restartFrom).toEqual({ id: ID, pid: 4321, startId: null });
+	});
+
+	test('rejects a handoff without its id or its requester', () => {
+		expect(() => parseStartWebArgs(['--restart-handoff', ID])).toThrow(/restart-from-pid/);
+		expect(() =>
+			parseStartWebArgs(['--restart-handoff', '', '--restart-from-pid', '1']),
+		).toThrow(/restart-handoff/);
+		expect(() => parseStartWebArgs(['--restart-from-pid', '4321'])).toThrow(/restart-handoff/);
+		expect(() =>
+			parseStartWebArgs(['--restart-handoff', ID, '--restart-from-pid', 'x']),
+		).toThrow(/process id/);
+	});
+
+	test('rejects a handoff id that is not a UUID, since it becomes a file name', () => {
+		for (const id of ['../../outside', 'id-1', `${ID}/x`]) {
+			expect(() =>
+				parseStartWebArgs(['--restart-handoff', id, '--restart-from-pid', '1']),
+			).toThrow(/must be a UUID/);
+		}
 	});
 
 	test('rejects invalid release ports', () => {

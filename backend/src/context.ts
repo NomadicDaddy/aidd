@@ -23,11 +23,6 @@ import type { WebSocketHub } from './webSocketHub.ts';
 export interface WebContext {
 	appLauncherService: AppLauncherService;
 	auditService?: AuditService;
-	/**
-	 * Stops this backend for the panel restart that holds `handoffId`; false for an id this
-	 * backend did not issue. Absent in test harnesses with no process to stop.
-	 */
-	completeRestartHandoff?: (handoffId: string) => boolean;
 	config: ResolvedConfig;
 	diaryService: DiaryService;
 	directAiService: DirectAiRunner;
@@ -38,9 +33,8 @@ export interface WebContext {
 	projectService: ProjectService;
 	recipeService: RecipeService;
 	/**
-	 * Starts a detached restart supervisor (start:web) and keeps serving. The
-	 * supervisor builds any stale frontend, then stops this backend through
-	 * completeRestartHandoff with the id it was given (restartHandoff.ts).
+	 * Starts a detached restart supervisor (start:web) and keeps serving until it
+	 * signals this backend to stop, once its frontend is ready (restartHandoff.ts).
 	 */
 	requestRestart?: (reason: string) => boolean;
 	/**

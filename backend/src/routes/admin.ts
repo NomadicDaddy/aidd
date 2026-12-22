@@ -1,4 +1,4 @@
-import { Elysia, t } from 'elysia';
+import { Elysia } from 'elysia';
 
 import type { WebContext } from '../context.ts';
 
@@ -15,25 +15,12 @@ import type { WebContext } from '../context.ts';
  * Authorization follows the same model as the rest of `/api/*`: loopback callers
  * (the local stopper) are exempt from the bearer-token guard; off-host callers must
  * present the token. Restart starts a detached start:web supervisor and keeps
- * serving: the supervisor builds a stale frontend first, then posts the restart's
- * id to /restart-handoff, which stops this backend only for an id it issued. A
- * refused build never posts, so the panel stays up, and a different listener that
- * took the port answers 409 and is not stopped.
+ * serving; the supervisor builds any stale frontend, then signals this backend to
+ * stop through a file in logs/ (restartHandoff.ts), so a refused build leaves the
+ * panel up.
  */
 export function createAdminRoutes(context: WebContext) {
 	return new Elysia({ prefix: '/api/v1/admin' })
-		.post(
-			'/restart-handoff',
-			({ body, set }) => {
-				if (!context.completeRestartHandoff?.(body.handoffId)) {
-					set.status = 409;
-					return { error: 'This backend did not start that restart.' };
-				}
-				set.status = 202;
-				return { status: 'shutting-down' };
-			},
-			{ body: t.Object({ handoffId: t.String({ maxLength: 100, minLength: 1 }) }) },
-		)
 		.post('/shutdown', ({ set }) => {
 			set.status = 202;
 			context.requestShutdown?.('api');

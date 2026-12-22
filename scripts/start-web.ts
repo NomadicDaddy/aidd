@@ -36,7 +36,11 @@ import {
 	type BackendReadiness,
 	waitForPortReleased,
 } from './lib/start-web/readiness.ts';
-import { handOverFromRestartingBackend, stopOldBackend } from './lib/start-web/restart-handoff.ts';
+import {
+	clearLeftoverRestartSignals,
+	handOverFromRestartingBackend,
+	stopOldBackend,
+} from './lib/start-web/restart-handoff.ts';
 import { acquireStartLock } from './lib/start-web/start-lock.ts';
 
 const repoRoot = resolve(import.meta.dirname, '..');
@@ -163,8 +167,8 @@ function startWithLock(
 			options.foreground ? runForegroundBackend(port, releaseLock) : runDetachedBackend(port),
 		stopOld: () =>
 			stopOldBackend(options, port, {
-				handOver: (releasePort, handoffId) =>
-					handOverFromRestartingBackend(releasePort, handoffId, HANDOFF_TIMING),
+				handOver: (requester) =>
+					handOverFromRestartingBackend(logsDir, requester, HANDOFF_TIMING),
 				runStopWeb,
 				waitReleased: (releasePort) =>
 					waitForPortReleased(
@@ -189,6 +193,9 @@ async function main(argv: string[]): Promise<number> {
 		return 1;
 	}
 	try {
+		for (const name of clearLeftoverRestartSignals(logsDir)) {
+			retainStartLine(logsDir, `could not remove the leftover restart signal logs/${name}`);
+		}
 		return await startWithLock(options, port, lock.release);
 	} finally {
 		lock.release();

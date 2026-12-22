@@ -47,6 +47,8 @@ data/scratch/
 data/uploads/
 dist/
 frontend/dist/
+frontend/dist.next/
+frontend/dist.old/
 
 # logs/temp
 *.bak

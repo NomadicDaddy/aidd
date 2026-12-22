@@ -31,15 +31,15 @@ async function handoff(options: { giveUpMs?: number; spawnSucceeds?: boolean } =
 	mkdirSync(logs);
 	const spawned: { reason: string; requester: RestartRequester }[] = [];
 	const shutdowns: string[] = [];
-	const spawn: SpawnRestartSupervisor = (_rootDir, reason, requester) => {
+	const startSupervisor: SpawnRestartSupervisor = (_rootDir, reason, requester) => {
 		spawned.push({ reason, requester });
 		return options.spawnSucceeds ?? true;
 	};
 	const restart = await createRestartHandoff(rootDir, (reason) => shutdowns.push(reason), {
 		giveUpMs: options.giveUpMs ?? 60_000,
 		pollMs: 10,
-		spawn,
 		startId: 'start-1',
+		startSupervisor,
 	});
 	const signal = (id: string) => writeFileSync(restartSignalPath(logs, id), `${id}\n`, 'utf8');
 	return { logs, restart, shutdowns, signal, spawned };

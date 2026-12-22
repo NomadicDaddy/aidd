@@ -18,9 +18,9 @@ export interface RestartHandoffOptions {
 	giveUpMs?: number;
 	now?: () => number;
 	pollMs?: number;
-	spawn?: SpawnRestartSupervisor;
 	/** This process's start id; read from the process table when omitted. */
 	startId?: null | string;
+	startSupervisor?: SpawnRestartSupervisor;
 }
 
 export interface RestartHandoff {
@@ -64,7 +64,7 @@ export async function createRestartHandoff(
 	shutdown: (reason: string) => void,
 	options: RestartHandoffOptions = {},
 ): Promise<RestartHandoff> {
-	const spawn = options.spawn ?? startRestartSupervisor;
+	const startSupervisor = options.startSupervisor ?? startRestartSupervisor;
 	const startId = options.startId === undefined ? await ownProcessStartId() : options.startId;
 	const now = options.now ?? Date.now;
 	let stopping = false;
@@ -94,7 +94,7 @@ export async function createRestartHandoff(
 	return {
 		requestRestart: (reason) => {
 			const id = randomUUID();
-			if (!spawn(rootDir, reason, { id, pid: process.pid, startId })) return false;
+			if (!startSupervisor(rootDir, reason, { id, pid: process.pid, startId })) return false;
 			watch(id, reason);
 			return true;
 		},

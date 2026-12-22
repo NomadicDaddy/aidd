@@ -708,6 +708,7 @@
 						"frontend/buildRevision.ts",
 						"frontend/index.html",
 						"frontend/package.json",
+						"frontend/public/**/*",
 						"frontend/releaseBuildPlugin.ts",
 						"frontend/src/**/*",
 						"frontend/tsconfig.json",

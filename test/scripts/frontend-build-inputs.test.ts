@@ -48,3 +48,23 @@ describe('the frontend build cache covers everything the Vite config loads', () 
 		expect(uncovered).toEqual([]);
 	});
 });
+
+// Vite copies frontend/public into the dist as it stands, so a change there alone must miss the
+// cache too, or a cached PASS keeps the old theme-init.js and icons (Hugo #111951). A deleted file
+// misses as well, because the cache keys on each input's path as well as its content. Dot entries
+// are scanned here although the gate's `**` skips them, so a future `.well-known/` fails this test
+// until an input names it (Morticia #112254).
+describe('the frontend build cache covers the public folder the build copies', () => {
+	const publicFiles = [...new Bun.Glob('frontend/public/**/*').scanSync({ cwd: ROOT, dot: true })]
+		.map((path) => path.replaceAll('\\', '/'))
+		.sort();
+
+	test('the public folder has files to check', () => {
+		// A known positive: theme-init.js runs on every page, so an empty scan is a broken walk.
+		expect(publicFiles).toContain('frontend/public/theme-init.js');
+	});
+
+	test('every public file is a build:frontend input', () => {
+		expect(publicFiles.filter((path) => !coveredByBuildInputs(path))).toEqual([]);
+	});
+});

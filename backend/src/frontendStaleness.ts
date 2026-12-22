@@ -27,8 +27,8 @@ export type FrontendStalenessResult =
 
 /**
  * Everything the frontend build reads, as root-relative globs. It covers every input of the
- * gate's `build:frontend` step (test/backend/frontend-staleness.test.ts holds the two together)
- * and adds `frontend/public`, which the build copies into the dist.
+ * gate's `build:frontend` step (test/backend/frontend-staleness.test.ts holds the two together),
+ * `frontend/public` included, which the build copies into the dist.
  */
 export const FRONTEND_BUILD_INPUTS = [
 	'bun.lock',

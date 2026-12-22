@@ -120,9 +120,11 @@ describe('evaluateFrontendStaleness', () => {
 });
 
 describe('FRONTEND_BUILD_INPUTS', () => {
-	test("covers every input of the gate's build:frontend step, and frontend/public", () => {
+	test("is exactly the gate's build:frontend inputs, frontend/public included", () => {
+		// Equal, not a subset: an input either list lacks is a build change the other misses, as
+		// frontend/public once was for the gate's cache (Morticia #112254).
 		const inputs: readonly string[] = FRONTEND_BUILD_INPUTS;
-		expect(stepInputs('build:frontend').filter((input) => !inputs.includes(input))).toEqual([]);
+		expect([...inputs].sort()).toEqual([...stepInputs('build:frontend')].sort());
 		expect(inputs).toContain('frontend/public/**/*');
 	});
 });

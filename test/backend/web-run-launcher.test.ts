@@ -32,6 +32,7 @@ import {
 	readCliActiveRunRecords,
 	writeCliActiveRunRecord,
 } from 'aidd-shared/metadata/active-runs';
+import { derivedLauncher } from 'aidd-shared/contracts/launcher';
 import { createFeatureLeaseService } from 'aidd-shared/metadata/feature-leases';
 import { runStopFilePath } from 'aidd-shared/metadata/paths';
 import {
@@ -904,7 +905,7 @@ describe('web run launcher', () => {
 		}
 	});
 
-	test('launchRun persists the initiator the caller passed and reads it back', async () => {
+	test('launchRun persists the initiator and launcher the caller passed and reads them back', async () => {
 		const workspace = await testTempDir('aidd-web-initiator-');
 		const rootDir = await makeLauncherRoot(heartbeatTerminator());
 		try {
@@ -921,17 +922,26 @@ describe('web run launcher', () => {
 				// Every launch site names its own initiator; the launcher stores what it was told
 				// rather than deriving anything from `source`, which is why the same 'web' door can
 				// produce both values.
+				// The launcher is stored the same way: a caller's label and a derived one each come
+				// back from the stored row as given, with their source.
 				const byHand = await service.launchRun(
 					{ projectDir },
 					{ initiator: 'operator', launcher: TEST_LAUNCHER },
 				);
+				const chained = derivedLauncher('chain:run_parent');
 				const byAidd = await service.launchRun(
 					{ projectDir },
-					{ initiator: 'automatic', launcher: TEST_LAUNCHER },
+					{ initiator: 'automatic', launcher: chained },
 				);
 
 				expect((await service.getRun(byHand.id))?.initiator).toBe('operator');
 				expect((await service.getRun(byAidd.id))?.initiator).toBe('automatic');
+				// getRunRecord is what the run-detail route serves.
+				expect((await service.getRunRecord(byHand.id))?.launcher).toEqual(TEST_LAUNCHER);
+				expect((await service.getRunRecord(byAidd.id))?.launcher).toEqual({
+					label: 'chain:run_parent',
+					source: 'derived',
+				});
 				const listed = new Map(
 					(await service.listRunsForProject(projectDir)).map((row) => [
 						row.id,

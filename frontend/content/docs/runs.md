@@ -67,6 +67,8 @@ For example, pressing **Run now** on a task records a scheduled source and an Op
 
 A run with no recorded initiator shows **Unknown**. aidd does not infer a missing value from other run details.
 
+The **launcher** names who started the run. Every route that starts work asks for one: 1 to 64 characters, with no control characters or line breaks, and a request without it is refused before anything starts. This page sends `panel`, the Telegram bridge sends `telegram`, and the MCP server sends `mcp` unless the agent calling it gives its own name. A name sent by a caller is that caller's claim, and the detail panel says so: aidd cannot check it for a caller on the same machine. For work aidd starts itself, it records where the work came from instead, as a prefix and an id: `schedule:` and the task for a timer, `chain:` and the parent run for an auto-chained follow-up, `director-cycle:` and the cycle for a suggestion the Director launched, and `pipeline-session:` and the session for a step of a session started before launchers were recorded. Runs started from the CLI, and runs from before launchers were recorded, show **No launcher recorded**.
+
 ## Triumvirate runs
 
 The optional **Triumvirate** wrapper uses primary and secondary planners to draft plans in separate scratch mirrors. An overseer compares the plans and either writes the final actions or aborts before anything executes; on execute, an execution role applies them in the run's working tree. When no execution role is configured, execution uses the overseer's target. Configure the defaults in [Settings](/settings). <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem -->

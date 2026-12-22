@@ -69,9 +69,11 @@ bun <aidd-root>/scripts/aidd-client.ts --path /api/v1/skills
 
 ## Launch once and follow the result
 
-Author and verify a UTF-8 JSON body file containing `projectDir`, `executionIntent` and `args`.
-Pass the trailing skill arguments as one string. Add backend/model/reasoning-effort overrides only
-when requested; otherwise use aidd's configured defaults.
+Author and verify a UTF-8 JSON body file containing `projectDir`, `executionIntent`, `args` and
+`launcher`. `launcher` names who is launching, such as your own agent or seat name (1 to 64
+characters, no control characters or line breaks); aidd refuses a launch without it and records
+it on the run. Pass the trailing skill arguments as one string. Add backend/model/reasoning-effort
+overrides only when requested; otherwise use aidd's configured defaults.
 
 ```text
 bun <aidd-root>/scripts/aidd-client.ts --method POST --path /api/v1/skills/<id>/run --body-file <request.json>

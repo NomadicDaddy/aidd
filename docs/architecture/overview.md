@@ -75,6 +75,13 @@ scope, whose occurrences link to a `director_cycles` row rather than to a run. A
 starts a cycle only when none is running, so the scheduled, manual, and chat entry points cannot
 stack two cycles over one fleet.
 
+Runs and pipeline sessions record a launcher beside their initiator. Each launch route reads the
+caller's `launcher` field with `requireCallerLauncher` (`routes/launcherField.ts`) before it writes
+anything, and records it with source `caller`, as the caller's claim. Work aidd starts itself
+records a label derived from the code path that started it, with source `derived`: the schedule's
+timer, an auto-chain, a Director cycle's auto-launch, or a resumed session that recorded none.
+Both columns stay NULL for runs the panel did not launch and for rows from before them.
+
 The web SQLite schema is still rooted under `data/` and includes run history, director cycles,
 suggestions, Director profile/chat state, settings, scheduled tasks and occurrences, pipeline
 sessions, and pipeline step results. The database runs in a dedicated Bun worker thread (`backend/src/db/worker/dbWorker.ts`,

@@ -51,6 +51,16 @@ const CATALOG = [
 		score: 21,
 		stale: 4,
 	}),
+	audit('DEVOPS', {
+		acceptance: 0.7,
+		buckets: 6,
+		cost: 1,
+		missing: 0,
+		projects: 5,
+		recurrence: 0.2,
+		score: 33,
+		stale: 1,
+	}),
 	audit('AI', {
 		acceptance: null,
 		buckets: 7,
@@ -92,14 +102,14 @@ function names(
 
 describe('the audit catalog sorts by the column a reader picks', () => {
 	const highestFirst: Record<CatalogSortKey, string[]> = {
-		acceptance: ['SECURITY', 'LOGIC', 'AI'],
-		buckets: ['AI', 'SECURITY', 'LOGIC'],
-		cost: ['SECURITY', 'AI', 'LOGIC'],
-		name: ['SECURITY', 'LOGIC', 'AI'],
-		projects: ['LOGIC', 'SECURITY', 'AI'],
-		recurrence: ['AI', 'LOGIC', 'SECURITY'],
-		reports: ['LOGIC', 'AI', 'SECURITY'],
-		score: ['LOGIC', 'AI', 'SECURITY'],
+		acceptance: ['SECURITY', 'DEVOPS', 'LOGIC', 'AI'],
+		buckets: ['AI', 'DEVOPS', 'SECURITY', 'LOGIC'],
+		cost: ['SECURITY', 'AI', 'DEVOPS', 'LOGIC'],
+		name: ['SECURITY', 'LOGIC', 'DEVOPS', 'AI'],
+		projects: ['LOGIC', 'SECURITY', 'DEVOPS', 'AI'],
+		recurrence: ['AI', 'DEVOPS', 'LOGIC', 'SECURITY'],
+		reports: ['LOGIC', 'AI', 'SECURITY', 'DEVOPS'],
+		score: ['DEVOPS', 'LOGIC', 'AI', 'SECURITY'],
 	};
 
 	for (const [key, expected] of Object.entries(highestFirst) as [CatalogSortKey, string[]][]) {
@@ -110,7 +120,7 @@ describe('the audit catalog sorts by the column a reader picks', () => {
 	}
 
 	test('an audit with no score sorts below one that scored zero', () => {
-		expect(names(defaultCatalogSort)).toEqual(['LOGIC', 'AI', 'SECURITY']);
+		expect(names(defaultCatalogSort)).toEqual(['DEVOPS', 'LOGIC', 'AI', 'SECURITY']);
 	});
 
 	test('equal values fall back to the name, A to Z, in both directions', () => {
@@ -125,7 +135,7 @@ describe('the audit catalog narrows to what a reader asks for', () => {
 	const byName: CatalogSort = { dir: 'asc', key: 'name' };
 
 	test('by enabled state', () => {
-		expect(names(byName, { enabledFilter: 'enabled' })).toEqual(['AI', 'LOGIC']);
+		expect(names(byName, { enabledFilter: 'enabled' })).toEqual(['AI', 'DEVOPS', 'LOGIC']);
 		expect(names(byName, { enabledFilter: 'disabled' })).toEqual(['SECURITY']);
 	});
 

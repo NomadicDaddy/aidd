@@ -268,9 +268,9 @@ export async function startWebServer(
 			);
 		}
 	}
-	// Guard against serving a stale prebuilt UI: no start path rebuilds frontend/dist, so a
-	// source-only change with a server restart would silently serve the old bundle. Warn loudly
-	// (silent where frontend/src is absent, since the dist is then prebuilt and intended).
+	// start:web rebuilds a stale frontend/dist before it gets here; a backend started any other way
+	// would silently serve the old bundle, so warn loudly (silent where frontend/src is absent,
+	// since the dist is then prebuilt and intended).
 	await warnIfFrontendStale(options.rootDir);
 	app.listen({ hostname: config.web.hostname, port: config.web.port });
 	await writeWebPidFile(options.rootDir);

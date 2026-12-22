@@ -61,6 +61,8 @@ data/uploads/
 data/worktrees/
 dist/
 frontend/dist/
+frontend/dist.next/
+frontend/dist.old/
 
 # logs/temp
 *.bak

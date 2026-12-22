@@ -14,19 +14,32 @@ import { buildAiddScriptEnv } from 'aidd-shared/subprocess-env';
  * runs at startup while both files are still closed. The backend writes its
  * own PID file (logs/backend.pid) after binding the port, which stop-web.ts
  * consumes for shutdown.
+ *
+ * Before the old backend stops, a stale or missing frontend/dist is rebuilt beside it, and a
+ * failed build leaves the running panel as it was (lib/start-web/frontend-build.ts). Every start
+ * that builds or refuses adds a line to logs/start-web.log; a start with nothing to build adds none.
  */
 import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
-import net from 'node:net';
 import { join, resolve } from 'node:path';
-import { parseArgs as parseNodeArgs } from 'node:util';
 
+import {
+	parseStartWebArgs,
+	resolveReleasePort,
+	type StartWebOptions,
+} from './lib/start-web/args.ts';
+import {
+	defaultEvaluate,
+	retainStartLine,
+	runFrontendBuild,
+	runStartSteps,
+} from './lib/start-web/frontend-build.ts';
 import { rotateBackendLogs } from './lib/start-web/log-rotation.ts';
 import {
+	awaitSpawnedBackend,
 	type BackendReadiness,
-	probePort,
-	recordedBackendPid,
-	waitForOwnBackend,
+	waitForPortReleased,
 } from './lib/start-web/readiness.ts';
+import { acquireStartLock } from './lib/start-web/start-lock.ts';
 
 const repoRoot = resolve(import.meta.dirname, '..');
 const logsDir = join(repoRoot, 'logs');
@@ -34,51 +47,12 @@ const PORT_READY_TIMEOUT_MS = 30_000;
 const PORT_PROBE_INTERVAL_MS = 500;
 const PORT_RELEASE_TIMEOUT_MS = 30_000;
 
-interface StartWebOptions {
-	foreground: boolean;
-	waitForRelease: boolean;
-	waitForReleasePort: null | number;
-}
-
-export function parseStartWebArgs(argv: string[]): StartWebOptions {
-	const { values } = parseNodeArgs({
-		args: argv,
-		options: {
-			foreground: { type: 'boolean' },
-			'wait-for-release': { type: 'boolean' },
-			'wait-for-release-port': { type: 'string' },
-		},
-		strict: true,
-	});
-
-	const releasePort =
-		typeof values['wait-for-release-port'] === 'string'
-			? Number(values['wait-for-release-port'])
-			: null;
-	if (
-		releasePort !== null &&
-		(!Number.isInteger(releasePort) || releasePort < 1 || releasePort > 65535)
-	) {
-		throw new Error('--wait-for-release-port must be an integer between 1 and 65535');
-	}
-
-	return {
-		foreground: values.foreground === true,
-		waitForRelease: values['wait-for-release'] === true,
-		waitForReleasePort: releasePort,
-	};
-}
-
 async function resolveWebPort(): Promise<number> {
 	const config = await resolveConfig(parseAiddArgs(['--web']), { baseDir: repoRoot });
 	if (!config.web) {
 		throw new Error('web config is not available');
 	}
 	return config.web.port;
-}
-
-export function resolveReleasePort(options: StartWebOptions, targetPort: number): number {
-	return options.waitForReleasePort ?? targetPort;
 }
 
 function openLogFd(filename: string): number {
@@ -106,25 +80,11 @@ export function createBackendForegroundSpawnOptions() {
 	};
 }
 
-/** Waits until the backend we spawned is the one serving the port (see waitForOwnBackend). */
 function awaitOwnBackend(
 	proc: { exited: Promise<null | number>; pid: number },
 	port: number,
 ): Promise<BackendReadiness> {
-	let exitCode: null | number = null;
-	void proc.exited.then((code) => {
-		exitCode = code ?? 1;
-	});
-	return waitForOwnBackend(
-		proc.pid,
-		{
-			exitCode: () => exitCode,
-			portOpen: () => probePort(port, PORT_PROBE_INTERVAL_MS),
-			recordedPid: () => recordedBackendPid(logsDir),
-		},
-		PORT_READY_TIMEOUT_MS,
-		PORT_PROBE_INTERVAL_MS,
-	);
+	return awaitSpawnedBackend(proc, port, logsDir, PORT_READY_TIMEOUT_MS, PORT_PROBE_INTERVAL_MS);
 }
 
 /** stop:web exits 2 when it refused or could not finish; a null exit means it was killed. */
@@ -132,7 +92,7 @@ export function stopBlocksStart(exitCode: null | number): boolean {
 	return exitCode !== 0;
 }
 
-async function runForegroundBackend(port: number): Promise<number> {
+async function runForegroundBackend(port: number, onReady: () => void): Promise<number> {
 	const proc = Bun.spawn([process.execPath, 'src/app.ts'], createBackendForegroundSpawnOptions());
 	if (!proc.pid) {
 		console.error('Failed to spawn backend process');
@@ -159,6 +119,7 @@ async function runForegroundBackend(port: number): Promise<number> {
 			stopBackendGracefully();
 			return 1;
 		}
+		onReady();
 		console.log(`aidd web control panel running at http://127.0.0.1:${port}`);
 		console.log('   Foreground logs streaming in this terminal');
 		console.log('   Stop: Ctrl+C or bun run stop:web from another terminal');
@@ -169,73 +130,74 @@ async function runForegroundBackend(port: number): Promise<number> {
 	}
 }
 
-async function waitForPortReleased(port: number): Promise<boolean> {
-	const deadline = Date.now() + PORT_RELEASE_TIMEOUT_MS;
-	while (Date.now() < deadline) {
-		const occupied = await new Promise<boolean>((res) => {
-			const socket = new net.Socket();
-			socket.setTimeout(PORT_PROBE_INTERVAL_MS);
-			socket.once('connect', () => {
-				socket.destroy();
-				res(true);
-			});
-			socket.once('error', () => {
-				socket.destroy();
-				res(false);
-			});
-			socket.once('timeout', () => {
-				socket.destroy();
-				res(true);
-			});
-			socket.connect(port, '127.0.0.1');
-		});
-		if (!occupied) return true;
-		await Bun.sleep(PORT_PROBE_INTERVAL_MS);
+/** Stops the backend this start replaces, or waits for it to go; false when it is still there. */
+async function stopOldBackend(options: StartWebOptions, port: number): Promise<boolean> {
+	const releasePort = resolveReleasePort(options, port);
+	if (options.waitForRelease) {
+		console.log(`Waiting for existing aidd web listener on port ${releasePort} to stop...`);
+		const seconds = PORT_RELEASE_TIMEOUT_MS / 1000;
+		if (
+			await waitForPortReleased(releasePort, PORT_PROBE_INTERVAL_MS, PORT_RELEASE_TIMEOUT_MS)
+		) {
+			return true;
+		}
+		console.error(`Existing backend did not release port ${releasePort} within ${seconds}s`);
+		return false;
 	}
+	const stopResult = Bun.spawnSync([process.execPath, 'run', 'stop:web'], {
+		cwd: repoRoot,
+		// stop:web has no use for the panel's provider key.
+		env: buildAiddScriptEnv(),
+		stderr: 'inherit',
+		stdout: 'inherit',
+		windowsHide: true,
+	});
+	if (!stopBlocksStart(stopResult.exitCode)) return true;
+	// Starting anyway would race the old backend for the port, and the readiness probe could
+	// report the old process as the new one.
+	console.error('Failed to stop existing backend; not starting a second one');
 	return false;
+}
+
+/**
+ * Brings the frontend up to date and replaces the running backend; the caller holds the start
+ * lock. The build runs while the old backend still serves (lib/start-web/frontend-build.ts).
+ */
+function startWithLock(
+	options: StartWebOptions,
+	port: number,
+	releaseLock: () => void,
+): Promise<number> {
+	return runStartSteps(repoRoot, logsDir, {
+		build: runFrontendBuild(repoRoot, logsDir, buildAiddScriptEnv()),
+		evaluate: defaultEvaluate,
+		start: () =>
+			options.foreground ? runForegroundBackend(port, releaseLock) : runDetachedBackend(port),
+		stopOld: () => stopOldBackend(options, port),
+	});
 }
 
 async function main(argv: string[]): Promise<number> {
 	const options = parseStartWebArgs(argv);
 	const port = await resolveWebPort();
-	const releasePort = resolveReleasePort(options, port);
-
 	if (!existsSync(logsDir)) {
 		mkdirSync(logsDir, { recursive: true });
 	}
-
-	if (options.waitForRelease) {
-		console.log(`Waiting for existing aidd web listener on port ${releasePort} to stop...`);
-		if (!(await waitForPortReleased(releasePort))) {
-			console.error(
-				`Existing backend did not release port ${releasePort} within ${
-					PORT_RELEASE_TIMEOUT_MS / 1000
-				}s`,
-			);
-			return 1;
-		}
-	} else {
-		const stopResult = Bun.spawnSync([process.execPath, 'run', 'stop:web'], {
-			cwd: repoRoot,
-			// stop:web has no use for the panel's provider key.
-			env: buildAiddScriptEnv(),
-			stderr: 'inherit',
-			stdout: 'inherit',
-			windowsHide: true,
-		});
-
-		if (stopBlocksStart(stopResult.exitCode)) {
-			// Starting anyway would race the old backend for the port, and the readiness probe
-			// could report the old process as the new one.
-			console.error('Failed to stop existing backend; not starting a second one');
-			return 1;
-		}
+	// One start at a time, held until the new backend is ready (lib/start-web/start-lock.ts).
+	const lock = await acquireStartLock(join(logsDir, 'start-web.lock'));
+	if (lock.kind === 'held') {
+		retainStartLine(logsDir, `refused: ${lock.reason}`);
+		return 1;
 	}
-
-	if (options.foreground) {
-		return await runForegroundBackend(port);
+	try {
+		return await startWithLock(options, port, lock.release);
+	} finally {
+		lock.release();
 	}
+}
 
+/** Spawns the detached backend and waits until it is the one serving the port. */
+async function runDetachedBackend(port: number): Promise<number> {
 	// Rotate before the descriptors exist. Once the detached backend holds them open, Windows
 	// refuses to rename the files out from under it.
 	for (const result of rotateBackendLogs(logsDir)) {

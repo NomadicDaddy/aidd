@@ -30,6 +30,8 @@ export default defineConfig([
 	{
 		ignores: [
 			'dist',
+			'dist.next',
+			'dist.old',
 			'dev-dist',
 			'eslint.config.js',
 			'vite.config.ts',

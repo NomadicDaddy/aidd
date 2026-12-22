@@ -68,3 +68,57 @@ export async function waitForOwnBackend(
 		await Bun.sleep(intervalMs);
 	}
 }
+
+/** Waits until the backend `proc` is the one serving `port` (see waitForOwnBackend). */
+export function awaitSpawnedBackend(
+	proc: { exited: Promise<null | number>; pid: number },
+	port: number,
+	logsDir: string,
+	timeoutMs: number,
+	intervalMs: number,
+): Promise<BackendReadiness> {
+	let exitCode: null | number = null;
+	void proc.exited.then((code) => {
+		exitCode = code ?? 1;
+	});
+	const probe: BackendReadinessProbe = {
+		exitCode: () => exitCode,
+		portOpen: () => probePort(port, intervalMs),
+		recordedPid: () => recordedBackendPid(logsDir),
+	};
+	return waitForOwnBackend(proc.pid, probe, timeoutMs, intervalMs);
+}
+
+/**
+ * Waits until nothing accepts a connection on 127.0.0.1:<port>, or `timeoutMs` passes. A probe
+ * that times out counts as occupied: a listener too busy to answer still holds the port.
+ */
+export async function waitForPortReleased(
+	port: number,
+	intervalMs: number,
+	timeoutMs: number,
+): Promise<boolean> {
+	const deadline = Date.now() + timeoutMs;
+	while (Date.now() < deadline) {
+		const occupied = await new Promise<boolean>((res) => {
+			const socket = new net.Socket();
+			socket.setTimeout(intervalMs);
+			socket.once('connect', () => {
+				socket.destroy();
+				res(true);
+			});
+			socket.once('error', () => {
+				socket.destroy();
+				res(false);
+			});
+			socket.once('timeout', () => {
+				socket.destroy();
+				res(true);
+			});
+			socket.connect(port, '127.0.0.1');
+		});
+		if (!occupied) return true;
+		await Bun.sleep(intervalMs);
+	}
+	return false;
+}

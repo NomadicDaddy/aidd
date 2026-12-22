@@ -33,6 +33,9 @@ export default defineConfig([
 			'.aidd/**',
 			'**/*.min.js',
 			'**/dist/**',
+			// start:web's side build and the dist it replaces (scripts/lib/start-web/frontend-build.ts).
+			'frontend/dist.next/**',
+			'frontend/dist.old/**',
 			'**/node_modules/**',
 			'benchmarks/**',
 			'data/**',

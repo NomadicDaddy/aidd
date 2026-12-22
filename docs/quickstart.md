@@ -93,6 +93,15 @@ auto-open a browser; navigate to the URL manually. Stop a background instance wi
 bun run stop:web
 ```
 
+`start:web` serves the built frontend in `frontend/dist`, and rebuilds it first when any of its
+inputs (frontend source, `frontend/public`, `shared/src`, the build configuration or the lockfile)
+is newer than the built `index.html`. The build runs into `frontend/dist.next` while the running
+panel keeps serving, and the old panel stops only once the new build is ready. If the build fails,
+the running panel stays up as it was and `start:web` exits 1. Every start that builds or refuses
+adds a dated line to `logs/start-web.log`, and the build's own output is in
+`logs/frontend-build.log`. A start with nothing to build writes neither. Only one `start:web` runs
+at a time: a second one exits 1 while the first is still starting.
+
 Port, bind host, and the LAN-binding access token are all configurable. See
 [configuration.md](./reference/configuration.md) (`web.*` keys) and
 [deployment.md](./reference/deployment.md) for remote-binding guidance.

@@ -51,6 +51,8 @@ function makeConfig(web: ResolvedWebConfig): { web: ResolvedWebConfig } & Resolv
 
 export function makeService(input: {
 	allowedRoot: string;
+	/** Overrides on the service's base config, such as the substitutes provider rest allows. */
+	config?: Partial<ResolvedConfig>;
 	dataDir: string;
 	rootDir: string;
 	web?: Partial<ResolvedWebConfig>;
@@ -84,7 +86,7 @@ export function makeService(input: {
 	return {
 		db,
 		service: new RunService(
-			makeConfig(web),
+			{ ...makeConfig(web), ...input.config },
 			db,
 			commands,
 			new WebSocketHub(),

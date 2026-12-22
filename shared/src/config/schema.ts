@@ -36,6 +36,32 @@ const backendSchema = z.preprocess(
 	z.enum(backendNames),
 );
 
+// The substitutes the owner allows, keyed by the backend that rests, each in order. A backend with
+// no entry has none, so its default and standing launches are refused while it rests.
+const providerRestSubstitutesSchema = z
+	.partialRecord(backendSchema, z.array(backendSchema))
+	.superRefine((map, ctx) => {
+		for (const [resting, substitutes] of Object.entries(map)) {
+			const seen = new Set<string>();
+			for (const [index, substitute] of substitutes.entries()) {
+				if (substitute === resting) {
+					ctx.addIssue({
+						code: 'custom',
+						message: `${resting} cannot substitute for itself`,
+						path: [resting, index],
+					});
+				} else if (seen.has(substitute)) {
+					ctx.addIssue({
+						code: 'custom',
+						message: `${substitute} is listed twice for ${resting}`,
+						path: [resting, index],
+					});
+				}
+				seen.add(substitute);
+			}
+		}
+	});
+
 // A project-creation template: an operator-trusted init command that scaffolds a new
 // project. Spernakit is a synthesized entry (see resolve.ts); explicit entries let any
 // generator (create-t3-app, degit, etc.) become a creation lane. initCommand tokens
@@ -173,8 +199,7 @@ export const configSchema = z
 		noClean: z.boolean().optional(),
 		noWorkBackoffMs: z.number().int().nonnegative().optional(),
 		preflightDoctor: z.boolean().optional(),
-		// Ordered backends a launch moves to when the backend it would use is resting.
-		providerRestSubstitutes: z.array(backendSchema).optional(),
+		providerRestSubstitutes: providerRestSubstitutesSchema.optional(),
 		providers: z
 			.record(
 				z.string(),

@@ -198,7 +198,7 @@ describe('the native rest after an hour of weekly limits', () => {
 			personPicked: true,
 			requested: 'native',
 			rests: await readProviderRests(dataDir),
-			substitutes: ['codex', 'claude-code', 'native'],
+			substitutes: { native: ['codex', 'claude-code'] },
 		});
 		expect(decision.kind).toBe('refuse');
 		const scheduled = decideRestedBackend({
@@ -207,7 +207,7 @@ describe('the native rest after an hour of weekly limits', () => {
 			personPicked: false,
 			requested: 'native',
 			rests: await readProviderRests(dataDir),
-			substitutes: ['codex', 'claude-code', 'native'],
+			substitutes: { native: ['codex', 'claude-code'] },
 		});
 		expect(scheduled).toMatchObject({ backend: 'codex', kind: 'run' });
 	});

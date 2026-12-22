@@ -60,6 +60,7 @@ export async function resolveLaunchRest(
 			backend: refusal.rest.backend,
 			code: 'provider_resting',
 			reason: refusal.rest.reason,
+			retryAt: refusal.retryAt ?? null,
 			until: refusal.rest.until,
 		});
 	}

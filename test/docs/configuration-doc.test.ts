@@ -25,9 +25,10 @@ const repoRoot = join(import.meta.dir, '..', '..');
 
 function normalizedSegments(segments: string[]): string[] {
 	const normalized = [...segments];
-	if ((normalized[0] === 'backends' || normalized[0] === 'providers') && normalized[1]) {
-		normalized[1] = `<${normalized[0] === 'backends' ? 'backend' : 'provider'}>`;
-	}
+	if (normalized[0] === 'providers' && normalized[1]) normalized[1] = '<provider>';
+	const keyedByBackend =
+		normalized[0] === 'backends' || normalized[0] === 'providerRestSubstitutes';
+	if (keyedByBackend && normalized[1]) normalized[1] = '<backend>';
 	return normalized;
 }
 
@@ -132,9 +133,7 @@ function expectedDocumentedDefaults(): Record<string, string> {
 		noClean: code(defaults.noClean),
 		noWorkBackoffMs: code(defaults.noWorkBackoffMs),
 		preflightDoctor: code(defaults.preflightDoctor ?? true),
-		providerRestSubstitutes: code(
-			JSON.stringify(defaults.providerRestSubstitutes ?? []).replaceAll(',', ', '),
-		),
+		providerRestSubstitutes: 'none',
 		providers: 'none',
 		quitOnAbort: code(defaults.quitOnAbort),
 		rateLimitBackoffSeconds: code(defaults.rateLimitBackoffSeconds),

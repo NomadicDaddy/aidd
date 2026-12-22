@@ -3,10 +3,7 @@ import type {
 	ProviderRestState,
 } from 'aidd-shared/contracts/provider-rest';
 
-import {
-	AUTO_REST_BACKENDS,
-	DEFAULT_PROVIDER_REST_SUBSTITUTES,
-} from 'aidd-shared/provider-rest/decide';
+import { AUTO_REST_BACKENDS } from 'aidd-shared/provider-rest/decide';
 import {
 	clearProviderRest,
 	readProviderRests,
@@ -28,12 +25,10 @@ export function createProviderRestRoutes(context: WebContext) {
 	const params = t.Object({ backend: backendNameBody });
 	return new Elysia({ prefix: '/api/v1/provider-rest' })
 		.get('/', async () => {
-			const substitutes =
-				context.config.providerRestSubstitutes ?? DEFAULT_PROVIDER_REST_SUBSTITUTES;
 			const state: ProviderRestState = {
 				autoRestBackends: [...AUTO_REST_BACKENDS],
 				rests: await readProviderRests(context.config.web.dataDir),
-				substitutes: [...substitutes],
+				substitutes: context.config.providerRestSubstitutes ?? {},
 			};
 			return state;
 		})

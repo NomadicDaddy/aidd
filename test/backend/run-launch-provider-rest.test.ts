@@ -1,3 +1,5 @@
+import type { ResolvedConfig } from 'aidd-shared/config';
+
 import { writeProviderRest } from 'aidd-shared/provider-rest/store';
 import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
@@ -10,6 +12,7 @@ import { type HeldRuns, withHeldRuns } from './_helpers/held-runs.ts';
 import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
 
 // The harness config's default backend is native; resting it is what every case here turns on.
+// Config allows codex for a resting native unless a case passes its own substitutes.
 async function withRestingNative(
 	body: (input: {
 		db: ReturnType<typeof makeService>['db'];
@@ -17,6 +20,7 @@ async function withRestingNative(
 		service: ReturnType<typeof makeService>['service'];
 		held: HeldRuns;
 	}) => Promise<void>,
+	substitutes: ResolvedConfig['providerRestSubstitutes'] = { native: ['codex'] },
 ): Promise<void> {
 	await withHeldRuns({ prefix: 'aidd-launch-rest-' }, async ({ held, rootDir, workspace }) => {
 		const dataDir = join(workspace, 'data');
@@ -29,7 +33,12 @@ async function withRestingNative(
 			until: new Date(now + 30 * 60_000).toISOString(),
 		});
 		const projectDir = await makeProject(workspace);
-		const { db, service, sqlite } = makeService({ allowedRoot: workspace, dataDir, rootDir });
+		const { db, service, sqlite } = makeService({
+			allowedRoot: workspace,
+			config: { providerRestSubstitutes: substitutes },
+			dataDir,
+			rootDir,
+		});
 		try {
 			await body({ db, projectDir, service, held });
 		} finally {
@@ -42,7 +51,29 @@ async function withRestingNative(
 allowLoadedMachine();
 
 describe('web launch under provider rest', () => {
-	test('a standing launch substitutes, records why, and tells the CLI not to decide again', async () => {
+	test('a standing launch with no substitute allowed is refused before any run exists', async () => {
+		await withRestingNative(async ({ db, projectDir, service }) => {
+			let refused: unknown;
+			try {
+				await service.launchRun({ projectDir }, { initiator: 'automatic' });
+			} catch (error) {
+				refused = error;
+			}
+			expect(refused).toBeInstanceOf(ProviderRestingError);
+			if (!(refused instanceof ProviderRestingError)) return;
+			expect(refused.status).toBe(409);
+			expect(refused.details).toMatchObject({
+				alternative: null,
+				backend: 'native',
+				reason: 'quota',
+				retryAt: null,
+			});
+			expect(refused.message).toContain('no substitute is allowed for native');
+			expect(await db.select().from(runs).all()).toEqual([]);
+		}, {});
+	});
+
+	test('a standing launch moves to an allowed substitute, records why, and tells the CLI not to decide again', async () => {
 		await withRestingNative(async ({ db, projectDir, service, held }) => {
 			const run = await service.launchRun({ projectDir }, { initiator: 'automatic' });
 			await held.waitForSpawned(1);

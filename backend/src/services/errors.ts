@@ -33,12 +33,15 @@ export interface ProviderRestingDetails {
 	backend: string;
 	code: 'provider_resting';
 	reason: string;
+	/** When every allowed substitute rests too: the first of all those rests to end (ISO). */
+	retryAt: null | string;
 	until: string;
 }
 
 /**
- * A launch refused because the person picked a resting backend. The details travel in the response
- * body so the launch surface can offer the relaunch on the alternative and the "run anyway" retry.
+ * A launch refused because its backend is resting: a person picked it, or no allowed substitute is
+ * free. The details travel in the response body, naming the resting backend's own reason and end,
+ * so the launch surface can offer a relaunch on the alternative and the "run anyway" retry.
  */
 export class ProviderRestingError extends HttpError {
 	readonly details: ProviderRestingDetails;

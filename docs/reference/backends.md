@@ -234,18 +234,17 @@ rest is decided once, when a launch picks its backend.
   before. `native` rests on its own in one case: a `native` run on `zhipu` that has retried zai's
   exhausted weekly limit (HTTP 429, code 1310) for an hour ends, and `native` then rests for an
   hour. That rest withholds every `native` launch, whatever provider it would use.
-- **Where a launch goes.** A launch whose backend came from a default or from standing
-  configuration (a schedule, a recipe step, the Director, an audit, project creation) moves to
-  the first backend in `providerRestSubstitutes` that is not resting, by default `codex`, then
-  `claude-code`, then `native`. The substitute runs on its own configured model and effort. The
-  run records the move, for example `codex, substituted for claude-code: resting until 17:40
-(rate limit)`, shown as **Substituted** on the run. If every substitute is resting too, the
-  launch is refused and names the rest that ends first.
-- **When you picked it.** A launch where you picked the resting backend yourself, in the Runs
-  launch form, a feature launch or a directive, is refused instead of moved. The panel offers
-  **Relaunch on** the first available substitute, or **Run anyway**. On the CLI, `--cli` is your
-  pick: a resting one exits with code 2 and names the alternative; add `--ignore-rest` to run it
-  anyway.
+- **aidd never substitutes on its own.** A launch whose backend came from a default or standing
+  configuration (a schedule, a recipe step, the Director, an audit, project creation) is refused
+  while that backend rests, with the rest's reason and end: the panel answers 409, the CLI exits
+  2, and a schedule's execution records it. Only `providerRestSubstitutes` allows a move:
+  `{ "native": ["codex"] }` lets a resting `native` go to `codex`, in that order, and nothing else.
+  The substitute runs on its own model and effort, and the run is marked **Substituted** with a
+  note such as `codex, substituted for native: resting until 17:40 (rate limit)`. If every allowed
+  substitute rests too, the refusal also gives the time the first of those rests ends.
+- **When you picked it** (the Runs launch form, a feature launch, a directive), it is refused, not
+  moved. The panel offers **Relaunch on** a free allowed substitute, if any, and **Run anyway**. On
+  the CLI, `--cli` is your pick: a resting one exits 2; `--ignore-rest` runs it anyway.
 
 Set and end rests in **Settings → Run Engine → Provider Rest**, or from the CLI:
 

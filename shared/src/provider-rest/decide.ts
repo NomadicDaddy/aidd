@@ -7,10 +7,10 @@ import type { BackendName } from '../plan/types.ts';
  * Who chose the backend decides what a rest does to the launch. A person who picked it for this
  * launch is refused, because quietly overriding a deliberate choice is the failure rest must not
  * cause. A default or standing configuration (a schedule's or recipe step's launch target, the
- * Director's automatic cycle) substitutes instead: nobody is there to answer a refusal, so refusing
- * would silently skip that work. In the 30 days before this existed, 478 of 571 runs named a
- * backend other than the configured default, so refusing every named backend would have refused
- * almost every launch during a rest.
+ * Director's automatic cycle) moves to a substitute only when the owner has allowed one for the
+ * resting backend in config (`providerRestSubstitutes`). Otherwise it is refused too, with the
+ * rest's reason and end: switching provider around a failure is the owner's decision, never
+ * aidd's (Steward #110100, after codex took native's runs unasked on 2026-12-20).
  */
 
 export type ProviderRestSource = 'manual' | 'rate_limit';
@@ -33,15 +33,11 @@ export interface ProviderRest {
 export const AUTO_REST_BACKENDS: readonly BackendName[] = ['claude-code', 'codex', 'grok'];
 
 /**
- * Where a launch goes when its backend rests, most used first: codex and claude-code carried nearly
- * every run in the 30 days measured, and native is the local fallback. `providerRestSubstitutes`
- * in config replaces it.
+ * The substitutes the owner allows, keyed by the backend that rests: each value lists, in order,
+ * where a default or standing launch of that backend may go while it rests. A backend with no
+ * entry has none, and there is no built-in list.
  */
-export const DEFAULT_PROVIDER_REST_SUBSTITUTES: readonly BackendName[] = [
-	'codex',
-	'claude-code',
-	'native',
-];
+export type ProviderRestSubstitutes = Partial<Record<BackendName, readonly BackendName[]>>;
 
 export interface RestDecisionInput {
 	/** Skip rest entirely: the person chose "run anyway", or a launcher already decided. */
@@ -51,7 +47,7 @@ export interface RestDecisionInput {
 	personPicked: boolean;
 	requested: BackendName;
 	rests: readonly ProviderRest[];
-	substitutes: readonly BackendName[];
+	substitutes: ProviderRestSubstitutes;
 }
 
 export interface RestSubstitution {
@@ -66,7 +62,10 @@ export type RestDecision =
 			alternative: BackendName | undefined;
 			kind: 'refuse';
 			message: string;
+			/** The requested backend's own rest, whatever else is resting. */
 			rest: ProviderRest;
+			/** When every allowed substitute rests too: the first of all those rests to end (ISO). */
+			retryAt?: string;
 	  }
 	| { backend: BackendName; kind: 'run'; substitution?: RestSubstitution };
 
@@ -116,6 +115,57 @@ function firstAvailable(
 	return undefined;
 }
 
+/** Of the requested backend's rest and its allowed substitutes' rests, the one that ends first. */
+function firstToEnd(
+	allowed: readonly BackendName[],
+	rest: ProviderRest,
+	resting: ReadonlyMap<BackendName, ProviderRest>,
+): ProviderRest {
+	let earliest = rest;
+	for (const candidate of allowed) {
+		const other = resting.get(candidate);
+		if (other !== undefined && Date.parse(other.until) < Date.parse(earliest.until)) {
+			earliest = other;
+		}
+	}
+	return earliest;
+}
+
+/**
+ * A default or standing launch that cannot move. Its `rest` stays the requested backend's own, so
+ * every surface prints that reason and end; with substitutes allowed but all resting, `retryAt`
+ * carries the first of their ends separately, as the earliest time a launch could run.
+ */
+function refuseUnmoved(
+	allowed: readonly BackendName[],
+	rest: ProviderRest,
+	resting: ReadonlyMap<BackendName, ProviderRest>,
+	now: Date,
+): RestDecision {
+	const requested = rest.backend;
+	const restText = describe(rest, now);
+	if (allowed.length === 0) {
+		const none = `no substitute is allowed for ${requested} in config (providerRestSubstitutes)`;
+		return {
+			alternative: undefined,
+			kind: 'refuse',
+			message: `${requested} is ${restText}; ${none}`,
+			rest,
+		};
+	}
+	const earliest = firstToEnd(allowed, rest, resting);
+	const ends = formatRestUntil(earliest.until, now);
+	const first = earliest.backend;
+	const allResting = 'every substitute allowed for it is resting too, and the first rest ends';
+	return {
+		alternative: undefined,
+		kind: 'refuse',
+		message: `${requested} is ${restText}; ${allResting} at ${ends} (${first})`,
+		rest,
+		retryAt: earliest.until,
+	};
+}
+
 export function decideRestedBackend(input: RestDecisionInput): RestDecision {
 	const run = { backend: input.requested, kind: 'run' } as const;
 	if (input.ignoreRest) return run;
@@ -124,31 +174,14 @@ export function decideRestedBackend(input: RestDecisionInput): RestDecision {
 	const rest = resting.get(input.requested);
 	if (rest === undefined) return run;
 
-	const alternative = firstAvailable(input.substitutes, input.requested, resting);
 	const requested = input.requested;
+	const allowed = (input.substitutes[requested] ?? []).filter((backend) => backend !== requested);
+	const alternative = firstAvailable(allowed, requested, resting);
 	const restText = describe(rest, input.now);
 	if (input.personPicked) {
 		return { alternative, kind: 'refuse', message: `${requested} is ${restText}`, rest };
 	}
-	if (alternative === undefined) {
-		// Everything that could take the launch is resting: name the rest that ends first, since
-		// that is when the launch could next succeed.
-		let earliest = rest;
-		for (const candidate of input.substitutes) {
-			const other = resting.get(candidate);
-			if (other !== undefined && Date.parse(other.until) < Date.parse(earliest.until)) {
-				earliest = other;
-			}
-		}
-		const ends = formatRestUntil(earliest.until, input.now);
-		const first = earliest.backend;
-		return {
-			alternative: undefined,
-			kind: 'refuse',
-			message: `${requested} and every substitute are resting; the first rest ends at ${ends} (${first})`,
-			rest: earliest,
-		};
-	}
+	if (alternative === undefined) return refuseUnmoved(allowed, rest, resting, input.now);
 	return {
 		backend: alternative,
 		kind: 'run',

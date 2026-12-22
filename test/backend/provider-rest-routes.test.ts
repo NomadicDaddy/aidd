@@ -22,7 +22,7 @@ async function makeApp() {
 		maxIterations: null,
 		noClean: false,
 		noWorkBackoffMs: 30_000,
-		providerRestSubstitutes: ['codex', 'native'],
+		providerRestSubstitutes: { 'claude-code': ['codex', 'native'] },
 		quitOnAbort: 0,
 		rateLimitBackoffSeconds: 300,
 		rateLimitBufferSeconds: 60,
@@ -62,7 +62,7 @@ describe('provider rest routes', () => {
 		expect(put.status).toBe(200);
 
 		const listed = await state(app);
-		expect(listed.substitutes).toEqual(['codex', 'native']);
+		expect(listed.substitutes).toEqual({ 'claude-code': ['codex', 'native'] });
 		expect(listed.autoRestBackends).toEqual(['claude-code', 'codex', 'grok']);
 		expect(listed.rests.map((rest) => [rest.backend, rest.reason, rest.source])).toEqual([
 			['codex', 'quota', 'manual'],
@@ -89,6 +89,7 @@ describe('the launch refusal body', () => {
 				backend: 'codex',
 				code: 'provider_resting',
 				reason: 'quota',
+				retryAt: null,
 				until: '2026-10-09T22:40:00.000Z',
 			});
 		});
@@ -100,6 +101,7 @@ describe('the launch refusal body', () => {
 			code: 'provider_resting',
 			error: 'codex is resting until 17:40 (quota)',
 			reason: 'quota',
+			retryAt: null,
 			until: '2026-10-09T22:40:00.000Z',
 		});
 	});

@@ -1,10 +1,7 @@
 import type { ParsedArgs } from 'aidd-shared/args/index';
 
 import { resolveConfig, type ResolvedConfig } from 'aidd-shared/config';
-import {
-	decideRestedBackend,
-	DEFAULT_PROVIDER_REST_SUBSTITUTES,
-} from 'aidd-shared/provider-rest/decide';
+import { decideRestedBackend } from 'aidd-shared/provider-rest/decide';
 import { readProviderRests } from 'aidd-shared/provider-rest/store';
 
 export type CliRestOutcome =
@@ -46,7 +43,7 @@ export async function applyProviderRest(
 		personPicked: args.cli !== undefined,
 		requested: config.cli,
 		rests: await readProviderRests(config.web.dataDir, now),
-		substitutes: config.providerRestSubstitutes ?? DEFAULT_PROVIDER_REST_SUBSTITUTES,
+		substitutes: config.providerRestSubstitutes ?? {},
 	});
 	if (decision.kind === 'refuse') {
 		const elsewhere =

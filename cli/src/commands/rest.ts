@@ -1,7 +1,7 @@
 import { parseArgs } from 'aidd-shared/args/index';
 import { resolveConfig } from 'aidd-shared/config';
 import { type BackendName, backendNames } from 'aidd-shared/plan/types';
-import { formatRestUntil } from 'aidd-shared/provider-rest/decide';
+import { formatRestUntil, type ProviderRestSubstitutes } from 'aidd-shared/provider-rest/decide';
 import {
 	clearProviderRest,
 	readProviderRests,
@@ -13,11 +13,13 @@ const USAGE = `Usage: aidd rest
        aidd rest set <backend> --until <when> [--reason <text>]
        aidd rest clear <backend>
 
-Rest a backend: new runs do not start on it until the rest ends. A launch whose backend was
-its default or standing configuration moves to the first substitute (providerRestSubstitutes);
-a launch where a person picked the resting backend (--cli) is refused. Runs already going
-are never switched. claude-code, codex and grok also rest on their own when a rate limit
-reports its reset time.
+Rest a backend: new runs do not start on it until the rest ends, and a launch on it is
+refused with the rest's reason and end. aidd never picks another backend on its own: a launch
+whose backend was its default or standing configuration moves to a substitute only when
+providerRestSubstitutes in config allows one for that backend, for example
+{ "native": ["codex"] }. A launch where a person picked the resting backend (--cli) is always
+refused. Runs already going are never switched. claude-code, codex and grok also rest on
+their own when a rate limit reports its reset time.
 
 <when> is a duration (90m, 2h), a local time (17:40, today or else tomorrow), or an ISO
 date and time.
@@ -52,6 +54,24 @@ function asBackend(value: string | undefined): BackendName | undefined {
 		if (backendNames[i] === value) return backendNames[i];
 	}
 	return undefined;
+}
+
+/** What `aidd rest` says about substitutes: each allowed list, or that none is allowed. */
+export function substituteLines(substitutes: ProviderRestSubstitutes): string[] {
+	const lines: string[] = [];
+	for (const backend of backendNames) {
+		const allowed = substitutes[backend];
+		if (allowed === undefined || allowed.length === 0) continue;
+		const order = allowed.join(', then ');
+		lines.push(`While ${backend} rests, its default launches may use: ${order}.`);
+	}
+	if (lines.length === 0) {
+		return [
+			'Substitutes: none allowed, so a resting backend runs nothing until its rest ends.',
+		];
+	}
+	lines.push('Any other resting backend: no substitute allowed.');
+	return lines;
 }
 
 function usageError(message: string): number {
@@ -112,6 +132,7 @@ export async function runRestCommand(argv: string[]): Promise<number> {
 			const until = formatRestUntil(rest.until, now);
 			console.log(`${rest.backend}: resting until ${until}${reason}, ${rest.source}`);
 		}
+		for (const line of substituteLines(config.providerRestSubstitutes ?? {})) console.log(line);
 		return 0;
 	}
 	if (subcommand === 'set') return await setRest(dataDir, argv.slice(1));

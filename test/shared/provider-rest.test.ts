@@ -37,7 +37,7 @@ function decide(overrides: Partial<RestDecisionInput>) {
 		personPicked: false,
 		requested: 'claude-code',
 		rests: [],
-		substitutes: ['codex', 'claude-code', 'native'],
+		substitutes: { 'claude-code': ['codex', 'native'] },
 		...overrides,
 	});
 }
@@ -83,14 +83,19 @@ describe('decideRestedBackend', () => {
 		expect(decision.message).toEndWith(' (quota)');
 	});
 
-	test('when everything is resting the launch refuses and names the rest that ends first', () => {
+	test('when every allowed substitute rests, the refusal keeps its own rest and names the first end', () => {
 		const decision = decide({
-			rests: [rest('claude-code', 90), rest('codex', 60), rest('native', 30)],
+			rests: [rest('claude-code', 90, 'quota'), rest('codex', 60), rest('native', 30)],
 		});
 		expect(decision.kind).toBe('refuse');
 		if (decision.kind !== 'refuse') return;
 		expect(decision.alternative).toBeUndefined();
-		expect(decision.rest.backend).toBe('native');
+		expect(decision.rest.backend).toBe('claude-code');
+		expect(decision.message).toStartWith('claude-code is resting until ');
+		expect(decision.message).toContain(
+			' (quota); every substitute allowed for it is resting too',
+		);
+		expect(decision.message).toEndWith(' (native)');
 	});
 
 	test('ignoreRest runs the resting backend, even for a person', () => {
@@ -114,6 +119,7 @@ const config: ResolvedConfig = {
 	maxIterations: null,
 	noClean: false,
 	noWorkBackoffMs: 30_000,
+	providerRestSubstitutes: { 'claude-code': ['codex'] },
 	quitOnAbort: 0,
 	rateLimitBackoffSeconds: 300,
 	rateLimitBufferSeconds: 60,

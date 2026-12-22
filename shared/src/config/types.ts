@@ -1,6 +1,7 @@
 import type { PersistedReasoningEffortValue } from '../args/constants.ts';
 import type { DirectorRiskLevel } from '../contracts/director.ts';
 import type { BackendName } from '../plan/types.ts';
+import type { ProviderRestSubstitutes } from '../provider-rest/decide.ts';
 import type { PartialAiddConfig } from './schema.ts';
 
 export type DirectAiSurface = 'directorChat' | 'directorCycle' | 'projectAdvisor' | 'runSummaries';
@@ -125,8 +126,11 @@ export interface ResolvedConfig {
 	/** Run the fast backend/toolchain preflight probes before the first iteration (default true). */
 	preflightDoctor?: boolean;
 	projectDir?: string;
-	/** Backends a launch moves to, in order, when the one it would use is resting. */
-	providerRestSubstitutes?: BackendName[];
+	/**
+	 * The substitutes the owner allows while a backend rests, keyed by that backend. Absent, or a
+	 * backend with no entry, means none: aidd never picks a substitute on its own.
+	 */
+	providerRestSubstitutes?: ProviderRestSubstitutes;
 	providers?: Record<string, ResolvedProviderConfig>;
 	quitOnAbort: number;
 	rateLimitBackoffSeconds: number;

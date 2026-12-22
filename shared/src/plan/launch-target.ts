@@ -4,7 +4,6 @@ import type { AiddMode, BackendName } from './types.ts';
 import { providerDefaults } from '../agent/client.ts';
 import {
 	decideRestedBackend,
-	DEFAULT_PROVIDER_REST_SUBSTITUTES,
 	type ProviderRest,
 	type RestDecision,
 	type RestSubstitution,
@@ -177,7 +176,7 @@ export function resolveRestedLaunchTarget(
 		personPicked: rest.personPicked && overrides.backend !== undefined,
 		requested: overrides.backend ?? config.cli,
 		rests: rest.rests,
-		substitutes: config.providerRestSubstitutes ?? DEFAULT_PROVIDER_REST_SUBSTITUTES,
+		substitutes: config.providerRestSubstitutes ?? {},
 	});
 	if (decision.kind === 'refuse') return { kind: 'refuse', refusal: decision };
 	if (decision.substitution === undefined) {

@@ -53,7 +53,7 @@ function askRestChoice(refusal: RestRefusal): Promise<RestChoice> {
 			cancel: { label: 'Run anyway', onClick: () => settle('anyway') },
 			description:
 				alternative === null
-					? 'Every substitute is resting too. Run on it anyway, or close this to cancel.'
+					? 'No substitute allowed for it is free. Run on it anyway, or close this to cancel.'
 					: 'Relaunch on another backend, run on this one anyway, or close this to cancel.',
 			duration: Number.POSITIVE_INFINITY,
 			onAutoClose: () => settle('dismissed'),

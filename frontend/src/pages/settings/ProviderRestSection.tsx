@@ -1,4 +1,5 @@
-import { formatRestUntil } from 'aidd-shared/provider-rest/decide';
+import { backendNames } from 'aidd-shared/plan/types';
+import { formatRestUntil, type ProviderRestSubstitutes } from 'aidd-shared/provider-rest/decide';
 import { useState } from 'react';
 
 import type { BackendName } from '../../api/types.ts';
@@ -28,6 +29,17 @@ const restLengths: { label: string; minutes: number }[] = [
 
 function labelList(backends: readonly string[], separator: string): string {
 	return backends.map((backend) => backendLabel(backend)).join(separator);
+}
+
+/** Each resting backend's allowed substitutes, in order; "none" when config allows none. */
+function substituteText(substitutes: ProviderRestSubstitutes): string {
+	const parts: string[] = [];
+	for (const backend of backendNames) {
+		const allowed = substitutes[backend];
+		if (allowed === undefined || allowed.length === 0) continue;
+		parts.push(backendLabel(backend) + ' may use ' + labelList(allowed, ', then '));
+	}
+	return parts.length === 0 ? 'none' : parts.join('; ');
 }
 
 /**
@@ -60,7 +72,7 @@ export function ProviderRestSection() {
 		<Card className="flex flex-col gap-4" variant="sunken">
 			<CardHeader
 				className="mb-0"
-				description="A resting backend starts no new runs until its rest ends. Launches that use a default, a schedule, a recipe or the Director move to the next substitute and record it; a launch where you pick the resting backend asks you first. Runs already going are never switched."
+				description="A resting backend starts no new runs until its rest ends. aidd never moves a launch to another backend unless you allow it: launches that use a default, a schedule, a recipe or the Director go to a substitute only when providerRestSubstitutes in config allows one for that backend, and are refused otherwise. A launch where you pick the resting backend asks you first. Runs already going are never switched."
 				title="Provider Rest"
 			/>
 			{state.isError ? (
@@ -70,9 +82,10 @@ export function ProviderRestSection() {
 			) : state.data ? (
 				<>
 					<p className="text-xs text-muted-foreground">
-						Substitution order: {labelList(state.data.substitutes, ', then ')}. Rests on
-						its own after a rate limit reports its reset:{' '}
-						{labelList(state.data.autoRestBackends, ', ')}.
+						Substitutes allowed in config (providerRestSubstitutes, for example{' '}
+						<code>{'{ "native": ["codex"] }'}</code>):{' '}
+						{substituteText(state.data.substitutes)}. Rests on its own after a rate
+						limit reports its reset: {labelList(state.data.autoRestBackends, ', ')}.
 					</p>
 					{state.data.rests.length === 0 ? (
 						<p className="text-sm text-muted-foreground">No backend is resting.</p>

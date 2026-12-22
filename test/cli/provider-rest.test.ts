@@ -5,7 +5,7 @@ import { defaultWebConfig, type ResolvedConfig } from 'aidd-shared/config';
 import { writeProviderRest } from 'aidd-shared/provider-rest/store';
 import { describe, expect, test } from 'bun:test';
 
-import { parseRestUntil } from '../../cli/src/commands/rest.ts';
+import { parseRestUntil, substituteLines } from '../../cli/src/commands/rest.ts';
 import { applyProviderRest } from '../../cli/src/provider-rest.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
@@ -56,8 +56,11 @@ describe('applyProviderRest', () => {
 		expect(seen).toEqual([]);
 	});
 
-	test('a resting default moves to the substitute as if --cli had named it', async () => {
-		const config = await restingConfig('claude-code');
+	test('a resting default moves to an allowed substitute as if --cli had named it', async () => {
+		const config: ResolvedConfig = {
+			...(await restingConfig('claude-code')),
+			providerRestSubstitutes: { 'claude-code': ['codex'] },
+		};
 		const args = parseArgs(['--model', 'claude-opus', '--reasoning-effort', 'high']);
 		const { reresolve, seen } = reresolveFrom(config);
 		const outcome = await applyProviderRest(args, config, '.', reresolve);
@@ -102,5 +105,20 @@ describe('parseRestUntil', () => {
 	test('rejects what it cannot read', () => {
 		expect(parseRestUntil('soon', now)).toBeUndefined();
 		expect(parseRestUntil('25:00', now)).toBeUndefined();
+	});
+});
+
+describe('aidd rest substitutes', () => {
+	test('with none allowed it says so', () => {
+		expect(substituteLines({})).toEqual([
+			'Substitutes: none allowed, so a resting backend runs nothing until its rest ends.',
+		]);
+	});
+
+	test('lists each allowed substitute in order, and none for every other backend', () => {
+		expect(substituteLines({ native: ['codex', 'claude-code'] })).toEqual([
+			'While native rests, its default launches may use: codex, then claude-code.',
+			'Any other resting backend: no substitute allowed.',
+		]);
 	});
 });

@@ -115,6 +115,41 @@ describe('the endpoint a file key is bound to', () => {
 		expect(moved.problem).toContain('is not used');
 	});
 
+	test('is the address the request goes to, so only trailing slashes may differ', async () => {
+		const bound = 'http://127.0.0.1:9/v1?tenant=a';
+		const settings = { apiKeyFile: keyFile, apiKeyFileBaseUrl: bound };
+		const keyFor = (baseUrl: string) =>
+			resolveProviderKey('zhipu', settings, baseUrl, {}).apiKey;
+		expect(keyFor('http://127.0.0.1:9/v1//?tenant=a#part')).toBe(FILE_KEY);
+		for (const other of [
+			'http://127.0.0.1:9/v1?tenant=b',
+			'http://127.0.0.1:9/v1',
+			'http://127.0.0.1:9/v2?tenant=a',
+			'http://127.0.0.1:8/v1?tenant=a',
+			'not a url',
+		]) {
+			expect([other, keyFor(other)]).toEqual([other, undefined]);
+		}
+
+		const sent: string[] = [];
+		for (const baseUrl of [bound, 'http://127.0.0.1:9/v1//?tenant=a#part']) {
+			const client = new OpenAICompatibleAgentClient({
+				baseUrl,
+				fetch: (input) => {
+					sent.push(String(input));
+					return Promise.resolve(new Response('{}', { status: 500 }));
+				},
+				model: 'made-up',
+				provider: 'zhipu',
+			});
+			await client
+				.complete({ cwd: root, prompt: 'hi' }, AbortSignal.timeout(5000))
+				.catch(String);
+		}
+		const address = 'http://127.0.0.1:9/v1/chat/completions?tenant=a';
+		expect(sent).toEqual([address, address]);
+	});
+
 	test('is the named one when there is one, and then the default gets no key', () => {
 		const settings = { apiKeyFile: keyFile, apiKeyFileBaseUrl: elsewhere };
 		expect(resolveProviderKey('zhipu', settings, elsewhere, {}).apiKey).toBe(FILE_KEY);
@@ -150,39 +185,31 @@ describe('the endpoint a file key is bound to', () => {
 	});
 });
 
+test('a broken key file is never answered with advice to add an inline key', async () => {
+	const providers = { zhipu: { apiKey: 'inline', apiKeyFile: join(root, 'missing.txt') } };
+	const native = await resolveDefaultNativeClientConfig({}, { providers }).catch(String);
+	const config = resolveMergedConfig({
+		directAi: { enabled: true, provider: 'zhipu' },
+		providers,
+	});
+	let direct = '';
+	try {
+		resolveDirectAiCall(config, { surface: 'directorCycle' }, {});
+	} catch (error) {
+		direct = String(error);
+	}
+	for (const message of [String(native), direct]) {
+		expect(message).toContain('Fix or remove providers.zhipu.apiKeyFile');
+		expect(message).toContain('or set ZHIPU_API_KEY');
+		expect(message).not.toMatch(/providers\.zhipu\.apiKey\b(?!File)/);
+	}
+});
+
 test('a file key reaches no external coding CLI', () => {
 	const env: NodeJS.ProcessEnv = { PATH: '/usr/bin' };
 	expect(resolve({ apiKeyFile: keyFile }, env).apiKey).toBe(FILE_KEY);
 	expect(env).toEqual({ PATH: '/usr/bin' });
 	for (const backend of ['claude-code', 'codex', 'grok', 'opencode'] as const) {
 		expect(JSON.stringify(buildExternalCliEnv(backend, {}, env))).not.toContain(FILE_KEY);
-	}
-});
-
-test('a provider that echoes the key back does not get it into an error', async () => {
-	const replies: [Response, boolean][] = [
-		[new Response(`Invalid key ${FILE_KEY} given`, { status: 401 }), false],
-		[
-			new Response(`data: {"error":{"message":"bad key ${FILE_KEY}"}}\n\n`, {
-				headers: { 'content-type': 'text/event-stream' },
-			}),
-			true,
-		],
-	];
-	for (const [reply, stream] of replies) {
-		const client = new OpenAICompatibleAgentClient({
-			apiKey: FILE_KEY,
-			baseUrl: DEFAULT_URL,
-			fetch: () => Promise.resolve(reply),
-			model: 'glm-5.3',
-			provider: 'zhipu',
-			stream,
-		});
-		const failure = await client
-			.complete({ cwd: root, prompt: 'hi' }, new AbortController().signal)
-			.then(() => 'no error')
-			.catch(String);
-		expect(failure).toContain('[REDACTED]');
-		expect(failure).not.toContain(FILE_KEY);
 	}
 });

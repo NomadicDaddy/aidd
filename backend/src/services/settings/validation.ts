@@ -1,7 +1,7 @@
 import type { PartialAiddConfig } from 'aidd-shared/config';
 
 import { assertSafeAgentBaseUrl } from 'aidd-shared';
-import { providerDefaults, resolveProviderKey } from 'aidd-shared/agent/client';
+import { missingKeyAdvice, providerDefaults, resolveProviderKey } from 'aidd-shared/agent/client';
 import { applicationRootSyntaxError } from 'aidd-shared/application-roots';
 import { statSync } from 'node:fs';
 
@@ -103,7 +103,7 @@ export function assertDirectAiResolvable(next: PartialAiddConfig, provider: stri
 		const { apiKey, problem } = resolveProviderKey(provider, providerConfig, baseUrl);
 		if (!apiKey) {
 			throw new Error(
-				`Direct AI provider "${provider}" requires an API key. ${problem ? `${problem}. ` : ''}Add it under Settings > AI & Director > Providers, or set the provider's API key environment variable.`,
+				`Direct AI provider "${provider}" requires an API key. ${missingKeyAdvice(provider, problem, "Add it under Settings > AI & Director > Providers, or set the provider's API key environment variable.")}`,
 			);
 		}
 	}

@@ -2,11 +2,14 @@ import type { ResolvedConfig } from 'aidd-shared/config';
 
 import {
 	isProviderName,
+	missingKeyAdvice,
+	nativeBaseUrl,
 	providerBaseUrl,
 	providerDefaults,
 	providerEnvVar,
 	resolveProviderKey,
 } from 'aidd-shared/agent/client';
+import { providerForBackend } from 'aidd-shared/plan/launch-target';
 
 import { webLogger } from './logger.ts';
 
@@ -16,23 +19,26 @@ interface ProviderCall {
 	provider: string;
 }
 
-/** The providers used by native runs, or given a key file, which is meant to work either way. */
-function nativeCalls(config: ResolvedConfig, defaultProvider: string): ProviderCall[] {
-	const providers = config.providers ?? {};
-	return [...new Set([defaultProvider, ...Object.keys(providers)])]
-		.filter((name) => {
-			const usedByNative = name === defaultProvider && config.cli === 'native';
-			return usedByNative || Boolean(providers[name]?.apiKeyFile);
-		})
-		.map((name) => ({ baseUrl: providerBaseUrl(name, providers[name]), provider: name }));
+/** The call a run on the default backend makes, by the rules the run itself resolves with. */
+function nativeCall(config: ResolvedConfig, env: NodeJS.ProcessEnv): ProviderCall[] {
+	const provider = providerForBackend(config.cli, config, env);
+	if (provider === undefined) return [];
+	return [{ baseUrl: nativeBaseUrl(provider, config.providers?.[provider], env), provider }];
 }
 
-function directAiCall(config: ResolvedConfig, defaultProvider: string): ProviderCall[] {
+function directAiCall(config: ResolvedConfig): ProviderCall[] {
 	const { directAi } = config;
 	if (!directAi?.enabled) return [];
-	const provider = directAi.provider ?? defaultProvider;
+	const provider = directAi.provider ?? config.defaultProvider ?? 'zhipu';
 	const baseUrl = directAi.baseUrl ?? providerBaseUrl(provider, config.providers?.[provider]);
 	return [{ baseUrl, provider }];
+}
+
+/** Providers given a key file that nothing selects yet. A named file is meant to work. */
+function unusedKeyFiles(config: ResolvedConfig, used: ProviderCall[]): ProviderCall[] {
+	return Object.entries(config.providers ?? {})
+		.filter(([name, entry]) => entry.apiKeyFile && !used.some((call) => call.provider === name))
+		.map(([name, entry]) => ({ baseUrl: providerBaseUrl(name, entry), provider: name }));
 }
 
 function requiresKey(provider: string): boolean {
@@ -40,11 +46,10 @@ function requiresKey(provider: string): boolean {
 }
 
 function missingKeyLine(provider: string, problem: string | undefined): string {
-	return (
-		`Provider "${provider}" has no API key${problem ? `: ${problem}` : ''}. ` +
+	const withoutFile =
 		`Set ${providerEnvVar(provider) ?? 'NATIVE_API_KEY'} where the panel starts, ` +
-		`or name a key file in providers.${provider}.apiKeyFile in ~/.aidd/config.json.`
-	);
+		`or name a key file in providers.${provider}.apiKeyFile in ~/.aidd/config.json.`;
+	return `Provider "${provider}" has no API key. ${missingKeyAdvice(provider, problem, withoutFile)}`;
 }
 
 /**
@@ -59,11 +64,8 @@ export function missingProviderKeyLines(
 	config: ResolvedConfig,
 	env: NodeJS.ProcessEnv = process.env,
 ): string[] {
-	const defaultProvider = config.defaultProvider ?? 'zhipu';
-	const calls = [
-		...nativeCalls(config, defaultProvider),
-		...directAiCall(config, defaultProvider),
-	];
+	const used = [...nativeCall(config, env), ...directAiCall(config)];
+	const calls = [...used, ...unusedKeyFiles(config, used)];
 	const lines = calls.flatMap(({ baseUrl, provider }) => {
 		const settings = config.providers?.[provider];
 		const { apiKey, problem } = resolveProviderKey(provider, settings, baseUrl, env);

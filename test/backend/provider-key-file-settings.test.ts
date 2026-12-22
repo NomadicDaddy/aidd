@@ -120,6 +120,18 @@ describe('the settings API and a provider key file', () => {
 		expect(saved).not.toContain(FILE_KEY);
 	});
 
+	test('refuses a typed key beside a broken file, and says to fix the file', async () => {
+		const broken = { zhipu: { apiKeyFile: join(root, 'missing.txt') } };
+		await writeFile(configPath, JSON.stringify({ ...userConfig, providers: broken }));
+		const reply = await settings().put({
+			directAi: { enabled: true, provider: 'zhipu' },
+			providers: { zhipu: { apiKey: 'made-up-typed-key' } },
+		});
+		expect(reply.status).toBeGreaterThanOrEqual(400);
+		expect(reply.text).toContain('Fix or remove providers.zhipu.apiKeyFile');
+		expect(reply.text).not.toContain('Add it under Settings');
+	});
+
 	test('a save that moves the endpoint leaves the provider without a key', async () => {
 		const { config } = await settings().service.updateConfig({
 			applicationRoots: [root],
@@ -161,6 +173,25 @@ describe('the startup line for a provider without a key', () => {
 		const lines = missingProviderKeyLines(resolved({ ...userConfig, directAi }), {});
 		expect(lines).toHaveLength(1);
 		expect(lines[0]).toContain('is not used');
+	});
+
+	test('follows NATIVE_BASE_URL for the native run, which Direct AI ignores', () => {
+		const env = { NATIVE_BASE_URL: elsewhere };
+		const lines = missingProviderKeyLines(resolved(userConfig), env);
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain('is not used');
+		const directOnly = resolved({ ...userConfig, cli: 'codex' });
+		expect(missingProviderKeyLines(directOnly, env)).toEqual([]);
+		const zhipu = { apiKeyFile: keyFile, apiKeyFileBaseUrl: elsewhere };
+		const bound = resolved({ cli: 'native', providers: { zhipu } });
+		expect(missingProviderKeyLines(bound, env)).toEqual([]);
+	});
+
+	test('follows NATIVE_PROVIDER for the native run', () => {
+		const nativeOnly = resolved({ cli: 'native', providers: {} });
+		const [line, ...rest] = missingProviderKeyLines(nativeOnly, { NATIVE_PROVIDER: 'xai' });
+		expect(line).toContain('Provider "xai" has no API key. Set XAI_API_KEY');
+		expect(rest).toEqual([]);
 	});
 
 	test('is absent when no provider needs a key', () => {

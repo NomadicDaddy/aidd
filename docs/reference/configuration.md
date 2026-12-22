@@ -266,11 +266,13 @@ route works from a plain `bun run start:web` as well as from a launcher script:
 }
 ```
 
-The file holds one key on one line. aidd reads it at each call, so a changed key is used on the next
-one, and never logs it, returns it or copies it into a config file. If the file is missing, empty or
+The file holds one key on one line. Direct AI reads it for every request, so a changed key is used on
+the next one; a native run reads it once, as it starts, so a changed key is used from the next run.
+aidd never logs it, returns it or copies it into a config file. If the file is missing, empty or
 holds anything else, the provider has no key; aidd doesn't fall back to an inline one.
 
-The key goes only to the provider's default endpoint, or to `apiKeyFileBaseUrl` if you set it. If
+The key goes only to the provider's default endpoint, or to `apiKeyFileBaseUrl` if you set it. A
+trailing slash makes no difference; any other change to the address does. If
 `directAi.baseUrl`, `providers.<provider>.baseUrl` or `NATIVE_BASE_URL` points anywhere else, the
 file's key isn't used. A provider without a default endpoint needs `apiKeyFileBaseUrl`.
 

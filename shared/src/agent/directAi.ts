@@ -5,6 +5,7 @@ import { type AiCallSurface } from '../lib/aiCallLog.ts';
 import { assertSafeAgentBaseUrl } from '../security/ssrfGuard.ts';
 import {
 	type AgentLoopResponse,
+	missingKeyAdvice,
 	OpenAICompatibleAgentClient,
 	type OpenAICompatibleClientConfig,
 	providerDefaults,
@@ -179,10 +180,12 @@ export function resolveDirectAiCall(
 	if (defaults?.apiKeyRequired === true && !apiKey) {
 		const envVar = providerEnvVar(provider);
 		throw new DirectAiConfigError(
-			`Direct AI provider "${provider}" requires an API key. ${
-				problem ? `${problem}. ` : ''
-			}Set ${envVar ? `${envVar} (or NATIVE_API_KEY)` : 'NATIVE_API_KEY'} ` +
-				`in the environment, or add providers.${provider}.apiKey to the config file.`,
+			`Direct AI provider "${provider}" requires an API key. ${missingKeyAdvice(
+				provider,
+				problem,
+				`Set ${envVar ? `${envVar} (or NATIVE_API_KEY)` : 'NATIVE_API_KEY'} ` +
+					`in the environment, or add providers.${provider}.apiKey to the config file.`,
+			)}`,
 		);
 	}
 

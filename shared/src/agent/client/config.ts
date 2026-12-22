@@ -5,7 +5,7 @@ import type { AiCallSurface } from '../../lib/aiCallLog.ts';
 
 import { metadataPath } from '../../metadata/paths.ts';
 import { OpenAICompatibleAgentClient } from './openai.ts';
-import { resolveProviderKey } from './providerKeyFile.ts';
+import { missingKeyAdvice, nativeBaseUrl, resolveProviderKey } from './providerKeyFile.ts';
 import { isProviderName, providerEnvVar } from './providerKeys.ts';
 import { SimulationAgentClient } from './simulation.ts';
 import {
@@ -80,10 +80,12 @@ export async function createDefaultNativeClient(
 function missingKeyError(provider: ProviderName, problem: string | undefined): Error {
 	const envVar = providerEnvVar(provider);
 	return new Error(
-		`Native ${provider} provider has no API key configured. ${
-			problem ? `${problem}. ` : ''
-		}Set NATIVE_API_KEY${envVar ? ` (or ${envVar})` : ''}, ` +
-			`add providers.${provider}.apiKey to ~/.aidd/config.json, or set AIDD_NATIVE_SIMULATION=1 to explicitly run the simulation stub.`,
+		`Native ${provider} provider has no API key configured. ${missingKeyAdvice(
+			provider,
+			problem,
+			`Set NATIVE_API_KEY${envVar ? ` (or ${envVar})` : ''}, ` +
+				`add providers.${provider}.apiKey to ~/.aidd/config.json, or set AIDD_NATIVE_SIMULATION=1 to explicitly run the simulation stub.`,
+		)}`,
 	);
 }
 
@@ -101,7 +103,7 @@ export async function resolveDefaultNativeClientConfig(
 		providerOverride ?? normalizeProvider(env.NATIVE_PROVIDER ?? fileConfig.defaultProvider);
 	const defaults = providerDefaults[provider];
 	const providerConfig = fileConfig.providers?.[provider] ?? {};
-	const baseUrl = env.NATIVE_BASE_URL ?? providerConfig.baseUrl ?? defaults.baseUrl;
+	const baseUrl = nativeBaseUrl(provider, providerConfig, env) ?? defaults.baseUrl;
 	// Only the variable this provider accepts is a candidate, so an ambient key belonging to another
 	// provider cannot be transmitted to an endpoint that never issued it.
 	const { apiKey, problem } = resolveProviderKey(provider, providerConfig, baseUrl, env);

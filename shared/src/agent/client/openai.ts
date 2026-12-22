@@ -8,9 +8,10 @@ import type {
 } from './types.ts';
 
 import { logAiCallSync } from '../../lib/aiCallLog.ts';
-import { scrubSecrets, SECRET_REDACTED } from '../../lib/secretScrubber.ts';
 import { assertSafeAgentBaseUrl } from '../../security/ssrfGuard.ts';
 import { boundErrorText, readBoundedProviderBody } from './boundedBody.ts';
+import { chatCompletionsUrl } from './endpoint.ts';
+import { keyScrubber } from './keyScrubber.ts';
 import { buildChatCompletionBody, shouldStream } from './request.ts';
 import { type ChatCompletionResponse, readChatCompletionStream } from './stream.ts';
 import { ProviderRefusalError, zhipuRefusal } from './zhipuRefusal.ts';
@@ -41,16 +42,13 @@ function retryAfterIso(header: null | string, now = Date.now()): string | undefi
 export class OpenAICompatibleAgentClient implements AgentClient {
 	private readonly config: OpenAICompatibleClientConfig;
 	private readonly fetchImpl: FetchLike;
+	/** Removes this client's own key as well as anything key-shaped: a reply can echo it. */
+	private readonly scrub: (text: string) => string;
 
 	constructor(config: OpenAICompatibleClientConfig) {
 		this.config = config;
 		this.fetchImpl = config.fetch ?? fetch;
-	}
-
-	/** Remove this client's own key as well as anything key-shaped: a reply can echo it. */
-	private scrub(text: string): string {
-		const { apiKey } = this.config;
-		return scrubSecrets(apiKey ? text.replaceAll(apiKey, SECRET_REDACTED) : text);
+		this.scrub = keyScrubber(config.apiKey);
 	}
 
 	async complete(
@@ -76,23 +74,20 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 			// a baseUrl set directly in config.json (bypassing the settings-write validator)
 			// cannot reach the network unvalidated.
 			assertSafeAgentBaseUrl(this.config.baseUrl, `Provider "${this.config.provider}"`);
-			const response = await this.fetchImpl(
-				`${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`,
-				{
-					body: requestJson,
-					headers: {
-						'content-type': 'application/json',
-						...(this.config.apiKey
-							? { authorization: `Bearer ${this.config.apiKey}` }
-							: {}),
-					},
-					// Do not follow redirects — prevents an open-redirect / SSRF pivot to a
-					// private or metadata target after the initial URL passes validation.
-					method: 'POST',
-					redirect: 'error',
-					signal,
+			const response = await this.fetchImpl(chatCompletionsUrl(this.config.baseUrl), {
+				body: requestJson,
+				headers: {
+					'content-type': 'application/json',
+					...(this.config.apiKey
+						? { authorization: `Bearer ${this.config.apiKey}` }
+						: {}),
 				},
-			);
+				// Do not follow redirects — prevents an open-redirect / SSRF pivot to a
+				// private or metadata target after the initial URL passes validation.
+				method: 'POST',
+				redirect: 'error',
+				signal,
+			});
 
 			if (!response.ok) {
 				const scrubbedBody = this.scrub(await readBoundedProviderBody(response));
@@ -136,9 +131,9 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 							? { idleTimeoutMs: this.config.streamIdleTimeoutMs }
 							: {}),
 						...(onDelta !== undefined ? { onDelta } : {}),
-						scrub: (text) => this.scrub(text),
+						scrub: this.scrub,
 					})
-				: (JSON.parse(await readBoundedProviderBody(response)) as ChatCompletionResponse);
+				: parseReply(this.config.provider, await readBoundedProviderBody(response));
 			const choice = responseBody.choices?.[0];
 			const message = choice?.message;
 			const content = message?.content;
@@ -181,7 +176,7 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 			return result;
 		} catch (error) {
 			errorMessage = this.scrub(error instanceof Error ? error.message : String(error));
-			errorDiag = describeError(error, (text) => this.scrub(text));
+			errorDiag = describeError(error, this.scrub);
 			throw error;
 		} finally {
 			logAiCallSync({
@@ -204,6 +199,17 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 				...(errorDiag.cause ? { errorCause: errorDiag.cause } : {}),
 			});
 		}
+	}
+}
+
+/** The parser's own error can quote the reply, so it is replaced and not passed on. */
+function parseReply(provider: string, body: string): ChatCompletionResponse {
+	try {
+		return JSON.parse(body) as ChatCompletionResponse;
+	} catch {
+		throw new Error(
+			`${provider} returned a reply that is not valid JSON (${body.length} characters)`,
+		);
 	}
 }
 

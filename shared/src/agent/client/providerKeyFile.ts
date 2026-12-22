@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 
-import { isProviderName, providerEnvApiKey } from './providerKeys.ts';
+import { requestEndpoint } from './endpoint.ts';
+import { isProviderName, providerEnvApiKey, providerEnvVar } from './providerKeys.ts';
 import { providerDefaults } from './types.ts';
 
 /** The parts of a `providers.<name>` entry that can supply its key. */
@@ -21,6 +22,15 @@ export function providerBaseUrl(
 	return clean(settings?.baseUrl) ?? defaultBaseUrl(provider);
 }
 
+/** The endpoint a native run uses: `NATIVE_BASE_URL` first, which Direct AI doesn't read. */
+export function nativeBaseUrl(
+	provider: string,
+	settings: { baseUrl?: string | undefined } | undefined,
+	env: NodeJS.ProcessEnv,
+): string | undefined {
+	return env.NATIVE_BASE_URL ?? providerBaseUrl(provider, settings);
+}
+
 export interface ResolvedProviderKey {
 	apiKey?: string | undefined;
 	/** Why a named key file supplied no key. It carries the path or a reason, never the contents. */
@@ -37,16 +47,6 @@ function clean(value: string | undefined): string | undefined {
 
 function defaultBaseUrl(provider: string): string | undefined {
 	return isProviderName(provider) ? providerDefaults[provider].baseUrl : undefined;
-}
-
-/** An endpoint in the one spelling two spellings of it share, or undefined when it isn't a URL. */
-function endpointIdentity(baseUrl: string | undefined): string | undefined {
-	if (baseUrl === undefined) return undefined;
-	try {
-		return new URL(baseUrl).href.replace(/\/+$/, '');
-	} catch {
-		return undefined;
-	}
 }
 
 function readKeyFile(setting: string, path: string): ResolvedProviderKey {
@@ -77,14 +77,15 @@ function keyFromFile(
 	baseUrl: string | undefined,
 ): ResolvedProviderKey {
 	const setting = `providers.${provider}.apiKeyFile`;
-	const bound = endpointIdentity(clean(boundBaseUrl) ?? defaultBaseUrl(provider));
+	const boundBase = clean(boundBaseUrl) ?? defaultBaseUrl(provider);
+	const bound = requestEndpoint(boundBase);
 	if (bound === undefined) {
 		return { problem: `${setting} needs a valid ${setting}BaseUrl naming the key's endpoint` };
 	}
-	if (endpointIdentity(baseUrl) !== bound) {
+	if (requestEndpoint(baseUrl) !== bound) {
 		return {
 			problem:
-				`${setting} is not used, because the key is for ${bound} and this call would go ` +
+				`${setting} is not used, because the key is for ${boundBase} and this call would go ` +
 				`elsewhere. Set ${setting}BaseUrl in the config file if the endpoint is meant to differ`,
 		};
 	}
@@ -95,8 +96,8 @@ function keyFromFile(
  * The key a provider call would use, by the one order every start path shares: the environment,
  * then `apiKeyFile`, then `apiKey` from the config file.
  *
- * The file is read at each call, so a rotated key is seen on the next one. Once `apiKeyFile` is
- * set, a failure to read it means no key. Falling back to an inline `apiKey` would hide the
+ * The file is read each time this is called: by Direct AI for every request, and by a native run
+ * once, as it starts. Once `apiKeyFile` is set, a failure to read it means no key. Falling back to an inline `apiKey` would hide the
  * failure behind a key the operator meant to replace.
  *
  * A file key goes only to the endpoint it is bound to: `apiKeyFileBaseUrl`, or the provider's
@@ -119,4 +120,24 @@ export function resolveProviderKey(
 	const path = clean(settings?.apiKeyFile);
 	if (path === undefined) return { apiKey: clean(settings?.apiKey) };
 	return keyFromFile(provider, path, settings?.apiKeyFileBaseUrl, baseUrl);
+}
+
+/**
+ * What to do about a provider that has no key. An inline key is ignored while a key file is named,
+ * so advice to add one helps only when there is no file.
+ * @param provider The provider name.
+ * @param problem Why its key file gave no key, when one is named.
+ * @param withoutFile The advice for a provider with no key file.
+ * @returns One or two sentences.
+ */
+export function missingKeyAdvice(
+	provider: string,
+	problem: string | undefined,
+	withoutFile: string,
+): string {
+	if (!problem) return withoutFile;
+	return (
+		`${problem}. Fix or remove providers.${provider}.apiKeyFile in ~/.aidd/config.json, ` +
+		`or set ${providerEnvVar(provider) ?? 'NATIVE_API_KEY'} in the environment.`
+	);
 }

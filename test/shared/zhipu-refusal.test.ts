@@ -8,6 +8,7 @@ import {
 import { zhipuRefusal } from 'aidd-shared/agent/client/zhipuRefusal';
 import type { AgentEvent, PromptInput } from 'aidd-shared/backends/types';
 import { disableAiCallLog } from 'aidd-shared/lib/aiCallLog';
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { exitCodeFromEvents, orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
 import type { IterationDetails } from '../../cli/src/orchestrator/details.ts';
@@ -65,17 +66,20 @@ async function collect(stream: AsyncIterable<AgentEvent>): Promise<AgentEvent[]>
 
 describe('a Zhipu refusal is read from the parsed error code', () => {
 	test.each(refusals)('code %s is a refusal, with its message', (code, message) => {
-		expect(zhipuRefusal(body(code, message))).toEqual({ code, message });
+		expect(zhipuRefusal(body(code, message), scrubSecrets)).toEqual({ code, message });
 	});
 
 	test('a numeric code reads the same as a string one', () => {
-		expect(zhipuRefusal(body(1113, 'Insufficient balance'))?.code).toBe('1113');
+		expect(zhipuRefusal(body(1113, 'Insufficient balance'), scrubSecrets)?.code).toBe('1113');
 	});
 
 	// Roger #76260: the whole body is parsed, but only 1,000 characters of Z.ai's message, the
 	// length every provider error carries, go into the error.
 	test('a long message keeps its code and is cut to the error length', () => {
-		const refusal = zhipuRefusal(body('1113', `Insufficient balance. ${'x'.repeat(30_000)}`));
+		const refusal = zhipuRefusal(
+			body('1113', `Insufficient balance. ${'x'.repeat(30_000)}`),
+			scrubSecrets,
+		);
 		expect(refusal?.code).toBe('1113');
 		expect(refusal?.message.startsWith('Insufficient balance. ')).toBe(true);
 		expect(refusal?.message.endsWith('…[truncated]')).toBe(true);
@@ -90,7 +94,7 @@ describe('a Zhipu refusal is read from the parsed error code', () => {
 		['a code outside the error object', JSON.stringify({ code: '1113' })],
 		['a body that is not JSON', 'Insufficient balance (1113)'],
 	])('%s is not a refusal', (_name, text) => {
-		expect(zhipuRefusal(text)).toBeUndefined();
+		expect(zhipuRefusal(text, scrubSecrets)).toBeUndefined();
 	});
 });
 

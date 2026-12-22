@@ -21,17 +21,22 @@ interface ZhipuRefusal {
  * The refusal a Zhipu HTTP 429 body names, read from its parsed `error.code` field, never from a
  * substring elsewhere in the text. The whole body is parsed, and only Z.ai's message is cut to the
  * length every provider error carries (Roger #76260).
- * @param body - The complete scrubbed response body.
+ * @param body - The complete response body as received, so that removing a secret can't change the
+ *   code.
+ * @param scrub - Removes secrets from Z.ai's message, before it is cut.
  * @returns The code and Z.ai's bounded message, or undefined when the body is not a refusal.
  */
-export function zhipuRefusal(body: string): undefined | ZhipuRefusal {
+export function zhipuRefusal(
+	body: string,
+	scrub: (text: string) => string,
+): undefined | ZhipuRefusal {
 	const error = errorObject(body);
 	if (error === undefined) return undefined;
 	const code = typeof error.code === 'number' ? String(error.code) : error.code;
 	if (typeof code !== 'string' || !REFUSAL_CODES.has(code)) return undefined;
 	return {
 		code,
-		message: boundErrorText(typeof error.message === 'string' ? error.message : ''),
+		message: boundErrorText(typeof error.message === 'string' ? scrub(error.message) : ''),
 	};
 }
 

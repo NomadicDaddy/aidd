@@ -90,14 +90,17 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 			});
 
 			if (!response.ok) {
-				const scrubbedBody = this.scrub(await readBoundedProviderBody(response));
-				const body = boundErrorText(scrubbedBody);
+				// What the refusal means is read from the original; only what is shown is scrubbed.
+				const rawBody = await readBoundedProviderBody(response);
+				const body = boundErrorText(this.scrub(rawBody));
 				// A throttle is the one failure the run should wait out rather than fail on, so it
 				// is thrown as its own class with the reset time the header named. Z.ai also sends
 				// refusals that no wait clears as 429, so those end the run instead.
 				if (response.status === 429) {
 					const refusal =
-						this.config.provider === 'zhipu' ? zhipuRefusal(scrubbedBody) : undefined;
+						this.config.provider === 'zhipu'
+							? zhipuRefusal(rawBody, this.scrub)
+							: undefined;
 					if (refusal !== undefined) throw new ProviderRefusalError(refusal);
 					throw new ProviderRateLimitError(
 						`${this.config.provider} request failed: HTTP 429${body ? ` ${body}` : ''}`,
@@ -109,7 +112,7 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 				// defaults, so name the real fix instead of surfacing an opaque HTTP error.
 				if (
 					response.status === 400 &&
-					/context|token|length|too (?:long|large)/i.test(body)
+					/context|token|length|too (?:long|large)/i.test(boundErrorText(rawBody))
 				) {
 					throw new Error(
 						`${this.config.provider} rejected the request (HTTP 400) — the prompt likely exceeds ` +

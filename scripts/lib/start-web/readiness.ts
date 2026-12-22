@@ -3,8 +3,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 
-import { requestGracefulShutdown } from '../stop-web/graceful-shutdown.ts';
-
 /** One TCP connect attempt to 127.0.0.1:<port>; true when something accepts it. */
 export function probePort(port: number, timeoutMs: number): Promise<boolean> {
 	return new Promise<boolean>((res) => {
@@ -123,20 +121,4 @@ export async function waitForPortReleased(
 		await Bun.sleep(intervalMs);
 	}
 	return false;
-}
-
-/**
- * The restart path (`--wait-for-release`): the panel that asked for the restart keeps serving
- * until this start is ready to replace it, so a refused frontend build leaves it up. Here it is
- * asked to shut down through its loopback endpoint, and the port is waited on. A backend that is
- * already gone leaves the port free, so the wait succeeds at once.
- */
-export async function handOverFromRestartingBackend(
-	port: number,
-	intervalMs: number,
-	timeoutMs: number,
-	requestShutdown: (port: number) => Promise<boolean> = requestGracefulShutdown,
-): Promise<boolean> {
-	await requestShutdown(port);
-	return waitForPortReleased(port, intervalMs, timeoutMs);
 }

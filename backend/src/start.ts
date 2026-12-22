@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createWorkerWebDatabase } from './db/client.ts';
 import { warnIfFrontendStale } from './frontendStaleness.ts';
 import { webLogger } from './logger.ts';
+import { createRestartHandoff } from './restartHandoff.ts';
 import { createWebServer } from './server.ts';
 import { createAppLauncher } from './services/appLauncher/create.ts';
 import { startBackendLogRotation } from './services/backendLogRotation.ts';
@@ -32,7 +33,6 @@ import {
 	installProcessSafetyNet,
 	probePublicInterface,
 	removeWebPidFile,
-	startRestartSupervisor,
 	startSchedulesAfterProjectWarmup,
 	warnRemoteAccess,
 	wireDirectorScheduling,
@@ -224,9 +224,14 @@ export async function startWebServer(
 		removeWebPidFile(options.rootDir);
 		resolveExit(0);
 	};
+	// Defer so the endpoint's 202 response flushes before the listener closes.
+	const deferShutdown = (reason: string) =>
+		setTimeout(() => void shutdown(reason), SHUTDOWN_RESPONSE_FLUSH_MS);
+	const restart = createRestartHandoff(options.rootDir, config.web.port, deferShutdown);
 	const app = createWebServer({
 		appLauncherService,
 		auditService,
+		completeRestartHandoff: restart.completeRestartHandoff,
 		config,
 		diaryService,
 		directAiService,
@@ -236,13 +241,8 @@ export async function startWebServer(
 		pipelineService,
 		projectService,
 		recipeService,
-		// The supervisor (start:web) asks this backend to stop once its frontend build is ready.
-		requestRestart: (reason) =>
-			startRestartSupervisor(options.rootDir, config.web.port, reason),
-		// Defer so the endpoint's 202 response flushes before the listener closes.
-		requestShutdown: (reason) => {
-			setTimeout(() => void shutdown(reason), SHUTDOWN_RESPONSE_FLUSH_MS);
-		},
+		requestRestart: restart.requestRestart,
+		requestShutdown: deferShutdown,
 		rootDir: options.rootDir,
 		runService,
 		scheduledTaskService,

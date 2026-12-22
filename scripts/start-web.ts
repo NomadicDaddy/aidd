@@ -22,11 +22,7 @@ import { buildAiddScriptEnv } from 'aidd-shared/subprocess-env';
 import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import {
-	parseStartWebArgs,
-	resolveReleasePort,
-	type StartWebOptions,
-} from './lib/start-web/args.ts';
+import { parseStartWebArgs, type StartWebOptions } from './lib/start-web/args.ts';
 import {
 	defaultChangedSince,
 	defaultEvaluate,
@@ -38,8 +34,9 @@ import { rotateBackendLogs } from './lib/start-web/log-rotation.ts';
 import {
 	awaitSpawnedBackend,
 	type BackendReadiness,
-	handOverFromRestartingBackend,
+	waitForPortReleased,
 } from './lib/start-web/readiness.ts';
+import { handOverFromRestartingBackend, stopOldBackend } from './lib/start-web/restart-handoff.ts';
 import { acquireStartLock } from './lib/start-web/start-lock.ts';
 
 const repoRoot = resolve(import.meta.dirname, '..');
@@ -47,6 +44,7 @@ const logsDir = join(repoRoot, 'logs');
 const PORT_READY_TIMEOUT_MS = 30_000;
 const PORT_PROBE_INTERVAL_MS = 500;
 const PORT_RELEASE_TIMEOUT_MS = 30_000;
+const HANDOFF_TIMING = { intervalMs: PORT_PROBE_INTERVAL_MS, timeoutMs: PORT_RELEASE_TIMEOUT_MS };
 
 async function resolveWebPort(): Promise<number> {
 	const config = await resolveConfig(parseAiddArgs(['--web']), { baseDir: repoRoot });
@@ -131,24 +129,8 @@ async function runForegroundBackend(port: number, onReady: () => void): Promise<
 	}
 }
 
-/** Stops the backend this start replaces; false when it is still there. */
-async function stopOldBackend(options: StartWebOptions, port: number): Promise<boolean> {
-	const releasePort = resolveReleasePort(options, port);
-	if (options.waitForRelease) {
-		console.log(`Asking the restarting aidd web listener on port ${releasePort} to stop...`);
-		const seconds = PORT_RELEASE_TIMEOUT_MS / 1000;
-		if (
-			await handOverFromRestartingBackend(
-				releasePort,
-				PORT_PROBE_INTERVAL_MS,
-				PORT_RELEASE_TIMEOUT_MS,
-			)
-		) {
-			return true;
-		}
-		console.error(`Existing backend did not release port ${releasePort} within ${seconds}s`);
-		return false;
-	}
+/** Runs stop:web against the configured port; false when the old backend may still be there. */
+function runStopWeb(): boolean {
 	const stopResult = Bun.spawnSync([process.execPath, 'run', 'stop:web'], {
 		cwd: repoRoot,
 		// stop:web has no use for the panel's provider key.
@@ -179,7 +161,18 @@ function startWithLock(
 		evaluate: defaultEvaluate,
 		start: () =>
 			options.foreground ? runForegroundBackend(port, releaseLock) : runDetachedBackend(port),
-		stopOld: () => stopOldBackend(options, port),
+		stopOld: () =>
+			stopOldBackend(options, port, {
+				handOver: (releasePort, handoffId) =>
+					handOverFromRestartingBackend(releasePort, handoffId, HANDOFF_TIMING),
+				runStopWeb,
+				waitReleased: (releasePort) =>
+					waitForPortReleased(
+						releasePort,
+						PORT_PROBE_INTERVAL_MS,
+						PORT_RELEASE_TIMEOUT_MS,
+					),
+			}),
 	});
 }
 

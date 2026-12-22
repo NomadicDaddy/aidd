@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -86,20 +85,5 @@ describe('runStartSteps', () => {
 		expect(run).toMatchObject({ exitCode: 1, steps: ['dist.next'] });
 		expect(run.log).toContain('refused: frontend build exited 0 but is not usable');
 		expect(distIndex(root)).toBe('old bundle');
-	});
-});
-
-describe('the panel restart entry point', () => {
-	test('the backend does not stop itself when it asks for a restart', async () => {
-		// start:web asks it to stop once the build is ready (handOverFromRestartingBackend), so a
-		// refused build leaves it serving. A shutdown scheduled here would take it down first.
-		const source = await readFile(
-			join(import.meta.dir, '..', '..', 'backend', 'src', 'start.ts'),
-			'utf8',
-		);
-		const restart = source.slice(source.indexOf('requestRestart:'));
-		const callback = restart.slice(0, restart.indexOf('requestShutdown:'));
-		expect(callback).toContain('startRestartSupervisor(');
-		expect(callback).not.toContain('shutdown(');
 	});
 });

@@ -156,14 +156,14 @@ export function createRestartSupervisorSpawnOptions(
 }
 
 /**
- * Spawns start:web to replace this backend. This backend keeps serving: start:web builds a stale
- * frontend first and asks it to stop only once the build is ready, so a refused build leaves the
- * panel up (scripts/lib/start-web/readiness.ts, handOverFromRestartingBackend).
+ * Spawns start:web to replace this backend, carrying the restart's handoff id. This backend keeps
+ * serving until start:web hands the id back (restartHandoff.ts).
  */
 export function startRestartSupervisor(
 	rootDir: string,
 	currentPort: number,
 	reason: string,
+	handoffId: string,
 ): boolean {
 	let stdoutFd: null | number = null;
 	let stderrFd: null | number = null;
@@ -172,13 +172,14 @@ export function startRestartSupervisor(
 		stderrFd = openRestartLogFd(rootDir, 'backend-restart.error.log');
 		// Bun.spawn (not node:child_process.spawn) so the supervisor never inherits the
 		// listen socket — see appLauncher/launcher.ts for the full Windows rationale. A
-		// Node-spawned supervisor would hold port `currentPort` open and deadlock its own
-		// --wait-for-release. Detached lifetime comes from unref().
+		// Node-spawned supervisor would hold port `currentPort` open and never see it
+		// released. Detached lifetime comes from unref().
 		const proc = Bun.spawn(
 			[
 				process.execPath,
 				'scripts/start-web.ts',
-				'--wait-for-release',
+				'--restart-handoff',
+				handoffId,
 				'--wait-for-release-port',
 				String(currentPort),
 			],

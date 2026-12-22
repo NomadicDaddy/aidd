@@ -208,7 +208,11 @@ export function SettingsPage() {
 		try {
 			await requestWebRestart();
 			toast.success('Settings saved; restarting at the configured address');
-			await waitForRestartTarget(redirectUrl);
+			if (!(await waitForRestartTarget(redirectUrl, window.location.href))) {
+				toast.error('The panel did not restart; logs/start-web.log says why.');
+				setRuntimePending(null);
+				return;
+			}
 			window.location.assign(redirectUrl);
 		} catch (error) {
 			toast.error(

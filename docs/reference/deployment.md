@@ -111,9 +111,11 @@ address.
 
 The port comes from the user-level `~/.aidd/config.json`, not from the checkout you run the command
 in. By default `start:web` first runs `stop:web` against that port, which shuts down the aidd panel
-listening there (and refuses to start if that stop is refused). `--wait-for-release`, which the
-panel's own restart uses, asks the panel on that port to shut down and waits for the port instead.
-Either way the old panel is stopped only after any frontend rebuild has succeeded. With one
+listening there (and refuses to start if that stop is refused); `--wait-for-release` waits for the
+port to be released instead, stopping nothing. The panel's own restart passes `--restart-handoff`
+with an id the panel issued, and only that panel stops for it, so a different listener that took
+the port meanwhile is left running and the start is refused. In every case the old panel is
+stopped only after any frontend rebuild has succeeded. With one
 checkout that is what you want. With a second checkout on the same machine (a release check, a
 clone for testing), its `start:web` stops the first checkout's panel. Give the second checkout its
 own user profile:

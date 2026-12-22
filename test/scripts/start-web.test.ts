@@ -12,6 +12,7 @@ describe('start-web restart supervisor args', () => {
 
 		expect(options).toEqual({
 			foreground: false,
+			restartHandoff: null,
 			waitForRelease: true,
 			waitForReleasePort: null,
 		});
@@ -27,6 +28,7 @@ describe('start-web restart supervisor args', () => {
 
 		expect(options).toEqual({
 			foreground: false,
+			restartHandoff: null,
 			waitForRelease: true,
 			waitForReleasePort: 3210,
 		});
@@ -38,9 +40,30 @@ describe('start-web restart supervisor args', () => {
 
 		expect(options).toEqual({
 			foreground: true,
+			restartHandoff: null,
 			waitForRelease: false,
 			waitForReleasePort: null,
 		});
+	});
+
+	test('the panel restart passes its handoff id and its old port', () => {
+		const options = parseStartWebArgs([
+			'--restart-handoff',
+			'id-1',
+			'--wait-for-release-port',
+			'3210',
+		]);
+
+		expect(options).toEqual({
+			foreground: false,
+			restartHandoff: 'id-1',
+			waitForRelease: false,
+			waitForReleasePort: 3210,
+		});
+	});
+
+	test('rejects an empty handoff id', () => {
+		expect(() => parseStartWebArgs(['--restart-handoff', ''])).toThrow(/restart-handoff/);
 	});
 
 	test('rejects invalid release ports', () => {

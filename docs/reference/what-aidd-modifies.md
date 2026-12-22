@@ -180,9 +180,10 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
 - **Git hooks:** except in audit and validation runs, when aidd creates `.aidd/` in a git repository the project itself owns, it
   copies smokestack's managed hooks into `scripts/smokestack/hooks/` (a `pre-push` hook that blocks
   a push carrying `.aidd/` metadata and refuses a push that rewrites or deletes remote history when
-  an aidd agent issues it, and a `pre-commit` secret-leak guard), points the repository's local
-  `core.hooksPath` at that folder, and stages those files so they survive a clone. **Often it
-  installs neither hook**, and leaves the repository as it is:
+  an aidd agent issues it, and a secret-leak guard on commits and merges in `pre-commit`,
+  `pre-merge-commit` and `commit-msg`), points the repository's local `core.hooksPath` at that
+  folder, and stages those files so they survive a clone. **Often it installs none of them**, and
+  leaves the repository as it is:
     - when the repository has commits and does not already track the managed `pre-push`, and either
       ignores `.aidd/` (the standard `/.aidd/` rule in `scaffolding/.gitignore`, so this is the usual
       case for an existing repository) or its history deleted that hook;

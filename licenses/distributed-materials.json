@@ -188,6 +188,7 @@
 			"scripts/smokestack/hooks/post-merge",
 			"scripts/smokestack/hooks/pre-commit",
 			"scripts/smokestack/hooks/pre-commit-leak-guard-only",
+			"scripts/smokestack/hooks/pre-merge-commit",
 			"scripts/smokestack/hooks/pre-push",
 			"scripts/smokestack/hooks/reference-transaction",
 			"scripts/smokestack/hooks/screenshot-guard.sh",

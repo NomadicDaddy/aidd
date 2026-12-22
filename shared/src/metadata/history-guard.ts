@@ -271,7 +271,7 @@ export async function ensureHistoryGuard(
 	});
 	if (commit === 'foreign-hook') return 'foreign-commit-hook';
 	if (commit === 'skipped') return 'skipped';
-	// commit-msg reads the verdict that pre-commit writes; a foreign one is a commit-time hook too.
+	// These share the verdict that pre-commit writes; a foreign one is a commit-time hook too.
 	const companions = await installCommitCompanions(projectDir, source, HOOKS_DIR, COMMIT_HOOK);
 	return companions === 'foreign-hook' ? 'foreign-commit-hook' : companions;
 }

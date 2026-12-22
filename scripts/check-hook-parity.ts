@@ -14,7 +14,7 @@
  *      without a guard it sources fails on first run under `set -euo pipefail`.
  *   2. A hook installed under a DIFFERENT name has not collapsed into the file it lands on.
  *   3. The guard-only hook's file list is exactly the files that hook loads from its own folder.
- *   4. The hooks installed beside it are exactly the later commit hooks that read what it writes.
+ *   4. The hooks installed beside it are exactly the other commit hooks that share its verdict file.
  *
  * Assertion 2 exists because one file does not keep its name on install: `pre-commit-leak-guard-only`
  * lands as `pre-commit`. From 2026-08-09 `ensureHistoryGuard` wrote it over the full hook in every
@@ -51,8 +51,12 @@ const INSTALLED = [
 	...GUARD_ONLY_COMPANIONS,
 ];
 
-/** The hooks git runs after pre-commit within the same commit, the ref update's included. */
-const LATER_COMMIT_HOOKS = [
+/**
+ * The other hooks git runs to make a commit: pre-merge-commit in place of pre-commit, for a merge it
+ * finishes by itself, and the rest after either, the ref update's included.
+ */
+const OTHER_COMMIT_HOOKS = [
+	'pre-merge-commit',
 	'prepare-commit-msg',
 	'commit-msg',
 	'reference-transaction',
@@ -75,7 +79,7 @@ const read = (dir: string, name: string): Buffer | null => {
 
 /**
  * @param companions the hooks installed beside the guard-only pre-commit; overridable so a test can
- *   judge the installer as it stood before commit-msg was one of them.
+ *   judge the installer as it stood before each of them was added.
  */
 export function findHookParityProblems(
 	ownerDir: string,
@@ -138,28 +142,29 @@ function gitPaths(ownerDir: string, name: string): string[] {
 }
 
 /**
- * Assertion 4: the hooks installed beside the guard-only pre-commit are exactly the pinned hooks git
- * runs later in the same commit that read a git-directory file the guard-only hook names. The
- * verdict it writes is read by commit-msg; without commit-msg installed, a killed pre-commit still
- * lets its commit through (aidd-history-guard, "Commit-msg companion" 3). Nothing loads
- * these hooks by path, because git runs them, so assertion 3 cannot see them.
+ * Assertion 4: the hooks installed beside the guard-only pre-commit are exactly the other pinned
+ * commit hooks that name a git-directory file the guard-only hook names. commit-msg reads the verdict
+ * it writes; without commit-msg installed, a killed pre-commit still lets its commit through.
+ * pre-merge-commit writes the same verdict for a clean merge; without it, commit-msg refuses every
+ * one (aidd-history-guard, "Commit-msg companion" 3). Nothing loads these hooks by path, because git
+ * runs them, so assertion 3 cannot see them.
  */
 function findCompanionProblems(ownerDir: string, companions: readonly string[]): string[] {
 	if (read(ownerDir, GUARD_ONLY_SOURCE) === null) return [];
 	const written = new Set(gitPaths(ownerDir, GUARD_ONLY_SOURCE));
-	const needed = LATER_COMMIT_HOOKS.filter((hook) =>
+	const needed = OTHER_COMMIT_HOOKS.filter((hook) =>
 		gitPaths(ownerDir, hook).some((path) => written.has(path)),
 	);
 	const problems = needed
 		.filter((hook) => !companions.includes(hook))
 		.map(
 			(hook) =>
-				`scripts/smokestack/hooks/${hook} — git runs it after ${GUARD_ONLY_SOURCE} and it reads what that hook writes, but ensureHistoryGuard does not install it (COMMIT_COMPANIONS). A killed pre-commit then lets its commit through.`,
+				`scripts/smokestack/hooks/${hook} — git runs it to make a commit and it shares the verdict file ${GUARD_ONLY_SOURCE} writes, but ensureHistoryGuard does not install it (COMMIT_COMPANIONS). A killed pre-commit then lets its commit through, or a clean merge is refused.`,
 		);
 	for (const hook of companions) {
 		if (!needed.includes(hook)) {
 			problems.push(
-				`scripts/smokestack/hooks/${hook} — ensureHistoryGuard installs it (COMMIT_COMPANIONS), but it reads nothing ${GUARD_ONLY_SOURCE} writes.`,
+				`scripts/smokestack/hooks/${hook} — ensureHistoryGuard installs it (COMMIT_COMPANIONS), but it shares no file ${GUARD_ONLY_SOURCE} writes.`,
 			);
 		}
 	}

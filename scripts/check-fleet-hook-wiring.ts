@@ -47,6 +47,7 @@ const EXECUTED = new Set([
 	'commit-msg',
 	'post-checkout',
 	'pre-commit',
+	'pre-merge-commit',
 	'pre-push',
 	'prepare-commit-msg',
 ]);

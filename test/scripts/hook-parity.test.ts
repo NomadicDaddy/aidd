@@ -24,17 +24,18 @@ const INSTALLED = [
 	...GUARD_ONLY_COMPANIONS,
 ];
 
-/** The verdict file, in the form the guard-only hook and commit-msg both name it. */
+/** The verdict file, in the form the guard-only hook and its companions all name it. */
 const VERDICT = 'v="$(git rev-parse --git-path leak-guard-verdict)"\n';
 
 // What the guard-only hook and the leak guard load from their own folder, in the forms they use,
-// and the verdict the guard-only hook writes and commit-msg reads.
+// and the verdict the guard-only hook and pre-merge-commit write and commit-msg reads.
 const LOADS: Record<string, string> = {
 	'commit-msg': VERDICT,
 	[GUARD_ONLY_SOURCE]: `hooks_dir="$(dirname "$0")"\nbash "$hooks_dir/leak-guard.sh"\n${VERDICT}`,
 	'leak-guard.sh': GUARD_ONLY_FILES.filter((file) => file !== 'leak-guard.sh')
 		.map((file) => `m="$(dirname "$0")/${file}"\n`)
 		.join(''),
+	'pre-merge-commit': VERDICT,
 };
 
 /** A hooks directory carrying every installed file, before a case perturbs it. */
@@ -146,16 +147,20 @@ describe('hook parity: the guard-only file list follows what the hook loads', ()
 });
 
 // aidd-history-guard, "Commit-msg companion" criterion 3: the hooks installed beside the
-// guard-only pre-commit are exactly the later commit hooks that read what it writes, both ways.
-describe('hook parity: the hooks git runs after the guard-only pre-commit', () => {
+// guard-only pre-commit are exactly the other commit hooks that share its verdict file, both ways.
+describe('hook parity: the commit hooks that share the guard-only pre-commit verdict', () => {
 	const pinned = join(import.meta.dir, '..', '..', 'scripts', 'smokestack', 'hooks');
 
-	test('commit-msg is one of them, and the installer before this change fails', () => {
-		expect(GUARD_ONLY_COMPANIONS).toContain('commit-msg');
-		const problems = findHookParityProblems(pinned, []);
-		expect(problems).toHaveLength(1);
-		expect(problems[0]).toContain('commit-msg');
-		expect(problems[0]).toContain('does not install it');
+	test('commit-msg and pre-merge-commit are both, and an installer lacking either fails', () => {
+		expect(findHookParityProblems(pinned)).toEqual([]);
+		for (const hook of ['commit-msg', 'pre-merge-commit']) {
+			expect(GUARD_ONLY_COMPANIONS).toContain(hook);
+			const others = GUARD_ONLY_COMPANIONS.filter((companion) => companion !== hook);
+			const problems = findHookParityProblems(pinned, others);
+			expect(problems).toHaveLength(1);
+			expect(problems[0]).toContain(`hooks/${hook} `);
+			expect(problems[0]).toContain('does not install it');
+		}
 	});
 
 	test('a later commit hook that reads the verdict, and the list lacks, fails', () => {
@@ -172,7 +177,7 @@ describe('hook parity: the hooks git runs after the guard-only pre-commit', () =
 		writeFileSync(join(owner, 'commit-msg'), `# commit-msg\n# ${VERDICT}`);
 		const problems = findHookParityProblems(owner);
 		expect(problems).toHaveLength(2);
-		expect(problems[0]).toContain('reads nothing');
+		expect(problems[0]).toContain('shares no file');
 		expect(problems[1]).toContain('commit-msg — it does not contain');
 	});
 
@@ -184,10 +189,10 @@ describe('hook parity: the hooks git runs after the guard-only pre-commit', () =
 		expect(problems[0]).toContain('reference-transaction');
 	});
 
-	test('a verdict renamed in both hooks fails, though each still reads what the other writes', () => {
+	test('a verdict renamed in every hook fails, though they still share one file', () => {
 		// The installer finds the verdict by its exact text, so the rename would install nothing.
 		const owner = hooksDir();
-		for (const name of [GUARD_ONLY_SOURCE, 'commit-msg']) {
+		for (const name of [GUARD_ONLY_SOURCE, ...GUARD_ONLY_COMPANIONS]) {
 			const path = join(owner, name);
 			writeFileSync(
 				path,
@@ -195,7 +200,7 @@ describe('hook parity: the hooks git runs after the guard-only pre-commit', () =
 			);
 		}
 		const problems = findHookParityProblems(owner);
-		expect(problems).toHaveLength(2);
+		expect(problems).toHaveLength(1 + GUARD_ONLY_COMPANIONS.length);
 		expect(problems.every((problem) => problem.includes('does not contain'))).toBe(true);
 	});
 });

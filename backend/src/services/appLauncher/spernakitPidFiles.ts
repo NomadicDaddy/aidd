@@ -8,7 +8,7 @@ export interface SpernakitPidFile {
 	pid: number;
 }
 
-export async function readSpernakitPidFiles(projectPath: string): Promise<SpernakitPidFile[]> {
+async function readSpernakitPidFiles(projectPath: string): Promise<SpernakitPidFile[]> {
 	const pidFiles: SpernakitPidFile[] = [];
 	for (const name of ['backend', 'frontend'] as const) {
 		try {

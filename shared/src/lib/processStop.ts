@@ -22,8 +22,8 @@ import {
 	findOwned,
 	identityKey,
 	type OwnedParent,
-	parentsOfUnproven,
 	type ProcessIdentity,
+	unprovenChildren,
 } from './processOwnership.ts';
 import {
 	listProcessTable,
@@ -64,7 +64,7 @@ export const systemStopDeps: StopDeps = {
 export interface StopReport {
 	/**
 	 * True only when every root was found, the last reading of the list showed nothing new and no
-	 * child without a start time, and nothing is left running.
+	 * child that couldn't be judged, and nothing it could link to the roots is left running.
 	 */
 	complete: boolean;
 	/** False when a root had already gone, so what it started may no longer be linked to it. */
@@ -96,6 +96,11 @@ const REREAD_DELAY_MS = 10;
 /** One stop in progress. */
 interface StopRun {
 	deps: StopDeps;
+	/**
+	 * Numbers of children seen but not held: no start time, or the hold failed. Kept until each is
+	 * held or gone, because on POSIX a child loses the link to its parent once the parent ends.
+	 */
+	doubts: Set<number>;
 	spared: ReadonlySet<number>;
 	/** False once a reading of the list has failed. */
 	tableRead: boolean;
@@ -121,7 +126,14 @@ export async function stopOwned(
 ): Promise<StopReport> {
 	const { ask, deps = systemStopDeps, timeoutMs = 1000 } = options;
 	const spared = new Set([process.pid, ...(options.spared ?? [])]);
-	const run: StopRun = { deps, spared, tableRead: true, targets: new Map(), timeoutMs };
+	const run: StopRun = {
+		deps,
+		doubts: new Set(),
+		spared,
+		tableRead: true,
+		targets: new Map(),
+		timeoutMs,
+	};
 	try {
 		for (const root of roots) await take(run, root);
 		const rootSeen = roots.length > 0 && run.targets.size === roots.length;
@@ -147,7 +159,7 @@ async function take({ deps, spared, targets }: StopRun, identity: ProcessIdentit
 	if (held !== null) targets.set(key, { held, identity });
 }
 
-/** Reads the list and takes what it proves. True when it showed nothing new and nothing unproven. */
+/** Reads the list and takes what it proves. True when it showed nothing new and nothing in doubt. */
 async function takeDescendants(run: StopRun): Promise<boolean> {
 	const table = await tableWithin(run.deps, run.timeoutMs);
 	if (table === null) {
@@ -157,14 +169,31 @@ async function takeDescendants(run: StopRun): Promise<boolean> {
 	for (const target of run.targets.values()) nameFrom(table, target);
 	const found = findOwned(table, asParents(run.targets), run.spared);
 	for (const child of found) await take(run, child);
-	const unproven = parentsOfUnproven(table, asParents(run.targets), run.spared);
-	return found.length + unproven.size === 0;
+	updateDoubts(run, table, found);
+	return found.length + run.doubts.size === 0;
+}
+
+function updateDoubts(
+	{ doubts, spared, targets }: StopRun,
+	table: readonly ProcessTableEntry[],
+	found: readonly ProcessIdentity[],
+): void {
+	const unheld = found.filter((child) => !targets.has(identityKey(child)));
+	for (const { pid } of [...unheld, ...unprovenChildren(table, asParents(targets), spared)]) {
+		doubts.add(pid);
+	}
+	const listed = new Set(table.map(({ pid }) => pid));
+	const held = new Set([...targets.values()].map(({ identity }) => identity.pid));
+	for (const pid of doubts) if (!listed.has(pid) || held.has(pid)) doubts.delete(pid);
 }
 
 async function askRoots(run: StopRun, ask: NonNullable<StopOptions['ask']>): Promise<void> {
 	const roots = [...run.targets.values()].filter(({ held }) => !held.keepsNumber);
 	if (roots.length === 0) return;
-	await takeDescendants(run);
+	const deadline = Date.now() + run.timeoutMs;
+	while (!(await takeDescendants(run)) && run.tableRead && Date.now() < deadline) {
+		await sleep(REREAD_DELAY_MS);
+	}
 	for (const signal of ask.signals) {
 		for (const root of roots) await askOne(run, root, signal, ask.waitMs);
 	}

@@ -81,30 +81,29 @@ export function findOwned(
 }
 
 /**
- * Finds the parents that a row without a start time names. Such a child may be the parent's own, so
- * it is left running, but nothing may be called finished on the strength of that reading.
+ * Finds the rows that may be children of `parents` but can't be judged from this reading: the row
+ * has no start time, or its parent ended while the list was read, so the parent's own row is
+ * missing or has none. They are left running, but nothing may be called finished because of them.
  * @param table One reading of the process list.
  * @param parents Processes already known to belong.
  * @param spared Numbers that are never taken, nor followed to their children.
- * @returns The numbers of those parents.
+ * @returns Those rows.
  */
-export function parentsOfUnproven(
+export function unprovenChildren(
 	table: readonly ProcessTableEntry[],
 	parents: Iterable<OwnedParent>,
 	spared: ReadonlySet<number>,
-): Set<number> {
+): ProcessTableEntry[] {
 	const rows = new Map(table.map((entry) => [entry.pid, entry]));
-	const holding = new Set(
-		[...parents]
-			.filter((parent) => !spared.has(parent.pid) && holdsNumber(parent, rows))
-			.map(({ pid }) => pid),
-	);
-	return new Set(
-		table
-			.filter(({ pid, startId }) => startId === undefined && pid > 1)
-			.filter(({ pid, ppid }) => holding.has(ppid) && !holding.has(pid) && !spared.has(pid))
-			.map(({ ppid }) => ppid),
-	);
+	const byNumber = new Map([...parents].map((parent) => [parent.pid, parent]));
+	return table.filter((row) => {
+		const parent = byNumber.get(row.ppid);
+		if (parent === undefined || spared.has(parent.pid)) return false;
+		if (row.pid <= 1 || spared.has(row.pid) || byNumber.has(row.pid)) return false;
+		if (holdsNumber(parent, rows)) return row.startId === undefined;
+		if (rows.get(parent.pid)?.startId !== undefined) return false;
+		return row.startId === undefined || startedNoEarlier(parent.startId, row.startId);
+	});
 }
 
 /** True when the parent's number still named it as the list was read. */

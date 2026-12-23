@@ -29,6 +29,8 @@ export class FakeMachine {
 	beforeList: (() => void) | undefined;
 	/** Runs just before each stop. */
 	beforeStop: ((name: string) => void) | undefined;
+	/** Numbers that can't be opened, though the list gives their start time. */
+	readonly unopenable = new Set<number>();
 	/** Makes the next readings of the list fail. */
 	listFails = false;
 	private readonly platform: 'linux' | 'win32';
@@ -99,7 +101,7 @@ export class FakeMachine {
 
 	readonly open = async (pid: number): Promise<HeldProcess | null> => {
 		const found = this.processes.find((entry) => entry.row.pid === pid);
-		if (found === undefined || !found.readable) return null;
+		if (found === undefined || !found.readable || this.unopenable.has(pid)) return null;
 		if (found.exited && !this.isPinned(found)) return null;
 		found.holds += 1;
 		let open = true;

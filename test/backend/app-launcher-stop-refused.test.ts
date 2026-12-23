@@ -63,22 +63,47 @@ test("an ended app whose number is now aidd's own settles", async () => {
 	await stopTrackedPid(process.pid, beforeThisTest);
 });
 
-test('one Spernakit process that will not stop does not spare the other', async () => {
-	const projectDir = await testTempDir('aidd-app-launcher-pair-');
-	await mkdir(join(projectDir, 'logs'));
-	await writeFile(join(projectDir, 'logs', 'backend.pid'), String(process.pid), 'utf8');
-	await writeFile(join(projectDir, 'logs', 'frontend.pid'), String(PID), 'utf8');
-	const machine = new FakeMachine();
-	machine.start('frontend', PID, 1, at(1_000));
-	const stopCommand = [process.execPath, '-e', ''] as const;
-	const stop = signalAppStop(
-		projectDir,
-		{ pid: null, startedAt: null },
-		stopCommand,
-		machine.deps,
-	);
-	await expect(stop).rejects.toThrow('it is aidd itself');
-	expect(machine.stopped).toEqual(['frontend']);
+describe('stopping a Spernakit app', () => {
+	const ENDED = 2_147_483_646;
+
+	/** Runs a stop script that exits with `code`, after deleting the pid file when asked to. */
+	async function stopWith(options: { code: number; deletes?: boolean; pid?: number }) {
+		const projectDir = await testTempDir('aidd-app-launcher-pid-files-');
+		await mkdir(join(projectDir, 'logs'));
+		const { code, deletes = false, pid } = options;
+		if (pid !== undefined)
+			await writeFile(join(projectDir, 'logs', 'backend.pid'), String(pid), 'utf8');
+		const remove = deletes
+			? "require('node:fs').rmSync('logs/backend.pid', { force: true });"
+			: '';
+		await signalAppStop(projectDir, { pid: PID, startedAt: Date.now() }, [
+			process.execPath,
+			'-e',
+			`${remove} process.exit(${String(code)})`,
+		]);
+	}
+
+	// PID was running before the file was written, as after a copy or a restore. The preload would
+	// fail any attempt to stop it.
+	test.each([
+		['ran', { code: 0, pid: PID }],
+		['ran', { code: 0, deletes: true, pid: PID }],
+		['failed', { code: 1, pid: PID }],
+		['failed', { code: 1, deletes: true, pid: PID }],
+	] as const)('names a process still running after the script %s: %o', async (did, options) => {
+		await expect(stopWith(options)).rejects.toThrow(
+			`stop script ${did}, and its pid files named processes that are still running: ${String(PID)}`,
+		);
+	});
+
+	test('a failed script with no pid file at all is not a confirmed stop', async () => {
+		await expect(stopWith({ code: 1 })).rejects.toThrow("can't confirm");
+	});
+
+	test('a script that worked, or found only what a crash left, is one', async () => {
+		await stopWith({ code: 0 });
+		await stopWith({ code: 1, deletes: true, pid: ENDED });
+	});
 });
 
 test('a refused stop leaves the row running', async () => {

@@ -2,7 +2,11 @@ import { describe, expect, test } from 'bun:test';
 
 import type { ProcessTableEntry } from '../../shared/src/lib/processTable.ts';
 
-import { findOwned, type OwnedParent } from '../../shared/src/lib/processOwnership.ts';
+import {
+	findOwned,
+	type OwnedParent,
+	unprovenChildren,
+} from '../../shared/src/lib/processOwnership.ts';
 import { startedNoEarlier, startTimeMs } from '../../shared/src/lib/processStart.ts';
 
 const root = { pid: 100, startId: '1000' };
@@ -82,5 +86,30 @@ describe('start times', () => {
 		expect(startTimeMs('116444736000000000')).toBe(0);
 		expect(startTimeMs('116444736010000000')).toBe(1000);
 		expect(startTimeMs('20261223085001.000001')).toBeUndefined();
+	});
+});
+
+describe('unprovenChildren', () => {
+	const parent = { pid: 100, startId: 'proc:10' };
+	const child = { pid: 200, ppid: 100, startId: 'proc:11' };
+	const none = new Set<number>();
+	const pids = (rows: ProcessTableEntry[], held = false) =>
+		unprovenChildren(rows, [{ ...parent, held }], none).map(({ pid }) => pid);
+
+	test('a child without a start time, while its parent has the number', () => {
+		const untimed = { pid: 200, ppid: 100 };
+		expect(pids([{ ...parent, ppid: 1 }, untimed])).toEqual([200]);
+		expect(pids([untimed], true)).toEqual([200]);
+		expect(pids([{ ...parent, ppid: 1 }, child])).toEqual([]);
+	});
+
+	test('a child whose parent ended while the list was read', () => {
+		expect(pids([child])).toEqual([200]);
+		expect(pids([{ pid: 100, ppid: 1 }, child])).toEqual([200]);
+	});
+
+	test('not a child of a later process with that number, nor one older than the parent', () => {
+		expect(pids([{ pid: 100, ppid: 1, startId: 'proc:50' }, child])).toEqual([]);
+		expect(pids([{ ...child, startId: 'proc:5' }])).toEqual([]);
 	});
 });

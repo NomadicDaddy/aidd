@@ -162,6 +162,36 @@ describe('stopOwned', () => {
 		expect(report).toMatchObject({ complete: true, survivors: [] });
 	});
 
+	test.each(['no start time', 'no hold'])(
+		'on Linux, a child with %s before its parent ended keeps the stop unconfirmed',
+		async (reason) => {
+			for (const ask of [undefined, { signals: ['SIGTERM'], waitMs: 50 } as const]) {
+				const machine = new FakeMachine('linux');
+				machine.start('shell', 100, SELF, 10);
+				machine.start('doubtful', 200, 100, 11, { readable: reason === 'no hold' });
+				if (reason === 'no hold') machine.unopenable.add(200);
+				// Once its parent ends it belongs to init, and the last look can't link it.
+				const root = machine.identity('shell');
+				const options = { ...(ask && { ask }), deps: machine.deps, timeoutMs: 50 };
+				const report = await stopOwned([root], options);
+				expect(machine.stopped).toEqual(['shell']);
+				expect(machine.isRunning('doubtful')).toBe(true);
+				expect(report).toMatchObject({ complete: false, rootSeen: true, tableRead: true });
+			}
+		},
+	);
+
+	test('on Linux, a child listed late without a start time is waited for before asking', async () => {
+		const machine = new FakeMachine('linux');
+		machine.start('shell', 100, SELF, 10);
+		machine.start('server', 200, 100, 11, { untimedReadings: 2 });
+		const ask = { signals: ['SIGTERM'], waitMs: 50 } as const;
+		const root = machine.identity('shell');
+		const report = await stopOwned([root], { ask, deps: machine.deps, timeoutMs: 1000 });
+		expect(machine.stopped).toEqual(['shell', 'server']);
+		expect(report.complete).toBe(true);
+	});
+
 	test('on Linux, an unread list before asking keeps the stop unconfirmed', async () => {
 		const machine = machineWithTree('linux');
 		machine.beforeList = () => {

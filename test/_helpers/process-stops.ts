@@ -4,6 +4,7 @@ import { guardProcessStops, identifySince } from '../../shared/src/lib/processHo
 import { identityKey, type ProcessIdentity } from '../../shared/src/lib/processOwnership.ts';
 import { startTimeMs } from '../../shared/src/lib/processStart.ts';
 import { stopOwned } from '../../shared/src/lib/processStop.ts';
+import { listProcessTable } from '../../shared/src/lib/processTable.ts';
 
 /** Printed as well as thrown: some callers swallow a failed stop. */
 function fail(message: string): never {
@@ -38,11 +39,28 @@ export function allowProcessStops(): void {
 }
 
 /**
- * Lets one file's tests stop only the processes they name first. The check is a plain list, so it
- * holds even if the rule being tested is wrong: anything else is refused and fails the test.
- * @returns Names a process the test started, by number and start time.
+ * The console windows Windows puts under a hidden program: every `conhost.exe` that names it as
+ * parent and started no earlier. Read from the list here, not through the rule being tested.
  */
-export function allowStopsOfNamed(): (...own: ProcessIdentity[]) => void {
+async function consolesOf(own: readonly ProcessIdentity[]): Promise<ProcessIdentity[]> {
+	if (process.platform !== 'win32') return [];
+	const consoles: ProcessIdentity[] = [];
+	for (const { name, pid, ppid, startId } of (await listProcessTable()) ?? []) {
+		if (name?.toLowerCase() !== 'conhost.exe' || startId === undefined) continue;
+		const parent = own.find((entry) => entry.pid === ppid);
+		if (parent === undefined || BigInt(startId) < BigInt(parent.startId)) continue;
+		consoles.push({ name, pid, ppid, startId });
+	}
+	return consoles;
+}
+
+/**
+ * Lets one file's tests stop only the processes they name first, and those processes' consoles.
+ * The check is a plain list, so it holds even if the rule being tested is wrong: anything else is
+ * refused and fails the test.
+ * @returns Names processes the test started, by number and start time.
+ */
+export function allowStopsOfNamed(): (...own: ProcessIdentity[]) => Promise<void> {
 	const named = new Set<string>();
 	beforeAll(() =>
 		guardProcessStops((identity) => {
@@ -54,8 +72,10 @@ export function allowStopsOfNamed(): (...own: ProcessIdentity[]) => void {
 	);
 	afterEach(() => named.clear());
 	afterAll(refuseProcessStops);
-	return (...own) => {
-		for (const identity of own) named.add(identityKey(identity));
+	return async (...own) => {
+		for (const identity of [...own, ...(await consolesOf(own))]) {
+			named.add(identityKey(identity));
+		}
 	};
 }
 

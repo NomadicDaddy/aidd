@@ -15,8 +15,8 @@ import {
 	findOwned,
 	identityKey,
 	type OwnedParent,
-	parentsOfUnproven,
 	type ProcessIdentity,
+	unprovenChildren,
 } from './processOwnership.ts';
 
 interface Tracked {
@@ -68,7 +68,8 @@ export class OwnedProcesses {
 			const held = await holdProcess(found, this.open);
 			if (held !== null) this.add(held, found);
 		}
-		const unsettled = parentsOfUnproven(table, this.parents(), spared);
+		const unproven = unprovenChildren(table, this.parents(), spared);
+		const unsettled = new Set(unproven.map(({ ppid }) => ppid));
 		for (const [key, { exitedBy, held, identity }] of this.holds) {
 			if (exitedBy === undefined || exitedBy >= startedAt) continue;
 			if (unsettled.has(identity.pid)) continue;

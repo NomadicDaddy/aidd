@@ -15,7 +15,8 @@ export function liveSearchParams(): URLSearchParams {
 /**
  * Whether the address bar is still on the page an effect belongs to. An effect can run after a
  * navigation has moved the address bar on and before its page unmounts; the live query string is
- * then another page's, and writing it back would undo the navigation.
+ * then another page's. A query write would land on that page, and a redirect would undo the
+ * navigation.
  * @param pathname The router's pathname at the render the effect came from.
  * @returns False once the address bar shows another path.
  */

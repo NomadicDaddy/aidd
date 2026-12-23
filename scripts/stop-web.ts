@@ -9,6 +9,7 @@ import {
 	type ActiveRunPortPin,
 	findOrphanedSocketPids,
 	findPidsOnPort,
+	type PidFileStop,
 	reportOrphanedSocket,
 	stopPidFileProcess,
 	waitForPortReleased,
@@ -83,8 +84,8 @@ export function listLiveRunningRuns(dataDir = defaultDataDir): ActiveRunPortPin[
 }
 
 export interface StopWebResult {
-	/** True if we terminated at least one live process holding the port. */
-	killedAny: boolean;
+	/** What became of the backend recorded in logs/backend.pid. */
+	backend: PidFileStop;
 	/** Dead PIDs the OS still attributes to the port (orphaned socket only). */
 	orphanedPids: number[];
 	/**
@@ -102,15 +103,15 @@ export interface StopWebResult {
 
 /** Force path: stops only the recorded backend (see stopPidFileProcess), then reports the port. */
 async function stopWeb(port: number): Promise<StopWebResult> {
-	const killedAny = await stopPidFileProcess(logsDir, port);
-	if (killedAny) await waitForPortReleased(port, 5_000);
+	const backend = await stopPidFileProcess(logsDir, port);
+	if (backend !== 'none') await waitForPortReleased(port, 5_000);
 	const remaining = findPidsOnPort(port)
 		.map(Number)
 		.filter((pid) => pid !== process.pid);
 	const orphanedPids = remaining.filter((pid) => !isProcessPossiblyAlive(pid));
 	const unrecognizedPids = remaining.filter((pid) => isProcessPossiblyAlive(pid));
 	const orphanedSocket = remaining.length > 0 && orphanedPids.length === remaining.length;
-	return { killedAny, orphanedPids, orphanedSocket, unrecognizedPids };
+	return { backend, orphanedPids, orphanedSocket, unrecognizedPids };
 }
 
 export async function runStopWeb(argv: string[]): Promise<number> {
@@ -158,7 +159,7 @@ export async function runStopWeb(argv: string[]): Promise<number> {
 			console.log('   Re-run with `bun run stop:web -- --force` to end it outright.');
 			return 2;
 		}
-		const { killedAny, orphanedPids, orphanedSocket, unrecognizedPids } = await stopWeb(port);
+		const { backend, orphanedPids, orphanedSocket, unrecognizedPids } = await stopWeb(port);
 		if (orphanedSocket) {
 			reportOrphanedSocket(port, orphanedPids, listLiveRunningRuns());
 			return 2;
@@ -169,7 +170,9 @@ export async function runStopWeb(argv: string[]): Promise<number> {
 			);
 			return 2;
 		}
-		if (killedAny) {
+		// Already said why; the port may be free while something it started still runs.
+		if (backend === 'unconfirmed') return 2;
+		if (backend === 'stopped') {
 			console.log('aidd web control panel stopped.');
 		} else {
 			console.log(`No aidd web listener found on port ${port}.`);

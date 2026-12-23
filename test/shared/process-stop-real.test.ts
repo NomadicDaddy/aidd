@@ -13,11 +13,19 @@ import {
 	readLeakedServerInfo,
 	writeLeakFixture,
 } from '../_helpers/leaky-server-fixture.ts';
-import { allowProcessStops } from '../_helpers/process-stops.ts';
+import { allowStopsOfNamed } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
-// The only tests of this code that start and stop real processes, and only their own.
-allowProcessStops();
+// The first tests to stop real processes: only the ones named here, whatever the code decides.
+const mine = allowStopsOfNamed();
+
+async function childOfThisTest(pid: number): Promise<ProcessIdentity> {
+	const held = await holdChild(pid);
+	held?.release();
+	if (held === null)
+		throw new Error(`the started process ${String(pid)} could not be identified`);
+	return held.identity;
+}
 
 async function gone(pid: number): Promise<string | undefined> {
 	return await pollFor(() => Promise.resolve(isProcessAlive(pid) ? undefined : 'gone'), 5_000);
@@ -47,6 +55,7 @@ async function startPair(): Promise<Pair> {
 	const pid = Number(new TextDecoder().decode(value).trim());
 	const child = await identifySince(pid, Date.now());
 	if (child === null) throw new Error(`the started child ${String(pid)} could not be identified`);
+	mine(child, await childOfThisTest(parent.pid));
 	return { child, parent };
 }
 
@@ -71,10 +80,7 @@ describe('stopping real processes this test started', () => {
 	test('descendants captured before the parent ended can still be stopped after it', async () => {
 		const pair = await startPair();
 		try {
-			const parent = await holdChild(pair.parent.pid);
-			parent?.release();
-			if (parent === null) throw new Error('the parent could not be identified');
-			const captured = await captureDescendants(parent.identity);
+			const captured = await captureDescendants(await childOfThisTest(pair.parent.pid));
 			expect(captured.map(({ pid }) => pid)).toEqual([pair.child.pid]);
 			pair.parent.kill();
 			await pair.parent.exited;
@@ -112,9 +118,11 @@ describe('ChildProcessReaper (real processes)', () => {
 					[process.execPath, 'run', intermediatePath, grandchildPath, infoPath],
 					{ stderr: 'inherit', stdin: 'ignore', stdout: 'ignore', windowsHide: true },
 				);
+				mine(await childOfThisTest(intermediate.pid));
 				reaper.attach(intermediate.pid);
 				const info = await pollFor(() => readLeakedServerInfo(infoPath), 20_000);
 				leaked = (await identifySince(info.pid, Date.now())) ?? undefined;
+				if (leaked !== undefined) mine(leaked);
 				// The server must actually be listening before we tear anything down.
 				const response = await fetch(`http://127.0.0.1:${info.port}/`);
 				expect(await response.text()).toBe('ok');

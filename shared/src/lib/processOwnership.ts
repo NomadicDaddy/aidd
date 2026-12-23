@@ -66,7 +66,7 @@ export function findOwned(
 	for (let index = 0; index < queue.length; index += 1) {
 		const parent = queue[index];
 		if (parent === undefined || spared.has(parent.pid)) continue;
-		if (parent.held !== true && rows.get(parent.pid)?.startId !== parent.startId) continue;
+		if (!holdsNumber(parent, rows)) continue;
 		for (const row of children.get(parent.pid) ?? []) {
 			const child = identityOf(row);
 			if (child === undefined || child.pid <= 1 || spared.has(child.pid)) continue;
@@ -78,6 +78,38 @@ export function findOwned(
 		}
 	}
 	return found;
+}
+
+/**
+ * Finds the parents that a row without a start time names. Such a child may be the parent's own, so
+ * it is left running, but nothing may be called finished on the strength of that reading.
+ * @param table One reading of the process list.
+ * @param parents Processes already known to belong.
+ * @param spared Numbers that are never taken, nor followed to their children.
+ * @returns The numbers of those parents.
+ */
+export function parentsOfUnproven(
+	table: readonly ProcessTableEntry[],
+	parents: Iterable<OwnedParent>,
+	spared: ReadonlySet<number>,
+): Set<number> {
+	const rows = new Map(table.map((entry) => [entry.pid, entry]));
+	const holding = new Set(
+		[...parents]
+			.filter((parent) => !spared.has(parent.pid) && holdsNumber(parent, rows))
+			.map(({ pid }) => pid),
+	);
+	return new Set(
+		table
+			.filter(({ pid, startId }) => startId === undefined && pid > 1)
+			.filter(({ pid, ppid }) => holding.has(ppid) && !holding.has(pid) && !spared.has(pid))
+			.map(({ ppid }) => ppid),
+	);
+}
+
+/** True when the parent's number still named it as the list was read. */
+function holdsNumber(parent: OwnedParent, rows: ReadonlyMap<number, ProcessTableEntry>): boolean {
+	return parent.held === true || rows.get(parent.pid)?.startId === parent.startId;
 }
 
 /** Number and start time together: the same number under another start time is another process. */

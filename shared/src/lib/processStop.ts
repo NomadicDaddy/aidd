@@ -3,7 +3,8 @@
  *
  * Every process is held first, then stopped through that hold, then the list is read again: a child
  * started between the reading and the stop still names a parent that is held, so the next pass
- * finds it. Nothing is ever stopped by its number alone.
+ * finds it. The stop is finished only when a pass finds nothing new and nothing it can't judge.
+ * Nothing is ever stopped by its number alone.
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -15,11 +16,13 @@ import {
 	openProcess,
 	type OpenProcess,
 	type StopOutcome,
+	type StopSignal,
 } from './processHold.ts';
 import {
 	findOwned,
 	identityKey,
 	type OwnedParent,
+	parentsOfUnproven,
 	type ProcessIdentity,
 } from './processOwnership.ts';
 import {
@@ -59,7 +62,10 @@ export const systemStopDeps: StopDeps = {
 };
 
 export interface StopReport {
-	/** True only when every root was found, the list was read and nothing is left running. */
+	/**
+	 * True only when every root was found, the last reading of the list showed nothing new and no
+	 * child without a start time, and nothing is left running.
+	 */
 	complete: boolean;
 	/** False when a root had already gone, so what it started may no longer be linked to it. */
 	rootSeen: boolean;
@@ -72,10 +78,29 @@ export interface StopReport {
 }
 
 export interface StopOptions {
+	/**
+	 * Signals to send the roots first, one after another, so they can shut down by themselves. What
+	 * they started is held before the first one, since an ended root no longer leads to it. Windows
+	 * has no such signal for another process, so there this does nothing.
+	 */
+	ask?: { signals: readonly StopSignal[]; waitMs: number };
 	deps?: StopDeps;
 	/** Numbers never stopped, nor followed. This process is always among them. */
 	spared?: Iterable<number>;
 	timeoutMs?: number;
+}
+
+/** The pause before reading again for a start time that was missing. */
+const REREAD_DELAY_MS = 10;
+
+/** One stop in progress. */
+interface StopRun {
+	deps: StopDeps;
+	spared: ReadonlySet<number>;
+	/** False once a reading of the list has failed. */
+	tableRead: boolean;
+	targets: Map<string, Target>;
+	timeoutMs: number;
 }
 
 interface Target {
@@ -87,47 +112,90 @@ interface Target {
 /**
  * Stops `roots` and every process proven to descend from them.
  * @param roots Processes known to belong to the task, by number and start time.
- * @param options The spared numbers, the time to allow, and the primitives.
+ * @param options The polite signals, the spared numbers, the time to allow, and the primitives.
  * @returns What was stopped and what is still running.
  */
 export async function stopOwned(
 	roots: readonly ProcessIdentity[],
 	options: StopOptions = {},
 ): Promise<StopReport> {
-	const { deps = systemStopDeps, timeoutMs = 1000 } = options;
+	const { ask, deps = systemStopDeps, timeoutMs = 1000 } = options;
 	const spared = new Set([process.pid, ...(options.spared ?? [])]);
-	const deadline = Date.now() + timeoutMs;
-	const targets = new Map<string, Target>();
-
-	async function take(identity: ProcessIdentity): Promise<void> {
-		const key = identityKey(identity);
-		if (targets.has(key) || identity.pid <= 1 || spared.has(identity.pid)) return;
-		const held = await holdProcess(identity, deps.open);
-		if (held !== null) targets.set(key, { held, identity });
-	}
-
+	const run: StopRun = { deps, spared, tableRead: true, targets: new Map(), timeoutMs };
 	try {
-		for (const root of roots) await take(root);
-		const rootSeen = roots.length > 0 && targets.size === roots.length;
-		let tableRead = true;
-		while (targets.size > 0) {
-			const table = await tableWithin(deps, timeoutMs);
-			tableRead &&= table !== null;
-			for (const target of targets.values()) nameFrom(table, target);
-			for (const child of findOwned(table ?? [], asParents(targets), spared)) {
-				await take(child);
-			}
-			if (!(await stopPending(targets, deps)) || !tableRead || Date.now() >= deadline) break;
-		}
-		const survivors = await stillRunning([...targets.values()], timeoutMs);
-		const stopped = [...targets.values()]
+		for (const root of roots) await take(run, root);
+		const rootSeen = roots.length > 0 && run.targets.size === roots.length;
+		if (ask !== undefined) await askRoots(run, ask);
+		const settled = await stopUntilSettled(run);
+		const targets = [...run.targets.values()];
+		const survivors = await stillRunning(targets, timeoutMs);
+		const stopped = targets
 			.filter(({ outcome }) => outcome === 'stopped')
 			.map(({ identity }) => identity);
-		const complete = rootSeen && tableRead && survivors.length === 0;
-		return { complete, rootSeen, stopped, survivors, tableRead };
+		const complete = rootSeen && settled && survivors.length === 0;
+		return { complete, rootSeen, stopped, survivors, tableRead: run.tableRead };
 	} finally {
-		for (const { held } of targets.values()) held.release();
+		for (const { held } of run.targets.values()) held.release();
 	}
+}
+
+/** Holds one process and adds it, unless it is spared, already added or gone. */
+async function take({ deps, spared, targets }: StopRun, identity: ProcessIdentity): Promise<void> {
+	const key = identityKey(identity);
+	if (targets.has(key) || identity.pid <= 1 || spared.has(identity.pid)) return;
+	const held = await holdProcess(identity, deps.open);
+	if (held !== null) targets.set(key, { held, identity });
+}
+
+/** Reads the list and takes what it proves. True when it showed nothing new and nothing unproven. */
+async function takeDescendants(run: StopRun): Promise<boolean> {
+	const table = await tableWithin(run.deps, run.timeoutMs);
+	if (table === null) {
+		run.tableRead = false;
+		return false;
+	}
+	for (const target of run.targets.values()) nameFrom(table, target);
+	const found = findOwned(table, asParents(run.targets), run.spared);
+	for (const child of found) await take(run, child);
+	const unproven = parentsOfUnproven(table, asParents(run.targets), run.spared);
+	return found.length + unproven.size === 0;
+}
+
+async function askRoots(run: StopRun, ask: NonNullable<StopOptions['ask']>): Promise<void> {
+	const roots = [...run.targets.values()].filter(({ held }) => !held.keepsNumber);
+	if (roots.length === 0) return;
+	await takeDescendants(run);
+	for (const signal of ask.signals) {
+		for (const root of roots) await askOne(run, root, signal, ask.waitMs);
+	}
+}
+
+/** Sends one polite signal and waits for the process to end. A refusal is left to the real stop. */
+async function askOne(
+	{ deps }: StopRun,
+	target: Target,
+	signal: StopSignal,
+	waitMs: number,
+): Promise<void> {
+	if (target.outcome !== undefined || (await target.held.stop(signal)) !== 'stopped') return;
+	const deadline = Date.now() + waitMs;
+	while (!target.held.hasExited() && Date.now() < deadline) await sleep(25);
+	if (!target.held.hasExited()) return;
+	target.outcome = 'stopped';
+	deps.report(target.identity, target.outcome);
+}
+
+/** Stops and rereads until a reading shows nothing more to do. False when time ran out first. */
+async function stopUntilSettled(run: StopRun): Promise<boolean> {
+	const deadline = Date.now() + run.timeoutMs;
+	while (run.targets.size > 0) {
+		const nothingNew = await takeDescendants(run);
+		const stoppedAny = await stopPending(run);
+		if (nothingNew && !stoppedAny) return run.tableRead;
+		if (!run.tableRead || Date.now() >= deadline) return false;
+		if (!stoppedAny) await sleep(REREAD_DELAY_MS);
+	}
+	return false;
 }
 
 /**
@@ -157,17 +225,17 @@ function asParents(targets: ReadonlyMap<string, Target>): OwnedParent[] {
 }
 
 /** A process opened by number has no name until the list gives one. */
-function nameFrom(table: null | ProcessTableEntry[], target: Target): void {
+function nameFrom(table: readonly ProcessTableEntry[], target: Target): void {
 	const { identity } = target;
 	if (identity.name !== undefined) return;
-	const row = table?.find(
+	const row = table.find(
 		({ pid, startId }) => pid === identity.pid && startId === identity.startId,
 	);
 	if (row?.name !== undefined) target.identity = { ...identity, name: row.name };
 }
 
 /** Stops whatever hasn't been tried yet, children before their parents. False when nothing was. */
-async function stopPending(targets: ReadonlyMap<string, Target>, deps: StopDeps): Promise<boolean> {
+async function stopPending({ deps, targets }: StopRun): Promise<boolean> {
 	const pending = [...targets.values()].filter(({ outcome }) => outcome === undefined).reverse();
 	for (const target of pending) {
 		target.outcome = await target.held.stop();

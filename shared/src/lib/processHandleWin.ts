@@ -14,9 +14,10 @@ const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 const SYNCHRONIZE = 0x0010_0000;
 const WAIT_OBJECT_0 = 0;
 
-/** PROCESS_BASIC_INFORMATION on x64: 48 bytes, the parent's number in the last pointer. */
+/** PROCESS_BASIC_INFORMATION on x64: 48 bytes, ending with the process's number and its parent's. */
 const BASIC_INFORMATION = 0;
 const BASIC_INFORMATION_SIZE = 48;
+const OFFSET_PID = 32;
 const OFFSET_PARENT_PID = 40;
 
 interface ProcessApi {
@@ -77,12 +78,20 @@ function creationTime(api: ProcessApi, handle: bigint): string | undefined {
 	return new DataView(creation.buffer).getBigUint64(0, true).toString();
 }
 
-function parentNumber(api: ProcessApi, handle: bigint): number | undefined {
+/** The process's own number and its parent's, from the process itself. */
+function processNumbers(
+	api: ProcessApi,
+	handle: bigint,
+): { pid: number; ppid: number } | undefined {
 	const info = new Uint8Array(BASIC_INFORMATION_SIZE);
 	const size = BASIC_INFORMATION_SIZE;
 	const status = api.NtQueryInformationProcess(handle, BASIC_INFORMATION, info, size, null);
 	if (status !== 0) return undefined;
-	return Number(new DataView(info.buffer).getBigUint64(OFFSET_PARENT_PID, true));
+	const view = new DataView(info.buffer);
+	return {
+		pid: Number(view.getBigUint64(OFFSET_PID, true)),
+		ppid: Number(view.getBigUint64(OFFSET_PARENT_PID, true)),
+	};
 }
 
 export interface WindowsProcess {
@@ -110,15 +119,16 @@ export function openWindowsProcess(pid: number): null | WindowsProcess {
 	if (!mayTerminate) handle = api.OpenProcess(query, 0, pid);
 	if (handle === 0n) return null;
 	const startId = creationTime(api, handle);
-	const ppid = parentNumber(api, handle);
-	if (startId === undefined || ppid === undefined) {
+	const numbers = processNumbers(api, handle);
+	// Windows ignores a number's last two bits, so a damaged one opens its neighbour.
+	if (startId === undefined || numbers?.pid !== pid) {
 		api.CloseHandle(handle);
 		return null;
 	}
 	let open = true;
 	return {
 		hasExited: () => open && api.WaitForSingleObject(handle, 0) === WAIT_OBJECT_0,
-		ppid,
+		ppid: numbers.ppid,
 		release: () => {
 			if (!open) return;
 			open = false;

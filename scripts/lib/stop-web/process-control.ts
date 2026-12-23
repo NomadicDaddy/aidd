@@ -1,11 +1,6 @@
-import {
-	type HeldProcess,
-	holdProcess,
-	openProcess,
-	type OpenProcess,
-} from 'aidd-shared/lib/processHold';
+import { type HeldProcess, holdProcess } from 'aidd-shared/lib/processHold';
 import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
-import { stopOwned } from 'aidd-shared/lib/processStop';
+import { type StopDeps, stopOwned, systemStopDeps } from 'aidd-shared/lib/processStop';
 import { parseWebPidRecord, type WebPidRecord } from 'aidd-shared/lib/webPidRecord';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
@@ -96,66 +91,75 @@ export async function waitForPortReleased(port: number, timeoutMs: number): Prom
 	}
 }
 
-async function waitForExit(held: HeldProcess, timeoutMs: number): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (!held.hasExited() && Date.now() < deadline) await Bun.sleep(250);
-}
+/**
+ * What a forced stop did. `none`: no recorded backend was running. `unconfirmed`: it was told to
+ * stop, but it or something it started may still be running.
+ */
+export type PidFileStop = 'none' | 'stopped' | 'unconfirmed';
 
 /**
  * Stops the held backend and everything proven to descend from it. POSIX asks first and waits up
  * to ten seconds; Windows has no such signal, so there it is ended outright.
  */
-async function stopHeldBackend(held: HeldProcess, label: string): Promise<boolean> {
+async function stopHeldBackend(
+	held: HeldProcess,
+	label: string,
+	deps: StopDeps,
+): Promise<PidFileStop> {
 	const { pid } = held.identity;
-	if (process.platform !== 'win32') {
-		await held.stop('SIGTERM');
-		await waitForExit(held, 10_000);
-	}
-	const { survivors } = await stopOwned([held.identity], { timeoutMs: 5_000 });
-	if (survivors.length === 0) {
+	const { complete, survivors } = await stopOwned([held.identity], {
+		ask: { signals: ['SIGTERM'], waitMs: 10_000 },
+		deps,
+		timeoutMs: 5_000,
+	});
+	if (complete) {
 		console.log(`   Stopped process ${pid} (${label})`);
-		return true;
+		return 'stopped';
 	}
-	console.log(`   Could not stop process ${survivors.join(', ')} (${label})`);
-	return false;
+	console.log(
+		survivors.length > 0
+			? `   Could not stop process ${survivors.join(', ')} (${label})`
+			: `   Told process ${pid} to stop (${label}), but can't confirm that everything it started has ended`,
+	);
+	return 'unconfirmed';
 }
 
 /**
  * Force-stops the backend named by `backend.pid`, but only when the live process at that pid has
  * the start time the backend recorded. A crashed backend leaves its file behind, and the pid it
  * names can belong to any process by the time someone runs `stop:web --force`. The file is removed
- * once it no longer names a live backend, never before the stop.
+ * once it no longer names a live backend or the stop is confirmed, never before.
  */
 export async function stopPidFileProcess(
 	logsDir: string,
 	port: number,
-	open: OpenProcess = openProcess,
-): Promise<boolean> {
+	deps: StopDeps = systemStopDeps,
+): Promise<PidFileStop> {
 	const record = readPidFile(logsDir);
-	if (record === null) return false;
+	if (record === null) return 'none';
 	const { pid, startId } = record;
 	const file = `${pidFileName}.pid`;
 	if (pid === process.pid) {
 		console.log(`   Refusing to stop current process (PID ${pid})`);
-		return false;
+		return 'none';
 	}
 	if (!isProcessPossiblyAlive(pid)) {
 		console.log(`   Stale ${file} found for PID ${pid}; cleaned up`);
 		removePidFile(logsDir);
-		return false;
+		return 'none';
 	}
-	const held = startId === undefined ? null : await holdProcess({ pid, startId }, open);
+	const held = startId === undefined ? null : await holdProcess({ pid, startId }, deps.open);
 	if (held === null) {
 		console.log(
 			`   PID ${pid} in ${file} is not the recorded backend, or can't be proven to be; leaving it alone`,
 		);
 		removePidFile(logsDir);
-		return false;
+		return 'none';
 	}
 	try {
 		console.log(`   Found web backend via ${file} (PID ${pid})`);
-		const stopped = await stopHeldBackend(held, `web port ${port}`);
-		if (stopped) removePidFile(logsDir);
+		const stopped = await stopHeldBackend(held, `web port ${port}`, deps);
+		if (stopped === 'stopped') removePidFile(logsDir);
 		return stopped;
 	} finally {
 		held.release();

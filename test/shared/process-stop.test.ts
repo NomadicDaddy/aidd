@@ -77,6 +77,13 @@ describe.each(platforms)('stopChildTree on %s', (platform) => {
 		expect(machine.isRunning('unproven')).toBe(true);
 		expect(machine.isRunning('under-unproven')).toBe(true);
 	});
+
+	test('is not complete when the time runs out right after a new find', async () => {
+		const machine = machineWithTree(platform);
+		const report = await stopChildTree(100, { deps: machine.deps, timeoutMs: 0 });
+		expect(machine.stopped).toEqual(['worker', 'server', 'shell']);
+		expect(report).toMatchObject({ complete: false, rootSeen: true, tableRead: true });
+	});
 });
 
 describe('stopOwned', () => {
@@ -114,6 +121,65 @@ describe('stopOwned', () => {
 		};
 		await stopChildTree(100, { deps: machine.deps, timeoutMs: 50 });
 		expect(machine.stopped).toEqual(['shell', 'late']);
+	});
+
+	test('on Windows, reads again for a late child listed without a start time', async () => {
+		const machine = new FakeMachine();
+		machine.start('shell', 100, SELF, 10);
+		machine.beforeStop = (name) => {
+			if (name === 'shell') machine.start('late', 200, 100, 20, { untimedReadings: 2 });
+		};
+		const report = await stopChildTree(100, { deps: machine.deps, timeoutMs: 1000 });
+		expect(machine.stopped).toEqual(['shell', 'late']);
+		expect(report).toMatchObject({ complete: true, survivors: [] });
+	});
+
+	test('on Windows, is not complete while a child never gets a start time', async () => {
+		const machine = new FakeMachine();
+		machine.start('shell', 100, SELF, 10);
+		machine.start('unproven', 200, 100, 20, { readable: false });
+		machine.start('outside', 904, 900, 21, { readable: false });
+		const report = await stopChildTree(100, { deps: machine.deps, timeoutMs: 50 });
+		expect(machine.stopped).toEqual(['shell']);
+		expect(machine.isRunning('unproven')).toBe(true);
+		expect(report).toMatchObject({ complete: false, rootSeen: true, tableRead: true });
+	});
+
+	test('a program without a start time elsewhere does not hold it up', async () => {
+		const machine = machineWithTree('win32');
+		machine.start('outside-child', 904, 900, 21, { readable: false });
+		const report = await stopChildTree(100, { deps: machine.deps, timeoutMs: 1000 });
+		expect(report.complete).toBe(true);
+	});
+
+	test('on Linux, a root that ends when asked still leads to what it started', async () => {
+		const machine = machineWithTree('linux');
+		const ask = { signals: ['SIGTERM'], waitMs: 50 } as const;
+		const root = machine.identity('shell');
+		const report = await stopOwned([root], { ask, deps: machine.deps, timeoutMs: 50 });
+		expect(machine.stopped).toEqual(['shell', 'worker', 'server']);
+		expect(machine.isRunning('outside')).toBe(true);
+		expect(report).toMatchObject({ complete: true, survivors: [] });
+	});
+
+	test('on Linux, an unread list before asking keeps the stop unconfirmed', async () => {
+		const machine = machineWithTree('linux');
+		machine.beforeList = () => {
+			machine.listFails = !machine.listFails;
+		};
+		const ask = { signals: ['SIGTERM'], waitMs: 50 } as const;
+		const root = machine.identity('shell');
+		const report = await stopOwned([root], { ask, deps: machine.deps, timeoutMs: 50 });
+		expect(machine.stopped).toEqual(['shell']);
+		expect(report).toMatchObject({ complete: false, tableRead: false });
+	});
+
+	test('on Windows, asking does nothing and children still go first', async () => {
+		const machine = machineWithTree('win32');
+		const ask = { signals: ['SIGINT', 'SIGTERM'], waitMs: 50 } as const;
+		const root = machine.identity('shell');
+		await stopOwned([root], { ask, deps: machine.deps, timeoutMs: 50 });
+		expect(machine.stopped).toEqual(['worker', 'server', 'shell']);
 	});
 
 	test('lets go of every process it held', async () => {
@@ -158,6 +224,17 @@ describe('identifying a recorded number', () => {
 		// An old orphan of an earlier process that had this test's number.
 		machine.start('outside', 100, SELF, 0);
 		expect(await holdChild(100, machine.open)).toBeNull();
+	});
+});
+
+describe('opening a real process by number', () => {
+	test('a number that is not exactly this process opens nothing', async () => {
+		const self = await openProcess(SELF);
+		self?.release();
+		expect(self?.identity).toMatchObject({ pid: SELF, ppid: process.ppid });
+		// Windows numbers are multiples of four, and it opens the one below for these.
+		if (process.platform !== 'win32') return;
+		for (const offset of [1, 2, 3]) expect(await openProcess(SELF + offset)).toBeNull();
 	});
 });
 

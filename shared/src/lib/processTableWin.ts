@@ -16,7 +16,9 @@
  *
  * That OpenProcess comes after the snapshot, so a listed process may have ended by then and its
  * number gone to a new one. The clock is read before the snapshot, and a start time that isn't
- * earlier than that belongs to such a newcomer: the row then carries no token either.
+ * earlier than that belongs to such a newcomer: the row then carries no token either. It is the
+ * precise clock, because Windows stamps new processes with that one: the ordinary one moves in
+ * steps and can be 9 ms behind, which made a child started just before the list look like one.
  *
  * Everything here is additive risk: a failure to load, or any throw, returns null and the caller
  * falls back to the PowerShell probe.
@@ -50,7 +52,7 @@ interface Kernel32 {
 		kernel: Uint8Array,
 		user: Uint8Array,
 	) => number;
-	GetSystemTimeAsFileTime: (time: Uint8Array) => void;
+	GetSystemTimePreciseAsFileTime: (time: Uint8Array) => void;
 	OpenProcess: (access: number, inherit: number, pid: number) => bigint;
 	Process32FirstW: (snapshot: bigint, entry: Uint8Array) => number;
 	Process32NextW: (snapshot: bigint, entry: Uint8Array) => number;
@@ -70,7 +72,7 @@ async function loadKernel32(): Promise<Kernel32 | null> {
 				args: [FFIType.u64, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr],
 				returns: FFIType.i32,
 			},
-			GetSystemTimeAsFileTime: { args: [FFIType.ptr], returns: FFIType.void },
+			GetSystemTimePreciseAsFileTime: { args: [FFIType.ptr], returns: FFIType.void },
 			OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.u64 },
 			Process32FirstW: { args: [FFIType.u64, FFIType.ptr], returns: FFIType.i32 },
 			Process32NextW: { args: [FFIType.u64, FFIType.ptr], returns: FFIType.i32 },
@@ -134,7 +136,7 @@ export async function listProcessTableNative(): Promise<null | ProcessTableEntry
 
 	try {
 		const now = new Uint8Array(8);
-		api.GetSystemTimeAsFileTime(now);
+		api.GetSystemTimePreciseAsFileTime(now);
 		const listedAt = ticks(now);
 		const snapshot = api.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 		if (snapshot === 0n || snapshot === INVALID_HANDLE_VALUE) return null;

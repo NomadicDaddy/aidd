@@ -80,7 +80,7 @@ describe('stop-web pid identity', () => {
 		const pid = spawnSleeper();
 		const logs = await logsWith(JSON.stringify({ pid, startId: 'recorded-backend' }));
 		const stopped = await quietly(() => stopPidFileProcess(logs, 3210));
-		expect(stopped).toBe(false);
+		expect(stopped).toBe('none');
 		expect(isProcessAlive(pid)).toBe(true);
 		expect(existsSync(join(logs, 'backend.pid'))).toBe(false);
 	});
@@ -89,7 +89,7 @@ describe('stop-web pid identity', () => {
 		const pid = spawnSleeper();
 		const logs = await logsWith(JSON.stringify({ pid }));
 		const stopped = await quietly(() => stopPidFileProcess(logs, 3210));
-		expect(stopped).toBe(false);
+		expect(stopped).toBe('none');
 		expect(isProcessAlive(pid)).toBe(true);
 	});
 
@@ -99,7 +99,7 @@ describe('stop-web pid identity', () => {
 		expect(entry?.startId).toBeDefined();
 		const logs = await logsWith(JSON.stringify({ pid, startId: entry?.startId }));
 		const stopped = await quietly(() => stopPidFileProcess(logs, 3210));
-		expect(stopped).toBe(true);
+		expect(stopped).toBe('stopped');
 		for (let i = 0; i < 40 && isProcessAlive(pid); i++) await Bun.sleep(50);
 		expect(isProcessAlive(pid)).toBe(false);
 		expect(existsSync(join(logs, 'backend.pid'))).toBe(false);

@@ -52,6 +52,9 @@ function incompleteStop(report: StopReport): string {
 	if (report.survivors.length > 0) {
 		return `WARNING: cleanup incomplete: still running after the kill: pid ${report.survivors.join(', ')}`;
 	}
+	if (report.rootSeen) {
+		return 'WARNING: cleanup incomplete: a last look could not confirm that every process the command started has ended';
+	}
 	return 'WARNING: cleanup incomplete: the command exited before its process tree was read, so child processes it started may still be running';
 }
 

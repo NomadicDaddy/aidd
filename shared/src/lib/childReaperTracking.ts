@@ -4,14 +4,20 @@
  * Holding matters on Windows: while a process is held its number can't be given to another, so a
  * shell that started a server and exited still vouches for that server on the next reading. A
  * process that has exited is let go once a reading begun after its exit has shown every child it
- * left, so a long run doesn't collect one open handle per command.
+ * left, each with a start time, so a long run doesn't collect one open handle per command.
  */
 
 import type { RecordedProcess } from './processSurvivors.ts';
 import type { ProcessTableEntry } from './processTable.ts';
 
 import { type HeldProcess, holdProcess, type OpenProcess } from './processHold.ts';
-import { findOwned, identityKey, type ProcessIdentity } from './processOwnership.ts';
+import {
+	findOwned,
+	identityKey,
+	type OwnedParent,
+	parentsOfUnproven,
+	type ProcessIdentity,
+} from './processOwnership.ts';
 
 interface Tracked {
 	/** When the process was first seen to have exited, in Unix milliseconds. */
@@ -57,19 +63,25 @@ export class OwnedProcesses {
 	 * @param startedAt When that reading began.
 	 */
 	async extend(table: readonly ProcessTableEntry[], startedAt: number): Promise<void> {
-		const parents = [...this.holds.values()].map(({ held, identity }) => ({
-			...identity,
-			held: held.keepsNumber,
-		}));
-		for (const found of findOwned(table, parents, new Set([process.pid]))) {
+		const spared = new Set([process.pid]);
+		for (const found of findOwned(table, this.parents(), spared)) {
 			const held = await holdProcess(found, this.open);
 			if (held !== null) this.add(held, found);
 		}
-		for (const [key, { exitedBy, held }] of this.holds) {
+		const unsettled = parentsOfUnproven(table, this.parents(), spared);
+		for (const [key, { exitedBy, held, identity }] of this.holds) {
 			if (exitedBy === undefined || exitedBy >= startedAt) continue;
+			if (unsettled.has(identity.pid)) continue;
 			this.holds.delete(key);
 			held.release();
 		}
+	}
+
+	private parents(): OwnedParent[] {
+		return [...this.holds.values()].map(({ held, identity }) => ({
+			...identity,
+			held: held.keepsNumber,
+		}));
 	}
 
 	/** The processes still held, each parent before its children. */

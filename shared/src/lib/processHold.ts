@@ -157,17 +157,29 @@ const POSIX_START_SLACK_MS = 1000;
  * @param pid The recorded number.
  * @param sinceMs When it was recorded, in Unix milliseconds.
  * @param open Opens a process by number.
- * @returns Its identity, or null when it is gone, was replaced, or can't be told.
+ * @returns Its identity; `ended` when it is gone or its number now names a later process; or
+ * `unknown` when a process has the number and nothing shows which one it is.
  */
+export async function identifyRecorded(
+	pid: number,
+	sinceMs: number,
+	open: OpenProcess = openProcess,
+): Promise<'ended' | 'unknown' | ProcessIdentity> {
+	const held = await open(pid);
+	if (held === null) return isProcessPossiblyAlive(pid) ? 'unknown' : 'ended';
+	held.release();
+	const startedMs = startTimeMs(held.identity.startId);
+	if (startedMs === undefined) return 'unknown';
+	const slackMs = process.platform === 'win32' ? 0 : POSIX_START_SLACK_MS;
+	return startedMs <= sinceMs + slackMs ? held.identity : 'ended';
+}
+
+/** As {@link identifyRecorded}, or null when it isn't proven to be the recorded process. */
 export async function identifySince(
 	pid: number,
 	sinceMs: number,
 	open: OpenProcess = openProcess,
 ): Promise<null | ProcessIdentity> {
-	const held = await open(pid);
-	if (held === null) return null;
-	held.release();
-	const startedMs = startTimeMs(held.identity.startId);
-	const slackMs = process.platform === 'win32' ? 0 : POSIX_START_SLACK_MS;
-	return startedMs !== undefined && startedMs <= sinceMs + slackMs ? held.identity : null;
+	const recorded = await identifyRecorded(pid, sinceMs, open);
+	return typeof recorded === 'string' ? null : recorded;
 }

@@ -273,3 +273,19 @@ test('samples densely right after attach, so a short-lived shell is still seen',
 		reaper.stop();
 	}
 });
+
+test('on Windows, an ended shell is kept until its server is listed with a start time', async () => {
+	const machine = new FakeMachine();
+	machine.start('backend', 100, SELF, 10);
+	machine.start('shell', 200, 100, 11);
+	const { reaper } = await attached(machine);
+	machine.start('server', 300, 200, 12, { untimedReadings: 2 });
+	machine.exit('shell');
+	// The first reading notes the exit; only one begun later may let the shell go.
+	await reaper.snapshot();
+	await Bun.sleep(5);
+	await reaper.snapshot();
+	expect(machine.holdsNumberOf('shell')).toBe(true);
+	expect(await reaper.reap()).toEqual([300]);
+	expect(machine.stopped).toEqual(['server', 'backend']);
+});

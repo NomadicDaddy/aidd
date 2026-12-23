@@ -10,6 +10,8 @@ interface FakeProcess {
 	holds: number;
 	row: { startId: string } & ProcessTableEntry;
 	stoppable: boolean;
+	/** How many more readings of the list give its row no start time, though it can be opened. */
+	untimedReadings: number;
 }
 
 /**
@@ -43,7 +45,7 @@ export class FakeMachine {
 		pid: number,
 		ppid: number,
 		startedAt: number,
-		options: { readable?: boolean; stoppable?: boolean } = {},
+		options: { readable?: boolean; stoppable?: boolean; untimedReadings?: number } = {},
 	): void {
 		const holder = this.processes.find((entry) => entry.row.pid === pid);
 		if (holder !== undefined) {
@@ -58,6 +60,7 @@ export class FakeMachine {
 			readable: options.readable ?? true,
 			row: { name, pid, ppid, startId },
 			stoppable: options.stoppable ?? true,
+			untimedReadings: options.untimedReadings ?? 0,
 		});
 	}
 
@@ -86,9 +89,11 @@ export class FakeMachine {
 		if (this.listFails) return null;
 		return this.processes
 			.filter(({ exited }) => !exited)
-			.map(({ readable, row }) => {
-				const { startId, ...rest } = row;
-				return readable ? { ...rest, startId } : rest;
+			.map((entry) => {
+				const { startId, ...rest } = entry.row;
+				if (entry.untimedReadings === 0 && entry.readable) return { ...rest, startId };
+				entry.untimedReadings = Math.max(0, entry.untimedReadings - 1);
+				return rest;
 			});
 	};
 

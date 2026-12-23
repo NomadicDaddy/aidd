@@ -27,6 +27,14 @@ async function childOfThisTest(pid: number): Promise<ProcessIdentity> {
 	return held.identity;
 }
 
+/** The shell that started the server: a child of the intermediate, or the intermediate itself. */
+async function shellOf(server: ProcessIdentity, intermediate: number): Promise<ProcessIdentity> {
+	const shell = await identifySince(server.ppid ?? 0, Date.now());
+	if (shell === null || (shell.pid !== intermediate && shell.ppid !== intermediate))
+		throw new Error("the server's shell is not one this test started");
+	return shell;
+}
+
 async function gone(pid: number): Promise<string | undefined> {
 	return await pollFor(() => Promise.resolve(isProcessAlive(pid) ? undefined : 'gone'), 5_000);
 }
@@ -125,7 +133,8 @@ describe('ChildProcessReaper (real processes)', () => {
 				reaper.attach(intermediate.pid);
 				const info = await pollFor(() => readLeakedServerInfo(infoPath), 20_000);
 				leaked = (await identifySince(info.pid, Date.now())) ?? undefined;
-				if (leaked !== undefined) await mine(leaked);
+				if (leaked === undefined) throw new Error('the server could not be identified');
+				await mine(leaked, await shellOf(leaked, intermediate.pid));
 				// The server must actually be listening before we tear anything down.
 				const response = await fetch(`http://127.0.0.1:${info.port}/`);
 				expect(await response.text()).toBe('ok');

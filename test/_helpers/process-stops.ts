@@ -66,7 +66,8 @@ export function allowStopsOfNamed(): (...own: ProcessIdentity[]) => Promise<void
 		guardProcessStops((identity) => {
 			if (named.has(identityKey(identity))) return refuseOlderThanThisRun(identity);
 			return fail(
-				`a test tried to stop process ${String(identity.pid)}, which it never named`,
+				`a test tried to stop process ${String(identity.pid)} (${identity.name ?? 'no name'}, ` +
+					`parent ${String(identity.ppid)}), which it never named`,
 			);
 		}),
 	);

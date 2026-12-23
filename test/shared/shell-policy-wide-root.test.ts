@@ -12,16 +12,12 @@ describe('shell workspace policy: a root wider than the working directory', () =
 	test('reads and writes anywhere under the root by absolute path', () => {
 		expect(checkBashWorkspacePolicy('ls /apps', cwd, root)).toBeNull();
 		expect(checkBashWorkspacePolicy('cat /apps/lockstep/README.md', cwd, root)).toBeNull();
-		expect(checkBashWorkspacePolicy('mkdir -p /apps/.news-digest/news', cwd, root)).toBeNull();
+		expect(checkBashWorkspacePolicy('mkdir -p /apps/.fleet-notes/daily', cwd, root)).toBeNull();
 		expect(
-			checkBashWorkspacePolicy(
-				'echo digest > /apps/.news-digest/news/20261217.md',
-				cwd,
-				root,
-			),
+			checkBashWorkspacePolicy('echo note > /apps/.fleet-notes/daily/20261217.md', cwd, root),
 		).toBeNull();
 		expect(
-			checkBashWorkspacePolicy('cp report.md /apps/.news-digest/news/', cwd, root),
+			checkBashWorkspacePolicy('cp report.md /apps/.fleet-notes/daily/', cwd, root),
 		).toBeNull();
 		expect(checkBashWorkspacePolicy('cd /apps/lockstep && ls', cwd, root)).toBeNull();
 		expect(checkBashWorkspacePolicy('ls ../../../lockstep', cwd, root)).toBeNull();

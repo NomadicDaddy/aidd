@@ -14,7 +14,7 @@ function result(text: string): AgentEvent {
 // `timeout N <command>` bounds a command's runtime; it is a wrapper like `pwsh -Command`, not a
 // server probe. Classifying on the outer token made every bounded command look diagnostic.
 describe('FlailingDetector: timeout as a wrapper', () => {
-	// The real incident: run_1790688780168_fff25741, the daily news digest, read one article per
+	// The real incident: run_1790688780168_fff25741, a scheduled reading task, read one article per
 	// call with `CHARS=1100 timeout 500 bun /tmp/art.ts <url>` and was aborted as diagnostic thrash
 	// on the tenth read, although every call fetched a different URL and returned different text.
 	test('does NOT trip on varied commands bounded by timeout', () => {

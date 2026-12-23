@@ -330,8 +330,8 @@ describe('prompt compiler', () => {
 		// missing_aidd_result; the mutation variant ties it to committing.
 		expect(compiled.text).toContain('AIDD_RESULT: {"directiveCompleted":true}');
 		expect(compiled.text).toContain('commit every non-ignored change');
-		// A directive run against a folder that is not a Git repository (the scheduled news digest
-		// runs on D:/applications) has nothing to commit. Told unconditionally to commit, a codex run
+		// A directive run against a folder that is not a Git repository (one scheduled task
+		// ran on D:/applications) has nothing to commit. Told unconditionally to commit, a codex run
 		// reported directiveCompleted:false for finished work (run_1791130344757_585e9a15).
 		const contract = compiled.text.slice(compiled.text.indexOf('## aidd RESULT CONTRACT'));
 		expect(contract).toContain(

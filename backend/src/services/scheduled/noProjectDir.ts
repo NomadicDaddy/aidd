@@ -11,7 +11,7 @@ import { ensureOwnRepository } from './noProjectRepository.ts';
 /**
  * The working directory of a scheduled task with no project: `<web data dir>/scheduled-no-project`.
  *
- * Such a task (the daily news digest, the log review) reads and writes across the fleet by absolute
+ * Such a task (the daily log review) reads and writes across the fleet by absolute
  * paths and belongs to no project. It used to run from the applications root, where a run scaffolds
  * `.aidd/` and the bare-root guard refuses a root without one, so it failed once that folder was
  * gone (scheduled-tasks, final block #13 and #16). It now has aidd's own

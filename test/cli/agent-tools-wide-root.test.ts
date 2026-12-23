@@ -52,17 +52,17 @@ describe('native tools under a root wider than the working directory', () => {
 		expect(listed).toContain('aidd/');
 		expect(listed).toContain('lockstep/');
 
-		const digest = join(root, '.news-digest', 'news', '20261217.md');
+		const note = join(root, '.fleet-notes', 'daily', '20261217.md');
 		const written = await executeTool(
 			'write_file',
-			args({ content: 'digest\n', path: digest }),
+			args({ content: 'note\n', path: note }),
 			run,
 			false,
 			undefined,
 			root,
 		);
 		expect(written).toContain('File written successfully');
-		expect(await readFile(digest, 'utf8')).toBe('digest\n');
+		expect(await readFile(note, 'utf8')).toBe('note\n');
 
 		const shell = await executeTool(
 			'bash',
@@ -79,10 +79,10 @@ describe('native tools under a root wider than the working directory', () => {
 	test('the same requests from a project run are refused (criterion 5)', async () => {
 		const { root, run } = await fleet();
 		expect(await executeTool('list_directory', args({ path: root }), run)).toContain('ERROR');
-		const digest = join(root, '.news-digest', 'news', '20261217.md');
-		expect(
-			await executeTool('write_file', args({ content: 'x', path: digest }), run),
-		).toContain('ERROR');
+		const note = join(root, '.fleet-notes', 'daily', '20261217.md');
+		expect(await executeTool('write_file', args({ content: 'x', path: note }), run)).toContain(
+			'ERROR',
+		);
 		expect(
 			await executeTool('bash', args({ command: `ls ${root.replaceAll('\\', '/')}` }), run),
 		).toContain('outside workspace');

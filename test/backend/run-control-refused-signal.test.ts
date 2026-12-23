@@ -4,7 +4,13 @@ import { existsSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 
 import { runs } from '../../backend/src/db/schema.ts';
+import {
+	findCliActiveRun,
+	listCliActiveRuns,
+	listCliActiveRunsForProject,
+} from '../../backend/src/services/run/cliActiveRuns.ts';
 import { killRun, stopRun } from '../../backend/src/services/run/control.ts';
+import { ingestCompletedCliRuns } from '../../backend/src/services/run/ingest.ts';
 import { isProcessPossiblyAlive } from '../../shared/src/lib/processLiveness.ts';
 import { readProcessEntry } from '../../shared/src/lib/processTable.ts';
 import { readCliActiveRunRecords } from '../../shared/src/metadata/active-runs.ts';
@@ -68,8 +74,10 @@ async function runningRun(
 		)[0];
 	return {
 		broadcasts,
+		ctx,
 		kill: () => killRun(ctx, id),
 		note: async () => (await panelRow())?.errorMessage,
+		projectPath: fixture.projectPath,
 		processRuns: () => isProcessPossiblyAlive(pid),
 		sleeper,
 		state: async () =>
@@ -156,4 +164,27 @@ describe.each(['panel', 'cli'] as const)('a %s run', (kind) => {
 		expect(run.processRuns()).toBe(false);
 		expect(await run.state()).toBe(ended);
 	});
+});
+
+// The page reloads its list from the records, which read any stale heartbeat as a failed run.
+test('a stale CLI run that is still working stays listed, after Kill and on every reload', async () => {
+	const run = await runningRun('cli', { ageMs: STALE });
+	await expect(run.kill()).rejects.toMatchObject({ status: 409 });
+	const working = expect.objectContaining({ canKill: true, canStop: true, status: 'running' });
+	for (let reload = 0; reload < 2; reload++) {
+		expect(await listCliActiveRuns(run.ctx, true)).toEqual([working]);
+		expect(await listCliActiveRunsForProject(run.projectPath)).toEqual([working]);
+	}
+	expect((await findCliActiveRun(run.ctx, RUNS.cli))?.state).toBe('running');
+	// Nor is it filed as finished, which would delete the record it is found by.
+	const ingest = run.ctx as unknown as Parameters<typeof ingestCompletedCliRuns>[0];
+	expect(await ingestCompletedCliRuns(ingest)).toBe(0);
+	expect(await run.state()).toBe('running');
+});
+
+test('a stale CLI run whose pid was reused is still listed as failed', async () => {
+	const run = await runningRun('cli', { ageMs: STALE, identity: 'other', refuse: false });
+	expect(await listCliActiveRuns(run.ctx, true)).toEqual([
+		expect.objectContaining({ canKill: false, canStop: false, status: 'failed' }),
+	]);
 });

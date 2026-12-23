@@ -132,9 +132,11 @@ export class PipelineService {
 	// results and re-attach to any still-running managed runs. Sessions whose recipe
 	// is gone, or whose in-flight step was a shell/hook that died with web, are failed
 	// inline (the in-flight step is marked failed; the session terminates per onFailure).
-	async resumeStaleSessions(): Promise<void> {
-		const { failedCount, resumable } = await this.lifecycle.reconcileStaleSessions((session) =>
-			this.classifySessionForResume(session),
+	// `onlyId` limits it to one session, for a panel that is already running others.
+	async resumeStaleSessions(onlyId?: string): Promise<void> {
+		const { failedCount, resumable } = await this.lifecycle.reconcileStaleSessions(
+			(session) => this.classifySessionForResume(session),
+			onlyId,
 		);
 		let resumedCount = 0;
 		for (const entry of resumable) {
@@ -179,11 +181,15 @@ export class PipelineService {
 		return await this.lifecycle.deriveResumeResolution(session);
 	}
 
-	stopSession(
+	async stopSession(
 		id: string,
 		options: { force?: boolean | undefined } = {},
 	): Promise<PipelineSessionStatus> {
-		return this.lifecycle.stopSession(id, options);
+		const status = await this.lifecycle.stopSession(id, options);
+		// A run of a session nothing here was executing is still working: wait for it from now on.
+		if (status !== 'stopping' || this.activeExecutions.has(id)) return status;
+		await this.resumeStaleSessions(id);
+		return (await this.report.getSession(id))?.status ?? status;
 	}
 
 	/** At shutdown, before anything else: refuse every new or resumed session from now on. */

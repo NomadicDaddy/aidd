@@ -292,50 +292,89 @@ describe('a stopping session across a restart', () => {
 		});
 	});
 
-	// Before resume re-attaches it, nothing in this process waits on the session's run, so nothing
-	// else could escalate a graceful request: a force stop must kill there and then.
+	// Before resume re-attaches it, nothing in this process waits on the session's run, as just
+	// after a restart.
+	async function detachedSession(
+		harness: Awaited<ReturnType<typeof makeStopHarness>>,
+	): Promise<void> {
+		const { db, projectDir, recipeService, runs } = harness;
+		await recipeService.writeRecipe({ ...twoRunSteps, parameters: [] });
+		await runs.service.launchRun(
+			{ mode: 'directive', projectDir },
+			{ initiator: 'operator', launcher: TEST_LAUNCHER },
+		);
+		const now = Date.now();
+		await db.insert(pipelineSessions).values({
+			currentStepIndex: 0,
+			id: 'pipe_detached',
+			parametersJson: '{}',
+			projectName: 'project',
+			projectPath: projectDir,
+			recipeId: 'two_runs',
+			recipeName: 'Two runs',
+			startedAt: now,
+			status: 'running',
+			totalSteps: 2,
+		});
+		await db.insert(pipelineStepResults).values({
+			attemptKind: 'ordinary',
+			attemptNumber: 1,
+			displayOrder: 1,
+			id: 'step_detached',
+			runId: 'run_1',
+			sequenceNumber: 1,
+			sessionId: 'pipe_detached',
+			startedAt: now,
+			status: 'running',
+			stepDefinitionId: 'first',
+			stepName: 'First',
+			stepType: 'aidd-cli',
+		});
+	}
+
+	// Nothing else could escalate a graceful request: a force stop must kill there and then.
 	test('a force stop on a session no execution here holds kills its run', async () => {
 		await withHarness(async (harness) => {
-			const { db, pipelineService, projectDir, recipeService, runs, session } = harness;
-			await recipeService.writeRecipe({ ...twoRunSteps, parameters: [] });
-			await runs.service.launchRun(
-				{ mode: 'directive', projectDir },
-				{ initiator: 'operator', launcher: TEST_LAUNCHER },
-			);
-			const now = Date.now();
-			await db.insert(pipelineSessions).values({
-				currentStepIndex: 0,
-				id: 'pipe_detached',
-				parametersJson: '{}',
-				projectName: 'project',
-				projectPath: projectDir,
-				recipeId: 'two_runs',
-				recipeName: 'Two runs',
-				startedAt: now,
-				status: 'running',
-				totalSteps: 2,
-			});
-			await db.insert(pipelineStepResults).values({
-				attemptKind: 'ordinary',
-				attemptNumber: 1,
-				displayOrder: 1,
-				id: 'step_detached',
-				runId: 'run_1',
-				sequenceNumber: 1,
-				sessionId: 'pipe_detached',
-				startedAt: now,
-				status: 'running',
-				stepDefinitionId: 'first',
-				stepName: 'First',
-				stepType: 'aidd-cli',
-			});
-
+			const { pipelineService, runs, session } = harness;
+			await detachedSession(harness);
 			expect(await pipelineService.stopSession('pipe_detached', { force: true })).toBe(
 				'stopped',
 			);
 			expect(runs.calls).toContain('kill:run_1');
 			expect(runs.calls).not.toContain('stop:run_1');
 			expect((await session('pipe_detached'))?.status).toBe('stopped');
+		});
+	});
+
+	test.each([
+		['a force stop whose run refuses Kill', true],
+		['a plain stop', false],
+	])('%s keeps a session held by no execution stopping until the run ends', async (_, force) => {
+		await withHarness(async (harness) => {
+			const { pipelineService, runs, session, steps } = harness;
+			await detachedSession(harness);
+			runs.service.killRun = async (id) => {
+				runs.calls.push(`kill:${id}`);
+				throw killRefusedError();
+			};
+			expect(await pipelineService.stopSession('pipe_detached', { force })).toBe('stopping');
+			expect(runs.calls).toContain(force ? 'kill:run_1' : 'stop:run_1');
+			expect((await session('pipe_detached'))?.status).toBe('stopping');
+			expect((await steps('pipe_detached'))[0]?.status).toBe('running');
+
+			runs.finish('run_1', {
+				exitCode: 0,
+				status: 'completed',
+				stopReason: 'stop_requested',
+			});
+			await waitFor(
+				async () => (await session('pipe_detached'))?.status === 'stopped',
+				'the session to stop',
+			);
+			expect(
+				(await steps('pipe_detached')).map((step) => [step.status, step.exitCode]),
+			).toEqual([['completed', 0]]);
+			expect(runs.runs.size).toBe(1);
 		});
 	});
 });

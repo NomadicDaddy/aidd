@@ -158,7 +158,11 @@ export async function readCliActiveRunRecords(
 				}
 				continue;
 			}
-			if (now - record.heartbeatAt > staleMs) {
+			// A run that can't write its heartbeat is still running while its own process is there.
+			const stale =
+				now - record.heartbeatAt > staleMs &&
+				(await runProcessLiveness(record.pid, record.pidStartId)) !== 'alive';
+			if (stale) {
 				if (includeCompleted && now - record.heartbeatAt <= COMPLETED_RUN_TTL_MS) {
 					records.push(staleCliRunRecord(record, now));
 				}

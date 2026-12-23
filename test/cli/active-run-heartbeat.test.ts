@@ -8,6 +8,7 @@ import {
 	readCliActiveRunRecords,
 	SUPPRESS_CLI_ACTIVE_RUN_ENV,
 	sweepStaleActiveRunTempFiles,
+	writeCliActiveRunRecord,
 } from 'aidd-shared/metadata/active-runs';
 import { runStopFilePath } from 'aidd-shared/metadata/paths';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
@@ -709,6 +710,10 @@ describe('CLI active-run heartbeat', () => {
 		const runtimePlan = plan(store.projectDir);
 		const heartbeat = await CliActiveRunHeartbeat.start(runtimePlan, {});
 		if (!heartbeat) throw new Error('Heartbeat was not created');
+		// The run's process is gone and its pid now belongs to another one.
+		const [record] = await readCliActiveRunRecords(store.projectDir);
+		if (!record?.pidStartId) throw new Error('Heartbeat recorded no start time');
+		await writeCliActiveRunRecord({ ...record, pidStartId: `${record.pidStartId}9` });
 
 		const activeRecords = await readCliActiveRunRecords(store.projectDir, {
 			now: Date.now() + 10_000_000,

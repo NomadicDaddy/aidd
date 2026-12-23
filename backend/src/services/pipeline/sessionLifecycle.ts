@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { StepFailureKind } from '../../db/schema.ts';
-import type { PipelineSessionStatus, PipelineStepResultRecord } from '../../types.ts';
+import type { PipelineSessionStatus, PipelineStepResultRecord, WebRunStatus } from '../../types.ts';
 import type { TelemetryService } from '../telemetryService.ts';
 import type { BroadcastService } from './broadcastService.ts';
 import type { ReportBuilder } from './reportBuilder.ts';
@@ -12,6 +12,7 @@ import type { PipelineSessionRow, ResumeResolution } from './types.ts';
 import { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { closeEndedSessionHold } from '../run/sessionHoldClose.ts';
+import { TERMINAL_STATUSES } from '../run/types.ts';
 import { RunControlError, type RunService } from '../runService.ts';
 import { PROCESS_CLEANUP_TIMEOUT_MS } from './constants.ts';
 import { isActiveSessionStatus } from './helpers.ts';
@@ -73,28 +74,22 @@ export class SessionLifecycle {
 
 	async reconcileStaleSessions(
 		classifier: (session: PipelineSessionRow) => Promise<{ fail: string } | ResumeResolution>,
+		onlyId?: string,
 	): Promise<ReconcileResult> {
-		return reconcileStaleSessionsFn(
-			{
-				activeSessionIds: () => new Set(this.activeExecutions.keys()),
-				db: this.db,
-				runService: this.runService,
-				telemetryService: this.telemetryService,
-			},
-			classifier,
-		);
+		return reconcileStaleSessionsFn(this.reconcilerDeps(), classifier, onlyId);
 	}
 
 	async deriveResumeResolution(session: PipelineSessionRow): Promise<ResumeResolution> {
-		return deriveResumeResolutionFn(
-			{
-				activeSessionIds: () => new Set(this.activeExecutions.keys()),
-				db: this.db,
-				runService: this.runService,
-				telemetryService: this.telemetryService,
-			},
-			session,
-		);
+		return deriveResumeResolutionFn(this.reconcilerDeps(), session);
+	}
+
+	private reconcilerDeps(): Parameters<typeof deriveResumeResolutionFn>[0] {
+		return {
+			activeSessionIds: () => new Set(this.activeExecutions.keys()),
+			db: this.db,
+			runService: this.runService,
+			telemetryService: this.telemetryService,
+		};
 	}
 
 	/**
@@ -132,9 +127,7 @@ export class SessionLifecycle {
 		});
 		const execution = this.activeExecutions.get(id);
 		if (!execution) {
-			// Nothing in this process waits on the session's runs, so nothing else would finish it.
-			await this.stopWithoutExecution(id, force);
-			return 'stopped';
+			return await this.stopWithoutExecution(id, force);
 		}
 		await this.markStopping(id);
 		// The graceful request reaches each run through the RunWaiter that waits on it, which sees
@@ -184,15 +177,23 @@ export class SessionLifecycle {
 
 	// A force stop kills here too: with no execution in this process (one not yet re-attached after
 	// a restart, say) nothing else would escalate a graceful request to a kill.
-	// Nothing is executing this session, so nothing would finish it later: it is marked stopped now,
-	// even when a run refuses Kill or only stops after its current iteration. That run keeps its
-	// own running row and its stop request.
-	private async stopWithoutExecution(id: string, force: boolean): Promise<void> {
-		for (const runId of await this.activeStepRunIds(id)) {
+	// Nothing here waits on the runs either. When all have ended the session ends now; while one
+	// still works it stays 'stopping', and PipelineService resumes it so its real outcome is kept.
+	private async stopWithoutExecution(
+		id: string,
+		force: boolean,
+	): Promise<'stopped' | 'stopping'> {
+		const runIds = await this.activeStepRunIds(id);
+		for (const runId of runIds) {
 			const stop = force ? this.runService.killRun(runId) : this.runService.stopRun(runId);
 			await stop.catch(() => undefined);
 		}
 		await this.killShellSteps(id);
+		if (await this.anyRunWorks(runIds)) {
+			if (force) this.forceStopFlags.add(id);
+			await this.markStopping(id);
+			return 'stopping';
+		}
 		const completedAt = Date.now();
 		await this.db
 			.update(pipelineStepResults)
@@ -205,6 +206,12 @@ export class SessionLifecycle {
 			);
 		await this.progress.refreshCompleted(id);
 		await this.finishSession(id, 'stopped', completedAt, undefined);
+		return 'stopped';
+	}
+
+	private async anyRunWorks(runIds: string[]): Promise<boolean> {
+		const linked = await Promise.all(runIds.map((runId) => this.runService.getRun(runId)));
+		return linked.some((run) => run && !TERMINAL_STATUSES.has(run.status as WebRunStatus));
 	}
 
 	private async killShellSteps(id: string): Promise<void> {

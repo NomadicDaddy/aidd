@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { PipelineStepStatus } from '../../types.ts';
@@ -45,14 +45,10 @@ interface ReconcilerDeps {
 export async function reconcileStaleSessions(
 	deps: ReconcilerDeps,
 	classifier: (session: PipelineSessionRow) => Promise<{ fail: string } | ResumeResolution>,
+	onlyId?: string,
 ): Promise<ReconcileResult> {
-	await sweepStrandedStepRows(deps.db);
-	const staleSessions = await deps.db
-		.select()
-		.from(pipelineSessions)
-		// A 'stopping' session is resumed too: its run may still be working, and the resumed
-		// execution picks the stop back up (markRunning keeps the status) and waits for it.
-		.where(inArray(pipelineSessions.status, [...activeSessionStatuses]));
+	if (onlyId === undefined) await sweepStrandedStepRows(deps.db);
+	const staleSessions = await activeSessionRows(deps.db, onlyId);
 	const resumable: ResumableSession[] = [];
 	let failedCount = 0;
 	const active = deps.activeSessionIds();
@@ -79,6 +75,17 @@ export async function reconcileStaleSessions(
 		resumable.push({ resolution: outcome, session });
 	}
 	return { failedCount, resumable };
+}
+
+// A 'stopping' session is resumed too: its run may still be working, and the resumed
+// execution picks the stop back up (markRunning keeps the status) and waits for it.
+function activeSessionRows(
+	db: WebDatabase,
+	onlyId: string | undefined,
+): Promise<PipelineSessionRow[]> {
+	const active = inArray(pipelineSessions.status, [...activeSessionStatuses]);
+	const wanted = onlyId === undefined ? active : and(active, eq(pipelineSessions.id, onlyId));
+	return db.select().from(pipelineSessions).where(wanted).execute();
 }
 
 // Inspects pipeline_step_results to derive resume coordinates for a session. The

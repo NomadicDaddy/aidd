@@ -1,4 +1,5 @@
-import { isProcessAlive } from 'aidd-shared/lib/processTree';
+import { isProcessDefinitelyGone, isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
+import { killProcessTree } from 'aidd-shared/lib/processTree';
 import {
 	activeRunFilePath,
 	CLI_ACTIVE_RUN_STALE_MS,
@@ -35,7 +36,8 @@ export async function leaveStopRequest(projectPath: string, runId: string): Prom
 	return stopFile;
 }
 
-// A missing, dead, or stale-heartbeat pid is treated as dead so Stop/Kill never signals a reused pid.
+// Whether a run's process is there. A pid is dead only when no such process exists: one that refuses
+// a signal, as a run started as administrator does, is still working.
 //
 // `starting` is the one case that is neither: no heartbeat and no pid, inside the startup window.
 // A detached launch records its pid only with the first heartbeat, and on Windows the launch
@@ -43,15 +45,17 @@ export async function leaveStopRequest(projectPath: string, runId: string): Prom
 // sweep already spares it (activeRunSweep.ts); Stop and Kill have to agree, or they mark the row
 // terminal while the child is still coming up and it then runs with nothing able to stop it.
 //
-// Without a heartbeat the row's pid is all there is, and the OS may have given it to an unrelated
-// process since. It is signalled only when the row's recorded start identity matches the live
-// process (managed-run-launcher and detached-web-runs, the row-pid sentence). A mismatch is a
-// dead run. An identity that can't be established (none recorded, or unreadable) is never
-// signalled either; the caller leaves a stop request instead, as for a run still starting, so
-// the real run still ends itself.
+// A fresh heartbeat makes the run alive. Without one, the pid may since belong to an unrelated
+// process, so its recorded start identity decides (managed-run-launcher and detached-web-runs, the
+// row-pid sentence): a match is this run, still working but failing to write its heartbeat, and a
+// mismatch is a dead run. An identity that can't be established (none recorded, or unreadable) is
+// neither: the caller leaves a stop request, as for a run still starting, so the real run still
+// ends itself.
 export interface ResolvedRunProcess {
 	alive: boolean;
 	pid: null | number;
+	/** The start identity recorded beside `pid`; Kill signals only a process that still has it. */
+	startId: null | string;
 	starting: boolean;
 	/** A live row pid whose identity couldn't be confirmed, so it wasn't treated as the run. */
 	unconfirmedPid: null | number;
@@ -65,27 +69,46 @@ export async function resolveRunProcess(
 ): Promise<ResolvedRunProcess> {
 	const heartbeat = await readHeartbeat(projectPath, runId);
 	const pid = heartbeat?.pid ?? row.pid ?? null;
+	const dead = { alive: false, pid: null, startId: null, starting: false, unconfirmedPid: null };
 	if (pid === null) {
 		const starting = !heartbeat && Date.now() - startedAt <= CLI_ACTIVE_RUN_STALE_MS;
-		return { alive: false, pid: null, starting, unconfirmedPid: null };
+		return { ...dead, starting };
 	}
-	if (!isProcessAlive(pid)) return { alive: false, pid, starting: false, unconfirmedPid: null };
-	if (!heartbeat) {
-		const liveness = await runProcessLiveness(pid, row.pidStartId);
-		if (liveness === 'alive')
-			return { alive: true, pid, starting: false, unconfirmedPid: null };
-		if (liveness === 'dead')
-			return { alive: false, pid: null, starting: false, unconfirmedPid: null };
-		return { alive: false, pid: null, starting: true, unconfirmedPid: pid };
+	const startId = heartbeat ? (heartbeat.pidStartId ?? null) : row.pidStartId;
+	const fresh =
+		heartbeat !== undefined && Date.now() - heartbeat.heartbeatAt <= CLI_ACTIVE_RUN_STALE_MS;
+	const liveness =
+		fresh && isProcessPossiblyAlive(pid) ? 'alive' : await runProcessLiveness(pid, startId);
+	if (liveness === 'dead') return dead;
+	if (liveness === 'unknown') return { ...dead, starting: true, unconfirmedPid: pid };
+	return { alive: true, pid, startId, starting: false, unconfirmedPid: null };
+}
+
+/** How long Kill waits, after signalling, for a run's process to be gone. */
+const KILL_SETTLE_MS = 3_000;
+
+/**
+ * Ends an established run's process, and says whether it is gone.
+ *
+ * Only a process whose start identity matches the recorded one is signalled, however fresh the
+ * heartbeat is. The signal may be refused, or there may be nothing safe to signal, so the answer
+ * comes from looking at the process afterwards. When it was never confirmed as the run, a start
+ * identity that differs says nothing new, and only its exit counts.
+ * @param pid - The run's recorded pid.
+ * @param startId - The start identity recorded beside it.
+ * @returns True once the process has ended, false when it is still, or possibly still, running.
+ */
+export async function endRunProcess(pid: number, startId: null | string): Promise<boolean> {
+	const confirmed = (await runProcessLiveness(pid, startId)) === 'alive';
+	if (confirmed) await killProcessTree(pid).catch(() => undefined);
+	const isGone = async (): Promise<boolean> =>
+		confirmed
+			? await isProcessDefinitelyGone(pid, startId ?? undefined)
+			: !isProcessPossiblyAlive(pid);
+	const deadline = Date.now() + KILL_SETTLE_MS;
+	while (!(await isGone())) {
+		if (Date.now() >= deadline) return false;
+		await Bun.sleep(200);
 	}
-	if (Date.now() - heartbeat.heartbeatAt > CLI_ACTIVE_RUN_STALE_MS) {
-		// A stale heartbeat with a live pid is either this run, still working but failing to write
-		// its heartbeat, or a reused pid. Only a recorded start time tells them apart. When it
-		// matches, Stop must leave its request and Kill must signal: driving the row terminal would
-		// leave the run editing the repository with nothing able to stop it. Without a match
-		// (unknown or different) the pid is never signalled.
-		const liveness = await runProcessLiveness(pid, heartbeat.pidStartId ?? null);
-		return { alive: liveness === 'alive', pid, starting: false, unconfirmedPid: null };
-	}
-	return { alive: true, pid, starting: false, unconfirmedPid: null };
+	return true;
 }

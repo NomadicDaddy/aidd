@@ -97,6 +97,18 @@ function startTicks(token: string | undefined): bigint | undefined {
 	return /^\d+$/.test(digits) ? BigInt(digits) : undefined;
 }
 
+/** Which lister wrote a start-time token: each formats it its own way. */
+function startSource(token: string): 'native' | 'proc' | 'ps' | 'wmi' {
+	if (token.startsWith('proc:')) return 'proc';
+	if (/^\d+$/.test(token)) return 'native';
+	return /^\d{14}\.\d+$/.test(token) ? 'wmi' : 'ps';
+}
+
+/** Can two start-time tokens be compared: both present, and both from the same lister? */
+export function sameStartSource(a: string | undefined, b: string | undefined): boolean {
+	return a !== undefined && b !== undefined && startSource(a) === startSource(b);
+}
+
 /**
  * Does `child` claim a parent that was created *after* it? Then the link is a lie.
  *

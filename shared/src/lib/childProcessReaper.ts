@@ -7,6 +7,7 @@ import {
 import { TableProbe } from './childReaperProbe.ts';
 import { resolveProtectedPids } from './childReaperProtection.ts';
 import { extendDescendants } from './childReaperTracking.ts';
+import { type RecordedProcess } from './processSurvivors.ts';
 import {
 	listProcessTable,
 	parsePidPpidTable,
@@ -68,6 +69,8 @@ export class ChildProcessReaper {
 		this.initialIntervalMs = options.initialIntervalMs ?? 500;
 		this.intervalMs = options.intervalMs ?? 10_000;
 		this.nextIntervalMs = Math.min(this.initialIntervalMs, this.intervalMs);
+		// EPERM reads as dead on purpose: it only decides what to signal, and that signal would be
+		// refused. What is left afterwards is findSurvivors' question (processSurvivors.ts).
 		this.isAlive = options.isAlive ?? isProcessAlive;
 		this.killTree = options.killTree ?? ((pid) => killProcessTree(pid));
 		this.tables = new TableProbe(options.listTable ?? listProcessTable);
@@ -239,6 +242,12 @@ export class ChildProcessReaper {
 		if (this.activityTimer !== undefined) clearTimeout(this.activityTimer);
 		this.timer = undefined;
 		this.activityTimer = undefined;
+	}
+
+	/** The root and every tracked descendant as first observed, for findSurvivors. */
+	trackedProcesses(): RecordedProcess[] {
+		if (this.rootPid === undefined) return [];
+		return [this.rootRow ?? { pid: this.rootPid }, ...this.descendants.values()];
 	}
 
 	/** Pids currently tracked as descendants of the root (test observability). */

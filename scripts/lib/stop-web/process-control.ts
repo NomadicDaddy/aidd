@@ -1,3 +1,4 @@
+import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
 import { readProcessEntry } from 'aidd-shared/lib/processTable';
 import { parseWebPidRecord, type WebPidRecord } from 'aidd-shared/lib/webPidRecord';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -53,16 +54,6 @@ export function findPidsOnPort(port: number): string[] {
 	return process.platform === 'win32' ? findPidsOnPortWindows(port) : findPidsOnPortUnix(port);
 }
 
-/** EPERM means the process exists but this one may not signal it (an elevated backend). */
-export function isProcessAlive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (err: unknown) {
-		return (err as { code?: unknown }).code === 'EPERM';
-	}
-}
-
 function pidFilePath(logsDir: string): string {
 	return join(logsDir, `${pidFileName}.pid`);
 }
@@ -102,10 +93,10 @@ export async function waitForPortReleased(port: number, timeoutMs: number): Prom
 async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
 	const deadline = Date.now() + timeoutMs;
 	while (Date.now() < deadline) {
-		if (!isProcessAlive(pid)) return true;
+		if (!isProcessPossiblyAlive(pid)) return true;
 		await Bun.sleep(250);
 	}
-	return !isProcessAlive(pid);
+	return !isProcessPossiblyAlive(pid);
 }
 
 export async function killProcessTree(pid: number, label: string): Promise<boolean> {
@@ -126,7 +117,7 @@ export async function killProcessTree(pid: number, label: string): Promise<boole
 		console.log(`   Stopped process ${pid} (${label})`);
 		return true;
 	} catch {
-		if (!isProcessAlive(pid)) {
+		if (!isProcessPossiblyAlive(pid)) {
 			console.log(`   Process ${pid} already exited (${label})`);
 			return true;
 		}
@@ -175,12 +166,15 @@ export async function stopPidFileProcess(
  * alive (or lingers after such a holder exits, before the OS reaps the binding):
  * there is no live process to kill, so a new server cannot bind until a reboot.
  */
-export function findOrphanedSocketPids(port: number): null | number[] {
-	const bound = findPidsOnPort(port)
+export function findOrphanedSocketPids(
+	port: number,
+	findPids: typeof findPidsOnPort = findPidsOnPort,
+): null | number[] {
+	const bound = findPids(port)
 		.map(Number)
 		.filter((pid) => pid !== process.pid);
 	if (bound.length === 0) return null;
-	const dead = bound.filter((pid) => !isProcessAlive(pid));
+	const dead = bound.filter((pid) => !isProcessPossiblyAlive(pid));
 	return dead.length === bound.length ? dead : null;
 }
 

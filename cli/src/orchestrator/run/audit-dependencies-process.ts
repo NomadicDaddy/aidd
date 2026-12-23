@@ -1,5 +1,6 @@
 import { ChildProcessReaper } from 'aidd-shared/lib/childProcessReaper';
-import { isProcessAlive, stopProcessTree } from 'aidd-shared/lib/processTree';
+import { findSurvivors } from 'aidd-shared/lib/processSurvivors';
+import { stopProcessTree } from 'aidd-shared/lib/processTree';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -106,8 +107,7 @@ async function finishInstall(
 ): Promise<AuditInstallResult> {
 	const { child, reaper } = running;
 	const confirmed = await cleanupInstall(running, result);
-	const pids = child.pid === undefined ? [] : [child.pid, ...reaper.trackedPids()];
-	const survivors = pids.filter(isProcessAlive);
+	const survivors = await findSurvivors(reaper.trackedProcesses());
 	const drained = await drainClosed(running.closed);
 	destroyInstallStreams(child);
 	return {

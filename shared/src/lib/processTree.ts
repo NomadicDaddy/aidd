@@ -7,9 +7,11 @@ import { resolveExecutable } from './executables.ts';
 import { listProcessTable, type ProcessTableEntry } from './processTable.ts';
 
 /**
- * Reads every probe failure as dead, EPERM included. Kept for waiting on an exit and for the stop
- * paths, where reading EPERM as alive would turn a refused kill into an endless wait. Anything that
- * decides a run is dead and deletes its state uses isProcessPossiblyAlive (processLiveness.ts).
+ * Reads every probe failure as dead, EPERM included. Kept for the kill helpers here and in
+ * childProcessReaper.ts, which only choose what to signal and wait for it to exit: a process that
+ * answers EPERM refuses the signal too, so waiting on it would only use up the timeout. Anything
+ * that decides a run is dead uses isProcessPossiblyAlive (processLiveness.ts), and anything that
+ * reports what is left after a kill uses findSurvivors (processSurvivors.ts).
  */
 export function isProcessAlive(pid: number): boolean {
 	try {

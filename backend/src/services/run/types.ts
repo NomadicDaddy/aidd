@@ -54,6 +54,20 @@ export function unconfirmedPidNote(pid: number): string {
 }
 
 /**
+ * Kill's refusal when a run's process is still there afterwards. The run stays listed as running,
+ * because it is, and its stop request is left for it to read. No pid is named: Kill also refuses
+ * when the recorded one belongs to another process, which nobody should be told to end.
+ * @returns The 409 to throw.
+ */
+export function killRefusedError(): RunControlError {
+	return new RunControlError(
+		'aidd could not end this run, so it is still running. It has been asked to stop and will ' +
+			'stop after its current iteration. To end it sooner, end it from an administrator window.',
+		409,
+	);
+}
+
+/**
  * A terminal row's error message: Stop's unconfirmed-pid note is dropped, anything else is kept.
  * @param errorMessage - The row's current message.
  * @returns The message the terminal row keeps.

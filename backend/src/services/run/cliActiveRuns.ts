@@ -1,6 +1,6 @@
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
 
-import { isProcessAlive, killProcessTree } from 'aidd-shared/lib/processTree';
+import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
 import {
 	activeRunsDir,
 	CLI_ACTIVE_RUN_STALE_MS,
@@ -8,6 +8,7 @@ import {
 	isCliRunTerminal,
 	readCliActiveRunRecords,
 	runProcessLiveness,
+	type RunProcessLiveness,
 	writeCliActiveRunRecord,
 } from 'aidd-shared/metadata/active-runs';
 import { metadataPath } from 'aidd-shared/metadata/paths';
@@ -20,6 +21,8 @@ import type { WebSocketHub } from '../../webSocketHub.ts';
 import { webLogger } from '../../logger.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { cliRunWebStatus, pathsMatch, toCliRunRecord } from './cliActiveRunRecord.ts';
+import { endRunProcess } from './runProcessState.ts';
+import { killRefusedError } from './types.ts';
 
 interface CliActiveRunsContext {
 	config: { web: ResolvedWebConfig } & ResolvedConfig;
@@ -132,9 +135,11 @@ export async function listCliActiveRunsForProject(projectPath: string): Promise<
 		.map((run) => toCliRunRecord(run));
 }
 
+// Pass an infinite `staleMs` for the record as written; otherwise a stale one reads as failed.
 export async function findCliActiveRun(
 	ctx: CliActiveRunsContext,
 	id: string,
+	staleMs = CLI_ACTIVE_RUN_STALE_MS,
 ): Promise<CliActiveRunRecord | undefined> {
 	const match =
 		(await listCliActiveRuns(ctx)).find((run) => run.id === id) ??
@@ -142,20 +147,46 @@ export async function findCliActiveRun(
 	if (!match) return undefined;
 	const records = await readCliActiveRunRecords(match.projectPath, {
 		includeCompleted: true,
+		staleMs,
 	});
 	return records.find((run) => run.id === id);
 }
 
-// Whether a CLI run's supervised process is still alive. A run with no recorded pid or a dead pid
-// is treated as dead, so an explicit Stop/Kill drives the row terminal immediately rather than
-// waiting on a heartbeat or stop file that will never be consumed. A live pid behind a stale
-// heartbeat is alive only when its recorded start time proves it is still this run's process; a
-// reused pid, or one whose identity cannot be checked, is never signalled.
-async function isCliRunProcessAlive(run: CliActiveRunRecord, now = Date.now()): Promise<boolean> {
-	if (run.pid === null) return false;
-	if (!isProcessAlive(run.pid)) return false;
-	if (now - run.heartbeatAt <= CLI_ACTIVE_RUN_STALE_MS) return true;
-	return (await runProcessLiveness(run.pid, run.pidStartId)) === 'alive';
+// Whether a CLI run's process is still there. One with no recorded pid, or whose pid is gone or now
+// belongs to another process, is dead, so Stop/Kill ends the record at once rather than waiting on a
+// stop file nobody will read. A pid that refuses a signal is not gone. Behind a stale heartbeat only
+// the recorded start time decides; where it can't be compared, the run may still be working.
+async function cliRunLiveness(run: CliActiveRunRecord): Promise<RunProcessLiveness> {
+	const fresh = Date.now() - run.heartbeatAt <= CLI_ACTIVE_RUN_STALE_MS;
+	if (fresh && run.pid !== null && isProcessPossiblyAlive(run.pid)) return 'alive';
+	return await runProcessLiveness(run.pid, run.pidStartId);
+}
+
+async function writeCliStopFile(run: CliActiveRunRecord): Promise<void> {
+	await mkdir(dirname(run.stopFile), { recursive: true });
+	await writeFile(run.stopFile, `${new Date().toISOString()}\n`);
+	recordDataMovement({
+		category: 'file',
+		operation: 'run.stop-file.write',
+		status: 'success',
+		summary: { runId: run.id, source: 'cli' },
+		target: run.stopFile,
+	});
+}
+
+// The record stays the CLI's: it rewrites it from memory every few seconds, so a rewrite from
+// this snapshot would at best last one tick and at worst replace a record the CLI wrote after
+// the snapshot, such as its terminal one. Clients learn of the request from this broadcast.
+async function leaveCliStopRequest(
+	ctx: CliActiveRunsContext,
+	run: CliActiveRunRecord,
+): Promise<void> {
+	await writeCliStopFile(run);
+	ctx.hub.broadcast({
+		payload: { source: 'cli', status: 'running', stopRequested: true },
+		runId: run.id,
+		type: 'run_status',
+	});
 }
 
 // Re-announce an already-terminal CLI run's recorded outcome. Stop/Kill on a run that has already
@@ -174,10 +205,19 @@ function broadcastTerminalCliRun(ctx: CliActiveRunsContext, run: CliActiveRunRec
 	});
 }
 
+interface CliRunEnding {
+	exitCode: number;
+	/** The run may still be working, so it keeps a request to stop and still ends itself. */
+	mayStillRun?: boolean;
+	status: WebRunStatus;
+	stopReason: string;
+	summary: string;
+}
+
 async function terminalizeCliRun(
 	ctx: CliActiveRunsContext,
 	run: CliActiveRunRecord,
-	options: { exitCode: number; status: WebRunStatus; stopReason: string; summary: string },
+	options: CliRunEnding,
 ): Promise<void> {
 	const now = Date.now();
 	await writeCliActiveRunRecord({
@@ -190,7 +230,8 @@ async function terminalizeCliRun(
 		stopReason: options.stopReason,
 		summary: options.summary,
 	});
-	await rm(run.stopFile, { force: true });
+	if (options.mayStillRun === true) await writeCliStopFile(run);
+	else await rm(run.stopFile, { force: true });
 	recordDataMovement({
 		category: 'file',
 		operation: 'run.cli.terminalize',
@@ -218,7 +259,7 @@ export async function requestCliRunStop(
 		broadcastTerminalCliRun(ctx, run);
 		return;
 	}
-	if (!(await isCliRunProcessAlive(run))) {
+	if ((await cliRunLiveness(run)) === 'dead') {
 		await terminalizeCliRun(ctx, run, {
 			exitCode: run.exitCode ?? -1,
 			status: 'stopped',
@@ -227,23 +268,7 @@ export async function requestCliRunStop(
 		});
 		return;
 	}
-	await mkdir(dirname(run.stopFile), { recursive: true });
-	await writeFile(run.stopFile, `${new Date().toISOString()}\n`);
-	recordDataMovement({
-		category: 'file',
-		operation: 'run.stop-file.write',
-		status: 'success',
-		summary: { runId: run.id, source: 'cli' },
-		target: run.stopFile,
-	});
-	// The record stays the CLI's: it rewrites it from memory every few seconds, so a rewrite from
-	// this snapshot would at best last one tick and at worst replace a record the CLI wrote after
-	// the snapshot, such as its terminal one. Clients learn of the request from this broadcast.
-	ctx.hub.broadcast({
-		payload: { source: 'cli', status: 'running', stopRequested: true },
-		runId: run.id,
-		type: 'run_status',
-	});
+	await leaveCliStopRequest(ctx, run);
 }
 
 export async function killCliRun(
@@ -254,16 +279,19 @@ export async function killCliRun(
 		broadcastTerminalCliRun(ctx, run);
 		return;
 	}
-	if ((await isCliRunProcessAlive(run)) && run.pid !== null) {
-		try {
-			await killProcessTree(run.pid);
-		} catch {
-			// best-effort kill — the process may have exited between the heartbeat write and this
-			// call. The record is force-driven terminal below regardless.
-		}
+	const liveness = await cliRunLiveness(run);
+	// As for a panel run: one whose process is still there is asked to stop, never retired.
+	if (
+		liveness === 'alive' &&
+		run.pid !== null &&
+		!(await endRunProcess(run.pid, run.pidStartId))
+	) {
+		await leaveCliStopRequest(ctx, run);
+		throw killRefusedError();
 	}
 	await terminalizeCliRun(ctx, run, {
 		exitCode: -1,
+		mayStillRun: liveness === 'unknown',
 		status: 'stopped',
 		stopReason: 'killed',
 		summary: 'Killed from aidd UI.',

@@ -1,5 +1,6 @@
 import { parseArgs as parseAiddArgs } from 'aidd-shared/args/index';
 import { resolveConfig } from 'aidd-shared/config';
+import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
 import { Database } from 'bun:sqlite';
 import { join, resolve } from 'node:path';
 
@@ -8,7 +9,6 @@ import {
 	type ActiveRunPortPin,
 	findOrphanedSocketPids,
 	findPidsOnPort,
-	isProcessAlive,
 	reportOrphanedSocket,
 	stopPidFileProcess,
 	waitForPortReleased,
@@ -74,7 +74,7 @@ export function listLiveRunningRuns(dataDir = defaultDataDir): ActiveRunPortPin[
 				 order by started_at desc`,
 			)
 			.all() as { id: string; pid: number; projectPath: string }[];
-		return rows.filter((row) => Number.isInteger(row.pid) && isProcessAlive(row.pid));
+		return rows.filter((row) => Number.isInteger(row.pid) && isProcessPossiblyAlive(row.pid));
 	} catch {
 		return [];
 	} finally {
@@ -107,8 +107,8 @@ async function stopWeb(port: number): Promise<StopWebResult> {
 	const remaining = findPidsOnPort(port)
 		.map(Number)
 		.filter((pid) => pid !== process.pid);
-	const orphanedPids = remaining.filter((pid) => !isProcessAlive(pid));
-	const unrecognizedPids = remaining.filter((pid) => isProcessAlive(pid));
+	const orphanedPids = remaining.filter((pid) => !isProcessPossiblyAlive(pid));
+	const unrecognizedPids = remaining.filter((pid) => isProcessPossiblyAlive(pid));
 	const orphanedSocket = remaining.length > 0 && orphanedPids.length === remaining.length;
 	return { killedAny, orphanedPids, orphanedSocket, unrecognizedPids };
 }
@@ -146,7 +146,7 @@ export async function runStopWeb(argv: string[]): Promise<number> {
 			console.log(`No aidd web listener found on port ${port}.`);
 			return 0;
 		}
-		const remainingOrphanedPids = remaining.filter((pid) => !isProcessAlive(pid));
+		const remainingOrphanedPids = remaining.filter((pid) => !isProcessPossiblyAlive(pid));
 		if (remainingOrphanedPids.length === remaining.length) {
 			reportOrphanedSocket(port, remainingOrphanedPids, listLiveRunningRuns());
 			return 2;

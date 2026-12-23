@@ -1,11 +1,11 @@
 import { readProcessEntry } from './processTable.ts';
 
 /**
- * Strict liveness for decisions that delete a run's state: only ESRCH ("no such process") counts
+ * Strict liveness for deciding that a run, a lease holder or a server is dead: only ESRCH ("no such process") counts
  * as gone. EPERM means the process exists but this one may not signal it, as between an elevated
  * and an unelevated run, and any other error is unknown, so both count as possibly alive. Moved
  * from the writer lock, which had it as a private copy. processTree.ts keeps isProcessAlive, which
- * reads every failure as dead, for waiting on an exit and for the stop paths.
+ * reads every failure as dead, for choosing what to signal and waiting for it to exit.
  */
 export function isProcessPossiblyAlive(pid: number): boolean {
 	if (!Number.isInteger(pid) || pid <= 0) return false;

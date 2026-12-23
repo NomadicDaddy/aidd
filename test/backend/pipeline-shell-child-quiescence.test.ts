@@ -8,6 +8,7 @@ import { CONTAINED_LAUNCHER } from '../../shared/src/lib/containedLauncher.ts';
 import { isProcessAlive, killProcessTree } from '../../shared/src/lib/processTree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { refuseSignals, spawnSleeper } from './_helpers/run-process-fixture.ts';
 
 // A shell step was done when the shell exited, so a detached child it started kept writing after
 // the metadata-only step had passed its write-boundary check (cli-write-allowlist-guard
@@ -117,6 +118,21 @@ describe('containment is chosen per platform and set up before the command', () 
 		expect(await stepContainment(false, 'darwin').prepare(['bash'])).toEqual({
 			argv: ['bash'],
 		});
+	});
+
+	test('a sampled step reports a process that refuses the signal', async () => {
+		const sleeper = spawnSleeper();
+		const refused = refuseSignals(sleeper.pid);
+		try {
+			const containment = stepContainment(false, 'darwin');
+			containment.attach(sleeper.pid);
+			expect(await containment.settle()).toEqual({
+				error: `processes survived cleanup: ${sleeper.pid}`,
+			});
+		} finally {
+			refused.restore();
+			sleeper.kill();
+		}
 	});
 
 	// Windows only: elsewhere kernel32 can't load, which would pass this for the wrong reason.

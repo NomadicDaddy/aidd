@@ -1,6 +1,6 @@
 import { ChildProcessReaper, type ReapDiagnostic } from 'aidd-shared/lib/childProcessReaper';
 import { CONTAINED_LAUNCHER, type LaunchResult } from 'aidd-shared/lib/containedLauncher';
-import { isProcessAlive } from 'aidd-shared/lib/processTree';
+import { findSurvivors } from 'aidd-shared/lib/processSurvivors';
 import { createNamedJob, type ProcessJob } from 'aidd-shared/lib/windowsJob';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -101,7 +101,7 @@ function samplingContainment(): StepContainment {
 					error: 'could not read the process table to check for processes left running',
 				};
 			}
-			const alive = stopped.filter((pid) => isProcessAlive(pid));
+			const alive = await findSurvivors(reaper.trackedProcesses());
 			if (alive.length > 0)
 				return { error: `processes survived cleanup: ${alive.join(', ')}` };
 			return { stopped };

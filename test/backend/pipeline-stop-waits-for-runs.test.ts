@@ -5,6 +5,7 @@ import type { RecipeDefinition } from '../../backend/src/types.ts';
 import { pipelineSessions, pipelineStepResults } from '../../backend/src/db/schema.ts';
 import { ProjectBusyError } from '../../backend/src/services/errors.ts';
 import { RunWaiter } from '../../backend/src/services/pipeline/runWaiter.ts';
+import { killRefusedError } from '../../backend/src/services/run/types.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { makeStopHarness, waitFor } from './_helpers/pipeline-stop-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
@@ -151,6 +152,35 @@ describe('Session Stop waits for its runs', () => {
 
 	// Force stop kills the runs it can see; a launch still in flight when it was confirmed links
 	// its run afterwards, and that run must be killed too rather than only asked to stop.
+	test('a force stop whose run refuses Kill stays stopping until the run really ends', async () => {
+		await withHarness(async ({ launch, pipelineService, runs, session, steps }) => {
+			const launched = await launch(twoRunSteps);
+			await waitFor(async () => (await steps(launched.id))[0]?.runId === 'run_1', 'run 1');
+			runs.service.killRun = async (id) => {
+				runs.calls.push(`kill:${id}`);
+				throw killRefusedError();
+			};
+
+			expect(await pipelineService.stopSession(launched.id, { force: true })).toBe(
+				'stopping',
+			);
+			expect(runs.calls).toContain('kill:run_1');
+			expect((await session(launched.id))?.status).toBe('stopping');
+			expect((await steps(launched.id))[0]?.status).toBe('running');
+
+			runs.finish('run_1', {
+				exitCode: 0,
+				status: 'completed',
+				stopReason: 'stop_requested',
+			});
+			await waitFor(async () => (await session(launched.id))?.status === 'stopped', 'stop');
+			const [step, ...rest] = await steps(launched.id);
+			expect(step?.status).toBe('completed');
+			expect(step?.exitCode).toBe(0);
+			expect(rest).toEqual([]);
+		});
+	});
+
 	test('a force stop kills a run its step links only after the stop', async () => {
 		await withHarness(async ({ launch, pipelineService, runs, session, steps }) => {
 			const release = runs.holdLaunches();

@@ -22,9 +22,10 @@ import { listProcessTableNative } from './processTableWin.ts';
 
 export interface ProcessTableEntry {
 	/**
-	 * Executable name, when the source reports one. Never used in a decision — a name is not an
-	 * identity — but a reap logged as bare pids cannot be audited after the fact, since the numbers
-	 * are gone by the time anyone reads the line.
+	 * Executable name, when the source reports one. A matching name is not an identity, so it never
+	 * decides a kill; on Windows a different one does show that a pid was reused
+	 * (processSurvivors.ts). It also makes a reap auditable, since the numbers are gone by the time
+	 * anyone reads the log line.
 	 */
 	name?: string;
 	pid: number;

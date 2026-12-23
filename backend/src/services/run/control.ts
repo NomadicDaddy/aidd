@@ -1,7 +1,6 @@
 import type { ResolvedConfig, ResolvedWebConfig } from 'aidd-shared/config';
 import type { CliActiveRunSource } from 'aidd-shared/metadata/active-runs';
 
-import { killProcessTree } from 'aidd-shared/lib/processTree';
 import { and, eq } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -19,8 +18,14 @@ import { findCliActiveRun, killCliRun, requestCliRunStop } from './cliActiveRuns
 import { readLedgerTerminalEntries } from './ledgerReconcile.ts';
 import { getRun } from './queries.ts';
 import { terminalizeQueuedRun } from './queuedRunControl.ts';
-import { clearRunStopFile, leaveStopRequest, resolveRunProcess } from './runProcessState.ts';
 import {
+	clearRunStopFile,
+	endRunProcess,
+	leaveStopRequest,
+	resolveRunProcess,
+} from './runProcessState.ts';
+import {
+	killRefusedError,
 	RECONCILED_EXIT_CODE,
 	RunControlError,
 	TELEMETRY_RUN_SOURCES,
@@ -71,11 +76,30 @@ async function noteUnconfirmedPid(ctx: ControlContext, runId: string, pid: numbe
 	);
 }
 
+async function writeStopRequest(projectPath: string, runId: string): Promise<void> {
+	const stopFile = await leaveStopRequest(projectPath, runId);
+	recordDataMovement({
+		category: 'file',
+		operation: 'run.stop-file.write',
+		status: 'success',
+		summary: { runId },
+		target: stopFile,
+	});
+}
+
+function broadcastStopRequested(ctx: ControlContext, runId: string, source: string): void {
+	ctx.hub.broadcast({
+		payload: { source, status: 'running', stopRequested: true },
+		runId,
+		type: 'run_status',
+	});
+}
+
 export async function killRun(ctx: ControlContext, id: string): Promise<void> {
 	const run = await getRun(ctx.db, id);
 	if (!run) {
 		const cliCtx = { config: ctx.config, hub: ctx.hub };
-		const cliRun = await findCliActiveRun(cliCtx, id);
+		const cliRun = await findCliActiveRun(cliCtx, id, Number.POSITIVE_INFINITY);
 		if (!cliRun) throw new RunControlError(`Run not found: ${id}`, 404);
 		await killCliRun(cliCtx, cliRun);
 		await stopTailWatcher(ctx, id);
@@ -98,21 +122,22 @@ export async function killRun(ctx: ControlContext, id: string): Promise<void> {
 		);
 		return;
 	}
-	const { alive, pid, starting } = await resolveRunProcess(
+	const { alive, pid, startId, starting } = await resolveRunProcess(
 		run.projectPath,
 		id,
 		run,
 		run.startedAt,
 	);
-	if (alive && pid !== null) {
-		try {
-			await killProcessTree(pid);
-		} catch {
-			// Best-effort: the process may have exited; the row is forced terminal below.
-		}
+	// A run whose process is still there is never retired: the row would say killed while the run
+	// kept editing the repository with nothing able to stop it.
+	if (alive && pid !== null && !(await endRunProcess(pid, startId))) {
+		await writeStopRequest(run.projectPath, id);
+		broadcastStopRequested(ctx, id, run.source);
+		throw killRefusedError();
 	}
-	// There is no pid to kill yet. The row still goes terminal, and the stop request stays behind
-	// so the child ends itself when it comes up instead of running under a row that says killed.
+	// There is no pid to kill yet, or none that could be confirmed as the run. The row still goes
+	// terminal, and the stop request stays behind so the run ends itself instead of working on
+	// under a row that says killed.
 	if (starting) await leaveStopRequest(run.projectPath, id);
 	// Drive the row terminal regardless of whether a live process was found: a stranded row whose
 	// process already exited (or never recorded a pid) must still clear instead of appearing inert.
@@ -161,9 +186,10 @@ export async function killRun(ctx: ControlContext, id: string): Promise<void> {
 export async function stopRun(ctx: ControlContext, id: string): Promise<void> {
 	const run = await getRun(ctx.db, id);
 	if (!run) {
-		const cliRun = await findCliActiveRun({ config: ctx.config, hub: ctx.hub }, id);
+		const cliCtx = { config: ctx.config, hub: ctx.hub };
+		const cliRun = await findCliActiveRun(cliCtx, id, Number.POSITIVE_INFINITY);
 		if (!cliRun) throw new RunControlError(`Run not found: ${id}`, 404);
-		await requestCliRunStop({ config: ctx.config, hub: ctx.hub }, cliRun);
+		await requestCliRunStop(cliCtx, cliRun);
 		return;
 	}
 	if (TERMINAL_STATUSES.has(run.status as WebRunStatus)) {
@@ -183,22 +209,15 @@ export async function stopRun(ctx: ControlContext, id: string): Promise<void> {
 		);
 		return;
 	}
-	const stopFile = await leaveStopRequest(run.projectPath, id);
-	recordDataMovement({
-		category: 'file',
-		operation: 'run.stop-file.write',
-		status: 'success',
-		summary: { runId: id },
-		target: stopFile,
-	});
+	await writeStopRequest(run.projectPath, id);
 	const { alive, starting, unconfirmedPid } = await resolveRunProcess(
 		run.projectPath,
 		id,
 		run,
 		run.startedAt,
 	);
-	// A live pid that can't be confirmed as this run (a row from before pid identities were
-	// recorded) keeps its stop request, which may never be answered: the row says so, and Kill
+	// A live pid that can't be confirmed as this run (no pid identity recorded, or one that can't
+	// be read now) keeps its stop request, which may never be answered: the row says so, and Kill
 	// retires it (Morticia #46491).
 	if (unconfirmedPid !== null) await noteUnconfirmedPid(ctx, id, unconfirmedPid);
 	// A run that is still starting keeps its stop file and its row: the child reads the request
@@ -258,9 +277,5 @@ export async function stopRun(ctx: ControlContext, id: string): Promise<void> {
 		await stopTailWatcher(ctx, id);
 		return;
 	}
-	ctx.hub.broadcast({
-		payload: { source: run.source, status: 'running', stopRequested: true },
-		runId: id,
-		type: 'run_status',
-	});
+	broadcastStopRequested(ctx, id, run.source);
 }

@@ -1,12 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readProcessEntry } from '../../shared/src/lib/processTable.ts';
+import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import {
-	isProcessAlive,
+	findOrphanedSocketPids,
+	killProcessTree,
 	readPidFile,
 	stopPidFileProcess,
 } from '../../scripts/lib/stop-web/process-control.ts';
@@ -47,6 +49,30 @@ function quietly<T>(run: () => Promise<T>): Promise<T> {
 		console.log = original;
 	});
 }
+
+describe('stop-web liveness', () => {
+	test('pid 0 is never a live process holding the port', () => {
+		// process.kill(0, 0) asks about the caller's own process group and succeeds.
+		const spy = spyOn(process, 'kill').mockImplementation(() => true);
+		try {
+			expect(findOrphanedSocketPids(3210, () => ['0'])).toEqual([0]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('an unusual probe error is not read as an exit', async () => {
+		const spy = spyOn(process, 'kill').mockImplementation(() => {
+			throw Object.assign(new Error('kill EINVAL'), { code: 'EINVAL' });
+		});
+		try {
+			expect(findOrphanedSocketPids(3210, () => ['2147483646'])).toBeNull();
+			expect(await quietly(() => killProcessTree(2_147_483_646, 'test'))).toBe(false);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
 
 describe('stop-web pid identity', () => {
 	test('leaves a live process alone when its start time is not the recorded one', async () => {

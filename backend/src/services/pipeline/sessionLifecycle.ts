@@ -184,6 +184,9 @@ export class SessionLifecycle {
 
 	// A force stop kills here too: with no execution in this process (one not yet re-attached after
 	// a restart, say) nothing else would escalate a graceful request to a kill.
+	// Nothing is executing this session, so nothing would finish it later: it is marked stopped now,
+	// even when a run refuses Kill or only stops after its current iteration. That run keeps its
+	// own running row and its stop request.
 	private async stopWithoutExecution(id: string, force: boolean): Promise<void> {
 		for (const runId of await this.activeStepRunIds(id)) {
 			const stop = force ? this.runService.killRun(runId) : this.runService.stopRun(runId);

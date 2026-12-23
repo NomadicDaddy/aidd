@@ -3,6 +3,7 @@
 // A change to how catalogues are keyed runs `bun run check:scenario-catalogs` over the fleet first.
 
 import { markFences } from './markdown-fences.ts';
+import { tableRows } from './markdown-tables.ts';
 
 export interface ScenarioLoss {
 	/** The scenario's number, or a table row's first cell. */
@@ -20,33 +21,6 @@ const NUMBERED_ITEM = /^(\d+)\.[ \t]+(.*(?:\r?\n[ \t]+\S.*)*)/gm;
 
 function numberedItems(text: string): [string, string][] {
 	return [...text.matchAll(NUMBERED_ITEM)].map((match) => [match[1] ?? '', match[2] ?? '']);
-}
-
-function tableCells(line: string | undefined): string[] | undefined {
-	if (line === undefined || !/^\s*\|/.test(line)) return undefined;
-	const inner = line.trim().replace(/^\|/, '').replace(/\|$/, '');
-	return inner.split('|').map((cell) => cell.trim());
-}
-
-// GFM's delimiter row: each cell is one or more hyphens, with an optional colon at either end.
-const isSeparator = (cells: string[] | undefined): boolean =>
-	cells !== undefined && cells.every((cell) => /^:?-+:?$/.test(cell));
-
-/** A table data row as [first cell, the rest]; headers (rows above a separator) are skipped. */
-function tableRow(lines: readonly string[], index: number): [string, string] | undefined {
-	const cells = tableCells(lines[index]);
-	if (cells === undefined || cells.length < 2 || isSeparator(cells)) return undefined;
-	if (isSeparator(tableCells(lines[index + 1]))) return undefined;
-	const id = cells[0];
-	if (!id) return undefined;
-	return [id, cells.slice(1).join(' | ')];
-}
-
-function tableRows(lines: readonly string[]): [string, string][] {
-	return lines.flatMap((_, index) => {
-		const row = tableRow(lines, index);
-		return row === undefined ? [] : [row];
-	});
 }
 
 // `## N. Title`: a catalogue that numbers its scenarios as headings (farwake, g5), each with its own
@@ -97,29 +71,37 @@ function scenarioSection(line: string, level: number): Section | undefined {
  * any other heading at its level or above (or a `---` rule) closes it, and everything else,
  * deeper headings included, belongs to it.
  */
-function nextSection(line: string, open: Section | undefined): 'close' | Section | undefined {
+function nextSection(
+	line: string,
+	fenced: boolean,
+	open: Section | undefined,
+): 'close' | Section | undefined {
+	if (fenced) return undefined;
 	const level = headingLevel(line);
 	if (level === 0) return /^---\s*$/.test(line) ? 'close' : undefined;
 	if (open !== undefined && level > open.level) return undefined;
 	return scenarioSection(line, level) ?? 'close';
 }
 
-/** Each scenario heading's whole section, nested headings included, and the lines outside them. */
+/**
+ * Each scenario heading's whole section, nested headings included, and the lines outside them. A
+ * line that is not outside leaves an empty one there, so rows it parted never look adjacent.
+ */
 function headingSections(text: string): { outside: string[]; sections: Section[] } {
 	const outside: string[] = [];
 	const sections: Section[] = [];
 	let open: Section | undefined;
 	for (const [line, fenced] of markFences(text.split(/\r?\n/))) {
-		const next = fenced ? undefined : nextSection(line, open);
-		if (next === 'close') {
-			open = undefined;
-		} else if (next !== undefined) {
-			open = next;
-			sections.push(next);
+		const next = nextSection(line, fenced, open);
+		if (next !== undefined) {
+			outside.push('');
+			open = next === 'close' ? undefined : next;
+			if (open !== undefined) sections.push(open);
 		} else if (open !== undefined) {
+			outside.push('');
 			open.parts.push(line);
-		} else if (!fenced) {
-			outside.push(line);
+		} else {
+			outside.push(fenced ? '' : line);
 		}
 	}
 	return { outside, sections };
@@ -129,14 +111,16 @@ function scenarioEntries(text: string): [string, string][] {
 	const { outside, sections } = headingSections(text);
 	if (sections.length === 0) return [...numberedItems(text), ...tableRows(text.split(/\r?\n/))];
 	const entries = sections.map(({ id, parts }): [string, string] => [id, parts.join(' ')]);
-	return sections.some(({ journey }) => journey) ? [...entries, ...tableRows(outside)] : entries;
+	if (!sections.some(({ journey }) => journey)) return entries;
+	return [...entries, ...tableRows(outside).filter(([id]) => JOURNEY_TITLE.test(id))];
 }
 
 /**
  * Scenarios by id, each as its whitespace-collapsed text without the id. A catalogue with scenario
  * headings is keyed by heading, each scenario being its whole section, steps and tables included.
- * One with journey headings may map its other journeys in a table, so rows outside its sections count
- * too. Otherwise a numbered item is keyed by its number, and a table row by its first cell.
+ * One with journey headings may map its other journeys in a table, so a row outside its sections
+ * whose first cell is a journey (`J4-capacity-review`) counts too. Otherwise a numbered item is
+ * keyed by its number, and a table row by its first cell.
  */
 export function parseScenarios(text: string): Map<string, string> {
 	const scenarios = new Map<string, string>();

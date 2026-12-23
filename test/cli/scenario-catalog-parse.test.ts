@@ -284,6 +284,19 @@ describe('scenario catalogue parsing', () => {
 		]);
 	});
 
+	test('outside the sections, only rows that open with a journey are keyed', () => {
+		const row = '| J4-capacity | `x` |';
+		const table = ['| Term | Meaning |', '| ---- | ------- |', '| Seat | A user |', row];
+		const text = [...table, '', '## J1-morning', 'Step.'].join('\n');
+		expect([...parseScenarios(text).keys()]).toEqual(['j1', 'j4-capacity']);
+
+		// A fence or a section between a row and a separator keeps them apart: the row is no header.
+		const fenced = ['## J1-morning', '---', row, '```sh', 'x', '```', '| -- | -- |'].join('\n');
+		expect([...parseScenarios(fenced).keys()]).toEqual(['j1', 'j4-capacity']);
+		const parted = [row, '## J1-morning', 'Step.', '---', '| -- | -- |'].join('\n');
+		expect([...parseScenarios(parted).keys()]).toEqual(['j1', 'j4-capacity']);
+	});
+
 	test('a table beside numbered headings is still not keyed', () => {
 		const text = '## 1. A\n\nStep.\n\n## Notes\n\n| Id | Note |\n| -- | ---- |\n| X1 | y |\n';
 		expect([...parseScenarios(text).keys()]).toEqual(['1']);

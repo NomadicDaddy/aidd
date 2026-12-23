@@ -82,6 +82,16 @@ describe('fleet scenario catalogue check', () => {
 			unexpected: [],
 		});
 
+		// Roger #114023: without a journey heading tables are not keyed, so such an id is reported.
+		const numbered = `### Test 3 - A\n\nText.\n\n### Map\n\n${table}`;
+		expect(checkCatalogue('numbered.md', numbered)).toMatchObject({
+			missed: ['3'],
+			unexpected: ['j4-capacity'],
+		});
+		// A row with no separator above it is not a table's data row.
+		const loose = '## J1-morning\n\nText.\n\n## Map\n\n| J4-capacity | `x` |\n';
+		expect(checkCatalogue('loose.md', loose)).toMatchObject({ unexpected: ['j4-capacity'] });
+
 		// A row inside a scenario's own section is not a scenario, so keying by it is reported.
 		const inside = `### Test 3 - A\n\n${table}`;
 		expect(checkCatalogue('inside.md', inside)).toMatchObject({

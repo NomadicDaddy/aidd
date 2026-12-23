@@ -45,30 +45,37 @@ function boundaryLevel(line: string): number {
 	return /^#{1,6}(?=[ \t])/.exec(line)?.[0].length ?? 0;
 }
 
-/** The unfenced lines that no scenario heading's section holds. */
+/** Every line, with those in a fence or a scenario heading's section left empty. */
 function linesOutsideSections(text: string): string[] {
 	const outside: string[] = [];
 	let openLevel = Infinity;
-	for (const [line, fenced] of markFences(text.split(/\r?\n/))) {
-		if (fenced) continue;
+	for (const [raw, fenced] of markFences(text.split(/\r?\n/))) {
+		const line = fenced ? '' : raw;
 		const level = boundaryLevel(line);
 		if (level > 0 && level <= openLevel) {
 			openLevel = SCENARIO_HEADING.test(line) ? level : Infinity;
 		}
-		if (openLevel === Infinity) outside.push(line);
+		outside.push(openLevel === Infinity ? line : '');
 	}
 	return outside;
 }
 
 /**
- * The first cell of each table line outside the sections, lowercased. A catalogue may title some
- * journeys and map the rest in a table; a table inside a section is that scenario's own.
+ * The journey ids, such as `j4-capacity-review`, that open a data row of a table outside the
+ * sections. A catalogue may title some journeys and map the rest this way. A data row is one below
+ * its table's separator, so a header never counts, nor a row with no table around it.
  */
-function tableIdsOutsideSections(text: string): string[] {
-	return linesOutsideSections(text).flatMap((line) => {
-		const cell = /^\s*\|([^|]+)\|/.exec(line)?.[1];
-		return cell === undefined ? [] : [cell.replace(/\s+/g, ' ').trim().toLowerCase()];
-	});
+function journeyRowIds(text: string): string[] {
+	const ids: string[] = [];
+	let inBody = false;
+	for (const line of linesOutsideSections(text)) {
+		if (!/^\s*\|/.test(line)) inBody = false;
+		else if (/^[\s|:-]+$/.test(line)) inBody = true;
+		else if (inBody) ids.push(line.split('|')[1] ?? '');
+	}
+	return ids
+		.map((id) => id.replace(/\s+/g, ' ').trim().toLowerCase())
+		.filter((id) => /^[a-z]\d+ ?[-–—]/.test(id));
 }
 
 export interface CatalogueReport {
@@ -76,7 +83,7 @@ export interface CatalogueReport {
 	missed: string[];
 	parsed: number;
 	path: string;
-	/** Parsed ids that neither a heading nor a table outside the sections carries, if it has headings. */
+	/** Parsed ids that neither a heading nor a journey's table row carries, if it has headings. */
 	unexpected: string[];
 }
 
@@ -84,7 +91,9 @@ export function checkCatalogue(path: string, text: string): CatalogueReport {
 	const parsed = [...parseScenarios(text).keys()];
 	const headings = headingIds(text);
 	const parsedSet = new Set(parsed);
-	const known = new Set([...headings, ...tableIdsOutsideSections(text)]);
+	// Only a catalogue that titles journeys is keyed by table rows as well.
+	const titlesJourneys = headings.some((id) => /^[a-z]/.test(id));
+	const known = new Set([...headings, ...(titlesJourneys ? journeyRowIds(text) : [])]);
 	return {
 		missed: headings.filter((id) => !parsedSet.has(id)),
 		parsed: parsed.length,

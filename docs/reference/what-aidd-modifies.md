@@ -64,7 +64,8 @@ as headings (`## 3. Title`), each scenario is its whole section up to the next h
 level, steps, deeper headings and fenced code included (a `#` line inside a fence is code, not a
 heading). `#### Scenario 1.2: Title` headings work the same way, and so do journey headings such as
 `## J21 — Title`, whose name is the letter and number alone (`J21`). A catalogue with journey headings
-can list its other journeys in a table outside those sections, and each such row is a scenario too.
+can list its other journeys in a table outside those sections, and each row that opens with a journey
+(`J4-capacity-review`) is a scenario too.
 Each is compared with its own earlier text. It counts as dropped when its number or name
 is gone, or when its text changed in any way other than rewrapping. If the run's
 `.aidd/CHANGELOG.md` entry doesn't list that scenario, with what changed and the source reason,

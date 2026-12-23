@@ -2,7 +2,7 @@ import { default as ArrowRight } from 'lucide-react/dist/esm/icons/arrow-right';
 import { default as Copy } from 'lucide-react/dist/esm/icons/copy';
 import { default as Play } from 'lucide-react/dist/esm/icons/play';
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import type { MaturityRunNextRequest } from '../../../api/maturity.ts';
@@ -16,6 +16,7 @@ import { Badge } from '../../../components/ui/badge.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../../components/ui/card.tsx';
 import { useRunMaturityNext } from '../../../hooks/useProjects.ts';
+import { liveSearchParams } from '../../../lib/liveSearchParams.ts';
 import {
 	isFullyMatured,
 	maturityRingLabel,
@@ -50,7 +51,6 @@ export function MaturityOverview({
 	release: { deploymentExpected: boolean; evidence: ReleaseEvidence };
 }) {
 	const navigate = useNavigate();
-	const [searchParams] = useSearchParams();
 	const waiverFlow = useMaturityWaiverFlow(projectId);
 	const runMutation = useRunMaturityNext(projectId);
 	// One launch target for every maturity action launched from this card.
@@ -104,7 +104,7 @@ export function MaturityOverview({
 
 	function runNextAction(action: MaturityNextAction): void {
 		if (action.invocation === 'feature') {
-			void navigate(reintakeCardLocation(searchParams));
+			void navigate(reintakeCardLocation(liveSearchParams()));
 			return;
 		}
 		if (action.invocation === 'manual') {

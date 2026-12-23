@@ -315,7 +315,7 @@ describe('the recipes search filter is URL-backed', () => {
 	test('the search writer goes through the shared param helper', async () => {
 		const page = await read('pages/recipes/RecipesPage.tsx');
 
-		expect(page).toContain('catalogFilterSearchParams(previous, { q: value })');
+		expect(page).toContain('catalogFilterSearchParams(liveSearchParams(), { q: value })');
 		// Replace, not push: typing a query writes one entry per keystroke into history otherwise.
 		expect(page.match(/replace: true/g)).toHaveLength(1);
 	});

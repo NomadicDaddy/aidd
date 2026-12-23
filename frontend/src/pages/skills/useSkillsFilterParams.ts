@@ -4,6 +4,7 @@ import type { SkillCategoryFilter } from '../../lib/catalogCuration.ts';
 
 import { readSkillCategoryFilter } from '../../lib/catalogCuration.ts';
 import { catalogFilterSearchParams, readCatalogQuery } from '../../lib/catalogFilterParams.ts';
+import { liveSearchParams } from '../../lib/liveSearchParams.ts';
 
 /**
  * The Skills catalog's URL-backed filter state: the two parameters it reads and the three writers
@@ -23,32 +24,23 @@ export function useSkillsFilterParams() {
 	const query = readCatalogQuery(searchParams);
 	const category = readSkillCategoryFilter(searchParams.get('category'));
 
-	// Updater form throughout: typing fires one call per keystroke, and keystrokes that land in
-	// the same batch all read the same stale copy, so every character but the last would be
-	// discarded by a `searchParams` captured at render. `replace`, not push — a query typed a
-	// character at a time is one view evolving, not a history entry per character.
+	// `replace`, not push — a query typed a character at a time is one view evolving, not a history
+	// entry per character.
+	function writeFilters(updates: Readonly<Record<string, string>>): void {
+		setSearchParams(catalogFilterSearchParams(liveSearchParams(), updates), { replace: true });
+	}
+
 	function setQuery(value: string): void {
-		setSearchParams((previous) => catalogFilterSearchParams(previous, { q: value }), {
-			replace: true,
-		});
+		writeFilters({ q: value });
 	}
 
 	function setCategory(value: SkillCategoryFilter): void {
-		setSearchParams(
-			(previous) =>
-				// `all` is the default, so it is removed rather than written as `category=all`.
-				catalogFilterSearchParams(previous, { category: value === 'all' ? '' : value }),
-			{ replace: true },
-		);
+		// `all` is the default, so it is removed rather than written as `category=all`.
+		writeFilters({ category: value === 'all' ? '' : value });
 	}
 
 	function clearFilters(): void {
-		setSearchParams(
-			(previous) => catalogFilterSearchParams(previous, { category: '', q: '' }),
-			{
-				replace: true,
-			},
-		);
+		writeFilters({ category: '', q: '' });
 	}
 
 	return { category, clearFilters, query, setCategory, setQuery };

@@ -1,6 +1,9 @@
 import type { SetURLSearchParams } from 'react-router';
 
 import { useEffect } from 'react';
+import { useLocation } from 'react-router';
+
+import { isLivePath, liveSearchParams } from '../../../lib/liveSearchParams.ts';
 
 export const PROJECT_DETAIL_TAB_IDS = [
 	'artifacts',
@@ -46,7 +49,7 @@ export const REINTAKE_CARD_ID = 'reintake';
 /**
  * Where a project with no feature records is sent to create them: the Management tab, at the
  * Re-run intake card, with nothing launched.
- * @param current The page's current search parameters.
+ * @param current The live search parameters.
  * @returns The search and hash to navigate to.
  */
 export function reintakeCardLocation(current: URLSearchParams): { hash: string; search: string } {
@@ -80,11 +83,15 @@ export function useProjectDetailTab(
 	searchParams: URLSearchParams,
 	setSearchParams: SetURLSearchParams,
 ): DetailTab {
+	const { pathname } = useLocation();
 	const raw = searchParams.get('tab');
 	const tab = readProjectDetailTab(raw);
 	useEffect(() => {
 		if (raw === null || projectDetailTabIds.has(raw as DetailTab)) return;
-		setSearchParams(projectDetailTabSearchParams(searchParams, 'overview'), { replace: true });
-	}, [raw, searchParams, setSearchParams]);
+		const live = liveSearchParams();
+		// A tab picked since this render has already replaced the unrecognized one.
+		if (!isLivePath(pathname) || live.get('tab') !== raw) return;
+		setSearchParams(projectDetailTabSearchParams(live, 'overview'), { replace: true });
+	}, [pathname, raw, setSearchParams]);
 	return tab;
 }

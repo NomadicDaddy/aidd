@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router';
 
 import type { FeatureSortKey } from './features-list-sort.ts';
 
+import { liveSearchParams } from '../../../lib/liveSearchParams.ts';
 import {
 	DEFAULT_FEATURE_SORT,
 	DEFAULT_FEATURE_SORT_DIR,
@@ -45,14 +46,10 @@ export function useFeatureFilterParams(resetPage: () => void) {
 		milestoneFilter !== 'all' ||
 		sourceFilter !== 'all';
 
-	// Every writer starts from the address bar, not from a copy of the params. react-router's
-	// updater form hands the updater the `searchParams` of the last render (react-router 8.5.4,
-	// `useSearchParams`), so two writes that land before React re-renders both start from that
-	// copy and the second erases the first. At phone width the crawl set Status and then Source
-	// inside that window, and one of the two filters vanished from the URL. The router updates the
-	// address bar before the write returns, so `location.search` already holds the earlier write.
+	// Every writer starts from the address bar (see `liveSearchParams`). At phone width the crawl set
+	// Status and then Source before React re-rendered, and one of the two vanished from the URL.
 	function writeParams(update: (live: URLSearchParams) => URLSearchParams): void {
-		setSearchParams(update(new URLSearchParams(window.location.search)), { replace: true });
+		setSearchParams(update(liveSearchParams()), { replace: true });
 	}
 
 	function updateFilterParam(key: string, value: string): void {
@@ -90,8 +87,10 @@ export function useFeatureFilterParams(resetPage: () => void) {
 	 * to page 1 would turn "order these differently" into a navigation nobody asked for.
 	 */
 	function toggleSort(key: FeatureSortKey): void {
-		const nextDir = key === sortKey && sortDir === 'asc' ? 'desc' : 'asc';
 		writeParams((next) => {
+			const active = key === readFeatureSortKey(next.get('featureSort'));
+			const ascending = readFeatureSortDir(next.get('featureDir')) === 'asc';
+			const nextDir = active && ascending ? 'desc' : 'asc';
 			if (key === DEFAULT_FEATURE_SORT) next.delete('featureSort');
 			else next.set('featureSort', key);
 			if (nextDir === DEFAULT_FEATURE_SORT_DIR) next.delete('featureDir');

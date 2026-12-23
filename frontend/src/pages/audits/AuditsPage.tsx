@@ -8,6 +8,7 @@ import { buttonClassName } from '../../components/ui/button.tsx';
 import { TabList, TabPanel } from '../../components/ui/tabs.tsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
+import { liveSearchParams } from '../../lib/liveSearchParams.ts';
 import { auditsTabSearchParams, readAuditsTab } from './auditsNavigation.ts';
 import { ApplicabilityTab } from './tabs/ApplicabilityTab.tsx';
 import { CatalogTab } from './tabs/CatalogTab.tsx';
@@ -26,7 +27,7 @@ export function AuditsPage() {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const activeTab = readAuditsTab(searchParams.get('tab'));
 	const changeTab = (tab: AuditsTab): void => {
-		setSearchParams(auditsTabSearchParams(searchParams, tab), { replace: false });
+		setSearchParams(auditsTabSearchParams(liveSearchParams(), tab), { replace: false });
 	};
 
 	return (

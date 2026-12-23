@@ -26,6 +26,7 @@ import { useUnsavedGuard } from '../../hooks/useUnsavedGuard.ts';
 import { cn } from '../../lib/cn.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
+import { liveSearchParams } from '../../lib/liveSearchParams.ts';
 import { buildSettingsRestartUrl, settingsRestartTargetChanged } from './runtimeRedirect.ts';
 import { SettingsCommitBar } from './SettingsCommitBar.tsx';
 import { dirtySettingsTabs } from './settingsDirtyTabs.ts';
@@ -119,7 +120,7 @@ export function SettingsPage() {
 	}
 
 	function changeTab(tab: SettingsTab): void {
-		setSearchParams(settingsTabSearchParams(searchParams, tab), { replace: true });
+		setSearchParams(settingsTabSearchParams(liveSearchParams(), tab), { replace: true });
 	}
 
 	const maxConcurrentRunsError = getMaxConcurrentRunsError(form.maxConcurrentRuns);

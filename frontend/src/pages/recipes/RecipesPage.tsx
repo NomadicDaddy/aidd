@@ -20,6 +20,7 @@ import { catalogFilterSearchParams, readCatalogQuery } from '../../lib/catalogFi
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { reportFailure } from '../../lib/failureToast.ts';
 import { filterRegister } from '../../lib/filterFields.ts';
+import { liveSearchParams } from '../../lib/liveSearchParams.ts';
 import { autoParameters } from '../../lib/recipeParameters.ts';
 import { usePrefsStore } from '../../stores/prefsStore.ts';
 import { recipeLaunchBlocker, resolveRecipeLaunchProject } from './recipe-launch.ts';
@@ -89,7 +90,7 @@ export function RecipesPage() {
 	};
 
 	function setSearch(value: string): void {
-		setSearchParams((previous) => catalogFilterSearchParams(previous, { q: value }), {
+		setSearchParams(catalogFilterSearchParams(liveSearchParams(), { q: value }), {
 			replace: true,
 		});
 	}

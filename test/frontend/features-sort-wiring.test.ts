@@ -50,8 +50,7 @@ describe('features tab sort parameters', () => {
 describe('features tab filter writers', () => {
 	test('start from the address bar, not the last render', async () => {
 		const source = await detail('useFeatureFilterParams.ts');
-		expect(source).toContain('update(new URLSearchParams(window.location.search))');
-		expect(source).not.toContain('(previous) =>');
+		expect(source).toContain('update(liveSearchParams())');
 		// Every writer goes through writeParams, the one call that reaches the router.
 		expect(source.match(/setSearchParams\(/g)).toHaveLength(1);
 	});

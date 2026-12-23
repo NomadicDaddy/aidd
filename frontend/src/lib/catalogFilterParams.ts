@@ -16,9 +16,8 @@ export function readCatalogQuery(params: URLSearchParams): string {
 /**
  * Writes a set of catalog filter values onto a copy of the current params.
  *
- * Returns a new `URLSearchParams`; the input is never mutated, because callers pass it to
- * `setSearchParams` from inside the updater form — where the previous value must stay intact for
- * the router to diff against — and tests assert preservation against the original.
+ * Writers pass `liveSearchParams()`, never a render's params. Returns a new `URLSearchParams`; the
+ * input is never mutated, and tests assert preservation against the original.
  */
 export function catalogFilterSearchParams(
 	current: URLSearchParams,

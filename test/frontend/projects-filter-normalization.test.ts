@@ -146,7 +146,7 @@ describe('one allowlist, not two', () => {
 
 		// Stripping the URL alone would still leave one tick in which the raw value sat in the prefs
 		// store, and a tab closed in that tick keeps it. Both happen in one pass instead.
-		expect(hook).toContain('const stored = normalized ?? searchParams;');
+		expect(hook).toContain('const stored = normalized ?? live;');
 		expect(hook).not.toContain("dir: searchParams.get('dir')");
 		expect(hook).toContain("dir: stored.get('dir')");
 	});

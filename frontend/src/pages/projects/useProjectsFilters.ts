@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 
 import type {
 	ProjectAssuranceBucket,
@@ -10,6 +10,7 @@ import type {
 } from '../../api/types.ts';
 
 import { filterRegister } from '../../lib/filterFields.ts';
+import { isLivePath, liveSearchParams } from '../../lib/liveSearchParams.ts';
 import { bucketLabels } from '../../lib/projectPresentation.ts';
 import { usePrefsStore } from '../../stores/prefsStore.ts';
 import {
@@ -19,15 +20,13 @@ import {
 	PHASES,
 	PROFILE_BUCKETS,
 } from './projects-list-shared.ts';
+import { compareProjects, readSortDir, readSortKey, type SortKey } from './projects-list-sort.ts';
 import {
-	compareProjects,
-	DEFAULT_SORT,
-	DEFAULT_SORT_DIR,
-	readSortDir,
-	readSortKey,
-	type SortKey,
-} from './projects-list-sort.ts';
-import { normalizeFilterParams, PROJECT_FILTER_KEYS } from './projectsFilterParams.ts';
+	normalizeFilterParams,
+	PROJECT_FILTER_KEYS,
+	resetFilterParams,
+	toggledSortParams,
+} from './projectsFilterParams.ts';
 
 function compactRootLabel(path: string, segmentCount = 1): string {
 	const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -42,25 +41,22 @@ export function useProjectsPageFilters(
 	gitStatus?: Record<string, ProjectGitStatusMapEntry>,
 ) {
 	const [searchParams, setSearchParams] = useSearchParams();
+	const { pathname } = useLocation();
 	const projectsFilters = usePrefsStore((state) => state.projectsFilters);
 	const setProjectsFilters = usePrefsStore((state) => state.setProjectsFilters);
 	const resetProjectsFilters = usePrefsStore((state) => state.resetProjectsFilters);
 	const hydratedRef = useRef(false);
 
 	useEffect(() => {
-		if (hydratedRef.current) return;
+		if (hydratedRef.current || !isLivePath(pathname)) return;
 		hydratedRef.current = true;
-		const hasUrlFilters = PROJECT_FILTER_KEYS.some((key) => searchParams.has(key));
-		if (hasUrlFilters) return;
-		const next = new URLSearchParams();
-		for (const key of PROJECT_FILTER_KEYS) {
-			const value = projectsFilters[key];
-			if (value) next.set(key, value);
-		}
-		if (Array.from(next.keys()).length > 0) {
-			setSearchParams(next, { replace: true });
-		}
-	}, [projectsFilters, searchParams, setSearchParams]);
+		const next = liveSearchParams();
+		if (PROJECT_FILTER_KEYS.some((key) => next.has(key))) return;
+		const saved = PROJECT_FILTER_KEYS.filter((key) => projectsFilters[key]);
+		if (saved.length === 0) return;
+		for (const key of saved) next.set(key, projectsFilters[key]);
+		setSearchParams(next, { replace: true });
+	}, [pathname, projectsFilters, setSearchParams]);
 
 	const query = searchParams.get('q') ?? '';
 	const rootFilterRaw = searchParams.get('root') ?? 'all';
@@ -82,58 +78,20 @@ export function useProjectsPageFilters(
 	const sortKey = readSortKey(searchParams.get('sort'));
 	const sortDir = readSortDir(searchParams.get('dir'));
 
-	// The search box calls this once per keystroke. Building the next params from the
-	// `searchParams` of the render that created this closure means keystrokes batched into
-	// one render all start from the same copy and only the last one survives, so read the
-	// live params through the updater instead.
 	function updateParam(key: string, value: null | string) {
-		setSearchParams(
-			(previous) => {
-				const next = new URLSearchParams(previous);
-				if (value === null || value === '' || value === 'all') {
-					next.delete(key);
-				} else {
-					next.set(key, value);
-				}
-				return next;
-			},
-			{ replace: true },
-		);
+		const next = liveSearchParams();
+		if (value === null || value === '' || value === 'all') next.delete(key);
+		else next.set(key, value);
+		setSearchParams(next, { replace: true });
 	}
 
 	function resetFilters() {
-		const next = new URLSearchParams();
-		if (sortKey !== DEFAULT_SORT) next.set('sort', sortKey);
-		if (sortDir !== DEFAULT_SORT_DIR) next.set('dir', sortDir);
-		setSearchParams(next, { replace: true });
+		setSearchParams(resetFilterParams(liveSearchParams()), { replace: true });
 		resetProjectsFilters();
 	}
 
 	function toggleSort(key: SortKey) {
-		if (key === sortKey) {
-			const nextDir = sortDir === 'asc' ? 'desc' : 'asc';
-			setSearchParams(
-				(previous) => {
-					const next = new URLSearchParams(previous);
-					next.set('sort', key);
-					if (nextDir === DEFAULT_SORT_DIR) next.delete('dir');
-					else next.set('dir', nextDir);
-					return next;
-				},
-				{ replace: true },
-			);
-			return;
-		}
-		setSearchParams(
-			(previous) => {
-				const next = new URLSearchParams(previous);
-				if (key === DEFAULT_SORT) next.delete('sort');
-				else next.set('sort', key);
-				next.delete('dir');
-				return next;
-			},
-			{ replace: true },
-		);
+		setSearchParams(toggledSortParams(liveSearchParams(), key), { replace: true });
 	}
 
 	const rootOptions = ((): { label: string; path: string }[] => {
@@ -175,14 +133,17 @@ export function useProjectsPageFilters(
 	// the Reset control that would have cleared it reported there was nothing to clear — and the
 	// hydration effect above replayed the stored copy onto the next bare /projects visit. Stripping
 	// and storing in one pass is what stops the store from ever holding a value the URL is about to
-	// lose, which is the state that made it outlive the tab.
+	// lose, which is the state that made it outlive the tab. `searchParams` is what reruns it; what it
+	// reads and stores is the live URL, so a write that render has not seen is neither undone nor missed.
 	useEffect(() => {
+		if (!isLivePath(pathname)) return;
 		const rootPaths = rootOptionsKnown
 			? new Set(rootPathKey === '' ? [] : rootPathKey.split('\n'))
 			: null;
-		const normalized = normalizeFilterParams(searchParams, rootPaths);
+		const live = liveSearchParams();
+		const normalized = normalizeFilterParams(live, rootPaths);
 		if (normalized) setSearchParams(normalized, { replace: true });
-		const stored = normalized ?? searchParams;
+		const stored = normalized ?? live;
 		setProjectsFilters({
 			dir: stored.get('dir') ?? '',
 			maturity: stored.get('maturity') ?? '',
@@ -193,7 +154,14 @@ export function useProjectsPageFilters(
 			root: stored.get('root') ?? '',
 			sort: stored.get('sort') ?? '',
 		});
-	}, [rootOptionsKnown, rootPathKey, searchParams, setProjectsFilters, setSearchParams]);
+	}, [
+		pathname,
+		rootOptionsKnown,
+		rootPathKey,
+		searchParams,
+		setProjectsFilters,
+		setSearchParams,
+	]);
 
 	const rootFilter =
 		rootFilterRaw !== 'all' && rootOptions.some((option) => option.path === rootFilterRaw)

@@ -1,6 +1,6 @@
 import { default as Search } from 'lucide-react/dist/esm/icons/search';
 import { useEffect, useId, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 
 import type { ProjectCodeFileEntry, ProjectCodeTreeState } from '../../../api/types.ts';
 
@@ -14,6 +14,7 @@ import { Input } from '../../../components/ui/input.tsx';
 import { useProjectCodeFile, useProjectCodeTree } from '../../../hooks/useProjectCode.ts';
 import { useViewportFill } from '../../../hooks/useViewportFill.ts';
 import { cn } from '../../../lib/cn.ts';
+import { isLivePath, liveSearchParams } from '../../../lib/liveSearchParams.ts';
 import { codeBrowserHeightClass } from './codeBrowserHeight.ts';
 import { CodeFileTree } from './CodeFileTree.tsx';
 import { CodeFileViewer } from './CodeFileViewer.tsx';
@@ -32,6 +33,7 @@ function chooseInitialFile(files: ProjectCodeFileEntry[]): null | string {
 
 export function CodeTab({ projectId }: { projectId: string }) {
 	const [searchParams, setSearchParams] = useSearchParams();
+	const { pathname } = useLocation();
 	const navigationId = useId();
 	const [navigationOpen, setNavigationOpen] = useState(false);
 	const [query, setQuery] = useState('');
@@ -56,27 +58,19 @@ export function CodeTab({ projectId }: { projectId: string }) {
 	);
 
 	useEffect(() => {
-		if (!selectedPath || requestedFile === selectedPath) return;
-		setSearchParams(
-			(previous) => {
-				const next = new URLSearchParams(previous);
-				next.set('file', selectedPath);
-				return next;
-			},
-			{ replace: true },
-		);
-	}, [requestedFile, selectedPath, setSearchParams]);
+		if (!selectedPath || requestedFile === selectedPath || !isLivePath(pathname)) return;
+		const next = liveSearchParams();
+		// A file picked since this render wins over the default this effect would write.
+		if (next.get('file') !== requestedFile) return;
+		next.set('file', selectedPath);
+		setSearchParams(next, { replace: true });
+	}, [pathname, requestedFile, selectedPath, setSearchParams]);
 
 	const selectFile = (path: string) => {
 		setNavigationOpen(false);
-		setSearchParams(
-			(previous) => {
-				const next = new URLSearchParams(previous);
-				next.set('file', path);
-				return next;
-			},
-			{ replace: false },
-		);
+		const next = liveSearchParams();
+		next.set('file', path);
+		setSearchParams(next, { replace: false });
 	};
 
 	if (tree.isLoading) {

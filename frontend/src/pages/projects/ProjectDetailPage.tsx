@@ -33,6 +33,7 @@ import {
 } from '../../hooks/useProjects.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
+import { liveSearchParams } from '../../lib/liveSearchParams.ts';
 import { ActiveRunsBanner } from './detail/ActiveRunsBanner.tsx';
 import { BlueprintImplementationCard } from './detail/BlueprintImplementationCard.tsx';
 import {
@@ -147,7 +148,7 @@ export function ProjectDetailPage() {
 						source: 'ProjectDetailPage',
 						summary: { projectId: detail.id, tab: nextTab },
 					});
-					setSearchParams(projectDetailTabSearchParams(searchParams, nextTab), {
+					setSearchParams(projectDetailTabSearchParams(liveSearchParams(), nextTab), {
 						replace: false,
 					});
 				}}

@@ -264,14 +264,16 @@ describe('the skills filters are URL-backed', () => {
 	test('every filter writer goes through the shared param helper and removes empty values', async () => {
 		const hook = await skillsSource('useSkillsFilterParams.ts');
 
-		expect(hook).toContain('catalogFilterSearchParams(previous, { q: value })');
-		// `all` is the category default, so it is removed rather than written as `category=all`.
+		// One write, from the live URL; replace, not push, or typing a query writes one entry per
+		// keystroke into history.
 		expect(hook).toContain(
-			"catalogFilterSearchParams(previous, { category: value === 'all' ? '' : value })",
+			'setSearchParams(catalogFilterSearchParams(liveSearchParams(), updates), { replace: true });',
 		);
-		expect(hook).toContain("catalogFilterSearchParams(previous, { category: '', q: '' })");
-		// Replace, not push: typing a query writes one entry per keystroke into history otherwise.
-		expect(hook.match(/replace: true/g)).toHaveLength(3);
+		expect(hook.match(/setSearchParams\(/g)).toHaveLength(1);
+		expect(hook).toContain('writeFilters({ q: value })');
+		// `all` is the category default, so it is removed rather than written as `category=all`.
+		expect(hook).toContain("writeFilters({ category: value === 'all' ? '' : value })");
+		expect(hook).toContain("writeFilters({ category: '', q: '' })");
 	});
 
 	test('the initial query and absent category read as the unfiltered default', () => {

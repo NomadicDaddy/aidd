@@ -1,5 +1,13 @@
 import { MATURITY_FILTERS, PHASES, PROFILE_BUCKETS } from './projects-list-shared.ts';
-import { SORT_DIRS, SORT_KEYS } from './projects-list-sort.ts';
+import {
+	DEFAULT_SORT,
+	DEFAULT_SORT_DIR,
+	readSortDir,
+	readSortKey,
+	SORT_DIRS,
+	SORT_KEYS,
+	type SortKey,
+} from './projects-list-sort.ts';
 
 export const PROJECT_FILTER_KEYS = [
 	'q',
@@ -70,6 +78,35 @@ export function unrecognizedFilterKeys(
 	if (rootPaths !== null && root !== null && (root === NO_FILTER || !rootPaths.has(root)))
 		keys.push('root');
 	return keys;
+}
+
+/**
+ * The params after a click on a sort column: the active key flips direction, and a new key selects
+ * itself ascending. What is active is read from the same params the click changes.
+ */
+export function toggledSortParams(current: URLSearchParams, key: SortKey): URLSearchParams {
+	const next = new URLSearchParams(current);
+	if (key !== readSortKey(current.get('sort'))) {
+		if (key === DEFAULT_SORT) next.delete('sort');
+		else next.set('sort', key);
+		next.delete('dir');
+		return next;
+	}
+	const dir = readSortDir(current.get('dir')) === 'asc' ? 'desc' : 'asc';
+	next.set('sort', key);
+	if (dir === DEFAULT_SORT_DIR) next.delete('dir');
+	else next.set('dir', dir);
+	return next;
+}
+
+/** The params a filter reset leaves: a sort other than the default, and nothing else. */
+export function resetFilterParams(current: URLSearchParams): URLSearchParams {
+	const next = new URLSearchParams();
+	const sort = readSortKey(current.get('sort'));
+	const dir = readSortDir(current.get('dir'));
+	if (sort !== DEFAULT_SORT) next.set('sort', sort);
+	if (dir !== DEFAULT_SORT_DIR) next.set('dir', dir);
+	return next;
 }
 
 /** The params with every unrecognized filter dropped, or `null` when there was nothing to drop. */

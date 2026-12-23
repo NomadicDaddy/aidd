@@ -235,6 +235,60 @@ describe('scenario catalogue parsing', () => {
 		).toEqual([]);
 	});
 
+	// deeper: some journeys have a section, and a table maps the rest.
+	const journeys = [
+		'# Testing Scenarios',
+		'',
+		'## J1-morning-review (MVP)',
+		'1. Open `/home`.',
+		'### Edge cases',
+		'| Case | Result |',
+		'| ---- | ------ |',
+		'| Down | Banner |',
+		'',
+		'```sh',
+		'## J9-not-a-heading',
+		'```',
+		'## J8 — High availability review',
+		'1. Open `/ha`.',
+		'',
+		'## Journey map (J4-J8)',
+		'| Journey | Feature |',
+		'| ------- | ------- |',
+		'| J4-capacity-review | `forecast` |',
+		'| J8-ha-review | `topology` |',
+	].join('\n');
+
+	test('journey headings key their whole sections, and table rows outside them keep their ids', () => {
+		const scenarios = parseScenarios(journeys);
+		expect([...scenarios.keys()]).toEqual(['j1', 'j8', 'j4-capacity-review', 'j8-ha-review']);
+		expect(scenarios.get('j1')).toBe(
+			'morning-review (MVP) 1. Open `/home`. ### Edge cases | Case | Result | ' +
+				'| ---- | ------ | | Down | Banner | ```sh ## J9-not-a-heading ```',
+		);
+	});
+
+	test('a deleted, retitled or unmapped journey is a loss', () => {
+		const start = journeys.indexOf('## J1-');
+		const deleted = journeys.slice(0, start) + journeys.slice(journeys.indexOf('## J8 '));
+		expect(findScenarioLosses(journeys, deleted)).toEqual([
+			{ id: 'j1', kind: 'omitted', lostValues: ['/home'] },
+		]);
+		const retitled = journeys.replace('High availability', 'Failover');
+		expect(findScenarioLosses(journeys, retitled)).toEqual([
+			{ id: 'j8', kind: 'changed', lostValues: [] },
+		]);
+		const unmapped = journeys.replace('| J4-capacity-review | `forecast` |\n', '');
+		expect(findScenarioLosses(journeys, unmapped)).toEqual([
+			{ id: 'j4-capacity-review', kind: 'omitted', lostValues: ['forecast'] },
+		]);
+	});
+
+	test('a table beside numbered headings is still not keyed', () => {
+		const text = '## 1. A\n\nStep.\n\n## Notes\n\n| Id | Note |\n| -- | ---- |\n| X1 | y |\n';
+		expect([...parseScenarios(text).keys()]).toEqual(['1']);
+	});
+
 	test('a documented item that wraps onto a second line still counts', () => {
 		const before = '## [2026-11-27]\n\nOlder entry.\n';
 		const entry = [

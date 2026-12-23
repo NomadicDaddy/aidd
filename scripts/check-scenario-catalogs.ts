@@ -19,7 +19,8 @@ import { join, resolve } from 'node:path';
 import { exit } from 'node:process';
 import { parseArgs } from 'node:util';
 
-import { markFences, parseScenarios } from '../cli/src/orchestrator/run/scenario-catalog-parse.ts';
+import { markFences } from '../cli/src/orchestrator/run/markdown-fences.ts';
+import { parseScenarios } from '../cli/src/orchestrator/run/scenario-catalog-parse.ts';
 
 // `## 3. Title`, `#### Scenario 1.2: Title`, `### Test 4 - Title`, `## J21 — Title`.
 const SCENARIO_HEADING =
@@ -38,12 +39,44 @@ export function headingIds(text: string): string[] {
 	return ids;
 }
 
+/** A heading line's level, 1 for a `---` rule (which ends any section too), or 0 for other lines. */
+function boundaryLevel(line: string): number {
+	if (/^---\s*$/.test(line)) return 1;
+	return /^#{1,6}(?=[ \t])/.exec(line)?.[0].length ?? 0;
+}
+
+/** The unfenced lines that no scenario heading's section holds. */
+function linesOutsideSections(text: string): string[] {
+	const outside: string[] = [];
+	let openLevel = Infinity;
+	for (const [line, fenced] of markFences(text.split(/\r?\n/))) {
+		if (fenced) continue;
+		const level = boundaryLevel(line);
+		if (level > 0 && level <= openLevel) {
+			openLevel = SCENARIO_HEADING.test(line) ? level : Infinity;
+		}
+		if (openLevel === Infinity) outside.push(line);
+	}
+	return outside;
+}
+
+/**
+ * The first cell of each table line outside the sections, lowercased. A catalogue may title some
+ * journeys and map the rest in a table; a table inside a section is that scenario's own.
+ */
+function tableIdsOutsideSections(text: string): string[] {
+	return linesOutsideSections(text).flatMap((line) => {
+		const cell = /^\s*\|([^|]+)\|/.exec(line)?.[1];
+		return cell === undefined ? [] : [cell.replace(/\s+/g, ' ').trim().toLowerCase()];
+	});
+}
+
 export interface CatalogueReport {
 	/** Heading ids the guard does not key the catalogue by. */
 	missed: string[];
 	parsed: number;
 	path: string;
-	/** Parsed ids no scenario heading carries; only reported when the catalogue has headings. */
+	/** Parsed ids that neither a heading nor a table outside the sections carries, if it has headings. */
 	unexpected: string[];
 }
 
@@ -51,12 +84,12 @@ export function checkCatalogue(path: string, text: string): CatalogueReport {
 	const parsed = [...parseScenarios(text).keys()];
 	const headings = headingIds(text);
 	const parsedSet = new Set(parsed);
-	const headingSet = new Set(headings);
+	const known = new Set([...headings, ...tableIdsOutsideSections(text)]);
 	return {
 		missed: headings.filter((id) => !parsedSet.has(id)),
 		parsed: parsed.length,
 		path,
-		unexpected: headings.length === 0 ? [] : parsed.filter((id) => !headingSet.has(id)),
+		unexpected: headings.length === 0 ? [] : parsed.filter((id) => !known.has(id)),
 	};
 }
 
@@ -85,7 +118,7 @@ export function runCheckScenarioCatalogs(root = resolve(import.meta.dir, '..', '
 		}
 		if (report.unexpected.length > 0) {
 			console.error(
-				`- ${report.path}: keyed ids with no heading: ${report.unexpected.join(', ')}`,
+				`- ${report.path}: keyed ids with no heading or table row: ${report.unexpected.join(', ')}`,
 			);
 		}
 	}

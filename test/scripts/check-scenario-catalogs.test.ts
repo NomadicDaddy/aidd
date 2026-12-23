@@ -65,6 +65,31 @@ describe('fleet scenario catalogue check', () => {
 		});
 	});
 
+	test('accepts ids that only a table outside the sections carries, and nothing looser', () => {
+		const table = '| Journey | Feature |\n| --- | --- |\n| J4-capacity | `x` |\n';
+		const mixed = `## J1-morning\n\n1. Step.\n\n## Map\n\n${table}`;
+		expect(checkCatalogue('mixed.md', mixed)).toEqual({
+			missed: [],
+			parsed: 2,
+			path: 'mixed.md',
+			unexpected: [],
+		});
+
+		// A heading the guard does not key is still named beside the table.
+		const unread = `### Test 3 - A\n\nText.\n\n## J1-morning\n\nText.\n\n## Map\n\n${table}`;
+		expect(checkCatalogue('unread.md', unread)).toMatchObject({
+			missed: ['3'],
+			unexpected: [],
+		});
+
+		// A row inside a scenario's own section is not a scenario, so keying by it is reported.
+		const inside = `### Test 3 - A\n\n${table}`;
+		expect(checkCatalogue('inside.md', inside)).toMatchObject({
+			missed: ['3'],
+			unexpected: ['j4-capacity'],
+		});
+	});
+
 	test('the gate passes an agreeing fleet, fails a disagreeing one, and fails on nothing found', async () => {
 		const root = mkdtempSync(join(tmpdir(), 'scenario-catalogs-'));
 		try {

@@ -2,6 +2,8 @@
 // scenarios a new version drops or changes, and find the ones the run's changelog entry documents.
 // A change to how catalogues are keyed runs `bun run check:scenario-catalogs` over the fleet first.
 
+import { markFences } from './markdown-fences.ts';
+
 export interface ScenarioLoss {
 	/** The scenario's number, or a table row's first cell. */
 	id: string;
@@ -40,8 +42,7 @@ function tableRow(lines: readonly string[], index: number): [string, string] | u
 	return [id, cells.slice(1).join(' | ')];
 }
 
-function tableRows(text: string): [string, string][] {
-	const lines = text.split(/\r?\n/);
+function tableRows(lines: readonly string[]): [string, string][] {
 	return lines.flatMap((_, index) => {
 		const row = tableRow(lines, index);
 		return row === undefined ? [] : [row];
@@ -55,8 +56,14 @@ function tableRows(text: string): [string, string][] {
 const HEADING = /^(#{1,6})[ \t]+(.*)$/;
 const NUMBERED_TITLE = /^(?:(\d+)\.|Scenario[ \t]+(\d+(?:\.\d+)*):)[ \t]+(.*)$/;
 
+// `## J1-morning-review (MVP)` or `## J21 — Integrity review` (deeper): one letter and digits, then
+// a hyphen or dash. The rest of the title stays in the scenario's text, so a new title is a change.
+const JOURNEY_TITLE = /^([a-z]\d+)[ \t]*[-–—][ \t]*(.*)$/i;
+
 interface Section {
 	id: string;
+	/** Whether a journey heading opened it. */
+	journey: boolean;
 	level: number;
 	parts: string[];
 }
@@ -66,15 +73,27 @@ function headingLevel(line: string): number {
 	return HEADING.exec(line)?.[1]?.length ?? 0;
 }
 
-/** The scenario a heading opens: `## 3. Title`, or `#### Scenario 1.2: Title`. */
-function numberedSection(line: string, level: number): Section | undefined {
-	const title = NUMBERED_TITLE.exec(HEADING.exec(line)?.[2] ?? '');
-	if (title === null) return undefined;
-	return { id: title[1] ?? title[2] ?? '', level, parts: [title[3] ?? ''] };
+function journeySection(title: string, level: number): Section | undefined {
+	const match = JOURNEY_TITLE.exec(title);
+	if (match === null) return undefined;
+	return { id: match[1] ?? '', journey: true, level, parts: [match[2] ?? ''] };
+}
+
+function numberedSection(title: string, level: number): Section | undefined {
+	const match = NUMBERED_TITLE.exec(title);
+	if (match === null) return undefined;
+	const id = match[1] ?? match[2] ?? '';
+	return { id, journey: false, level, parts: [match[3] ?? ''] };
+}
+
+/** The scenario a heading opens: `## 3. Title`, `#### Scenario 1.2: Title` or `## J1-title`. */
+function scenarioSection(line: string, level: number): Section | undefined {
+	const title = HEADING.exec(line)?.[2] ?? '';
+	return journeySection(title, level) ?? numberedSection(title, level);
 }
 
 /**
- * What a line does to the open scenario: a numbered heading at its level or above opens the next,
+ * What a line does to the open scenario: a scenario heading at its level or above opens the next,
  * any other heading at its level or above (or a `---` rule) closes it, and everything else,
  * deeper headings included, belongs to it.
  */
@@ -82,38 +101,12 @@ function nextSection(line: string, open: Section | undefined): 'close' | Section
 	const level = headingLevel(line);
 	if (level === 0) return /^---\s*$/.test(line) ? 'close' : undefined;
 	if (open !== undefined && level > open.level) return undefined;
-	return numberedSection(line, level) ?? 'close';
+	return scenarioSection(line, level) ?? 'close';
 }
 
-/** Each numbered heading's whole section, nested headings and their bodies included. */
-// A fence opens on three or more backticks or tildes. It closes, as in CommonMark, only on a line of
-// the same character at least as long as the opener with nothing but whitespace after it, so a
-// ```sh example inside a ````md fence does not close the outer one. Leading indentation is allowed
-// on both, since catalogue fences often sit under a numbered step.
-const FENCE_OPEN = /^\s*(`{3,}|~{3,})/;
-
-function closesFence(line: string, opener: string): boolean {
-	const char = opener.startsWith('`') ? '`' : '~';
-	return new RegExp(`^\\s*${char}{${opener.length},}\\s*$`).test(line);
-}
-
-/**
- * Each line with whether it sits in a fenced code block (the fence lines included), so a shell
- * comment such as `# start the server` inside a fence is never read as a heading or a rule.
- */
-export function markFences(lines: readonly string[]): [string, boolean][] {
-	let opener: string | undefined;
-	return lines.map((line): [string, boolean] => {
-		if (opener !== undefined) {
-			if (closesFence(line, opener)) opener = undefined;
-			return [line, true];
-		}
-		opener = FENCE_OPEN.exec(line)?.[1];
-		return [line, opener !== undefined];
-	});
-}
-
-function headingSections(text: string): [string, string][] {
+/** Each scenario heading's whole section, nested headings included, and the lines outside them. */
+function headingSections(text: string): { outside: string[]; sections: Section[] } {
+	const outside: string[] = [];
 	const sections: Section[] = [];
 	let open: Section | undefined;
 	for (const [line, fenced] of markFences(text.split(/\r?\n/))) {
@@ -123,23 +116,31 @@ function headingSections(text: string): [string, string][] {
 		} else if (next !== undefined) {
 			open = next;
 			sections.push(next);
-		} else {
-			open?.parts.push(line);
+		} else if (open !== undefined) {
+			open.parts.push(line);
+		} else if (!fenced) {
+			outside.push(line);
 		}
 	}
-	return sections.map((section) => [section.id, section.parts.join(' ')]);
+	return { outside, sections };
+}
+
+function scenarioEntries(text: string): [string, string][] {
+	const { outside, sections } = headingSections(text);
+	if (sections.length === 0) return [...numberedItems(text), ...tableRows(text.split(/\r?\n/))];
+	const entries = sections.map(({ id, parts }): [string, string] => [id, parts.join(' ')]);
+	return sections.some(({ journey }) => journey) ? [...entries, ...tableRows(outside)] : entries;
 }
 
 /**
- * Scenarios by id, each as its whitespace-collapsed text without the id. A catalogue with numbered
+ * Scenarios by id, each as its whitespace-collapsed text without the id. A catalogue with scenario
  * headings is keyed by heading, each scenario being its whole section, steps and tables included.
- * Otherwise a numbered item is keyed by its number, and a table row by its first cell.
+ * One with journey headings may map its other journeys in a table, so rows outside its sections count
+ * too. Otherwise a numbered item is keyed by its number, and a table row by its first cell.
  */
 export function parseScenarios(text: string): Map<string, string> {
-	const sections = headingSections(text);
-	const entries = sections.length > 0 ? sections : [...numberedItems(text), ...tableRows(text)];
 	const scenarios = new Map<string, string>();
-	for (const [id, body] of entries) {
+	for (const [id, body] of scenarioEntries(text)) {
 		if (!scenarios.has(keyOf(id))) scenarios.set(keyOf(id), collapse(body));
 	}
 	return scenarios;

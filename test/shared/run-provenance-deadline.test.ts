@@ -10,6 +10,9 @@ import {
 } from '../../shared/src/run-provenance-resolve.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // The provenance probe runs git status, which runs the repository's own core.fsmonitor program,
 // and the backend awaits it before admitting a run, so a monitor that never returns held the run

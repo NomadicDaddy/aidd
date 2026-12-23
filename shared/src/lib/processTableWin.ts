@@ -12,8 +12,11 @@
  *
  * Toolhelp reports every process's ParentProcessId from the snapshot itself, dead parent or not.
  * The start time needs a per-pid OpenProcess, which system processes refuse; those rows keep
- * their pid/ppid and simply carry no token (the identity check degrades to ppid, as on a POSIX
- * table without `lstart`).
+ * their pid/ppid and carry no token, and nothing without a token is ever stopped.
+ *
+ * That OpenProcess comes after the snapshot, so a listed process may have ended by then and its
+ * number gone to a new one. The clock is read before the snapshot, and a start time that isn't
+ * earlier than that belongs to such a newcomer: the row then carries no token either.
  *
  * Everything here is additive risk: a failure to load, or any throw, returns null and the caller
  * falls back to the PowerShell probe.
@@ -47,6 +50,7 @@ interface Kernel32 {
 		kernel: Uint8Array,
 		user: Uint8Array,
 	) => number;
+	GetSystemTimeAsFileTime: (time: Uint8Array) => void;
 	OpenProcess: (access: number, inherit: number, pid: number) => bigint;
 	Process32FirstW: (snapshot: bigint, entry: Uint8Array) => number;
 	Process32NextW: (snapshot: bigint, entry: Uint8Array) => number;
@@ -66,6 +70,7 @@ async function loadKernel32(): Promise<Kernel32 | null> {
 				args: [FFIType.u64, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr],
 				returns: FFIType.i32,
 			},
+			GetSystemTimeAsFileTime: { args: [FFIType.ptr], returns: FFIType.void },
 			OpenProcess: { args: [FFIType.u32, FFIType.i32, FFIType.u32], returns: FFIType.u64 },
 			Process32FirstW: { args: [FFIType.u64, FFIType.ptr], returns: FFIType.i32 },
 			Process32NextW: { args: [FFIType.u64, FFIType.ptr], returns: FFIType.i32 },
@@ -77,12 +82,20 @@ async function loadKernel32(): Promise<Kernel32 | null> {
 	return kernel32;
 }
 
+/** Eight bytes Windows filled with a FILETIME, as 100ns ticks. */
+function ticks(time: Uint8Array): bigint {
+	return new DataView(time.buffer).getBigUint64(0, true);
+}
+
 /**
- * Process creation time as an opaque equality token (FILETIME, 100ns ticks). A recycled pid gets
- * a new creation time, so (pid, startId) survives pid reuse — which is the whole point of the
- * token in the reaper's identity check.
+ * Process creation time as a token (FILETIME, 100ns ticks). A reused pid gets a new creation time,
+ * so (pid, startId) names one process where the pid alone does not.
+ * @param api The loaded calls.
+ * @param pid The process number.
+ * @param listedAt When the list was about to be taken, on the same clock.
+ * @returns The token, or undefined when it can't be read or belongs to a later process.
  */
-function readStartId(api: Kernel32, pid: number): string | undefined {
+function readStartId(api: Kernel32, pid: number, listedAt: bigint): string | undefined {
 	const handle = api.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
 	if (handle === 0n) return undefined; // ACCESS_DENIED for system processes: not an error.
 	try {
@@ -96,8 +109,8 @@ function readStartId(api: Kernel32, pid: number): string | undefined {
 			new Uint8Array(8),
 		);
 		if (ok === 0) return undefined;
-		const view = new DataView(creation.buffer);
-		return view.getBigUint64(0, true).toString();
+		const created = ticks(creation);
+		return created < listedAt ? created.toString() : undefined;
 	} finally {
 		api.CloseHandle(handle);
 	}
@@ -120,6 +133,9 @@ export async function listProcessTableNative(): Promise<null | ProcessTableEntry
 	if (!api) return null;
 
 	try {
+		const now = new Uint8Array(8);
+		api.GetSystemTimeAsFileTime(now);
+		const listedAt = ticks(now);
 		const snapshot = api.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 		if (snapshot === 0n || snapshot === INVALID_HANDLE_VALUE) return null;
 
@@ -134,7 +150,7 @@ export async function listProcessTableNative(): Promise<null | ProcessTableEntry
 				const pid = view.getUint32(OFFSET_PROCESS_ID, true);
 				const ppid = view.getUint32(OFFSET_PARENT_PROCESS_ID, true);
 				if (pid > 0) {
-					const startId = readStartId(api, pid);
+					const startId = readStartId(api, pid, listedAt);
 					const name = readExeName(view);
 					entries.push({
 						...(name === undefined ? {} : { name }),

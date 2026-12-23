@@ -1,6 +1,6 @@
 import { stderr as processStderr, stdout as processStdout } from 'node:process';
 
-import { killProcessTree } from '../../../shared/src/lib/processTree.ts';
+import { stopChildTree } from '../../../shared/src/lib/processStop.ts';
 import { withoutAgentMarker } from '../../../shared/src/subprocess-env.ts';
 
 /**
@@ -167,7 +167,7 @@ export async function runTestPhase(
 		stalledFor = Math.round(idleMs);
 		// The workers are separate processes, so killing the `bun test` parent alone would leave
 		// the parked one holding its fixtures and temp tree.
-		await killProcessTree(child.pid);
+		await stopChildTree(child.pid);
 		break;
 	}
 
@@ -190,7 +190,7 @@ async function registerSpawn(
 	try {
 		await onSpawn(pid);
 	} catch (err) {
-		await killProcessTree(pid);
+		await stopChildTree(pid);
 		await exited;
 		throw err;
 	}

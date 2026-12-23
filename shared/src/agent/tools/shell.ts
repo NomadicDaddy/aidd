@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { credentialStoreAt, credentialStoreRefusal } from '../../lib/credential-paths.ts';
 import { resolveProgramCommand } from '../../lib/executables.ts';
-import { killProcessTree, stopProcessTree, type TreeStopReport } from '../../lib/processTree.ts';
+import { stopChildTree, type StopReport } from '../../lib/processStop.ts';
 import { agentMarkerEnv, buildToolSubprocessEnv } from '../../subprocess-env.ts';
 import { augmentEnvPathForGitBash, resolvedBash } from './bash-runtime.ts';
 import {
@@ -44,7 +44,7 @@ function abortReason(signal: AbortSignal | undefined): string {
 
 // A cancellation that could not confirm the whole tree is gone says so in the tool result,
 // instead of reading as a clean stop while a descendant keeps working.
-function incompleteStop(report: TreeStopReport): string {
+function incompleteStop(report: StopReport): string {
 	if (report.complete) return '';
 	if (!report.tableRead) {
 		return 'WARNING: cleanup incomplete: the process table could not be read, so child processes may still be running';
@@ -137,14 +137,13 @@ export async function runBash(
 		const aborted = exitResult === 'aborted';
 
 		if (timedOut) {
-			// The Windows tree enumeration inside killProcessTree is bounded by this budget and
-			// degrades to a root-only kill if the snapshot does not arrive in time; proc.exited
-			// resolves as soon as the root dies either way.
-			await Promise.race([proc.exited, killProcessTree(proc.pid, 250)]);
+			// Reading the process list is bounded by this budget; without it only the root is
+			// stopped, and proc.exited resolves as soon as that is gone either way.
+			await Promise.race([proc.exited, stopChildTree(proc.pid, { timeoutMs: 250 })]);
 		}
 		// Cancellation waits for the whole tree instead of racing the root's exit: a descendant
 		// left running would keep working after the run reported it stopped.
-		const cleanup = aborted ? incompleteStop(await stopProcessTree(proc.pid)) : '';
+		const cleanup = aborted ? incompleteStop(await stopChildTree(proc.pid)) : '';
 
 		// A killed tree can leave a pipe open past its own death; after a cancellation the output
 		// is partial anyway, so the stop is not held up a full second waiting for it.
@@ -229,7 +228,7 @@ async function stoppedGrep(
 	signal: AbortSignal | undefined,
 	deadlineMs: number,
 ): Promise<string> {
-	const cleanup = incompleteStop(await stopProcessTree(pid));
+	const cleanup = incompleteStop(await stopChildTree(pid));
 	const message =
 		stop === 'aborted'
 			? `ERROR: grep aborted: ${abortReason(signal)}`

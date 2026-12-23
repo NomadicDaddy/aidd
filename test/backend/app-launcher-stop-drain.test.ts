@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { isProcessAlive, killProcessTree } from 'aidd-shared/lib/processTree';
+import { stopChildTree } from 'aidd-shared/lib/processStop';
+import { isProcessAlive } from 'aidd-shared/lib/processTree';
 import { type AsyncRemoteCallback, drizzle as drizzleProxy } from 'drizzle-orm/sqlite-proxy';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,6 +20,7 @@ import {
 import { AppLauncherService } from '../../backend/src/services/appLauncher/launcher.ts';
 import { HttpError } from '../../backend/src/services/errors.ts';
 import { ProjectService } from '../../backend/src/services/projectService.ts';
+import { allowProcessStops, stopReported } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { insertLaunchRow } from './_helpers/app-launcher-db.ts';
 import {
@@ -108,6 +110,8 @@ async function waitForMarker(projectDir: string): Promise<void> {
 	await until(() => existsSync(join(projectDir, 'dev-marker.txt')));
 }
 
+allowProcessStops();
+
 describe('a stop and the stopped child exit handling', () => {
 	test('waits for the exit status write and writes after it', async () => {
 		const { projectDir, projectId, root } = await launchedProject();
@@ -188,7 +192,7 @@ describe('a stop and the stopped child exit handling', () => {
 			command: 'bun run dev',
 			pid: other.pid,
 			projectDir,
-			startedAt: 1,
+			startedAt: Date.now(),
 			status: 'running',
 			stoppedAt: null,
 		});
@@ -198,7 +202,7 @@ describe('a stop and the stopped child exit handling', () => {
 			expect((await service.stop(projectId)).status).toBe('stopped');
 			await until(() => !isProcessAlive(other.pid));
 		} finally {
-			await killProcessTree(other.pid);
+			other.kill();
 			await other.exited;
 			gated.sqlite.close();
 		}
@@ -245,7 +249,7 @@ describe('a replacement start while the previous exit write is held', () => {
 		await waitForMarker(project.projectDir);
 		gated.writes.length = 0;
 		gated.holdNextUpdate();
-		await killProcessTree(first.pid ?? 0);
+		await stopChildTree(first.pid ?? 0);
 		await until(() => gated.writes.some((write) => write.startsWith('held')));
 		return { ...project, first, gated, held: gated.writes[0] ?? '', service };
 	}
@@ -312,7 +316,7 @@ describe('a replacement start while the previous exit write is held', () => {
 			});
 			await until(() => gated.state.readsHeld === 1);
 			gated.holdNextUpdate();
-			await killProcessTree(first.pid ?? 0);
+			await stopChildTree(first.pid ?? 0);
 			await until(() => gated.writes.some((write) => write.startsWith('held')));
 			const held = gated.writes[0] ?? '';
 			gated.releaseRead();
@@ -330,7 +334,7 @@ describe('a replacement start while the previous exit write is held', () => {
 			const marker = await Bun.file(join(projectDir, 'dev-marker.txt'))
 				.text()
 				.catch(() => '');
-			if (Number(marker) > 0) await killProcessTree(Number(marker));
+			if (Number(marker) > 0) await stopReported(Number(marker), Date.now());
 			// Killing settles no exit write, so the drain must succeed before the close; a failed
 			// drain throws first and leaves the database open under its pending write (#70355, #70360).
 			await drainLaunch(service, projectId);

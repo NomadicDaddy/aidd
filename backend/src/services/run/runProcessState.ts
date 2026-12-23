@@ -1,5 +1,5 @@
 import { isProcessDefinitelyGone, isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
-import { killProcessTree } from 'aidd-shared/lib/processTree';
+import { stopOwned } from 'aidd-shared/lib/processStop';
 import {
 	activeRunFilePath,
 	CLI_ACTIVE_RUN_STALE_MS,
@@ -100,7 +100,7 @@ const KILL_SETTLE_MS = 3_000;
  */
 export async function endRunProcess(pid: number, startId: null | string): Promise<boolean> {
 	const confirmed = (await runProcessLiveness(pid, startId)) === 'alive';
-	if (confirmed) await killProcessTree(pid).catch(() => undefined);
+	if (confirmed && startId !== null) await stopOwned([{ pid, startId }]).catch(() => undefined);
 	const isGone = async (): Promise<boolean> =>
 		confirmed
 			? await isProcessDefinitelyGone(pid, startId ?? undefined)

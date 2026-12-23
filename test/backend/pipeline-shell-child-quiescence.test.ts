@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { ShellCommandRunner } from '../../backend/src/services/pipeline/shellCommandRunner.ts';
 import { stepContainment } from '../../backend/src/services/pipeline/shellQuiescence.ts';
 import { CONTAINED_LAUNCHER } from '../../shared/src/lib/containedLauncher.ts';
-import { isProcessAlive, killProcessTree } from '../../shared/src/lib/processTree.ts';
+import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
+import { allowProcessStops, stopReported } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { refuseSignals, spawnSleeper } from './_helpers/run-process-fixture.ts';
@@ -37,6 +38,8 @@ async function withFolder(run: (dir: string) => Promise<void>): Promise<void> {
 	}
 }
 
+allowProcessStops();
+
 describe('a shell step ends only when nothing it started is running', () => {
 	test('an ordinary command still completes', async () => {
 		await withFolder(async (dir) => {
@@ -62,13 +65,15 @@ describe('a shell step ends only when nothing it started is running', () => {
 			);
 			const result = await runner(dir).run(`"${bunPath}" spawn.ts`, dir, SESSION);
 			const pid = Number(/spawned (\d+)/.exec(result.outputSummary ?? '')?.[1]);
+			const reportedAt = Date.now();
 			try {
 				expect(result.ok).toBe(true);
 				expect(result.outputSummary).toContain('aidd stopped');
 				await Bun.sleep(2_500);
 				expect(existsSync(late)).toBe(false);
 			} finally {
-				if (Number.isInteger(pid) && isProcessAlive(pid)) await killProcessTree(pid);
+				if (Number.isInteger(pid) && isProcessAlive(pid))
+					await stopReported(pid, reportedAt);
 			}
 		});
 	});

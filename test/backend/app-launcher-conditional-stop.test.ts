@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isProcessAlive, killProcessTree } from 'aidd-shared/lib/processTree';
+import { isProcessAlive } from 'aidd-shared/lib/processTree';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -7,6 +7,7 @@ import { canonicalProjectPath, encodeProjectId } from '../../backend/src/paths.t
 import { AppLauncherService } from '../../backend/src/services/appLauncher/launcher.ts';
 import { withProjectLock } from '../../backend/src/services/appLauncher/projectLock.ts';
 import { ProjectService } from '../../backend/src/services/projectService.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { createDb, insertLaunchRow } from './_helpers/app-launcher-db.ts';
 import { webProjectConfig, writeLongRunningProject } from './_helpers/app-launcher-project.ts';
@@ -38,27 +39,31 @@ async function setup() {
 	return { projectDir, projectId: encodeProjectId(projectDir), service, sqlite };
 }
 
+allowProcessStops();
+
 describe('a stop keyed to one launch instance', () => {
 	test('leaves a replacement the operator made before the stop took the lock', async () => {
 		const { projectDir, projectId, service, sqlite } = await setup();
 		const ours = idleProcess();
 		const theirs = idleProcess();
+		// Recorded once both run, as a launch row is: a stop needs that to know them again.
+		const startedAt = Date.now();
 		insertLaunchRow(sqlite, {
 			command: 'bun run dev',
 			pid: ours.pid,
 			projectDir,
-			startedAt: 1,
+			startedAt,
 			status: 'running',
 			stoppedAt: null,
 		});
 		try {
 			let stop: Promise<Awaited<ReturnType<typeof service.stop>>> | undefined;
 			await withProjectLock(projectDir, async () => {
-				stop = service.stop(projectId, { pid: ours.pid, startedAt: 1 });
+				stop = service.stop(projectId, { pid: ours.pid, startedAt });
 				// The operator's restart lands while the keyed stop waits for the lock.
 				sqlite
 					.query('UPDATE app_launches SET pid = ?, started_at = ? WHERE project_path = ?')
-					.run(theirs.pid, 2, projectDir);
+					.run(theirs.pid, startedAt + 1, projectDir);
 				await sleep(50);
 			});
 			const record = await stop;
@@ -67,12 +72,15 @@ describe('a stop keyed to one launch instance', () => {
 			expect(isProcessAlive(theirs.pid)).toBe(true);
 
 			// Control: keyed to the instance that is running, the same stop does stop it.
-			const stopped = await service.stop(projectId, { pid: theirs.pid, startedAt: 2 });
+			const stopped = await service.stop(projectId, {
+				pid: theirs.pid,
+				startedAt: startedAt + 1,
+			});
 			expect(stopped.status).toBe('stopped');
 			await until(() => !isProcessAlive(theirs.pid));
 		} finally {
-			await killProcessTree(ours.pid);
-			await killProcessTree(theirs.pid);
+			ours.kill();
+			theirs.kill();
 			await ours.exited;
 			await theirs.exited;
 			sqlite.close();

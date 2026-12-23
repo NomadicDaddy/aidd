@@ -22,7 +22,8 @@ import {
 	setStepRowFailureKind,
 } from '../../backend/src/services/pipeline/stepRowWriter.ts';
 import { executeStep } from '../../backend/src/services/pipeline/stepRunner.ts';
-import { isProcessAlive, killProcessTree } from '../../shared/src/lib/processTree.ts';
+import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
+import { allowProcessStops, stopReported } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
@@ -146,6 +147,8 @@ async function withPipeline(
 	}
 }
 
+allowProcessStops();
+
 describe('a metadata-only shell step through executeStep', () => {
 	test('a delayed writer outside .aidd/ is stopped before the step completes', async () => {
 		await withPipeline(async ({ db, execute, projectDir }) => {
@@ -164,13 +167,15 @@ describe('a metadata-only shell step through executeStep', () => {
 			const outcome = await execute(`"${bunPath}" .aidd/spawn.ts`);
 			const rows = await db.select().from(pipelineStepResults);
 			const pid = Number(/spawned (\d+)/.exec(rows[0]?.outputSummary ?? '')?.[1]);
+			const reportedAt = Date.now();
 			try {
 				expect(outcome.ok).toBe(true);
 				expect(rows[0]?.status).toBe('completed');
 				await Bun.sleep(2_500);
 				expect(existsSync(late)).toBe(false);
 			} finally {
-				if (Number.isInteger(pid) && isProcessAlive(pid)) await killProcessTree(pid);
+				if (Number.isInteger(pid) && isProcessAlive(pid))
+					await stopReported(pid, reportedAt);
 			}
 		});
 	});

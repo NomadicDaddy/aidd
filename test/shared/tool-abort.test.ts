@@ -10,6 +10,9 @@ import { runAgentLoop } from '../../shared/src/agent/loop.ts';
 import { executeTool } from '../../shared/src/agent/tools/index.ts';
 import { runBash } from '../../shared/src/agent/tools/shell.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // Aborting the native loop used to stop only the provider request: an in-flight tool subprocess
 // ran on to its own timeout. The signal now reaches the subprocess, the whole tree dies, and the

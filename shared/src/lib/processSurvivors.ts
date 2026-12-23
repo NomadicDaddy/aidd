@@ -1,5 +1,5 @@
-import { sameStartSource } from './childReaperIdentity.ts';
 import { isProcessPossiblyAlive } from './processLiveness.ts';
+import { sameStartSource } from './processStart.ts';
 import {
 	listProcessTable,
 	type ProcessTableEntry,

@@ -20,6 +20,7 @@ import { acquireTestRunLock, admitTestProcess } from '../scripts/lib/test-run-lo
 import { sweepOrphanTestTempTrees } from '../scripts/lib/test-temp-root.ts';
 import { getUserConfigPath } from '../shared/src/config/read.ts';
 import { removeTempTree } from '../shared/src/lib/remove-temp-tree.ts';
+import { refuseProcessStops } from './_helpers/process-stops.ts';
 import { testTempRoot } from './_helpers/temp.ts';
 
 // The AI-call log resolves to `logs/ai-calls.jsonl` relative to cwd when no startup has set a
@@ -30,6 +31,9 @@ import { testTempRoot } from './_helpers/temp.ts';
 // it — this runs in every worker, including those the parallel wrapper owns, because it sits
 // outside the lock block below.
 disableAiCallLog();
+
+// No test may stop a real process unless its file says it starts its own (_helpers/process-stops.ts).
+refuseProcessStops();
 
 const admission = await admitTestProcess(process.cwd(), 'worker');
 if (admission.kind === 'refused') {

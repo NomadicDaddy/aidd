@@ -10,6 +10,9 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { makeStopHarness, waitFor } from './_helpers/pipeline-stop-harness.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // Session Stop on pipe_1792021713018_b4e72e97 marked the session and its step stopped at once,
 // while run_1792021713214_70b584f0 worked on for five more minutes and then completed: the step

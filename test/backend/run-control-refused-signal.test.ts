@@ -17,6 +17,9 @@ import { readCliActiveRunRecords } from '../../shared/src/metadata/active-runs.t
 import { runStopFilePath } from '../../shared/src/metadata/paths.ts';
 import { controlFixture } from './_helpers/control-fixture.ts';
 import { refuseSignals, spawnSleeper, writeRunRecord } from './_helpers/run-process-fixture.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // A run started as administrator answers every signal from an ordinary panel with EPERM. Stop and
 // Kill read that as "no such process": they marked the run ended and deleted its stop request, and

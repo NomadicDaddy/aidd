@@ -4,7 +4,7 @@ import type {
 	TerminalSessionInfo,
 } from 'aidd-shared/contracts/terminal';
 
-import { killProcessTree } from 'aidd-shared/lib/processTree';
+import { stopChildTree } from 'aidd-shared/lib/processStop';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { statSync } from 'node:fs';
 
@@ -32,8 +32,8 @@ import {
 export type { TerminalAttachment } from './sessionState.ts';
 
 export interface TerminalSessionManagerOptions {
-	/** Process-tree sweeper; injectable so unit tests never taskkill a real pid. */
-	killTree?: (pid: number) => Promise<void>;
+	/** Stops the shell and what it started; injectable so unit tests never stop a real process. */
+	killTree?: (pid: number) => Promise<unknown>;
 	listShells: () => DetectedShell[];
 	rootDir: string;
 	spawnPty: null | PtySpawn;
@@ -219,17 +219,16 @@ export class TerminalSessionManager {
 		}
 		if (session.status !== 'running' || !session.pty) return;
 		session.status = 'exited';
-		const pid = session.pty.pid;
+		// ConPTY kill usually cascades to the shell's children, but cmd/pwsh child trees can
+		// linger on Windows, so the tree is stopped too. It comes first, to take hold of the shell
+		// while it is certainly still ours. Fire-and-forget: shutdown must not block on it.
+		const killTree = this.options.killTree ?? stopChildTree;
+		void killTree(session.pty.pid).catch(() => {});
 		try {
 			session.pty.kill();
 		} catch (err) {
 			webLogger.warn({ err, sessionId: session.sessionId }, 'terminal pty kill failed');
 		}
-		// ConPTY kill usually cascades to the shell's children, but cmd/pwsh child trees can
-		// linger on Windows — sweep the tree as a fallback. Fire-and-forget: shutdown must not
-		// block on a stubborn descendant.
-		const killTree = this.options.killTree ?? killProcessTree;
-		void killTree(pid).catch(() => {});
 	}
 
 	private handleOutput(session: TerminalSession, data: string): void {

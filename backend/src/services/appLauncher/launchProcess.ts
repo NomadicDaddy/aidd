@@ -1,9 +1,7 @@
 import { resolveProgramCommand } from 'aidd-shared/lib/executables';
-import {
-	captureDescendants,
-	killCapturedDescendants,
-	killProcessTree,
-} from 'aidd-shared/lib/processTree';
+import { holdProcess, identifySince } from 'aidd-shared/lib/processHold';
+import { stopOwned } from 'aidd-shared/lib/processStop';
+import { captureDescendants } from 'aidd-shared/lib/processTree';
 import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { closeSync, mkdtempSync, openSync, readSync, rmSync, statSync } from 'node:fs';
@@ -14,7 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { webLogger } from '../../logger.ts';
 import { HttpError } from '../errors.ts';
 import { type CommandArgs, commandLabel, isPidAlive } from './shared.ts';
-import { readSpernakitPids } from './spernakitPidFiles.ts';
+import { readSpernakitPidFiles } from './spernakitPidFiles.ts';
 
 const SIGNAL_GRACE_MS = 5000;
 /** Bound on captured stdout/stderr kept in memory per launch command (tail only). */
@@ -167,39 +165,44 @@ export async function runStopCommand(projectPath: string, command: CommandArgs):
  *
  * A launch command is usually a script that starts the real servers detached, so they outlive it
  * (`bun run dev` starting Vite). A signal reaches only the process it names: the named process
- * died, this function returned satisfied, and the dev server kept the port — twice observed, each
+ * died, this function returned satisfied, and the dev server kept the port, twice observed, each
  * time needing the port holder killed by hand before the app could start again. The tree is
  * captured before the first signal, since afterwards the link to it is gone or unreliable.
+ *
+ * The number comes from a launch row or a pid file, perhaps written by an earlier panel, and may
+ * belong to another program by now. Unless the process holding it was already running when it was
+ * recorded, nothing is signalled.
  * @param pid The launched process.
+ * @param recordedAt When that number was recorded, in Unix milliseconds.
  */
-export async function stopTrackedPid(pid: number): Promise<void> {
+export async function stopTrackedPid(pid: number, recordedAt: number): Promise<void> {
 	if (pid === process.pid) {
 		webLogger.error({ pid }, 'app launcher refused to signal own pid');
 		return;
 	}
-	const descendants = await captureDescendants(pid);
+	const launched = await identifySince(pid, recordedAt);
+	const held = launched && (await holdProcess(launched));
+	if (!held) {
+		webLogger.warn({ pid }, 'app launcher left a process alone: not proven to be the launch');
+		return;
+	}
 	try {
-		process.kill(pid, 'SIGINT');
-	} catch {
-		// already exited
-	}
-	await sleep(SIGNAL_GRACE_MS);
-	if (isPidAlive(pid)) {
-		try {
-			process.kill(pid, 'SIGTERM');
-		} catch {
-			// already exited
+		const descendants = await captureDescendants(held.identity);
+		for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+			if (held.hasExited()) break;
+			await held.stop(signal);
+			await sleep(SIGNAL_GRACE_MS);
 		}
-		await sleep(SIGNAL_GRACE_MS);
-		if (isPidAlive(pid)) await killProcessTree(pid);
-	}
-	// Graceful shutdown normally takes the children with it, so this usually kills nothing.
-	const orphaned = await killCapturedDescendants(descendants);
-	if (orphaned > 0) {
-		webLogger.info(
-			{ orphaned, pid },
-			'app launcher killed processes the stopped app left holding resources',
-		);
+		// Graceful shutdown normally takes the children with it, so this usually stops nothing.
+		const { stopped } = await stopOwned([held.identity, ...descendants]);
+		if (stopped.length > 0) {
+			webLogger.info(
+				{ pid, stopped: stopped.map((entry) => entry.pid) },
+				'app launcher stopped processes the stopped app left holding resources',
+			);
+		}
+	} finally {
+		held.release();
 	}
 }
 
@@ -207,21 +210,26 @@ export async function stopTrackedPid(pid: number): Promise<void> {
  * Signals a running launch to stop: a Spernakit app through its stop script and then any pid its
  * files still name, a generic app through its tracked pid.
  * @param projectPath The launched project.
- * @param pid The generic launch's pid.
+ * @param launch The launch row's pid and when it was recorded, used for a generic launch.
+ * @param launch.pid The launched process.
+ * @param launch.startedAt When the row was written, just after the process started.
  * @param spernakitStop The Spernakit stop command, for a Spernakit launch only.
  * @throws HttpError 500 when a generic launch has no pid.
  */
 export async function signalAppStop(
 	projectPath: string,
-	pid: null | number,
+	launch: { pid: null | number; startedAt: null | number },
 	spernakitStop: CommandArgs | undefined,
 ): Promise<void> {
 	if (spernakitStop) {
 		await runStopCommand(projectPath, spernakitStop);
-		const livePids = (await readSpernakitPids(projectPath)).filter(isPidAlive);
-		for (const livePid of livePids) await stopTrackedPid(livePid);
+		const live = (await readSpernakitPidFiles(projectPath)).filter(({ pid }) =>
+			isPidAlive(pid),
+		);
+		for (const { modifiedAt, pid } of live) await stopTrackedPid(pid, modifiedAt);
 		return;
 	}
+	const { pid, startedAt } = launch;
 	if (pid === null) throw new HttpError('Launch row has no pid', 500);
-	if (isPidAlive(pid)) await stopTrackedPid(pid);
+	if (isPidAlive(pid)) await stopTrackedPid(pid, startedAt ?? 0);
 }

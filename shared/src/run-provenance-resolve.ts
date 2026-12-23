@@ -10,7 +10,7 @@
  * still typechecks without the Bun global.
  */
 import { gitExecutable } from './lib/executables.ts';
-import { stopProcessTree } from './lib/processTree.ts';
+import { stopChildTree } from './lib/processStop.ts';
 import {
 	type AiddGitProbe,
 	type AiddGitProbeResult,
@@ -101,7 +101,7 @@ export async function boundedCommand(
 	if (done === 'timeout') {
 		// A best effort: a process git started that has already left git's tree can't be found
 		// from it, so the probe stops waiting whatever the stop reports.
-		await stopProcessTree(proc.pid);
+		await stopChildTree(proc.pid);
 		return FAILED_PROBE;
 	}
 	const [exit, text] = done;

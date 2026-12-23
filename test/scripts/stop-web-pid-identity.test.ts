@@ -3,17 +3,19 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { readProcessEntry } from '../../shared/src/lib/processTable.ts';
+import { identifySince } from '../../shared/src/lib/processHold.ts';
 import { isProcessAlive } from '../../shared/src/lib/processTree.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import {
 	findOrphanedSocketPids,
-	killProcessTree,
 	readPidFile,
 	stopPidFileProcess,
 } from '../../scripts/lib/stop-web/process-control.ts';
 
+import { allowProcessStops } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+
+allowProcessStops();
 
 // A stale logs/backend.pid can name a pid that Windows has since given to an unrelated process.
 // stop:web --force must leave that process alone and only stop the backend the file recorded.
@@ -67,7 +69,6 @@ describe('stop-web liveness', () => {
 		});
 		try {
 			expect(findOrphanedSocketPids(3210, () => ['2147483646'])).toBeNull();
-			expect(await quietly(() => killProcessTree(2_147_483_646, 'test'))).toBe(false);
 		} finally {
 			spy.mockRestore();
 		}
@@ -78,11 +79,7 @@ describe('stop-web pid identity', () => {
 	test('leaves a live process alone when its start time is not the recorded one', async () => {
 		const pid = spawnSleeper();
 		const logs = await logsWith(JSON.stringify({ pid, startId: 'recorded-backend' }));
-		const stopped = await quietly(() =>
-			stopPidFileProcess(logs, 3210, () =>
-				Promise.resolve({ pid, ppid: 0, startId: 'someone-else' }),
-			),
-		);
+		const stopped = await quietly(() => stopPidFileProcess(logs, 3210));
 		expect(stopped).toBe(false);
 		expect(isProcessAlive(pid)).toBe(true);
 		expect(existsSync(join(logs, 'backend.pid'))).toBe(false);
@@ -91,16 +88,14 @@ describe('stop-web pid identity', () => {
 	test('refuses a record with no start time, since it cannot prove identity', async () => {
 		const pid = spawnSleeper();
 		const logs = await logsWith(JSON.stringify({ pid }));
-		const stopped = await quietly(() =>
-			stopPidFileProcess(logs, 3210, () => Promise.resolve({ pid, ppid: 0, startId: 'x' })),
-		);
+		const stopped = await quietly(() => stopPidFileProcess(logs, 3210));
 		expect(stopped).toBe(false);
 		expect(isProcessAlive(pid)).toBe(true);
 	});
 
 	test('stops the recorded backend when its start time matches', async () => {
 		const pid = spawnSleeper();
-		const entry = await readProcessEntry(pid);
+		const entry = await identifySince(pid, Date.now());
 		expect(entry?.startId).toBeDefined();
 		const logs = await logsWith(JSON.stringify({ pid, startId: entry?.startId }));
 		const stopped = await quietly(() => stopPidFileProcess(logs, 3210));

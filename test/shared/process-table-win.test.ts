@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
 import { listProcessTableNative } from '../../shared/src/lib/processTableWin.ts';
-import { killProcessTree } from '../../shared/src/lib/processTree.ts';
 
 // The native Toolhelp probe is the reason the reaper works at all on Windows: the PowerShell/WMI
 // fallback costs 3-4s, and a backend that spawns its children and exits inside that window is
@@ -33,7 +32,7 @@ windowsOnly('listProcessTableNative', () => {
 			expect(row).toBeDefined();
 			expect(row?.ppid).toBe(process.pid);
 		} finally {
-			await killProcessTree(child.pid);
+			child.kill();
 		}
 	});
 

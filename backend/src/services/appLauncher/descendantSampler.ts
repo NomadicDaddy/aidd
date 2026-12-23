@@ -1,4 +1,7 @@
-import { type CapturedDescendant, captureDescendants } from 'aidd-shared/lib/processTree';
+import type { ProcessIdentity } from 'aidd-shared/lib/processOwnership';
+
+import { holdChild } from 'aidd-shared/lib/processHold';
+import { captureDescendants } from 'aidd-shared/lib/processTree';
 
 /** How often a settled app's process tree is re-sampled, so an exit has a recent snapshot. */
 const DESCENDANT_SAMPLE_MS = 15_000;
@@ -25,7 +28,7 @@ const EARLY_SAMPLE_DELAYS_MS = [250, 750, 1_500, 3_000, 6_000] as const;
  * then died.
  */
 export class DescendantSampler {
-	private readonly samples = new Map<string, CapturedDescendant[]>();
+	private readonly samples = new Map<string, ProcessIdentity[]>();
 	private readonly timers = new Map<string, ReturnType<typeof setInterval>>();
 	private readonly earlyTimers = new Map<string, ReturnType<typeof setTimeout>[]>();
 	private readonly isLive: (projectPath: string) => boolean;
@@ -41,12 +44,15 @@ export class DescendantSampler {
 	 * that appear later, which is the usual case. The timer is unref'd so it never holds the
 	 * panel open.
 	 * @param projectPath The launched project.
-	 * @param pid The launched process.
+	 * @param pid The launched process, just started by this one.
 	 */
 	start(projectPath: string, pid: number): void {
+		const launched = holdChild(pid);
 		const sample = async (): Promise<void> => {
-			if (!this.isLive(projectPath)) return;
-			const descendants = await captureDescendants(pid);
+			const root = await launched;
+			root?.release();
+			if (root === null || !this.isLive(projectPath)) return;
+			const descendants = await captureDescendants(root.identity);
 			if (descendants.length > 0) this.samples.set(projectPath, descendants);
 		};
 		void sample();
@@ -66,7 +72,7 @@ export class DescendantSampler {
 	 * @param projectPath The launched project.
 	 * @returns Its most recent descendants, or an empty list when none were ever seen.
 	 */
-	stop(projectPath: string): CapturedDescendant[] {
+	stop(projectPath: string): ProcessIdentity[] {
 		const timer = this.timers.get(projectPath);
 		if (timer) clearInterval(timer);
 		this.timers.delete(projectPath);

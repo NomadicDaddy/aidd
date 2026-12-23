@@ -12,6 +12,9 @@ import {
 import { phaseMarksIn } from '../../scripts/lib/test-run/phase-marks.ts';
 import { ownTestRun, realOwnershipDeps } from '../../scripts/lib/test-run/run-ownership.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 4: a delegate
 // whose holder dies resumes the run (no new-run cleanup) and keeps any rival out. The registration

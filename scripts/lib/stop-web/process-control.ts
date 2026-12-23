@@ -1,7 +1,13 @@
+import {
+	type HeldProcess,
+	holdProcess,
+	openProcess,
+	type OpenProcess,
+} from 'aidd-shared/lib/processHold';
 import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
-import { readProcessEntry } from 'aidd-shared/lib/processTable';
+import { stopOwned } from 'aidd-shared/lib/processStop';
 import { parseWebPidRecord, type WebPidRecord } from 'aidd-shared/lib/webPidRecord';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -90,73 +96,70 @@ export async function waitForPortReleased(port: number, timeoutMs: number): Prom
 	}
 }
 
-async function waitForExit(pid: number, timeoutMs: number): Promise<boolean> {
+async function waitForExit(held: HeldProcess, timeoutMs: number): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
-		if (!isProcessPossiblyAlive(pid)) return true;
-		await Bun.sleep(250);
-	}
-	return !isProcessPossiblyAlive(pid);
+	while (!held.hasExited() && Date.now() < deadline) await Bun.sleep(250);
 }
 
-export async function killProcessTree(pid: number, label: string): Promise<boolean> {
-	if (pid === process.pid) {
-		console.log(`   Refusing to stop current process (${label}, PID ${pid})`);
-		return false;
+/**
+ * Stops the held backend and everything proven to descend from it. POSIX asks first and waits up
+ * to ten seconds; Windows has no such signal, so there it is ended outright.
+ */
+async function stopHeldBackend(held: HeldProcess, label: string): Promise<boolean> {
+	const { pid } = held.identity;
+	if (process.platform !== 'win32') {
+		await held.stop('SIGTERM');
+		await waitForExit(held, 10_000);
 	}
-
-	try {
-		if (process.platform === 'win32') {
-			execFileSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'pipe' });
-		} else {
-			process.kill(pid, 'SIGTERM');
-			if (!(await waitForExit(pid, 10_000))) {
-				process.kill(pid, 'SIGKILL');
-			}
-		}
+	const { survivors } = await stopOwned([held.identity], { timeoutMs: 5_000 });
+	if (survivors.length === 0) {
 		console.log(`   Stopped process ${pid} (${label})`);
 		return true;
-	} catch {
-		if (!isProcessPossiblyAlive(pid)) {
-			console.log(`   Process ${pid} already exited (${label})`);
-			return true;
-		}
-		console.log(`   Could not stop process ${pid} (${label})`);
-		return false;
 	}
+	console.log(`   Could not stop process ${survivors.join(', ')} (${label})`);
+	return false;
 }
 
 /**
  * Force-stops the backend named by `backend.pid`, but only when the live process at that pid has
  * the start time the backend recorded. A crashed backend leaves its file behind, and the pid it
- * names can belong to any process by the time someone runs `stop:web --force`; `taskkill /T`
- * would take that process's whole tree with it. The file is removed once it no longer names a
- * live backend, never before the kill.
+ * names can belong to any process by the time someone runs `stop:web --force`. The file is removed
+ * once it no longer names a live backend, never before the stop.
  */
 export async function stopPidFileProcess(
 	logsDir: string,
 	port: number,
-	readEntry: typeof readProcessEntry = readProcessEntry,
+	open: OpenProcess = openProcess,
 ): Promise<boolean> {
 	const record = readPidFile(logsDir);
 	if (record === null) return false;
-	const live = await readEntry(record.pid);
-	if (!live) {
-		console.log(`   Stale ${pidFileName}.pid found for PID ${record.pid}; cleaned up`);
+	const { pid, startId } = record;
+	const file = `${pidFileName}.pid`;
+	if (pid === process.pid) {
+		console.log(`   Refusing to stop current process (PID ${pid})`);
+		return false;
+	}
+	if (!isProcessPossiblyAlive(pid)) {
+		console.log(`   Stale ${file} found for PID ${pid}; cleaned up`);
 		removePidFile(logsDir);
 		return false;
 	}
-	if (!record.startId || live.startId !== record.startId) {
+	const held = startId === undefined ? null : await holdProcess({ pid, startId }, open);
+	if (held === null) {
 		console.log(
-			`   PID ${record.pid} in ${pidFileName}.pid is not the recorded backend (its start time differs); leaving it alone`,
+			`   PID ${pid} in ${file} is not the recorded backend, or can't be proven to be; leaving it alone`,
 		);
 		removePidFile(logsDir);
 		return false;
 	}
-	console.log(`   Found web backend via ${pidFileName}.pid (PID ${record.pid})`);
-	const killed = await killProcessTree(record.pid, `web port ${port}`);
-	if (killed) removePidFile(logsDir);
-	return killed;
+	try {
+		console.log(`   Found web backend via ${file} (PID ${pid})`);
+		const stopped = await stopHeldBackend(held, `web port ${port}`);
+		if (stopped) removePidFile(logsDir);
+		return stopped;
+	} finally {
+		held.release();
+	}
 }
 
 /**

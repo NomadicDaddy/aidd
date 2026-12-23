@@ -1,77 +1,91 @@
 /**
- * Growing the reaper's tracked descendant set from a process-table snapshot.
+ * The processes a reaper has proven to belong to its run, each held open.
  *
- * Split from childProcessReaper.ts to keep that file under the 300-line ceiling. The kill decisions
- * live there; this is only the bookkeeping that decides which pids belong to the run at all.
+ * Holding matters on Windows: while a process is held its number can't be given to another, so a
+ * shell that started a server and exited still vouches for that server on the next reading. A
+ * process that has exited is let go once a reading begun after its exit has shown every child it
+ * left, so a long run doesn't collect one open handle per command.
  */
 
+import type { RecordedProcess } from './processSurvivors.ts';
 import type { ProcessTableEntry } from './processTable.ts';
 
-import { childPredatesParent, linkIsSound } from './childReaperIdentity.ts';
+import { type HeldProcess, holdProcess, type OpenProcess } from './processHold.ts';
+import { findOwned, identityKey, type ProcessIdentity } from './processOwnership.ts';
 
-export interface DescendantTracking {
-	/** pid -> row recorded at first observation. Mutated in place; dead pids are kept on purpose. */
-	descendants: Map<number, ProcessTableEntry>;
-	/**
-	 * Tracked pids observed gone from a snapshot. Mutated in place. They keep the children already
-	 * recorded through them, but adopt no new ones — see the retirement note below.
-	 */
-	retired: Set<number>;
-	rootPid: number;
-	/** The root's row as first observed, if we have seen it yet. */
-	rootRow: ProcessTableEntry | undefined;
-	rootVerified: boolean;
+interface Tracked {
+	/** When the process was first seen to have exited, in Unix milliseconds. */
+	exitedBy?: number;
+	held: HeldProcess;
+	identity: ProcessIdentity;
 }
 
-/**
- * Fold a snapshot into the tracked set: record the root's row, latch verification if the table
- * proves the root is our child, and take the transitive closure of its descendants to a fixpoint.
- *
- * A pid joins when its parent is the root or an already-tracked descendant — including a dead one
- * recorded in an earlier snapshot, which is deliberate: the intermediate shell that spawned a
- * leaked server usually exits, and dropping the link with it would leave the server unattributable
- * to the run.
- *
- * Two guards keep that from turning into a liability once the OS reissues a pid we are still
- * tracking. `linkIsSound` rejects a parent that is *present* under a different token. Retirement
- * covers the case that has no token to compare and that actually bit us: a tracked pid that is
- * simply gone, whose number the OS then hands to a process with pre-existing orphans pointing at
- * it. Any row naming it as parent from that point on is unattributable, so once a tracked pid is
- * observed gone it stops adopting. The cost is a child first seen after its intermediate died, and
- * the dense early sampling cadence exists to make that window small.
- */
-export function extendDescendants(
-	state: DescendantTracking,
-	table: ProcessTableEntry[],
-): Pick<DescendantTracking, 'rootRow' | 'rootVerified'> {
-	const { descendants, retired, rootPid } = state;
-	const tableRootRow = table.find((entry) => entry.pid === rootPid);
-	const rootRow = state.rootRow ?? tableRootRow;
-	const rootVerified =
-		state.rootVerified || rootPid === process.pid || tableRootRow?.ppid === process.pid;
+export class OwnedProcesses {
+	private closed = false;
+	private readonly holds = new Map<string, Tracked>();
+	private readonly open: OpenProcess;
+	/** Everything ever proven to belong, kept after its hold is let go. */
+	private readonly seen = new Map<string, ProcessIdentity>();
 
-	const rows = new Map<number, ProcessTableEntry>();
-	for (const entry of table) rows.set(entry.pid, entry);
-	for (const pid of descendants.keys()) if (!rows.has(pid)) retired.add(pid);
+	constructor(open: OpenProcess) {
+		this.open = open;
+	}
 
-	let added = true;
-	while (added) {
-		added = false;
-		for (const entry of table) {
-			if (entry.pid === rootPid || descendants.has(entry.pid)) continue;
-			if (entry.pid === entry.ppid) continue;
-			const linksToRoot = entry.ppid === rootPid;
-			if (!linksToRoot && !descendants.has(entry.ppid)) continue;
-			if (retired.has(entry.ppid)) continue;
-			const recordedParent = linksToRoot ? rootRow : descendants.get(entry.ppid);
-			if (!linkIsSound(recordedParent, rows.get(entry.ppid))) continue;
-			// The root is never retired — a backend that exits leaving a server behind is the leak
-			// this exists to catch — so its links carry the ordering check instead.
-			if (childPredatesParent(recordedParent, entry)) continue;
-			descendants.set(entry.pid, entry);
-			added = true;
+	/** Adds a process already proven to belong, and takes over its hold. */
+	add(held: HeldProcess, identity: ProcessIdentity = held.identity): void {
+		const key = identityKey(identity);
+		if (this.closed || this.holds.has(key)) {
+			held.release();
+			return;
+		}
+		this.holds.set(key, { held, identity });
+		if (!this.seen.has(key)) this.seen.set(key, identity);
+	}
+
+	/** Marks what has exited. Call before a reading starts, so that reading can settle it. */
+	noteExits(): void {
+		for (const tracked of this.holds.values()) {
+			if (tracked.exitedBy === undefined && tracked.held.hasExited()) {
+				tracked.exitedBy = Date.now();
+			}
 		}
 	}
 
-	return { rootRow, rootVerified };
+	/**
+	 * Adds every process a reading proves to belong, then lets go of what had exited before it.
+	 * @param table The reading.
+	 * @param startedAt When that reading began.
+	 */
+	async extend(table: readonly ProcessTableEntry[], startedAt: number): Promise<void> {
+		const parents = [...this.holds.values()].map(({ held, identity }) => ({
+			...identity,
+			held: held.keepsNumber,
+		}));
+		for (const found of findOwned(table, parents, new Set([process.pid]))) {
+			const held = await holdProcess(found, this.open);
+			if (held !== null) this.add(held, found);
+		}
+		for (const [key, { exitedBy, held }] of this.holds) {
+			if (exitedBy === undefined || exitedBy >= startedAt) continue;
+			this.holds.delete(key);
+			held.release();
+		}
+	}
+
+	/** The processes still held, each parent before its children. */
+	current(): ProcessIdentity[] {
+		return [...this.holds.values()].map(({ identity }) => identity);
+	}
+
+	/** Every process ever proven to belong, the root first. */
+	recorded(): RecordedProcess[] {
+		return [...this.seen.values()];
+	}
+
+	/** Lets go of everything; anything added later is let go at once. */
+	close(): void {
+		this.closed = true;
+		for (const { held } of this.holds.values()) held.release();
+		this.holds.clear();
+	}
 }

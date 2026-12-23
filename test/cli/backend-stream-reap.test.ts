@@ -7,7 +7,7 @@ import { defaultWebConfig, type ResolvedConfig } from 'aidd-shared/config';
 import type { SelectedWork } from 'aidd-shared/modes/types';
 
 import { parseArgs } from 'aidd-shared/args/index';
-import { isProcessAlive, killProcessTree } from 'aidd-shared/lib/processTree';
+import { isProcessAlive } from 'aidd-shared/lib/processTree';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
@@ -21,6 +21,7 @@ import {
 } from '../_helpers/leaky-server-fixture.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
+import { allowProcessStops, stopReported } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 const rootDir = join(import.meta.dir, '..', '..');
 
@@ -51,6 +52,8 @@ class LeakingChildBackend implements CLIBackend {
 	private readonly childPid: number;
 	readonly idleDefaults = { killMs: 60_000, nudgeMs: 30_000 };
 	info: LeakedServerInfo | undefined;
+	/** When the fixture last reported, so its process can be told from a later one. */
+	reportedAt = 0;
 	private readonly infoPath: string;
 	readonly name = 'native' as const;
 	orphanAliveAtBackendExit = false;
@@ -67,6 +70,7 @@ class LeakingChildBackend implements CLIBackend {
 		while ((this.info === undefined || isProcessAlive(this.childPid)) && tick < 90) {
 			if (this.info === undefined) {
 				this.info = await readLeakedServerInfo(this.infoPath);
+				this.reportedAt = Date.now();
 			}
 			if (this.info !== undefined && !this.serverRespondedOk) {
 				const response = await fetch(`http://127.0.0.1:${this.info.port}/`).catch(
@@ -85,6 +89,8 @@ class LeakingChildBackend implements CLIBackend {
 		yield { exitCode: 0, filesModified: [], type: 'done' };
 	}
 }
+
+allowProcessStops();
 
 describe('run teardown reaps leaked children (runBackendStreamLoop)', () => {
 	test(
@@ -139,7 +145,7 @@ describe('run teardown reaps leaked children (runBackendStreamLoop)', () => {
 				expect(isProcessAlive(leaked.pid)).toBe(false);
 				expect(fetch(`http://127.0.0.1:${leaked.port}/`)).rejects.toThrow();
 			} finally {
-				await killProcessTree(backend?.info?.pid);
+				if (backend?.info) await stopReported(backend.info.pid, backend.reportedAt);
 				await removeTempTree(dir);
 			}
 		},

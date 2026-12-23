@@ -16,6 +16,9 @@ import {
 } from '../../shared/src/metadata/active-runs.ts';
 import { runStopFilePath } from '../../shared/src/metadata/paths.ts';
 import { controlFixture } from './_helpers/control-fixture.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // A run whose CLI keeps working but cannot write its heartbeat (antivirus EBUSY, a full disk, a
 // starved event loop) looks stale while its pid is live. Stop used to call that dead: it marked the

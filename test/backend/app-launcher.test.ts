@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'bun:test';
 import { resolveExecutable } from 'aidd-shared/lib/executables';
-import { isProcessAlive, killProcessTree } from 'aidd-shared/lib/processTree';
+import { isProcessAlive } from 'aidd-shared/lib/processTree';
 import { canonicalProjectPath, encodeProjectId } from '../../backend/src/paths.ts';
 import {
 	runProjectCommand,
@@ -13,6 +13,7 @@ import { AppLauncherService } from '../../backend/src/services/appLauncher/launc
 import { ProjectService } from '../../backend/src/services/projectService.ts';
 import { WebSocketHub } from '../../backend/src/webSocketHub.ts';
 
+import { allowProcessStops, stopReported } from '../_helpers/process-stops.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { createDb, insertLaunchRow } from './_helpers/app-launcher-db.ts';
 import { drainLaunch, webProjectConfig } from './_helpers/app-launcher-project.ts';
@@ -127,6 +128,8 @@ async function waitForFile(path: string): Promise<string> {
 	}
 	throw lastError;
 }
+
+allowProcessStops();
 
 describe('app launcher service', () => {
 	test('spawns long-lived app commands with hidden Windows process windows', () => {
@@ -331,10 +334,12 @@ describe('app launcher service', () => {
 		const { db, sqlite } = createDb();
 		const service = new AppLauncherService({ db, projectService });
 		let childPid = 0;
+		let reportedAt = 0;
 		try {
 			const launch = await service.start(encodeProjectId(projectDir));
 			expect(launch.status).toBe('running');
 			childPid = Number(await waitForFile(join(projectDir, 'child-pid.txt')));
+			reportedAt = Date.now();
 			expect(childPid).toBeGreaterThan(0);
 
 			// The app serves for a couple of seconds first, which waitForStatus does not outlast.
@@ -353,7 +358,7 @@ describe('app launcher service', () => {
 			}
 			expect(alive).toBe(false);
 		} finally {
-			await killProcessTree(childPid);
+			await stopReported(childPid, reportedAt);
 			await drainLaunch(service, encodeProjectId(projectDir));
 			sqlite.close();
 		}

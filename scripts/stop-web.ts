@@ -155,7 +155,7 @@ export async function runStopWeb(argv: string[]): Promise<number> {
 			console.log(
 				'   Graceful shutdown did not complete. Refusing to force-kill aidd on Windows by default.',
 			);
-			console.log('   Re-run with `bun run stop:web -- --force` to use taskkill /F /T.');
+			console.log('   Re-run with `bun run stop:web -- --force` to end it outright.');
 			return 2;
 		}
 		const { killedAny, orphanedPids, orphanedSocket, unrecognizedPids } = await stopWeb(port);

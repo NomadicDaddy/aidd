@@ -1,6 +1,6 @@
 import { ChildProcessReaper } from 'aidd-shared/lib/childProcessReaper';
+import { stopChildTree } from 'aidd-shared/lib/processStop';
 import { findSurvivors } from 'aidd-shared/lib/processSurvivors';
-import { stopProcessTree } from 'aidd-shared/lib/processTree';
 import { buildProjectCommandEnv } from 'aidd-shared/subprocess-env';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -85,7 +85,7 @@ async function cleanupInstall(
 	let confirmed = true;
 	try {
 		if (result.status === 'timeout' || result.status === 'stopped') {
-			confirmed = child.pid !== undefined && (await stopProcessTree(child.pid)).complete;
+			confirmed = (await stopChildTree(child.pid)).complete;
 		}
 		await reaper.reap();
 	} catch {

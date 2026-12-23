@@ -1,5 +1,6 @@
 import { spyOn } from 'bun:test';
 
+import { guardProcessStops } from '../../../shared/src/lib/processHold.ts';
 import {
 	type CliActiveRunRecord,
 	createCliActiveRunRecord,
@@ -30,7 +31,17 @@ export function refuseSignals(pid: number): { restore: () => void; signals: unkn
 		if (signal !== 0) signals.push(signal);
 		throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' });
 	});
-	return { restore: () => spy.mockRestore(), signals };
+	// A stop on Windows goes through a handle, not process.kill, so it is refused here.
+	const allowed = guardProcessStops((identity) => {
+		if (identity.pid !== pid) return allowed?.(identity) ?? true;
+		signals.push('SIGKILL');
+		return false;
+	});
+	const restore = (): void => {
+		spy.mockRestore();
+		guardProcessStops(allowed);
+	};
+	return { restore, signals };
 }
 
 /** Writes and returns a running CLI record whose heartbeat is `ageMs` old. */

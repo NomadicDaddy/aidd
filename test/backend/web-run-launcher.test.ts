@@ -45,6 +45,9 @@ import { unusedJournalPath } from './_helpers/telemetry-journal.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 function wait(ms: number): Promise<void> {
 	return Bun.sleep(ms);
 }

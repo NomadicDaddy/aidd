@@ -6,6 +6,9 @@ import { maxToolTimeoutMs } from '../../shared/src/agent/tools/constants.ts';
 import { toolDefinitions } from '../../shared/src/agent/tools/definitions.ts';
 import { runBash } from '../../shared/src/agent/tools/shell.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // timeout_ms reached the timer unchecked: 0, -1 and Infinity fired it at once (with Node's
 // negative and overflow warnings) and a huge value outlived the idle monitor. An invalid value is

@@ -120,11 +120,11 @@ export class BackendSafetyEnvelope {
 		if (this.relay) this.options.runSignal?.removeEventListener('abort', this.relay);
 		const reapedPids = await this.reaper.reap();
 		if (reapedPids.length === 0) return undefined;
-		// Says which table the decision came from: the stale-snapshot path only runs when
-		// the teardown probe failed, and how often that happens is worth knowing.
-		const source = this.reapDiagnostic?.usedStaleTable
-			? ` (from a ${Math.round(this.reapDiagnostic.tableAgeMs / 1000)}s-old snapshot: the teardown process-table probe timed out)`
-			: '';
+		// Says when the final reading failed: only what was already known could be stopped then,
+		// and how often that happens is worth knowing.
+		const source = this.reapDiagnostic?.decided
+			? ''
+			: ' (the final process list could not be read, so there may be more)';
 		// Image name and parent, not bare pids: the numbers are meaningless by the time anyone
 		// reads the line, and a reap that killed the wrong tree is indistinguishable from a good
 		// one without them. This is the log that has to answer "what did it actually kill?".

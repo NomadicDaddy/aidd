@@ -1,4 +1,4 @@
-import { killCapturedDescendants } from 'aidd-shared/lib/processTree';
+import { stopOwned } from 'aidd-shared/lib/processStop';
 import { eq } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -150,7 +150,7 @@ export class AppLauncherService {
 		let outcome: DrainOutcome = 'none';
 		try {
 			const spernakitStop = startedAsSpernakit ? SPERNAKIT_STOP_COMMAND : undefined;
-			await signalAppStop(projectPath, current.pid, spernakitStop);
+			await signalAppStop(projectPath, current, spernakitStop);
 			// The stopped child's exit handler writes its status; markStopped must come after it.
 			outcome = await this.children.drain(projectPath, current.pid, this.exitDrainMs);
 		} finally {
@@ -226,7 +226,7 @@ export class AppLauncherService {
 			this.broadcastStatus(projectPath, status);
 			// After the status is published, so a stop still reports promptly. An intentional stop
 			// has already swept, so this normally finds nothing.
-			const killed = await killCapturedDescendants(orphans);
+			const killed = (await stopOwned(orphans)).stopped.length;
 			if (killed > 0) {
 				webLogger.info(
 					{ killed, pid, projectPath, status },

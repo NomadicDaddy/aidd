@@ -18,6 +18,9 @@ import {
 	setupRecordPath,
 } from './_helpers/audit-dependencies-fixture.ts';
 import { saturatedSuiteTestTimeoutMs } from './_helpers/orchestrator-fixture.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 const { cleanup, fixture } = createAuditDependencyFixtures();
 afterEach(cleanup);

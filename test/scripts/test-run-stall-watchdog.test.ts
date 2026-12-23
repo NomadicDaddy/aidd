@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
 import { runTestPhase } from '../../scripts/lib/test-run/stall-watchdog.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 /** Collects what the watchdog forwards, standing in for the console streams. */
 function collectingSinks(): {

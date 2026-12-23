@@ -9,6 +9,9 @@ import { grepWorkspace } from 'aidd-shared/agent/tools/shell';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+allowProcessStops();
 
 // The agent's two searches stay in the workspace and stop on time
 // (native-agent-backend clause 43, criterion 48, and clause 44). Bun.Glob took its

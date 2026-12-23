@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { BackendName } from '../plan/types.ts';
 import type { AgentEvent, PromptInput } from './types.ts';
 
-import { killProcessTree } from '../lib/processTree.ts';
+import { stopChildTree } from '../lib/processStop.ts';
 import { resolveCommand, shouldDetachProcessBackend } from './process-command.ts';
 
 // Re-exported so this module stays the single import surface for running a process backend.
@@ -197,7 +197,7 @@ export async function* runProcessBackend(
 	const abort = (): void => {
 		if (aborted) return;
 		aborted = true;
-		void killProcessTree(child.pid);
+		void stopChildTree(child.pid);
 		emit({ meta: signal.reason, reason: 'aborted', type: 'error' });
 		closed = true;
 		wake();

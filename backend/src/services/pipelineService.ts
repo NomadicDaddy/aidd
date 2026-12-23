@@ -1,4 +1,4 @@
-import { killProcessTree } from 'aidd-shared/lib/processTree';
+import { stopChildTree } from 'aidd-shared/lib/processStop';
 
 import type { WebDatabase } from '../db/client.ts';
 import type { DbCommands } from '../db/commands.ts';
@@ -208,14 +208,14 @@ export class PipelineService {
 		}
 		for (const shellProcesses of this.activeShellProcesses.values()) {
 			for (const childProcess of shellProcesses) {
+				// Before the kill: on Windows this takes hold of the shell while it is certainly
+				// still ours. Failure is non-fatal.
+				void stopChildTree(childProcess.pid).catch(() => undefined);
 				try {
 					childProcess.kill();
 				} catch {
 					// best-effort cleanup; the process may have already exited
 				}
-				void killProcessTree(childProcess.pid).catch(() => {
-					// background tree-kill; failure here is non-fatal
-				});
 			}
 		}
 	}

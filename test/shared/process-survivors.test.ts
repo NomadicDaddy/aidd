@@ -4,6 +4,8 @@ import { ChildProcessReaper } from '../../shared/src/lib/childProcessReaper.ts';
 import { findSurvivors, type RecordedProcess } from '../../shared/src/lib/processSurvivors.ts';
 import type { ProcessTableEntry } from '../../shared/src/lib/processTable.ts';
 
+import { FakeMachine } from '../_helpers/fake-machine.ts';
+
 // After a kill, a process that answered EPERM was counted as gone, so an elevated leftover was
 // never reported. A pid now counts as gone only on evidence.
 
@@ -89,14 +91,16 @@ describe('every other pid is a survivor', () => {
 });
 
 test('the reaper hands over the root and its descendants as first seen', async () => {
-	const root = { name: 'root', pid: 100, ppid: process.pid, startId: '10' };
-	const reaper = new ChildProcessReaper({
-		listTable: () => Promise.resolve([root, { ...recorded, startId: '20' }]),
-		readAncestry: () => Promise.resolve([root]),
-	});
+	const machine = new FakeMachine();
+	machine.start('root', 100, process.pid, 10);
+	machine.start('bun.exe', PID, 100, 20);
+	const reaper = new ChildProcessReaper(machine.deps);
 	expect(reaper.trackedProcesses()).toEqual([]);
-	reaper.attach(root.pid);
+	reaper.attach(100);
 	await reaper.snapshot();
 	reaper.stop();
-	expect(reaper.trackedProcesses()).toEqual([root, { ...recorded, startId: '20' }]);
+	expect(reaper.trackedProcesses()).toEqual([
+		{ pid: 100, ppid: process.pid, startId: '10' },
+		{ ...recorded, startId: '20' },
+	]);
 });

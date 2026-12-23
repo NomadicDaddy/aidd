@@ -4,7 +4,7 @@
  *
  * On Windows a hold is an open handle, so the number can't pass to another process until it is
  * released. POSIX has no such handle here: a hold rereads the start time just before the signal,
- * which leaves a gap of microseconds between the two calls.
+ * so a process that ends between the two can still leave its number to another.
  */
 
 import { openWindowsProcess } from './processHandleWin.ts';

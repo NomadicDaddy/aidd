@@ -22,6 +22,10 @@ import {
 	rootDir,
 	saturatedSuiteTestTimeoutMs,
 } from './_helpers/orchestrator-fixture.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+// Each test runs a real dependency install, which clears up whatever that install leaves running.
+allowProcessStops();
 
 const { cleanup, fixture } = createAuditDependencyFixtures();
 afterEach(cleanup);

@@ -23,9 +23,9 @@ export const SERIAL_TEST_FILES = [
 	'./test/cli/orchestrator-triumvirate.test.ts',
 	'./test/scripts/test-run-stall-watchdog.test.ts',
 	'./test/shared/child-process-reaper.test.ts',
+	'./test/shared/process-stop-real.test.ts',
 	'./test/shared/process-table-win.test.ts',
 	'./test/shared/process-table.test.ts',
-	'./test/shared/process-tree-kill.test.ts',
 ] as const;
 
 function workerCount(parallelism: number): number {

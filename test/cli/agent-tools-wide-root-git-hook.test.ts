@@ -13,6 +13,10 @@ import {
 import { gitExecutable } from 'aidd-shared/lib/executables';
 
 import { testTempDir } from '../_helpers/temp.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+// The probe that gets no answer stops the bash and the git it started.
+allowProcessStops();
 
 // The shell policy reads only the command it is given. A program that command starts can run git
 // itself, so a no-project run's git processes carry a reference-transaction hook that refuses any

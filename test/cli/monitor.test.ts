@@ -4,6 +4,10 @@ import { runProcessBackend, shouldDetachProcessBackend } from 'aidd-shared/backe
 import type { AgentEvent, CLIBackend, PromptInput } from 'aidd-shared/backends/types';
 
 import { BackendSafetyEnvelope } from '../../cli/src/orchestrator/backend-safety.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+// The abort test stops the backend process it started.
+allowProcessStops();
 
 class SilentBackend implements CLIBackend {
 	readonly name = 'native' as const;

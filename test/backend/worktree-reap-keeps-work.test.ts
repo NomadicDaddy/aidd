@@ -19,6 +19,10 @@ import {
 import { KEPT_UNPERSISTED } from '../../backend/src/services/run/worktreeReapEvidence.ts';
 import { BRANCH, branchExists, deadRun, git, iterationFile } from './_helpers/dead-run-worktree.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+// A check that misses its deadline stops the git it started.
+allowProcessStops();
 
 // The orphan sweeper used to force-remove a dead run's checkout and delete its branch with no
 // checks, losing unmerged commits and the only copy of its iteration logs

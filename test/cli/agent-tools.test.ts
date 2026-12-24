@@ -5,6 +5,10 @@ import { executeTool, toolDefinitions } from 'aidd-shared/agent/tools/index';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { allowProcessStops } from '../_helpers/process-stops.ts';
+
+// The bash timeout test stops the command it started.
+allowProcessStops();
 const ripgrepAvailable = await (async (): Promise<boolean> => {
 	try {
 		const proc = Bun.spawn(['rg', '--version'], { stdout: 'ignore', stderr: 'ignore' });

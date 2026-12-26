@@ -68,7 +68,7 @@ console.log(JSON.stringify({
 }
 
 const NOTE =
-	'A scheduled session can&#x27;t hold its work unless the recipe requires it. Untick Hold for review to schedule this one.';
+	'A scheduled session can&#x27;t hold its work unless the recipe requires it. Uncheck Hold for review to schedule this one.';
 const NOTHING = 'Nothing from this step is held for review.';
 
 describe('a held run’s details', () => {

@@ -23,8 +23,8 @@
 		"eslint-plugin-react-hooks": "7.1.1",
 		"eslint-plugin-react-refresh": "0.5.8",
 		"eslint-plugin-unused-imports": "4.4.1",
-		"globals": "17.15.0",
-		"knip": "6.56.0",
+		"globals": "17.15.1",
+		"knip": "6.58.0",
 		"mdast-util-from-markdown": "2.1.0",
 		"prettier": "3.10.3",
 		"prettier-plugin-organize-attributes": "1.0.0",
@@ -32,7 +32,7 @@
 		"prettier-plugin-tailwindcss": "0.8.1",
 		"puppeteer": "25.17.0",
 		"typescript": "6.0.3",
-		"typescript-eslint": "8.76.0"
+		"typescript-eslint": "8.77.0"
 	},
 	"engines": {
 		"bun": ">=1.4.5"
@@ -64,7 +64,7 @@
 		"aidd-tools": "bun scripts/aidd-tools.ts",
 		"advisory:audit": "bun scripts/advisory-audit.ts",
 		"advisory:sweep": "bun scripts/advisory-sweep.ts",
-		"audit:dependencies": "bun audit --ignore=GHSA-rmxm-3fg6-px4f --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-6pq8-jhm2-2vcw --ignore=GHSA-rfgr-cjwv-66j6",
+		"audit:dependencies": "bun audit",
 		"benchmark": "bun scripts/run-benchmark.ts --manifest ./benchmarks/manifest.json",
 		"benchmark:dry-run": "bun scripts/run-benchmark.ts --manifest ./benchmarks/manifest.json --dry-run",
 		"benchmark:regrade": "bun scripts/run-benchmark.ts --manifest ./benchmarks/manifest.json --regrade",

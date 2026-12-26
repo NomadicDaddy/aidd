@@ -48,14 +48,14 @@ the repository material distributed outside the npm graph.
 | [@xterm/addon-webgl](https://www.npmjs.com/package/@xterm/addon-webgl)                                 | 0.19.0  | MIT        |
 | [@xterm/xterm](https://www.npmjs.com/package/@xterm/xterm)                                             | 6.0.0   | MIT        |
 | [cmdk](https://www.npmjs.com/package/cmdk)                                                             | 1.1.1   | MIT        |
-| [lucide-react](https://www.npmjs.com/package/lucide-react)                                             | 1.94.0  | ISC        |
+| [lucide-react](https://www.npmjs.com/package/lucide-react)                                             | 1.96.0  | ISC        |
 | [react](https://www.npmjs.com/package/react)                                                           | 19.3.1  | MIT        |
 | [react-dom](https://www.npmjs.com/package/react-dom)                                                   | 19.3.1  | MIT        |
 | [react-router](https://www.npmjs.com/package/react-router)                                             | 8.5.5   | MIT        |
 | [sonner](https://www.npmjs.com/package/sonner)                                                         | 2.0.8   | MIT        |
 | [tailwind-merge](https://www.npmjs.com/package/tailwind-merge)                                         | 3.7.3   | MIT        |
 | [web-vitals](https://www.npmjs.com/package/web-vitals)                                                 | 6.2.3   | Apache-2.0 |
-| [zustand](https://www.npmjs.com/package/zustand)                                                       | 5.1.0   | MIT        |
+| [zustand](https://www.npmjs.com/package/zustand)                                                       | 5.1.1   | MIT        |
 
 ## Non-package distributed material
 

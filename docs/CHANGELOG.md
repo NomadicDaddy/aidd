@@ -8,6 +8,7 @@ All notable public aidd releases are documented here.
 
 - aidd's messages and its reference documents now use American spelling throughout. Only the wording changed, such as "canceled" for "cancelled" and "not recognized" for "not recognised".
 - The guides now cover what was only in this changelog or in `--help`: dismissing an audit finding, merging milestones, starting a project's app for a run and stopping what a run left behind, what Kill does when it can't confirm that a run ended, and three environment variables. `deployment.md` no longer says that a restart never rebuilds the frontend, and `aidd findings dismiss --help` now also names `blocked` findings.
+- Updated packages: Vite 8.4.6, @vitejs/plugin-react 6.4.0, lucide-react 1.96.0, zustand 5.1.1 and hono 4.13.26, and for development globals, Knip and typescript-eslint. `bun run audit:dependencies` no longer ignores any advisory: the four it skipped are fixed in the lockfile.
 
 ## [3.12.0] - 2026-12-24
 

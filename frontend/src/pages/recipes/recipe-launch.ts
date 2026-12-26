@@ -47,7 +47,7 @@ export function recipeLaunchBlocker(
 
 /** Said beside Schedule while the person's own tick keeps it off. */
 export const SCHEDULE_HELD_NOTE =
-	"A scheduled session can't hold its work unless the recipe requires it. Untick Hold for review to schedule this one.";
+	"A scheduled session can't hold its work unless the recipe requires it. Uncheck Hold for review to schedule this one.";
 
 /**
  * Whether the person ticked Hold for review by choice, which a scheduled session can't honour.

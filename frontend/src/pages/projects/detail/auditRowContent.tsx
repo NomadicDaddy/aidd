@@ -101,6 +101,9 @@ export function AuditReportState({ entry }: { entry: ProjectAuditEntry }) {
 			</span>
 		);
 	}
+	if (entry.notApplicableReport) {
+		return <span className="text-xs text-muted-foreground">Not applicable</span>;
+	}
 	// An audit the project deliberately leaves off was never going to produce a report, so it is not
 	// a fault: the same quiet treatment as "No report", not the danger tone (auditPresentation.ts
 	// records the same lesson for the applicability matrix).

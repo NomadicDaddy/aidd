@@ -1,3 +1,4 @@
+import type { AuditApplicabilityRule } from 'aidd-shared/metadata/audit-freshness/not-applicable';
 import type { PromptPlan } from 'aidd-shared/plan/types';
 
 import { commitsNothing } from './no-commit.ts';
@@ -23,10 +24,36 @@ const measurementContract = `MEASUREMENT CONTRACT — a PERFORMANCE, LIGHTHOUSE,
 // object or absent — never an abbreviation.
 const antiPlaceholderClause = `\nAnti-placeholder rule: the AIDD_RESULT value must be the COMPLETE, valid JSON object with the real contents for this run. Never substitute a placeholder, shorthand, or abbreviation where the JSON belongs — not \`{ ... }\`, \`{ … }\`, an ellipsis, or a prose summary. The marker is parsed as brace-balanced JSON, so a placeholder body fails to parse and discards the entire run's work. If the payload is large, emit it in full anyway; if you cannot emit valid JSON, omit the marker entirely rather than emit a malformed one.`;
 
+const notApplicableLasts: Record<AuditApplicabilityRule, string> = {
+	codebase: 'until the code has changed enough, or the answer is old enough, to ask again',
+	proposal: 'until a launch asks for this audit by name',
+};
+
+// Only a conditional audit is told about this answer. Any other would be offered a way to skip its
+// work, and aidd rejects the answer from it.
+function notApplicableContract(
+	auditName: string,
+	rule: AuditApplicabilityRule | undefined,
+): string {
+	if (rule === undefined) return '';
+	return `NOT-APPLICABLE — this audit is conditional. When its Applicability section says that it does not apply to this run, answer with this result. Do not use COULD-NOT-RUN for that: nothing is missing or broken, there is only nothing for this audit to examine.
+
+\`\`\`text
+AIDD_RESULT: {"auditName":"${auditName}","auditStatus":"not_applicable","notApplicableReason":"Which condition of the Applicability section is not met, and what you checked to know it.","auditFindings":[]}
+\`\`\`
+
+\`notApplicableReason\` is required, and \`auditFindings\` must be empty. aidd records the audit as not applicable with that reason and does not select it again ${notApplicableLasts[rule]}. When the audit does apply but a check it requires cannot run, use COULD-NOT-RUN.
+
+`;
+}
+
 // One agent session audits one thing, so there is one audit contract: a single result object
 // that names its audit. The name is required so a recovered or misrouted result can never be
 // attributed to an audit the session was not given.
-function compileAuditResultContract(auditName: string): string {
+function compileAuditResultContract(
+	auditName: string,
+	rule: AuditApplicabilityRule | undefined,
+): string {
 	return `## aidd RESULT CONTRACT
 
 After completing the audit, include exactly one final result marker in your assistant response (an audit blocked on a check it requires ends with the COULD-NOT-RUN result below instead):
@@ -51,13 +78,22 @@ AIDD_RESULT: {"auditName":"${auditName}","auditStatus":"unavailable","unavailabl
 
 \`unavailableReason\` is required and must say concretely what was missing: for a blocked check, name the check and why it could not run. \`auditFindings\` is normally empty. The one finding that belongs in a could-not-run result is the missing instrument itself, and only when that is a defect of this project: a project that should be measurable has no way to produce the measurement. File it as a High finding under the evidence contract above and aidd keeps it. When the target simply has nothing for this audit to measure, file nothing. A \`reportMarkdown\` is optional here; if you include one it records what you attempted and carries no score, issue counts, or recommendations. aidd records the audit as could-not-run with that reason, does not retry it in this run, and leaves it stale so a later run performs it. Use this only when the audit genuinely cannot run — never to skip an audit that can be performed, and never fabricate findings or an empty report to satisfy the contract.
 
-This is an unattended run. Do not ask interactive questions.
+${notApplicableContract(auditName, rule)}This is an unattended run. Do not ask interactive questions.
 
 ${measurementContract}`;
 }
 
-export function compileResultContract(plan: PromptPlan): string {
-	const modeContract = compileModeResultContract(plan);
+/**
+ * The closing section that tells an agent how to report its result.
+ * @param plan The prompt plan.
+ * @param auditRule In audit mode, the rule that makes the audit conditional, if it has one.
+ * @returns The section, or an empty string for a mode without one.
+ */
+export function compileResultContract(
+	plan: PromptPlan,
+	auditRule?: AuditApplicabilityRule,
+): string {
+	const modeContract = compileModeResultContract(plan, auditRule);
 	return modeContract === '' ? '' : `${modeContract}${antiPlaceholderClause}`;
 }
 
@@ -68,7 +104,7 @@ function mutationClosing(plan: PromptPlan): string {
 	return 'Before emitting the success marker, document your work in /.aidd/CHANGELOG.md and commit every non-ignored change, per the completion steps above. A project directory that is not inside a Git repository has nothing to commit, and that skipped commit is not unresolved work.';
 }
 
-function compileModeResultContract(plan: PromptPlan): string {
+function compileModeResultContract(plan: PromptPlan, auditRule?: AuditApplicabilityRule): string {
 	// Blueprint phases have no selected feature and their completion is detection-based
 	// (processResult re-runs detectInitialPhase and ignores completion markers), so the
 	// coding feature contract would demand an AIDD_RESULT for a `<selected-feature-id>`
@@ -113,7 +149,10 @@ Only emit this marker after the requested TODO work is complete. Do not emit it 
 `;
 	}
 	if (plan.mode === 'audit') {
-		return compileAuditResultContract(stringVariable(plan, 'auditName') ?? 'AUDIT_NAME');
+		return compileAuditResultContract(
+			stringVariable(plan, 'auditName') ?? 'AUDIT_NAME',
+			auditRule,
+		);
 	}
 	if (plan.mode === 'interview') {
 		return `## aidd RESULT CONTRACT

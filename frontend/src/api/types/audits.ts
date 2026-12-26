@@ -145,6 +145,8 @@ export interface ProjectAuditEntry {
 	freshReport: boolean;
 	missingReport: boolean;
 	name: string;
+	/** The audit is conditional and its newest report says it does not apply to the project. */
+	notApplicableReport: boolean;
 	overrideEffect: AuditOverrideEffect | null;
 	path: string;
 	reportFreshness?: AuditReportFreshness;

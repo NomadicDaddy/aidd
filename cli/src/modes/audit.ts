@@ -19,17 +19,16 @@ import {
 	createAuditRunState,
 	noWorkResult,
 	noWorkSummary,
-	recordFailedAttempt,
 	recordFailedSession,
 	requestedAudits,
 	runProgress,
+	settlePersistedAudit,
 } from './audit-run-state.ts';
 import { pendingAuditNames, selectedAuditName } from './audit-selection.ts';
 import { auditSessionFailureKind, isBackendWideFailure } from './audit-session-failure.ts';
 import {
 	auditFailureSummary,
 	auditInterruptedSummary,
-	auditResultSummary,
 	instrumentContractWarning,
 	settledAudits,
 } from './audit-summary.ts';
@@ -91,38 +90,9 @@ async function failedSessionResult(
 	};
 }
 
-// Settles the audit against the run: done, unable to run, or — when validation rejected the
-// report and nothing was written — one more failed attempt, which is then returned. Each of the
-// three is a session that returned a result, so the backend answered and the streak of sessions
-// that failed without one starts over.
-function settlePersistedAudit(
-	state: AuditRunState,
-	auditName: string,
-	persisted: AuditPersistResult,
-): { failedAttempt?: number; summary: string } {
-	const { totals } = state;
-	state.failureStreak.length = 0;
-	totals.findingsCreated += persisted.totalCreated;
-	totals.findingsTotal += persisted.totalFindings;
-	const unavailable = persisted.unavailableAudits.find((audit) => audit.auditName === auditName);
-	if (unavailable !== undefined) {
-		totals.unavailable.push(unavailable);
-		return { summary: auditResultSummary(auditName, persisted, unavailable) };
-	}
-	if (persisted.completedAudits.includes(auditName)) {
-		totals.completed.push(auditName);
-		return { summary: auditResultSummary(auditName, persisted, undefined) };
-	}
-	const failedAttempt = recordFailedAttempt(state, auditName);
-	return {
-		failedAttempt,
-		summary: auditFailureSummary(auditName, 'report rejected by validation', failedAttempt),
-	};
-}
-
 // The finding counts the run record carries per audit. Audit scoring reads every name here as an
 // audit this run performed, so only an audit that produced real evidence is on it: one that
-// could not run is not credited with a performance, whatever findings it filed.
+// could not run or does not apply is not credited with a performance, whatever findings it filed.
 function completedFindingTotals(persisted: AuditPersistResult): Record<string, number> {
 	return Object.fromEntries(
 		persisted.completedAudits.map((name) => [name, persisted.perAuditFindingTotals[name] ?? 0]),
@@ -154,8 +124,8 @@ async function persistedSessionResult(
 			findingsTotal: persisted.totalFindings,
 			instrumentContractWarning: warning,
 			invalidAuditReports: persisted.invalid,
-			// Missing means the session left its audit unsettled. An audit that could not run is
-			// settled even when no report was written for it because a real one was kept.
+			// Missing means the session left its audit unsettled. An audit that could not run
+			// or does not apply is settled even when no report was written for it because a real one was kept.
 			missingAudits: failedAttempt === undefined ? [] : [auditName],
 			...persisted.fileChanges,
 			perAuditFindingsCreated: persisted.perAuditFindingsCreated,

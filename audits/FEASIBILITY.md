@@ -1,12 +1,13 @@
 ---
 title: 'Feasibility and Decision Readiness Audit'
-last_updated: '2026-10-25'
-version: '1.4'
+last_updated: '2026-12-26'
+version: '1.5'
 category: 'Planning and Governance'
 priority: 'High'
 estimated_time: '2-4 hours'
 frequency: 'Per proposal or major change'
 lifecycle: 'planning'
+applicability: 'proposal'
 ---
 
 # Feasibility and Decision Readiness Audit
@@ -29,16 +30,16 @@ shipped codebase. Before running, confirm there is an actual pending decision:
 - **No proposal, pointed at an existing, shipped app for a routine periodic check**: mark the
   audit **N/A** and **stop**. Do not emit the full report template with placeholder scores. A
   decision-readiness audit with no decision under consideration produces an empty 100/100 report
-  with no signal (every report in history that ran this way produced zero findings). Output a
-  one-line result instead: _"FEASIBILITY N/A: no pending proposal or decision; the target is an
-  implemented system with no go/no-go question. Run an implementation audit (ARCHITECTURE,
-  SECURITY, TESTING, …) for post-launch quality."_
+  with no signal (every report in history that ran this way produced zero findings). End with
+  the not-applicable result (`auditStatus: "not_applicable"`) and this reason: _"No pending proposal
+  or decision; the target is an implemented system with no go/no-go question. Run an
+  implementation audit (ARCHITECTURE, SECURITY, TESTING, …) for post-launch quality."_
 - **A decision already captured elsewhere** (a feature with status `waiting_approval`, a prior
   `.aidd/audit-reports/*` finding, or a roadmap entry) is **existing evidence**, not a new gap.
   Do not re-open it as a feasibility proposal.
 
 > Pre-flight gate: _Has a proposal name and an intended change (greenfield / brownfield / hybrid)
-> been supplied?_ If not, return the N/A line above and stop before building the Decision Record.
+> been supplied?_ If not, return the not-applicable result above and stop before building the Decision Record.
 
 ## Executive Summary
 

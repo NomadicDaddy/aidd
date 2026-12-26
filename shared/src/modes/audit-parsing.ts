@@ -1,3 +1,6 @@
+import type { AuditApplicabilityRule } from '../metadata/audit-freshness/not-applicable.ts';
+
+import { declaredStatusResult, declaresNoReport } from './audit-declared-status.ts';
 import {
 	type AuditFindingInput,
 	type AuditReportInput,
@@ -197,27 +200,10 @@ function auditReportValidationReasons(structured: Record<string, unknown>): stri
 	return reasons;
 }
 
-// An agent that could not perform the audit says so instead of dressing the gap up as a report.
-function declaresUnavailable(structured: Record<string, unknown>): boolean {
-	return structured.auditStatus === 'unavailable';
-}
-
-// The claim needs its reason and nothing else. It may carry findings: a project that should be
-// measurable and has no way to produce the measurement has a defect worth filing, and such a
-// finding is held to the same shape as any other. No justification is asked for an empty list,
-// because nothing was inspected.
-function unavailableValidationReasons(structured: Record<string, unknown>): string[] {
-	const reasons = findingValidationReasons(structured);
-	if (stringValue(structured.unavailableReason) === undefined) {
-		reasons.push('auditStatus "unavailable" requires a non-empty unavailableReason');
-	}
-	return reasons;
-}
-
 export function hasStructuredAuditOutput(structured: Record<string, unknown> | undefined): boolean {
 	if (structured === undefined) return false;
 	return (
-		'auditFindings' in structured || 'findings' in structured || declaresUnavailable(structured)
+		'auditFindings' in structured || 'findings' in structured || declaresNoReport(structured)
 	);
 }
 
@@ -243,25 +229,28 @@ function attributedAuditName(
 	};
 }
 
+/**
+ * Parses one session's result into the report it stands for.
+ * @param structured The agent's structured result.
+ * @param selectedAudits The audits the result may belong to.
+ * @param conditional The selected audits that may answer "not applicable", each with its rule.
+ * @returns The report input, or why the result is rejected.
+ */
 export function structuredAuditReports(
 	structured: Record<string, unknown> | undefined,
 	selectedAudits: readonly string[],
+	conditional: ReadonlyMap<string, AuditApplicabilityRule> = new Map(),
 ): { invalid: InvalidAuditReport[]; reports: AuditReportInput[] } {
 	if (!structured) return { invalid: [], reports: [] };
 	const auditName = attributedAuditName(structured, selectedAudits);
 	if (typeof auditName !== 'string') return { invalid: [auditName], reports: [] };
-	if (declaresUnavailable(structured)) {
-		const reasons = unavailableValidationReasons(structured);
-		const unavailableReason = stringValue(structured.unavailableReason);
-		if (reasons.length > 0 || unavailableReason === undefined) {
-			return {
-				invalid: [
-					{ auditName, reason: `invalid unavailable result: ${reasons.join('; ')}` },
-				],
-				reports: [],
-			};
-		}
-		return { invalid: [], reports: [{ auditName, structured, unavailableReason }] };
+	if (declaresNoReport(structured)) {
+		return declaredStatusResult(
+			auditName,
+			structured,
+			conditional.get(auditName),
+			findingValidationReasons(structured),
+		);
 	}
 	const reasons = auditReportValidationReasons(structured);
 	if (reasons.length > 0) {

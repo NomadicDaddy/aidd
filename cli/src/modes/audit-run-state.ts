@@ -1,3 +1,4 @@
+import type { AuditPersistResult } from 'aidd-shared/modes/audit-persist';
 import type { ModeContext, ModeResult } from 'aidd-shared/modes/types';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
@@ -5,6 +6,8 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
 import { auditNames, pendingAuditNames } from './audit-selection.ts';
 import {
+	auditFailureSummary,
+	auditResultSummary,
 	auditRunSummary,
 	type AuditRunTotals,
 	maxAuditAttempts,
@@ -42,6 +45,7 @@ export function createAuditRunState(): AuditRunState {
 			completed: [],
 			findingsCreated: 0,
 			findingsTotal: 0,
+			notApplicable: [],
 			unavailable: [],
 		},
 	};
@@ -60,7 +64,7 @@ export async function requestedAudits(
  * Whether the run is finished, and how it ends when it gave up on an audit. A run that abandoned
  * an audit did not do what it was asked, so it must not be recorded as a clean completion: with
  * other audits done it is a partial success, and with none done it is an error. Audits that could
- * not run do not change the ending; that outcome is legitimate and the summary names them. A run
+ * not run or do not apply do not change the ending; both are legitimate and the summary names them. A run
  * that stopped itself after consecutive failed sessions is finished whatever is still pending,
  * and always ends as an error.
  * @param totals What the run has settled so far.
@@ -107,6 +111,7 @@ export async function runProgress(plan: RunPlan, state: AuditRunState, context: 
 	return {
 		artifacts: {
 			abandonedAudits: [...state.totals.abandoned],
+			notApplicableAudits: [...state.totals.notApplicable],
 			remainingAudits,
 			requestedAudits: requested,
 			unavailableAudits: [...state.totals.unavailable],
@@ -151,6 +156,38 @@ export function recordFailedSession(state: AuditRunState, auditName: string): nu
 }
 
 /**
+ * Settles an audit whose session returned a result: done, unable to run, not applicable, or, when
+ * validation rejected the report and nothing was written, one more failed attempt, which is then
+ * returned. Each of them is a session that returned a result, so the backend answered and the
+ * streak of sessions that failed without one starts over.
+ * @param state The run's progress so far.
+ * @param auditName The audit the session was given.
+ * @param persisted What persisting its result wrote.
+ * @returns The audit's summary line, with the failed attempt when its report was rejected.
+ */
+export function settlePersistedAudit(
+	state: AuditRunState,
+	auditName: string,
+	persisted: AuditPersistResult,
+): { failedAttempt?: number; summary: string } {
+	const { totals } = state;
+	state.failureStreak.length = 0;
+	totals.findingsCreated += persisted.totalCreated;
+	totals.findingsTotal += persisted.totalFindings;
+	totals.notApplicable.push(...persisted.notApplicableAudits);
+	totals.unavailable.push(...persisted.unavailableAudits);
+	totals.completed.push(...persisted.completedAudits);
+	if (settledAudits(totals).has(auditName)) {
+		return { summary: auditResultSummary(auditName, persisted) };
+	}
+	const failedAttempt = recordFailedAttempt(state, auditName);
+	return {
+		failedAttempt,
+		summary: auditFailureSummary(auditName, 'report rejected by validation', failedAttempt),
+	};
+}
+
+/**
  * The summary for a selection that found nothing left to run. A run that had nothing to do says
  * so; a run that worked through audits reports what became of them, since "nothing left" is also
  * where a run lands after giving up on some. A run that stopped itself has audits left, so it
@@ -187,6 +224,7 @@ export async function noWorkResult(
 	return {
 		artifacts: {
 			abandonedAudits: [...state.totals.abandoned],
+			notApplicableAudits: [...state.totals.notApplicable],
 			remainingAudits: [],
 			unavailableAudits: [...state.totals.unavailable],
 		},

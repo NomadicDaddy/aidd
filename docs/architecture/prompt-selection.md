@@ -100,7 +100,8 @@ upstream skill executed.
 
 Audit mode expects one audit result object per session: `auditName`, `auditFindings[]`, and
 `reportMarkdown`, or `auditStatus: "unavailable"` with an `unavailableReason` when the audit cannot
-be performed.
+be performed. An audit whose definition declares an `applicability` rule may also answer
+`auditStatus: "not_applicable"` with a `notApplicableReason`.
 
 Explicit `--audit NAME[,NAME]` selects the named audits immediately, even when matching audit
 reports already exist. `--audit-all` discovers the audit catalog, drops audits that do not apply to

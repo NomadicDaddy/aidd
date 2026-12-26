@@ -133,8 +133,8 @@ missing files of its own, and an agent's error text can quote any of them.
 A backend failure worded in a way the classifier does not know looks like an ordinary failed
 session, and on its own would cost every remaining audit two sessions. A count catches it instead.
 The run tracks the sessions that failed in a row without returning a result. Any session that
-returns a result resets the count to zero: an audit done, an audit that could not run, or a report
-rejected by validation, since in each case the backend answered. When four sessions in a row have
+returns a result resets the count to zero: an audit done, an audit that could not run or does not
+apply, or a report rejected by validation, since in each case the backend answered. When four sessions in a row have
 failed and they were not all the same audit, the run stops.
 
 Four is every attempt at two audits. One audit failing both of its attempts is that audit's own
@@ -146,8 +146,8 @@ are not given up on, and `remainingAudits` lists them.
 
 ### How the run ends
 
-A run that settled every audit as done or could not run ends as `completed`. Audits that could not
-run do not fail the run, and the summary names them.
+A run that settled every audit as done, could not run or not applicable ends as `completed`. Audits
+that could not run or do not apply do not fail the run, and the summary names them.
 
 A run that gave up on at least one audit did not do what it was asked and does not end as
 `completed`. If at least one audit was done, it ends as `partial_success_blocked` with exit code 0,
@@ -210,11 +210,37 @@ A could-not-run result is the exception: when a real report for the audit was al
 that day, the real report is left untouched and no could-not-run report is written. The audit is
 still listed as could not run for that run, and the summary says the existing report was kept.
 
+### An audit that does not apply
+
+Some audits are conditional: FEASIBILITY needs a proposal awaiting a decision, and AI needs a project
+that calls a language model itself. Such an audit declares its rule in the `applicability` field of
+its definition's frontmatter, and only then does its prompt offer this third result:
+
+```text
+AIDD_RESULT: {"auditName":"FEASIBILITY","auditStatus":"not_applicable","notApplicableReason":"The launch named no proposal, and none awaits a decision.","auditFindings":[]}
+```
+
+`notApplicableReason` is required and `auditFindings` must be empty. aidd reads the rule from its own
+catalog, never from the project, and rejects the answer from an audit without one, as it rejects any
+other invalid report. A result that says the audit was skipped or could not run stays could not run,
+whatever else it says.
+
+The report begins with `<!-- aidd:audit-not-applicable RULE -->` and the reason. The audit then counts
+as neither fresh, stale nor missing: the panel shows "not applicable" and leaves it out of the
+coverage. How long the answer stands depends on the rule:
+
+| `applicability` | The audit is selected again by `--audit-all`                               |
+| --------------- | -------------------------------------------------------------------------- |
+| `proposal`      | never; a launch that names the audit (`--audit FEASIBILITY`) runs it       |
+| `codebase`      | when the report goes stale, by age or code churn, as any other report does |
+
+As with could not run, a real report from the same day is kept and never replaced.
+
 ## Run Record and Iteration Metadata
 
 The run's driver names every audit on the run's worklist, not only the audit of its last session.
 The run record also carries a finding count per audit, and that list names only the audits the run
-performed: an audit it gave up on, or that could not run, is on the driver and not on the counts.
+performed: an audit it gave up on, that could not run or that does not apply, is on the driver and not on the counts.
 Audit scoring credits a run only to audits listed in those counts. An audit the run did not
 perform is therefore not scored as having found nothing.
 
@@ -240,5 +266,6 @@ and, for the run so far:
 
 - `requestedAudits`
 - `remainingAudits`
+- `notApplicableAudits`
 - `unavailableAudits`
 - `abandonedAudits`

@@ -1,6 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
+import type { AuditApplicabilityRule } from '../metadata/audit-freshness/not-applicable.ts';
 import type { Feature } from '../metadata/features.ts';
 
 import { filterApplicableAuditNames } from '../metadata/project-profile.ts';
@@ -95,6 +96,8 @@ export interface AuditInstrument {
 
 export interface AuditReportInput {
 	auditName: string;
+	/** Set when a conditional audit answered that it does not apply to the project. */
+	notApplicable?: { reason: string; rule: AuditApplicabilityRule };
 	structured: Record<string, unknown>;
 	/** Set when the agent declared it could not perform the audit; the reason it gave. */
 	unavailableReason?: string;
@@ -102,6 +105,14 @@ export interface AuditReportInput {
 
 export interface InvalidAuditReport {
 	auditName?: string;
+	reason: string;
+}
+
+/** A conditional audit that does not apply to the project, with the reason the agent gave. */
+export interface NotApplicableAudit {
+	auditName: string;
+	/** Set when a real report for this audit was already written the same day and was kept. */
+	keptReport?: string;
 	reason: string;
 }
 

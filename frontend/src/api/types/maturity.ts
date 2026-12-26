@@ -46,7 +46,8 @@ export interface MaturityAuditEntry {
 	auditName: string;
 	changes: AuditReportCodeChanges | null;
 	deferred: boolean;
-	freshness: 'fresh' | 'missing' | 'stale';
+	/** `not_applicable`: the audit is conditional and its report says it does not apply here. */
+	freshness: 'fresh' | 'missing' | 'not_applicable' | 'stale';
 	/** This audit's newest recorded completion in the run ledger, or null when no run recorded one. */
 	lastCompletion: {
 		findings: number;
@@ -56,6 +57,7 @@ export interface MaturityAuditEntry {
 	lastReportAt: null | string;
 	/** The newest report file of any kind, including one recording that the audit could not run. */
 	latestReportFileAt: null | string;
+	/** Marked not applicable by the operator, whatever its report says. */
 	skipped: boolean;
 	staleReasons: AuditReportStaleReason[];
 }

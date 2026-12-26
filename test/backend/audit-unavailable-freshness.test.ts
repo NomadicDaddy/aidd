@@ -3,10 +3,12 @@ import {
 	createAuditFreshnessContext,
 	evaluateAuditReportFreshness,
 } from 'aidd-shared/metadata/audit-freshness';
+import { notApplicableMarker } from 'aidd-shared/metadata/audit-freshness/not-applicable';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { simulationMarker, unavailableMarker } from 'aidd-shared/modes/audit-shared';
 
 import { auditReportFreshness } from '../../backend/src/services/audit/auditReportFreshness.ts';
+import { coverageOf } from '../../backend/src/services/maturity/maturityCoverage.ts';
 import { classifyAuditEntry } from '../../backend/src/services/maturity/artifactClassification.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
@@ -183,6 +185,35 @@ describe('could-not-run reports on panel surfaces', () => {
 				createAuditFreshnessContext(),
 			);
 			expect(freshness.status).toBe('fresh');
+		} finally {
+			await removeTempTree(projectDir);
+		}
+	});
+});
+
+describe('not-applicable reports on panel surfaces', () => {
+	test('the audit leaves the maturity count without being marked waived by the operator', async () => {
+		const projectDir = await testTempDir('aidd-panel-not-applicable-');
+		try {
+			await new FileAiddStore(projectDir).writeAuditReport(
+				'FEASIBILITY',
+				`${notApplicableMarker('proposal')}\n> **Audit not applicable:** no proposal.\n`,
+			);
+			const { artifact, entry } = await classifyAuditEntry(
+				'FEASIBILITY',
+				projectDir,
+				undefined,
+				undefined,
+				createAuditFreshnessContext(),
+			);
+			expect(entry.freshness).toBe('not_applicable');
+			expect(entry.skipped).toBe(false);
+			expect(coverageOf([artifact])).toMatchObject({
+				applicable: 0,
+				missing: 0,
+				notApplicable: 1,
+				stale: 0,
+			});
 		} finally {
 			await removeTempTree(projectDir);
 		}

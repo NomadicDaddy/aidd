@@ -2,10 +2,12 @@ import type { AiddStore } from '../metadata/store.ts';
 import type {
 	InvalidAuditReport,
 	NormalizedAuditFinding,
+	NotApplicableAudit,
 	UnavailableAudit,
 } from './audit-shared.ts';
 
 import { templateRepoVersion } from '../metadata/template-ownership.ts';
+import { conditionalAudits } from './audit-applicability.ts';
 import {
 	createModeFileChanges,
 	type ModeFileChanges,
@@ -19,11 +21,7 @@ import {
 import { disambiguateFeatureId, normalizeFinding } from './audit-findings.ts';
 import { enforceInstrumentBackedScore } from './audit-instruments.ts';
 import { structuredAuditReports, structuredFindings, structuredReport } from './audit-parsing.ts';
-import {
-	finalReportContent,
-	sameDayEvidenceReport,
-	unavailableReasonFor,
-} from './audit-unavailable.ts';
+import { finalReportContent, reportStanding, sameDayEvidenceReport } from './audit-unavailable.ts';
 
 export interface AuditPersistInput {
 	/**
@@ -51,11 +49,13 @@ export interface AuditPersistInput {
 }
 
 export interface AuditPersistResult {
-	/** Audits that produced a report counting as evidence; a could-not-run audit is not one. */
+	/** Audits that produced a report counting as evidence; the two lists below are not. */
 	completedAudits: string[];
 	fileChanges: ModeFileChanges;
 	findingIds: string[];
 	invalid: InvalidAuditReport[];
+	/** Conditional audits that do not apply to the project; each has a report recording why. */
+	notApplicableAudits: NotApplicableAudit[];
 	perAuditFindingsCreated: Record<string, number>;
 	perAuditFindingTotals: Record<string, number>;
 	/** The report each audit wrote. An audit whose could-not-run result was not written has none. */
@@ -85,13 +85,15 @@ export interface AuditPersistResult {
 export async function persistAuditReports(input: AuditPersistInput): Promise<AuditPersistResult> {
 	const { projectDir, runId, selectedAudits, simulated, store, structured } = input;
 	const ledgerStore = input.ledgerStore ?? store;
-	const parsed = structuredAuditReports(structured, selectedAudits);
+	const conditional = await conditionalAudits(selectedAudits);
+	const parsed = structuredAuditReports(structured, selectedAudits, conditional);
 	const completedAudits: string[] = [];
 	const findingIds: string[] = [];
 	const fileChanges = createModeFileChanges();
 	const perAuditFindingTotals: Record<string, number> = {};
 	const perAuditFindingsCreated: Record<string, number> = {};
 	const perAuditReportPaths: Record<string, string> = {};
+	const notApplicableAudits: NotApplicableAudit[] = [];
 	const unavailableAudits: UnavailableAudit[] = [];
 	let totalFindings = 0;
 	let totalCreated = 0;
@@ -208,15 +210,12 @@ export async function persistAuditReports(input: AuditPersistInput): Promise<Aud
 			reportMarkdown,
 		);
 		if (enforced.withheld) unmeasuredScoresWithheld++;
-		const unavailableReason = unavailableReasonFor(report, enforced.withheld, reportMarkdown);
-		const finalReport = finalReportContent(
-			enforced.reportMarkdown,
-			simulated,
-			unavailableReason,
-		);
-		// A could-not-run result never replaces real evidence written earlier the same day.
+		const standing = reportStanding(report, enforced.withheld, reportMarkdown);
+		const finalReport = finalReportContent(enforced.reportMarkdown, simulated, standing);
+		// Neither a could-not-run nor a not-applicable result replaces real evidence written earlier
+		// the same day.
 		const keptReport =
-			unavailableReason === undefined
+			standing.kind === 'evidence'
 				? undefined
 				: await sameDayEvidenceReport(projectDir, report.auditName);
 		if (keptReport === undefined) {
@@ -235,13 +234,14 @@ export async function persistAuditReports(input: AuditPersistInput): Promise<Aud
 			);
 		}
 
-		if (unavailableReason === undefined) {
+		if (standing.kind === 'evidence') {
 			completedAudits.push(report.auditName);
 		} else {
-			unavailableAudits.push({
+			const list = standing.kind === 'unavailable' ? unavailableAudits : notApplicableAudits;
+			list.push({
 				auditName: report.auditName,
 				...(keptReport === undefined ? {} : { keptReport }),
-				reason: unavailableReason,
+				reason: standing.reason,
 			});
 		}
 		perAuditFindingTotals[report.auditName] = findings.length;
@@ -259,6 +259,7 @@ export async function persistAuditReports(input: AuditPersistInput): Promise<Aud
 		fileChanges,
 		findingIds,
 		invalid: parsed.invalid,
+		notApplicableAudits,
 		perAuditFindingsCreated,
 		perAuditFindingTotals,
 		perAuditReportPaths,

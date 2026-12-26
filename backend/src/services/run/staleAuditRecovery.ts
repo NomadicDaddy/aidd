@@ -121,11 +121,15 @@ export async function recoverStaleAuditArtifacts(
 			structured: evidence.result,
 		});
 		const unavailable = persisted.unavailableAudits.map((audit) => audit.auditName);
-		if (persisted.completedAudits.length === 0 && unavailable.length === 0) return undefined;
+		const notApplicable = persisted.notApplicableAudits.map((audit) => audit.auditName);
+		const settled = [...persisted.completedAudits, ...notApplicable, ...unavailable];
+		if (settled.length === 0) return undefined;
 		const invalidReports = persisted.invalid.length;
 		const invalidSuffix = invalidReports > 0 ? `, ${invalidReports} invalid report(s)` : '';
-		// A could-not-run report is on disk but is not audit evidence; say which audit it was so
-		// the note never reads as a recovered audit.
+		// A could-not-run or not-applicable report is on disk but is not audit evidence; say which
+		// audit it was so the note never reads as a recovered audit.
+		const notApplicableSuffix =
+			notApplicable.length > 0 ? `, not applicable: ${notApplicable.join(', ')}` : '';
 		const unavailableSuffix =
 			unavailable.length > 0 ? `, could not run: ${unavailable.join(', ')}` : '';
 		const skippedSuffix =
@@ -137,7 +141,7 @@ export async function recoverStaleAuditArtifacts(
 			findingsCreated: persisted.totalCreated,
 			findingsTotal: persisted.totalFindings,
 			invalidReports,
-			note: `recovered ${persisted.completedAudits.length} audit report(s) and ${persisted.totalCreated} new finding(s) from the run log${unavailableSuffix}${invalidSuffix}${skippedSuffix}`,
+			note: `recovered ${persisted.completedAudits.length} audit report(s) and ${persisted.totalCreated} new finding(s) from the run log${notApplicableSuffix}${unavailableSuffix}${invalidSuffix}${skippedSuffix}`,
 		};
 	} catch (err) {
 		webLogger.warn(

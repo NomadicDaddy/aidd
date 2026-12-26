@@ -1,12 +1,13 @@
 ---
 title: 'AI Provider Integration Audit'
-last_updated: '2026-10-01'
-version: '2.2'
+last_updated: '2026-12-26'
+version: '2.3'
 category: 'Architecture'
 priority: 'High'
 estimated_time: '4-8 hours'
 frequency: 'Quarterly'
 lifecycle: 'specialized'
+applicability: 'codebase'
 ---
 
 # AI Provider Integration Audit
@@ -29,7 +30,7 @@ lifecycle: 'specialized'
 
 ## Applicability (Conditional Audit)
 
-This is a **specialized, conditional** audit. It applies **only to projects that directly integrate one or more LLM providers**. Before running, confirm the project has an AI surface; if it does not, mark the audit **N/A** and stop - do not generate "0 findings / 100-100" noise reports.
+This is a **specialized, conditional** audit. It applies **only to projects that directly integrate one or more LLM providers**. Before running, confirm the project has an AI surface; if it does not, end with the not-applicable result (`auditStatus: "not_applicable"`), name the searches that found nothing in its reason, and stop - do not generate "0 findings / 100-100" noise reports.
 
 - **Base Spernakit template**: **N/A** - the template ships no AI provider integration. The same applies to every Spernakit app that does not call an LLM.
 - **OpenAI-compatible integrations**: When a project talks to providers through the **OpenAI-compatible API standard** (one client class, providers selected by `baseUrl` / `model` / `apiKey` - e.g. aidd's `OpenAICompatibleAgentClient` serving zhipu/xai/openai/ollama/lmstudio), the shared wire protocol makes a uniform interface **likely, not proven**. Compatibility is a claim each provider makes about itself, and real endpoints differ on streaming, usage reporting, tool-call shape and reasoning controls. Do not award Objectives **#1**, **#2** or **#3** for naming the protocol: audit the **normalized contract the rest of the app consumes**, the **capability evidence per configured provider**, and every **adapter exception** in the client (see Objective #1). Then spend most of the effort on input safety, tool-calling, secrets, and operational controls.
@@ -78,7 +79,7 @@ grep -rlE "\"(provider|providers|baseUrl|apiKey|model)\"" --include="*.json" --e
 
 **Do not print credential-valued configuration.** Config files that hold provider settings usually hold API keys beside them. List matching files (`-l`) and read key **names** through the code that loads them; never `cat` or grep the contents of a user config file (aidd's `~/.aidd/config.json`), a secret store, or an inherited environment into the report or transcript.
 
-**Positive control before N/A.** An empty search proves nothing until the search is known to work. Before recording N/A, run the same commands against a known hit (in aidd, step 2 must list `shared/src/agent/client/openai.ts`; in another target, plant a throwaway file containing one of the patterns and confirm it is found, then remove it). Only when the control hits and the real search does not is the project without an AI surface - mark the audit N/A and stop.
+**Positive control before N/A.** An empty search proves nothing until the search is known to work. Before recording N/A, run the same commands against a known hit (in aidd, step 2 must list `shared/src/agent/client/openai.ts`; in another target, plant a throwaway file containing one of the patterns and confirm it is found, then remove it). Only when the control hits and the real search does not is the project without an AI surface - end with the not-applicable result and stop.
 
 ## Audit Objectives with Measurable Criteria
 

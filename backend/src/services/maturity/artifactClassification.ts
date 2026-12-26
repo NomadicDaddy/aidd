@@ -240,7 +240,8 @@ export async function classifyAuditEntry(
 		latestAuditReportFileAt(projectDir, auditName, freshnessContext),
 	]);
 	const freshness: MaturityAuditEntryDto['freshness'] = reportFreshness.status;
-	const status = waivedStatus(waiver, freshness);
+	// An audit that answered "not applicable" leaves the count like a waived one does.
+	const status = waivedStatus(waiver, freshness === 'not_applicable' ? 'skipped' : freshness);
 	const entry: MaturityAuditEntryDto = {
 		ageDays: reportFreshness.ageDays,
 		auditName,
@@ -250,7 +251,7 @@ export async function classifyAuditEntry(
 		lastCompletion: completion ?? null,
 		lastReportAt: reportFreshness.lastReportAt,
 		latestReportFileAt,
-		skipped: status === 'skipped',
+		skipped: waiver?.kind === 'not_applicable',
 		staleReasons: reportFreshness.staleReasons,
 	};
 	const artifact: MaturityArtifactDto = {

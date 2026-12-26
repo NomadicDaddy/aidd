@@ -203,9 +203,6 @@ async function computeReportHealth(
 	missingReportCount: number;
 	staleReportCount: number;
 }> {
-	let freshReportCount = 0;
-	let missingReportCount = 0;
-	let staleReportCount = 0;
 	const statuses = await forEachProject(projects, async (project) => {
 		// Equivalent to filterApplicableAuditNames(rootDir, project.path, [name]) but using
 		// the shared profile/overrides cache and the already-loaded mapping instead of
@@ -226,17 +223,14 @@ async function computeReportHealth(
 		const freshness = await auditReportFreshness(project.path, name, context);
 		return freshness.status;
 	});
-	for (const status of statuses) {
-		if (status === null) continue;
-		if (status === 'missing') {
-			missingReportCount++;
-		} else if (status === 'stale') {
-			staleReportCount++;
-		} else {
-			freshReportCount++;
-		}
-	}
-	return { freshReportCount, missingReportCount, staleReportCount };
+	// An audit that answered "not applicable" for a project counts in none of the three.
+	const countOf = (status: 'fresh' | 'missing' | 'stale'): number =>
+		statuses.filter((candidate) => candidate === status).length;
+	return {
+		freshReportCount: countOf('fresh'),
+		missingReportCount: countOf('missing'),
+		staleReportCount: countOf('stale'),
+	};
 }
 
 export async function scoreAuditCatalog(

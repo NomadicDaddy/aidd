@@ -13,7 +13,11 @@ export const AUDIT_CODE_CHANGE_THRESHOLDS = {
 	sourceLines: 750,
 } as const;
 
-export type AuditFreshnessStatus = 'fresh' | 'missing' | 'stale';
+/**
+ * `not_applicable` is a conditional audit whose newest report says it does not apply to the project.
+ * It is neither evidence nor a gap: no reader counts it as fresh, stale or missing.
+ */
+export type AuditFreshnessStatus = 'fresh' | 'missing' | 'not_applicable' | 'stale';
 export type AuditStaleReason =
 	'age' | 'baseline_missing' | 'code_commits' | 'source_files' | 'source_lines';
 

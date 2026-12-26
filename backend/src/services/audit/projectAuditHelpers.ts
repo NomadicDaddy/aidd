@@ -117,17 +117,7 @@ export async function listProjectAuditsImpl(
 			mapping,
 			overrides,
 		);
-		let freshReport = false;
-		let staleReport = false;
-		let missingReport = false;
 		const freshness = await auditReportFreshness(projectDir, normalized, freshnessContext);
-		if (freshness.status === 'missing') {
-			missingReport = true;
-		} else if (freshness.status === 'stale') {
-			staleReport = true;
-		} else if (freshness.status === 'fresh') {
-			freshReport = true;
-		}
 		const reportFreshness: ProjectAuditEntryDto['reportFreshness'] = {
 			ageDays: freshness.ageDays,
 			changes: freshness.changes,
@@ -139,13 +129,14 @@ export async function listProjectAuditsImpl(
 			appliesToBucket,
 			...(changePotential ? { changePotential } : {}),
 			enabled,
-			freshReport,
-			missingReport,
+			freshReport: freshness.status === 'fresh',
+			missingReport: freshness.status === 'missing',
 			name: normalized,
+			notApplicableReport: freshness.status === 'not_applicable',
 			overrideEffect,
 			path,
 			reportFreshness,
-			staleReport,
+			staleReport: freshness.status === 'stale',
 			updatedAt: file ? file.mtime.toISOString() : null,
 		});
 	}

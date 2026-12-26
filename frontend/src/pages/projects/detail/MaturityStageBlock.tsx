@@ -50,7 +50,9 @@ export function MaturityStageBlock({
 				artifact.audit ? [{ entry: artifact.audit, waiver: artifact.waiver }] : [],
 			)
 		: [];
-	const applicableCount = auditRows.filter(({ entry }) => !entry.skipped).length;
+	const applicableCount = stage.artifacts.filter(
+		(artifact) => artifact.audit && artifact.status !== 'skipped',
+	).length;
 	const hint = stageHint(stage, nextActionStage);
 	const panelId = `maturity-stage-panel-${stage.id}`;
 	const headerId = `maturity-stage-header-${stage.id}`;

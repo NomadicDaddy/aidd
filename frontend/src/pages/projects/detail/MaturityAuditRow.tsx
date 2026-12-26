@@ -53,7 +53,7 @@ export function MaturityAuditRow({
 						{entry.deferred ? <Badge tone="neutral">deferred</Badge> : null}
 						<span title={auditFreshnessTitle(entry)}>
 							<Badge tone={auditFreshnessTone(entry.freshness)}>
-								{entry.freshness}
+								{entry.freshness.replace('_', ' ')}
 							</Badge>
 						</span>
 						{describeAuditAgeDays(entry.ageDays) ? (

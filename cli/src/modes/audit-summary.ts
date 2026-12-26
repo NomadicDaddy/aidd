@@ -1,5 +1,5 @@
 import type { AuditPersistResult } from 'aidd-shared/modes/audit-persist';
-import type { UnavailableAudit } from 'aidd-shared/modes/audit-shared';
+import type { NotApplicableAudit, UnavailableAudit } from 'aidd-shared/modes/audit-shared';
 
 /**
  * How many agent sessions one audit may fail in a single run before the run gives up on it. An
@@ -25,6 +25,8 @@ export interface AuditRunTotals {
 	completed: string[];
 	findingsCreated: number;
 	findingsTotal: number;
+	/** Conditional audits that do not apply to the project. */
+	notApplicable: NotApplicableAudit[];
 	/**
 	 * Set once the run has stopped itself because this many sessions in a row failed across
 	 * different audits. The audits it had not reached stay pending; they are not given up on.
@@ -38,6 +40,7 @@ export function settledAudits(totals: AuditRunTotals): Set<string> {
 	return new Set([
 		...totals.abandoned,
 		...totals.completed,
+		...totals.notApplicable.map((audit) => audit.auditName),
 		...totals.unavailable.map((audit) => audit.auditName),
 	]);
 }
@@ -54,6 +57,11 @@ export function auditRunSummary(totals: AuditRunTotals, remainingCount: number):
 	const clauses = [
 		`${totals.completed.length} of ${worklist} audit(s) done, ${totals.findingsTotal} finding(s) (${totals.findingsCreated} new)`,
 	];
+	if (totals.notApplicable.length > 0) {
+		clauses.push(
+			`not applicable: ${totals.notApplicable.map((audit) => audit.auditName).join(', ')}`,
+		);
+	}
 	if (totals.unavailable.length > 0) {
 		clauses.push(
 			`could not run: ${totals.unavailable.map((audit) => audit.auditName).join(', ')}`,
@@ -114,6 +122,31 @@ function unavailableReportNote(unavailable: UnavailableAudit): string {
 		: 'the report already written for it today is real evidence and was kept, so no could-not-run report was written';
 }
 
+// What became of the report of an audit that does not apply.
+function notApplicableReportNote(audit: NotApplicableAudit): string {
+	return audit.keptReport === undefined
+		? 'its report records why, and the audit does not count as stale'
+		: 'the report already written for it today is real evidence and was kept, so no not-applicable report was written';
+}
+
+// How the audit ended and what that means for its report, before the notes any result can carry.
+function resultHeadline(
+	auditName: string,
+	persisted: AuditPersistResult,
+	findings: string,
+): string {
+	const isThisAudit = (audit: { auditName: string }): boolean => audit.auditName === auditName;
+	const unavailable = persisted.unavailableAudits.find(isThisAudit);
+	if (unavailable !== undefined) {
+		return `audit ${auditName} could not run (${unavailable.reason}); ${unavailableReportNote(unavailable)}; ${findings} recorded`;
+	}
+	const notApplicable = persisted.notApplicableAudits.find(isThisAudit);
+	if (notApplicable !== undefined) {
+		return `audit ${auditName} not applicable (${notApplicable.reason}); ${notApplicableReportNote(notApplicable)}`;
+	}
+	return `audit ${auditName} finished with ${findings}`;
+}
+
 // A torn or hand-edited ledger line is skipped rather than fatal; say so, because a skipped
 // resolution can re-create a finding that was already dismissed.
 function persistNotes(persisted: AuditPersistResult): string {
@@ -128,27 +161,18 @@ function persistNotes(persisted: AuditPersistResult): string {
 }
 
 /**
- * The line for an audit whose result was persisted — as real evidence, or as a could-not-run
- * result that does not make the audit current.
+ * The line for an audit whose result was persisted — as real evidence, as a could-not-run
+ * result that does not make the audit current, or as not applicable.
  * @param auditName The audit the session was given.
  * @param persisted What persisting its result wrote.
- * @param unavailable Set when the audit could not be performed.
  * @returns The per-audit summary line.
  */
-export function auditResultSummary(
-	auditName: string,
-	persisted: AuditPersistResult,
-	unavailable: UnavailableAudit | undefined,
-): string {
+export function auditResultSummary(auditName: string, persisted: AuditPersistResult): string {
 	const duplicates = persisted.suppressedDuplicateCount;
 	const preExisting =
 		duplicates > 0 ? ` (${persisted.totalCreated} new, ${duplicates} pre-existing)` : '';
 	const findings = `${persisted.totalFindings} finding(s)${preExisting}`;
-	const headline =
-		unavailable === undefined
-			? `audit ${auditName} finished with ${findings}`
-			: `audit ${auditName} could not run (${unavailable.reason}); ${unavailableReportNote(unavailable)}; ${findings} recorded`;
-	return `${headline}${persistNotes(persisted)}`;
+	return `${resultHeadline(auditName, persisted, findings)}${persistNotes(persisted)}`;
 }
 
 /**

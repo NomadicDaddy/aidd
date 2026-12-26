@@ -2,6 +2,7 @@ import type { AppUrlStatus } from 'aidd-shared/lib/appUrlProbe';
 import type { PromptPlan } from 'aidd-shared/plan/types';
 
 import { defaultWebConfig } from 'aidd-shared/config';
+import { auditApplicabilityRule } from 'aidd-shared/modes/audit-applicability';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,7 +154,12 @@ export async function compilePrompt(
 	for (const section of [compileDependencyGraph(plan), compileDependencyTopology(plan)]) {
 		if (section) text += `\n\n---\n\n${section}`;
 	}
-	const resultContract = compileResultContract(plan);
+	const resultContract = compileResultContract(
+		plan,
+		plan.mode === 'audit'
+			? await auditApplicabilityRule(stringVariable(plan, 'auditName') ?? '', options.rootDir)
+			: undefined,
+	);
 	if (resultContract) text += `\n\n---\n\n${resultContract}`;
 
 	if (options.includeRuntimeContext) {

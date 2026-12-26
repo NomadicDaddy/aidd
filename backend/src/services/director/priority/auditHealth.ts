@@ -1,5 +1,6 @@
 import {
 	type AuditFreshnessContext,
+	type AuditReportFreshness,
 	createAuditFreshnessContext,
 } from 'aidd-shared/metadata/audit-freshness';
 import { discoverProjectAuditNames } from 'aidd-shared/modes/audit-shared';
@@ -8,6 +9,11 @@ import type { ProjectArtifactCheckSummary } from '../../../types.ts';
 import type { DirectorAuditHealth } from './types.ts';
 
 import { auditReportFreshness } from '../../audit/auditReportFreshness.ts';
+
+interface AuditReport {
+	freshness: AuditReportFreshness;
+	name: string;
+}
 
 export async function checkAuditHealth(
 	catalogDir: string,
@@ -22,32 +28,24 @@ export async function checkAuditHealth(
 	});
 	const now = Date.now();
 	const context = options.auditFreshnessContext ?? createAuditFreshnessContext();
-	const fresh: string[] = [];
-	const missing: string[] = [];
-	const stale: DirectorAuditHealth['stale'] = [];
-	for (const auditName of auditNames) {
-		const freshness = await auditReportFreshness(projectDir, auditName, context);
-		if (freshness.status === 'missing') {
-			missing.push(auditName);
-			continue;
-		}
-		if (freshness.status === 'stale') {
-			stale.push({
-				ageDays: freshness.ageDays,
-				changes: freshness.changes,
-				name: auditName,
-				reasons: freshness.staleReasons,
-				report: freshness.report ?? auditName,
-			});
-		} else {
-			fresh.push(auditName);
-		}
+	const reports: AuditReport[] = [];
+	for (const name of auditNames) {
+		reports.push({ freshness: await auditReportFreshness(projectDir, name, context), name });
 	}
+	// An audit that does not apply to the project is on none of the three lists.
+	const withStatus = (status: AuditReportFreshness['status']): AuditReport[] =>
+		reports.filter(({ freshness }) => freshness.status === status);
 	return {
 		checkedAt: new Date(now).toISOString(),
-		fresh,
-		missing,
-		stale,
+		fresh: withStatus('fresh').map(({ name }) => name),
+		missing: withStatus('missing').map(({ name }) => name),
+		stale: withStatus('stale').map(({ freshness, name }) => ({
+			ageDays: freshness.ageDays,
+			changes: freshness.changes,
+			name,
+			reasons: freshness.staleReasons,
+			report: freshness.report ?? name,
+		})),
 		staleThresholdDays,
 	};
 }

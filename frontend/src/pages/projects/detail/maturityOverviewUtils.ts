@@ -119,6 +119,7 @@ export function coverageCountsLine(coverage: MaturityCoverage): string {
 export function auditFreshnessTone(freshness: MaturityAuditEntry['freshness']): Tone {
 	if (freshness === 'fresh') return 'emerald';
 	if (freshness === 'stale') return 'amber';
+	if (freshness === 'not_applicable') return 'neutral';
 	return 'red';
 }
 

@@ -45,6 +45,7 @@ function audit(
 		freshReport: state === 'fresh',
 		missingReport: state === 'missing',
 		name,
+		notApplicableReport: false,
 		overrideEffect: null,
 		path: `audits/${name}.md`,
 		staleReport: state === 'stale',

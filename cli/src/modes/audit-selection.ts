@@ -101,7 +101,7 @@ async function collectAllProjectEvidence(context: ModeContext): Promise<ProjectA
  *
  * Explicit `--audit X,Y` names are taken as given and in the order given: naming an audit asks
  * for it to run whatever the age of its report. `--audit-all` takes only the audits whose
- * evidence is stale, in ranked order. Either way an audit the run has already settled — done,
+ * evidence is missing or stale, in ranked order. Either way an audit the run has already settled — done,
  * unable to run, or given up on — is never offered again, which is what stops a run from
  * re-selecting an audit that will not come good.
  * @param plan The run plan carrying the audit selection flags.
@@ -124,7 +124,8 @@ export async function pendingAuditNames(
 }
 
 // A simulated report and a could-not-run report are both on disk without being audit evidence,
-// so neither makes its audit fresh.
+// so neither makes its audit fresh. A not-applicable report is an answer, and leaves its audit out
+// until the readers call it stale.
 async function staleAuditNames(projectDir: string, names: readonly string[]): Promise<string[]> {
 	const freshnessContext = createAuditFreshnessContext();
 	const results = await Promise.all(
@@ -137,6 +138,6 @@ async function staleAuditNames(projectDir: string, names: readonly string[]): Pr
 		})),
 	);
 	return results
-		.filter((result) => result.freshness.status !== 'fresh')
+		.filter(({ freshness }) => freshness.status === 'missing' || freshness.status === 'stale')
 		.map((result) => result.name);
 }

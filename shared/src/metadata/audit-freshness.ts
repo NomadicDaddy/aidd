@@ -26,6 +26,7 @@ import {
 	reportIsNotEvidence,
 	thresholds,
 } from './audit-freshness/metadata.ts';
+import { notApplicableRuleOf } from './audit-freshness/not-applicable.ts';
 
 export {
 	type AuditFreshnessContext,
@@ -92,6 +93,20 @@ export async function evaluateAuditReportFreshness(
 	const metadata = parseAuditReportMetadata(latest.content);
 	const lastReportAt = metadata?.generatedAt ?? new Date(latest.mtimeMs).toISOString();
 	const ageDays = Math.floor((now.getTime() - Date.parse(lastReportAt)) / 86_400_000);
+	const notApplicableRule = notApplicableRuleOf(latest.content);
+	// Neither time nor code brings a proposal into being, so this answer cannot go out of date.
+	if (notApplicableRule === 'proposal') {
+		return {
+			ageDays,
+			changes: null,
+			gitInspected: false,
+			lastReportAt,
+			report: latest.report,
+			staleReasons: [],
+			status: 'not_applicable',
+			thresholds,
+		};
+	}
 	const staleReasons: AuditStaleReason[] = [];
 	if (ageDays > AUDIT_STALE_THRESHOLD_DAYS) staleReasons.push('age');
 
@@ -118,6 +133,7 @@ export async function evaluateAuditReportFreshness(
 		}
 	}
 
+	const currentStatus = notApplicableRule === undefined ? 'fresh' : 'not_applicable';
 	return {
 		ageDays,
 		changes,
@@ -125,7 +141,7 @@ export async function evaluateAuditReportFreshness(
 		lastReportAt,
 		report: latest.report,
 		staleReasons,
-		status: staleReasons.length > 0 ? 'stale' : 'fresh',
+		status: staleReasons.length > 0 ? 'stale' : currentStatus,
 		thresholds,
 	};
 }

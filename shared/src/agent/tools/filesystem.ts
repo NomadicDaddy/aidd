@@ -15,7 +15,7 @@ import { resolveRealRoot, resolveWorkspacePath } from './constants.ts';
 /**
  * Under a root wider than the working directory, another repository's `.git` folder is not the
  * run's to write: #65722 was a scheduled run committing in aidd's checkout
- * (remediation-20261216-native-no-project-run-reaches-fleet). Its own repository stays its own.
+ * (scheduled-tasks, clauses 27 to 31). Its own repository stays its own.
  */
 function otherGitFolderRefusal(path: string, cwd: string, root?: string): null | string {
 	if (root === undefined || resolve(root) === resolve(cwd)) return null;

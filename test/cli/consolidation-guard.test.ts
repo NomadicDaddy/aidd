@@ -33,7 +33,7 @@ import {
 	slowOrchestratorTestTimeoutMs,
 } from './_helpers/orchestrator-fixture.ts';
 
-// remediation-consolidation-runtime-preserves-open-findings: a consolidate-features run folded an
+// orchestrator-iteration-loop, clauses 54 to 58: a consolidate-features run folded an
 // open finding away although its own eligibility helper said no. These runs go through the real
 // orchestrator in a tracked, in-place project, with an agent that edits records on disk.
 

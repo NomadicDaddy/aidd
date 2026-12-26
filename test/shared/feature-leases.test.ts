@@ -132,7 +132,7 @@ describe('feature leases', () => {
 		if (!denied.acquired) expect(denied.holder?.runId).toBe('run-b');
 	});
 
-	// remediation-20261215-lease-release-prunes-empty-folders, criteria 1 and 2.
+	// worktree-feature-leases, clauses 22 and 23.
 	test('releaseAll removes the feature folders it empties and keeps one holding a claim', async () => {
 		const projectDir = await makeGitProject('aidd-lease-prune-');
 		const runA = createFeatureLeaseService({ pid: process.pid, projectDir, runId: 'run-a' });

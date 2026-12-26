@@ -1,6 +1,6 @@
 /**
  * How `bun run test` (scripts/run-tests.ts) owns its run
- * (remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, plan r7).
+ * (concurrent-test-run-guard, clauses 6 to 12, plan r7).
  *
  * - Started by a holder (run-test-coverage.ts), it is admitted as that holder's delegate and keeps
  *   its member endpoint for the whole run. If the holder's `T` disappears, it takes over: it wins

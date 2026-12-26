@@ -14,7 +14,7 @@ import { findBareMentions } from '../../scripts/lib/release/mentions.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
-// remediation-20261216-release-headings-read-reference-link-labels: a Keep a Changelog footer
+// source-only-release-distribution, clauses 18 to 21: a Keep a Changelog footer
 // defines a link for each heading's label, so `## [3.1.0]` parses as a link reference. The release
 // checks read it the same as an undefined label, and the footer never lands in the notes (Roger
 // #100207, #100212).

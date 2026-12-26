@@ -11,7 +11,7 @@ import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { allowLoadedMachine } from './_helpers/wait-for-state.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
-// remediation-20261113-unlaunched-target-app-parks-ui-verification (Roger #107461): bringing a
+// project-app-launcher, clauses 26 to 29 (Roger #107461): bringing a
 // run's app up can take a minute, and the run can be killed meanwhile. The spawn re-checks the
 // row first, so a killed run is never started, keeps its killed row, and gives its app hold back.
 

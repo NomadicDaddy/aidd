@@ -1,6 +1,6 @@
 /**
  * OS-held endpoints for the test-run lock
- * (remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures).
+ * (concurrent-test-run-guard, clauses 6 to 12).
  *
  * Each process of a test run listens on an endpoint of its own, named for the checkout's key, the
  * run's token and its pid. The OS frees an endpoint when its process dies, however it dies, so

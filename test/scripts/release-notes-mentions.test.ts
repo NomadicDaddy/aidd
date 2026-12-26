@@ -9,7 +9,7 @@ import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // A bare @name in a GitHub release body mentions that account
-// (remediation-20261215-release-notes-no-bare-mentions). The notes are refused before they are
+// (source-only-release-distribution, clauses 14 to 17). The notes are refused before they are
 // written, over the whole retained changelog, with Summon's text-node rule.
 
 function mentionsIn(markdown: string): string[] {

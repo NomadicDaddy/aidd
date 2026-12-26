@@ -146,7 +146,7 @@ describe('the delete preview words a shipped-placement move', () => {
 });
 
 describe('the preview names the feature each warning is about', () => {
-	// remediation-20261217-milestone-plan-dialog-inset, criterion 4: three backlog features merged
+	// project-milestone-manager, clause 29: three backlog features merged
 	// past MVP get word-for-word identical details, so only the feature id the dialog now leads each
 	// warning row with tells them apart. MVP itself stays: merged away, nothing is past it.
 	test('a merge of three backlog features past MVP gives three distinct lines', () => {

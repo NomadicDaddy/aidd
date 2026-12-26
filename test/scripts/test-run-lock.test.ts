@@ -20,7 +20,7 @@ import {
 } from '../../scripts/lib/test-run/run-lock.ts';
 import { importPath } from '../_helpers/without-git.ts';
 
-// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criteria 1-3: the lock is an
+// concurrent-test-run-guard, clauses 6-8: the lock is an
 // OS-held endpoint, a killed holder frees it, liveness is read from the endpoint listing (ambiguous
 // means held), and the holder endpoint appears only after the cross-token check.
 

@@ -8,7 +8,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 // A file system that refuses the hard link aidd publishes package.json with (FAT, exFAT, some
 // network shares) gets an error saying so, and says only what is true at that point: the root
 // scaffold files are in place, package.json and aidd's metadata files are not
-// (remediation-scaffold-manifest-publish-explains-a-refused-link). Faking that refusal replaces a
+// (scaffold-stack-awareness, clauses 15 to 17). Faking that refusal replaces a
 // built-in module, so it runs in its own `bun test` process (Roger #99869): a mocked link must never
 // reach the real publication tests in this suite.
 

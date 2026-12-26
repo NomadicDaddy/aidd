@@ -78,7 +78,7 @@ describe('Project Detail row and dialog polish', () => {
 		expect(base).not.toMatch(/PANEL_BASE = '[^']*p-\d/u);
 	});
 
-	// remediation-20261217-milestone-plan-dialog-inset: the preview every milestone change stops
+	// project-milestone-manager, clauses 26 to 29: the preview every milestone change stops
 	// at had the same flush panel, and its warnings didn't say which feature they were about.
 	test('the milestone plan dialog insets its content and names each warning feature', async () => {
 		const dialog = await detail('MilestonePlanDialog.tsx');

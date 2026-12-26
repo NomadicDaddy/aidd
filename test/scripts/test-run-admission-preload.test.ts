@@ -4,7 +4,7 @@ import { ISOLATED_HOME_ENV } from '../../scripts/lib/test-run/isolated-profile.t
 import { runPreloadChild } from '../_helpers/preload-run.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
-// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 5: the real
+// concurrent-test-run-guard, clause 10: the real
 // preload, in a real serial `bun test` on a throwaway root. An owned child is admitted even when
 // its phase endpoint comes up late; a child carrying the run's token without proof refuses before
 // any test body, and never takes its root's lock.

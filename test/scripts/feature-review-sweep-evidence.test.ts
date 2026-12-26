@@ -11,7 +11,7 @@ import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 // The finding contract keeps audit evidence in `description`; there is no verificationEvidence
 // field (audits/SEVERITY_CLASSIFICATION.md). The sweep never adds, trims or reports one, and leaves
 // a record that already carries it byte-identical
-// (remediation-20261120-feature-review-sweep-invents-verification-evidence-field).
+// (review-sweep, clauses 11 to 15).
 
 const roots: string[] = [];
 afterEach(async () => {

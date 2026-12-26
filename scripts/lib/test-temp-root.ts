@@ -27,8 +27,8 @@ export function testTempRootFor(rootDir: string): string {
 // never recurs, so its own start-of-run sweep can't reclaim it). The sweep takes that key's
 // run lock first, which also lists no live endpoint of any run of that key, and deletes only
 // while holding it, so no run of that key can start or be alive during the delete. A tree
-// still young after that is left (criterion 6 of
-// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures).
+// still young after that is left (clause 11 of
+// concurrent-test-run-guard).
 export async function sweepOrphanTestTempTrees(
 	ownRootDir: string,
 	acquire: typeof acquireRunLock = acquireRunLock,

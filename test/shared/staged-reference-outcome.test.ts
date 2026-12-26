@@ -7,7 +7,7 @@ import {
 	type WebRunOutcomeInput,
 } from '../../shared/src/runs/outcome.ts';
 
-// remediation-20261215-merge-back-staged-reference-refusal-is-reported: a refused staged-reference
+// runs-never-commit-staged-skill-references, clauses 5 to 8: a refused staged-reference
 // landing is a park of its own, never shown as a merge to resolve by hand.
 
 describe('a refused staged-reference landing', () => {

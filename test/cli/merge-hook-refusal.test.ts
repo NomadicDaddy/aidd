@@ -33,7 +33,7 @@ import {
 } from './_helpers/orchestrator-fixture.ts';
 import { git } from './_helpers/run-close-fixture.ts';
 
-// remediation-20261222-merge-back-hook-refusal-is-reported: a merge-back a git hook refuses has no
+// worktree-run-isolation, audit-hardening clauses 11 to 16: a merge-back a git hook refuses has no
 // file in conflict. The run says the hook refused it and what the hook printed, starts no conflict
 // resolver, and never advises resolving a conflict.
 

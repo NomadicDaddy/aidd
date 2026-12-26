@@ -13,7 +13,7 @@ import { holdSessionApp } from '../../backend/src/services/pipeline/sessionApp.t
 import { buildDetachedRunSpawnPlan } from '../../backend/src/services/run/detachedSpawnPlan.ts';
 import { renderLaunchContext } from '../../cli/src/prompts/compile/launch-context.ts';
 
-// remediation-20261113-unlaunched-target-app-parks-ui-verification: a managed run against another
+// project-app-launcher, clauses 26 to 29: a managed run against another
 // project was handed the configured address and told the app "was launched outside your session",
 // so whenever the app happened to be down every record needing live UI verification parked.
 

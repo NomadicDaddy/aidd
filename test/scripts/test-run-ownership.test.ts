@@ -16,9 +16,9 @@ import { allowProcessStops } from '../_helpers/process-stops.ts';
 
 allowProcessStops();
 
-// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 4: a delegate
+// concurrent-test-run-guard, clause 9: a delegate
 // whose holder dies resumes the run (no new-run cleanup) and keeps any rival out. The registration
-// failure order (criterion 7) is pinned in test-run-stall-watchdog.test.ts.
+// failure order (clause 12) is pinned in test-run-stall-watchdog.test.ts.
 
 const platform = currentEndpointPlatform();
 const marks = phaseMarksIn(testTempDirSync('phase-marks-'));

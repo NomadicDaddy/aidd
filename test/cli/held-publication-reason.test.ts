@@ -1,7 +1,7 @@
 // A first step whose publication stops partway is withheld, and its reason says how to finish it. A
 // session's later steps may still add to the hold, so inside one the reason waits for the session
-// and names no land command (remediation-20261218-held-session-never-passes-its-held-step,
-// criterion 4; Roger #106001).
+// and names no land command (worktree-hold-launch-and-recipe-steps,
+// clause 10; Roger #106001).
 
 import { describe, expect, test } from 'bun:test';
 

@@ -15,7 +15,7 @@ import {
 	phaseName,
 } from '../../scripts/lib/test-run/run-lock.ts';
 
-// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 2 (macOS), after
+// concurrent-test-run-guard, clause 7 (macOS), after
 // R23 on b2d1310a: every macOS address fits a socket path (Morticia #102581), and a connect probe
 // calls an endpoint gone only on a refusal or a missing file (Roger #102582).
 

@@ -28,7 +28,7 @@ import {
 } from './_helpers/orchestrator-fixture.ts';
 import { git } from './_helpers/run-close-fixture.ts';
 
-// remediation-20261215-merge-back-staged-reference-refusal-is-reported: when merge-back refuses
+// runs-never-commit-staged-skill-references, clauses 5 to 8: when merge-back refuses
 // commits that touch staged references, the run's ledger line and summary say so, name every commit
 // and path with where it came from, and give advice that fits. Canonical stays untouched, the exit
 // is still 77 and the checkout is kept, as 3.11.13 set.

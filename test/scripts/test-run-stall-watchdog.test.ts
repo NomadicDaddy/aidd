@@ -62,7 +62,7 @@ describe('test phase stall watchdog', () => {
 		expect(pids[0]).toBeGreaterThan(0);
 	});
 
-	// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criterion 7: a phase whose
+	// concurrent-test-run-guard, clause 12: a phase whose
 	// registration fails is killed and awaited before the error reaches the caller's cleanup.
 	test('kills and awaits a phase whose registration fails, before the error surfaces', async () => {
 		let spawned = 0;

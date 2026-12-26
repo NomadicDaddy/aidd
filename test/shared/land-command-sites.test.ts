@@ -1,5 +1,5 @@
 // Every call that offers an `aidd land` command, each checked for a session that still has steps to
-// run (remediation-20261218-held-session-never-passes-its-held-step, criterion 4; Morticia #105981,
+// run (worktree-hold-launch-and-recipe-steps, clause 10; Morticia #105981,
 // #106012). A new call, in a new file or one already listed, fails here until someone checks it the
 // same way and adds it below. The behaviour tests are the proof; this only flags calls to review.
 

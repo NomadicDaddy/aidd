@@ -1,4 +1,4 @@
-// remediation-20261217-milestone-delete-reconciles-shipped-placement: a delete moves its records to
+// project-milestone-manager, clauses 23 to 25: a delete moves its records to
 // the target with the cascade, and a moved, completed record goes to the surviving milestone
 // whose range holds its shipped version when that is earlier, as a merge does. Records the delete
 // does not move are left as they are.

@@ -1,5 +1,5 @@
 // Every dashboard write to a project's `.aidd` records waits for the write before it, in this process
-// or another, then applies on top of it (remediation-20261217-roadmap-writers-join-milestone-guard,
+// or another, then applies on top of it (milestones-merge-to-target, clauses 8 to 10,
 // Roger #103146).
 
 import { afterEach, describe, expect, test } from 'bun:test';

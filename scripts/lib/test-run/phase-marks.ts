@@ -1,6 +1,6 @@
 /**
  * Restrict-only marks for test phases
- * (remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, Roger #102595).
+ * (concurrent-test-run-guard, clauses 6 to 12, Roger #102595).
  *
  * A worker may be admitted on its parent's phase endpoint only when that parent is Bun's parallel
  * coordinator, which never loads the preload and so never runs a test body. A phase process that
@@ -10,7 +10,7 @@
  * has since died and its endpoint is still listed. run-tests clears the mark only after it closes
  * the phase endpoint.
  *
- * A mark can only refuse, never admit, so a file is allowed here (criterion 3 forbids files only as
+ * A mark can only refuse, never admit, so a file is allowed here (clause 8 forbids files only as
  * proof of ownership). A leftover mark is inert: its phase nonce never recurs. A mark that cannot be
  * read for any reason but absence counts as present.
  *

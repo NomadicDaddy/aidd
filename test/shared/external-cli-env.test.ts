@@ -9,7 +9,7 @@ import { buildExternalCliEnv } from '../../shared/src/subprocess-env.ts';
 
 const repoRoot = join(import.meta.dir, '..', '..');
 
-// remediation-20261217-external-clis-get-other-providers-keys: every external CLI used to get both
+// external-cli-backends, clauses 25 to 28: every external CLI used to get both
 // OPENAI_API_KEY and XAI_API_KEY, because Codex reads the first and Grok the second, so a Claude
 // Code agent could print either from its own shell.
 const PROVIDER_KEYS = ['NATIVE_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY', 'ZHIPU_API_KEY'];

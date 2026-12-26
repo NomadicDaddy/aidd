@@ -33,7 +33,7 @@ import { sweepOrphanTestTempTrees } from '../../scripts/lib/test-temp-root.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempDirSync } from '../_helpers/temp.ts';
 
-// remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, criteria 4-6 (plan r7):
+// concurrent-test-run-guard, clauses 9-11 (plan r7):
 // a token for this checkout is honoured only while the OS lists the delegation that proves it, it
 // never falls back to a fresh run, and an acquirer or sweeper paused at any boundary never meets a
 // live, admitted process of another run.

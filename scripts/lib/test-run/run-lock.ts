@@ -1,6 +1,6 @@
 /**
  * The test-run lock as OS-held endpoints
- * (remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, plan r7: Roger #102551,
+ * (concurrent-test-run-guard, clauses 6 to 12, plan r7: Roger #102551,
  * Morticia #102552).
  *
  * For a checkout key K and a run token R:

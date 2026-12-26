@@ -1,6 +1,6 @@
 /**
- * Admission of a process to the test run that started it (criteria 4 and 5 of
- * remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures, plan r7).
+ * Admission of a process to the test run that started it (clauses 9 and 10 of
+ * concurrent-test-run-guard, plan r7).
  *
  * The run's holder puts `AIDD_TEST_RUN=<key>:<token>` in the env of what it starts, and run-tests
  * adds `AIDD_TEST_RUN_PHASE=<G>` for each phase. A token only ever restricts: a process whose

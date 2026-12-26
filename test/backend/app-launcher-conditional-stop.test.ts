@@ -12,7 +12,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 import { createDb, insertLaunchRow } from './_helpers/app-launcher-db.ts';
 import { webProjectConfig, writeLongRunningProject } from './_helpers/app-launcher-project.ts';
 
-// remediation-20261113-unlaunched-target-app-parks-ui-verification (Roger #107417): the target-app
+// project-app-launcher, clauses 26 to 29 (Roger #107417): the target-app
 // lease stops only the instance aidd started, and the launcher checks that under the same project
 // lock as the stop, so an operator replacement made while the stop waits is never killed.
 

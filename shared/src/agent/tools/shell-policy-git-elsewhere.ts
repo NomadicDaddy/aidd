@@ -2,7 +2,7 @@
  * Git outside the run's own repository, for a run whose root is wider than its working directory.
  *
  * A no-project scheduled run works in aidd's `data/scheduled-no-project`, its own repository, and
- * may reach the whole applications root (remediation-20261216-native-no-project-run-reaches-fleet).
+ * may reach the whole applications root (scheduled-tasks, clauses 27 to 31).
  * Containment alone would then let `git -C <aidd> commit` through: the path is inside the root, and
  * a commit discards nothing. #65722 was exactly that, a scheduled run committing in aidd's checkout.
  * So git that works anywhere but the run's directory may only read, and any other `.git` folder

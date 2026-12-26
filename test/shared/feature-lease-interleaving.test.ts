@@ -25,7 +25,7 @@ async function fire<T>(op: () => Promise<T>): Promise<T> {
 // A listing that fails once, right after a claim is written (Morticia #40150).
 const fault = { armed: false, failNextReaddir: false };
 
-// The prune races (remediation-20261215-lease-release-prunes-empty-folders): a step run just
+// The prune races (worktree-feature-leases, clauses 22 to 24): a step run just
 // before a release's rmdir, a step run just after an acquirer's mkdir, and claim writes that fail
 // as Windows fails them on a folder pending delete.
 const prune: {
@@ -208,7 +208,7 @@ describe('feature lease interleaving (audit test 1)', () => {
 	});
 });
 
-describe('feature lease folder pruning races (remediation-20261215-lease-release-prunes-empty-folders)', () => {
+describe('feature lease folder pruning races', () => {
 	const service = (projectDir: string, runId: string, pid: number) =>
 		createFeatureLeaseService({ pid, projectDir, runId });
 

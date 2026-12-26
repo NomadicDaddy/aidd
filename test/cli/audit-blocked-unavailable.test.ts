@@ -12,7 +12,7 @@ import { compilePrompt } from '../../cli/src/prompts/compile.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempRoot } from '../_helpers/temp.ts';
 
-// remediation-20261127-blocked-audit-ends-with-no-result-and-retries: on spernakit,
+// audit-mode-processing, clauses 26 to 30: on spernakit,
 // WEB_DESIGN_GUIDELINES could not reach its app at http://localhost:3330 four times. Each time the
 // prompt told the agent to describe the blocker and omit AIDD_RESULT, so aidd recorded an audit
 // that produced nothing and paid for a retry that could not succeed.

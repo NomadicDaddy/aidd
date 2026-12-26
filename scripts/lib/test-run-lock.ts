@@ -5,7 +5,7 @@
  *
  * The lock is a set of OS-held endpoints (scripts/lib/test-run/run-lock.ts), so a crashed run's
  * lock frees itself with its process and nothing is ever deleted by path
- * (remediation-20261217-test-run-lock-rewrite-race-clears-live-fixtures). Liveness is read only
+ * (concurrent-test-run-guard, clauses 6 to 12). Liveness is read only
  * from the OS's list of endpoints (scripts/lib/test-run/endpoints.ts), and a listing that cannot
  * be read counts as held.
  *

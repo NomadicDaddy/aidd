@@ -19,7 +19,7 @@ import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
 // A run that parks (exit 77) is recorded as waiting_approval once its CLI has exited. The pipeline
 // waited only for completed, failed, killed or stopped, so every parked run hung its step for six
-// hours, held or not (remediation-20261218-held-session-never-passes-its-held-step).
+// hours, held or not (worktree-hold-launch-and-recipe-steps, clauses 7 to 12).
 
 const CONFLICT = {
 	exitCode: 77,

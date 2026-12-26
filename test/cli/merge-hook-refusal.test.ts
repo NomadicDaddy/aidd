@@ -5,12 +5,18 @@ import { join } from 'node:path';
 
 import type { WorktreePlan } from 'aidd-shared/plan/types';
 
+import { defaultWebConfig } from 'aidd-shared/config';
+import { type CliActiveRunRecord, readCliActiveRunRecords } from 'aidd-shared/metadata/active-runs';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { classifyWebRun } from 'aidd-shared/runs/outcome';
+import { eq } from 'drizzle-orm';
 
 import type { MergeConflictResolver } from '../../cli/src/orchestrator/run/merge-resolver.ts';
 
+import { createWorkerWebDatabase } from '../../backend/src/db/client.ts';
+import { runs } from '../../backend/src/db/schema.ts';
+import { CliActiveRunHeartbeat } from '../../cli/src/orchestrator/active-run-heartbeat.ts';
 import { runOrchestrator } from '../../cli/src/orchestrator/orchestrator.ts';
 import { finalizeRunWorktree } from '../../cli/src/orchestrator/run/worktree-evidence.ts';
 import { createRunWorktree } from '../../cli/src/orchestrator/run/worktree-manager.ts';
@@ -76,7 +82,7 @@ async function refuseWith(projectDir: string, hook: string): Promise<void> {
 	await chmod(path, 0o755);
 }
 
-/** Finalizes the run and reads its outcome back from the ledger line a run writes. */
+/** Finalizes the run and reads its outcome back from the ledger line and the heartbeat a run writes. */
 async function mergeBack(run: { projectDir: string; worktree: WorktreePlan }, scope: string) {
 	let resolverCalls = 0;
 	const resolveConflict: MergeConflictResolver = async () => {
@@ -101,17 +107,43 @@ async function mergeBack(run: { projectDir: string; worktree: WorktreePlan }, sc
 		],
 		() => completeFeature(store, 'feature-core'),
 	);
+	const heartbeat = await CliActiveRunHeartbeat.start(plan(store.projectDir), {});
+	if (heartbeat === undefined) throw new Error('no heartbeat');
 	const exitCode = await runOrchestrator(plan(store.projectDir), {
 		backend,
 		finalizeWorktree: async () => finalization,
+		observer: heartbeat.observer,
 		rootDir,
+		runId: heartbeat.id,
 		store,
 	});
+	await heartbeat.dispose();
+	const [record] = await readCliActiveRunRecords(store.projectDir, { includeCompleted: true });
+	if (record === undefined) throw new Error('no heartbeat record');
 	const lines = (await readFile(metadataPath(store.projectDir, 'runs.jsonl'), 'utf8'))
 		.split('\n')
 		.filter((line) => line.trim() !== '');
 	const ledger = JSON.parse(lines.at(-1) ?? '{}') as { stopReason: string; summary: string };
-	return { exitCode, finalization, ledger, resolverCalls };
+	return { exitCode, finalization, ledger, record, resolverCalls };
+}
+
+/** The panel's row for the run, written from its last heartbeat. */
+async function panelRow(root: string, record: CliActiveRunRecord) {
+	const web = { ...defaultWebConfig, allowedRoots: [root], dataDir: join(root, 'data') };
+	const database = await createWorkerWebDatabase(web, root);
+	try {
+		await database.commands.terminalizeRun({
+			completedAt: Date.now(),
+			continuationValue: 'none',
+			durationMs: 1000,
+			finalStatus: 'waiting_approval',
+			record,
+		});
+		const [row] = await database.db.select().from(runs).where(eq(runs.id, record.id));
+		return row;
+	} finally {
+		await database.close();
+	}
 }
 
 async function expectUntouched(run: Awaited<ReturnType<typeof divergedRun>>): Promise<void> {
@@ -132,7 +164,7 @@ describe('a merge-back a git hook refuses', () => {
 
 					const result = await mergeBack(run, `refused-${hook}`);
 
-					expect(result.finalization.mergeStatus).toBe('hook-refused');
+					expect(result.finalization.mergeStatus).toBe('blocked');
 					expect(result.resolverCalls).toBe(0);
 					expect(result.exitCode).toBe(orchestratorExitCodes.mergeConflictParked);
 					expect(result.ledger.stopReason).toBe('merge_hook_refused');
@@ -142,6 +174,11 @@ describe('a merge-back a git hook refuses', () => {
 					expect(result.ledger.summary).toContain(`leak guard: ${hook} found [REDACTED]`);
 					expect(result.ledger.summary).not.toContain(planted);
 					expect(result.ledger.summary).not.toContain('resolve the run branch');
+					// The panel must know the result, or it stores none and can't find the kept work.
+					expect(await panelRow(root, result.record)).toMatchObject({
+						stopReason: 'merge_hook_refused',
+						worktreeMergeStatus: 'blocked',
+					});
 					await expectUntouched(run);
 				} finally {
 					await removeTempTree(root);

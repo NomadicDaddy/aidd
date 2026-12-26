@@ -90,11 +90,11 @@ export async function recordIterationCheckpoint(
 	]);
 }
 
-export type MergeBackStatus =
-	'blocked' | 'conflict' | 'hook-refused' | 'merged' | 'noop' | 'refused';
+export type MergeBackStatus = 'blocked' | 'conflict' | 'merged' | 'noop' | 'refused';
 
 export interface MergeBackResult {
-	/** Present when status is 'hook-refused': what git and the hook printed. */
+	/** Present when status is 'blocked' because a git hook, or git itself, refused the merge commit:
+	 * what they printed. */
 	hookMessage?: string;
 	/** Present when status is 'refused': every offending commit and path. */
 	refused?: RefusedLanding[];
@@ -229,14 +229,13 @@ async function refusedLanding(
  * - `noop`     — the branch never advanced past its base (nothing to merge).
  * - `blocked`  — the live project tree is dirty, the run branch is unreadable or has moved past
  *                the checked tip, the landing couldn't be checked, or canonical moved during the
- *                check; canonical is left untouched.
+ *                check; canonical is left untouched. Also when git merged every path but a git hook,
+ *                or git itself, refused the merge commit: `hookMessage` then says why, and no
+ *                conflict resolver is started, since there is nothing to resolve.
  * - `refused`  — commits the landing would bring touch staged-reference paths: every one is in
  *                `refused`, labelled run branch, conflict resolution or scratch merge; canonical
  *                is untouched.
  * - `merged`   — fast-forwarded, a clean `--no-ff` merge, or an AI-resolved conflict.
- * - `hook-refused` — git merged every path, but a git hook, or git itself, refused the merge
- *                commit; what it printed is in `hookMessage`. No conflict resolver is started, since
- *                there is nothing to resolve; canonical is untouched and the branch is kept.
  * - `conflict` — a real merge conflict that wasn't resolved; the branch is left intact for
  *                manual resolution (the caller parks the run, exit 77).
  *
@@ -285,7 +284,7 @@ export async function mergeRunBack(
 	);
 	if (scratchMerge === undefined) return { status: 'conflict' };
 	if ('hookMessage' in scratchMerge) {
-		return { hookMessage: scratchMerge.hookMessage, status: 'hook-refused' };
+		return { hookMessage: scratchMerge.hookMessage, status: 'blocked' };
 	}
 	const merged = await fastForwardChecked(projectDir, liveHead, scratchMerge.commit, check);
 	if (Array.isArray(merged))

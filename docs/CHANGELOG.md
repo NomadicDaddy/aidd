@@ -25,6 +25,14 @@ All notable public aidd releases are documented here.
     - The profile matrix is no longer taken for a project's page. The crawl looked for a Features tab there and failed.
 - An audit that does not apply to a project is no longer counted as out of date. The FEASIBILITY audit examines a proposal awaiting a decision, so on a project without one its agent rightly answered that it doesn't apply. aidd recorded that as "could not run", showed the audit as missing, and picked it again in every later `--audit-all` run. The run now says "not applicable" with the reason, the panel shows the same and leaves the audit out of the coverage, and FEASIBILITY runs again when a launch names it. The AI audit can answer this way too, and is asked again once the project's code has changed enough or the answer is 30 days old. No other audit can: aidd refuses the answer from an audit whose definition doesn't declare a condition.
 
+### Known issues
+
+These are accepted for this release, which covers everything since 3.10.7:
+
+- Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary. Closing it needs a boundary that the operating system enforces, and that work is put off to a later version.
+- None of the 37 audits that apply to aidd was rerun for this release, so aidd has no current audit report on itself.
+- Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had no real run since 3.10.7. Only aidd's automatic tests cover them. Claude Code, Codex, the native backend and LM Studio were used for real in that time.
+
 ## [3.12.0] - 2026-12-24
 
 ### Added

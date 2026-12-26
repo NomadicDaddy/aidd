@@ -33,7 +33,9 @@ const config: ResolvedConfig = {
 };
 
 // One tool call: the action happens, then its events arrive, as they do from a real backend.
-export type ScriptStep = { act: () => Promise<void> };
+// A step that makes the run's commit names its command: a run is credited only with commits its own
+// shell calls can have made, and otherwise waits for one.
+export type ScriptStep = { act: () => Promise<void>; command?: string };
 
 class ScriptedBackend implements CLIBackend {
 	readonly name = 'native' as const;
@@ -46,7 +48,7 @@ class ScriptedBackend implements CLIBackend {
 
 	async *runPrompt(_input: PromptInput): AsyncIterable<AgentEvent> {
 		for (const step of this.steps) {
-			yield { args: { command: 'x' }, tool: 'bash', type: 'tool_call' };
+			yield { args: { command: step.command ?? 'x' }, tool: 'bash', type: 'tool_call' };
 			await step.act();
 			yield { result: 'ok', tool: 'bash', type: 'tool_result' };
 		}
@@ -145,8 +147,16 @@ export async function completeAndCommit(store: FileAiddStore, id: string): Promi
 	await runGit(store.projectDir, ['commit', '-m', `feat: ${id}`]);
 }
 
+/** The shell command completeAndCommit stands for. */
+export function commitCommand(id: string): string {
+	return `git commit -m "feat: ${id}"`;
+}
+
 export async function runWith(store: FileAiddStore, steps: ScriptStep[]): Promise<LedgerEntry> {
-	const complete: ScriptStep = { act: async () => completeAndCommit(store, 'feature-core') };
+	const complete: ScriptStep = {
+		act: async () => completeAndCommit(store, 'feature-core'),
+		command: commitCommand('feature-core'),
+	};
 	await runBackend(store, new ScriptedBackend([...steps, complete]));
 	return await lastLedgerEntry(store);
 }

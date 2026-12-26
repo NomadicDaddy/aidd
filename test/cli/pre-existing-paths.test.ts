@@ -5,6 +5,7 @@ import type { AgentEvent, CLIBackend, PromptInput } from 'aidd-shared/backends/t
 import { classifyWebRun } from 'aidd-shared/runs/outcome';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import {
+	commitCommand,
 	committedContent,
 	completeAndCommit,
 	dirtyPath,
@@ -192,7 +193,7 @@ describe('paths already uncommitted when a run starts', () => {
 				async *runPrompt(input: PromptInput): AsyncIterable<AgentEvent> {
 					prompts.push(input.text);
 					const id = prompts.length === 1 ? 'feature-core' : 'feature-two';
-					yield { args: { command: 'x' }, tool: 'bash', type: 'tool_call' };
+					yield { args: { command: commitCommand(id) }, tool: 'bash', type: 'tool_call' };
 					if (id === 'feature-core') {
 						await writeFile(join(store.projectDir, dirtyPath), committedContent);
 					}

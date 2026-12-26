@@ -31,7 +31,11 @@ export function runIdOf(worktree: WorktreePlan): string {
 // Per-iteration restore points live under a run-scoped ref namespace in the shared object store
 // (not the worktree's index), so they survive worktree removal until explicitly pruned.
 export function checkpointNamespace(worktree: WorktreePlan): string {
-	return `refs/aidd-checkpoints/${runIdOf(worktree)}`;
+	return checkpointRefsOf(runIdOf(worktree));
+}
+
+function checkpointRefsOf(runId: string): string {
+	return `refs/aidd-checkpoints/${runId}`;
 }
 
 /**
@@ -77,7 +81,7 @@ export async function removeRunWorktree(
 				)
 			: { kind: 'kept', reason: blocked };
 	if (teardown.kind === 'removed') {
-		await pruneCheckpointRefs(projectDir, worktree);
+		await pruneCheckpointRefs(projectDir, runIdOf(worktree));
 		await gitSuccess(projectDir, ['worktree', 'prune']);
 	} else {
 		console.warn(
@@ -90,9 +94,11 @@ export async function removeRunWorktree(
 
 // Prune a removed run's checkpoint refs. On a merged run the commits are reachable from the project
 // branch; on a discarded one, teardown has already kept any commits only its branch held, with its
-// uncommitted work, under refs/aidd/kept/, outside this namespace, so pruning never reaches it.
-async function pruneCheckpointRefs(projectDir: string, worktree: WorktreePlan): Promise<void> {
-	const namespace = checkpointNamespace(worktree);
+// uncommitted work, under refs/aidd/kept/, outside this namespace, so pruning never reaches it. A
+// landed run's commits are in the branch it landed on. Git matches the namespace up to a slash, so
+// another run whose id starts the same keeps its refs.
+export async function pruneCheckpointRefs(projectDir: string, runId: string): Promise<void> {
+	const namespace = checkpointRefsOf(runId);
 	const refs =
 		(await gitOutput(projectDir, ['for-each-ref', '--format=%(refname)', namespace])) ?? '';
 	for (const ref of refs

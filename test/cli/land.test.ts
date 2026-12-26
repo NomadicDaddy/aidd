@@ -171,6 +171,51 @@ describe('aidd land', () => {
 		});
 	});
 
+	/** Restore points of the held run, of a run whose id starts the same, and a kept ref. */
+	async function addRestorePoints({ pin, projectDir }: HeldRunFixture): Promise<string[]> {
+		const others = [`refs/aidd-checkpoints/${pin.runId}0/iter-0`, 'refs/aidd/kept/run_other'];
+		const own = [0, 1].map((n) => `refs/aidd-checkpoints/${pin.runId}/iter-${n}`);
+		for (const ref of [...own, ...others]) await git(projectDir, ['update-ref', ref, pin.head]);
+		return others;
+	}
+
+	async function aiddRefs(projectDir: string): Promise<string[]> {
+		const refs = ['refs/aidd', 'refs/aidd-checkpoints'];
+		const listed = await git(projectDir, ['for-each-ref', '--format=%(refname)', ...refs]);
+		return listed.split(/\r?\n/).filter(Boolean).sort();
+	}
+
+	test("deletes the run's restore points with its worktree, and no other run's", async () => {
+		await withFixture(async (fixture) => {
+			const others = await addRestorePoints(fixture);
+			expect((await apply(fixture)).ok).toBe(true);
+			expect(await aiddRefs(fixture.projectDir)).toEqual([...others].sort());
+		});
+	});
+
+	test('deletes them when the worktree was already gone', async () => {
+		await withFixture(async (fixture) => {
+			const { pin, projectDir } = fixture;
+			const others = await addRestorePoints(fixture);
+			await git(projectDir, ['worktree', 'unlock', pin.dir]);
+			await git(projectDir, ['worktree', 'remove', '--force', pin.dir]);
+			const lines = await cleanUpLanding(projectDir, pin);
+			expect(lines.join('\n')).toContain('was already gone');
+			expect(await aiddRefs(projectDir)).toEqual([...others].sort());
+		});
+	});
+
+	test('keeps them with a worktree it keeps', async () => {
+		await withFixture(async (fixture) => {
+			const { pin, projectDir } = fixture;
+			await addRestorePoints(fixture);
+			await writeFile(join(pin.dir, 'held.txt'), 'edited after review\n');
+			const report = await apply(fixture);
+			expect(report.lines.join('\n')).toContain(`kept worktree ${pin.dir}`);
+			expect(await aiddRefs(projectDir)).toHaveLength(4);
+		});
+	});
+
 	test('cleanup keeps a branch that moved past the landed head', async () => {
 		await withFixture(async (fixture) => {
 			const { pin, projectDir } = fixture;

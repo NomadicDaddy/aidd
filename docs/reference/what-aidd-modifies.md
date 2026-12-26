@@ -343,8 +343,9 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   it saw. It appends one flushed line to
   `.aidd/landings.jsonl` (finishing a torn last line first) and reads it back before cleaning
   up. It unlocks and removes the worktree only when git still registers it at the pinned path on
-  the run's branch, at the head, locked as this held run, and clean. It deletes the branch only
-  when no worktree has it checked out. It removes the journal and the pin file once the landing is
+  the run's branch, at the head, locked as this held run, and clean. Once the worktree is gone, it
+  deletes the run's restore points (`refs/aidd-checkpoints/<run>/`), and the branch when no worktree
+  has it checked out. It removes the journal and the pin file once the landing is
   finished; the landing line keeps the pin that landed. The pin file is what it
   lands from; the run ledger line is used only when there is no pin file. A hold lands once, at
   whatever head it landed.

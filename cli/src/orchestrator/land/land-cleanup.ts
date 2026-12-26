@@ -2,7 +2,8 @@
 // when git's registration at the pinned path is this held run's: on its branch, at the landed head,
 // locked with its hold reason, and clean. The branch goes only through a ref-checked delete at
 // that head, once no worktree has it checked out, wherever that worktree now is. Anything else is
-// kept and reported. A kept item never undoes the landing.
+// kept and reported. A kept item never undoes the landing. The run's restore points
+// (refs/aidd-checkpoints/<run>/) go with its worktree, and stay with one that is kept.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
@@ -11,7 +12,7 @@ import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 import { existsSync } from 'node:fs';
 
 import { parseWorktreeList, type WorktreeEntry } from '../run/worktree-list.ts';
-import { holdLockReason } from '../run/worktree-removal.ts';
+import { holdLockReason, pruneCheckpointRefs } from '../run/worktree-removal.ts';
 import { changeGit, commitOf, probeGit, statusLines } from './land-git.ts';
 
 async function registrations(projectDir: string): Promise<undefined | WorktreeEntry[]> {
@@ -83,5 +84,6 @@ async function deleteBranch(projectDir: string, pin: HeldRunPin): Promise<string
 export async function cleanUpLanding(projectDir: string, pin: HeldRunPin): Promise<string[]> {
 	const [worktreeLine, worktreeGone] = await removeWorktree(projectDir, pin);
 	if (!worktreeGone) return [worktreeLine, `kept branch ${pin.branch}: its worktree is kept`];
+	await pruneCheckpointRefs(projectDir, pin.runId);
 	return [worktreeLine, await deleteBranch(projectDir, pin)];
 }

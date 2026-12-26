@@ -2,18 +2,42 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 
 import type { RunAccumulator } from './types.ts';
 
+import { commitsNothing, refreshSkillId } from '../../prompts/compile/no-commit.ts';
 import { nameCommits } from './iteration-commits.ts';
 
-// refresh-project-artifacts leaves its edits for the project's lead and commits nothing. A run of it
-// that committed anyway is reported, never undone: the lead decides what happens to the commit
-// (refresh-runs-make-no-commits).
+// What a run of the skill that commits nothing did about it: a commit it made anyway is reported, never
+// undone, and the documents it left for the project's lead are named without counting against the run.
 
-const refreshSkillId = 'refresh-project-artifacts';
+// The project's own documents: Markdown at the root or in a docs folder, and any README or changelog.
+const documentPath = /^(?:[^/]+|(?:.+\/)?docs\/.+|.+\/(?:README|CHANGELOG))\.mdx?$/i;
 
-/** Directive mode is required as well as the skill id, as for a consolidation run: an audit flag wins
- * mode selection while the skill id survives. */
-function isRefreshRun(plan: RunPlan): boolean {
-	return plan.mode === 'directive' && plan.prompt.skillId === refreshSkillId;
+/** Split the source files a run left uncommitted into documents left on purpose and everything else. */
+export function splitLeftDocuments(
+	plan: RunPlan,
+	paths: readonly string[],
+): { documents: string[]; source: string[] } {
+	if (!commitsNothing(plan.prompt)) return { documents: [], source: [...paths] };
+	return {
+		documents: paths.filter((path) => documentPath.test(path)),
+		source: paths.filter((path) => !documentPath.test(path)),
+	};
+}
+
+/** Lines for the run summary and the finish notice: the documents left, and any commit made. */
+export function noCommitNotes(
+	plan: RunPlan,
+	acc: RunAccumulator,
+	documents: readonly string[],
+): string[] {
+	const finding = noCommitContractFinding(plan, acc);
+	return [
+		...(documents.length > 0
+			? [
+					`left ${documents.length} document(s) uncommitted for the project's lead: ${documents.join(', ')}`,
+				]
+			: []),
+		...(finding === undefined ? [] : [finding]),
+	];
 }
 
 /**
@@ -21,8 +45,8 @@ function isRefreshRun(plan: RunPlan): boolean {
  * them: commitsCreated holds what landed while the agent worked, so a subject proves nothing here.
  * @returns The finding, or undefined for any other run and for one that kept the contract.
  */
-export function noCommitContractFinding(plan: RunPlan, acc: RunAccumulator): string | undefined {
-	if (!isRefreshRun(plan)) return undefined;
+function noCommitContractFinding(plan: RunPlan, acc: RunAccumulator): string | undefined {
+	if (!commitsNothing(plan.prompt)) return undefined;
 	const proven = acc.commitsCreated.filter(({ credit }) => credit === 'proven');
 	const likely = acc.commitsCreated.filter(({ credit }) => credit !== 'proven');
 	const made = [

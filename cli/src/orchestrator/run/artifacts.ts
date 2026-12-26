@@ -21,7 +21,7 @@ import {
 } from './git.ts';
 import { commitOwnedMetadata } from './metadata-commit.ts';
 import { reconcileRunMetadata } from './metadata-reconcile.ts';
-import { noCommitContractFinding } from './no-commit-contract.ts';
+import { noCommitNotes, splitLeftDocuments } from './no-commit-contract.ts';
 import { preExistingChangeSummary } from './pre-existing-paths.ts';
 import { stampRunClose } from './run-close-stamp.ts';
 import { runEndGuardFindings } from './run-end-guard-findings.ts';
@@ -58,6 +58,7 @@ export async function writeRunSummary(
 	// new residue only when the run recorded the path in a file-change event or shell command.
 	// Concurrent operator edits remain observable without being claimed by or downgrading the run.
 	let residualDirtySourceFiles: string[] = [];
+	let leftDocuments: string[] = [];
 	let unattributedDirtySourceFiles: string[] = [];
 	const dirtyBaseline = acc.dirtySourcePathsAtStart;
 	if (dirtyBaseline !== undefined) {
@@ -69,7 +70,10 @@ export async function writeRunSummary(
 			projectDir: runRepoDir(plan),
 			runRecordedPaths: new Set([...acc.filesCreated, ...acc.filesEdited]),
 		});
-		residualDirtySourceFiles = classification.attributed;
+		({ documents: leftDocuments, source: residualDirtySourceFiles } = splitLeftDocuments(
+			plan,
+			classification.attributed,
+		));
 		unattributedDirtySourceFiles = classification.unattributed;
 	}
 	// The write guard's concurrent changes include commits, which run-end status cannot see.
@@ -119,8 +123,8 @@ export async function writeRunSummary(
 	if (preExistingSummary !== undefined) runEndSummaryParts.push(preExistingSummary);
 	// Every terminal path funnels through here, which is the point (see runEndGuardFindings).
 	runEndSummaryParts.push(...runEndGuardFindings(acc));
-	const noCommitNote = noCommitContractFinding(plan, acc);
-	if (noCommitNote !== undefined) runEndSummaryParts.push(noCommitNote);
+	const leadNotes = noCommitNotes(plan, acc, leftDocuments);
+	runEndSummaryParts.push(...leadNotes);
 	const summaryWithRunEndChecks = runEndSummaryParts.join('; ');
 	if (residualDirtySourceFiles.length > 0) {
 		// A worktree run's files go with its checkout: teardown keeps them on a ref first, and the
@@ -209,7 +213,7 @@ export async function writeRunSummary(
 		worktreeMergeStatus,
 	} = worktreeOutcome;
 	// The finish notice reads the AI summary first, and it was written before finalization.
-	const endNotes = [worktreeOutcome.metadataNote, noCommitNote].filter(
+	const endNotes = [worktreeOutcome.metadataNote, ...leadNotes].filter(
 		(note) => note !== undefined,
 	);
 	const endAiSummary = aiSummary === null ? null : [aiSummary, ...endNotes].join(' ');

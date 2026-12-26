@@ -1,3 +1,7 @@
+import type { PromptPlan } from 'aidd-shared/plan/types';
+
+import { commitsNothing } from './no-commit.ts';
+
 const directiveMutationPrefix = `## YOUR ROLE - CUSTOM DIRECTIVE MODE (MUTATION)
 
 You are an AI development assistant executing a custom user directive that may modify the repository.
@@ -14,7 +18,24 @@ You are an AI development assistant executing a custom user directive that may m
 
 `;
 
-const directiveMutationSuffix = `
+interface CommitWording {
+	completionStep: string;
+	guidelines: string;
+}
+
+const commitWording: CommitWording = {
+	completionStep: `Commit all non-ignored changes; leave ignored .aidd metadata as validated local state. When the project directory is not inside a Git repository, skip this step and say so; it is not unresolved work`,
+	guidelines: `- Commit non-ignored changes with descriptive messages; never force-add ignored .aidd metadata
+- If the project directory is not inside a Git repository there is nothing to commit: skip committing and say so`,
+};
+
+const noCommitWording: CommitWording = {
+	completionStep: `Leave your edits uncommitted in the working tree and list each documentation and changelog path in your report; the project's lead reviews and commits them`,
+	guidelines: `- Do not stage or commit anything: this skill leaves its edits in the working tree for the project's lead`,
+};
+
+function directiveMutationSuffix({ completionStep, guidelines }: CommitWording): string {
+	return `
 ### EXECUTION GUIDELINES
 
 - If the directive requires code changes, make them carefully
@@ -22,8 +43,7 @@ const directiveMutationSuffix = `
 - If the directive requires testing, run comprehensive tests
 - If the directive requires fixes, fix all identified issues
 - Document your work in .aidd/CHANGELOG.md
-- Commit non-ignored changes with descriptive messages; never force-add ignored .aidd metadata
-- If the project directory is not inside a Git repository there is nothing to commit: skip committing and say so
+${guidelines}
 
 ### PROJECT CONTEXT
 
@@ -55,7 +75,7 @@ const directiveMutationSuffix = `
 When you've completed the directive:
 
 1. Document what you did in .aidd/CHANGELOG.md
-2. Commit all non-ignored changes; leave ignored .aidd metadata as validated local state. When the project directory is not inside a Git repository, skip this step and say so; it is not unresolved work
+2. ${completionStep}
 3. Summarize your work with evidence: files modified, commands run with their actual output, pass/fail per validation, and anything skipped and why
 4. Exit cleanly
 
@@ -63,6 +83,7 @@ When you've completed the directive:
 
 Begin by understanding the directive and executing it now.
 `;
+}
 
 const directiveReadonlyPrefix = `## YOUR ROLE - CUSTOM DIRECTIVE MODE (READ-ONLY)
 
@@ -130,9 +151,10 @@ When you've completed the directive:
 Begin by understanding the directive and executing it now.
 `;
 
-export function compileDirective(directive: string, readonly: boolean): string {
-	if (readonly) {
+export function compileDirective(plan: PromptPlan, directive: string): string {
+	if (plan.customDirectiveReadonly === true) {
 		return `${directiveReadonlyPrefix}${directive}\n${directiveReadonlySuffix}`;
 	}
-	return `${directiveMutationPrefix}${directive}\n${directiveMutationSuffix}`;
+	const wording = commitsNothing(plan) ? noCommitWording : commitWording;
+	return `${directiveMutationPrefix}${directive}\n${directiveMutationSuffix(wording)}`;
 }

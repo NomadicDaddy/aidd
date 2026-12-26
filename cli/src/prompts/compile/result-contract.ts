@@ -1,5 +1,6 @@
 import type { PromptPlan } from 'aidd-shared/plan/types';
 
+import { commitsNothing } from './no-commit.ts';
 import { stringVariable } from './shared.ts';
 
 const liveVerificationGate = `Live-verification gate: when the selected feature's acceptance criteria call for runtime or live verification (drive the flow in the browser, hit the endpoint, render the page), "could not verify" means NOT done. If that verification is blocked or impossible — environment wedged, server unreachable, browser unavailable — do not report status completed with passes true; unit tests plus stated intent do not satisfy a criterion that requires driving the runtime surface. Instead set the feature to "waiting_approval" with "passes": false, record the blockage and the exact manual verification steps in /.aidd/CHANGELOG.md as the decision context, and report the blocker. aidd rejects a completed/passes:true result whose own response admits its live verification was blocked or skipped, and parks the feature as blocked.`;
@@ -58,6 +59,13 @@ ${measurementContract}`;
 export function compileResultContract(plan: PromptPlan): string {
 	const modeContract = compileModeResultContract(plan);
 	return modeContract === '' ? '' : `${modeContract}${antiPlaceholderClause}`;
+}
+
+// What a directive that may write does with its changes before it reports success.
+function mutationClosing(plan: PromptPlan): string {
+	if (commitsNothing(plan))
+		return "Before emitting the success marker, document your work in /.aidd/CHANGELOG.md, leave your edits uncommitted in the working tree, and list each documentation and changelog path among them in your report. Edits left there for the project's lead are not unresolved work.";
+	return 'Before emitting the success marker, document your work in /.aidd/CHANGELOG.md and commit every non-ignored change, per the completion steps above. A project directory that is not inside a Git repository has nothing to commit, and that skipped commit is not unresolved work.';
 }
 
 function compileModeResultContract(plan: PromptPlan): string {
@@ -141,7 +149,7 @@ Do NOT restate the suggestions or fleet summary in this marker; put the complete
 		const readonly = plan.customDirectiveReadonly === true;
 		const closing = readonly
 			? 'This is a read-only directive: the findings or answer in your response ARE the deliverable. Do not commit, write files, or otherwise alter the repository. Emit the success marker only after delivering the full requested review or answer.'
-			: 'Before emitting the success marker, document your work in /.aidd/CHANGELOG.md and commit every non-ignored change, per the completion steps above. A project directory that is not inside a Git repository has nothing to commit, and that skipped commit is not unresolved work.';
+			: mutationClosing(plan);
 		// A review-only skill run may not write into the project, so it could leave its report
 		// nowhere but the transcript. It hands the report back in the marker and aidd saves it, the
 		// way an audit's reportMarkdown is saved.

@@ -23,6 +23,7 @@ import { applyGuardrails } from './compile/guardrails.ts';
 import { compileInterviewPrompt } from './compile/interview.ts';
 import { renderLaunchContext } from './compile/launch-context.ts';
 import { type LeasedFeatureNotice, renderLeasedFeatures } from './compile/leased-features.ts';
+import { commitsNothing, withoutCommitOrder } from './compile/no-commit.ts';
 import { renderCodingPriorContext } from './compile/prior-context.ts';
 import { compileResultContract } from './compile/result-contract.ts';
 import { readFragment, stringVariable } from './compile/shared.ts';
@@ -86,13 +87,13 @@ async function compileBasePrompt(
 		// empty question instead (observed: 30 iterations dutifully writing response1.md —
 		// exactly what the wrong prompt instructed — while the questions file never appeared).
 		if (plan.customDirective) {
-			return compileDirective(plan.customDirective, plan.customDirectiveReadonly === true);
+			return compileDirective(plan, plan.customDirective);
 		}
 		return compileInterviewPrompt(plan);
 	}
 	if (plan.mode === 'audit') return compileAuditPrompt(plan, options.rootDir, priorContext);
 	if (plan.customDirective) {
-		return compileDirective(plan.customDirective, plan.customDirectiveReadonly === true);
+		return compileDirective(plan, plan.customDirective);
 	}
 	const base = await readFragment(options.rootDir, sourcePath(plan));
 	if (priorContext && !isProjectContextEmpty(priorContext)) {
@@ -115,7 +116,8 @@ async function compileSourcePrompt(
 async function applyBackend(plan: PromptPlan, rootDir: string, source: string): Promise<string> {
 	const backend = await readFragment(rootDir, backendPath(plan));
 	if (!backend.trim()) return source;
-	return `${backend}\n\n---\n\n${source}`;
+	const rules = commitsNothing(plan) ? withoutCommitOrder(backend) : backend;
+	return `${rules}\n\n---\n\n${source}`;
 }
 
 // The prompt fragments write browser steps against an `<app-url>` placeholder. Nothing ever

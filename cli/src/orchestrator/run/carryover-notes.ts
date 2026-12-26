@@ -207,21 +207,25 @@ export function rejectedAuditReportsNote(
 // Deadline warning injected when the run's wall-clock budget is nearly exhausted, so the agent lands
 // its in-flight work instead of being hard-killed mid-commit (a timeout abort leaves a dirty worktree
 // that poisons the next run's gates). A deadline does not lower the bar for the marker.
-export function windDownNote(remainingMs: number): string {
+// A run that commits nothing leaves its edits in the working tree instead.
+export function windDownNote(remainingMs: number, noCommits = false): string {
 	const remainingMinutes = Math.max(1, Math.floor(remainingMs / 60000));
 	return (
 		`**Heads-up: about ${remainingMinutes} minute(s) of wall-clock budget remain before this run is force-stopped.** ` +
-		'Wind down now:\n\n' +
-		'- Do **not** expand scope or open new lines of investigation. If this iteration just handed ' +
-		"you a feature to start, aidd checked the remaining budget against how long this run's " +
-		'iterations have been taking before dispatching it — do that one thing and nothing more.\n' +
-		'- Finish or safely checkpoint the change you are in the middle of, run the required gates, and ' +
-		'`git commit` completed work immediately.\n' +
-		'- Update the feature `feature.json` to its true status (completed+passing only if the gates ran ' +
-		'clean; otherwise leave it honest). Emit the completed `AIDD_RESULT` before the deadline **only** ' +
-		'if the feature is genuinely completed and verified; for anything less, leave the status honest ' +
-		'and emit no completed marker — a deadline is not a reason to claim a completion. A record its ' +
-		'own spec holds still ends with its `parked` marker.\n' +
-		'- Leaving uncommitted changes behind will block the next run.'
+		`Wind down now:\n\n` +
+		`- Do **not** expand scope or open new lines of investigation. If this iteration just handed ` +
+		`you a feature to start, aidd checked the remaining budget against how long this run's ` +
+		`iterations have been taking before dispatching it — do that one thing and nothing more.\n${
+			noCommits
+				? '- Finish the edit you are in the middle of and leave it uncommitted in the working tree.\n'
+				: '- Finish or safely checkpoint the change you are in the middle of, run the required gates, and ' +
+					'`git commit` completed work immediately.\n'
+		}- Update the feature \`feature.json\` to its true status (completed+passing only if the gates ran ` +
+		`clean; otherwise leave it honest). Emit the completed \`AIDD_RESULT\` before the deadline **only** ` +
+		`if the feature is genuinely completed and verified; for anything less, leave the status honest ` +
+		`and emit no completed marker — a deadline is not a reason to claim a completion. A record its ` +
+		`own spec holds still ends with its \`parked\` marker.${
+			noCommits ? '' : '\n- Leaving uncommitted changes behind will block the next run.'
+		}`
 	);
 }

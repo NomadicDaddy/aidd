@@ -1,5 +1,6 @@
 import type { AgentEvent, CLIBackend } from 'aidd-shared/backends/types';
 
+import { classifyWebRun, uncommittedSourceMarker } from 'aidd-shared/runs/outcome';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -26,6 +27,8 @@ const changelog = 'docs/CHANGELOG.md';
 interface Actions {
 	/** What the agent does while its own `git commit` is going. */
 	agent?: (projectDir: string) => Promise<string>;
+	/** Files the agent writes itself, through its edit tool. */
+	edits?: string[];
 	/** What somebody else does after that. */
 	other?: (projectDir: string) => Promise<unknown>;
 	skillId?: string;
@@ -34,6 +37,8 @@ interface Actions {
 interface RefreshRun {
 	aiSummary: null | string;
 	projectDir: string;
+	residualDirtySourceFiles?: string[];
+	stopReason: null | string;
 	summary: string;
 }
 
@@ -44,7 +49,7 @@ async function commitFile(projectDir: string, path: string, subject: string): Pr
 }
 
 async function refresh(name: string, actions: Actions): Promise<RefreshRun> {
-	const { agent, other, skillId = 'refresh-project-artifacts' } = actions;
+	const { agent, edits = [], other, skillId = 'refresh-project-artifacts' } = actions;
 	const store = await makeStore(name);
 	const { projectDir } = store;
 	await mkdir(join(projectDir, 'docs'), { recursive: true });
@@ -55,6 +60,13 @@ async function refresh(name: string, actions: Actions): Promise<RefreshRun> {
 		yield { args: { command }, callId: '1', tool: 'Bash', type: 'tool_call' };
 		const result = (await agent?.(projectDir)) ?? '';
 		yield { callId: '1', result, tool: 'Bash', type: 'tool_result' };
+		for (const path of edits) {
+			const file_path = join(projectDir, path);
+			yield { args: { file_path }, callId: path, tool: 'Write', type: 'tool_call' };
+			await mkdir(join(file_path, '..'), { recursive: true });
+			await writeFile(file_path, 'edited by the run\n');
+			yield { callId: path, result: 'ok', tool: 'Write', type: 'tool_result' };
+		}
 		if (other !== undefined) {
 			// Git keeps whole seconds: a second later, this can't fall inside the agent's call.
 			await Bun.sleep(1100);
@@ -98,15 +110,35 @@ describe('a refresh-project-artifacts run', () => {
 	);
 
 	test(
-		'that only edits it gets none and leaves the edit in the working tree',
+		'that only edits documents ends clean, names them and leaves them in the working tree',
 		async () => {
-			const run = await refresh('agent-edits', {
-				other: (dir) => writeFile(join(dir, changelog), '# Changelog\n\nedited\n'),
-			});
+			const run = await refresh('agent-edits', { edits: [changelog, 'README.md'] });
+			const left =
+				"left 2 document(s) uncommitted for the project's lead: docs/CHANGELOG.md, README.md";
+			expect(run.summary).toContain(left);
+			expect(run.aiSummary).toBe(`Refreshed the notes. ${left}`);
 			expect(run.summary).not.toContain('no_commit_contract');
-			expect(run.aiSummary).toBe('Refreshed the notes.');
+			expect(run.summary).not.toContain(uncommittedSourceMarker);
+			expect(run.residualDirtySourceFiles).toBeUndefined();
+			const { stopReason, summary } = run;
+			expect(classifyWebRun({ status: 'completed', stopReason, summary }).tone).toBe(
+				'emerald',
+			);
 			const status = await gitText(run.projectDir, ['status', '--porcelain', changelog]);
 			expect(status.trim()).toBe(`M ${changelog}`);
+		},
+		slowOrchestratorTestTimeoutMs,
+	);
+
+	test(
+		'that leaves any other source file is still less than clean',
+		async () => {
+			const run = await refresh('leaves-source', { edits: [changelog, 'src/left.ts'] });
+			expect(run.summary).toContain('left 1 document(s) uncommitted');
+			expect(run.summary).toContain(
+				`${uncommittedSourceMarker} this run left 1 source file(s)`,
+			);
+			expect(run.residualDirtySourceFiles).toEqual(['src/left.ts']);
 		},
 		slowOrchestratorTestTimeoutMs,
 	);

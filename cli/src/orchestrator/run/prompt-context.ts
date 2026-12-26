@@ -10,6 +10,7 @@ import type { CompiledPrompt } from '../../prompts/types.ts';
 import type { IterationDetails } from '../details/types.ts';
 
 import { compilePrompt } from '../../prompts/compile.ts';
+import { commitsNothing } from '../../prompts/compile/no-commit.ts';
 import { baselineVerifiedNote, windDownNote } from './carryover-notes.ts';
 import { gitWorktreeClean, readGitHead } from './git.ts';
 import { keptWorkNote } from './kept-work-text.ts';
@@ -40,7 +41,7 @@ export function armWindDownNoteIfNeeded(
 	const budgetMs = plan.outputPolicy.timeoutSeconds * 1000;
 	const remainingMs = runStartedAtMs + budgetMs - Date.now();
 	if (remainingMs <= Math.min(900_000, budgetMs * 0.1)) {
-		promptContext.setWindDownNote(windDownNote(remainingMs));
+		promptContext.setWindDownNote(windDownNote(remainingMs, commitsNothing(plan.prompt)));
 	}
 }
 

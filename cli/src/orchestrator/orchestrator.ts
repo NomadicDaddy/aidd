@@ -165,7 +165,6 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 			continue;
 		}
 		let {
-			completionCommittedDuringGrace,
 			completionFinalizedBeforeBackendExit,
 			events,
 			exitCode,
@@ -184,7 +183,6 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 				acc,
 				activeProgress,
 				compiled,
-				completionCommittedDuringGrace,
 				completionFinalizedBeforeBackendExit,
 				controller,
 				deps,
@@ -208,7 +206,6 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 			if (writeGuard.kind === 'return') return writeGuard.exitCode;
 			({
 				activeProgress,
-				completionCommittedDuringGrace,
 				completionFinalizedBeforeBackendExit,
 				events,
 				exitCode,
@@ -225,7 +222,6 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 			acc,
 			activeProgress,
 			compiled,
-			completionCommittedDuringGrace,
 			completionFinalizedBeforeBackendExit,
 			context,
 			deps,

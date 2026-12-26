@@ -37,7 +37,12 @@ export async function ownIterationCommits(
 	if (plan.mode === 'audit' || plan.prompt.customDirectiveReadonly === true) {
 		return commits.map(({ hash, subject }) => ({ hash, subject }));
 	}
-	const { concurrent, own } = attributeCommits({ commits, endedAtMs, events });
+	const { concurrent, own } = attributeCommits({
+		commits,
+		endedAtMs,
+		events,
+		ownBranch: plan.worktree !== undefined,
+	});
 	if (concurrent.length > 0) {
 		(acc.concurrentCommits ??= []).push(...concurrent);
 		console.warn(
@@ -50,13 +55,14 @@ export async function ownIterationCommits(
 /** Whether a commit of the run's own has landed since `before`, for the wait after a completion: a
  * concurrent writer's commit must not end it. */
 export async function ownCommitLanded(
-	projectDir: string,
-	before: string | undefined,
+	target: { cwd: string; gitHeadBefore: string | undefined; ownBranch: boolean },
 	head: string,
 	events: readonly AgentEvent[],
 ): Promise<boolean> {
-	const commits = (await listWindowCommits(projectDir, before, head)) ?? [];
-	return attributeCommits({ commits, endedAtMs: Date.now(), events }).own.length > 0;
+	const { cwd, gitHeadBefore, ownBranch } = target;
+	const commits = (await listWindowCommits(cwd, gitHeadBefore, head)) ?? [];
+	const { own } = attributeCommits({ commits, endedAtMs: Date.now(), events, ownBranch });
+	return own.length > 0;
 }
 
 /** The run summary's line on commits that landed while the run was live and are not its own. */

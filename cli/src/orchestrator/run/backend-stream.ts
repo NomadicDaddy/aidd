@@ -27,7 +27,6 @@ import { hasStopRequested } from './stop-request.ts';
 
 export interface BackendStreamLoopResult {
 	acceptedCompletionFeature?: string;
-	completionCommittedDuringGrace: boolean;
 	completionFinalizedBeforeBackendExit: boolean;
 	events: AgentEvent[];
 	exitCode: number;
@@ -101,6 +100,7 @@ export async function runBackendStreamLoop(
 				cwd: runRepoDir(plan),
 				gitHeadBefore,
 				graceMs: deps.completionMarkerGraceMs ?? 60_000,
+				ownBranch: plan.worktree !== undefined,
 				store: deps.store,
 				work,
 			},
@@ -134,7 +134,6 @@ export async function runBackendStreamLoop(
 
 	const completionFinalizedBeforeBackendExit =
 		loop?.completionFinalizedBeforeBackendExit ?? false;
-	const completionCommittedDuringGrace = loop?.completionCommittedDuringGrace ?? false;
 	const acceptedCompletionFeature = loop?.acceptedCompletionFeature;
 	const stopRequestedAfterRun = await hasStopRequested(deps.store, plan.stopPolicy);
 	const exitCode = completionFinalizedBeforeBackendExit
@@ -163,7 +162,6 @@ export async function runBackendStreamLoop(
 		stopRequestedAfterRun,
 		wallClockTimedOut: envelope.wallClockTimedOut,
 		...(timeToFirstEventMs !== undefined ? { timeToFirstEventMs } : {}),
-		completionCommittedDuringGrace,
 		completionFinalizedBeforeBackendExit,
 		idleWarningTimestamps,
 		...(acceptedCompletionFeature !== undefined ? { acceptedCompletionFeature } : {}),

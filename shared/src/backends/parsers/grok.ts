@@ -119,7 +119,8 @@ function parseToolCall(
 	const tool = readString(json.toolName) ?? readString(json.title) ?? 'unknown';
 	const toolCallId = readString(json.toolCallId);
 	if (toolCallId !== undefined) toolNames?.set(toolCallId, tool);
-	return [{ args: json.rawInput ?? {}, tool, type: 'tool_call' }];
+	const call = toolCallId === undefined ? {} : { callId: toolCallId };
+	return [{ args: json.rawInput ?? {}, ...call, tool, type: 'tool_call' }];
 }
 
 function parseToolCallUpdate(
@@ -135,7 +136,8 @@ function parseToolCallUpdate(
 		readString(asRecord(json.rawOutput)?.type) ??
 		'unknown';
 	if (toolCallId !== undefined) toolNames?.delete(toolCallId);
-	return [{ result: json.rawOutput ?? json.content ?? null, tool, type: 'tool_result' }];
+	const call = toolCallId === undefined ? {} : { callId: toolCallId };
+	return [{ ...call, result: json.rawOutput ?? json.content ?? null, tool, type: 'tool_result' }];
 }
 
 /**

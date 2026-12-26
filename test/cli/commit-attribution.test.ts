@@ -38,8 +38,17 @@ function gitLine(letter: string): string {
 	return `[main ${letter.repeat(7)}] feat: x\n 1 file changed, 1 insertion(+)`;
 }
 
-function credits(events: readonly AgentEvent[], commits: readonly WindowCommit[]): string[] {
-	const { concurrent, own } = attributeCommits({ commits, endedAtMs: start + 1_000_000, events });
+function credits(
+	events: readonly AgentEvent[],
+	commits: readonly WindowCommit[],
+	ownBranch = false,
+): string[] {
+	const { concurrent, own } = attributeCommits({
+		commits,
+		endedAtMs: start + 1_000_000,
+		events,
+		ownBranch,
+	});
 	return [
 		...own.map(({ credit, hash }) => `${hash[0]} ${credit}`),
 		...concurrent.map(({ hash }) => `${hash[0]} concurrent`),
@@ -112,7 +121,62 @@ describe('commit attribution', () => {
 		expect(credits(events, [commit('a', 11)])).toEqual(['a concurrent']);
 	});
 
-	test('credits every commit as unknown when the backend reported no shell call', () => {
+	test('credits every commit as unknown when the backend reported no tool call', () => {
 		expect(credits([], [commit('a', 11)])).toEqual(['a unknown']);
+	});
+
+	test('credits nothing when the backend reported an edit but no command', () => {
+		const args = { file_path: 'src/app.ts' };
+		const events = [
+			at(10, { args, callId: '1', tool: 'Edit', type: 'tool_call' }),
+			at(11, { callId: '1', result: 'ok', tool: 'Edit', type: 'tool_result' }),
+		];
+		expect(credits(events, [commit('a', 12)])).toEqual(['a concurrent']);
+	});
+
+	test("does not let another tool's result close an open command", () => {
+		const events = [
+			call(10, 'git commit -m x'),
+			at(11, { result: 'src/app.ts', tool: 'Read', type: 'tool_result' }),
+			answer(12, gitLine('a')),
+		];
+		expect(credits(events, [commit('a', 11)])).toEqual(['a proven']);
+	});
+});
+
+// Each backend's shell tool under the name, arguments and result its parser passes on, with git's
+// line shown and with the commit's output hidden.
+describe.each([
+	['bash', { command: 'git commit -m x' }, (output: string) => output],
+	['Bash', { command: 'git commit -m x' }, (output: string) => [{ text: output, type: 'text' }]],
+	['PowerShell', { command: 'git commit -m x' }, (output: string) => output],
+	['run_commands', { commands: ['git add .', 'git commit -m x'] }, (output: string) => output],
+	[
+		'run_terminal_command',
+		{ command: 'git commit -m x', description: 'Commit' },
+		(output: string) => ({
+			exit_code: 0,
+			output: [...Buffer.from(output)],
+			output_for_prompt: output,
+			type: 'Bash',
+		}),
+	],
+])('a commit made with %s', (tool, args, resultOf) => {
+	const events = (output: string): AgentEvent[] => [
+		at(5, { args: { command: 'git status' }, tool, type: 'tool_call' }),
+		at(6, { result: resultOf('nothing to commit'), tool, type: 'tool_result' }),
+		at(10, { args, tool, type: 'tool_call' }),
+		at(12, { result: resultOf(output), tool, type: 'tool_result' }),
+	];
+
+	test("is proven by git's line", () => {
+		expect(credits(events(gitLine('a')), [commit('a', 11)])).toEqual(['a proven']);
+	});
+
+	test('is inferred when its output is hidden', () => {
+		expect(credits(events(''), [commit('a', 11), commit('b', 60)])).toEqual([
+			'a inferred',
+			'b concurrent',
+		]);
 	});
 });

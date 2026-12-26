@@ -83,8 +83,9 @@ function parseToolUse(part: Record<string, unknown>): AgentEvent[] {
 	const state = asRecord(part.state);
 	const input = state?.input;
 	events.push({ args: input ?? {}, tool, type: 'tool_call' });
-	const output = readString(state?.output);
-	if (output !== undefined) {
+	// An empty output is a result too: a quiet command has ended, and nothing else says so.
+	const output = state?.output;
+	if (typeof output === 'string') {
 		events.push({ result: output, tool, type: 'tool_result' });
 	}
 	return events;

@@ -254,7 +254,6 @@ export interface FinalizeIterationInput {
 	acc: RunAccumulator;
 	activeProgress: OrchestratorProgressReporter | undefined;
 	compiled: CompiledPrompt;
-	completionCommittedDuringGrace: boolean;
 	completionFinalizedBeforeBackendExit: boolean;
 	context: {
 		projectDir: string;

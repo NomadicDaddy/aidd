@@ -188,6 +188,27 @@ export async function gitText(projectDir: string, args: string[]): Promise<strin
 	return await new Response(proc.stdout).text();
 }
 
+/**
+ * The commit command of a scripted agent that reports its tools. A backend that reports any tool
+ * call but no commit made none, as far as aidd can tell, so an agent whose commit is made in
+ * `beforeRun` has to say so: put `events` first, and call `report` once the commit is there.
+ */
+export function reportedCommit(projectDir: string): {
+	events: AgentEvent[];
+	report: () => Promise<void>;
+} {
+	const answer = { result: '', tool: 'bash', type: 'tool_result' as const };
+	return {
+		events: [
+			{ args: { command: 'git commit -m done' }, tool: 'bash', type: 'tool_call' },
+			answer,
+		],
+		report: async () => {
+			answer.result = await gitText(projectDir, ['log', '-1', '--format=[main %h] %s']);
+		},
+	};
+}
+
 export async function initializeGitProject(projectDir: string): Promise<void> {
 	const init = Bun.spawn(['git', 'init', projectDir], {
 		stderr: 'pipe',

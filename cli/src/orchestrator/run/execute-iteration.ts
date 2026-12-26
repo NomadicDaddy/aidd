@@ -39,7 +39,6 @@ type ExecuteIterationOutcome =
 	| { kind: 'complete'; state: ExecuteIterationState };
 
 interface ExecuteIterationState {
-	completionCommittedDuringGrace: boolean;
 	completionFinalizedBeforeBackendExit: boolean;
 	events: AgentEvent[];
 	exitCode: number;
@@ -71,7 +70,6 @@ export async function executeIteration(
 		return {
 			kind: 'complete',
 			state: {
-				completionCommittedDuringGrace: streamResult.completionCommittedDuringGrace,
 				completionFinalizedBeforeBackendExit:
 					streamResult.completionFinalizedBeforeBackendExit,
 				events: streamResult.events,

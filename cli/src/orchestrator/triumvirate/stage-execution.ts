@@ -107,6 +107,7 @@ export async function runStage(input: StageRunInput): Promise<StageRunResult> {
 							cwd: input.cwd,
 							gitHeadBefore: input.completion.gitHeadBefore,
 							graceMs: input.completion.graceMs,
+							ownBranch: input.plan.worktree !== undefined,
 							store: input.completion.store,
 							work: input.work,
 						}

@@ -89,7 +89,6 @@ export async function runTriumvirateIterationStep(input: {
 		const result = triumvirate.result;
 		const stopRequestedAfterRun = await hasStopRequested(deps.store, plan.stopPolicy);
 		return {
-			completionCommittedDuringGrace: triumvirate.completionCommittedDuringGrace,
 			completionFinalizedBeforeBackendExit: triumvirate.completionFinalizedBeforeBackendExit,
 			events: result.events,
 			exitCode: result.exitCode,

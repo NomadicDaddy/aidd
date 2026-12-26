@@ -140,9 +140,11 @@ attributed to the run; unknown ownership or a missing or failing gate prevents r
 A run is credited only with the commits it made, because somebody else can commit to the same branch
 while it works. aidd takes a commit as the run's own when Git's line for it is in the output of one
 of the run's commit commands. It also accepts, marked `inferred`, a commit whose line the run read
-back later, or one made while such a command was going. Every other commit is listed as
+back later, or one made while such a command was going. A commit aidd makes itself, in completion
+recovery, counts too. Every other commit is listed as
 `concurrentCommits` in `.aidd/runs.jsonl`, named in the run's summary, and never completes a
-feature. With a backend that reports no shell commands, every commit counts, marked `unknown`.
+feature. In an iteration that reports no tool call at all, every commit counts, marked `unknown`. A
+run in its own worktree keeps every commit on its branch, because nobody else commits there.
 
 ## Stop and Failure Behavior
 

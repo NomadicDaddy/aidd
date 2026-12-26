@@ -28,6 +28,8 @@ export interface BackendEventLoopCompletion {
 	cwd: string;
 	gitHeadBefore: string | undefined;
 	graceMs: number;
+	/** A worktree run's branch is its own: any commit there ends the wait. */
+	ownBranch: boolean;
 	store: OrchestratorDeps['store'];
 	work: SelectedWork;
 }
@@ -106,7 +108,7 @@ export async function consumeBackendStream(
 			target.gitHeadBefore,
 			target.graceMs,
 			undefined,
-			(head) => ownCommitLanded(target.cwd, target.gitHeadBefore, head, events),
+			(head) => ownCommitLanded(target, head, events),
 		);
 	// At backend exit, an accepted completion still has to land its commit before it counts.
 	const waitForAcceptedCommit = async (): Promise<void> => {

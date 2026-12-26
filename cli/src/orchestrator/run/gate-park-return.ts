@@ -18,8 +18,8 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * #47608). The evidence is a feature the run completed and a commit in the run, both: a commit
  * alone proves no completion (Roger #47609), and a completion alone may have needed none, as a
  * verification-only completion in a project that ignores `.aidd` does (Morticia #47656). The commits
- * are the run's own; another session's are kept apart (iteration-commits.ts). The limit: a backend
- * that reports no shell command gives no way to tell, so all of them count there.
+ * are the run's own; another session's are kept apart (iteration-commits.ts). The limit: an
+ * iteration that reports no tool call gives no way to tell, so all of them count there.
  * writeRunSummary calls this before the run's metadata commit, so the returned records ride in it.
  * @param deps The run's store.
  * @param plan The run's mode.

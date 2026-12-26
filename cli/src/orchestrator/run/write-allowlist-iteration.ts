@@ -28,7 +28,6 @@ interface WriteAllowlistIterationInput {
 	acc: RunAccumulator;
 	activeProgress: OrchestratorProgressReporter | undefined;
 	compiled: CompiledPrompt;
-	completionCommittedDuringGrace: boolean;
 	completionFinalizedBeforeBackendExit: boolean;
 	controller: AbortController;
 	deps: OrchestratorDeps;
@@ -52,7 +51,6 @@ interface WriteAllowlistIterationInput {
 
 interface WriteAllowlistIterationState {
 	activeProgress: OrchestratorProgressReporter | undefined;
-	completionCommittedDuringGrace: boolean;
 	completionFinalizedBeforeBackendExit: boolean;
 	events: AgentEvent[];
 	exitCode: number;
@@ -173,7 +171,6 @@ export async function enforceWriteAllowlistForIteration(
 		});
 		state = {
 			activeProgress: retry.progress,
-			completionCommittedDuringGrace: retry.completionCommittedDuringGrace,
 			completionFinalizedBeforeBackendExit: retry.completionFinalizedBeforeBackendExit,
 			events: retry.events,
 			exitCode: retry.exitCode,
@@ -281,7 +278,6 @@ function endIterationWithViolation(
 function toState(input: WriteAllowlistIterationInput): WriteAllowlistIterationState {
 	return {
 		activeProgress: input.activeProgress,
-		completionCommittedDuringGrace: input.completionCommittedDuringGrace,
 		completionFinalizedBeforeBackendExit: input.completionFinalizedBeforeBackendExit,
 		events: input.events,
 		exitCode: input.exitCode,

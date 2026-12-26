@@ -21,7 +21,12 @@ describe('grok parser', () => {
 	test('reports a tool call with its name and input', () => {
 		const events = createGrokBackendParser().parseLine(toolCall);
 		expect(events).toEqual([
-			{ args: { target_directory: '/tmp/demo' }, tool: 'list_dir', type: 'tool_call' },
+			{
+				args: { target_directory: '/tmp/demo' },
+				callId: 'call-9-0',
+				tool: 'list_dir',
+				type: 'tool_call',
+			},
 		]);
 	});
 

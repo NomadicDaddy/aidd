@@ -92,12 +92,16 @@ function parseItemEvent(envelopeType: string, item: Record<string, unknown>): Ag
 	if (itemType === 'command_execution') {
 		const command = readString(item.command) ?? readString(item.cmd);
 		if (command === undefined) return events;
+		// The same on an item's start and end, so a result finds its call when several run at once.
+		const id = readString(item.id);
+		const call = id === undefined ? {} : { callId: id };
 		if (envelopeType === 'item.started') {
 			// Carried through when present so a fan-out of one command across several checkouts is
 			// not mistaken for the same command repeated. Codex omits it for same-directory calls.
 			const cwd = readString(item.cwd) ?? readString(item.workdir);
 			events.push({
 				args: { command, ...(cwd === undefined ? {} : { cwd }) },
+				...call,
 				tool: 'bash',
 				type: 'tool_call',
 			});
@@ -106,6 +110,7 @@ function parseItemEvent(envelopeType: string, item: Record<string, unknown>): Ag
 			const exitCode = readNumber(item.exit_code) ?? readNumber(item.exitCode);
 			if (output !== undefined || exitCode !== undefined) {
 				events.push({
+					...call,
 					...(exitCode === undefined ? {} : { exitCode }),
 					result: output ?? '',
 					tool: 'bash',

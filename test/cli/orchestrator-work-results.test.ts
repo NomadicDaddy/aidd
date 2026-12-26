@@ -17,6 +17,7 @@ import {
 	gitText,
 	initializeGitProject,
 	plan,
+	reportedCommit,
 	rootDir,
 	runGit,
 	saturatedSuiteTestTimeoutMs,
@@ -2098,6 +2099,7 @@ describe('orchestrator work results', () => {
 		'records explicit file-change counts instead of backend filesModified',
 		async () => {
 			const store = await makeStore('file-change-metrics');
+			const own = reportedCommit(store.projectDir);
 			await writeFile(join(store.projectDir, '.gitignore'), '.aidd/iterations/\n');
 			await initializeGitProject(store.projectDir);
 
@@ -2106,6 +2108,7 @@ describe('orchestrator work results', () => {
 				store,
 				backend: new FakeBackend(
 					[
+						...own.events,
 						{
 							type: 'assistant_text',
 							chunk: 'AIDD_RESULT: {"featureId":"feature-core","status":"completed","passes":true}\n',
@@ -2126,6 +2129,7 @@ describe('orchestrator work results', () => {
 							'-m',
 							'feat: complete feature-core',
 						]);
+						await own.report();
 						await writeFile(join(store.projectDir, 'residual.txt'), 'uncommitted\n');
 					},
 				),

@@ -17,6 +17,7 @@ import {
 	createOrchestratorTestContext,
 	initializeGitProject,
 	plan,
+	reportedCommit,
 	rootDir,
 	runGit,
 	SequencedBackend,
@@ -68,8 +69,11 @@ describe('the run-close stamp through a real run', () => {
 		async () => {
 			const store = await makeStore('in-place-success');
 			await initializeGitProject(store.projectDir);
-			const backend = new SequencedBackend([completes('feature-core')], async () => {
+			const own = reportedCommit(store.projectDir);
+			const events = [...own.events, ...completes('feature-core')];
+			const backend = new SequencedBackend([events], async () => {
 				await commit(store.projectDir, 'src/feature.ts', 'feature work');
+				await own.report();
 				// A concurrent session's commit inside the iteration's range, to a path the run
 				// never recorded or named.
 				await commit(store.projectDir, 'src/theirs.ts', 'concurrent session');
@@ -187,11 +191,16 @@ describe('the run-close stamp through a real run', () => {
 			const store = await makeStore('accepted-then-stopped');
 			await addFeature(store, 'feature-two', 2);
 			await initializeGitProject(store.projectDir);
+			const own = reportedCommit(store.projectDir);
 			const backend = new SequencedBackend(
-				[completes('feature-core'), [{ exitCode: 0, filesModified: [], type: 'done' }]],
+				[
+					[...own.events, ...completes('feature-core')],
+					[{ exitCode: 0, filesModified: [], type: 'done' }],
+				],
 				async (callIndex) => {
 					if (callIndex === 0) {
 						await commit(store.projectDir, 'src/feature.ts', 'feature work');
+						await own.report();
 						await flipOnDisk(store, 'feature-core');
 						return;
 					}

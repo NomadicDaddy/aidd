@@ -13,7 +13,6 @@ import { hasStopRequested } from './stop-request.ts';
 
 export type TriumvirateIterationOutcome =
 	| {
-			completionCommittedDuringGrace: boolean;
 			completionFinalizedBeforeBackendExit: boolean;
 			events: AgentEvent[];
 			exitCode: number;
@@ -81,7 +80,6 @@ export async function planningStageFlailingOutcome(input: {
 	stopPolicy: RunPlan['stopPolicy'];
 	store: AiddStore;
 }): Promise<{
-	completionCommittedDuringGrace: false;
 	completionFinalizedBeforeBackendExit: false;
 	events: AgentRunResult['events'];
 	exitCode: number;
@@ -93,7 +91,6 @@ export async function planningStageFlailingOutcome(input: {
 	wallClockTimedOut: false;
 }> {
 	return {
-		completionCommittedDuringGrace: false,
 		completionFinalizedBeforeBackendExit: false,
 		events: input.result.events,
 		exitCode: orchestratorExitCodes.flailing,

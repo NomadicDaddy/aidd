@@ -17,6 +17,7 @@ import {
 	gitHeavyPlan,
 	initializeGitProject,
 	plan,
+	reportedCommit,
 	rootDir,
 	runGit,
 	SequencedBackend,
@@ -129,8 +130,11 @@ describe('the staged-reference guard through a real run', () => {
 		async () => {
 			const store = await makeStore('run-clean');
 			await initializeGitProject(store.projectDir);
-			const backend = new SequencedBackend([completesWith(['src/feature.ts'])], async () => {
+			const own = reportedCommit(store.projectDir);
+			const events = [...own.events, ...completesWith(['src/feature.ts'])];
+			const backend = new SequencedBackend([events], async () => {
 				await commitFile(store.projectDir, 'src/feature.ts', 'export const feature = 1;\n');
+				await own.report();
 				await completeFeature(store, 'feature-core');
 			});
 

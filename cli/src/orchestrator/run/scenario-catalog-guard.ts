@@ -140,7 +140,7 @@ function describeFinding(finding: ScenarioCatalogFinding): string {
 	}
 	return (
 		`${scenarioCatalogRestoredMarker} restored .aidd/testing-scenarios.md after undocumented ` +
-		`scenario losses: ${finding.losses.map(describeLoss).join('; ')}; rejected catalogue kept ` +
+		`scenario losses: ${finding.losses.map(describeLoss).join('; ')}; rejected catalog kept ` +
 		`at ${finding.archive}`
 	);
 }

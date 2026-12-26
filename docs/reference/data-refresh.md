@@ -43,7 +43,7 @@ appends to React state rather than to a query.
 frame used to invalidate `['runs']` and `['projects']` on its own; React Query cancels the in-flight
 refetch and starts a new one per invalidation, so a burst became a burst of requests — the backend
 served seven concurrent `GET /api/v1/runs` and nine `GET /api/v1/projects` in full, because a
-cancelled fetch is only cancelled at the browser. An event landing mid-flight is not dropped: it
+canceled fetch is only canceled at the browser. An event landing mid-flight is not dropped: it
 re-queues the key, and the flush after the refetch settles covers it. The window is short enough
 that no operator reads it as lag, because the parts of the UI that must react instantly — a stop
 request flipping a row to "Stopping…" — do so from local state, not from the refetch.

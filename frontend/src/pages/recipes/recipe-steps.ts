@@ -138,7 +138,7 @@ export function collectStepErrors(step: StepDraft, stepNumber = 1): StepJsonErro
 			skillConfigExecutionIntentError(step, label),
 		executionIntent:
 			step.stepType === 'skill' && !isSkillExecutionIntent(step.skillExecutionIntent)
-				? 'Choose Review only or Apply changes; the saved executionIntent is not recognised'
+				? 'Choose Review only or Apply changes; the saved executionIntent is not recognized'
 				: null,
 		name: step.name.trim() ? null : 'Step name is required',
 		postHookJson: validateJsonField(step.postHookJson, `${label} postHookJson`),
@@ -208,7 +208,7 @@ export function toStep(draft: StepDraft): RecipeStepDefinition {
 			);
 		}
 		if (!isSkillExecutionIntent(draft.skillExecutionIntent)) {
-			throw new Error(`${draft.name} has an unrecognised executionIntent`);
+			throw new Error(`${draft.name} has an unrecognized executionIntent`);
 		}
 		configJson.executionIntent = draft.skillExecutionIntent;
 	}

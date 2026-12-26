@@ -29,7 +29,7 @@ Copy this into the release PR or tracking issue and tick as you go:
       ran — the `lmstudio`, `native`, `ollama`, and `openai` smoke rows are simulation rows
 - [ ] Every migration this release ships for the first time has its hash pinned in
       `RELEASED_MIGRATION_SHA256` (`test/backend/migration-baseline-immutable.test.ts`), hashed
-      CRLF-normalised from that SQL file as this release ships it, as part of the release
+      CRLF-normalized from that SQL file as this release ships it, as part of the release
       preparation and before the local gates; the gates and the tag then cover the commit that
       holds the pin, and a released migration is never edited afterwards
 - [ ] Release-preparation changes committed; intended tree clean

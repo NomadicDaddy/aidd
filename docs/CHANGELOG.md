@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- aidd's messages and its reference documents now use American spelling throughout. Only the wording changed, such as "canceled" for "cancelled" and "not recognized" for "not recognised".
+
 ## [3.12.0] - 2026-12-24
 
 ### Added

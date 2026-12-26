@@ -44,7 +44,7 @@ export async function terminalizeQueuedRun(
 	);
 	if (updated.length === 0) {
 		throw new RunControlError(
-			`Run started while it was being cancelled; it is no longer queued: ${run.id}`,
+			`Run started while it was being canceled; it is no longer queued: ${run.id}`,
 			409,
 		);
 	}

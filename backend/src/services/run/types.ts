@@ -49,7 +49,7 @@ export const UNCONFIRMED_PID_NOTE_PREFIX = 'Stop requested, but pid ';
 export function unconfirmedPidNote(pid: number): string {
 	return (
 		`${UNCONFIRMED_PID_NOTE_PREFIX}${String(pid)} could not be confirmed as this run, so it was not ` +
-		'signalled. If the run does not stop, use Kill to retire the row.'
+		'signaled. If the run does not stop, use Kill to retire the row.'
 	);
 }
 

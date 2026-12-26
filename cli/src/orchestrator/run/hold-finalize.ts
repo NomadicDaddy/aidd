@@ -150,7 +150,7 @@ export async function holdRefusal(
 	if ('reason' in refusal) return withhold(input, refusal.reason, true);
 	const refused = await labelRefusedLanding(projectDir, live, head, refusal.touched, false);
 	if (refused === undefined)
-		return withhold(input, 'the refused landing could not be labelled', true);
+		return withhold(input, 'the refused landing could not be labeled', true);
 	return withhold(input, 'its commits touch staged-reference paths', true, {
 		landingRefusal: { branch: worktree.branch, dir: worktree.dir, refused },
 		mergeStatus: 'refused',

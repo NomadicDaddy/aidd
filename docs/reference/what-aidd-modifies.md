@@ -26,7 +26,7 @@ feature records, run history, and reports:
 | `.aidd/landings.jsonl`               | One line per held run that `aidd land` landed                      |
 | `.aidd/iterations/*.log` / `*.json`  | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`           | Audit reports                                                      |
-| `.aidd/reports/artifact-refresh/`    | Test-scenario catalogues aidd put back, kept for review            |
+| `.aidd/reports/artifact-refresh/`    | Test-scenario catalogs aidd put back, kept for review              |
 | `.aidd/reports/records/`             | Originals archived by `aidd records` before it changed them        |
 | `.aidd/reports/consolidation-guard/` | Start bytes of findings a consolidate-features run broke, per run  |
 | `.aidd/audits/`, `.aidd/_common/`    | Audit definitions and templates copied in from aidd                |
@@ -59,20 +59,20 @@ elsewhere on the host.
 
 Existing test scenarios are kept the same way. After each iteration, aidd compares
 `.aidd/testing-scenarios.md` with the copy it took before the backend ran. A scenario is a
-numbered item, or a table row named by its first cell. In a catalogue that numbers its scenarios
+numbered item, or a table row named by its first cell. In a catalog that numbers its scenarios
 as headings (`## 3. Title`), each scenario is its whole section up to the next heading at its
 level, steps, deeper headings and fenced code included (a `#` line inside a fence is code, not a
 heading). `#### Scenario 1.2: Title` headings work the same way, and so do journey headings such as
-`## J21 — Title`, whose name is the letter and number alone (`J21`). A catalogue with journey headings
+`## J21 — Title`, whose name is the letter and number alone (`J21`). A catalog with journey headings
 can list its other journeys in a table outside those sections, and each row that opens with a journey
 (`J4-capacity-review`) is a scenario too.
 Each is compared with its own earlier text. It counts as dropped when its number or name
 is gone, or when its text changed in any way other than rewrapping. If the run's
 `.aidd/CHANGELOG.md` entry doesn't list that scenario, with what changed and the source reason,
-under a "Corrected or retired scenarios:" line, aidd puts the earlier catalogue back. It first
+under a "Corrected or retired scenarios:" line, aidd puts the earlier catalog back. It first
 saves the changed one under `.aidd/reports/artifact-refresh/`, so nothing is lost, including an
 edit someone else made while the run was going. The run summary names each scenario that caused
-the restore. A catalogue in a format aidd can't read scenarios from, or one it fails to read, is
+the restore. A catalog in a format aidd can't read scenarios from, or one it fails to read, is
 never passed: the run summary says it was not checked.
 
 ### Changing records by hand: `aidd records`

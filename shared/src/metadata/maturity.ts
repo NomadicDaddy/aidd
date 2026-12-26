@@ -70,7 +70,7 @@ export const MATURITY_STAGES: readonly MaturityStageDef[] = [
 				slug: 'CONTEXT.md',
 			},
 		],
-		description: 'Product intent, behavioural assertions, and grounding context are captured.',
+		description: 'Product intent, behavioral assertions, and grounding context are captured.',
 		id: 'specified',
 		label: 'Specified',
 		order: 1,

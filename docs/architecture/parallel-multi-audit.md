@@ -156,7 +156,7 @@ code 1. The summary names the audits it gave up on in both cases.
 
 A run stopped by consecutive failed sessions always ends as `exit_error` with exit code 1, even
 when an audit was done first. The rest of its worklist was never attempted, and a dead backend
-recognised by its error text already ends non-zero, so the same condition recognised by count
+recognized by its error text already ends non-zero, so the same condition recognized by count
 must not read as a success to a pipeline that only looks at the exit code. Its summary says so in
 plain words:
 

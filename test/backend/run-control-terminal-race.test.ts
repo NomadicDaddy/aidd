@@ -123,7 +123,7 @@ test.each(['kill', 'stop'])(
 				status: 'queued',
 			});
 			const attempt = action === 'kill' ? killRun(ctx, 'race') : stopRun(ctx, 'race');
-			await expect(attempt).rejects.toThrow('started while it was being cancelled');
+			await expect(attempt).rejects.toThrow('started while it was being canceled');
 			expect(raced).toBe(true);
 			expect(sqlite.query('SELECT status FROM runs WHERE id = ?').get('race')).toEqual({
 				status: 'running',

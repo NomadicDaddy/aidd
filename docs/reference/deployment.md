@@ -116,7 +116,7 @@ The port comes from the user-level `~/.aidd/config.json`, not from the checkout 
 in. By default `start:web` first runs `stop:web` against that port, which shuts down the aidd panel
 listening there (and refuses to start if that stop is refused); `--wait-for-release` waits for the
 port to be released instead, stopping nothing. The panel's own restart names itself to
-`start:web` (`--restart-handoff`, with its process id) and is signalled through a file in `logs/`,
+`start:web` (`--restart-handoff`, with its process id) and is signaled through a file in `logs/`,
 not through its port, so it is reached whatever address it is bound to and no other listener is
 ever stopped. In every case the old panel is stopped only after any frontend rebuild has
 succeeded. With one checkout that is what you want. With a second checkout on the same machine (a

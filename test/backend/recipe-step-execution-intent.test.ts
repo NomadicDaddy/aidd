@@ -48,8 +48,8 @@ describe('recipe skill execution intent editing', () => {
 		expect(unknown).toBeDefined();
 		if (!unknown) throw new Error('Expected an invalid skill step draft');
 		expect(unknown.skillExecutionIntent).toBe('unexpected');
-		expect(collectStepErrors(unknown).executionIntent).toContain('not recognised');
-		expect(() => toStep(unknown)).toThrow('unrecognised executionIntent');
+		expect(collectStepErrors(unknown).executionIntent).toContain('not recognized');
+		expect(() => toStep(unknown)).toThrow('unrecognized executionIntent');
 
 		const conflict = {
 			...unknown,

@@ -86,7 +86,7 @@ local models is nothing. Rates are per 1M tokens, retrieved 2026-09-17.
 | glm-5.3          |  $1.40 |  $4.40 |      $0.26 |
 | grok-4.6         |  $2.00 |  $6.00 |      $0.50 |
 
-`cachedPerMtok` is the cache **read** rate; cache writes are not modelled. `reasoningPerMtok`
+`cachedPerMtok` is the cache **read** rate; cache writes are not modeled. `reasoningPerMtok`
 is deliberately absent - reasoning tokens are a subset of `outputTokens` and are already billed
 at `outputPerMtok`, so setting it would double-count (see `scripts/lib/benchmark/pricing.ts`).
 
@@ -116,7 +116,7 @@ Caveats that affect how cross-provider cost should be read:
   dollars per completed task, never dollars per token.
 - **claude-code reports real metered spend**, and `resolveCost` trusts a positive reported cost
   over the table. For those stacks these rates are a fallback only.
-- **Long-context tiers are not modelled, but only grok is at real risk.** gpt-6-astra switches to
+- **Long-context tiers are not modeled, but only grok is at real risk.** gpt-6-astra switches to
   $20/$75 above **272k tokens per request**. Observed agentic runs average ~90k per request with a
   plausible worst case near 186k on the longest audit-primary loops, so the OpenAI stacks stay
   comfortably inside the standard tier and their rates here are sound.
@@ -138,7 +138,7 @@ Caveats that affect how cross-provider cost should be read:
     - gpt-5.6-terra was cut 20% on 2026-07-30; gpt-5.6-luna was cut 80% the same day.
     - claude-fable-5.1's cache read was cut 75% to $0.25/M - the main change from Fable 5.
     - grok-4.6 released 2026-08, us-east-1 / us-west-2, 500k context.
-- Batch and Flex discounts (50%) and fast-mode premiums (2x) are not modelled; the harness runs
+- Batch and Flex discounts (50%) and fast-mode premiums (2x) are not modeled; the harness runs
   the standard tier. **Batch is not available on grok-4.6 at all.**
 
 ## Local models (LM Studio)

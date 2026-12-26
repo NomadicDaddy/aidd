@@ -48,7 +48,7 @@ Keep the headline and detail aligned to the same feature-pass ratio.
   no-feature case yields 100 there, where the frontend `percent()` helper yields 0.
 - **Detail:** `${fleetFeaturePassing}/${fleetFeatureTotal} passing`.
 - **Footer:** `PriorityHealthFooter.tsx` fills a bar to `featureHealthValue`% and, when one is
-  present, renders a band chip from `fleet.fleetAggregations.priorityHealth.band` (labelled by
+  present, renders a band chip from `fleet.fleetAggregations.priorityHealth.band` (labeled by
   `healthBandLabel()` in `dashboard-shared.ts`). That chip is the fleet priority band, not the pass
   rate; do not restate either as the other.
 - **Invariant (do not regress):** the headline is the **feature-pass ratio**. The separate

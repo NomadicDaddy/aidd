@@ -1,6 +1,6 @@
 # Vendor Terms for the Backends aidd Drives
 
-**This is not legal advice.** It summarises what each vendor's own published text said when it was
+**This is not legal advice.** It summarizes what each vendor's own published text said when it was
 checked on 2026-11-29, so you can see which terms apply to the way aidd uses that vendor. Vendors
 change these terms often. Most of the pages below were updated in 2025 or 2026, and in 2026
 Anthropic announced a change to how subscription plans cover `claude -p`, then paused it. Read the
@@ -46,13 +46,13 @@ how long it keeps it.
 
 ## Anthropic (Claude Code)
 
-- **Licence:** Claude Code is not open source. Its
-  [licence](https://github.com/anthropics/claude-code/blob/main/LICENSE.md) says "Use is subject to
+- **License:** Claude Code is not open source. Its
+  [license](https://github.com/anthropics/claude-code/blob/main/LICENSE.md) says "Use is subject to
   Anthropic's Commercial Terms of Service."
 - **Which terms:** the [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) cover Free,
   Pro, Max and Ultra plans, and the [Commercial Terms](https://www.anthropic.com/legal/commercial-terms)
   cover Team, Enterprise and API keys. The [Usage Policy](https://www.anthropic.com/legal/aup)
-  (effective 12 November 2026) applies to both.
+  (effective November 12, 2026) applies to both.
 - **Signing in:** Anthropic's
   [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) bars third-party
   developers from offering Claude.ai login or routing requests "through Free, Pro, Max, or Ultra plan
@@ -62,18 +62,18 @@ how long it keeps it.
   launching that binary for you, so that reading is ours, not Anthropic's.
 - **Usage:** the same page says plan limits "assume ordinary, individual usage". Headless `claude -p`
   is a [documented feature](https://code.claude.com/docs/en/headless), and Anthropic's
-  [help centre](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
+  [help center](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
   says `claude -p` use draws from your plan's limits. For long unattended runs, an API key under the
   Commercial Terms is the clearer fit.
 - **Data:** on Free, Pro, Max and Ultra plans, your data is used to improve future Claude models
   only when your data setting allows it. Under commercial terms, Anthropic doesn't train on code or
   prompts sent to Claude Code "unless the customer has chosen to provide their data to us for model
-  improvement", for example through its Developer Partner Program, which an organisation admin opts
+  improvement", for example through its Developer Partner Program, which an organization admin opts
   into. See [data usage](https://code.claude.com/docs/en/data-usage).
 
 ## OpenAI (Codex CLI and the OpenAI API)
 
-- **Licence:** Codex is [Apache-2.0](https://github.com/openai/codex/blob/main/LICENSE).
+- **License:** Codex is [Apache-2.0](https://github.com/openai/codex/blob/main/LICENSE).
 - **Signing in:** Codex accepts a ChatGPT sign-in or an API key. OpenAI's
   [auth docs](https://learn.chatgpt.com/docs/auth) say "API keys are still the recommended default
   for automation". Its [non-interactive guide](https://learn.chatgpt.com/docs/non-interactive-mode)
@@ -101,37 +101,37 @@ xAI's legal pages are now published as SpaceXSI.
   community `grok-cli` project.
 - **Headless use** is documented in Grok Build's own
   [headless guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/14-headless-mode.md).
-- **Terms:** the [consumer terms](https://x.ai/legal/terms-of-service) (updated 27 October 2026) bar
+- **Terms:** the [consumer terms](https://x.ai/legal/terms-of-service) (updated October 27, 2026) bar
   sharing your account and allow xAI to set rate limits. The
-  [Acceptable Use Policy](https://x.ai/legal/acceptable-use-policy) (effective 14 August 2026) bars
+  [Acceptable Use Policy](https://x.ai/legal/acceptable-use-policy) (effective August 14, 2026) bars
   "unauthorized automated or non-human means" of access without defining "unauthorized". The API is
   covered by the [Enterprise terms](https://x.ai/legal/terms-of-service-enterprise), under which xAI
   doesn't train on your content. They set a default retention period for it, with contractual, legal
   and safety exceptions, in §3.
 - **Open question:** no published text says whether a tool driving `grok` under an account sign-in
-  counts as authorised automation. An API key under the Enterprise terms avoids the question.
+  counts as authorized automation. An API key under the Enterprise terms avoids the question.
 
 ## Kilo Code (`kilo`)
 
-- **Licence:** the CLI is [MIT](https://github.com/Kilo-Org/kilocode/blob/main/LICENSE), a fork of
+- **License:** the CLI is [MIT](https://github.com/Kilo-Org/kilocode/blob/main/LICENSE), a fork of
   opencode. Its README documents `kilo run --auto` as "built for CI/CD pipelines".
-- **Terms:** Kilo's [terms](https://kilo.ai/terms) (updated 2 November 2026) cover its hosted
+- **Terms:** Kilo's [terms](https://kilo.ai/terms) (updated November 2, 2026) cover its hosted
   gateway, credits and seats. A seat "may not be shared or pooled", and each model provider's own
   terms also apply. They say nothing about headless use of the CLI.
 
 ## Cline (`cline`)
 
-- **Licence:** [Apache-2.0](https://github.com/cline/cline/blob/main/LICENSE).
-- **Terms:** Cline's [terms](https://cline.bot/tos) (last modified 25 September 2025) bar automated
+- **License:** [Apache-2.0](https://github.com/cline/cline/blob/main/LICENSE).
+- **Terms:** Cline's [terms](https://cline.bot/tos) (last modified September 25, 2025) bar automated
   access that sends more requests "than a human can reasonably produce", along with selling API keys,
   reselling and sharing credentials. With your own provider keys, Cline says it "does not receive or
   store" your tokens or code, and that provider's terms apply instead.
 
 ## opencode (`opencode`)
 
-- **Licence:** [MIT](https://github.com/anomalyco/opencode/blob/dev/LICENSE).
-- **Terms:** opencode's [terms](https://opencode.ai/legal/terms-of-service), in force since 25
-  November 2026, say its open-source software is governed "exclusively" by the repository licence.
+- **License:** [MIT](https://github.com/anomalyco/opencode/blob/dev/LICENSE).
+- **Terms:** opencode's [terms](https://opencode.ai/legal/terms-of-service), in force since November
+  25, 2026, say its open-source software is governed "exclusively" by the repository license.
   The hosted service bars reselling or making "any account, API key, credentials, or Credits,
   available to any third party", and allows request-rate limits. Third-party model providers' own
   terms apply.
@@ -146,7 +146,7 @@ xAI's legal pages are now published as SpaceXSI.
   16, 2026, API keys for the standard model API and GLM Coding Plan are managed separately". A
   Standard key is billed to "your account balance or applicable usage bundles". For a Standard or
   Coding Plan key issued since then, "changing the endpoint does not change the key's billing type".
-  An older key labelled Compatible "retains its existing calling behavior and billing rules": on the
+  An older key labeled Compatible "retains its existing calling behavior and billing rules": on the
   general endpoint it gets standard API billing, which "may deduct from your account balance even
   while plan quota remains". So the native loop wants a Standard key.
 - **Coding Plan terms:** Z.ai's
@@ -157,7 +157,7 @@ xAI's legal pages are now published as SpaceXSI.
   Claude Code, Codex, OpenCode, Cline and Kilo Code are on that list. So if you want to use a Coding
   Plan, set it up in one of those CLIs and run aidd through that backend.
 - **API terms:** Z.ai's [API terms](https://docs.z.ai/legal-agreement/terms-of-use), last updated on
-  14 April 2026, bar sharing or exposing your key, and say API customers' content isn't used to
+  April 14, 2026, bar sharing or exposing your key, and say API customers' content isn't used to
   improve the service unless they agree.
 - **Errors:** some refusals can come back as HTTP 429, the same status as a rate limit. Z.ai's
   [error codes](https://docs.z.ai/api-reference/api-code) list no balance or usage bundle (1113) and
@@ -179,5 +179,5 @@ own machine. That address says only where aidd's calls go. What the server itsel
 as model downloads, is up to the server, and aidd's other network activity is listed in
 [what-aidd-modifies.md](./what-aidd-modifies.md#agent-backends-and-network). If you point either
 provider's `baseUrl` at another host, your requests and repository content go to that host. The
-model you load comes with its own licence, so check it before you use the model's output
+model you load comes with its own license, so check it before you use the model's output
 commercially.

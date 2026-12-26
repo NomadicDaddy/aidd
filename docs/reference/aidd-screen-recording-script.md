@@ -294,7 +294,7 @@ Inspect readability and keep the GIF below 10 MB; use MP4 for the full walkthrou
 - Every project name visible in the final cut is on the public-project allowlist or is the neutral
   demo name.
 - Release and capture provenance is recorded; later capabilities appear only in a walkthrough
-  explicitly labelled as a later demonstration.
+  explicitly labeled as a later demonstration.
 - No source narrower than 1440px was upscaled or repeatedly resized; 720 CSS-pixel stills use a
   1440px-wide source.
 - The full MP4 is legible at normal playback speed.

@@ -133,12 +133,12 @@ export function runCheckScenarioCatalogs(root = resolve(import.meta.dir, '..', '
 	}
 	if (disagreeing.length === 0) {
 		console.log(
-			`[OK] ${reports.length} scenario catalogue(s) examined under ${root}, all keyed by their headings.`,
+			`[OK] ${reports.length} scenario catalog(s) examined under ${root}, all keyed by their headings.`,
 		);
 		return 0;
 	}
 	console.log(
-		`[FAIL] ${disagreeing.length} of ${reports.length} scenario catalogue(s) examined under ${root} disagree with their headings.`,
+		`[FAIL] ${disagreeing.length} of ${reports.length} scenario catalog(s) examined under ${root} disagree with their headings.`,
 	);
 	return 1;
 }

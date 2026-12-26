@@ -31,19 +31,26 @@ const config: ResolvedConfig = {
 
 /** Every way the prompt orders a commit; prose that only mentions commits doesn't match. */
 const commitOrders =
-	/^\W*(?:\d+\.\s+)?commit (?:all|every|non-ignored|tracked)|commit every non-ignored|git commit -m|`git commit` completed/gim;
+	/^\W*(?:\d+\.\s+)?commit (?:all|every|non-ignored|tracked)|commit every non-ignored|\bcommit only\b|git commit -m|`git commit` completed/gim;
 
 async function compiled(cli: BackendName, skillId: string): Promise<string> {
 	const argv = ['--project-dir', '.', '--cli', cli, '--prompt', 'Refresh the artifacts.'];
 	const { prompt } = resolveRunPlan(parseArgs(argv), config);
 	prompt.skillId = skillId;
-	return (await compilePrompt(prompt, { includeProjectContext: false, rootDir })).text;
+	return (
+		await compilePrompt(prompt, {
+			aiddMetadataUntracked: true,
+			includeProjectContext: false,
+			rootDir,
+		})
+	).text;
 }
 
 describe('the prompt of a refresh-project-artifacts run', () => {
 	test.each([...backendNames])('orders no commit on %s', async (cli) => {
 		const text = await compiled(cli, 'refresh-project-artifacts');
 		expect(text.match(commitOrders)).toBeNull();
+		expect(text).toContain('metadata is **not tracked by git** here');
 		expect(text).toContain('GIT POLICY: THIS RUN COMMITS NOTHING');
 		expect(text).toContain('leave your edits uncommitted in the working tree');
 		expect(text).toContain('AIDD_RESULT: {"directiveCompleted":true}');
@@ -53,7 +60,7 @@ describe('the prompt of a refresh-project-artifacts run', () => {
 		'is the only one changed: others still commit on %s',
 		async (cli) => {
 			const orders = (await compiled(cli, 'document-changes')).match(commitOrders) ?? [];
-			expect(orders.length).toBeGreaterThanOrEqual(5);
+			expect(orders.length).toBeGreaterThanOrEqual(6);
 		},
 	);
 

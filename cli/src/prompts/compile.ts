@@ -139,7 +139,7 @@ export async function compilePrompt(
 		await applyGuardrails(plan, options.rootDir, withBackend),
 		options.appUrl,
 	);
-	const launchContext = renderLaunchContext(options);
+	const launchContext = renderLaunchContext({ ...options, commitsNothing: commitsNothing(plan) });
 	if (launchContext) text += `\n\n---\n\n${launchContext}`;
 	// Ahead of the scope guard below, which is about which features this run may COMPLETE; this is
 	// about which records it may not touch at all because another live run owns them.

@@ -2,7 +2,7 @@
 
 All notable public aidd releases are documented here.
 
-## [Unreleased]
+## [3.13.0] - 2026-12-26
 
 ### Changed
 

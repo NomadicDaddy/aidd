@@ -43,6 +43,13 @@ const RELEASED_MIGRATION_SHA256: Record<string, string> = {
 	'0015_director_cycle_coverage':
 		'e8f96421467ec566507918da157ff17058a013193473c60a36f68a1bdc352ec7',
 	'0016_runs_pid_start_id': 'af8b78ee872e5fbf8cdbb0d8fc8dd3918f86f3d40156e6f3afd91e90f24d3473',
+	'0017_pipeline_step_failure_kind':
+		'ee3633850c81cf8dac8eb7ced47ba641ea800719daf141ab6610a0ce03d2f8d6',
+	'0018_runs_worktree_merge_status':
+		'b2d18522d8db18c701c2f583877af1d700df77f409dd6acb9e4cd5ce18036774',
+	'0019_pipeline_session_hold':
+		'43e5bf2a459a8fb4ce213c8d5e364b5019a93a92af2ccca4ec9b379df0e26d25',
+	'0020_launcher_label': 'e6df01e0881089e2bbe79f7d58c2695593ba36e2436f40eee36e64e5d907f831',
 };
 
 async function sha256OfMigration(version: string): Promise<string> {

@@ -215,6 +215,7 @@ export async function run(argv: string[]): Promise<number> {
 						runId,
 					})
 				: undefined;
+		let worktreeRun: Awaited<ReturnType<typeof prepareWorktreeRun>> = null;
 		try {
 			// Worktree isolation: when requested (and the project has a committed HEAD), the run
 			// executes in a throwaway git worktree on branch aidd/run-<id>, seeded with the
@@ -222,7 +223,7 @@ export async function run(argv: string[]): Promise<number> {
 			// gate reads the worktree. Coding uses a worktree store; audits persist canonically. It runs
 			// in this try: plan.worktree is recorded before seeding, so a seeding failure rolls the
 			// worktree back in the catch and disposes the heartbeat in the finally.
-			const worktreeRun = await prepareWorktreeRun({
+			worktreeRun = await prepareWorktreeRun({
 				launcherManaged: external.runId !== undefined,
 				plan,
 				...worktreeRequest(args),
@@ -268,10 +269,9 @@ export async function run(argv: string[]): Promise<number> {
 			});
 			return code;
 		} catch (err) {
-			// A thrown failure (config/backend/fs error) never reached merge-back: preserve
-			// evidence, discard the worktree, release the run's feature leases (writeRunSummary
-			// never ran), rethrow to the outer handler.
-			await rollbackWorktreeRun(plan, start.retake);
+			// A thrown failure never reached merge-back: preserve evidence, discard the worktree,
+			// release the run's leases (writeRunSummary never ran), rethrow to the outer handler.
+			await rollbackWorktreeRun(plan, start.retake, worktreeRun);
 			await featureLeases?.releaseAll();
 			throw err;
 		} finally {

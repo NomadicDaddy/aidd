@@ -106,7 +106,7 @@ export function keepsRunWork(exitCode: number): boolean {
 
 /** Copy a discarded run's `.aidd` delta beside its evidence. A failure is returned, not thrown:
  * the worktree then holds the only copy, so the caller keeps it. */
-async function keepDiscardedMetadata(
+export async function keepDiscardedMetadata(
 	projectDir: string,
 	worktree: WorktreePlan,
 	session: WorktreeMetadataSession,

@@ -8,6 +8,7 @@ import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { worksInOwnWorktree } from 'aidd-shared/runs/isolation';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { MergeConflictResolver } from './merge-resolver.ts';
@@ -23,9 +24,10 @@ import { type HoldRequest, holdRequested, joinRequested, withHold } from './hold
 import { persistRunEvidence } from './iteration-evidence.ts';
 import { finalizeJoinedHold, rollbackJoinedHold } from './joined-hold.ts';
 import { withKeptPointers } from './kept-pointers.ts';
-import { finalizeRunWorktree, keepsRunWork } from './worktree-evidence.ts';
+import { finalizeRunWorktree, keepDiscardedMetadata, keepsRunWork } from './worktree-evidence.ts';
 import { finalizeHeldWorktree } from './worktree-hold.ts';
 import { createRunWorktree } from './worktree-manager.ts';
+import { keptMetadataSentence } from './worktree-metadata-keep.ts';
 import { seedWorktreeMetadata } from './worktree-metadata-session.ts';
 import { removeRunWorktree } from './worktree-removal.ts';
 
@@ -215,8 +217,9 @@ async function finalizeCodingWorktree(input: {
 }
 
 /** Rollback for a thrown run failure that never reached merge-back: preserve coding iteration
- * evidence, or keep audit evidence already written canonically, then discard the worktree instead
- * of leaking a branch + checkout. Best-effort on both steps.
+ * evidence and `.aidd` edits, or keep audit evidence already written canonically, then discard the
+ * worktree instead of leaking a branch + checkout. Without `context` setup threw before the agent
+ * started, so there are no edits to keep.
  *
  * Covers THROWN errors only. A hard process death (unhandled rejection / uncaught exception)
  * never reaches this path: its evidence is lost with the checkout (accepted — the crash
@@ -225,6 +228,7 @@ async function finalizeCodingWorktree(input: {
 export async function rollbackWorktreeRun(
 	plan: RunPlan,
 	retakeCheckout?: RetakeCheckout,
+	context?: null | WorktreeRunContext,
 ): Promise<void> {
 	const worktree = plan.worktree;
 	if (!worktree) return;
@@ -238,7 +242,7 @@ export async function rollbackWorktreeRun(
 		await rollbackAuditWorktree(plan.projectDir, worktree);
 		return;
 	}
-	await rollbackCodingWorktree(plan.projectDir, worktree, retakeCheckout);
+	await rollbackCodingWorktree(plan.projectDir, worktree, retakeCheckout, context?.session);
 }
 
 type RunWorktree = NonNullable<RunPlan['worktree']>;
@@ -252,21 +256,26 @@ async function rollbackAuditWorktree(projectDir: string, worktree: RunWorktree):
 	);
 }
 
-/** A coding run's iteration evidence is persisted before its worktree is removed. */
+/** A coding run's iteration evidence and `.aidd` edits are copied before its worktree is removed. */
 async function rollbackCodingWorktree(
 	projectDir: string,
 	worktree: RunWorktree,
 	retakeCheckout: RetakeCheckout | undefined,
+	session: undefined | WorktreeMetadataSession,
 ): Promise<void> {
 	// Evidence lands in the project's checkout; without the lease the worktree is kept instead.
 	const lease = await retakeCheckoutFor(retakeCheckout, worktree.dir);
 	if (!lease.held) return;
 	if (worktree.joined) await rollbackJoinedHold(projectDir, worktree, worktree.joined);
-	else await discardCodingWorktree(projectDir, worktree);
+	else await discardCodingWorktree(projectDir, worktree, session);
 	await lease.release?.();
 }
 
-async function discardCodingWorktree(projectDir: string, worktree: RunWorktree): Promise<void> {
+async function discardCodingWorktree(
+	projectDir: string,
+	worktree: RunWorktree,
+	session: undefined | WorktreeMetadataSession,
+): Promise<void> {
 	try {
 		await persistRunEvidence(projectDir, worktree.dir);
 	} catch (err) {
@@ -277,6 +286,13 @@ async function discardCodingWorktree(projectDir: string, worktree: RunWorktree):
 				`preserving worktree ${worktree.dir} — recover its .aidd/iterations manually.`,
 		);
 		return;
+	}
+	// A checkout that finalization already removed has nothing left to copy.
+	if (session !== undefined && existsSync(worktree.dir)) {
+		const kept = await keepDiscardedMetadata(projectDir, worktree, session);
+		if (kept.metadataKeepFailed) return;
+		if (kept.keptMetadata)
+			console.warn(`[worktree] ${keptMetadataSentence(kept.keptMetadata)}`);
 	}
 	await removeRunWorktree(projectDir, worktree);
 }

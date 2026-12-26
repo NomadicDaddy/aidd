@@ -279,9 +279,9 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   tree (no tracked changes and no untracked files that aren't ignored). The live checkout only
   fast-forwards: a merge commit, and any conflict resolution aidd attempts, is made in a scratch
   worktree first. A dirty live tree, a live branch that moved in the meantime, an unresolved
-  conflict, or run `.aidd/` changes that collide with changes made to the live records during the
-  run each park the run (exit 77) and keep the branch and worktree for you to finish. If such a
-  record change lands just after the code merge, the merged code stays and the run's metadata
+  conflict, a merge commit that a git hook refuses, or run `.aidd/` changes that collide with
+  changes made to the live records during the run each park the run (exit 77) and keep the branch
+  and worktree for you to finish. If such a record change lands just after the code merge, the merged code stays and the run's metadata
   changes are withheld for you to reconcile. Any other failed run is not merged: its worktree is
   removed, unless its evidence could not be saved, in which case the worktree is kept. The
   run's `.aidd/` edits, which were not written back, are copied first to

@@ -11,6 +11,7 @@ import {
 	hasPreExistingChangeMarker,
 	hasPreExistingCommitMarker,
 } from './outcome-preexisting.ts';
+import { parkedRunOutcome } from './parked-outcome.ts';
 
 export {
 	type ExecutionStatus,
@@ -20,6 +21,7 @@ export {
 	type WebRunOutcomeTone,
 } from './execution-status.ts';
 export { decodeExitCode, isProcessExitCode } from './outcome-exit-code.ts';
+export { isParkedStopReason } from './parked-outcome.ts';
 
 // Web-run outcome classification shared by the frontend (Runs page, Telemetry table) and the
 // backend (Telemetry aggregation). Keyed on the minimal set of authoritative `runs` facts so a
@@ -120,17 +122,6 @@ export function hasParkedWorkMarker(summary: null | string | undefined): boolean
 	return (summary ?? '').includes(parkedWorkMarker);
 }
 
-/** The stop reasons of a run whose merge-back parked (exit 77): its work waits for a person in a
- * preserved worktree, so it isn't a failure. One list for the heartbeat and the history view. */
-export function isParkedStopReason(reason: null | string | undefined): boolean {
-	return (
-		reason === 'held_for_review' ||
-		reason === 'merge_conflict_parked' ||
-		reason === 'metadata_conflict_parked' ||
-		reason === 'staged_reference_landing_refused'
-	);
-}
-
 const completedWithParkedWork: WebRunOutcome = {
 	label: 'Completed · work parked',
 	title: 'The run finished cleanly but parked the feature it selected rather than completing it; the work still needs a human.',
@@ -196,39 +187,8 @@ export function classifyWebRun(run: WebRunOutcomeInput): WebRunOutcome {
 			tone: 'amber',
 		};
 	}
-	if (run.stopReason === 'held_for_review') {
-		return {
-			label: 'Held for review',
-			title: 'The run kept its commits on a branch for review instead of merging them.',
-			tone: 'amber',
-		};
-	}
-	if (run.stopReason === 'merge_conflict_parked') {
-		return {
-			label: 'Awaiting merge',
-			title: 'Work landed in an isolated worktree but the merge-back is parked for manual resolution.',
-			tone: 'amber',
-		};
-	}
-	// A `.aidd` metadata conflict parked the run before (or, in the rare post-merge race, after)
-	// the source merge: canonical metadata was left untouched and the worktree preserved. Distinct
-	// from a git merge park — there is no run branch to merge by hand, only metadata to reconcile.
-	if (run.stopReason === 'metadata_conflict_parked') {
-		return {
-			label: 'Parked: metadata conflict',
-			title: 'A .aidd metadata file the run changed also changed canonically mid-run; the metadata delta was withheld and the worktree preserved for manual reconciliation.',
-			tone: 'amber',
-		};
-	}
-	// Merge-back refused commits that touch staged-reference paths: canonical is untouched and the
-	// summary names each commit and whether it came from the run branch or the conflict resolver.
-	if (run.stopReason === 'staged_reference_landing_refused') {
-		return {
-			label: 'Parked: staged reference',
-			title: 'Merge-back refused commits that touch skill references aidd staged; canonical was left untouched and the worktree preserved. The summary names each commit and where it came from.',
-			tone: 'amber',
-		};
-	}
+	const parked = parkedRunOutcome(run.stopReason);
+	if (parked !== undefined) return parked;
 	if (run.stopReason === 'blocked_dirty_worktree') {
 		return {
 			label: 'Blocked: dirty tree',

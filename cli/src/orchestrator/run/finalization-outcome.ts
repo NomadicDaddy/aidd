@@ -1,6 +1,8 @@
 import type { StopReason } from 'aidd-shared/orchestrator/result';
 
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
 import { landCommand } from 'aidd-shared/runs/land-command';
+import { stripAnsi } from 'aidd-shared/text/ansi';
 
 import type { RefusedLanding } from './staged-reference-landing.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
@@ -16,8 +18,8 @@ export interface FinalizationOutcome {
 /**
  * The stop reason and summary a run ends with when worktree finalization overrides its exit code:
  * an audit integrity failure, a `.aidd` metadata conflict, merge-back refusing commits that touch
- * staged references, or any other parked merge. Each says what happened and what to do, so a
- * refused landing never gets a conflict's "resolve the run branch" advice.
+ * staged references, a git hook refusing the merge, or any other parked merge. Each says what
+ * happened and what to do, so a refusal never gets a conflict's "resolve the run branch" advice.
  * @param summary The run's summary before finalization.
  * @param finalization The finalization, whose `overrideExitCode` is set.
  * @param exitCode That override.
@@ -50,6 +52,13 @@ export function finalizationOutcome(
 		return {
 			stopReason: 'staged_reference_landing_refused',
 			summary: `${summary}; ${landingRefusalSummary(refused)} Canonical was left untouched; run branch ${branch} is preserved at ${dir} (exit ${exitCode}).`,
+		};
+	}
+	if (finalization.hookRefusal !== undefined) {
+		const { branch, dir, message } = finalization.hookRefusal;
+		return {
+			stopReason: 'merge_hook_refused',
+			summary: `${summary}; a git hook, or git itself, refused the merge commit, and no file is in conflict. It said: ${hookSaid(message)} Canonical was left untouched; run branch ${branch} is preserved at ${dir}. Correct what it names, then merge the branch by hand (exit ${exitCode}).`,
 		};
 	}
 	return (
@@ -86,6 +95,21 @@ function holdOutcome(
 		stopReason: 'merge_conflict_parked',
 		summary: `${summary}; hold withheld: ${finalization.withheldReason}. Nothing was merged or held; the worktree is kept for a person (exit ${exitCode}).`,
 	};
+}
+
+/** How much of a hook's output a summary carries. */
+const HOOK_MESSAGE_LIMIT = 1000;
+
+// A refusal can quote the very secret it refused, so secrets go before the text is cut: a cut
+// through one would leave a piece that no rule recognizes.
+function hookSaid(message: string): string {
+	const text = scrubSecrets(stripAnsi(message))
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line !== '')
+		.join(' / ');
+	if (text === '') return '(nothing)';
+	return text.length > HOOK_MESSAGE_LIMIT ? `${text.slice(0, HOOK_MESSAGE_LIMIT)}…` : text;
 }
 
 // The resolver is named only when it made the merge; git's own merge is the scratch merge.

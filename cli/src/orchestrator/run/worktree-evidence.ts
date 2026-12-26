@@ -39,6 +39,9 @@ export interface WorktreeFinalization {
 	evidencePersistFailed?: true;
 	/** Present on a held run: the immutable pin `aidd land` lands, recorded in the ledger. */
 	held?: HeldRunPin;
+	/** Present when a git hook refused the merge commit: what it printed. The worktree is preserved,
+	 * metadata withheld and the run parks (exit 77) as for any blocked merge. */
+	hookRefusal?: { branch: string; dir: string; message: string };
 	/** A discarded run's `.aidd` delta, copied beside its evidence before teardown. */
 	keptMetadata?: KeptMetadata;
 	/** Records whose kept-work pointer could not be written; the ledger line names them instead. */
@@ -250,6 +253,15 @@ export async function finalizeRunWorktree(input: {
 	return {
 		...evidenceFlag,
 		evidenceFiles,
+		...(merge.hookMessage === undefined
+			? {}
+			: {
+					hookRefusal: {
+						branch: worktree.branch,
+						dir: worktree.dir,
+						message: merge.hookMessage,
+					},
+				}),
 		...(merge.refused === undefined
 			? {}
 			: {

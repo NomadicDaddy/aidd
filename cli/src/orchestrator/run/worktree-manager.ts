@@ -16,7 +16,7 @@ import { join } from 'node:path';
 
 import type { MergeConflictResolver } from './merge-resolver.ts';
 
-import { gitOutput, gitSuccess, readGitHead } from './git-exec.ts';
+import { gitOutput, gitRun, gitSuccess, readGitHead } from './git-exec.ts';
 import {
 	describeRefusal,
 	labelRefusedLanding,
@@ -90,9 +90,12 @@ export async function recordIterationCheckpoint(
 	]);
 }
 
-export type MergeBackStatus = 'blocked' | 'conflict' | 'merged' | 'noop' | 'refused';
+export type MergeBackStatus =
+	'blocked' | 'conflict' | 'hook-refused' | 'merged' | 'noop' | 'refused';
 
 export interface MergeBackResult {
+	/** Present when status is 'hook-refused': what git and the hook printed. */
+	hookMessage?: string;
 	/** Present when status is 'refused': every offending commit and path. */
 	refused?: RefusedLanding[];
 	status: MergeBackStatus;
@@ -100,29 +103,47 @@ export interface MergeBackResult {
 
 // Build the merge commit in a scratch worktree pinned to the live tip, so a conflict and any
 // agent resolving it never touch the operator's checkout. Returns the merge commit's SHA and whether
-// the resolver made it, or undefined when the merge conflicted and was not resolved.
+// the resolver made it, what a hook that refused the merge printed, or undefined when the merge
+// conflicted and was not resolved.
 async function buildMergeCommit(
 	projectDir: string,
 	worktree: WorktreePlan,
 	liveHead: string,
 	source: string,
 	resolveConflict: MergeConflictResolver | undefined,
-): Promise<{ commit: string; resolved: boolean } | undefined> {
+): Promise<{ commit: string; resolved: boolean } | { hookMessage: string } | undefined> {
 	const scratch = `${worktree.dir}-merge`;
 	if (!(await gitSuccess(projectDir, ['worktree', 'add', '--detach', scratch, liveHead]))) {
 		return undefined;
 	}
 	try {
-		const clean = await gitSuccess(scratch, ['merge', '--no-ff', '--no-edit', source]);
-		if (!clean && !(resolveConflict && (await resolveConflict(scratch, worktree.branch)))) {
-			return undefined;
-		}
-		const commit = (await gitOutput(scratch, ['rev-parse', '--verify', 'HEAD']))?.trim();
-		return commit ? { commit, resolved: !clean } : undefined;
+		const attempt = await mergeInScratch(scratch, source);
+		if (typeof attempt === 'object') return attempt;
+		const resolved = attempt === 'conflict';
+		if (resolved && !(await resolveConflict?.(scratch, worktree.branch))) return undefined;
+		const commit = await readGitHead(scratch);
+		return commit === undefined ? undefined : { commit, resolved };
 	} finally {
 		await gitSuccess(projectDir, [...worktreeRemoveArgs, '--force', scratch]);
 		await removeTempTree(scratch).catch(() => {});
 	}
+}
+
+// A failed merge with every path merged and MERGE_HEAD set stopped at the commit, so there is
+// nothing to resolve. A pre-merge-commit or commit-msg hook that refuses it leaves this behind, and
+// so does git when it can't make the commit itself, for want of an identity or a signature. What
+// they printed tells which.
+async function mergeInScratch(
+	scratch: string,
+	source: string,
+): Promise<'clean' | 'conflict' | { hookMessage: string }> {
+	const { ok, stderr } = await gitRun(scratch, ['merge', '--no-ff', '--no-edit', source]);
+	if (ok) return 'clean';
+	const unmerged = await gitOutput(scratch, ['ls-files', '--unmerged']);
+	const stoppedAtCommit =
+		unmerged?.trim() === '' &&
+		(await gitSuccess(scratch, ['rev-parse', '--verify', '-q', 'MERGE_HEAD']));
+	return stoppedAtCommit ? { hookMessage: stderr } : 'conflict';
 }
 
 /** The commit a run branch points at, or undefined when git can't resolve it. */
@@ -213,6 +234,9 @@ async function refusedLanding(
  *                `refused`, labelled run branch, conflict resolution or scratch merge; canonical
  *                is untouched.
  * - `merged`   — fast-forwarded, a clean `--no-ff` merge, or an AI-resolved conflict.
+ * - `hook-refused` — git merged every path, but a git hook, or git itself, refused the merge
+ *                commit; what it printed is in `hookMessage`. No conflict resolver is started, since
+ *                there is nothing to resolve; canonical is untouched and the branch is kept.
  * - `conflict` — a real merge conflict that wasn't resolved; the branch is left intact for
  *                manual resolution (the caller parks the run, exit 77).
  *
@@ -260,6 +284,9 @@ export async function mergeRunBack(
 		resolveConflict,
 	);
 	if (scratchMerge === undefined) return { status: 'conflict' };
+	if ('hookMessage' in scratchMerge) {
+		return { hookMessage: scratchMerge.hookMessage, status: 'hook-refused' };
+	}
 	const merged = await fastForwardChecked(projectDir, liveHead, scratchMerge.commit, check);
 	if (Array.isArray(merged))
 		return refusedLanding(projectDir, liveHead, check?.tip, merged, scratchMerge.resolved);

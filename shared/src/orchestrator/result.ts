@@ -120,6 +120,7 @@ export type StopReason =
 	| 'held_for_review'
 	| 'max_iterations'
 	| 'merge_conflict_parked'
+	| 'merge_hook_refused'
 	| 'metadata_conflict_parked'
 	| 'no_work'
 	| 'partial_success_blocked'

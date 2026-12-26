@@ -14,8 +14,8 @@ const USAGE = `Usage: aidd findings dismiss --project-dir <dir> --feature <id> -
 
 Dismiss a fingerprinted audit finding: records one dismissed event in
 .aidd/findings-ledger.jsonl (the store stamps the timestamp and source), then removes
-.aidd/features/<id>/ and its roadmap entry. Only backlog or waiting_approval findings
-can be dismissed.
+.aidd/features/<id>/ and its roadmap entry. Only backlog, blocked or waiting_approval
+findings can be dismissed.
 
 Reasons: ${findingDismissalReasons.join(', ')}
 

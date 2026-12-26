@@ -116,7 +116,8 @@ describe('operational documentation contracts', () => {
 	test('deployment covers postinstall builds and live log rotation', async () => {
 		const doc = await read('docs/reference/deployment.md');
 		expect(doc).toContain('postinstall step builds the frontend');
-		expect(doc).toContain('does not rebuild the UI');
+		expect(doc).toContain("doesn't rebuild the UI");
+		expect(doc).toContain('`bun run start:web` does the same');
 		expect(doc).toContain('every 30 seconds');
 		expect(doc).toContain('five-archive and 30-day retention');
 		expect(doc).toContain('Logs can exceed 10 MiB between checks');

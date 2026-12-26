@@ -7,6 +7,7 @@ All notable public aidd releases are documented here.
 ### Changed
 
 - aidd's messages and its reference documents now use American spelling throughout. Only the wording changed, such as "canceled" for "cancelled" and "not recognized" for "not recognised".
+- The guides now cover what was only in this changelog or in `--help`: dismissing an audit finding, merging milestones, starting a project's app for a run and stopping what a run left behind, what Kill does when it can't confirm that a run ended, and three environment variables. `deployment.md` no longer says that a restart never rebuilds the frontend, and `aidd findings dismiss --help` now also names `blocked` findings.
 
 ## [3.12.0] - 2026-12-24
 

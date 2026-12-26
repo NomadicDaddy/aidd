@@ -17,6 +17,8 @@ When an audit runs in audit mode, each confirmed issue accepted from its structu
 
 Normal coding selection excludes audit findings. Act on them by explicitly selecting a finding or by launching an audit-findings remediation sweep.
 
+If you don't want to act on a finding, choose **Dismiss** on the project's **Audits** tab. Pick a reason (already handled, false positive, not worth it, wrong severity or other) and add a note if you like. aidd keeps the reason in the findings ledger and removes the finding's record from the project.
+
 ## Applicability
 
 Not every audit applies to every project. A project's **assurance profile** (criticality, data sensitivity, deployment, and other facets), the global mapping, and its project overrides determine which audits are relevant. Edit the profile from the project's **Profile** tab; use **Project Overrides** here for project-specific audit policy.

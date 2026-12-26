@@ -36,7 +36,7 @@ Overview
 Features
 : the tracked units of work and their status.
 Milestones
-: the roadmap milestones and which features each one carries.
+: the roadmap milestones and which features each one carries. To merge milestones, select them, choose the one to merge into and click **Merge**. A preview shows every feature that moves before anything is written; the emptied milestones are then removed. You can't merge while a run is active in the project.
 Dependencies
 : the feature dependency graph.
 Runs

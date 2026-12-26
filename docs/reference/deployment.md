@@ -28,9 +28,11 @@ Downloading the source archive for a tag from the
 run `bun install` inside the extracted directory. A downloaded archive has no git history, so
 updating means downloading the next one.
 
-Unless explicitly skipped, the postinstall step builds the frontend when its assets are missing
-or older than its build inputs. Starting or restarting the backend does not rebuild the UI. After
-editing frontend source, run `bun run build:frontend` before reloading the panel.
+The postinstall step builds the frontend when its assets are missing or older than its build
+inputs, unless `AIDD_SKIP_POSTINSTALL_BUILD` is set. `bun run start:web` does the same before it
+starts the panel, and a failed build leaves the running panel as it was. A backend started another
+way doesn't rebuild the UI; it only warns that the frontend is out of date. To see an edit without
+restarting, run `bun run build:frontend` and reload the panel.
 
 ### Optional agent launcher
 

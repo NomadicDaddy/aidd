@@ -143,6 +143,15 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   publishing, it removes only the archive and staged files it created itself. An archive folder or
   staged file left by an earlier operation makes it refuse, and that file is kept.
 
+### Dismissing an audit finding
+
+`aidd findings dismiss` and the panel's **Dismiss** action remove an audit finding you don't want to
+act on. Each first adds one `dismissed` event, with your reason and note, to
+`.aidd/findings-ledger.jsonl`. Then it deletes the finding's folder under `.aidd/features/` and its
+roadmap entry. Only a finding in `backlog`, `blocked` or `waiting_approval` can be dismissed. The
+command has no preview, so run `aidd findings dismiss --help` first; it lists the reasons and exit
+codes.
+
 ## Your project's source code
 
 aidd only edits your actual source in **code-changing modes**: a normal `coding` run, a `todo` run,
@@ -502,7 +511,12 @@ environment aidd itself was started with, less aidd's own `AIDD_WEB_AUTH_TOKEN` 
 - the dependency install before an audit, including the packages' lifecycle scripts;
 - the quality gate completion recovery reruns;
 - an app's start and stop scripts. When the panel boots, it also starts again an app it launched
-  whose process is gone, one attempt each and 30 seconds apart. An app you stopped stays stopped;
+  whose process is gone, one attempt each and 30 seconds apart. An app you stopped stays stopped.
+  A run or pipeline session launched from the panel also starts the project's app when the address
+  in the project's configuration isn't answering, so that the agent can check the UI. aidd stops
+  that app when the last run or session using it ends, unless the panel restarted in between: then
+  the app stays up. It never stops an app that was already running, or one you stopped or restarted
+  yourself in the meantime;
 - a template's init command;
 - the `git` commands aidd runs in the project, and therefore any Git hooks the project has.
 
@@ -592,6 +606,18 @@ not finish cleanly, or a purge moves the boundary again, with the same wait.
 - **CLI:** press `Ctrl+C`. aidd writes `<project>/.aidd/.stop`, finishes the current iteration, and
   exits cleanly. The stop file is cleared at the start of the next run.
 - **Web:** use the **Stop** control on the run; the same stop mechanism applies.
+- **Kill** ends a run at once. aidd signals a process only when its start time shows it's still the
+  one it started. If the run can't be confirmed as ended, Kill says so, the run stays listed as
+  running, and its stop request stays in place. In two cases aidd signals nothing, marks the run as
+  ended and leaves the stop request: a run that has stopped reporting in and has no start time to
+  compare, and a run in its first seconds, before its process number is recorded.
+
+After each agent session, and on Kill, aidd also stops programs the run left behind, such as a
+test server. It can't do that when aidd itself was ended from outside, or with a backend that runs
+inside aidd and has no process of its own. It stops a program only with proof that it belongs to
+the run: its parent is already known to belong, and it started no earlier than that parent.
+Anything it can't prove is left running, and each stop is logged with the program's name and
+number.
 
 ## What aidd does not do
 

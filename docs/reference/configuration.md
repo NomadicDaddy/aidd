@@ -64,7 +64,15 @@ from the `git` on `PATH`, then the default Git for Windows install locations
 toolchain. When none resolves, the preflight doctor ends the run with "no usable bash found on
 Windows"; install Git for Windows or point `AIDD_BASH` at a bash.exe.
 
-Rules:
+Three more variables change how aidd runs. None of them holds a credential:
+
+| Variable                      | Effect                                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `AIDD_DISABLE_FLAILING_GUARD` | `1` or `true` turns off the guard that stops an agent repeating the same failing step.                                  |
+| `AIDD_SLOW_QUERY_MS`          | The panel logs a database statement that takes at least this many milliseconds (default 100). `0` logs every statement. |
+| `AIDD_SKIP_POSTINSTALL_BUILD` | Any value keeps `bun install` from building the frontend.                                                               |
+
+The rules for the two credentials:
 
 - The environment wins over the file, so a rotated credential takes effect without editing config
   and a stale file value cannot shadow it.

@@ -65,8 +65,8 @@ executor runs the execution stage (defaults to the overseer).
 
 **Feature**:
 A unit of tracked work, stored as `.aidd/features/<id>/feature.json`; the directory name must equal
-`id`. Has `status` (`backlog` | `in_progress` | `completed` | `waiting_approval` | `deferred`) and
-`passes`.
+`id`. Has `status` (`backlog` | `in_progress` | `completed` | `waiting_approval` | `blocked` |
+`awaiting_acceptance` | `deferred`) and `passes`.
 _Avoid_: Ticket, issue, story.
 
 **Audit finding**:

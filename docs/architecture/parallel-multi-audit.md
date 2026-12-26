@@ -64,11 +64,13 @@ change potential, and runs each audit whose report is missing or stale, highest-
 bun run start -- --project-dir . --audit-all
 ```
 
-Within one run an audit is settled once, in one of three ways, and is not selected again:
+Within one run an audit is settled once, in one of four ways, and is not selected again:
 
 - **Done**: its report was accepted and persisted.
 - **Could not run**: the agent reported that the audit cannot be performed. The reason is
   recorded and the audit stays stale, so a later run attempts it again.
+- **Not applicable**: the audit is conditional and does not apply to the project. The reason is
+  recorded, and the audit does not count as stale.
 - **Given up on**: its session failed twice in the run. The run then carries on with the next
   audit.
 

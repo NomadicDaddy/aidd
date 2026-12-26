@@ -173,7 +173,7 @@ run in its own worktree keeps every commit on its branch, because nobody else co
 | `74`  | Rate limited.                                                                                                                                   |
 | `75`  | Flailing (repeated unproductive iterations).                                                                                                    |
 | `76`  | Write-allowlist violation (the run touched paths outside the plan's `writeAllowlist`).                                                          |
-| `77`  | Merge conflict parked.                                                                                                                          |
+| `77`  | The run's work was kept instead of merged: a conflict, a git hook that refused the merge, or a hold for review. The summary says which.         |
 | `78`  | Provider flagged (content-policy refusal; the provider error text mentions "flagged").                                                          |
 | `79`  | Consolidation guard (a consolidate-features run removed, broke or completed a finding that was not completed and passing when the run started). |
 | `80`  | Staged-reference guard (the run's own commits added, changed or deleted a skill reference aidd staged, or a commit couldn't be read).           |

@@ -109,6 +109,8 @@ the project profile, ranks the rest by change potential, and then selects only t
 report is missing or stale — a report goes stale on age or on enough code churn since it was
 written, so an existing report does not by itself exclude an audit. Either form runs one audit per
 agent session, in order. An audit that cannot run is recorded as could-not-run and stays stale.
+A conditional audit that does not apply is recorded as not applicable and is not selected again until
+its rule calls for it.
 
 Director mode writes the configured director output JSON instead of feature metadata. When
 `--director-context PATH` is provided, the director prompt reads that extra profile/chat

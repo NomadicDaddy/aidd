@@ -13,7 +13,7 @@ import { noProjectHarness, type NoProjectHarness, settled } from './_helpers/no-
 import { insertScheduledExecution } from './_helpers/scheduled-execution.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
-// scheduled-tasks, clause 28: the wider boundary comes
+// scheduled-tasks, last list, clause 28: the wider boundary comes
 // only from the scheduler's own no-project launch. A fake CLI records the argv it was given in the
 // directory it was given, through the real dispatcher and run launcher.
 const RECORD_ARGV = `

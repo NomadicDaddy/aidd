@@ -68,7 +68,7 @@ export async function scheduledNoProjectDirFor(
 
 /**
  * The boundary a native no-project run's tools work within: the applications root, which the run
- * reads and writes across by design (scheduled-tasks, clauses 27 to 31).
+ * reads and writes across by design (scheduled-tasks, last list, clauses 27 to 31).
  * Its working directory stays the no-project folder, and git outside that folder's own repository
  * may only read (shared shell-policy-git-elsewhere.ts), so #65722 stays closed.
  * @param noProjectDir The launch's no-project directory, or null for every other launch.

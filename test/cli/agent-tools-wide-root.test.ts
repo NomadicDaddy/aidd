@@ -7,7 +7,7 @@ import { executeTool } from 'aidd-shared/agent/tools/index';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // A no-project scheduled run works in aidd's data/scheduled-no-project and may reach the
-// applications root (scheduled-tasks, clauses 27, 30
+// applications root (scheduled-tasks, last list, clauses 27, 30
 // and 31). The fixture lays out a small applications root: aidd with its data folder, and a
 // sibling app, each a git repository.
 interface Fleet {

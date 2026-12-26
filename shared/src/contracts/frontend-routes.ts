@@ -31,3 +31,5 @@ export const FRONTEND_ROUTE_IDS: FrontendRouteId[] = [
 ];
 export const DEFAULT_DOCS_ROUTE = '/docs/getting-started';
 export const NOT_FOUND_PAGE_MARKER = 'not-found';
+/** Marks both fallbacks of the render-error boundary, so the page crawl never reads their words. */
+export const RENDER_ERROR_MARKER = 'render-error';

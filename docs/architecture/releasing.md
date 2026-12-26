@@ -115,8 +115,9 @@ analyzer compares the report's recorded index hash with the dist on disk). Requi
 rebuild after a crawl leaves the retained report describing the previous build, and the analyzer
 then exits 1 with `The measured build is not the built one`; re-crawl, do not reuse the report.
 The same verdict is written into the capture's manifest, which the screenshot guard checks at tag
-push. A narrow crawl can exit nonzero for missing metric samples even when its page assertions
-pass. Inspect its report for the reason.
+push. It needs samples of all five metrics for every page the crawl visited, so a crawl can exit
+nonzero for missing samples even when its page assertions pass. The analyzer names the page and the
+metrics.
 
 `screenshots/` is gitignored; preserve it locally. Each attempt writes a unique `runs/<run-id>/`
 directory. `release-run.json` selects the latest full attempt, including failed or interrupted

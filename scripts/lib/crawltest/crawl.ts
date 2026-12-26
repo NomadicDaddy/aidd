@@ -70,6 +70,9 @@ async function crawl(
 		await page.setViewport(args.screenshotPages ? RELEASE_VIEWPORT : DESKTOP_VIEWPORT);
 	}
 
+	// Web Vitals are measured once per document load, so they belong to the route the crawl opened,
+	// also after a redirect or a click has changed the address.
+	let openedUrl = args.baseUrl;
 	const pageErrors: string[] = [];
 	const consoleErrors: string[] = [];
 	page.on('pageerror', (error) =>
@@ -77,7 +80,7 @@ async function crawl(
 	);
 	page.on('console', (message) => {
 		const text = message.text();
-		const webVital = parseWebVitalMessage(text, page.url());
+		const webVital = parseWebVitalMessage(text, openedUrl);
 		if (webVital) {
 			results.addWebVital(webVital);
 			return;
@@ -113,6 +116,7 @@ async function crawl(
 	};
 	const queue = await initialRoutes(args);
 	const visited = new Set<string>();
+	let shellTested = false;
 	const errors: string[] = [];
 
 	while (queue.length > 0) {
@@ -121,6 +125,7 @@ async function crawl(
 		if (args.startFrom && !next.startsWith(normalizeRoute(args.startFrom))) continue;
 		visited.add(next);
 		console.log(`[crawltest] ${next}`);
+		openedUrl = new URL(next, args.baseUrl).toString();
 
 		const result = await visitRoute(
 			page,
@@ -151,9 +156,10 @@ async function crawl(
 					page,
 					results,
 					options,
-					await getInteractiveElements(page),
-					new URL(next, args.baseUrl).toString(),
+					await getInteractiveElements(page, shellTested ? ['page'] : ['page', 'shell']),
+					openedUrl,
 				);
+				shellTested = true;
 			}
 		}
 
@@ -171,7 +177,11 @@ async function crawl(
 	}
 
 	if (args.check404) {
-		errors.push(...(await assert404(page, args.baseUrl)));
+		const missingRoute = `/crawltest-missing-${Date.now()}`;
+		openedUrl = new URL(missingRoute, args.baseUrl).toString();
+		const notFoundErrors = await assert404(page, args.baseUrl, missingRoute);
+		errors.push(...notFoundErrors);
+		results.addPageAssertionErrors(missingRoute, notFoundErrors);
 	}
 
 	if (args.bug) {

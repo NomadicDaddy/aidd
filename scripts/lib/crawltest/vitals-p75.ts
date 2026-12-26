@@ -99,18 +99,29 @@ export function percentilesByMetric(report: CrawlReport): MetricSnapshot[] {
 }
 
 /**
- * Metrics with no samples at all.
+ * Metrics with no samples, for the whole crawl or for one route it visited.
  *
- * A crawl that never observed INP or CLS says nothing about them, and a report that still reports
- * success is the failure this check exists to prevent.
+ * A crawl that never observed INP or CLS on a route says nothing about them there, and a report that
+ * still reports success is the failure this check exists to prevent. A metric without any sample is
+ * named once, not again for every route.
  * @param report The crawl report.
- * @returns Human-readable failures, one per uncovered metric.
+ * @returns Human-readable failures, one per uncovered metric and per route that lacks some.
  */
 export function coverageFailures(report: CrawlReport): string[] {
-	const counts = groupBy(report.webVitals, (entry) => entry.name);
-	return WEB_VITAL_NAMES.filter((name) => (counts.get(name)?.length ?? 0) === 0).map(
+	const measured = new Set(report.webVitals.map((entry) => entry.name));
+	const failures = WEB_VITAL_NAMES.filter((name) => !measured.has(name)).map(
 		(name) => `coverage: ${name} has no samples, so its p75 is unmeasured.`,
 	);
+	const byPage = percentilesByPage(report);
+	for (const page of new Set(report.visitedUrls.map(toPagePath))) {
+		const missing = WEB_VITAL_NAMES.filter(
+			(name) => measured.has(name) && !byPage.get(page)?.has(name),
+		);
+		if (missing.length > 0) {
+			failures.push(`coverage: ${page} has no samples for ${missing.join(', ')}.`);
+		}
+	}
+	return failures;
 }
 
 /**

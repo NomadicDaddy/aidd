@@ -15,6 +15,7 @@ import {
 	finalizeRouteVitals,
 	HIDE_DOCUMENT_SCRIPT,
 	RESTORE_DOCUMENT_SCRIPT,
+	WAIT_FOR_IDLE_SCRIPT,
 } from '../../scripts/lib/crawltest/vitals-finalize.ts';
 
 /** A document whose visibility comes from its prototype, as a real one's does. */
@@ -89,6 +90,7 @@ function reportWith(webVitals: WebVitalEntry[], build: CrawlBuildIdentity | null
 			urlsVisited: 1,
 			webVitalsCount: webVitals.length,
 		},
+		unexercisedControls: [],
 		visitedUrls: ['http://127.0.0.1:3210/projects'],
 		webVitals,
 	};
@@ -115,11 +117,16 @@ describe('web vitals lifecycle finalization', () => {
 		expect(dispatched).toEqual(['visibilitychange', 'visibilitychange']);
 	});
 
-	test('drives a non-destructive keypress before the lifecycle event', async () => {
+	test('presses a harmless key and waits for an idle moment before it hides the page', async () => {
 		const calls: string[] = [];
+		const names = new Map([
+			[HIDE_DOCUMENT_SCRIPT, 'hide'],
+			[RESTORE_DOCUMENT_SCRIPT, 'restore'],
+			[WAIT_FOR_IDLE_SCRIPT, 'idle'],
+		]);
 		const page = {
 			evaluate: (script: string) => {
-				calls.push(script === HIDE_DOCUMENT_SCRIPT ? 'hide' : 'restore');
+				calls.push(names.get(script) ?? script);
 				return Promise.resolve(true);
 			},
 			keyboard: {
@@ -131,7 +138,7 @@ describe('web vitals lifecycle finalization', () => {
 		} as unknown as Page;
 
 		await finalizeRouteVitals(page, 0);
-		expect(calls).toEqual(['key:Tab', 'hide', 'restore']);
+		expect(calls).toEqual(['key:Tab', 'idle', 'hide', 'restore']);
 	});
 
 	test('a page that cannot be finalized does not abort the crawl', async () => {

@@ -3,11 +3,11 @@ import type { WebVitalEntry } from '../../crawltest-types.ts';
 export { assertAuditSidebarNavigation } from './page-assertions/audit-sidebar.ts';
 export {
 	assert404,
-	classifyPageContent,
 	isIgnorableConsoleError,
 	isIgnorableRequestFailure,
 	isNotFoundPage,
 	isProjectDetailRoute,
+	isRenderErrorPage,
 	pageTextScript,
 	shouldTestInteractions,
 } from './page-assertions/core.ts';

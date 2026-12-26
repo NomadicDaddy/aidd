@@ -7,6 +7,7 @@ import type {
 	CrawlReport,
 	ErrorEntry,
 	NetworkErrorEntry,
+	UnexercisedControlsEntry,
 	WebVitalEntry,
 } from './crawltest-types.ts';
 
@@ -20,6 +21,7 @@ export class TestResults {
 	errors: ErrorEntry[] = [];
 	networkErrors: NetworkErrorEntry[] = [];
 	startTime = Date.now();
+	unexercisedControls: UnexercisedControlsEntry[] = [];
 	visitedUrls: Set<string> = new Set();
 	webVitals: WebVitalEntry[] = [];
 
@@ -73,6 +75,10 @@ export class TestResults {
 		});
 	}
 
+	addUnexercisedControls(url: string, count: number): void {
+		this.unexercisedControls.push({ count, url });
+	}
+
 	addWebVital(entry: WebVitalEntry): void {
 		this.webVitals.push(entry);
 	}
@@ -121,6 +127,7 @@ export class TestResults {
 				urlsVisited: this.visitedUrls.size,
 				webVitalsCount: this.webVitals.length,
 			},
+			unexercisedControls: this.unexercisedControls,
 			visitedUrls: [...this.visitedUrls],
 			webVitals: this.webVitals,
 		};

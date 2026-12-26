@@ -24,6 +24,17 @@ export const RESTORE_DOCUMENT_SCRIPT = `(() => {
 	return true;
 })()`;
 
+/**
+ * Wait until the browser has been idle once, or for a second on a page that never is.
+ *
+ * web-vitals puts the keypress aside for the next idle moment, with the same limit. A page still busy
+ * drawing (a chart at phone size) has not had one yet, and hiding it before then loses its INP. Idle
+ * callbacks run in order, so when this one runs, the keypress has been counted.
+ */
+export const WAIT_FOR_IDLE_SCRIPT = `new Promise((resolve) => {
+	requestIdleCallback(() => resolve(true), { timeout: 1000 });
+})`;
+
 /** Long enough for the observer callbacks to run and their console messages to reach the crawler. */
 const SETTLE_MS = 250;
 
@@ -40,6 +51,7 @@ export async function finalizeRouteVitals(page: Page, settleMs: number = SETTLE_
 	try {
 		await page.keyboard.press('Tab');
 		await Bun.sleep(settleMs);
+		await page.evaluate(WAIT_FOR_IDLE_SCRIPT);
 		await page.evaluate(HIDE_DOCUMENT_SCRIPT);
 		await Bun.sleep(settleMs);
 		await page.evaluate(RESTORE_DOCUMENT_SCRIPT);

@@ -84,6 +84,13 @@ function createSummaryMarkdown(report: CrawlReport): string {
 		}
 	}
 
+	if (report.unexercisedControls.length > 0) {
+		lines.push('', '## Page controls not tried', '');
+		for (const entry of report.unexercisedControls) {
+			lines.push(`- ${entry.count} at ${entry.url}: the page's activation budget ran out`);
+		}
+	}
+
 	const failures = [
 		...report.errors.map((entry) => `${entry.type}: ${entry.message}`),
 		...report.consoleErrors.map((entry) => `console: ${entry.message} at ${entry.url}`),

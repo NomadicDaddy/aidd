@@ -1,39 +1,50 @@
 import type { ElementHandle, Page } from 'puppeteer';
 
 import type { TestResults } from './crawltest-results.ts';
-import type { CrawlerOptions, InteractiveElement } from './crawltest-types.ts';
+import type { CrawlerOptions, InteractionScope, InteractiveElement } from './crawltest-types.ts';
 
 import { SKIP_PATTERNS, waitForContent } from './crawltest-types.ts';
 
-const MAX_INTERACTIONS_PER_PAGE = 6;
+/** How many controls of one scope are activated on a page. */
+const MAX_ACTIVATIONS_PER_SCOPE = 6;
 
-function elementDiscoveryScript(): string {
+/** In-page source: the controls of one scope. `main` is the page; the rest is the shared shell. */
+const SCOPED_QUERY = `((selector, scope) =>
+	Array.from(document.querySelectorAll(selector)).filter(
+		(item) => (item.closest('main') !== null) === (scope === 'page'),
+	))`;
+
+function elementDiscoveryScript(scope: InteractionScope): string {
 	return `(() => {
+		const query = (selector) => ${SCOPED_QUERY}(selector, ${JSON.stringify(scope)});
+		const scope = ${JSON.stringify(scope)};
 		const elements = [];
 		let switchIndex = 0;
-		for (const element of document.querySelectorAll('button[role="switch"]:not([disabled])')) {
+		for (const element of query('button[role="switch"]:not([disabled])')) {
 			elements.push({
 				ariaLabel: element.getAttribute('aria-label') || undefined,
 				elementId: element.getAttribute('id') || undefined,
 				index: switchIndex++,
+				scope,
 				text: (element.textContent || '').trim().slice(0, 50),
 				type: 'switch',
 			});
 		}
 
 		let selectIndex = 0;
-		for (const element of document.querySelectorAll('button[role="combobox"]:not([disabled]), select:not([disabled])')) {
+		for (const element of query('button[role="combobox"]:not([disabled]), select:not([disabled])')) {
 			elements.push({
 				ariaLabel: element.getAttribute('aria-label') || undefined,
 				elementId: element.getAttribute('id') || undefined,
 				index: selectIndex++,
+				scope,
 				text: (element.textContent || element.getAttribute('aria-label') || '').trim().slice(0, 50),
 				type: 'select',
 			});
 		}
 
 		let buttonIndex = 0;
-		for (const element of document.querySelectorAll('button:not([disabled]), [role="tab"]:not([disabled])')) {
+		for (const element of query('button:not([disabled]), [role="tab"]:not([disabled])')) {
 			const role = element.getAttribute('role');
 			const ariaChecked = element.getAttribute('aria-checked');
 			if (role === 'switch' || role === 'combobox') continue;
@@ -47,6 +58,7 @@ function elementDiscoveryScript(): string {
 				ariaLabel,
 				elementId: element.getAttribute('id') || undefined,
 				index: buttonIndex++,
+				scope,
 				text: text.slice(0, 50),
 				type: 'button',
 			});
@@ -56,9 +68,16 @@ function elementDiscoveryScript(): string {
 	})()`;
 }
 
-export async function getInteractiveElements(page: Page): Promise<InteractiveElement[]> {
-	const result = await page.evaluate(elementDiscoveryScript());
-	return Array.isArray(result) ? (result as InteractiveElement[]) : [];
+export async function getInteractiveElements(
+	page: Page,
+	scopes: readonly InteractionScope[],
+): Promise<InteractiveElement[]> {
+	const elements: InteractiveElement[] = [];
+	for (const scope of scopes) {
+		const result = await page.evaluate(elementDiscoveryScript(scope));
+		if (Array.isArray(result)) elements.push(...(result as InteractiveElement[]));
+	}
+	return elements;
 }
 
 function labelFor(element: InteractiveElement): string {
@@ -75,22 +94,19 @@ async function clickButton(page: Page, element: InteractiveElement): Promise<boo
 		`(() => {
 				const text = ${JSON.stringify(element.text)};
 				const ariaLabel = ${JSON.stringify(element.ariaLabel ?? '')};
-				const index = ${element.index};
-				const candidates = Array.from(document.querySelectorAll('button:not([disabled]), [role="tab"]:not([disabled])'))
+				const candidates = ${SCOPED_QUERY}('button:not([disabled]), [role="tab"]:not([disabled])', ${JSON.stringify(element.scope)})
 					.filter((item) => {
 						const role = item.getAttribute('role');
 						return role !== 'switch' && role !== 'combobox' && item.getAttribute('aria-checked') === null;
 					});
 				const visible = (item) => item.getClientRects().length > 0;
-				const exact = candidates.find((item) =>
+				// By label only: whatever took a vanished control's place may be one the crawl skips.
+				return candidates.find((item) =>
 					visible(item) && (
-						(text && (item.textContent || '').trim() === text) ||
+						(text && (item.textContent || '').trim().slice(0, 50) === text) ||
 						(ariaLabel && item.getAttribute('aria-label') === ariaLabel)
 					)
-				);
-				const indexed = candidates[index];
-				const target = exact || (indexed && visible(indexed) ? indexed : null);
-				return target || null;
+				) ?? null;
 			})()`,
 	);
 	const target = handle.asElement() as ElementHandle<Element> | null;
@@ -113,7 +129,7 @@ async function testButton(
 	options: CrawlerOptions,
 	element: InteractiveElement,
 	pageUrl: string,
-): Promise<void> {
+): Promise<boolean> {
 	const label = labelFor(element);
 	const dialogsBefore = Number(
 		await page.evaluate(
@@ -122,7 +138,7 @@ async function testButton(
 	);
 
 	const clicked = await clickButton(page, element);
-	if (!clicked) return;
+	if (!clicked) return false;
 
 	await Bun.sleep(500);
 	const dialogsAfter = Number(
@@ -144,6 +160,7 @@ async function testButton(
 		await page.goto(pageUrl, { timeout: options.timeout, waitUntil: 'domcontentloaded' });
 		await waitForContent(page, options.pageSettleDelay);
 	}
+	return true;
 }
 
 async function testSelect(
@@ -151,26 +168,27 @@ async function testSelect(
 	results: TestResults,
 	element: InteractiveElement,
 	pageUrl: string,
-): Promise<void> {
+): Promise<boolean> {
 	const label = labelFor(element);
-	await page.evaluate(
+	const found = await page.evaluate(
 		`(() => {
 			const text = ${JSON.stringify(element.text)};
 			const ariaLabel = ${JSON.stringify(element.ariaLabel ?? '')};
-			const index = ${element.index};
-			const candidates = Array.from(document.querySelectorAll('button[role="combobox"]:not([disabled]), select:not([disabled])'));
-			const exact = candidates.find((item) =>
-				(text && (item.textContent || '').trim() === text) ||
+			const candidates = ${SCOPED_QUERY}('button[role="combobox"]:not([disabled]), select:not([disabled])', ${JSON.stringify(element.scope)});
+			const target = candidates.find((item) =>
+				(text && (item.textContent || item.getAttribute('aria-label') || '').trim().slice(0, 50) === text) ||
 				(ariaLabel && item.getAttribute('aria-label') === ariaLabel)
 			);
-			const target = exact || candidates[index];
 			if (target) target.click();
+			return Boolean(target);
 		})()`,
 	);
+	if (!found) return false;
 	await Bun.sleep(300);
 	await page.keyboard.press('Escape');
 	results.selectsTested++;
 	results.addClickedElement(`select "${label}"`, pageUrl, true, 'select-open');
+	return true;
 }
 
 async function testSwitch(
@@ -178,13 +196,13 @@ async function testSwitch(
 	results: TestResults,
 	element: InteractiveElement,
 	pageUrl: string,
-): Promise<void> {
+): Promise<boolean> {
 	const label = labelFor(element);
 	const result = (await page.evaluate(
 		`(() => {
 			const elementId = ${JSON.stringify(element.elementId ?? '')};
 			const index = ${element.index};
-			const switches = Array.from(document.querySelectorAll('button[role="switch"]:not([disabled])'));
+			const switches = ${SCOPED_QUERY}('button[role="switch"]:not([disabled])', ${JSON.stringify(element.scope)});
 			const target = (elementId ? switches.find((item) => item.getAttribute('id') === elementId) : null) || switches[index];
 			if (!target) return { found: false, toggled: false };
 			const before = target.getAttribute('aria-checked');
@@ -195,7 +213,7 @@ async function testSwitch(
 		})()`,
 	)) as { found: boolean; toggled: boolean };
 
-	if (!result.found) return;
+	if (!result.found) return false;
 	results.switchesTested++;
 	results.addClickedElement(
 		`switch "${label}"`,
@@ -204,6 +222,20 @@ async function testSwitch(
 		'switch-toggle',
 		result.toggled ? null : 'state did not change',
 	);
+	return true;
+}
+
+/** Tries one control; false when it was no longer there, so nothing was activated. */
+function activate(
+	page: Page,
+	results: TestResults,
+	options: CrawlerOptions,
+	element: InteractiveElement,
+	pageUrl: string,
+): Promise<boolean> {
+	if (element.type === 'switch') return testSwitch(page, results, element, pageUrl);
+	if (element.type === 'select') return testSelect(page, results, element, pageUrl);
+	return testButton(page, results, options, element, pageUrl);
 }
 
 export async function testInteractiveElements(
@@ -214,24 +246,23 @@ export async function testInteractiveElements(
 	pageUrl: string,
 ): Promise<void> {
 	const tested = new Set<string>();
-	let interactionCount = 0;
+	const activations = { page: 0, shell: 0 };
+	let unexercised = 0;
 	for (const element of elements) {
-		if (interactionCount >= MAX_INTERACTIONS_PER_PAGE) return;
 		if (shouldSkip(element)) continue;
 
-		const key = `${element.type}:${labelFor(element)}`;
+		const key = `${element.scope}:${element.type}:${labelFor(element)}`;
 		if (tested.has(key)) continue;
 		tested.add(key);
+		if (activations[element.scope] >= MAX_ACTIVATIONS_PER_SCOPE) {
+			if (element.scope === 'page') unexercised++;
+			continue;
+		}
 
 		try {
-			if (element.type === 'switch') {
-				await testSwitch(page, results, element, pageUrl);
-			} else if (element.type === 'select') {
-				await testSelect(page, results, element, pageUrl);
-			} else {
-				await testButton(page, results, options, element, pageUrl);
+			if (await activate(page, results, options, element, pageUrl)) {
+				activations[element.scope]++;
 			}
-			interactionCount++;
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			results.addClickedElement(key, pageUrl, false, element.type, message);
@@ -239,4 +270,5 @@ export async function testInteractiveElements(
 
 		await Bun.sleep(options.interactionDelay);
 	}
+	if (unexercised > 0) results.addUnexercisedControls(pageUrl, unexercised);
 }

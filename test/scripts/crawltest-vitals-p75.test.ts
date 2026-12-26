@@ -70,6 +70,7 @@ function reportWith(
 			urlsVisited: 1,
 			webVitalsCount: webVitals.length,
 		},
+		unexercisedControls: [],
 		visitedUrls: ['http://x/projects'],
 		webVitals,
 	};
@@ -156,6 +157,27 @@ describe('crawl report admissibility', () => {
 		expect(failures.join(' ')).toContain('CLS has no samples');
 		expect(failures.join(' ')).toContain('INP has no samples');
 		expect(failures.join(' ')).toContain('TTFB has no samples');
+	});
+
+	test('names a visited route without samples, and one that lacks a metric', () => {
+		const all = (path: string): WebVitalEntry[] =>
+			['CLS', 'FCP', 'INP', 'LCP', 'TTFB'].map((name) =>
+				vital(name, 10, 'good', `http://x${path}`),
+			);
+		const report = {
+			...reportWith([
+				...all('/projects'),
+				...all('/docs'),
+				...all('/projects/a').filter((entry) => entry.name !== 'INP'),
+			]),
+			visitedUrls: ['/projects', '/docs', '/projects/a', '/runs'].map(
+				(path) => `http://x${path}`,
+			),
+		};
+		expect(coverageFailures(report)).toEqual([
+			'coverage: /projects/a has no samples for INP.',
+			'coverage: /runs has no samples for CLS, FCP, INP, LCP, TTFB.',
+		]);
 	});
 
 	test('a report with no build identity is not evidence about any build', () => {

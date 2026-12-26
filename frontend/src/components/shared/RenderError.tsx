@@ -1,3 +1,5 @@
+import { RENDER_ERROR_MARKER } from 'aidd-shared/contracts/frontend-routes';
+
 import { cn } from '../../lib/cn.ts';
 import { toneText } from '../../lib/tones.ts';
 import { Button } from '../ui/button.tsx';
@@ -6,7 +8,7 @@ import { Card } from '../ui/card.tsx';
 /** Loaded only after a render failure, keeping the card primitives off the shell's critical path. */
 export function RenderError({ error }: { error: Error }) {
 	return (
-		<div className="p-6">
+		<div className="p-6" data-aidd-page={RENDER_ERROR_MARKER}>
 			<Card className="mx-auto max-w-lg" variant="panel">
 				<h1 className="text-lg font-semibold text-foreground">Something went wrong</h1>
 				<p className="mt-2 text-sm text-muted-foreground">

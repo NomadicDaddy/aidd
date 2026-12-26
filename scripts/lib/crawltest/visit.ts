@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { type TestResults } from '../../crawltest-results.ts';
 import { screenshotFilename } from '../../crawltest-screenshots.ts';
 import { type CrawlerOptions, type ViewportArg, waitForContent } from '../../crawltest-types.ts';
-import { classifyPageContent, isNotFoundPage, pageTextScript } from './page-assertions.ts';
+import { isNotFoundPage, isRenderErrorPage, pageTextScript } from './page-assertions.ts';
 
 function linksScript(): string {
 	return `(() => Array.from(document.querySelectorAll('a[href]')).map((link) => link.href))()`;
@@ -102,11 +102,11 @@ export async function visitRoute(
 		text = String(await page.evaluate(pageTextScript()));
 	}
 
-	const classification = classifyPageContent(text, await isNotFoundPage(page));
 	const contentEntry = {
 		hasContent: text.trim().length >= options.contentMinLength,
 		hasHeading: Boolean(await page.evaluate(`document.querySelector('h1, h2') !== null`)),
-		...classification,
+		is404Page: await isNotFoundPage(page),
+		isErrorPage: await isRenderErrorPage(page),
 		textLength: text.trim().length,
 		timestamp: new Date().toISOString(),
 		url,

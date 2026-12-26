@@ -113,10 +113,14 @@ export interface ContentAssertionEntry {
 
 export type InteractionType = 'button' | 'dialog-trigger' | 'select' | 'switch';
 
+/** Where a control sits: in the page's main content, or in the shell every page shares. */
+export type InteractionScope = 'page' | 'shell';
+
 export interface InteractiveElement {
 	ariaLabel?: string | undefined;
 	elementId?: string | undefined;
 	index: number;
+	scope: InteractionScope;
 	text: string;
 	type: InteractionType;
 }
@@ -141,6 +145,12 @@ export interface ReportSummary {
 	webVitalsCount: number;
 }
 
+/** Page controls left untried because the page's activation budget ran out. */
+export interface UnexercisedControlsEntry {
+	count: number;
+	url: string;
+}
+
 export interface CrawlReport {
 	buildIdentity: CrawlBuildIdentity | null;
 	clickedElements: ClickedElementEntry[];
@@ -150,6 +160,7 @@ export interface CrawlReport {
 	errors: ErrorEntry[];
 	networkErrors: NetworkErrorEntry[];
 	summary: ReportSummary;
+	unexercisedControls: UnexercisedControlsEntry[];
 	visitedUrls: string[];
 	webVitals: WebVitalEntry[];
 }

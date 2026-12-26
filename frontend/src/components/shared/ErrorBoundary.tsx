@@ -1,3 +1,4 @@
+import { RENDER_ERROR_MARKER } from 'aidd-shared/contracts/frontend-routes';
 import { Component, type ErrorInfo, lazy, type ReactNode, Suspense } from 'react';
 
 const RenderError = lazy(() =>
@@ -9,7 +10,7 @@ const RenderError = lazy(() =>
 // Keep recovery available even if the original error was a failed chunk request.
 function ReloadError() {
 	return (
-		<p className="p-6" role="alert">
+		<p className="p-6" data-aidd-page={RENDER_ERROR_MARKER} role="alert">
 			Something went wrong.{' '}
 			<a className="inline-flex min-h-11 min-w-11 items-center underline" href="">
 				Reload page

@@ -76,6 +76,7 @@ describe('crawltest spernakit-style coverage helpers', () => {
 				urlsVisited: 1,
 				webVitalsCount: 2,
 			},
+			unexercisedControls: [],
 			visitedUrls: ['http://127.0.0.1:3210/projects'],
 			webVitals: [
 				{

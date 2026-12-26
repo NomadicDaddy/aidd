@@ -1,16 +1,39 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Page } from 'puppeteer';
 
 import { FRONTEND_ROUTE_IDS, FRONTEND_ROUTE_PATHS } from 'aidd-shared/contracts/frontend-routes';
 
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { parseCrawlArgs } from '../../scripts/crawltest-config.ts';
+import { TestResults } from '../../scripts/crawltest-results.ts';
 import { CRAWL_ROUTE_COVERAGE, DEFAULT_ROUTES } from '../../scripts/crawltest-types.ts';
 import {
 	assert404,
-	classifyPageContent,
+	isProjectDetailRoute,
 	NOT_FOUND_PAGE_SELECTOR,
+	RENDER_ERROR_SELECTOR,
+	shouldTestInteractions,
 } from '../../scripts/lib/crawltest/page-assertions/core.ts';
 import { initialRoutes } from '../../scripts/lib/crawltest/projects.ts';
+import { visitRoute } from '../../scripts/lib/crawltest/visit.ts';
+
+/** A page that shows this text and carries one marker, or none. */
+function markedPage(marker: null | string, text: string): Page {
+	return {
+		$: async (selector: string) => (selector === marker ? {} : null),
+		evaluate: async (script: string) => {
+			if (script.includes('innerText')) return text;
+			return script.includes('a[href]') ? [] : true;
+		},
+		goto: async () => ({ status: () => 200 }),
+		screenshot: async () => undefined,
+		waitForFunction: async () => undefined,
+		waitForSelector: async () => undefined,
+	} as unknown as Page;
+}
 
 function crawlArgs() {
 	return {
@@ -112,21 +135,41 @@ describe('crawltest route parity', () => {
 });
 
 describe('crawltest page classification', () => {
-	test('does not treat ordinary page data containing 404 as a not-found page', () => {
-		expect(classifyPageContent('Director retry after HTTP 404', false)).toEqual({
-			is404Page: false,
-			isErrorPage: false,
-		});
-	});
-
-	test('uses the dedicated page marker for not-found detection', () => {
-		expect(classifyPageContent('No matching route', true).is404Page).toBe(true);
-	});
-
-	test('retains explicit runtime-error detection', () => {
-		expect(classifyPageContent('Something went wrong while rendering', false).isErrorPage).toBe(
-			true,
+	test.each([
+		['a healthy page that quotes an error, a 404 included', null, []],
+		['the not-found page', NOT_FOUND_PAGE_SELECTOR, ['/runs rendered a 404 page']],
+		['the render-error fallback', RENDER_ERROR_SELECTOR, ['/runs rendered an error page']],
+	])('judges %s by its marker, not by its words', async (_name, marker, expected) => {
+		const screenshots = await mkdtemp(join(tmpdir(), 'aidd-crawl-shots-'));
+		const results = new TestResults();
+		const { errors } = await visitRoute(
+			markedPage(marker, 'Something went wrong: uncaught runtime error after HTTP 404'),
+			'http://crawltest.local',
+			'/runs',
+			screenshots,
+			false,
+			'desktop',
+			false,
+			results,
+			{
+				baseUrl: 'http://crawltest.local',
+				contentMinLength: 10,
+				interactionDelay: 0,
+				pageSettleDelay: 0,
+				screenshotDirectory: screenshots,
+				timeout: 1000,
+			},
 		);
+
+		await removeTempTree(screenshots);
+		expect(errors).toEqual(expected);
+		expect(results.generateReport().summary.success).toBe(expected.length === 0);
+	});
+
+	test('does not take the profile matrix for a project, but still tries its controls', () => {
+		expect(isProjectDetailRoute('/projects/abc?tab=features')).toBe(true);
+		expect(isProjectDetailRoute(FRONTEND_ROUTE_PATHS.projectProfileMatrix)).toBe(false);
+		expect(shouldTestInteractions(FRONTEND_ROUTE_PATHS.projectProfileMatrix)).toBe(true);
 	});
 
 	test('asserts the not-found marker when --404 coverage runs', async () => {
@@ -144,9 +187,9 @@ describe('crawltest page classification', () => {
 			},
 		} as unknown as Page;
 
-		expect(await assert404(page, crawlArgs().baseUrl)).toEqual([]);
+		expect(await assert404(page, crawlArgs().baseUrl, '/crawltest-missing-1')).toEqual([]);
 		expect(queried).toEqual([NOT_FOUND_PAGE_SELECTOR]);
-		expect(new URL(visited[0]!).pathname).toStartWith('/crawltest-missing-');
+		expect(new URL(visited[0]!).pathname).toBe('/crawltest-missing-1');
 	});
 
 	test('reports a failure when the not-found marker is absent', async () => {
@@ -155,7 +198,7 @@ describe('crawltest page classification', () => {
 			goto: async () => undefined,
 		} as unknown as Page;
 
-		expect(await assert404(page, crawlArgs().baseUrl)).toEqual([
+		expect(await assert404(page, crawlArgs().baseUrl, '/crawltest-missing-1')).toEqual([
 			expect.stringContaining('did not render the not-found page'),
 		]);
 	});

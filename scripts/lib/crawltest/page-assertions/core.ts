@@ -1,6 +1,10 @@
 import type { Page } from 'puppeteer';
 
-import { NOT_FOUND_PAGE_MARKER } from 'aidd-shared/contracts/frontend-routes';
+import {
+	FRONTEND_ROUTE_PATHS,
+	NOT_FOUND_PAGE_MARKER,
+	RENDER_ERROR_MARKER,
+} from 'aidd-shared/contracts/frontend-routes';
 
 import { DEFAULT_BASE_URL } from '../../../crawltest-types.ts';
 
@@ -9,6 +13,7 @@ export function pageTextScript(): string {
 }
 
 export const NOT_FOUND_PAGE_SELECTOR = `[data-aidd-page="${NOT_FOUND_PAGE_MARKER}"]`;
+export const RENDER_ERROR_SELECTOR = `[data-aidd-page="${RENDER_ERROR_MARKER}"]`;
 
 /**
  * Asks Puppeteer to run the selector, rather than building a snippet of JavaScript around it.
@@ -23,14 +28,14 @@ export async function isNotFoundPage(page: Page): Promise<boolean> {
 	return (await page.$(NOT_FOUND_PAGE_SELECTOR)) !== null;
 }
 
-export function classifyPageContent(text: string, isNotFoundPage: boolean) {
-	const lowerText = text.toLowerCase();
-	return {
-		is404Page: isNotFoundPage,
-		isErrorPage:
-			lowerText.includes('something went wrong') ||
-			lowerText.includes('uncaught runtime error'),
-	};
+/**
+ * Whether the app's own render-error fallback is on the page. The marker decides, not the words: a
+ * run transcript that quotes "Something went wrong" is a healthy page.
+ * @param page The page to look at.
+ * @returns True when either fallback of the error boundary is rendered.
+ */
+export async function isRenderErrorPage(page: Page): Promise<boolean> {
+	return (await page.$(RENDER_ERROR_SELECTOR)) !== null;
 }
 
 export function isIgnorableConsoleError(text: string): boolean {
@@ -53,14 +58,17 @@ export function isIgnorableRequestFailure(errorText: string): boolean {
 export function isProjectDetailRoute(route: string): boolean {
 	try {
 		const pathname = new URL(route, DEFAULT_BASE_URL).pathname;
-		return /^\/projects\/[^/]+$/.test(pathname);
+		// The profile matrix has the same shape but is a page of its own, not a project.
+		return (
+			/^\/projects\/[^/]+$/.test(pathname) &&
+			pathname !== FRONTEND_ROUTE_PATHS.projectProfileMatrix
+		);
 	} catch {
 		return false;
 	}
 }
 
-export async function assert404(page: Page, baseUrl: string): Promise<string[]> {
-	const route = `/crawltest-missing-${Date.now()}`;
+export async function assert404(page: Page, baseUrl: string, route: string): Promise<string[]> {
 	await page.goto(new URL(route, baseUrl).toString(), { waitUntil: 'networkidle2' });
 	if (!(await isNotFoundPage(page))) {
 		return [`${route} did not render the not-found page`];
@@ -90,6 +98,7 @@ export function shouldTestInteractions(route: string): boolean {
 			pathname === '/director' ||
 			pathname === '/audits' ||
 			pathname === '/recipes' ||
+			pathname === FRONTEND_ROUTE_PATHS.projectProfileMatrix ||
 			isProjectDetailRoute(pathname)
 		);
 	} catch {

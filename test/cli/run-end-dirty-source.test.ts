@@ -100,13 +100,13 @@ async function completeFeature(store: FileAiddStore, id: string): Promise<void> 
 	});
 }
 
-async function commitCompletedFeature(store: FileAiddStore): Promise<void> {
+async function commitCompletedFeature(store: FileAiddStore): Promise<string> {
 	await completeFeature(store, 'feature-core');
 	await runGit(store.projectDir, ['add', '.aidd/features/feature-core/feature.json']);
-	await runGit(store.projectDir, ['commit', '-m', 'feat: complete feature']);
+	return await runGit(store.projectDir, ['commit', '-m', 'feat: complete feature']);
 }
 
-async function runGit(projectDir: string, args: string[]): Promise<void> {
+async function runGit(projectDir: string, args: string[]): Promise<string> {
 	const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
 		stderr: 'pipe',
 		stdout: 'pipe',
@@ -117,6 +117,7 @@ async function runGit(projectDir: string, args: string[]): Promise<void> {
 		const stderr = await new Response(proc.stderr).text();
 		throw new Error(`git ${args.join(' ')} failed: ${stderr}`);
 	}
+	return await new Response(proc.stdout).text();
 }
 
 async function initializeGitProject(projectDir: string): Promise<void> {
@@ -169,11 +170,18 @@ describe('run-end dirty-source check', () => {
 			// Pre-existing operator dirt, present BEFORE the run starts: must never be flagged.
 			await writeFile(join(store.projectDir, 'preexisting.txt'), 'operator wip edited\n');
 
+			// The run reports its own commit, as a backend with shell events does.
+			const committed = { result: '', tool: 'bash', type: 'tool_result' as const };
+			const events: AgentEvent[] = [
+				{ args: { command: 'git commit -m done' }, tool: 'bash', type: 'tool_call' },
+				committed,
+				...bashCompletionEvents,
+			];
 			const exitCode = await runOrchestrator(plan(store.projectDir), {
 				rootDir,
 				store,
-				backend: new FakeBackend(bashCompletionEvents, async () => {
-					await commitCompletedFeature(store);
+				backend: new FakeBackend(events, async () => {
+					committed.result = await commitCompletedFeature(store);
 					await writeFile(
 						join(store.projectDir, 'src', 'app.ts'),
 						'export const a = 2;\n',

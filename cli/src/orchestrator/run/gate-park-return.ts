@@ -16,11 +16,10 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
  * and a park with no kind all keep waiting for a person. Only a record parked before this run
  * started returns: one this run parked itself has had no later green, committed run (Morticia
  * #47608). The evidence is a feature the run completed and a commit in the run, both: a commit
- * alone may be another session's (Roger #47609), and a completion alone may have needed none, as a
- * verification-only completion in a project that ignores `.aidd` does (Morticia #47656). The limit:
- * a completion that needed no commit, beside another session's commit made during the run, still
- * passes, because the run can't yet tell its own commits from others' (Roger #47693). That closes
- * when run-credits-only-its-own-commits gives the run its own-commit evidence.
+ * alone proves no completion (Roger #47609), and a completion alone may have needed none, as a
+ * verification-only completion in a project that ignores `.aidd` does (Morticia #47656). The commits
+ * are the run's own; another session's are kept apart (iteration-commits.ts). The limit: a backend
+ * that reports no shell command gives no way to tell, so all of them count there.
  * writeRunSummary calls this before the run's metadata commit, so the returned records ride in it.
  * @param deps The run's store.
  * @param plan The run's mode.

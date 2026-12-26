@@ -137,6 +137,13 @@ marker to agree. A narrow missing-marker recovery path can instead validate and 
 attributed to the run; unknown ownership or a missing or failing gate prevents recovery. See
 [Completion recovery](./what-aidd-modifies.md#git).
 
+A run is credited only with the commits it made, because somebody else can commit to the same branch
+while it works. aidd takes a commit as the run's own when Git's line for it is in the output of one
+of the run's commit commands. It also accepts, marked `inferred`, a commit whose line the run read
+back later, or one made while such a command was going. Every other commit is listed as
+`concurrentCommits` in `.aidd/runs.jsonl`, named in the run's summary, and never completes a
+feature. With a backend that reports no shell commands, every commit counts, marked `unknown`.
+
 ## Stop and Failure Behavior
 
 - `--stop` writes the configured stop file and exits.

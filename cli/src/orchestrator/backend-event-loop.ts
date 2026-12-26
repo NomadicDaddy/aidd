@@ -7,6 +7,7 @@ import type { OrchestratorProgressReporter } from './progress.ts';
 import type { OrchestratorDeps } from './run/types.ts';
 
 import { CompletionUsageDrain } from './completion-usage-drain.ts';
+import { stampEvent } from './event-clock.ts';
 import { createFinalMessageTracker } from './final-message.ts';
 import {
 	formatBackendStarted,
@@ -16,6 +17,7 @@ import {
 } from './formatters.ts';
 import { acceptedCompletedFeatureFromEvents } from './run/feature-scope.ts';
 import { waitForCommitOrTimeout } from './run/git.ts';
+import { ownCommitLanded } from './run/iteration-commits.ts';
 
 /**
  * Completion-marker handling for a loop that may accept a feature completion mid-stream: where
@@ -98,15 +100,19 @@ export async function consumeBackendStream(
 		);
 		if (accepted !== undefined) acceptedCompletionFeature = accepted;
 	};
+	const waitForOwnCommit = (target: BackendEventLoopCompletion) =>
+		waitForCommitOrTimeout(
+			target.cwd,
+			target.gitHeadBefore,
+			target.graceMs,
+			undefined,
+			(head) => ownCommitLanded(target.cwd, target.gitHeadBefore, head, events),
+		);
 	// At backend exit, an accepted completion still has to land its commit before it counts.
 	const waitForAcceptedCommit = async (): Promise<void> => {
 		if (acceptedCompletionFeature === undefined || completion?.gitHeadBefore === undefined)
 			return;
-		const outcome = await waitForCommitOrTimeout(
-			completion.cwd,
-			completion.gitHeadBefore,
-			completion.graceMs,
-		);
+		const outcome = await waitForOwnCommit(completion);
 		completionCommittedDuringGrace = outcome.committed;
 		completionFinalizedBeforeBackendExit = true;
 	};
@@ -117,11 +123,7 @@ export async function consumeBackendStream(
 			acceptedCompletionFeature !== undefined && completion !== undefined
 				? await Promise.race([
 						nextEvent,
-						waitForCommitOrTimeout(
-							completion.cwd,
-							completion.gitHeadBefore,
-							completion.graceMs,
-						).then((outcome) => {
+						waitForOwnCommit(completion).then((outcome) => {
 							completionCommittedDuringGrace = outcome.committed;
 							return completionMarkerGrace;
 						}),
@@ -156,7 +158,10 @@ export async function consumeBackendStream(
 		// Live deltas are presentation-only duplicates of the turn's final assistant_text: they
 		// feed the observer (run-log tail) and progress, but persisting them in `events` would
 		// double the transcript and every marker/metrics scan over it.
-		if (event.type !== 'assistant_delta') events.push(event);
+		if (event.type !== 'assistant_delta') {
+			stampEvent(event);
+			events.push(event);
+		}
 		progress.recordAgentEvent(event);
 		await options.onAgentEvent?.(event);
 		if ((await envelope.observe(event)) === 'abort_flailing') break;

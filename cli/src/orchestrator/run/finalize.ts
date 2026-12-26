@@ -23,7 +23,8 @@ import {
 	auditFeatureScope,
 	featureRecoveryTarget,
 } from './feature-scope.ts';
-import { listGitCommits, readGitHead } from './git.ts';
+import { readGitHead } from './git.ts';
+import { ownIterationCommits } from './iteration-commits.ts';
 import { awardIterationCompletions } from './iteration-completions.ts';
 import { classifyIterationOutcome } from './iteration-outcome.ts';
 import {
@@ -46,7 +47,6 @@ export async function finalizeIteration(
 		acc,
 		activeProgress,
 		compiled,
-		completionCommittedDuringGrace,
 		completionFinalizedBeforeBackendExit,
 		context,
 		deps,
@@ -77,14 +77,9 @@ export async function finalizeIteration(
 	const structuredResult = result.structuredResult;
 	const gitHeadAfter = await readGitHead(runRepoDir(plan));
 	await settlePreExistingPathWatch(acc, plan, gitHeadBefore, gitHeadAfter);
-	const iterationCommits = await listGitCommits(
-		runRepoDir(plan),
-		gitHeadBefore,
-		gitHeadAfter,
-		startedAtMs,
-	);
+	const window = { after: gitHeadAfter, before: gitHeadBefore, endedAtMs, startedAtMs };
+	const iterationCommits = await ownIterationCommits(acc, plan, events, window);
 	const completionPendingCommit = await completionRequiresCommit({
-		completionCommittedDuringGrace,
 		completionFinalizedBeforeBackendExit,
 		dirtySourcePathsAtStart: acc.dirtySourcePathsAtStart,
 		evidence: runEvidence({ events, prior: acc }),

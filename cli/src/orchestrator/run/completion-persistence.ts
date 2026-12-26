@@ -17,7 +17,6 @@ import { gitDirtySourcePaths } from './git.ts';
 const mtimeToleranceMs = 2000;
 
 type CompletionCommitGateInput = {
-	completionCommittedDuringGrace: boolean;
 	completionFinalizedBeforeBackendExit: boolean;
 	dirtySourcePathsAtStart: ReadonlySet<string> | undefined;
 	/** What this run provably wrote or named. Only paths it accounts for may disqualify the
@@ -35,8 +34,7 @@ export async function completionRequiresCommit(input: CompletionCommitGateInput)
 	if (
 		!input.completionFinalizedBeforeBackendExit ||
 		input.gitHeadBefore === undefined ||
-		input.iterationCommitCount > 0 ||
-		input.completionCommittedDuringGrace
+		input.iterationCommitCount > 0
 	) {
 		return false;
 	}

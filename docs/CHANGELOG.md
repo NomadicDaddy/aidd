@@ -10,6 +10,10 @@ All notable public aidd releases are documented here.
 - The guides now cover what was only in this changelog or in `--help`: dismissing an audit finding, merging milestones, starting a project's app for a run and stopping what a run left behind, what Kill does when it can't confirm that a run ended, and three environment variables. `deployment.md` no longer says that a restart never rebuilds the frontend, and `aidd findings dismiss --help` now also names `blocked` findings.
 - Updated packages: Vite 8.4.6, @vitejs/plugin-react 6.4.0, lucide-react 1.96.0, zustand 5.1.1 and hono 4.13.26, and for development globals, Knip and typescript-eslint. `bun run audit:dependencies` no longer ignores any advisory: the four it skipped are fixed in the lockfile.
 
+### Fixed
+
+- A run is credited only with the commits it made. Until now, every commit that landed on the branch while a run was going counted as its own, so a teammate's commit could appear in the run's summary, and could even stand in for a commit the run never made and complete its feature. aidd now looks for Git's own line in the output of the run's commit commands. Failing that, it accepts the line read back from a log, or a commit made while a commit command of the run's was going; such a commit is marked `inferred` in `.aidd/runs.jsonl`. The other commits are listed apart as `concurrentCommits`, and the run's summary names them. With a backend that reports no shell commands, all commits still count, marked `unknown`. One limit: a commit made by a script that hides its output and that aidd doesn't recognize as a commit command is listed as concurrent, and the feature it finishes is then parked as `blocked` (record run-credits-only-its-own-commits).
+
 ## [3.12.0] - 2026-12-24
 
 ### Added

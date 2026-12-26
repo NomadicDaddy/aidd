@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { listGitCommits, readGitHead } from '../../cli/src/orchestrator/run/git.ts';
+import { listGitCommitsStrict } from '../../cli/src/orchestrator/run/git-log.ts';
+import { readGitHead } from '../../cli/src/orchestrator/run/git.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 async function git(cwd: string, args: string[], committedAt?: string): Promise<string> {
@@ -47,7 +48,7 @@ describe('run commit attribution', () => {
 		await git(projectDir, ['commit', '-qm', 'during-run'], '2026-07-20T12:00:10Z');
 		const after = await git(projectDir, ['rev-parse', 'HEAD']);
 
-		const commits = await listGitCommits(
+		const commits = await listGitCommitsStrict(
 			projectDir,
 			before,
 			after,

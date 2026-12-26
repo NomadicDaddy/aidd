@@ -14,6 +14,7 @@ import {
 	completeFeature,
 	createOrchestratorTestContext,
 	FakeBackend,
+	gitText,
 	initializeGitProject,
 	plan,
 	rootDir,
@@ -65,16 +66,27 @@ async function runTwoIterations(
 		chunk: 'AIDD_RESULT: {"featureId":"feature-second","status":"completed","passes":true}\n',
 		type: 'assistant_text',
 	};
+	const commitCall: AgentEvent = {
+		args: { command: 'git commit -m done' },
+		tool: 'bash',
+		type: 'tool_call',
+	};
+	const committed = [0, 1].map(() => ({
+		result: '',
+		tool: 'bash',
+		type: 'tool_result' as const,
+	}));
 	const backend = new SequencedBackend(
 		[
-			[completed, ...first],
-			[completedSecond, ...second],
+			[commitCall, ...committed.slice(0, 1), completed, ...first],
+			[commitCall, ...committed.slice(1), completedSecond, ...second],
 		],
 		async (call) => {
 			await before(call);
 			await completeFeature(store, call === 0 ? 'feature-core' : 'feature-second');
 			await runGit(store.projectDir, ['add', '.aidd']);
-			await runGit(store.projectDir, ['commit', '-m', 'agent completes', '--quiet']);
+			const result = await gitText(store.projectDir, ['commit', '-m', 'agent completes']);
+			Object.assign(committed[call] ?? {}, { result });
 		},
 	);
 	return runWith(store, backend);

@@ -3,7 +3,7 @@ import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
 import type { GitCommitSummary, RunAccumulator } from './types.ts';
 
 import { gitOutput } from './git-exec.ts';
-import { listGitCommitsStrict } from './git.ts';
+import { listGitCommitsStrict } from './git-log.ts';
 import { runBranchTip } from './worktree-manager.ts';
 
 // Which commits the staged-reference guard reads, fail-closed: every answer is either a list git
@@ -25,7 +25,8 @@ export type GuardCommits =
  * The commits the guard must read. A worktree run's are everything from its base to the run
  * branch's tip, with no timestamp filter: that branch, at that exact commit, is what merge-back
  * takes (mergeRunBack merges the tip the guard checked). In place, they are the iteration's range,
- * or at run end what the run recorded.
+ * or at run end every commit the run saw land, credited or concurrent: one judged concurrent by
+ * mistake must not skip the guard.
  */
 export async function guardCommits(
 	acc: RunAccumulator,
@@ -34,7 +35,8 @@ export async function guardCommits(
 	range: CommitRange | undefined,
 ): Promise<GuardCommits> {
 	if (plan.worktree !== undefined) return await branchCommits(checkoutDir, plan.worktree);
-	if (range === undefined) return { commits: acc.commitsCreated };
+	if (range === undefined)
+		return { commits: [...acc.commitsCreated, ...(acc.concurrentCommits ?? [])] };
 	return await listedCommits(checkoutDir, range.before, range.after, range.notBeforeMs);
 }
 

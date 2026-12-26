@@ -18,6 +18,7 @@ import type { OrchestratorState } from '../state.ts';
 import type { BackendFactory } from '../triumvirate.ts';
 import type { extractTriumviratePlanningRecovery } from '../triumvirate/planning-recovery.ts';
 import type { RunAiSummarizer } from './ai-summary.ts';
+import type { GitCommitSummary } from './commit-types.ts';
 import type { ConsolidationGuardState } from './consolidation-guard.ts';
 import type { DoctorProber } from './doctor.ts';
 import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
@@ -25,6 +26,8 @@ import type { RunCloseEvidence } from './run-close-evidence.ts';
 import type { ScenarioCatalogFinding } from './scenario-catalog-guard.ts';
 import type { StagedReferenceGuardState } from './staged-reference-guard.ts';
 import type { FinalizeWorktree } from './worktree-evidence.ts';
+
+export type { GitCommitSummary } from './commit-types.ts';
 
 export interface OrchestratorDeps {
 	aiddProvenance?: AiddRunProvenance;
@@ -106,11 +109,6 @@ export interface RunObserver {
 	onState?: (state: OrchestratorState) => void;
 }
 
-export interface GitCommitSummary {
-	hash: string;
-	subject: string;
-}
-
 export interface CommitDiffStat {
 	deletions: number;
 	filesChanged: number;
@@ -162,6 +160,8 @@ export interface RunAccumulator {
 	/** Paths outside the write allowlist that changed in a shared checkout while no tool event of
 	 * this run named them: someone else's edit or commit. Kept, reported at run end, never failed. */
 	concurrentAllowlistChanges?: Set<string>;
+	/** Commits that landed while the run was live and are not its own (iteration-commits.ts). */
+	concurrentCommits?: GitCommitSummary[];
 	/** Present on a consolidate-features run only: its start snapshot and anything it broke. */
 	consolidationGuard?: ConsolidationGuardState;
 	/** Feature records this run deleted while another LIVE run held their lease. Recorded on the

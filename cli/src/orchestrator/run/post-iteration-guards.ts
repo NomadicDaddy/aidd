@@ -237,7 +237,7 @@ export async function endRunIfIterationGuardTripped(input: {
 			});
 	if (recovery !== undefined && work.kind === 'feature') {
 		acc.completedFeatures.add(work.id);
-		acc.commitsCreated.push(recovery.commit);
+		acc.commitsCreated.push({ ...recovery.commit, credit: 'proven' });
 		runCloseEvidence(acc).accepted.add(work.id);
 		recordFeatureCommits(acc, work.id, [recovery.commit.hash]);
 		acc.runTotals.commitsCreated += 1;

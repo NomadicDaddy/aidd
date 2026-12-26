@@ -243,6 +243,7 @@ export async function writeRunSummary(
 		summary: effectiveSummary,
 		...consolidationGuardLedgerFields(acc),
 		...stagedReferenceLedgerFields(acc),
+		...(acc.concurrentCommits?.length ? { concurrentCommits: acc.concurrentCommits } : {}),
 		...worktreeOutcome.ledgerFields,
 		...(artifactWarnings.length > 0 ? { artifactWarnings } : {}),
 		...(residualUntrackedFeatureDirs.length > 0 ? { residualUntrackedFeatureDirs } : {}),

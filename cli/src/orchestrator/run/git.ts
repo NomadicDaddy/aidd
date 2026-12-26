@@ -13,69 +13,28 @@ export { readGitHead } from './git-exec.ts';
 
 type WaitForCommitOutcome = { committed: boolean; headAfter: string | undefined };
 
+/** Wait until HEAD has moved past `gitHeadBefore` by a commit `isOwn` accepts, or the time is up. */
 export async function waitForCommitOrTimeout(
 	projectDir: string,
 	gitHeadBefore: string | undefined,
 	timeoutMs: number,
 	pollIntervalMs = 1000,
+	isOwn: (head: string) => Promise<boolean> = () => Promise.resolve(true),
 ): Promise<WaitForCommitOutcome> {
 	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
+	const readOutcome = async (): Promise<WaitForCommitOutcome> => {
 		const head = await readGitHead(projectDir);
-		if (head !== undefined && head !== gitHeadBefore) {
-			return { committed: true, headAfter: head };
-		}
+		const moved = head !== undefined && head !== gitHeadBefore;
+		return { committed: moved && (await isOwn(head)), headAfter: head };
+	};
+	while (Date.now() < deadline) {
+		const outcome = await readOutcome();
+		if (outcome.committed) return outcome;
 		const remaining = deadline - Date.now();
 		if (remaining <= 0) break;
 		await sleep(Math.min(pollIntervalMs, remaining));
 	}
-	const head = await readGitHead(projectDir);
-	return { committed: head !== undefined && head !== gitHeadBefore, headAfter: head };
-}
-
-export async function listGitCommits(
-	projectDir: string,
-	before: string | undefined,
-	after: string | undefined,
-	notBeforeMs?: number,
-): Promise<GitCommitSummary[]> {
-	return (await listGitCommitsStrict(projectDir, before, after, notBeforeMs)) ?? [];
-}
-
-/** listGitCommits that tells a failed `git log` (undefined) from an empty range ([]). */
-export async function listGitCommitsStrict(
-	projectDir: string,
-	before: string | undefined,
-	after: string | undefined,
-	notBeforeMs?: number,
-): Promise<GitCommitSummary[] | undefined> {
-	if (after === undefined || before === after) return [];
-	// `before === undefined` means the project HEAD did not resolve at iteration start — a fresh
-	// `git init` with no initial commit, which is the initializer phase's starting point. Every
-	// commit now reachable from `after` was created during this run, so attribute the whole
-	// history from the root instead of returning []. Using the bare `after` ref (rather than a
-	// `before..after` range) walks back to the first commit.
-	const range = before === undefined ? after : `${before}..${after}`;
-	const output = await gitOutput(projectDir, [
-		'log',
-		'--reverse',
-		'--format=%H%x09%ct%x09%s',
-		range,
-	]);
-	if (output === undefined) return undefined;
-	return output
-		.split(/\r?\n/)
-		.map((line): GitCommitSummary | undefined => {
-			const [hash, committedAtSeconds, ...subjectParts] = line.split('\t');
-			if (!hash || committedAtSeconds === undefined || subjectParts.length === 0)
-				return undefined;
-			const committedAtMs = Number.parseInt(committedAtSeconds, 10) * 1000;
-			// Git timestamps have one-second precision. Keep commits from the iteration's start second,
-			// but reject older commits exposed by a stale/racing HEAD baseline.
-			if (notBeforeMs !== undefined && committedAtMs + 1000 < notBeforeMs) return undefined;
-			return { hash, subject: subjectParts.join('\t') };
-		})
-		.filter((entry): entry is GitCommitSummary => entry !== undefined);
+	return await readOutcome();
 }
 
 export type { CommitDiffStat };

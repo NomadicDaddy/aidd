@@ -3,6 +3,7 @@ import { destroyedLeasedFeatureMarker } from 'aidd-shared/runs/outcome';
 import type { RunAccumulator } from './types.ts';
 
 import { consolidationGuardFindings } from './consolidation-guard-outcome.ts';
+import { concurrentCommitFindings } from './iteration-commits.ts';
 import { scenarioCatalogSummaryParts } from './scenario-catalog-guard.ts';
 import { stagedReferenceFindings } from './staged-reference-guard.ts';
 
@@ -27,5 +28,6 @@ export function runEndGuardFindings(acc: RunAccumulator): string[] {
 	parts.push(...scenarioCatalogSummaryParts(acc));
 	parts.push(...consolidationGuardFindings(acc));
 	parts.push(...stagedReferenceFindings(acc));
+	parts.push(...concurrentCommitFindings(acc));
 	return parts;
 }

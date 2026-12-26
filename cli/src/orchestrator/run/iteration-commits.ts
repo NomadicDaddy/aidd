@@ -74,7 +74,8 @@ export function concurrentCommitFindings(acc: RunAccumulator): string[] {
 	];
 }
 
-function nameCommits(commits: readonly GitCommitSummary[]): string {
+/** Each commit's short hash and subject, for a line in the run summary. */
+export function nameCommits(commits: readonly GitCommitSummary[]): string {
 	const named = commits
 		.slice(0, namedCommitLimit)
 		.map(({ hash, subject }) => `${hash.slice(0, 10)} "${subject}"`)

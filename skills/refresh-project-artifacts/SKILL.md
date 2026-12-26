@@ -97,7 +97,9 @@ Process committed artifacts in dependency order:
 9. Refresh the current diary entry only when the project has activity not already recorded,
    following diary-entry, its frontmatter parse check (step 12) included. Update existing project
    documentation and `.aidd/CHANGELOG.md` after the other edits, following their staged contracts
-   without the commit, version, or release phases.
+   without the commit, version, or release phases. Leave those edits uncommitted in the working tree,
+   also when the project tracks the files: its lead reviews and commits them. aidd reports a commit
+   this run makes.
 
 For a checked artifact that was stale but remains textually accurate after review, renew its
 filesystem modification time without changing its text. Do this only in write mode and record it
@@ -155,6 +157,7 @@ Report:
 - totals for `updated`, `created`, `reviewed-current`, `not-applicable`, `manual`, `protected`, and
   `blocked`;
 - one concise outcome for every artifact row in both reference tables;
+- each documentation or changelog path left uncommitted for the lead;
 - changed paths, timestamp-only renewals, validations, and remaining owner decisions;
 - whether the final artifact-status recalculation ran.
 

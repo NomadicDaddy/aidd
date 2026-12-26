@@ -21,6 +21,7 @@ import {
 } from './git.ts';
 import { commitOwnedMetadata } from './metadata-commit.ts';
 import { reconcileRunMetadata } from './metadata-reconcile.ts';
+import { noCommitContractFinding } from './no-commit-contract.ts';
 import { preExistingChangeSummary } from './pre-existing-paths.ts';
 import { stampRunClose } from './run-close-stamp.ts';
 import { runEndGuardFindings } from './run-end-guard-findings.ts';
@@ -118,6 +119,8 @@ export async function writeRunSummary(
 	if (preExistingSummary !== undefined) runEndSummaryParts.push(preExistingSummary);
 	// Every terminal path funnels through here, which is the point (see runEndGuardFindings).
 	runEndSummaryParts.push(...runEndGuardFindings(acc));
+	const noCommitNote = noCommitContractFinding(plan, acc);
+	if (noCommitNote !== undefined) runEndSummaryParts.push(noCommitNote);
 	const summaryWithRunEndChecks = runEndSummaryParts.join('; ');
 	if (residualDirtySourceFiles.length > 0) {
 		// A worktree run's files go with its checkout: teardown keeps them on a ref first, and the
@@ -206,11 +209,10 @@ export async function writeRunSummary(
 		worktreeMergeStatus,
 	} = worktreeOutcome;
 	// The finish notice reads the AI summary first, and it was written before finalization.
-	const { metadataNote } = worktreeOutcome;
-	const endAiSummary =
-		aiSummary === null || metadataNote === undefined
-			? aiSummary
-			: `${aiSummary} ${metadataNote}`;
+	const endNotes = [worktreeOutcome.metadataNote, noCommitNote].filter(
+		(note) => note !== undefined,
+	);
+	const endAiSummary = aiSummary === null ? null : [aiSummary, ...endNotes].join(' ');
 	// One canonical ledger line per run (a worktree store dies with its checkout). The one write a
 	// run makes without the checkout lease, when it parked unheld: a single whole-line append that
 	// concurrent appenders can't tear (run-ledger-concurrent-append.test.ts), never index or source.

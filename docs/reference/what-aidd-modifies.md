@@ -283,7 +283,11 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   run each park the run (exit 77) and keep the branch and worktree for you to finish. If such a
   record change lands just after the code merge, the merged code stays and the run's metadata
   changes are withheld for you to reconcile. Any other failed run is not merged: its worktree is
-  removed, unless its evidence could not be saved, in which case the worktree is kept. Before
+  removed, unless its evidence could not be saved, in which case the worktree is kept. The
+  run's `.aidd/` edits, which were not written back, are copied first to
+  `.aidd/reports/evidence/runs/<run>/metadata/`: changed files under `files/`, deletions listed in
+  `deleted.txt`. That also covers a run in which aidd itself hits an error, but not a process that is
+  killed outright. If that copy fails, the worktree is kept. Before
   removing it, aidd keeps any uncommitted source on `refs/aidd/kept/<run id>`, and any commits not
   already on the branch the project checkout had when the run started. The run's `runs.jsonl` line
   always names that ref. A record the run worked on that is still open also gets a pointer to it

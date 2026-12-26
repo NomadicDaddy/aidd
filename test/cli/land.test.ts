@@ -205,6 +205,18 @@ describe('aidd land', () => {
 		});
 	});
 
+	test("never deletes another run's when the pin's run id is empty", async () => {
+		await withFixture(async (fixture) => {
+			const { pin, projectDir } = fixture;
+			const own = `refs/aidd-checkpoints/${pin.runId}/iter-0`;
+			const others = await addRestorePoints(fixture);
+			await git(projectDir, ['worktree', 'unlock', pin.dir]);
+			await git(projectDir, ['worktree', 'remove', '--force', pin.dir]);
+			await cleanUpLanding(projectDir, { ...pin, runId: '' });
+			expect(await aiddRefs(projectDir)).toEqual(expect.arrayContaining([own, ...others]));
+		});
+	});
+
 	test('keeps them with a worktree it keeps', async () => {
 		await withFixture(async (fixture) => {
 			const { pin, projectDir } = fixture;

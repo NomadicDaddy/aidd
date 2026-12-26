@@ -98,6 +98,8 @@ export async function removeRunWorktree(
 // landed run's commits are in the branch it landed on. Git matches the namespace up to a slash, so
 // another run whose id starts the same keeps its refs.
 export async function pruneCheckpointRefs(projectDir: string, runId: string): Promise<void> {
+	// A damaged pin can carry an empty id, and git would then list every run's refs.
+	if (runId === '') return;
 	const namespace = checkpointRefsOf(runId);
 	const refs =
 		(await gitOutput(projectDir, ['for-each-ref', '--format=%(refname)', namespace])) ?? '';

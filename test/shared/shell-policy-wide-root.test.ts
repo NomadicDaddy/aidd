@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { checkBashWorkspacePolicy } from '../../shared/src/agent/tools/shell-policy';
 
 // A no-project scheduled run works in aidd's data/scheduled-no-project and may reach the
-// applications root; every other run's root is its own directory (remediation-20261216-native-
-// no-project-run-reaches-fleet, criteria 1 to 3).
+// applications root; every other run's root is its own directory (scheduled-tasks,
+// last list, clauses 27 to 29).
 const root = '/apps';
 const cwd = '/apps/aidd/data/scheduled-no-project';
 

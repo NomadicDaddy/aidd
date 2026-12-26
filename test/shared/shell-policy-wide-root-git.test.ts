@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { checkBashWorkspacePolicy } from '../../shared/src/agent/tools/shell-policy';
 
-// #65722 stays closed under a wider root (remediation-20261216-native-no-project-run-reaches-
-// fleet, criterion 4): git writes only in the run's own repository; elsewhere it may only read.
+// #65722 stays closed under a wider root (scheduled-tasks, last list,
+// clause 30): git writes only in the run's own repository; elsewhere it may only read.
 const root = '/apps';
 const cwd = '/apps/aidd/data/scheduled-no-project';
 // The new check, or a check that refuses the command before it: destructive git, or a write into

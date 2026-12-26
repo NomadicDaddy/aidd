@@ -39,7 +39,7 @@ function args(value: Record<string, unknown>): string {
 }
 
 describe('native tools under a root wider than the working directory', () => {
-	test('a no-project run lists the root and writes beside data/ (clause 31)', async () => {
+	test('a no-project run lists the root and writes beside data/ (last list, clause 31)', async () => {
 		const { root, run } = await fleet();
 		const listed = await executeTool(
 			'list_directory',
@@ -76,7 +76,7 @@ describe('native tools under a root wider than the working directory', () => {
 		expect(shell).toContain('exit code: 0');
 	});
 
-	test('the same requests from a project run are refused (clause 31)', async () => {
+	test('the same requests from a project run are refused (last list, clause 31)', async () => {
 		const { root, run } = await fleet();
 		expect(await executeTool('list_directory', args({ path: root }), run)).toContain('ERROR');
 		const note = join(root, '.fleet-notes', 'daily', '20261217.md');
@@ -142,7 +142,7 @@ describe('native tools under a root wider than the working directory', () => {
 		).toContain('ERROR');
 	});
 
-	test('the file tools refuse writing into another repository’s .git folder (clause 30)', async () => {
+	test('the file tools refuse writing into another repository’s .git folder (last list, clause 30)', async () => {
 		const { aidd, app, root, run } = await fleet();
 		for (const target of [join(aidd, '.git', 'HEAD'), join(app, '.git', 'config')]) {
 			for (const tool of ['write_file', 'edit_file']) {

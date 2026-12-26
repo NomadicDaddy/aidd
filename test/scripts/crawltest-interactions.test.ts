@@ -21,16 +21,16 @@ const options = {
 interface FakeButton {
 	clicks: number;
 	closest: (selector: string) => null | object;
-	getAttribute: () => null;
+	getAttribute: (name: string) => null | string;
 	getClientRects: () => object[];
 	textContent: string;
 }
 
-function button(text: string, inMain: boolean): FakeButton {
+function button(text: string, inMain: boolean, ariaLabel: null | string = null): FakeButton {
 	return {
 		clicks: 0,
 		closest: (selector) => (inMain && selector === 'main' ? {} : null),
-		getAttribute: () => null,
+		getAttribute: (name) => (name === 'aria-label' ? ariaLabel : null),
 		getClientRects: () => [{}],
 		textContent: text,
 	};
@@ -102,3 +102,18 @@ test('a control that has gone uses no activation, and what the budget leaves is 
 	expect(buttons.slice(2).map((item) => item.clicks)).toEqual([1, 1, 1, 1, 1, 1, 0, 0]);
 	expect(results.generateReport().unexercisedControls).toEqual([{ count: 1, url: PAGE_URL }]);
 }, 15_000);
+
+test('a control that acts on one click is never clicked, by its text or by its label', async () => {
+	const acting = [
+		button('Restart', true),
+		button('Audits Enabled', true),
+		button('Shutdown', true),
+		button('Go', true, 'Restart app'),
+		button('Again', true, 'Continue aidd with a follow-up run'),
+	];
+
+	const results = await exercise([...acting, button('Stages', true)]);
+
+	expect(acting.map((item) => item.clicks)).toEqual(acting.map(() => 0));
+	expect(results.clickedElements.map((item) => item.selector)).toEqual(['button "Stages"']);
+});

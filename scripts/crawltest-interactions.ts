@@ -84,9 +84,11 @@ function labelFor(element: InteractiveElement): string {
 	return element.text || element.ariaLabel || `${element.type}[${element.index}]`;
 }
 
+// Both names count: a button can read "Restart" and be labeled "Restart app".
 function shouldSkip(element: InteractiveElement): boolean {
-	const label = labelFor(element);
-	return SKIP_PATTERNS.some((pattern) => pattern.test(label));
+	return [labelFor(element), element.ariaLabel ?? ''].some((label) =>
+		SKIP_PATTERNS.some((pattern) => pattern.test(label)),
+	);
 }
 
 async function clickButton(page: Page, element: InteractiveElement): Promise<boolean> {
@@ -175,7 +177,8 @@ async function testSelect(
 			const text = ${JSON.stringify(element.text)};
 			const ariaLabel = ${JSON.stringify(element.ariaLabel ?? '')};
 			const candidates = ${SCOPED_QUERY}('button[role="combobox"]:not([disabled]), select:not([disabled])', ${JSON.stringify(element.scope)});
-			const target = candidates.find((item) =>
+			const visible = (item) => item.getClientRects().length > 0;
+			const target = candidates.filter(visible).find((item) =>
 				(text && (item.textContent || item.getAttribute('aria-label') || '').trim().slice(0, 50) === text) ||
 				(ariaLabel && item.getAttribute('aria-label') === ariaLabel)
 			);
@@ -201,9 +204,15 @@ async function testSwitch(
 	const result = (await page.evaluate(
 		`(() => {
 			const elementId = ${JSON.stringify(element.elementId ?? '')};
-			const index = ${element.index};
+			const text = ${JSON.stringify(element.text)};
+			const ariaLabel = ${JSON.stringify(element.ariaLabel ?? '')};
 			const switches = ${SCOPED_QUERY}('button[role="switch"]:not([disabled])', ${JSON.stringify(element.scope)});
-			const target = (elementId ? switches.find((item) => item.getAttribute('id') === elementId) : null) || switches[index];
+			const target = switches.find((item) =>
+				elementId
+					? item.getAttribute('id') === elementId
+					: (text && (item.textContent || '').trim().slice(0, 50) === text) ||
+						(ariaLabel && item.getAttribute('aria-label') === ariaLabel)
+			);
 			if (!target) return { found: false, toggled: false };
 			const before = target.getAttribute('aria-checked');
 			target.click();

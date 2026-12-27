@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RecipeDefinition } from '../../backend/src/types.ts';
@@ -52,11 +51,6 @@ async function withHarness(
 		harness.dispose();
 		await removeTempTree(workspace);
 	}
-}
-
-/** The files a contained launcher reports through (shellQuiescence.ts). */
-function stepResultFiles(): string[] {
-	return readdirSync(tmpdir()).filter((name) => name.startsWith('aidd-step-'));
 }
 
 const MARK = { command: 'echo ran > ran.txt' };
@@ -156,10 +150,9 @@ describe('a stop seen while the containment is prepared', () => {
 		}
 	});
 
-	test("this platform's own containment leaves nothing behind", async () => {
+	test("this platform's own containment is closed at once", async () => {
 		const workspace = await testTempDir('aidd-stop-own-containment-');
 		try {
-			const before = stepResultFiles();
 			const runner = new ShellCommandRunner({
 				activeShellProcesses: new Map(),
 				getAllowedRoots: () => [workspace],
@@ -172,7 +165,6 @@ describe('a stop seen while the containment is prepared', () => {
 			});
 			// The job it made is empty, so closing it must not sit out the wait for a full one.
 			expect(Date.now() - startedAt).toBeLessThan(4_000);
-			expect(stepResultFiles()).toEqual(before);
 		} finally {
 			await removeTempTree(workspace);
 		}

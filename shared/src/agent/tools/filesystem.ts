@@ -1,52 +1,11 @@
-import {
-	existsSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	realpathSync,
-	statSync,
-	writeFileSync,
-} from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { credentialStoreAt, credentialStoreRefusal } from '../../lib/credential-paths.ts';
-import { resolveRealRoot, resolveWorkspacePath } from './constants.ts';
+import { resolveWorkspacePath } from './constants.ts';
+import { gitFolderRefusal } from './git-folder.ts';
 
-/**
- * Under a root wider than the working directory, another repository's `.git` folder is not the
- * run's to write: #65722 was a scheduled run committing in aidd's checkout
- * (scheduled-tasks, last list, clauses 27 to 31). Its own repository stays its own.
- */
-function otherGitFolderRefusal(path: string, cwd: string, root?: string): null | string {
-	if (root === undefined || resolve(root) === resolve(cwd)) return null;
-	const realCwd = resolveRealRoot(cwd);
-	for (const candidate of new Set([nearestRealPath(path), path])) {
-		if (isBelow(realCwd, candidate)) continue;
-		if (candidate.toLowerCase().split(/[\\/]/).includes('.git')) {
-			return `ERROR: ${path} is inside another repository's .git folder; a scheduled run may write only its own repository's`;
-		}
-	}
-	return null;
-}
-
-/** Strictly inside `folder`. A path on another drive reads as absolute, so it is not. */
-function isBelow(folder: string, path: string): boolean {
-	const rel = relative(folder, path);
-	return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
-}
-
-/** The path with its nearest existing ancestor's links resolved. */
-function nearestRealPath(path: string): string {
-	let existing = path;
-	while (!existsSync(existing) && dirname(existing) !== existing) existing = dirname(existing);
-	try {
-		return join(realpathSync(existing), relative(existing, path)).replace(/[\\/]$/, '') || sep;
-	} catch {
-		return path;
-	}
-}
-
-/** Where write_file and edit_file may write: inside the boundary, and not another repository's .git. */
+/** Where write_file and edit_file may write: inside the boundary, and in no repository's .git. */
 function writableTarget(
 	path: unknown,
 	cwd: string,
@@ -54,7 +13,7 @@ function writableTarget(
 ): { error: string } | { path: string } {
 	const resolved = resolveWorkspacePath(path, cwd, root);
 	if ('error' in resolved) return resolved;
-	const refusal = otherGitFolderRefusal(resolved.path, cwd, root);
+	const refusal = gitFolderRefusal(resolved.path, cwd, root ?? cwd);
 	return refusal === null ? resolved : { error: refusal };
 }
 

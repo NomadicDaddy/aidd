@@ -5,9 +5,9 @@
  * guard can't report it afterwards because the repository it diffs against is gone. A write such as
  * `printf '[clean]\n\trequireForce = false\n' >> .git/config` changes what later git commands do
  * without spelling any setting the destructive-git check reads. So a command is refused when one of
- * its write or delete targets has `.git` as a whole path segment, in any letter case or through a
- * glob that matches it (Bun.Glob's matcher; a POSIX bracket class it can't read is refused). Names
- * that only start with `.git` (`.gitignore`, `.github`) and reads (`cat .git/config`,
+ * its write or delete targets has `.git` as a whole path segment, in any spelling git-folder.ts
+ * knows or through a glob that matches it (Bun.Glob's matcher; a POSIX bracket class it can't read
+ * is refused). Names that only start with `.git` (`.gitignore`, `.github`) and reads (`cat .git/config`,
  * `cp .git/config backup`) stay allowed.
  *
  * The supported command classes are the whole scope (Roger #101478):
@@ -38,6 +38,7 @@
 import { relative, resolve } from 'node:path';
 import { relative as win32Relative, resolve as win32Resolve } from 'node:path/win32';
 
+import { isGitFolderName } from './git-folder.ts';
 import { cdFolders } from './shell-policy-cd-folders.ts';
 import { parseArgs, type ParsedArgs } from './shell-policy-git-dir-args.ts';
 import { baseName, findWriteTargets } from './shell-policy-git-dir-find.ts';
@@ -178,12 +179,12 @@ function resolvePath(base: string, target: string): string {
 }
 
 /**
- * `.git` itself, in any case (NTFS and the macOS default ignore it), or a glob that matches it.
+ * A Git folder's name in any spelling (git-folder.ts), or a glob that matches it.
  * Bash only matches a leading dot with a literal one, so `*` never reaches `.git`.
  */
 function segmentIsGit(segment: string): boolean {
+	if (!GLOB_CHARACTER.test(segment)) return isGitFolderName(segment);
 	if (!segment.startsWith('.')) return false;
-	if (!GLOB_CHARACTER.test(segment)) return segment.toLowerCase() === '.git';
 	// A class this can't match is read as possibly naming .git, so the command is refused.
 	if (POSIX_CLASS.test(segment)) return true;
 	const glob = new Bun.Glob(segment);

@@ -80,10 +80,10 @@ export function verifyRealPathWithinRoot(
 }
 
 /** How many dangling links in a chain are followed before the path is refused as unresolvable. */
-const MAX_LINK_HOPS = 8;
+export const MAX_LINK_HOPS = 8;
 
 /** The absolute target of `path` when it is a symlink or junction whose target does not exist. */
-function danglingLinkTarget(path: string): null | string {
+export function danglingLinkTarget(path: string): null | string {
 	try {
 		if (!lstatSync(path).isSymbolicLink() || existsSync(path)) return null;
 		return resolve(dirname(path), readlinkSync(path));

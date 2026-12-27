@@ -19,6 +19,7 @@
  * at the ref update instead, by the hook shell-wide-root-env.ts installs.
  */
 
+import { isGitFolderName } from './git-folder.ts';
 import { gitReadings } from './shell-policy-git-input.ts';
 import { envLeaves, type Inside, prefixLeaves } from './shell-policy-git-wrappers.ts';
 import { isGitBinary, QUOTES_ARE_TEXT, simpleCommands } from './shell-policy-git.ts';
@@ -223,7 +224,7 @@ function namesOtherGitFolder(reading: string, inside: Inside): boolean {
 	for (const token of tokenizeShell(reading)) {
 		for (const part of token.text.split('=')) {
 			const segments = part.split(/[\\/]/);
-			const at = segments.findIndex((segment) => segment.toLowerCase() === '.git');
+			const at = segments.findIndex(isGitFolderName);
 			if (at === -1) continue;
 			if (!inside(segments.slice(0, at + 1).join('/'))) return true;
 		}

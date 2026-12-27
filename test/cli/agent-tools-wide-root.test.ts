@@ -142,7 +142,7 @@ describe('native tools under a root wider than the working directory', () => {
 		).toContain('ERROR');
 	});
 
-	test('the file tools refuse writing into another repository’s .git folder (last list, clause 30)', async () => {
+	test('the file tools refuse writing into any repository’s .git folder (last list, clause 30)', async () => {
 		const { aidd, app, root, run } = await fleet();
 		for (const target of [join(aidd, '.git', 'HEAD'), join(app, '.git', 'config')]) {
 			for (const tool of ['write_file', 'edit_file']) {
@@ -158,7 +158,7 @@ describe('native tools under a root wider than the working directory', () => {
 			}
 		}
 		expect(await readFile(join(aidd, '.git', 'HEAD'), 'utf8')).toBe('ref: refs/heads/main\n');
-		// The run's own repository is its own to write, as before.
+		// Its own is refused too: a hook there would run at the next commit.
 		expect(
 			await executeTool(
 				'write_file',
@@ -168,6 +168,6 @@ describe('native tools under a root wider than the working directory', () => {
 				undefined,
 				root,
 			),
-		).toContain('File written successfully');
+		).toContain('ERROR');
 	});
 });

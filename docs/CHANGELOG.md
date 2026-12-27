@@ -14,6 +14,10 @@ All notable public aidd releases are documented here.
     - CODE_QUALITY, ASSERTIONS and COMPOSITION_PATTERNS name the gate that the project's own rules require for ordinary work, in place of the full `smoke:qc`.
     - SECURITY was measured again with three runs against its planted faults: precision 1.00, recall 0.89 (1.00 in October). The one fault counted as missed is in that run's report, but in a wording the scorer doesn't recognize.
 
+### Fixed
+
+- The native agent's file tools can no longer write into a repository's `.git` folder. `write_file` and `edit_file` refused only another repository's folder, so an agent could place a Git hook in the project's own, and it ran at the next commit, outside aidd's checks for commands. The refusal also holds for a linked worktree, for links, and for Windows' other spellings of the folder (`GIT~1`, `.git::$INDEX_ALLOCATION`). The `bash` tool now refuses those two spellings as well. A run without a project can't write into its own repository's `.git` with these tools either; it uses Git commands.
+
 ## [3.13.0] - 2026-12-26
 
 ### Changed

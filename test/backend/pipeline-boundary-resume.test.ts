@@ -18,9 +18,11 @@ import {
 	seedSession,
 	SESSION_ID,
 } from './_helpers/boundary-pipeline.ts';
+import { testTempDirSync } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
-const PROJECT = 'd:/applications/example';
+// A real folder: finishing a session writes its metrics into the project.
+const PROJECT = testTempDirSync('aidd-boundary-resume-');
 
 function recipe(id: string, steps: RecipeDefinition['steps']): RecipeDefinition {
 	return { id, name: id, parameters: [], steps } as unknown as RecipeDefinition;

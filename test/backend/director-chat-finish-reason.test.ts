@@ -13,7 +13,7 @@ import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 // truncated `run_cycle` call started a real cycle. A rejected reply now runs none of its tools, and
 // actions from earlier turns of the same chat turn are still reported.
 
-type FinishReason = 'content_filter' | 'length' | 'stop' | 'tool_calls';
+type FinishReason = 'content_filter' | 'length' | 'sensitive' | 'stop' | 'tool_calls';
 
 function reply(finish: FinishReason, content: string, cycleCall = false): unknown {
 	const toolCalls = cycleCall
@@ -94,7 +94,7 @@ async function turn(agent: DirectorChatAgent) {
 }
 
 describe('Director Chat refuses an unfinished reply', () => {
-	for (const finish of ['length', 'content_filter'] as const) {
+	for (const finish of ['length', 'content_filter', 'sensitive'] as const) {
 		test(`a ${finish} reply with a run_cycle call fails and starts no cycle`, async () => {
 			const { agent, cycles } = agentFor([reply(finish, 'Starting a cycle now', true)]);
 			let failure: unknown;

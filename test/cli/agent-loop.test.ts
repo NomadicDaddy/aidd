@@ -313,7 +313,7 @@ describe('native agent loop', () => {
 			{
 				type: 'error',
 				reason: 'provider_flagged',
-				meta: 'provider ended the turn with finish_reason content_filter',
+				meta: 'the provider withheld the response (finish_reason: content_filter).',
 			},
 			{ type: 'done', exitCode: 8, filesModified: [] },
 		]);

@@ -99,9 +99,8 @@ export interface AgentLoopResponse {
 	events?: AgentEvent[];
 	filesModified?: string[];
 	/**
-	 * The provider's stop reason for the turn, kept verbatim: `stop` and `tool_calls` are clean
-	 * ends, `length` means the output was cut off at the token or context limit, and
-	 * `content_filter` means the provider withheld the rest. A cut-off answer is not a complete one.
+	 * The provider's stop reason for the turn, kept verbatim. turnEnding.ts says which ones mean a
+	 * finished answer.
 	 */
 	finishReason?: string;
 	inputTokens?: number;

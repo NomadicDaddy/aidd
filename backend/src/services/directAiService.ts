@@ -139,8 +139,8 @@ export class DirectAiService implements DirectAiRunner {
 				},
 				controller.signal,
 			);
-			// A `length` or `content_filter` turn is a fragment or a refusal; a run summary or a
-			// chat reply built from it would present a cut-off answer as the answer.
+			// A turn the provider didn't finish is a fragment or a refusal; a run summary or a
+			// chat reply built from it would present it as the answer.
 			assertDirectAiComplete(response, resolved.config.provider);
 			return response.text.trim();
 		} catch (err) {

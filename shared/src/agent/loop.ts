@@ -18,6 +18,7 @@ import {
 } from './heuristics/index.ts';
 import { LiveDeltaPump } from './live-deltas.ts';
 import { executeTool, toolDefinitions } from './tools/index.ts';
+import { turnEnding, unfinishedText } from './turnEnding.ts';
 
 export interface AgentLoopOptions {
 	client?: AgentClient;
@@ -106,32 +107,37 @@ export async function* runAgentLoop(
 				yield usageEvent(response);
 			}
 
-			if (!response.toolCalls?.length) {
-				messages.push({ content: response.text || null, role: 'assistant' });
-				// The provider withheld the rest of the answer: that is a refusal, not a result,
-				// and classifies with the thrown content-flag refusals below.
-				if (response.finishReason === 'content_filter') {
-					yield {
-						meta: 'provider ended the turn with finish_reason content_filter',
-						reason: 'provider_flagged',
-						type: 'error',
-					};
-					yield {
-						exitCode: zrunExitCodes.providerError,
-						filesModified: [...filesModified, ...(response.filesModified ?? [])],
-						type: 'done',
-					};
-					return;
+			const ending = turnEnding(response.finishReason);
+			const cutOff = ending === 'cut_off';
+			if (ending !== 'finished' && !cutOff) {
+				yield {
+					meta: unfinishedText('the provider', ending, response.finishReason ?? ''),
+					// A withheld answer classifies with the thrown content-flag refusals below.
+					reason: ending === 'withheld' ? 'provider_flagged' : 'provider',
+					type: 'error',
+				};
+				yield {
+					exitCode: zrunExitCodes.providerError,
+					filesModified: [...filesModified, ...(response.filesModified ?? [])],
+					type: 'done',
+				};
+				return;
+			}
+
+			// A tool call in a cut-off turn may be a fragment itself, so none of them runs.
+			const toolCalls = cutOff ? [] : (response.toolCalls ?? []);
+			if (toolCalls.length === 0) {
+				if (response.text || !cutOff) {
+					messages.push({ content: response.text || null, role: 'assistant' });
 				}
 				// A turn cut off at the token limit is a fragment even when it reads as finished
 				// (an AIDD_RESULT marker cut mid-JSON would otherwise be reported as missing).
-				const heuristic =
-					response.finishReason === 'length'
-						? evaluateTruncatedResponse(heuristicState)
-						: evaluateTextOnlyResponse(response.text, heuristicState, {
-								mode: heuristicMode,
-								resultRequired: input.resultRequired === true,
-							});
+				const heuristic = cutOff
+					? evaluateTruncatedResponse(heuristicState)
+					: evaluateTextOnlyResponse(response.text, heuristicState, {
+							mode: heuristicMode,
+							resultRequired: input.resultRequired === true,
+						});
 				if (heuristic.action === 'nudge') {
 					heuristicState = heuristic.state;
 					yield {
@@ -162,10 +168,10 @@ export async function* runAgentLoop(
 			messages.push({
 				content: response.text || null,
 				role: 'assistant',
-				toolCalls: response.toolCalls,
+				toolCalls,
 			});
 
-			for (const toolCall of response.toolCalls) {
+			for (const toolCall of toolCalls) {
 				const args = parseToolArgs(toolCall.arguments);
 				yield { args, tool: toolCall.name, type: 'tool_call' };
 				const result = await executeTool(
@@ -198,7 +204,7 @@ export async function* runAgentLoop(
 
 			const afterTools = afterToolCalls(
 				heuristicState,
-				response.toolCalls.map((toolCall) => toolCall.name),
+				toolCalls.map((toolCall) => toolCall.name),
 			);
 			heuristicState = afterTools.state;
 			if (afterTools.nudge?.action === 'nudge') {

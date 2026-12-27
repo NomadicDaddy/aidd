@@ -12,6 +12,7 @@ import {
 	providerEnvVar,
 	resolveProviderKey,
 } from './client.ts';
+import { turnEnding, unfinishedText } from './turnEnding.ts';
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -34,18 +35,14 @@ export class DirectAiTimeoutError extends Error {
 }
 
 /**
- * Error thrown when the provider ended a Direct AI turn with `length` or `content_filter`: the
- * text that came back is a fragment or a refusal, and no surface should present it as the answer.
+ * Error thrown when the provider ended a Direct AI turn before the answer was finished: the text
+ * that came back is a fragment or a refusal, and no surface should present it as the answer.
  */
 export class DirectAiIncompleteError extends Error {
 	readonly finishReason: string;
 
-	constructor(provider: string, finishReason: string) {
-		super(
-			finishReason === 'length'
-				? `${provider} cut the response off at its output limit (finish_reason: length); the model's max output or context length is too small for this prompt.`
-				: `${provider} withheld the response (finish_reason: ${finishReason}).`,
-		);
+	constructor(message: string, finishReason: string) {
+		super(message);
 		this.name = 'DirectAiIncompleteError';
 		this.finishReason = finishReason;
 	}
@@ -56,9 +53,10 @@ export function assertDirectAiComplete(
 	response: Pick<AgentLoopResponse, 'finishReason'>,
 	provider: string,
 ): void {
-	if (response.finishReason === 'length' || response.finishReason === 'content_filter') {
-		throw new DirectAiIncompleteError(provider, response.finishReason);
-	}
+	const ending = turnEnding(response.finishReason);
+	if (ending === 'finished' || response.finishReason === undefined) return;
+	const message = unfinishedText(provider, ending, response.finishReason);
+	throw new DirectAiIncompleteError(message, response.finishReason);
 }
 
 // ---------------------------------------------------------------------------

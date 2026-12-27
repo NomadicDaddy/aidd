@@ -9,6 +9,7 @@ import type {
 
 import { logAiCallSync } from '../../lib/aiCallLog.ts';
 import { assertSafeAgentBaseUrl } from '../../security/ssrfGuard.ts';
+import { turnEnding } from '../turnEnding.ts';
 import { boundErrorText, readBoundedProviderBody } from './boundedBody.ts';
 import { chatCompletionsUrl } from './endpoint.ts';
 import { keyScrubber } from './keyScrubber.ts';
@@ -140,18 +141,24 @@ export class OpenAICompatibleAgentClient implements AgentClient {
 			const choice = responseBody.choices?.[0];
 			const message = choice?.message;
 			const content = message?.content;
-			if (typeof content !== 'string' && !message?.tool_calls?.length) {
+			// An unfinished answer may have no text at all; its ending tells the caller why.
+			const ending =
+				typeof choice?.finish_reason === 'string' && choice.finish_reason.length > 0
+					? choice.finish_reason
+					: undefined;
+			const isFinished = turnEnding(ending) === 'finished';
+			if (isFinished && typeof content !== 'string' && !message?.tool_calls?.length) {
 				throw new Error(
 					`${this.config.provider} response did not include assistant content`,
 				);
 			}
 
 			const result: AgentLoopResponse = { text: typeof content === 'string' ? content : '' };
-			// Both transports carry the stop reason through unchanged; a `length` or
-			// `content_filter` turn is the caller's to refuse, not a transport error.
-			if (typeof choice?.finish_reason === 'string' && choice.finish_reason.length > 0) {
-				result.finishReason = choice.finish_reason;
-				finishReason = choice.finish_reason;
+			// Both transports carry the stop reason through unchanged; an unfinished turn is the
+			// caller's to refuse, not a transport error.
+			if (ending !== undefined) {
+				result.finishReason = ending;
+				finishReason = ending;
 			}
 			if (message?.tool_calls?.length) {
 				result.toolCalls = message.tool_calls.map((toolCall, index) => ({

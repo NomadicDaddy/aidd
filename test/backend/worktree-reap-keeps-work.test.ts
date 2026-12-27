@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,6 +19,7 @@ import {
 import { KEPT_UNPERSISTED } from '../../backend/src/services/run/worktreeReapEvidence.ts';
 import { BRANCH, branchExists, deadRun, git, iterationFile } from './_helpers/dead-run-worktree.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
+import { pastDeadline } from '../_helpers/missed-deadline.ts';
 import { allowProcessStops } from '../_helpers/process-stops.ts';
 
 // A check that misses its deadline stops the git it started.
@@ -28,32 +29,6 @@ allowProcessStops();
 // checks, losing unmerged commits and the only copy of its iteration logs
 // (audit-git-destructive-safety-1792505776). It now deletes only what it can account for, and
 // leaves git's own refusals in force when it deletes.
-
-/** A deadline no real call uses, so only the timers of the call under test are replaced. */
-const MISSED_DEADLINE_MS = 7_654_321;
-
-/**
- * Run `act` with its deadline already missed. A deadline of 0 or 1 ms is no substitute: git on
- * Linux often answers sooner.
- * @param act - The call under test, given the deadline to pass on.
- * @returns What the call returned.
- */
-async function pastDeadline<T>(act: (timeoutMs: number) => Promise<T>): Promise<T> {
-	const realSetTimeout = globalThis.setTimeout;
-	const expireAtOnce = (handler: () => void, ms?: number) => {
-		if (ms !== MISSED_DEADLINE_MS) return realSetTimeout(handler, ms);
-		queueMicrotask(handler);
-		return realSetTimeout(() => undefined, 0);
-	};
-	const timers = spyOn(globalThis, 'setTimeout').mockImplementation(
-		expireAtOnce as typeof setTimeout,
-	);
-	try {
-		return await act(MISSED_DEADLINE_MS);
-	} finally {
-		timers.mockRestore();
-	}
-}
 
 type Arrange = (project: string, worktree: string) => Promise<unknown> | unknown;
 

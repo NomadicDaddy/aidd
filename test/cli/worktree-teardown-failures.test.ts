@@ -12,6 +12,7 @@ import { createRunWorktree } from '../../cli/src/orchestrator/run/worktree-manag
 import { removeRunWorktree } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import { type RemoveWorktree, tearDown } from '../../cli/src/orchestrator/run/worktree-teardown.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
+import { pastDeadline } from '../_helpers/missed-deadline.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { git, initProject } from './_helpers/held-run-fixture.ts';
 
@@ -96,7 +97,9 @@ describe('a removal that does not finish keeps what is left', () => {
 
 	test('git really overruns a deadline: the call is killed and reports no exit code', async () => {
 		await withDirtyRun(async ({ projectDir }) => {
-			const result = await gitTimed(projectDir, ['status'], { timeoutMs: 0 });
+			const result = await pastDeadline((timeoutMs) =>
+				gitTimed(projectDir, ['status'], { timeoutMs }),
+			);
 			expect(result.code).toBeNull();
 		});
 	});

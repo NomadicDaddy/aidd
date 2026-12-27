@@ -8,7 +8,7 @@
  */
 
 import { openWindowsProcess } from './processHandleWin.ts';
-import { isProcessPossiblyAlive } from './processLiveness.ts';
+import { isProcessPossiblyAlive, isUncollected } from './processLiveness.ts';
 import { identityOf, type ProcessIdentity } from './processOwnership.ts';
 import { startedNoEarlier, startTimeMs } from './processStart.ts';
 import { readProcessEntry } from './processTable.ts';
@@ -93,7 +93,7 @@ async function openOnPosix(pid: number): Promise<HeldProcess | null> {
 	const identity = identityOf((await readProcessEntry(pid)) ?? undefined);
 	if (identity === undefined) return null;
 	return {
-		hasExited: () => !isProcessPossiblyAlive(pid),
+		hasExited: () => !isProcessPossiblyAlive(pid) || isUncollected(pid),
 		identity,
 		keepsNumber: false,
 		pause: async () => {

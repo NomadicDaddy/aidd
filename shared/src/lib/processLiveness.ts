@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { readProcessEntry } from './processTable.ts';
 
 /**
@@ -14,6 +16,23 @@ export function isProcessPossiblyAlive(pid: number): boolean {
 		return true;
 	} catch (err) {
 		return (err as NodeJS.ErrnoException).code !== 'ESRCH';
+	}
+}
+
+/**
+ * Whether the process has ended and only waits for its parent to collect it. Linux only, where it can
+ * stay that way for good: in a container without an init, nothing collects an orphan.
+ * @param pid The process number.
+ * @returns True for a process that has ended but is still listed.
+ */
+export function isUncollected(pid: number): boolean {
+	if (process.platform !== 'linux') return false;
+	try {
+		const stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8');
+		// `pid (comm) state ...`; comm may hold spaces and parentheses, so read after the last.
+		return stat.charAt(stat.lastIndexOf(')') + 2) === 'Z';
+	} catch {
+		return false;
 	}
 }
 

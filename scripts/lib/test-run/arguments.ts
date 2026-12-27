@@ -24,6 +24,7 @@ export const SERIAL_TEST_FILES = [
 	'./test/scripts/test-run-stall-watchdog.test.ts',
 	'./test/shared/child-process-reaper.test.ts',
 	'./test/shared/process-stop-real.test.ts',
+	'./test/shared/process-stop-script.test.ts',
 	'./test/shared/process-table-win.test.ts',
 	'./test/shared/process-table.test.ts',
 ] as const;

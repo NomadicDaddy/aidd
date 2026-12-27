@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { captureDescendants } from 'aidd-shared/lib/processTree';
 
-import { holdChild } from '../../shared/src/lib/processHold.ts';
+import { holdChild, openProcess } from '../../shared/src/lib/processHold.ts';
 import { stopChildTree } from '../../shared/src/lib/processStop.ts';
 
 import { pollFor } from '../_helpers/leaky-server-fixture.ts';
@@ -73,6 +73,29 @@ describe('stopping a real script', () => {
 			expect(wrong.filter((entry) => entry !== undefined)).toEqual([]);
 		},
 		{ timeout: 120_000 },
+	);
+
+	// In a container without an init nothing collects an orphan. Here the parent never does.
+	test.skipIf(process.platform !== 'linux')(
+		'a process that has ended but was never collected counts as ended',
+		async () => {
+			const dir = await testTempDir('aidd-stop-uncollected-');
+			const idFile = join(dir, 'child');
+			const parent = start(
+				['sh', '-c', `sleep 0.2 & echo $! > '${idFile}'; exec sleep 60`],
+				dir,
+			);
+			try {
+				await waitForCommand(parent.pid, /^sleep/);
+				const pid = Number(readFileSync(idFile, 'utf8'));
+				await Bun.sleep(600);
+				const held = await openProcess(pid);
+				expect(held?.identity.pid).toBe(pid);
+				expect(held?.hasExited()).toBe(true);
+			} finally {
+				await stopChildTree(parent.pid);
+			}
+		},
 	);
 
 	// Git runs a core.fsmonitor program that failed a second time, in the older format (#121895).

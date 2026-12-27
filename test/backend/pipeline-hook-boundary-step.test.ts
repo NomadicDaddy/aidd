@@ -205,7 +205,7 @@ describe('each hook of a metadata-only step is checked on its own', () => {
 			},
 		);
 		try {
-			expect(run).rejects.toThrow('hook blew up');
+			await expect(run).rejects.toThrow('hook blew up');
 			await run.catch(() => {});
 			const row = (await sessionRows(h.db))[0];
 			expect(row?.failureKind).toBe('write-boundary');

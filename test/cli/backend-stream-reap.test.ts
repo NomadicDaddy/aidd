@@ -143,7 +143,7 @@ describe('run teardown reaps leaked children (runBackendStreamLoop)', () => {
 					45_000,
 				);
 				expect(isProcessAlive(leaked.pid)).toBe(false);
-				expect(fetch(`http://127.0.0.1:${leaked.port}/`)).rejects.toThrow();
+				await expect(fetch(`http://127.0.0.1:${leaked.port}/`)).rejects.toThrow();
 			} finally {
 				if (backend?.info) await stopReported(backend.info.pid, backend.reportedAt);
 				await removeTempTree(dir);

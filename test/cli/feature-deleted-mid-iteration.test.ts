@@ -76,7 +76,7 @@ describe('feature record deleted mid-iteration', () => {
 
 		await deleteFeatureRecord(projectDir);
 		// The raw read is what kills the run if a post-turn caller does it.
-		expect(store.readFeature(FEATURE_ID)).rejects.toThrow(/ENOENT/);
+		await expect(store.readFeature(FEATURE_ID)).rejects.toThrow(/ENOENT/);
 		expect(await readFeatureIfPresent(store, FEATURE_ID)).toBeUndefined();
 
 		// A record that exists but will not parse is a different fault with its own reporting
@@ -86,7 +86,7 @@ describe('feature record deleted mid-iteration', () => {
 			join(projectDir, '.aidd', 'features', FEATURE_ID, 'feature.json'),
 			'{"id":"broken",',
 		);
-		expect(readFeatureIfPresent(store, FEATURE_ID)).rejects.toThrow();
+		await expect(readFeatureIfPresent(store, FEATURE_ID)).rejects.toThrow();
 	});
 
 	test('a completion claim against a deleted record is ignored, not thrown', async () => {

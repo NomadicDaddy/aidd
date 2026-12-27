@@ -1157,7 +1157,7 @@ describe('DirectorService chat and profile', () => {
 				() => fakeBackend('changed files', [], ['cli/src/index.ts']),
 			);
 			const session = await chatService.createChatSession();
-			expect(
+			await expect(
 				chatService.sendChatMessage(
 					session.id,
 					{ content: 'Change the repo.' },
@@ -1997,7 +1997,7 @@ describe('DirectorService.launchSuggestion', () => {
 		try {
 			await seedSuggestion(db, { id: 'sug_fleet', projectId: null });
 
-			expect(service.launchSuggestion('sug_fleet', TEST_LAUNCHER)).rejects.toThrow(
+			await expect(service.launchSuggestion('sug_fleet', TEST_LAUNCHER)).rejects.toThrow(
 				/Fleet-wide suggestions cannot be launched directly/,
 			);
 
@@ -2222,7 +2222,7 @@ describe('DirectorService.launchSuggestion', () => {
 				},
 			);
 
-			expect(
+			await expect(
 				suggestionService.launchSuggestion('sug_missing_recipe', {
 					initiator: 'operator',
 					launcher: TEST_LAUNCHER,

@@ -2946,7 +2946,7 @@ ${heartbeatTerminator({ state: 'stopped', exitCode: 130 })}`,
 			await expect(recipeService.readRecipe('unknown_step_type')).rejects.toThrow(
 				'Recipe has invalid steps: unknown_step_type',
 			);
-			expect(
+			await expect(
 				recipeService.writeRecipe({
 					id: '../escape',
 					name: 'Bad',

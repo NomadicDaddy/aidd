@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /** Regression test for the credential-disclosure gate. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { exit } from 'node:process';
+import { env, exit } from 'node:process';
 
 import { runBaselineCases } from './lib/credential-disclosure/baseline-test-cases.ts';
 
@@ -45,10 +45,18 @@ function writeBaselineFile(files: string[], reason: string): void {
 	writeFileSync(baselinePath, JSON.stringify({ files, generatedAt: '', reason }), 'utf8');
 }
 
+// The path where this step would report a skip of its own. A check started here has nothing to read
+// at times and says so; with this path it would mark the whole step as skipped.
+const { SMOKESTACK_SKIP_REPORT: ownSkipReport, ...checkEnv } = env;
+
 function runCheck(...extra: string[]): RunResult {
 	const result = Bun.spawnSync(
 		['bun', 'run', 'check:credential-disclosure', '--', '--root', fixtureRoot, ...extra],
-		{ cwd: repoRoot, stderr: 'pipe', stdout: 'pipe' },
+		{ cwd: repoRoot, env: checkEnv, stderr: 'pipe', stdout: 'pipe' },
+	);
+	assert(
+		ownSkipReport === undefined || !existsSync(ownSkipReport),
+		'A check that was started here must not report this step as skipped.',
 	);
 	const output = `${result.stdout.toString()}${result.stderr.toString()}`;
 	// Asserted on every run rather than once: a detector that quoted its evidence would republish

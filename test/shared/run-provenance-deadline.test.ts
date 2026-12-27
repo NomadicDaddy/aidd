@@ -71,6 +71,9 @@ async function withSlowMonitor(run: (fixture: Fixture) => Promise<void>): Promis
 			repo,
 		);
 		await git(['config', 'core.fsmonitor', monitor], repo);
+		// One start only. By default git runs a failed monitor again in the older format, and on Linux it can
+		// do so between the monitor's stop and its own (a-stopped-script-runs-no-further-command).
+		await git(['config', 'core.fsmonitorHookVersion', '2'], repo);
 		await run({ marker, repo });
 	} finally {
 		for (const [key, value] of [

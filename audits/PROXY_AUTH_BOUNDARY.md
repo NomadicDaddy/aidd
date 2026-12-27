@@ -1,7 +1,7 @@
 ---
 title: 'Reverse-Proxy / Loopback Trust Boundary Audit'
-last_updated: '2026-12-26'
-version: '1.5'
+last_updated: '2026-12-27'
+version: '1.6'
 category: 'Security'
 priority: 'Critical'
 estimated_time: '1-2 hours'
@@ -138,6 +138,14 @@ The rules above trust any direct caller on the machine. `operatorTokenDecision` 
 | `[ ]` | The refusal comes before anything is resolved, created or changed                                                         | Verify the check runs in `beforeHandle`, before the project lookup and before the session manager                                                                                                                                                                                                                                                                        |
 | `[ ]` | The token for the HTTP routes is read from the `Authorization` header only                                                | Verify `requireOperatorToken` never reads `?token=`                                                                                                                                                                                                                                                                                                                      |
 | `[ ]` | A new operation of the same kind has joined the rule                                                                      | List the routes that start an interactive shell, run an arbitrary command, or destroy uncommitted work, and compare them with the grep hits. Record the ones left out with the reason                                                                                                                                                                                    |
+
+**Accepted without the token, by the owner's decision of 2026-12-27; don't report these.** A direct local caller may start a script of the project through:
+
+- `POST /api/v1/app-launcher/start` and `/stop`, and the restart of apps after aidd starts (`backend/src/services/appLauncher/`)
+- a recipe or a schedule with a shell step or a shell hook (`backend/src/services/pipeline/shellCommandRunner.ts`)
+- the setup command of a template when a project is created (`backend/src/services/project/spernakitInit.ts`)
+
+The reason: these are several ways to the same thing, so a lock on Start alone protects nothing, and it would switch the Start button off wherever no token is configured. Do report it when one of them passes the panel's own credentials to the script, when a forwarded or remote caller reaches it without the token, or when an operation that isn't listed here joins them.
 
 This rule only holds while an agent can't read the token. Whether the token reaches an agent's environment or files is audited in [AGENT_TOOL_SANDBOX.md](./AGENT_TOOL_SANDBOX.md) and [SECRET_HANDLING_RETENTION.md](./SECRET_HANDLING_RETENTION.md).
 

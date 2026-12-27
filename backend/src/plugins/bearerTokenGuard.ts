@@ -139,6 +139,13 @@ export type OperatorTokenDecision = 'ok' | 'refused' | 'unconfigured';
  * included, because an agent on the same machine is a loopback caller too and the loopback trust
  * above would let a plain curl through (Phillip #72003 on #71998). Peer address plays no part.
  * With no token configured there is nothing to check, so both are off.
+ *
+ * Starting a project's app is left out by decision (Phillip #122725 on #122711), although it runs a
+ * script of the project that an agent may have edited. The panel runs such scripts without the token
+ * in other places too: when it stops an app, when it restarts apps after aidd starts, and in a
+ * recipe's shell steps and hooks. So a lock on Start alone would protect nothing, and it would switch
+ * the button off wherever no token is configured. These commands get the operator's environment
+ * without the panel's credentials (buildProjectCommandEnv).
  * @param web The resolved web config, or undefined when the panel has none.
  * @param providedToken The token the caller sent.
  * @returns ok, refused (missing or wrong token), or unconfigured (no token to check against).

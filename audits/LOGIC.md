@@ -1,7 +1,7 @@
 ---
 title: 'Control Flow and Logic Evaluation Framework'
-last_updated: '2026-10-25'
-version: '1.7'
+last_updated: '2026-12-26'
+version: '1.8'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -25,10 +25,11 @@ This audit evaluates the correctness, clarity, and maintainability of control fl
 - Async work must not be silently dropped: no floating promises and no unguarded fire-and-forget calls.
 - Concurrent state transitions (run/session lifecycle, heartbeat, reconciliation) must be guarded against interleaving.
 - Multi-step data mutations must be atomic (transaction-wrapped, or routed through the worker command layer where the DB runs in a Bun worker).
+- A read that failed or could not be judged must not be shown as an empty, zero, absent or signed-out result.
 
 **Essential standards**:
 
-- React Compiler handles memoization automatically; no manual `useMemo`, `useCallback`, or `React.memo`.
+- Where the target runs React Compiler, it handles memoization; manual `useMemo`, `useCallback`, or `React.memo` follows the target's own rule (see [Spernakit Applicability](#spernakit-applicability)).
 - Runtime JSON parse failures must be handled at an appropriate boundary, locally or by a caller. Do not require a catch at every call or a permissive fallback where rejection is correct.
 - Division operations must guard against zero divisors.
 - Bare `catch {}` blocks are prohibited only when they swallow unexpected parse/decrypt/schema/IO failures without logging; a commented best-effort broadcast/notify path is not a finding.
@@ -68,14 +69,18 @@ authorized isolated probe under AUDIT_METHODOLOGY. Record limits and continue st
 
 Before beginning the audit, ensure the following:
 
-1. **Quality baseline is passing**:
+1. **Quality baseline is recorded**:
 
     ```bash
-    bun run smoke:qc
+    # Use a matching earlier result where one exists. Otherwise the gate the target's own
+    # rules require; the full `smoke:qc` is for the cases those rules name.
+    bun run smoke:qc:fast
     ```
 
-    Record the baseline and any failure without repairing it. Read the gate source reached from
-    the target's package script; `scripts/smoke.json` is the Spernakit shape, not a universal path.
+    Record the baseline and any failure without repairing it; a failing or missing baseline does
+    not stop the audit (AUDIT_METHODOLOGY, Execution boundary). Read the gate source reached from
+    the target's package script; `scripts/smokestack/smokestack.json` is the Spernakit and aidd
+    shape, not a universal path.
 
 2. **Dynamic verification is authorized and isolated** (otherwise trace source only):
 
@@ -132,6 +137,7 @@ This framework provides a systematic approach to evaluating code logic and contr
 - Do conditional statements make sense in their current context?
 - Are there any infinite loops or recursive calls without proper termination conditions?
 - Does the error handling flow logically from the potential failure points?
+- Does every branch that handles a failed or unjudged read keep it apart from a real empty result? A failed fetch shown as an empty list, an unreadable folder treated as having no files, a failed token refresh treated as signed out, and a check that could not run reported as passed are the same defect: the code after it acts on a state that was never observed.
 
 **Scoring Criteria:**
 
@@ -235,6 +241,7 @@ This framework provides a systematic approach to evaluating code logic and contr
 - Are there unnecessary global variables or shared state?
 - Could immutable data structures simplify the logic?
 - Is state being synchronized unnecessarily?
+- After a write, is every cached copy of what it changed cleared or refreshed, on the server as well as in the client? A cached listing that outlives the write that changed it shows the old state until something else happens to clear it.
 
 ## **Dependencies & Architecture (Weight: 5%)**
 
@@ -296,9 +303,9 @@ This framework provides a systematic approach to evaluating code logic and contr
 - Are there built-in functions that could replace custom implementations?
 - Could functional programming concepts simplify the logic?
 - Are there standard library solutions for custom implementations?
-- **React 19**: Is `use()` used for context and promise resolution instead of `useContext`?
+- **React 19**: `use()` reads a context or a promise and, unlike `useContext`, may be called inside a condition or a loop. Plain `useContext` is not a defect. `use()` cannot be called inside a `try`/`catch` block; a rejected promise goes to an error boundary.
 - **React 19, `use(promise)` stability**: Are promises passed to `use()` stable across renders (cached, or created outside render / via a query layer)? A promise re-created inline on every render causes the component to re-suspend in a loop: a real control-flow defect, not just a perf issue.
-- **React Compiler**: Is manual `useMemo`, `useCallback`, or `React.memo` avoided? (React Compiler handles memoization automatically; manual memoization only with profiling evidence.)
+- **React Compiler**: Where the target runs React Compiler, is manual `useMemo`, `useCallback`, or `React.memo` avoided? (The compiler handles memoization; manual memoization only with profiling evidence, and in a gated target only in a file that opts out with the `'use no memo'` directive.) A target without the compiler memoizes by hand as needed, and that is no finding.
 - **`useEffect` cleanup & dependencies**: Do effects that open subscriptions, intervals, WebSocket handlers, or timers return a cleanup that tears them down? Are dependency arrays correct (no stale closures over changing values, no unstable deps forcing re-runs)? Missing cleanup on a long-lived subscription is a logic/leak defect, not a style nit.
 - **ESM**: Are ES Modules (`import`/`export`) used consistently with named exports? No `require`, `module.exports`, or `export default`, **except** the sanctioned `React.lazy()` shim `lazy(() => import('./C').then((m) => ({ default: m.Component })))`, where the `default:` key adapts a named export and is not a violation.
 
@@ -308,29 +315,29 @@ This framework provides a systematic approach to evaluating code logic and contr
 - Could type safety eliminate runtime checks?
 - Are concurrent state transitions (run/session lifecycle, heartbeat, reconciliation) guarded against interleaving? Terminal-status writes must go through a single idempotent path, not parallel writers.
 - Are there other potential race conditions or concurrency issues in shared/async state?
-- Are retried requests idempotent? The `apiClient` retries 5xx with exponential backoff (GET by default, opt-in for mutations); any mutation that opts into retry must be safe to apply more than once (idempotency key, upsert semantics, or natural idempotence); a retried non-idempotent POST is a logic defect.
+- Before code stops, deletes or reuses something it found by an identifier the system can hand out again (a process id, a port; a file path or a row id only where something else can replace what is there between the look and the act), does it prove the thing is still the one it meant? An ordinary delete by path or by id is no finding. A process id read from a file may belong to another program by the time it is used; stopping by it alone is a logic defect.
+- Are retried requests idempotent? The `apiClient` retries 429 and 5xx (500, 502, 503, 504) with exponential backoff, at most twice, honoring `Retry-After` (GET by default, opt-in for mutations); any mutation that opts into retry must be safe to apply more than once (idempotency key, upsert semantics, or natural idempotence); a retried non-idempotent POST is a logic defect.
 - Is input validation happening at the right boundaries?
 
 ## Spernakit Applicability
 
 This audit is designed to be stack-agnostic, but the following notes adapt its generic rules to the
-current **Spernakit v3** stack (React 19 + Vite 8 + Elysia + Drizzle ORM + TanStack Query + Zustand
+current **Spernakit v3** stack (React 19 + Vite 8 + Elysia + Drizzle ORM + TanStack Query + Zustand +
+Bun). Read the live manifests before scoring; do not infer a release or runtime baseline from this
+summary.
 
-- Bun). Read the live manifests before scoring; do not infer a release or runtime baseline from this
-  summary.
-
-| Generic Rule                         | Spernakit Status | Spernakit Equivalent / Notes                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Switch statements vs if-else         | Adapt            | Prefer early returns and lookup maps over `switch`. Elysia route groups and React component guards favor return-early patterns.                                                                                                                                                                                                                                                 |
-| Manual memoization                   | N/A              | React Compiler (`babel-plugin-react-compiler`) handles memoization automatically. Manual `useMemo`/`useCallback`/`React.memo` is prohibited without profiling evidence.                                                                                                                                                                                                         |
-| `useContext` for context consumption | Update           | React 19 introduces `use()`; prefer `use()` for context and promise resolution.                                                                                                                                                                                                                                                                                                 |
-| Module system                        | Directly applies | ES Modules exclusively (`"type": "module"`). Named exports only: no `export default`, **except** the `React.lazy()` interop shim `lazy(() => import('./C').then((m) => ({ default: m.Component })))`, where `default:` adapts a named export. Barrel files (`index.ts`) re-export from domain files.                                                                            |
-| Error handling                       | Adapt            | Backend uses `pino` (`logger.warn`/`logger.error`) with structured context. Bare `catch {}` is only acceptable when documented as best-effort.                                                                                                                                                                                                                                  |
-| State management                     | Adapt            | Server state → TanStack Query. Client state → Zustand. Never React Context for state.                                                                                                                                                                                                                                                                                           |
-| Cache consistency                    | Conditional      | Only for apps with workspace/tenant scoping: tenant-scoped TanStack Query keys must include the active-tenant id; global/admin queries appropriately omit it. Apps with no workspace/tenant concept are exempt.                                                                                                                                                                 |
-| Database transactions                | Directly applies | Multi-step mutations must be atomic: via `db.transaction()` in standard Spernakit deployments; via the worker command layer (`db/commands.ts`) where the DB runs in a Bun worker, never raw `db.transaction()` across the worker boundary. Where the app ships both dialects, SQLite (`schema/`) and PostgreSQL (`schema-pg/`) definitions must remain structurally consistent. |
-| Testing philosophy                   | Adapt            | Spernakit and derived apps only: no unit test frameworks (vitest, jest, etc.); verification is via `bun run smoke:qc`, crawltest, and integration scripts. Not a global rule: aidd runs `bun:test` unit tests.                                                                                                                                                                  |
-| Package manager                      | Directly applies | Bun (`bun`/`bunx`). No `npm` or `npx` in scripts or documentation.                                                                                                                                                                                                                                                                                                              |
+| Generic Rule                         | Spernakit Status | Spernakit Equivalent / Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Switch statements vs if-else         | Adapt            | Prefer early returns and lookup maps over `switch`. Elysia route groups and React component guards favor return-early patterns.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Manual memoization                   | N/A              | React Compiler (`babel-plugin-react-compiler`) handles memoization automatically, and a gate step (`check:feature-integration`) fails a file that uses `useMemo`/`useCallback`/`memo` without a file-level `'use no memo'` directive. An opt-out file needs its reason (profiling evidence, or a library the compiler cannot handle). Targets without the compiler or the gate are not held to this.                                                                                                                                     |
+| `useContext` for context consumption | Adapt            | React 19 adds `use()`, which may be called conditionally; `useContext` stays valid and is not a finding. The template keeps state in Zustand and TanStack Query, so it reads almost no context.                                                                                                                                                                                                                                                                                                                                          |
+| Module system                        | Directly applies | ES Modules exclusively (`"type": "module"`). Named exports only: no `export default`, **except** the `React.lazy()` interop shim `lazy(() => import('./C').then((m) => ({ default: m.Component })))`, where `default:` adapts a named export. A service's public entry is its root-level `xxxService.ts` facade; a new service subdirectory must not add an `index.ts` barrel.                                                                                                                                                           |
+| Error handling                       | Adapt            | Backend uses `pino` (`logger.warn`/`logger.error`) with structured context. Bare `catch {}` is only acceptable when documented as best-effort.                                                                                                                                                                                                                                                                                                                                                                                           |
+| State management                     | Adapt            | Server state → TanStack Query. Client state → Zustand. Never React Context for state.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Cache consistency                    | Conditional      | Only for apps with workspace/tenant scoping: tenant-scoped TanStack Query keys must include the active-tenant id; global/admin queries appropriately omit it. Apps with no workspace/tenant concept are exempt.                                                                                                                                                                                                                                                                                                                          |
+| Database transactions                | Directly applies | Multi-step mutations must be atomic: via `db.transaction()` in standard Spernakit deployments; via the worker command layer (`db/commands.ts`) where the DB runs in a Bun worker, never raw `db.transaction()` across the worker boundary. Where the app keeps both schema sets, SQLite (`schema/`) and PostgreSQL (`schema-pg/`) definitions must remain structurally consistent (`check:schema-parity`). In the template the PostgreSQL set is a mirror only: the runtime refuses the `postgres` dialect, so no logic path runs on it. |
+| Testing philosophy                   | Adapt            | Spernakit and derived apps only: no unit test frameworks (vitest, jest, etc.); verification is via `bun run smoke:qc`, crawltest, and integration scripts. Not a global rule: aidd runs `bun:test` unit tests.                                                                                                                                                                                                                                                                                                                           |
+| Package manager                      | Directly applies | Bun (`bun`/`bunx`). No `npm` or `npx` in scripts or documentation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ## Audit Checklist
 
@@ -352,7 +359,9 @@ current **Spernakit v3** stack (React 19 + Vite 8 + Elysia + Drizzle ORM + TanSt
 - [ ] _(Apps with workspace/tenant scoping only)_ Tenant-scoped TanStack Query keys include the active-tenant id
 - [ ] Runtime JSON parse failures handled at the appropriate local or caller boundary; reject invalid input when required rather than inventing a permissive fallback
 - [ ] No bare `catch {}` that swallows **unexpected** parse/decrypt/schema/IO failures without logging; a commented best-effort broadcast/notify path that intentionally ignores a peer-send failure is not a finding
-- [ ] Retried mutations are idempotent: any request that opts into `apiClient` 5xx retry/backoff is safe to apply more than once (idempotency key, upsert, or natural idempotence)
+- [ ] A failed or unjudged read is never shown or acted on as an empty, zero, absent or signed-out result
+- [ ] Code that stops, deletes or reuses something found by a reusable identifier (process id, port; a path or row id only where something else can take its place meanwhile) first proves it is still the same thing
+- [ ] Retried mutations are idempotent: any request that opts into `apiClient` retry/backoff (429 and 5xx) is safe to apply more than once (idempotency key, upsert, or natural idempotence)
 
 ### Medium Priority Checks 📋
 
@@ -364,10 +373,11 @@ current **Spernakit v3** stack (React 19 + Vite 8 + Elysia + Drizzle ORM + TanSt
 - [ ] Division operations have zero-guards where divisor could be 0
 - [ ] Multi-step mutations are atomic: `db.transaction()` in standard deployments, or the worker command layer (`db/commands.ts`) where the DB runs in a Bun worker (never raw `db.transaction()` across the worker boundary)
 - [ ] Nullish-vs-falsy checks are correct (`??`/explicit `=== undefined` where `0`/`''`/`false` are valid values) and discriminated-union switches are exhaustive (`never` default)
-- [ ] No manual `useMemo`, `useCallback`, or `React.memo`; React Compiler handles memoization automatically
+- [ ] _(Targets running React Compiler only)_ No manual `useMemo`, `useCallback`, or `React.memo` outside a file that opts out with `'use no memo'` and states why
+- [ ] Every cached copy of written data is cleared or refreshed after the write, server-side caches included
 - [ ] Promises passed to `use()` are stable across renders (not re-created inline every render); no re-suspend loop
 - [ ] `useEffect` hooks that open subscriptions/intervals/WebSocket handlers/timers return a cleanup, and dependency arrays are correct (no stale closures, no unstable deps forcing re-runs)
-- [ ] _(Only when the app ships both dialects: `schema/` and `schema-pg/` present)_ Multi-dialect schema definitions (SQLite/PostgreSQL) remain structurally consistent for logic-dependent columns, indexes, and constraints
+- [ ] _(Only when the app keeps both schema sets: `schema/` and `schema-pg/` present)_ Multi-dialect schema definitions (SQLite/PostgreSQL) remain structurally consistent for logic-dependent columns, indexes, and constraints
 
 ### Low Priority Checks 💡
 

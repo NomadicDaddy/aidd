@@ -1,7 +1,7 @@
 ---
 title: 'Feasibility and Decision Readiness Audit'
 last_updated: '2026-12-26'
-version: '1.5'
+version: '1.6'
 category: 'Planning and Governance'
 priority: 'High'
 estimated_time: '2-4 hours'
@@ -31,7 +31,7 @@ shipped codebase. Before running, confirm there is an actual pending decision:
   audit **N/A** and **stop**. Do not emit the full report template with placeholder scores. A
   decision-readiness audit with no decision under consideration produces an empty 100/100 report
   with no signal (every report in history that ran this way produced zero findings). End with
-  the not-applicable result (`auditStatus: "not_applicable"`) and this reason: _"No pending proposal
+  the not-applicable result (`auditStatus: "not_applicable"`) and this `notApplicableReason`: _"No pending proposal
   or decision; the target is an implemented system with no go/no-go question. Run an
   implementation audit (ARCHITECTURE, SECURITY, TESTING, …) for post-launch quality."_
 - **A decision already captured elsewhere** (a feature with status `waiting_approval`, a prior
@@ -145,10 +145,16 @@ project with an `.aidd/` directory):
 - The **project owner** is the decision owner and the approver. Where a project has one owner,
   the product owner, technical owner, sponsor and approver rows of the Decision Record all name
   that owner; write it once and do not file findings for the roles that collapse into it.
-- An open decision is recorded as a feature with status `waiting_approval`, with the reason in
-  its `blockingContext`, or as a decision in `.aidd/project.md`. That record is the evidence of
-  ownership. A proposal with no such record and no stated decision owner has no accountable
-  owner, and that is still a finding.
+- An open decision is recorded as a feature with status `waiting_approval`, with the question in
+  the record itself. A decision already made may stand in the project's agent-instruction file or
+  `.aidd/project.md`. That record is the evidence of ownership. A proposal with no such record and
+  no stated decision owner has no accountable owner, and that is still a finding.
+- The other parked statuses are not open decisions. `blocked` waits on a named condition (its
+  `blockingContext` says in `waitsOn` who or what clears it), `awaiting_acceptance` is finished
+  work that waits for a named person's acceptance, and `deferred` is scope the owner has set
+  aside. A proposal that depends on one of these has a dependency to record. An older
+  `waiting_approval` record that carries a gate failure in its `blockingContext` was parked by a
+  run and is not a decision either.
 - Risks, assumptions, dependencies and open questions that need work are tracked as feature
   records (`.aidd/features/*/feature.json`) placed on the roadmap (`.aidd/roadmap.json`). The
   milestone is the timing. Do not require a named assignee or a calendar due date, and do not
@@ -205,7 +211,7 @@ Evidence may come from:
 - Vendor documentation, pricing, API limits, security notes, and sandbox results.
 - aidd-native decision signals: prior `.aidd/audit-reports/*` (feasibility, security, architecture
   findings), feature status in `.aidd/features/*/feature.json` (`backlog`, `in_progress`,
-  `completed`, `waiting_approval`), the runs ledger `.aidd/runs.jsonl`, and `.aidd/roadmap.json`
+  `completed`, `waiting_approval`, `blocked`, `awaiting_acceptance`, `deferred`), the runs ledger `.aidd/runs.jsonl`, and `.aidd/roadmap.json`
   entries.
 
 ## Pre-Audit Setup
@@ -253,7 +259,8 @@ For the Spernakit template and derived apps, also review (where present):
 - Target app `.aidd/features/`
 - Target app `.templateoverrides` (derived apps): the recorded differences from the template
 - `package.json`, `config/`, `backend/src/db/schema/`, `backend/src/routes/`,
-  `backend/src/create-api-app.ts` (route registration), and the frontend route files:
+  `backend/src/routes/domain.ts` (route registration, mounted by `create-api-app.ts`), and the
+  frontend route files:
   `frontend/src/routes/lazyPages.ts` (page imports), `frontend/src/routes/routeGroups.tsx` and
   `settingsRoutes.tsx` (route objects). `frontend/src/routes.tsx` only assembles those groups
 
@@ -295,8 +302,8 @@ For each major feasibility category:
 1. Locate evidence in the proposal, repo, docs, tests, history, stakeholder artifacts, or vendor
    references.
 2. Consult aidd-native decision signals before filing or duplicating a finding: prior
-   `.aidd/audit-reports/*`, feature status (`backlog`, `in_progress`, `completed`,
-   `waiting_approval`), the runs ledger `.aidd/runs.jsonl`, and `.aidd/roadmap.json` entries. A
+   `.aidd/audit-reports/*`, feature status (see
+   [Decision Ownership by Target](#decision-ownership-by-target)), the runs ledger `.aidd/runs.jsonl`, and `.aidd/roadmap.json` entries. A
    decision already captured as a `waiting_approval` feature or a prior audit finding is existing
    evidence, not a new gap.
 3. Classify evidence as Proven, Supported, Assumed, Unknown, or Contradicted.

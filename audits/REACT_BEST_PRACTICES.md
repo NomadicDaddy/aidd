@@ -1,7 +1,7 @@
 ---
 title: 'React Best Practices Audit (Vercel)'
-last_updated: '2026-10-03'
-version: '2.7'
+last_updated: '2026-12-26'
+version: '2.8'
 category: 'Frontend'
 priority: 'High'
 estimated_time: '2-3 hours'
@@ -13,10 +13,10 @@ lifecycle: 'active'
 
 Based on [Vercel's React Best Practices](https://vercel.com/blog/introducing-react-best-practices),
 synchronized against
-[`vercel-labs/agent-skills@4559f18`](https://github.com/vercel-labs/agent-skills/tree/4559f18a20c1691c744b4395194290db6a0df5e9/skills/react-best-practices).
+[`vercel-labs/agent-skills@18e8440`](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-best-practices).
 
 Comprehensive performance optimization guide covering all 70 upstream rules across 8 categories,
-plus explicit aidd/Spernakit adaptations. Rules are prioritized by impact from critical
+plus explicit Spernakit adaptations. Rules are prioritized by impact from critical
 (eliminating waterfalls, reducing bundle size) to incremental (advanced patterns).
 
 ## Executive Summary
@@ -38,8 +38,8 @@ plus explicit aidd/Spernakit adaptations. Rules are prioritized by impact from c
 **⚡ Performance Impact Levels**
 
 - **CRITICAL**: Waterfalls (2-10× improvement), bundle size (200-800ms import cost), server-side data fetching
-- **HIGH**: Server-side performance, client-side data fetching, re-render optimization
-- **MEDIUM**: Rendering performance, JavaScript micro-optimizations
+- **HIGH**: Server-side performance, client-side data fetching
+- **MEDIUM**: Re-render optimization, rendering performance, JavaScript micro-optimizations
 - **LOW**: Advanced patterns, minor optimizations
 
 > **Severity Reference**: See [SEVERITY_CLASSIFICATION.md](./SEVERITY_CLASSIFICATION.md) for issue prioritization.
@@ -49,11 +49,11 @@ plus explicit aidd/Spernakit adaptations. Rules are prioritized by impact from c
 
 Before beginning the audit, establish a quality baseline and verify the target application is correctly configured:
 
-1. **Run quality checks**: `bun run smoke:qc` must pass to establish a clean baseline.
-2. **Verify React Compiler is compiling, not merely configured**: Build the frontend and count the emitted chunks that carry the compiler's cache sentinel: `grep -l "react.memo_cache_sentinel" frontend/dist/assets/*.js | wc -l`. A non-zero count means it compiles. Zero with `babel-plugin-react-compiler` configured is itself a **High** finding (configured but not compiling: a plugin option the installed plugin version ignores leaves the configuration in place and compiles nothing), and it turns off every compiler-based suppression in this audit. Finding the plugin name in `vite.config.ts` or `package.json` is not verification.
-3. **Verify bundle optimization**: Confirm `lucideDirectImportsPlugin` is present in `frontend/vite.config.ts`.
+1. **Establish the baseline**: Use the gate the project allows for ordinary work (`bun run smoke:qc:fast` where it exists), or its retained result for the audited commit.
+2. **Verify React Compiler is compiling, not merely configured**: Build the frontend and list the emitted chunks that carry the compiler's cache sentinel: `grep -ao "react.memo_cache_sentinel" frontend/dist/assets/*.js | sort | uniq -c`. React DOM's own runtime contains the string **once**, so a single hit in the chunk that holds `react-dom` is what a build **without** the compiler gives; compiled output shows as hits in application chunks, or as more than one hit if everything is in one chunk. No such hit with `babel-plugin-react-compiler` configured is itself a **High** finding (configured but not compiling: `@vitejs/plugin-react` 6, for example, silently ignores the old `react({ babel: … })` option and needs `reactCompilerPreset()` through `@rolldown/plugin-babel`), and it turns off every compiler-based suppression in this audit. Finding the plugin name in `vite.config.ts` or `package.json` is not verification.
+3. **Verify bundle optimization**: Where the target uses `lucide-react`, confirm `lucideDirectImportsPlugin` is present in `frontend/vite.config.ts`.
 4. **Inspect bundle output**: Run `bun run build:frontend` and review the generated chunks in `frontend/dist/assets/`. Look for unexpectedly large chunks (>300KB) that should be code-split.
-5. **Check for manual memoization**: Search `frontend/src` for `useMemo`, `useCallback`, `React.memo`, and `memo(`. In projects where the compiler is verified compiling these should be rare (only justified by `'use no memo'` or measurable hot paths).
+5. **Check for manual memoization**: Search `frontend/src` for `useMemo`, `useCallback`, `React.memo`, and `memo(`. In projects where the compiler is verified compiling these should be rare (only justified by `'use no memo'`, a measurable hot path, or a value that must stay stable because it is an effect dependency).
 6. **Review data-fetching patterns**: Search for raw `fetch()` inside `useEffect`; all server state should use TanStack Query (`useQuery`, `useMutation`).
 
 ## Spernakit Applicability
@@ -64,16 +64,15 @@ This audit is adapted from Vercel's React Best Practices skill, which targets **
 
 These rules reference Next.js/RSC-only features and should be **skipped** during audits of spernakit apps:
 
-| Skill Rule ID                          | Rule                                   | Why N/A                                                 |
-| -------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
-| `async-suspense-boundaries`            | Suspense for RSC streaming             | No SSR/streaming; Suspense only applies with React.lazy |
-| `server-auth-actions`                  | Authenticate Server Actions            | No Server Actions; use Elysia guards instead            |
-| `server-cache-react`                   | React.cache() deduplication            | RSC-only API; not available in client-side React        |
-| `server-dedup-props`                   | Avoid duplicate RSC serialization      | No RSC prop serialization boundary                      |
-| `server-serialization`                 | Minimize RSC→client data               | No RSC→client boundary                                  |
-| `server-parallel-fetching`             | Parallel RSC component composition     | No async server components                              |
-| `server-hoist-static-io`               | Hoist static I/O to module level       | RSC pattern; N/A for client SPA                         |
-| `rendering-hydration-suppress-warning` | Suppress expected hydration mismatches | SSR-only; no hydration in client SPA                    |
+| Skill Rule ID                          | Rule                                   | Why N/A                                       |
+| -------------------------------------- | -------------------------------------- | --------------------------------------------- |
+| `server-cache-react`                   | React.cache() deduplication            | RSC-only API; the client build caches nothing |
+| `server-dedup-props`                   | Avoid duplicate RSC serialization      | No RSC prop serialization boundary            |
+| `server-serialization`                 | Minimize RSC→client data               | No RSC→client boundary                        |
+| `server-parallel-fetching`             | Parallel RSC component composition     | No async server components                    |
+| `rendering-hydration-suppress-warning` | Suppress expected hydration mismatches | SSR-only; no hydration in client SPA          |
+
+> **Note**: `async-suspense-boundaries`, `server-auth-actions`, and `server-hoist-static-io` are written for Next.js upstream but are **not** N/A: they apply in the adapted form of 1.6 and 1.7, 3.1, and 3.6.
 
 > **Note**: `server-no-shared-module-state` is **not** N/A for spernakit. Although the source skill frames it for RSC/SSR concurrency, the underlying hazard (module-scope mutation holding per-request data) applies to any long-lived concurrent server process, including Elysia on Bun. See [3.5 Avoid Shared Module State for Request Data](#35-avoid-shared-module-state-for-request-data).
 
@@ -83,28 +82,40 @@ These rules reference Next.js/RSC-only features and should be **skipped** during
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `next/dynamic` with `ssr: false` | `React.lazy()` with `.then(m => ({ default: m.Name }))`                                                                                       |
 | SWR for data fetching            | TanStack Query (`useQuery`, `useMutation`)                                                                                                    |
-| Server Actions with auth         | Elysia route guards (`requireAuth`, `requireRoleFresh`, `workspaceAccess`, `apiKey`)                                                          |
+| Server Actions with auth         | Elysia route options from the auth plugin (`requireAuth: true`, `requireRole: 'ADMIN'`), plus the workspace access guards                     |
 | `React.cache()` per-request      | LRU cache in backend services (cross-request)                                                                                                 |
 | `optimizePackageImports`         | `lucideDirectImportsPlugin` in vite.config.ts (auto-transforms barrel imports at build time); direct imports from source paths for other libs |
-| `after()` for non-blocking work  | Fire-and-forget promises or `queueMicrotask` in Elysia handlers                                                                               |
+| `after()` for non-blocking work  | Elysia's `onAfterResponse` hook, or a promise that is not awaited and has a `.catch()`                                                        |
 
 ### React Compiler Impact
 
-Where **`babel-plugin-react-compiler`** is verified compiling (Pre-Audit Setup step 2), it automatically handles memoization, JSX hoisting, and dependency tracking. Do not assume this from the stack: a target can configure the compiler and compile nothing. In projects where compilation is verified, the following rules become **informational only**; the compiler handles these automatically:
+Where **`babel-plugin-react-compiler`** is verified compiling (Pre-Audit Setup step 2), it automatically memoizes values, callbacks, and JSX inside components and hooks. Do not assume this from the stack: a target can configure the compiler and compile nothing. In projects where compilation is verified, the following rules become **informational only**; the compiler handles these automatically:
 
 | Rule                                        | What Compiler Handles                       |
 | ------------------------------------------- | ------------------------------------------- |
 | 5.2 (Extract to memo'd components)          | Automatic memoization of component subtrees |
 | 5.8 (Hoist default non-primitive props)     | Stable default value references             |
 | 5.10 (Avoid useMemo for simple expressions) | Compiler skips memo for trivial expressions |
-| 5.14 (Split combined hook computations)     | Automatic fine-grained dependency tracking  |
-| 6.3 (Hoist static JSX)                      | Automatic static element hoisting           |
+| 6.3 (Hoist static JSX)                      | Static elements cached per instance         |
 
-**Audit guidance**: With React Compiler **verified compiling**, **suppress** these patterns entirely: do not report them, not even as low-priority findings. Where the compiler is absent, or configured but not compiling, these five rules apply in full and manual memoization is doing real work. Only surface a finding when the component carries a `'use no memo'` directive (which opts out of compiler optimization) **or** has a profiled, measurable hot path that the compiler demonstrably failed to handle.
+**Audit guidance**: With React Compiler **verified compiling**, **suppress** these patterns entirely: do not report them, not even as low-priority findings. Where the compiler is absent, or configured but not compiling, these four rules apply in full and manual memoization is doing real work. Only surface a finding when the component carries a `'use no memo'` directive (which opts out of compiler optimization) **or** has a profiled, measurable hot path that the compiler demonstrably failed to handle.
+
+**What the compiler does not do** (do not suppress these):
+
+- **Skipped components**: It leaves out, without failing the build, any component or hook that breaks the Rules of React (such as reading or writing a ref during render), has a `react-hooks` lint rule disabled, or uses syntax it does not support yet (such as `try`/`finally`). The `recommended` preset of `eslint-plugin-react-hooks` reports the rule violations, the compiler's `logger` option lists every skipped function, and React DevTools badges the components that did compile. Suppression holds only for those.
+- **Effects and chained steps**: It never splits an effect, and it can memoize a chain such as filter-then-sort as one step (see 5.14).
+- **Code outside components and hooks**: Plain functions are not memoized, and a cached result is not shared between components.
+- **Causes of re-renders**: Broad subscriptions, state set in effects, and components defined inside components (5.1, 5.3-5.7, 5.9, 5.11-5.13) stay as costly as before.
+
+React recommends leaving existing `useMemo`/`useCallback` in place unless its removal is tested, since removal can change compilation output.
+
+### React 19.3
+
+React 19.3 added `<ViewTransition>`, refs on `<Fragment>`, and `browser()` (SSR only). Their absence is not a finding. Where `<ViewTransition>` is used, the code must not also call `document.startViewTransition` itself: React interrupts it.
 
 ### Rules That Fully Apply
 
-All rules in sections 1 (Waterfalls), 2 (Bundle Size, adapted), 3 (Server-Side, adapted), 4 (Client-Side, adapted), 5 (Re-renders), 6 (Rendering), 7 (JS Performance), and 8 (Advanced) apply to spernakit apps with the noted adaptations above.
+Every rule not listed as N/A above applies to spernakit apps, with the noted adaptations.
 
 ## Table of Contents
 
@@ -142,43 +153,25 @@ This is a specialization of [Defer Await Until Needed](#12-defer-await-until-nee
 ❌ **Incorrect** (pays for async even when guard fails):
 
 ```typescript
-async function updateResource(resourceId: string, userId: string) {
-	const permissions = await fetchPermissions(userId);
-	const resource = await getResource(resourceId);
+const isEnabled = await getFlag('bulk-export');
 
-	if (!resource) {
-		return { error: 'Not found' };
-	}
-
-	if (!permissions.canEdit) {
-		return { error: 'Forbidden' };
-	}
-
-	return await updateResourceData(resource, permissions);
+if (isEnabled && rows.length > 0) {
+	await exportRows(rows);
 }
 ```
 
 ✅ **Correct** (fetches only when needed):
 
 ```typescript
-async function updateResource(resourceId: string, userId: string) {
-	const resource = await getResource(resourceId);
-
-	if (!resource) {
-		return { error: 'Not found' };
+if (rows.length > 0) {
+	const isEnabled = await getFlag('bulk-export');
+	if (isEnabled) {
+		await exportRows(rows);
 	}
-
-	const permissions = await fetchPermissions(userId);
-
-	if (!permissions.canEdit) {
-		return { error: 'Forbidden' };
-	}
-
-	return await updateResourceData(resource, permissions);
 }
 ```
 
-Keep the original order if `someCondition` is expensive, depends on the flag, or you must run side effects in a fixed order.
+Keep the original order if the synchronous condition is expensive, depends on the flag, or you must run side effects in a fixed order. Never move work ahead of an authorization check.
 
 ### 1.2 Defer Await Until Needed
 
@@ -271,6 +264,8 @@ export async function GET(request: Request) {
 }
 ```
 
+> **Important**: If `auth()` rejects first, nothing awaits `configPromise`, and its own rejection would be unhandled and can stop the server process. When a promise that was started early can fail, attach a handler at once (`configPromise.catch(() => {})`); the later `await` still sees the error.
+
 ### 1.5 Promise.all() for Independent Operations
 
 **Impact: CRITICAL** (2-10× improvement)
@@ -292,6 +287,8 @@ const comments = await fetchComments();
 ```typescript
 const [user, posts, comments] = await Promise.all([fetchUser(), fetchPosts(), fetchComments()]);
 ```
+
+> **Audit scope**: This helps only where the operations can really overlap. A synchronous SQLite driver such as `bun:sqlite` runs its queries one after another whatever wraps them, so sequential reads through it are not a finding.
 
 ### 1.6 Strategic Suspense Boundaries
 
@@ -347,50 +344,44 @@ function Dashboard() {
 
 **Impact: HIGH** (eliminates duplicate fetches)
 
-> **Spernakit note**: React 19's `use()` hook is available in client components for unwrapping promises. When multiple sibling components need the same async data, start the promise in the parent and pass it down. All components calling `use(promise)` share the same request.
+> **Skill rule**: `async-suspense-boundaries`, its shared-promise alternative.
 
-❌ **Incorrect** (duplicate fetches):
+> **Spernakit note**: Components that call `useQuery` with the same key already share one request (4.3), so that is **not** a finding and needs no shared promise. This rule covers data that does not come from TanStack Query. The promise passed to `use()` must be created outside render or come from a cache: one created during render is new on every render, so it fetches again and shows the Suspense fallback again.
+
+❌ **Incorrect** (new promise and new request on every render):
 
 ```tsx
 function Dashboard() {
+	const userPromise = getUser(); // Runs again whenever Dashboard renders
+
 	return (
-		<div>
-			<Header />
-			<UserStats />
-			<RecentActivity />
-		</div>
+		<Suspense fallback={<Skeleton />}>
+			<UserStats userPromise={userPromise} />
+			<RecentActivity userPromise={userPromise} />
+		</Suspense>
 	);
-}
-
-function UserStats() {
-	const { data } = useQuery({ queryKey: ['user'], queryFn: getUser });
-	// Fetches user
-}
-
-function RecentActivity() {
-	const { data } = useQuery({ queryKey: ['user'], queryFn: getUser });
-	// Fetches user again
 }
 ```
 
-✅ **Correct** (single fetch shared across components):
+✅ **Correct** (one cached promise shared across components):
 
 ```tsx
-function Dashboard() {
-	const userPromise = getUser(); // Start once
+import { Suspense, use } from 'react';
 
+let userPromise: Promise<User> | undefined;
+const loadUser = () => (userPromise ??= getUser()); // Same promise on every render
+
+function Dashboard() {
 	return (
 		<div>
 			<Header />
 			<Suspense fallback={<Skeleton />}>
-				<UserStats userPromise={userPromise} />
-				<RecentActivity userPromise={userPromise} />
+				<UserStats userPromise={loadUser()} />
+				<RecentActivity userPromise={loadUser()} />
 			</Suspense>
 		</div>
 	);
 }
-
-import { use } from 'react';
 
 function UserStats({ userPromise }: { userPromise: Promise<User> }) {
 	const user = use(userPromise); // Unwraps shared promise
@@ -402,6 +393,8 @@ function RecentActivity({ userPromise }: { userPromise: Promise<User> }) {
 	return <div>{user.lastActivity}</div>;
 }
 ```
+
+A cached promise also keeps a rejection and the previous user's data: clear it after a failure, a write, and a logout, and put an Error Boundary around the consumers.
 
 **When NOT to use this pattern**:
 
@@ -433,15 +426,17 @@ import { Button, TextField } from '@mui/material'; // Loads 2,225 modules, ~4.2s
 ✅ **Correct** (imports only what you need):
 
 ```tsx
-import Check from 'lucide-react/dist/esm/icons/check';
-import X from 'lucide-react/dist/esm/icons/x';
-import Menu from 'lucide-react/dist/esm/icons/menu'; // Loads only 3 modules (~2KB vs ~1MB)
+import Check from 'lucide-react/icons/check';
+import X from 'lucide-react/icons/x';
+import Menu from 'lucide-react/icons/menu'; // Loads only 3 modules
 
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
 ```
 
-> **Note**: Next.js has `optimizePackageImports` to auto-transform barrel imports. Spernakit apps use `lucideDirectImportsPlugin` in `vite.config.ts` to automatically transform lucide-react barrel imports to direct imports at build time. If this plugin is present, barrel import findings for lucide-react are resolved at the build level. For other libraries without a plugin, always use direct imports.
+> **Note**: Next.js has `optimizePackageImports` to auto-transform barrel imports. Spernakit apps use `lucideDirectImportsPlugin` in `vite.config.ts` to automatically transform lucide-react barrel imports to direct imports at build time. If this plugin is present, barrel import findings for lucide-react are resolved at the build level. For other libraries without a plugin, use direct imports, and check that the library ships types for the path: older `lucide-react` versions have no typed `icons/*` path.
+
+> **Audit scope (Vite)**: A production build drops the unused exports of a package that declares `"sideEffects": false`, as `lucide-react` does. A barrel import of such a package costs build and dev-server time, not bundle size: report it as **Low** unless the built chunk contains the unused modules.
 
 ### 2.2 Conditional Module Loading
 
@@ -476,9 +471,9 @@ function AnimationPlayer({
 
 ### 2.3 Defer Non-Critical Third-Party Libraries
 
-**Impact: MEDIUM** (loads after hydration)
+**Impact: MEDIUM** (loads after the initial render)
 
-Analytics, logging, and error tracking don't block user interaction. Load them after hydration.
+Analytics, logging, and error tracking don't block user interaction. Load them after hydration, or in a client SPA after the first render.
 
 ❌ **Incorrect** (blocks initial bundle):
 
@@ -506,7 +501,7 @@ const Analytics = lazy(() =>
 	import('@vercel/analytics/react').then((m) => ({ default: m.Analytics })),
 );
 
-function App() {
+function App({ children }: { children: React.ReactNode }) {
 	return (
 		<>
 			{children}
@@ -622,7 +617,7 @@ function EditorButton({ onClick }: { onClick: () => void }) {
 
 Optimizing server-side data fetching and caching eliminates waterfalls and reduces response times.
 
-> **Spernakit note**: Most rules in this section originate from Next.js RSC/Server Actions patterns. **3.1 (Endpoint Auth)**, **3.2 (LRU Caching)**, **3.3 (Parallel Nested Data Fetching)**, **3.4 (Fire-and-Forget Non-Blocking Operations)**, and **3.5 (Avoid Shared Module State for Request Data)** directly apply to spernakit's Elysia backend. The remaining RSC-specific rules (3.6-3.10) are retained for reference when auditing Next.js codebases but are marked as N/A for spernakit.
+> **Spernakit note**: Most rules in this section originate from Next.js RSC/Server Actions patterns. **3.1 (Endpoint Auth)**, **3.2 (LRU Caching)**, **3.3 (Parallel Nested Data Fetching)**, **3.4 (Fire-and-Forget Non-Blocking Operations)**, **3.5 (Avoid Shared Module State for Request Data)**, and **3.6 (Hoist Static I/O)** directly apply to spernakit's Elysia backend. The remaining RSC-specific rules (3.7-3.10) are retained for reference when auditing Next.js codebases but are marked as N/A for spernakit.
 
 ### 3.1 Authenticate Every Backend Endpoint
 
@@ -641,17 +636,16 @@ app.delete('/api/users/:id', async ({ params }) => {
 });
 ```
 
-✅ **Correct** (Elysia guard):
+✅ **Correct** (guard set as a route option by the auth plugin's macro):
 
 ```typescript
-app.group('/api/users', (app) =>
-	app
-		.use(requireAuth)
-		.use(requireRoleFresh('ADMIN'))
-		.delete('/:id', async ({ params }) => {
-			await db.delete(users).where(eq(users.id, params.id));
-			return { success: true };
-		}),
+const userRoutes = new Elysia({ prefix: '/users' }).use(authPlugin).delete(
+	'/:id',
+	async ({ params }) => {
+		await db.delete(users).where(eq(users.id, params.id));
+		return { success: true };
+	},
+	{ params: t.Object({ id: t.Numeric() }), requireRole: 'ADMIN' },
 );
 ```
 
@@ -683,6 +677,8 @@ export async function getUser(id: number) {
 	return user ?? null;
 }
 ```
+
+Every write to the data must evict its entry, and an authorization check must not read a role or session status from such a cache.
 
 ### 3.3 Parallel Nested Data Fetching
 
@@ -723,7 +719,7 @@ Schedule side effects (logging, analytics, notifications) without blocking the r
 app.post('/api/orders', async ({ body, user }) => {
 	const order = await createOrder(body, user.id);
 	await sendConfirmationEmail(order); // Blocks response until email sends
-	await logAuditEvent({ action: 'ORDER_CREATED', orderId: order.id }); // Blocks again
+	await trackAnalytics({ event: 'order_created', orderId: order.id }); // Blocks again
 	return dataResponse(order);
 });
 ```
@@ -738,15 +734,15 @@ app.post('/api/orders', async ({ body, user }) => {
 	sendConfirmationEmail(order).catch((err) =>
 		logger.error({ err, orderId: order.id }, 'Failed to send confirmation email'),
 	);
-	logAuditEvent({ action: 'ORDER_CREATED', orderId: order.id }).catch((err) =>
-		logger.error({ err }, 'Failed to log audit event'),
+	trackAnalytics({ event: 'order_created', orderId: order.id }).catch((err) =>
+		logger.error({ err }, 'Failed to record analytics'),
 	);
 
 	return dataResponse(order);
 });
 ```
 
-> **Important**: Always attach `.catch()` to fire-and-forget promises to prevent unhandled rejection crashes. Use `logger.error()` for observability.
+> **Important**: Always attach `.catch()` to fire-and-forget promises to prevent unhandled rejection crashes. Use `logger.error()` for observability. A record that must exist, such as a security audit entry, is not a side effect: write it with the operation itself, because unawaited work is lost when the process stops.
 
 ### 3.5 Avoid Shared Module State for Request Data
 
@@ -778,21 +774,47 @@ app.get('/api/profile', async ({ headers }) => {
 });
 ```
 
-> **Spernakit note**: The web backend runs SQLite in a Bun worker and uses request-scoped context. Module-level mutable state holding per-request data would be a real cross-request leak. Use Elysia's `derive`/`resolve` and the request context, never module-scope assignment, for per-request values.
+> **Spernakit note**: Use Elysia's `derive`/`resolve` and the request context, never module-scope assignment, for per-request values.
+
+### 3.6 Hoist Static I/O to Module Level
+
+**Impact: HIGH** (avoids repeated file/network I/O per request)
+
+> **Skill rule**: `server-hoist-static-io`
+
+A file that is the same for every request (template, font, logo, fixed configuration) is read once when the module loads, not in the handler.
+
+❌ **Incorrect** (reads the template on every request):
+
+```typescript
+app.get('/api/reports/:id', async ({ params }) => {
+	const template = await Bun.file('./templates/report.html').text();
+	return renderReport(template, params.id);
+});
+```
+
+✅ **Correct** (reads it once at startup):
+
+```typescript
+const template = await Bun.file('./templates/report.html').text();
+
+app.get('/api/reports/:id', ({ params }) => renderReport(template, params.id));
+```
+
+Do not hoist data that differs per request or user, files that change while the server runs (use a cache with a TTL), or files too large to keep in memory.
 
 ---
 
-### 3.6-3.10 RSC-Only Rules (Next.js Reference)
+### 3.7-3.10 RSC-Only Rules (Next.js Reference)
 
 > **N/A for spernakit**: these rules apply only to Next.js with React Server Components. Retained for reference when auditing Next.js codebases.
 
 | #    | Skill Rule ID              | Rule                              | Summary                                                    |
 | ---- | -------------------------- | --------------------------------- | ---------------------------------------------------------- |
-| 3.6  | `server-dedup-props`       | Avoid duplicate RSC serialization | RSC deduplicates by reference; transform in client         |
-| 3.7  | `server-serialization`     | Minimize RSC→client data          | Only pass fields the client component uses                 |
-| 3.8  | `server-parallel-fetching` | Parallel RSC fetching             | Restructure async server components for parallel execution |
-| 3.9  | `server-cache-react`       | React.cache() deduplication       | Per-request dedup for auth/DB queries in RSC               |
-| 3.10 | `server-hoist-static-io`   | Hoist static I/O                  | Load fonts/logos at module level in RSC                    |
+| 3.7  | `server-dedup-props`       | Avoid duplicate RSC serialization | RSC deduplicates by reference; transform in client         |
+| 3.8  | `server-serialization`     | Minimize RSC→client data          | Only pass fields the client component uses                 |
+| 3.9  | `server-parallel-fetching` | Parallel RSC fetching             | Restructure async server components for parallel execution |
+| 3.10 | `server-cache-react`       | React.cache() deduplication       | Per-request dedup for auth/DB queries in RSC               |
 
 ---
 
@@ -813,21 +835,22 @@ Use centralized event listener management to avoid duplicate listeners.
 ```typescript
 const keyCallbacks = new Map<string, Set<() => void>>();
 
+function handleKeydown(e: KeyboardEvent) {
+	if (e.metaKey) keyCallbacks.get(e.key)?.forEach((callback) => callback());
+}
+
 function useKeyboardShortcut(key: string, callback: () => void) {
 	useEffect(() => {
-		if (!keyCallbacks.has(key)) {
-			keyCallbacks.set(key, new Set());
-		}
-		keyCallbacks.get(key)!.add(callback);
+		// The first subscriber attaches the one shared listener
+		if (keyCallbacks.size === 0) window.addEventListener('keydown', handleKeydown);
+		const callbacks = keyCallbacks.get(key) ?? new Set<() => void>();
+		callbacks.add(callback);
+		keyCallbacks.set(key, callbacks);
 
 		return () => {
-			const set = keyCallbacks.get(key);
-			if (set) {
-				set.delete(callback);
-				if (set.size === 0) {
-					keyCallbacks.delete(key);
-				}
-			}
+			callbacks.delete(callback);
+			if (callbacks.size === 0) keyCallbacks.delete(key);
+			if (keyCallbacks.size === 0) window.removeEventListener('keydown', handleKeydown);
 		};
 	}, [key, callback]);
 }
@@ -839,24 +862,28 @@ function useKeyboardShortcut(key: string, callback: () => void) {
 
 Add `{ passive: true }` to touch and wheel event listeners to enable immediate scrolling.
 
+> **Audit scope**: Not a finding: a listener that calls `preventDefault()` (custom swipe or zoom needs `passive: false`), a `scroll` listener (the event cannot be canceled, so it never blocks scrolling), and `wheel`, `touchstart`, or `touchmove` on `window`, `document`, or `document.body`, which are passive by default. The rule is about listeners on other elements.
+
 ❌ **Incorrect**:
 
 ```typescript
 useEffect(() => {
-  const handleWheel = (e: WheelEvent) => console.log(e.deltaY)
-  document.addEventListener('wheel', handleWheel)  {/* Blocks scroll */}
-  return () => document.removeEventListener('wheel', handleWheel)
-}, [])
+	const panel = panelRef.current;
+	const handleWheel = (e: WheelEvent) => console.log(e.deltaY);
+	panel?.addEventListener('wheel', handleWheel); // Blocks scroll
+	return () => panel?.removeEventListener('wheel', handleWheel);
+}, []);
 ```
 
 ✅ **Correct**:
 
 ```typescript
 useEffect(() => {
-  const handleWheel = (e: WheelEvent) => console.log(e.deltaY)
-  document.addEventListener('wheel', handleWheel, { passive: true })  {/* Non-blocking */}
-  return () => document.removeEventListener('wheel', handleWheel)
-}, [])
+	const panel = panelRef.current;
+	const handleWheel = (e: WheelEvent) => console.log(e.deltaY);
+	panel?.addEventListener('wheel', handleWheel, { passive: true }); // Non-blocking
+	return () => panel?.removeEventListener('wheel', handleWheel);
+}, []);
 ```
 
 ### 4.3 Use TanStack Query for Automatic Deduplication
@@ -905,8 +932,8 @@ Add version prefix to keys and store only needed fields.
 ❌ **Incorrect**:
 
 ```typescript
-localStorage.setItem('userConfig', JSON.stringify(fullUserObject))  {/* No version, stores everything */}
-const data = localStorage.getItem('userConfig')
+localStorage.setItem('userConfig', JSON.stringify(fullUserObject)); // No version, stores everything
+const data = localStorage.getItem('userConfig');
 ```
 
 ✅ **Correct**:
@@ -918,7 +945,7 @@ function saveConfig(config: { theme: string; language: string }) {
 	try {
 		localStorage.setItem(`userConfig:${VERSION}`, JSON.stringify(config));
 	} catch {
-		// Handle quota exceeded, incognito mode, etc.
+		// Storage blocked by the browser, or quota exceeded
 	}
 }
 
@@ -932,7 +959,9 @@ function loadConfig() {
 }
 ```
 
-⚠️ **Always wrap in try-catch**: `getItem()` and `setItem()` throw in incognito mode or when quota exceeded.
+⚠️ **Always wrap in try-catch**: Access to `localStorage` throws when the browser blocks storage, and `setItem()` also throws when the quota is exceeded.
+
+> **Spernakit note**: A Zustand `persist` store with `version` and `migrate` is versioned, and `partialize` limits what it stores.
 
 ### 4.5 TanStack Query Cache Hygiene
 
@@ -942,8 +971,10 @@ function loadConfig() {
 
 Deduplication (4.3) is only half the story; the cache must also be _invalidated and keyed_ correctly. Audit `useQuery`/`useMutation` usage for:
 
-- **Stable, structured query keys**: Keys must be serializable arrays that include every input the query depends on (`['runs', projectId, { status }]`), not interpolated strings. A key that omits a dependency serves stale data across that dimension; an unstable inline-object key fragments the cache.
-- **Targeted invalidation after mutations**: On `onSuccess`, invalidate the **specific** affected keys, not the whole cache. Broad `invalidateQueries()` with no key refetches everything and causes request storms.
+- **Stable, structured query keys**: Keys must be serializable arrays that include every input the query depends on (`['runs', projectId, { status }]`), not interpolated strings. A key that omits a dependency serves stale data across that dimension. Keys are hashed by content, so an inline object is fine; a value that differs on every render (`Date.now()`) fragments the cache.
+- **Targeted invalidation after mutations**: On `onSuccess`, invalidate the **specific** affected keys, not the whole cache. Broad `invalidateQueries()` with no key marks every query stale and refetches all active ones at once.
+- **Every view of the changed record**: List the other keys that show the same record (detail, list, count, header widget, history) and confirm that the mutation updates or invalidates each. A missed key keeps old data on screen until its `staleTime` runs out; this is a frequent real finding.
+- **Result belongs to the current input**: While an input is debounced or `keepPreviousData` is set, the result on screen answers an earlier input. It must not enable a submit or state a fact about the current one (check `isPlaceholderData`, or compare the debounced value with the input).
 - **Optimistic-update rollback**: Optimistic `setQueryData` must capture the previous value and restore it in `onError`, and reconcile in `onSettled`. Missing rollback leaves the UI desynced from the server on failure.
 - **Explicit `staleTime` for slow/expensive queries**: The default `staleTime: 0` refetches on every mount/focus. Set a deliberate `staleTime` for data that does not change every second.
 
@@ -952,7 +983,7 @@ Deduplication (4.3) is only half the story; the cache must also be _invalidated 
 ```tsx
 const mutation = useMutation({
 	mutationFn: updateRun,
-	onSuccess: () => queryClient.invalidateQueries(), // Refetches the ENTIRE cache
+	onSuccess: () => queryClient.invalidateQueries(), // Marks the ENTIRE cache stale
 });
 ```
 
@@ -981,7 +1012,7 @@ const mutation = useMutation({
 
 Reducing unnecessary re-renders minimizes wasted computation and improves UI responsiveness.
 
-> **Spernakit note**: All spernakit apps use Zustand for client state. Use selectors to subscribe to specific state slices (`useStore(state => state.field)`) rather than the entire store (`useStore()`), which subscribes to all state changes. React Compiler handles most memoization automatically; see [React Compiler Impact](#react-compiler-impact) for which rules become informational-only.
+> **Spernakit note**: All spernakit apps use Zustand for client state. Use selectors to subscribe to specific state slices (`useStore(state => state.field)`) rather than the entire store (`useStore()`), which subscribes to all state changes. A selector that builds a new object or array on each call needs `useShallow`; in Zustand 5 it otherwise re-renders without end. React Compiler handles most memoization automatically; see [React Compiler Impact](#react-compiler-impact) for which rules become informational-only.
 
 ### 5.1 Defer State Reads to Usage Point
 
@@ -993,7 +1024,7 @@ Don't subscribe to dynamic state if you only read it inside callbacks.
 
 ```tsx
 function ShareButton({ chatId }: { chatId: string }) {
-	const searchParams = useSearchParams();
+	const [searchParams] = useSearchParams();
 
 	const handleShare = () => {
 		const ref = searchParams.get('ref');
@@ -1056,7 +1087,7 @@ function Profile({ user, loading }: Props) {
 }
 ```
 
-> **Note**: If React Compiler is verified compiling (see [React Compiler Impact](#react-compiler-impact)), manual memoization is handled automatically. **Suppress** this rule in compiler-enabled projects; only flag if the component uses `'use no memo'` or has a profiled, measurable hot path the compiler failed to optimize.
+> **Note**: If React Compiler is verified compiling (see [React Compiler Impact](#react-compiler-impact)), manual memoization is handled automatically, and the early return only has to stand above the expensive work. **Suppress** this rule in compiler-enabled projects; only flag if the component uses `'use no memo'` or has a profiled, measurable hot path the compiler failed to optimize.
 
 ### 5.3 Narrow Effect Dependencies
 
@@ -1068,17 +1099,19 @@ Specify primitive dependencies instead of objects to minimize effect re-runs.
 
 ```tsx
 useEffect(() => {
-  console.log(user.id)
-}, [user])  {/* Re-runs when ANY user field changes */}
+	console.log(user.id);
+}, [user]); // Re-runs when ANY user field changes
 ```
 
 ✅ **Correct** (re-runs only when id changes):
 
 ```tsx
 useEffect(() => {
-  console.log(user.id)
-}, [user.id])  {/* Re-runs only when id changes */}
+	console.log(user.id);
+}, [user.id]); // Re-runs only when id changes
 ```
+
+The object returned by `useQuery` is new on every render, and `dataUpdatedAt` changes on every refetch. Depend on `data` or a field of it: TanStack Query keeps that reference while the content is unchanged.
 
 ### 5.4 Subscribe to Derived State
 
@@ -1090,9 +1123,9 @@ Subscribe to derived boolean state instead of continuous values to reduce re-ren
 
 ```tsx
 function Sidebar() {
-  const width = useWindowWidth()  {/* Updates continuously */}
-  const isMobile = width < 768
-  return <nav className={isMobile ? 'mobile' : 'desktop'} />
+	const width = useWindowWidth(); // Updates continuously
+	const isMobile = width < 768;
+	return <nav className={isMobile ? 'mobile' : 'desktop'} />;
 }
 ```
 
@@ -1100,44 +1133,48 @@ function Sidebar() {
 
 ```tsx
 function Sidebar() {
-  const isMobile = useMediaQuery('(max-width: 767px)')  {/* Only updates on boolean change */}
-  return <nav className={isMobile ? 'mobile' : 'desktop'} />
+	const isMobile = useMediaQuery('(max-width: 767px)'); // Only updates on boolean change
+	return <nav className={isMobile ? 'mobile' : 'desktop'} />;
 }
 ```
 
 ### 5.5 Use Functional setState Updates
 
-**Impact: MEDIUM** (prevents stale closures and unnecessary callback recreations)
+**Impact: MEDIUM** (prevents stale closures)
 
-Use functional update form when updating state based on current state value.
+Use functional update form when updating state based on current state value. React Compiler does not replace this rule: a callback still sees the state of the render that created it.
 
-❌ **Incorrect** (requires state as dependency):
-
-```tsx
-function TodoList() {
-  const [items, setItems] = useState(initialItems)
-
-  const addItems = useCallback((newItems: Item[]) => {
-    setItems([...items, ...newItems])
-  }, [items])  {/* Recreated on every items change */}
-
-  return <ItemsEditor items={items} onAdd={addItems} />
-}
-```
-
-✅ **Correct** (stable callback, no dependencies):
+❌ **Incorrect** (loses items added while the request ran):
 
 ```tsx
 function TodoList() {
-  const [items, setItems] = useState(initialItems)
+	const [items, setItems] = useState(initialItems);
 
-  const addItems = useCallback((newItems: Item[]) => {
-    setItems(curr => [...curr, ...newItems])  {/* Always uses latest state */}
-  }, [])  {/* Stable callback */}
+	const addItem = async (draft: Draft) => {
+		const saved = await saveItem(draft);
+		setItems([...items, saved]); // `items` is from the render that started the call
+	};
 
-  return <ItemsEditor items={items} onAdd={addItems} />
+	return <ItemsEditor items={items} onAdd={addItem} />;
 }
 ```
+
+✅ **Correct** (always uses the latest state):
+
+```tsx
+function TodoList() {
+	const [items, setItems] = useState(initialItems);
+
+	const addItem = async (draft: Draft) => {
+		const saved = await saveItem(draft);
+		setItems((curr) => [...curr, saved]);
+	};
+
+	return <ItemsEditor items={items} onAdd={addItem} />;
+}
+```
+
+Where the compiler is not running, the functional form also lets `useCallback` drop the state from its dependencies.
 
 ### 5.6 Use Lazy State Initialization
 
@@ -1149,10 +1186,10 @@ Pass a function to `useState` for expensive initial values.
 
 ```tsx
 function UserProfile() {
-  const [settings, setSettings] = useState(
-    JSON.parse(localStorage.getItem('settings') || '{}')  {/* Parses on every render */}
-  )
-  return <SettingsForm settings={settings} onChange={setSettings} />
+	const [settings, setSettings] = useState(
+		JSON.parse(localStorage.getItem('settings') || '{}'), // Parses on every render
+	);
+	return <SettingsForm settings={settings} onChange={setSettings} />;
 }
 ```
 
@@ -1160,11 +1197,11 @@ function UserProfile() {
 
 ```tsx
 function UserProfile() {
-  const [settings, setSettings] = useState(() => {
-    const stored = localStorage.getItem('settings')
-    return stored ? JSON.parse(stored) : {}  {/* Parses only on initial render */}
-  })
-  return <SettingsForm settings={settings} onChange={setSettings} />
+	const [settings, setSettings] = useState(() => {
+		const stored = localStorage.getItem('settings');
+		return stored ? JSON.parse(stored) : {}; // Parses only on initial render
+	});
+	return <SettingsForm settings={settings} onChange={setSettings} />;
 }
 ```
 
@@ -1315,7 +1352,7 @@ If a side effect is triggered by a specific user action, run it in the event han
 ```tsx
 function Form() {
 	const [submitted, setSubmitted] = useState(false);
-	const theme = useContext(ThemeContext);
+	const theme = use(ThemeContext);
 
 	useEffect(() => {
 		if (submitted) {
@@ -1332,7 +1369,7 @@ function Form() {
 
 ```tsx
 function Form() {
-	const theme = useContext(ThemeContext);
+	const theme = use(ThemeContext);
 
 	function handleSubmit() {
 		post('/api/register');
@@ -1500,7 +1537,7 @@ useEffect(() => {
 }, [pageTitle]);
 ```
 
-> **Note**: If React Compiler is verified compiling (see [React Compiler Impact](#react-compiler-impact)), it automatically optimizes dependency tracking. **Suppress** this rule in compiler-enabled projects; only flag if there is a profiled, measurable performance issue.
+> **Note**: React Compiler does not replace this rule. It can memoize a chain such as `filter` then `toSorted` as **one** step, because it cannot know that the second call leaves the first result alone, and it never splits an effect. In compiler-enabled projects, flag a combined **computation** only with a profiled, measurable cost (move the expensive step into its own component or hook, or use `useMemo`); flag an **effect** that mixes unrelated work in every project.
 
 ### 5.15 Use useDeferredValue for Expensive Derived Renders
 
@@ -1549,7 +1586,9 @@ function Search({ items }: { items: Item[] }) {
 }
 ```
 
-**When to use**: Filtering/searching large lists, expensive visualizations reacting to input, any derived state that causes noticeable render delays. Always wrap the expensive computation in `useMemo` with the deferred value as dependency.
+**When to use**: Filtering/searching large lists, expensive visualizations reacting to input, any derived state that causes noticeable render delays. Without React Compiler, the computation needs `useMemo` with the deferred value as dependency, or it still runs on every render; where the compiler is verified compiling, write it without `useMemo`.
+
+**Not a debounce**: A deferred value in a query key still sends a request for each keystroke. Debounce the value to reduce requests.
 
 ---
 
@@ -1608,7 +1647,7 @@ Apply `content-visibility: auto` to defer off-screen rendering.
 }
 ```
 
-For 1000 messages, browser skips layout/paint for ~990 off-screen items (10× faster initial render).
+For 1000 messages, browser skips layout/paint for ~990 off-screen items (10× faster initial render). Paged and virtualized lists do not render those items and need nothing here.
 
 ### 6.3 Hoist Static JSX Elements
 
@@ -1634,7 +1673,7 @@ function Container() {
 }
 ```
 
-> **Note**: If React Compiler is verified compiling (see [React Compiler Impact](#react-compiler-impact)), the compiler automatically hoists static JSX elements. **Suppress** this rule in compiler-enabled projects; only flag if the component uses `'use no memo'`.
+> **Note**: If React Compiler is verified compiling (see [React Compiler Impact](#react-compiler-impact)), the compiler automatically caches static JSX elements. **Suppress** this rule in compiler-enabled projects; only flag if the component uses `'use no memo'`.
 
 ### 6.4 Optimize SVG Precision
 
@@ -1664,66 +1703,57 @@ bunx svgo --precision=1 --multipass icon.svg
 
 **Impact: MEDIUM** (avoids visual flicker)
 
-When rendering content that depends on client-side storage (e.g., theme preference), inject a synchronous inline script that updates the DOM before React renders. This originates from SSR hydration mismatch prevention but applies equally to client SPAs for theme initialization.
+When rendering content that depends on client-side storage (e.g., theme preference), run a synchronous inline script that updates the DOM before React renders. This originates from SSR hydration mismatch prevention but applies equally to client SPAs for theme initialization. In a client SPA the script belongs in `index.html`: a `<script>` that a component renders on the client never executes.
 
 ❌ **Incorrect** (visual flickering):
 
 ```tsx
 function ThemeWrapper({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState('light')
+	const [theme, setTheme] = useState('light');
 
-  useEffect(() => {
-    const stored = localStorage.getItem('theme')
-    if (stored) setTheme(stored)  {/* Runs after hydration - causes flash */}
-  }, [])
+	useEffect(() => {
+		const stored = localStorage.getItem('theme');
+		if (stored) setTheme(stored); // Runs after the first paint - causes flash
+	}, []);
 
-  return <div className={theme}>{children}</div>
+	return <div className={theme}>{children}</div>;
 }
 ```
 
-✅ **Correct** (no flicker, no hydration mismatch):
+✅ **Correct** (in `index.html`, before the module script):
 
-```tsx
-function ThemeWrapper({ children }: { children: ReactNode }) {
-	return (
-		<>
-			<div id="theme-wrapper">{children}</div>
-			<script
-				dangerouslySetInnerHTML={{
-					__html: `
-            (function() {
-              try {
-                var theme = localStorage.getItem('theme') || 'light';
-                var el = document.getElementById('theme-wrapper');
-                if (el) el.className = theme;
-              } catch (e) {}
-            })();
-          `,
-				}}
-			/>
-		</>
-	);
-}
+```html
+<script>
+	try {
+		const saved = localStorage.getItem('theme');
+		const isDark = saved
+			? saved === 'dark'
+			: matchMedia('(prefers-color-scheme: dark)').matches;
+		document.documentElement.classList.toggle('dark', isDark);
+	} catch {}
+</script>
 ```
+
+Check three things: the first visit without a saved choice follows the system setting, the script reads the same storage key and shape as the store, and a Content Security Policy without `'unsafe-inline'` carries the script's current hash.
 
 ### 6.6 Use Activity Component for Show/Hide
 
 **Impact: MEDIUM** (preserves component state)
 
-Use React's `<Activity>` API (formerly `<Offscreen>`) to preserve hidden component state instead of unmounting.
+Use React's `<Activity>` to preserve hidden component state instead of unmounting. Flag a plain conditional only where losing the state or rebuilding an expensive subtree is a real cost.
 
-> **Spernakit note**: `<Activity>` is available as a stable export in React 19.2+ (the current
-> Spernakit manifest pins `react` 19.2.8). It takes a `mode="visible" | "hidden"` prop: a `hidden`
-> Activity unmounts its effects but preserves component state and DOM, so reopening it restores
-> the prior state without a remount. CSS `display: none` with state lifted to Zustand remains a
-> valid alternative when you also need the DOM to stay laid out.
+> **Spernakit note**: `<Activity>` is stable since React 19.2. It takes a `mode="visible" | "hidden"`
+> prop: a `hidden` Activity hides its children with `display: none` and cleans up their effects but
+> preserves component state and DOM, so reopening it restores the prior state without a remount.
+> A panel hidden only with CSS keeps its effects, polling, and requests running; report that where
+> the panel does such work unseen.
 
 ❌ **Incorrect** (unmounts and loses state):
 
 ```tsx
-function Panel({ show }) {
-  if (!show) return null  {/* Component unmounts, state lost */}
-  return <div>Content</div>
+function Panel({ show }: { show: boolean }) {
+	if (!show) return null; // Component unmounts, state lost
+	return <div>Content</div>;
 }
 ```
 
@@ -1732,7 +1762,7 @@ function Panel({ show }) {
 ```tsx
 import { Activity } from 'react'; // Stable in React 19.2+
 
-function Panel({ show }) {
+function Panel({ show }: { show: boolean }) {
 	return (
 		<Activity mode={show ? 'visible' : 'hidden'}>
 			<div>Content</div> {/* State preserved when hidden */}
@@ -1777,6 +1807,8 @@ function Badge({ count }: { count: number }) {
 
 Use `useTransition` instead of manual `useState` for loading states. Provides built-in `isPending` and automatic transition management.
 
+> **Spernakit note**: Server state belongs in TanStack Query, whose `isPending`/`isFetching` already replace a manual flag, and whose key keeps a late answer from overwriting a newer one; a hand-written transition does not. For form submissions use `useActionState` (result and pending state) and, where the outcome is shown early, `useOptimistic`.
+
 ❌ **Incorrect** (manual loading state):
 
 ```tsx
@@ -1807,13 +1839,13 @@ function SearchResults() {
 import { useTransition, useState } from 'react';
 
 function SearchResults() {
-	const [results, setResults] = useState([]);
+	const [results, setResults] = useState<Result[]>([]);
 	const [isPending, startTransition] = useTransition();
 
 	const handleSearch = (value: string) => {
 		startTransition(async () => {
 			const data = await fetchResults(value);
-			setResults(data);
+			startTransition(() => setResults(data)); // After `await`, wrap the update again
 		});
 	};
 
@@ -1858,23 +1890,7 @@ function App() {
 }
 ```
 
-✅ **Correct** (preload modules on hover for code-split routes):
-
-```tsx
-import { preloadModule } from 'react-dom';
-
-function Navigation() {
-	const preloadDashboard = () => {
-		preloadModule('/dashboard.js', { as: 'script' });
-	};
-
-	return (
-		<a href="/dashboard" onMouseEnter={preloadDashboard}>
-			Dashboard
-		</a>
-	);
-}
-```
+> **Spernakit note**: In a client SPA these calls run only after the bundle has loaded, so a resource needed for the first paint is hinted with `<link>` in `index.html`. For a code-split route do not pass a path to `preloadModule`: Vite's chunk names carry a hash. Call the route's `import()` on hover or focus instead (2.6).
 
 ### 6.10 Use defer or async on Script Tags
 
@@ -1891,25 +1907,25 @@ Use `defer` for scripts that depend on DOM or other scripts. Use `async` for ind
 
 ❌ **Incorrect** (blocks rendering):
 
-```tsx
+```html
 <head>
-	<script src="https://example.com/analytics.js" />
-	<script src="/scripts/utils.js" />
+	<script src="https://example.com/analytics.js"></script>
+	<script src="/scripts/utils.js"></script>
 </head>
 ```
 
 ✅ **Correct** (non-blocking):
 
-```tsx
+```html
 <head>
-	{/* Independent script - use async */}
-	<script src="https://example.com/analytics.js" async />
-	{/* DOM-dependent script - use defer */}
-	<script src="/scripts/utils.js" defer />
+	<!-- Independent script - use async -->
+	<script async src="https://example.com/analytics.js"></script>
+	<!-- DOM-dependent script - use defer -->
+	<script defer src="/scripts/utils.js"></script>
 </head>
 ```
 
-> **Spernakit note**: Vite handles script injection for your app bundle automatically. This rule applies to any third-party scripts loaded via `<script>` tags in `index.html` or injected dynamically.
+> **Spernakit note**: Vite handles script injection for your app bundle automatically, and `type="module"` scripts are deferred by default. This rule applies to any third-party scripts loaded via `<script>` tags in `index.html` or injected dynamically. An inline script that must run before the first paint (6.5) is meant to block.
 
 ---
 
@@ -1963,7 +1979,7 @@ Prefer CSS classes over inline styles when possible. CSS files are cached by the
 
 ### 7.2 Build Index Maps for Repeated Lookups
 
-**Impact: HIGH** (O(1) lookup instead of O(n))
+**Impact: LOW-MEDIUM** (O(1) lookup instead of O(n))
 
 Build index maps for repeated lookups in arrays.
 
@@ -1971,19 +1987,19 @@ Build index maps for repeated lookups in arrays.
 
 ```typescript
 for (const item of items) {
-  const user = users.find(u => u.id === item.userId)  {/* O(n) per item */}
-  console.log(user?.name)
+	const user = users.find((u) => u.id === item.userId); // O(n) per item
+	console.log(user?.name);
 }
 ```
 
 ✅ **Correct** (O(1) lookup):
 
 ```typescript
-const userMap = new Map(users.map(u => [u.id, u]))  {/* O(n) once */}
+const userMap = new Map(users.map((u) => [u.id, u])); // O(n) once
 
 for (const item of items) {
-  const user = userMap.get(item.userId)  {/* O(1) per item */}
-  console.log(user?.name)
+	const user = userMap.get(item.userId); // O(1) per item
+	console.log(user?.name);
 }
 ```
 
@@ -2007,10 +2023,10 @@ for (let i = 0; i < array.length; i++) {
 
 ```typescript
 for (let i = 0; i < array.length; i++) {
-  const nested = array[i].nested  {/* Cache once */}
-  for (let j = 0; j < nested.length; j++) {
-    console.log(nested[j])
-  }
+	const nested = array[i].nested; // Cache once
+	for (let j = 0; j < nested.length; j++) {
+		console.log(nested[j]);
+	}
 }
 ```
 
@@ -2018,63 +2034,75 @@ for (let i = 0; i < array.length; i++) {
 
 **Impact: MEDIUM** (avoids redundant computation)
 
-Cache expensive function call results.
+Use a module-level Map when an expensive function is called many times with the same inputs. React Compiler does not do this: it does not share results between components or calls.
 
 ❌ **Incorrect**:
 
-```typescript
-for (const item of items) {
-  const transformed = expensiveTransform(item)  {/* Called on every iteration */}
-  process(transformed)
+```tsx
+function ProjectList({ projects }: { projects: Project[] }) {
+	// slugify() runs again for every repeated name
+	return projects.map((p) => <ProjectCard key={p.id} slug={slugify(p.name)} />);
 }
 ```
 
 ✅ **Correct**:
 
-```typescript
-const transformed = items.map(expensiveTransform)  {/* Called once per item */}
+```tsx
+const slugCache = new Map<string, string>();
 
-for (const result of transformed) {
-  process(result)
+function cachedSlugify(text: string): string {
+	let slug = slugCache.get(text);
+	if (slug === undefined) {
+		slug = slugify(text);
+		slugCache.set(text, slug);
+	}
+	return slug;
+}
+
+function ProjectList({ projects }: { projects: Project[] }) {
+	return projects.map((p) => <ProjectCard key={p.id} slug={cachedSlugify(p.name)} />);
 }
 ```
 
+Such a cache never shrinks: use it only where the set of inputs is small, and only for a measured cost.
+
 ### 7.5 Cache Storage API Calls
 
-**Impact: MEDIUM** (reduces synchronous I/O)
+**Impact: LOW-MEDIUM** (reduces synchronous I/O)
 
 Cache localStorage/sessionStorage reads in hot code paths.
 
 ❌ **Incorrect**:
 
 ```typescript
-function render() {
-  const theme = localStorage.getItem('theme')  {/* Synchronous I/O */}
-  return <div className={theme}>...</div>
+function getTheme() {
+	return localStorage.getItem('theme') ?? 'light'; // Synchronous I/O on every call
 }
 ```
 
 ✅ **Correct**:
 
 ```typescript
-let cachedTheme: string | null = null
+let cachedTheme: string | null = null;
 
 function getTheme() {
-  if (cachedTheme === null) {
-    cachedTheme = localStorage.getItem('theme') || 'light'  {/* Cache result */}
-  }
-  return cachedTheme
+	cachedTheme ??= localStorage.getItem('theme') ?? 'light';
+	return cachedTheme;
 }
 
-function render() {
-  const theme = getTheme()  {/* Uses cache */}
-  return <div className={theme}>...</div>
+function setTheme(theme: string) {
+	localStorage.setItem('theme', theme);
+	cachedTheme = theme; // Keep the cache in sync
 }
+
+window.addEventListener('storage', () => {
+	cachedTheme = null; // Another tab changed it
+});
 ```
 
 ### 7.6 Combine Multiple Array Iterations
 
-**Impact: HIGH** (reduces iteration overhead)
+**Impact: LOW-MEDIUM** (reduces iteration overhead)
 
 Combine multiple passes over arrays into a single iteration.
 
@@ -2103,57 +2131,52 @@ for (const item of items) {
 
 **Impact: LOW** (fast-fail optimization)
 
-Check array lengths before comparing contents.
+Check array lengths before an expensive comparison (sorting, deep equality, serialization).
 
 ❌ **Incorrect**:
 
 ```typescript
-function arraysEqual(a: any[], b: any[]) {
-  return a.every((item, i) => item === b[i])  {/* Always iterates */}
+function hasChanges(current: string[], original: string[]) {
+	return current.toSorted().join() !== original.toSorted().join(); // Always sorts both
 }
 ```
 
 ✅ **Correct**:
 
 ```typescript
-function arraysEqual(a: any[], b: any[]) {
-  if (a.length !== b.length) return false  {/* Fast fail */}
-  return a.every((item, i) => item === b[i])
+function hasChanges(current: string[], original: string[]) {
+	if (current.length !== original.length) return true; // Fast exit
+	const sortedOriginal = original.toSorted();
+	return current.toSorted().some((item, i) => item !== sortedOriginal[i]);
 }
 ```
 
 ### 7.8 Early Return from Functions
 
-**Impact: LOW** (reduces nesting)
+**Impact: LOW** (avoids unnecessary computation)
 
-Use early returns to reduce nesting and improve readability.
+Return as soon as the result is known instead of finishing the loop.
 
 ❌ **Incorrect**:
 
 ```typescript
-function process(data: Data | null) {
-	if (data !== null) {
-		if (data.isValid) {
-			if (data.isAuthorized) {
-				// Process data
-				return result;
-			}
-		}
+function findFirstError(users: User[]) {
+	let error: string | null = null;
+	for (const user of users) {
+		if (!error && !user.email) error = 'Email required'; // Keeps checking the rest
 	}
-	return null;
+	return error;
 }
 ```
 
 ✅ **Correct**:
 
 ```typescript
-function process(data: Data | null) {
-	if (!data) return null;
-	if (!data.isValid) return null;
-	if (!data.isAuthorized) return null;
-
-	// Process data
-	return result;
+function findFirstError(users: User[]) {
+	for (const user of users) {
+		if (!user.email) return 'Email required';
+	}
+	return null;
 }
 ```
 
@@ -2167,10 +2190,10 @@ Create regex patterns outside loops or memoize them.
 
 ```typescript
 function validateEmails(emails: string[]) {
-  return emails.filter(email => {
-    const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/  {/* Compiled on every iteration */}
-    return regex.test(email)
-  })
+	return emails.filter((email) => {
+		const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // Compiled on every iteration
+		return regex.test(email);
+	});
 }
 ```
 
@@ -2178,22 +2201,23 @@ function validateEmails(emails: string[]) {
 
 ```typescript
 function validateEmails(emails: string[]) {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/  {/* Compiled once */}
-  return emails.filter(email => emailRegex.test(email))
+	const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; // Compiled once
+	return emails.filter((email) => emailRegex.test(email));
 }
 ```
 
 ### 7.10 Use Loop for Min/Max Instead of Sort
 
-**Impact: MEDIUM** (O(n) instead of O(n log n))
+**Impact: LOW** (O(n) instead of O(n log n))
 
-Use a loop for min/max instead of sorting entire array.
+Use a loop for min/max instead of sorting entire array. `Math.min(...numbers)` is fine for small arrays; a very large one exceeds the argument limit and throws.
 
 ❌ **Incorrect** (O(n log n)):
 
 ```typescript
-const min = Math.min(...numbers)  {/* Creates array from spread */}
-const max = Math.max(...numbers)
+const sorted = numbers.toSorted((a, b) => a - b);
+const min = sorted[0];
+const max = sorted.at(-1);
 ```
 
 ✅ **Correct** (O(n)):
@@ -2209,43 +2233,39 @@ for (const num of numbers) {
 
 ### 7.11 Use Set/Map for O(1) Lookups
 
-**Impact: HIGH** (O(1) instead of O(n))
+**Impact: LOW-MEDIUM** (O(1) instead of O(n))
 
-Use Set for membership testing, Map for key-value lookups.
+Use Set for repeated membership testing, Map for key-value lookups. For a single check, `includes()` is cheaper than building a Set.
 
-❌ **Incorrect** (O(n) lookup):
+❌ **Incorrect** (O(n) per item):
 
 ```typescript
-function hasPermission(user: User, permission: string): boolean {
-  return user.permissions.includes(permission)  {/* O(n) per check */}
-}
+const visible = items.filter((item) => allowedIds.includes(item.id));
 ```
 
-✅ **Correct** (O(1) lookup):
+✅ **Correct** (O(1) per item):
 
 ```typescript
-function hasPermission(user: User, permission: string): boolean {
-  const permissions = new Set(user.permissions)  {/* Build once */}
-  return permissions.has(permission)  {/* O(1) per check */}
-}
+const allowed = new Set(allowedIds); // Built once, outside the loop
+const visible = items.filter((item) => allowed.has(item.id));
 ```
 
 ### 7.12 Use toSorted() Instead of sort() for Immutability
 
-**Impact: LOW** (avoids accidental mutation)
+**Impact: MEDIUM** (prevents mutation bugs in React state)
 
-Use `toSorted()` for immutable operations instead of mutating with `sort()`.
+Use `toSorted()` for immutable operations instead of mutating with `sort()`. Sorting props, state, or cached query data in place is a bug, not only a cost; on an array the function itself created, `sort()` is fine.
 
 ❌ **Incorrect** (mutates original):
 
 ```typescript
-const sorted = items.sort((a, b) => a.id - b.id)  {/* Mutates items */}
+const sorted = items.sort((a, b) => a.id - b.id); // Mutates items
 ```
 
 ✅ **Correct** (immutable):
 
 ```typescript
-const sorted = items.toSorted((a, b) => a.id - b.id)  {/* Returns new sorted array */}
+const sorted = items.toSorted((a, b) => a.id - b.id); // Returns new sorted array
 ```
 
 ### 7.13 Use flatMap to Map and Filter in One Pass
@@ -2294,7 +2314,7 @@ function handleClick() {
 const scheduleIdle =
 	typeof requestIdleCallback === 'function'
 		? requestIdleCallback
-		: (cb: () => void) => setTimeout(cb, 0);
+		: (cb: () => void, _options?: IdleRequestOptions) => setTimeout(cb, 0);
 
 function handleClick() {
 	doCriticalWork();
@@ -2308,7 +2328,7 @@ function handleClick() {
 }
 ```
 
-> **Spernakit note**: aidd and spernakit ship telemetry/analytics that flush from the client. Route that flush, prefetch warming, and non-urgent `localStorage` writes through an idle callback so they don't block clicks, typing, or navigation.
+> **Spernakit note**: Where an app flushes telemetry/analytics from the client, route that flush, prefetch warming, and non-urgent `localStorage` writes through an idle callback so they don't block clicks, typing, or navigation. Data that must not be lost is also flushed when the page becomes hidden.
 
 ---
 
@@ -2320,47 +2340,45 @@ Advanced optimization patterns for edge cases and specific scenarios.
 
 ### 8.1 Do Not Put Effect Events in Dependency Arrays
 
-**Impact: LOW** (prevents ESLint warnings and unnecessary re-runs)
+**Impact: LOW** (prevents lint errors and unnecessary re-runs)
 
 > **Skill rule**: `advanced-effect-event-deps`
 
-React's `useEffectEvent` (stable in React 19.2+) creates event functions that should not be included in effect dependency arrays. Including them causes ESLint warnings and defeats the purpose of the API.
+React's `useEffectEvent` (stable in React 19.2+) creates event functions that must not be included in effect dependency arrays. Their identity changes on every render by design, so including one re-runs the effect on every render. Values the effect should react to stay in the array.
 
 ❌ **Incorrect** (effect event in deps):
 
 ```tsx
 import { useEffect, useEffectEvent } from 'react';
 
-function Chat({ roomId }) {
-	const onVisit = useEffectEvent(() => {
-		logVisit(roomId);
-	});
+function Chat({ roomId, onConnected }: { roomId: string; onConnected: () => void }) {
+	const handleConnected = useEffectEvent(onConnected);
 
 	useEffect(() => {
-		onVisit();
-	}, [onVisit]); // ❌ Don't include useEffectEvent results in deps
+		const connection = createConnection(roomId);
+		connection.on('connected', handleConnected);
+		connection.connect();
+		return () => connection.disconnect();
+	}, [roomId, handleConnected]); // ❌ Reconnects on every render
 }
 ```
 
-✅ **Correct** (omit from deps):
+✅ **Correct** (omit the event, keep the reactive value):
 
 ```tsx
 import { useEffect, useEffectEvent } from 'react';
 
-function Chat({ roomId }) {
-	const onVisit = useEffectEvent(() => {
-		logVisit(roomId);
-	});
+function Chat({ roomId, onConnected }: { roomId: string; onConnected: () => void }) {
+	const handleConnected = useEffectEvent(onConnected);
 
 	useEffect(() => {
-		onVisit();
-	}, []); // ✅ Effect event is not a dependency
+		const connection = createConnection(roomId);
+		connection.on('connected', handleConnected);
+		connection.connect();
+		return () => connection.disconnect();
+	}, [roomId]); // ✅ Effect event is not a dependency
 }
 ```
-
-> **Spernakit note**: `useEffectEvent` is stable as of React 19.2 (the current Spernakit manifest
-> pins `react` 19.2.8), so it is the recommended API here. The `useLatest` pattern (see 8.4)
-> remains only as a legacy fallback for codebases on older React.
 
 ### 8.2 Initialize App Once, Not Per Mount
 
@@ -2398,68 +2416,73 @@ function App() {
 
 ### 8.3 Store Event Handlers in Refs
 
-**Impact: LOW** (stable references without useCallback)
+**Impact: LOW** (stable subscriptions)
 
 > **Skill rule**: `advanced-event-handler-refs`
 
-Store event handlers in refs when `useCallback` dependency arrays become complex.
+A callback used by an effect that should not re-subscribe when the callback changes goes through an Effect Event, or on React older than 19.2 through a ref. Update the ref in an effect: writing `ref.current` during render breaks the Rules of React, and React Compiler then skips the whole component.
 
-✅ **Correct**:
+❌ **Incorrect** (writes the ref during render):
 
-```typescript
-function Component({ id, onAction }) {
-	const onActionRef = useRef(onAction);
-	onActionRef.current = onAction; {/* Always update ref */}
+```tsx
+function useWindowEvent(event: string, handler: (e: Event) => void) {
+	const handlerRef = useRef(handler);
+	handlerRef.current = handler;
 
-	const handleClick = useCallback(() => {
-		onActionRef.current(id); {/* Uses latest handler without dependency */}
-	}, [id]);
-
-	return <button onClick={handleClick}>Action</button>;
+	useEffect(() => {
+		const listener = (e: Event) => handlerRef.current(e);
+		window.addEventListener(event, listener);
+		return () => window.removeEventListener(event, listener);
+	}, [event]);
 }
 ```
 
-### 8.4 useLatest for Stable Callback Refs (Legacy Fallback)
+✅ **Correct** (React 19.2+):
 
-**Impact: LOW** (simplifies ref-based callbacks)
+```tsx
+function useWindowEvent(event: string, handler: (e: Event) => void) {
+	const onEvent = useEffectEvent(handler);
 
-Use the `useLatest` hook pattern to maintain stable references to latest values. This is a **legacy fallback** for codebases on React older than 19.2 where `useEffectEvent` is unavailable. On the current spernakit stack (React 19.2+), prefer `useEffectEvent` (8.5) instead.
-
-✅ **Correct**:
-
-```typescript
-function useLatest<T>(value: T) {
-	const ref = useRef(value);
-	ref.current = value;
-	return ref;
-}
-
-function Component({ data, onProcess }) {
-	const dataRef = useLatest(data);
-	const onProcessRef = useLatest(onProcess);
-
-	const handleClick = useCallback(() => {
-		onProcessRef.current(dataRef.current);
-	}, []); {/* No dependencies, always latest */}
-
-	return <button onClick={handleClick}>Process</button>;
+	useEffect(() => {
+		const listener = (e: Event) => onEvent(e);
+		window.addEventListener(event, listener);
+		return () => window.removeEventListener(event, listener);
+	}, [event]);
 }
 ```
 
-### 8.5 useEffectEvent for Stable Callback Refs
+✅ **Correct** (older React):
 
-**Impact: LOW** (modern replacement for useLatest)
+```tsx
+function useWindowEvent(event: string, handler: (e: Event) => void) {
+	const handlerRef = useRef(handler);
 
-> **Skill rule**: `advanced-use-latest`, updated to recommend `useEffectEvent` as primary.
+	useEffect(() => {
+		handlerRef.current = handler;
+	}, [handler]);
 
-React's `useEffectEvent` provides a stable callback reference that always sees the latest props and state without needing to be in dependency arrays. It is the recommended modern replacement for the `useLatest` pattern.
+	useEffect(() => {
+		const listener = (e: Event) => handlerRef.current(e);
+		window.addEventListener(event, listener);
+		return () => window.removeEventListener(event, listener);
+	}, [event]);
+}
+```
+
+### 8.4 useEffectEvent for Latest Values in Effects
+
+**Impact: LOW** (prevents effect re-runs)
+
+> **Skill rule**: `advanced-use-latest`
+
+React's `useEffectEvent` (stable since React 19.2) lets an effect call code that sees the latest props and state without listing them as dependencies.
 
 ✅ **Correct**:
 
 ```tsx
 import { useEffect, useEffectEvent } from 'react';
 
-function Timer({ interval, onTick }) {
+function Timer({ interval, onTick }: { interval: number; onTick: () => void }) {
 	const handleTick = useEffectEvent(() => {
 		onTick();
 	});
@@ -2473,10 +2496,7 @@ function Timer({ interval, onTick }) {
 }
 ```
 
-> **Spernakit note**: `useEffectEvent` is stable as of React 19.2 (the current Spernakit manifest
-> pins `react` 19.2.8), so it is the **primary recommended** API for stable callback refs. Use it
-> instead of the `useLatest` pattern (8.4), which is retained only as a legacy fallback for older
-> React.
+**Limits to check**: An Effect Event may be called only from effects or other Effect Events of the same component. It is not a stable callback: do not pass it to another component or hook, or use it as an event handler. Using it to silence a dependency that should re-run the effect is a finding.
 
 ---
 
@@ -2487,112 +2507,139 @@ function Timer({ interval, onTick }) {
 **Eliminating Waterfalls**
 
 - [ ] **Critical**: No sequential async operations that could be parallel (`Promise.all`, `better-all`)
-- [ ] **Critical**: Cheap sync conditions checked before async flags (avoid paying for async when guard fails)
-- [ ] **Critical**: Async operations deferred until actually needed (avoid blocking unused code paths)
 - [ ] **Critical**: API routes start independent operations immediately (start early, await late)
 - [ ] **Critical**: No waterfall chains in data fetching
-- [ ] **Critical**: React 19 `use()` used to share promises across sibling components where applicable
 
 **Bundle Size Optimization**
 
-- [ ] **Critical**: Direct imports used instead of barrel files (lucide-react, @mui/material, etc.)
+- [ ] **Critical**: Direct imports used instead of barrel files where the barrel reaches the bundle (see 2.1 scope)
 - [ ] **Critical**: Heavy components use `React.lazy()` with Suspense fallbacks
-- [ ] **Critical**: Large modules conditionally loaded based on feature activation
-- [ ] **Critical**: Import and file paths statically analyzable by bundler (no dynamic path composition)
-- [ ] **Critical**: Non-critical third-party libs deferred (analytics, logging)
-- [ ] **Critical**: Bundle size analysis performed regularly
 
-**Endpoint Security**
+**Server-Side Security**
 
 - [ ] **Critical**: All backend endpoints authenticate and authorize (Elysia guards)
 - [ ] **Critical**: No reliance solely on frontend route guards for security
+- [ ] **Critical**: No request- or user-scoped data in module-level variables
+
+**Server-Side Performance**
+
+- [ ] **Critical**: Nested data fetches chained per item in `Promise.all` (no blocking on slow items)
 
 ### High Priority Issues ⚠️
+
+**Eliminating Waterfalls**
+
+- [ ] **High**: Cheap sync conditions checked before async flags (avoid paying for async when guard fails)
+- [ ] **High**: Async operations deferred until actually needed (avoid blocking unused code paths)
+- [ ] **High**: Data shared by several components is fetched once (same query key, or one cached promise read with `use()`)
+
+**Bundle Size Optimization**
+
+- [ ] **High**: React Compiler, where configured, verified in the build output (see Pre-Audit Setup step 2)
+- [ ] **High**: Large modules conditionally loaded based on feature activation
+- [ ] **High**: Import and file paths statically analyzable by bundler (no dynamic path composition)
 
 **Server-Side Performance**
 
 - [ ] **High**: LRU cache used for cross-request deduplication in backend services
-- [ ] **High**: Nested data fetches chained per item in `Promise.all` (no blocking on slow items)
-- [ ] **High**: Non-blocking side effects use fire-and-forget promises with `.catch()` (logging, analytics, email)
+- [ ] **High**: Static files read once at module level, not per request
 
 **Client-Side Data Fetching**
 
 - [ ] **High**: TanStack Query used for automatic request deduplication
-- [ ] **High**: Query keys are stable, structured arrays including every dependency; mutations invalidate targeted keys (not the whole cache); optimistic updates roll back on error (see 4.5)
-- [ ] **High**: localStorage reads wrapped in try-catch
-- [ ] **High**: localStorage keys versioned to prevent schema conflicts
-- [ ] **High**: Only necessary fields stored in localStorage
-- [ ] **High**: Passive event listeners used for scroll/touch events
-- [ ] **High**: Global event listeners deduplicated (module-level pattern)
+- [ ] **High**: Query keys are stable, structured arrays including every dependency; mutations invalidate targeted keys (not the whole cache) and every key that shows the changed record; optimistic updates roll back on error (see 4.5)
 
 **Re-render Optimization**
 
 - [ ] **High**: No components defined inside other components (causes remount on every render)
-- [ ] **High**: State reads deferred to usage point (avoid premature subscriptions)
-- [ ] **High**: Functional setState updates used when state depends on previous value
-- [ ] **High**: Lazy state initialization used for expensive initial values
-- [ ] **High**: Transitions used for non-urgent frequent updates (scroll tracking)
-- [ ] **High**: Derived state subscribed to instead of continuous values
 
 **Rendering Performance**
 
-- [ ] **High**: CSS content-visibility applied to long lists
-- [ ] **High**: Ternary operators used instead of `&&` for falsy/numeric conditional rendering
-- [ ] **High**: React DOM resource hints used for critical resources (preconnect, preload, prefetchDNS)
+- [ ] **High**: CSS content-visibility applied to long lists that are neither paged nor virtualized
+- [ ] **High**: Resource hints used for critical resources (preconnect, preload, prefetchDNS)
 - [ ] **High**: Script tags use defer or async to avoid render-blocking
 
 ### Medium Priority Issues 📋
 
+**Bundle Size Optimization**
+
+- [ ] **Medium**: Non-critical third-party libs deferred (analytics, logging)
+- [ ] **Medium**: Heavy chunks preloaded on user intent (hover/focus)
+- [ ] **Medium**: Bundle size analysis performed regularly
+
+**Server-Side Performance**
+
+- [ ] **Medium**: Non-blocking side effects use fire-and-forget promises with `.catch()` or `onAfterResponse` (logging, analytics, email)
+
+**Client-Side Data Fetching**
+
+- [ ] **Medium**: localStorage reads and writes wrapped in try-catch
+- [ ] **Medium**: localStorage data versioned to prevent schema conflicts (key suffix, or Zustand `persist` `version`)
+- [ ] **Medium**: Only necessary fields stored in localStorage
+- [ ] **Medium**: Passive listeners used for wheel/touch events on elements (see 4.2 scope)
+
 **Re-render Optimization**
 
-- [ ] **Medium**: Narrow effect dependencies (primitive values instead of objects)
-- [ ] **Medium**: Expensive work extracted to memoized components (if no React Compiler)
-- [ ] **Medium**: Default non-primitive props hoisted to constants (for memo'd components)
+- [ ] **Medium**: State reads deferred to usage point (avoid premature subscriptions)
+- [ ] **Medium**: Functional setState updates used when state depends on previous value
+- [ ] **Medium**: Lazy state initialization used for expensive initial values
+- [ ] **Medium**: Transitions used for non-urgent frequent updates (scroll tracking)
+- [ ] **Medium**: Derived state subscribed to instead of continuous values
+- [ ] **Medium**: Expensive work extracted to memoized components (without React Compiler)
+- [ ] **Medium**: Default non-primitive props hoisted to constants (for memo'd components, without React Compiler)
 - [ ] **Medium**: Derived state computed during render, not in effects
 - [ ] **Medium**: Interaction logic in event handlers, not state + effect
 - [ ] **Medium**: Refs used for transient frequent values (mouse position, intervals)
-- [ ] **Medium**: Combined hook computations split by independent dependencies
+- [ ] **Medium**: Combined computations and effects split by independent dependencies (see 5.14 for compiler projects)
 - [ ] **Medium**: useDeferredValue used for expensive renders triggered by user input
-- [ ] **Medium**: Static JSX elements hoisted outside components
 
 **Rendering Performance**
 
-- [ ] **Medium**: SVG animations applied to wrapper div for hardware acceleration
-- [ ] **Medium**: SVG precision optimized with SVGO
-- [ ] **Medium**: Activity component used for show/hide patterns
-- [ ] **Medium**: useTransition preferred over manual loading state
+- [ ] **Medium**: Ternary operators used instead of `&&` for falsy/numeric conditional rendering
+- [ ] **Medium**: Theme set before the first paint, with and without a saved choice
+- [ ] **Medium**: Activity component used for show/hide where state must survive
 
 **JavaScript Performance**
 
-- [ ] **Medium**: Index maps built for repeated lookups (Set/Map)
-- [ ] **Medium**: Multiple array iterations combined into single pass
-- [ ] **Medium**: Storage API calls cached in hot code paths
 - [ ] **Medium**: Layout thrashing avoided (reads batched before/after writes, CSS classes preferred)
-- [ ] **Medium**: Loop used for min/max instead of sort
-- [ ] **Medium**: Set/Map used for O(1) lookups
+- [ ] **Medium**: Repeated expensive function calls cached
+- [ ] **Medium**: toSorted() used instead of sort() on props, state, and cached data
 - [ ] **Medium**: Non-critical work (analytics, telemetry flush, prefetch) deferred with requestIdleCallback
 
 ### Low Priority Issues 💡
 
+**Client-Side Data Fetching**
+
+- [ ] **Low**: Global event listeners deduplicated (module-level pattern)
+
 **Re-render Optimization**
 
-- [ ] **Low**: Avoid useMemo for simple primitive expressions
+- [ ] **Low**: Narrow effect dependencies (primitive values instead of objects)
+- [ ] **Low**: Avoid useMemo for simple primitive expressions (without React Compiler)
+
+**Rendering Performance**
+
+- [ ] **Low**: Static JSX elements hoisted outside components (without React Compiler)
+- [ ] **Low**: SVG animations applied to wrapper div for hardware acceleration
+- [ ] **Low**: SVG precision optimized with SVGO
+- [ ] **Low**: useTransition preferred over manual loading state
 
 **JavaScript Performance**
 
+- [ ] **Low**: Index maps and Sets built for repeated lookups
+- [ ] **Low**: Multiple array iterations combined into single pass
+- [ ] **Low**: Storage API calls cached in hot code paths
+- [ ] **Low**: Loop used for min/max instead of sort
 - [ ] **Low**: Property access cached in loops
-- [ ] **Low**: Repeated function calls cached
 - [ ] **Low**: Early length check for array comparisons
-- [ ] **Low**: Early returns used to reduce nesting
+- [ ] **Low**: Early returns once the result is known
 - [ ] **Low**: RegExp creation hoisted outside loops
-- [ ] **Low**: toSorted() used for immutable sorting
 - [ ] **Low**: flatMap used for map+filter in one pass
 
 **Advanced Patterns**
 
-- [ ] **Low**: Event handlers stored in refs for stability
-- [ ] **Low**: useEffectEvent used for stable callbacks (stable in React 19.2+); useLatest only as a legacy fallback for older React
-- [ ] **Low**: useEffectEvent not included in effect dependency arrays
+- [ ] **Low**: Handlers used by effects go through an Effect Event (or a ref on React older than 19.2); no ref written during render
+- [ ] **Low**: useEffectEvent not included in effect dependency arrays or used outside effects
 - [ ] **Low**: App-wide initialization guarded against remount (module-level flag)
 
 ---
@@ -2614,8 +2661,8 @@ function Timer({ interval, onTick }) {
 
 - Waterfalls eliminated: [Yes/No/Partial]
 - Bundle size optimized: [Yes/No/Partial]
-- Server-side performance: [Score]/25
-- Client-side efficiency: [Score]/25
+- Server-side performance: [Score]/15
+- Client-side efficiency: [Score]/15
 
 ## Category Breakdown
 
@@ -2656,6 +2703,15 @@ function Timer({ interval, onTick }) {
 | [ID] | [Description] | [Impact] | [File:Line] | [Solution] |
 
 ### 5. Re-render Optimization (MEDIUM)
+
+**Score**: [Score]/10
+**Issues Found**: [Number]
+
+| ID   | Issue         | Impact   | Location    | Fix        |
+| ---- | ------------- | -------- | ----------- | ---------- |
+| [ID] | [Description] | [Impact] | [File:Line] | [Solution] |
+
+### 6-8. Rendering, JavaScript, and Advanced Patterns (MEDIUM/LOW)
 
 **Score**: [Score]/10
 **Issues Found**: [Number]
@@ -2752,7 +2808,7 @@ Recommended: [Date] (Monthly for active development)
 **Auditor**: [Name]
 **Date**: [Date]
 **Tools Used**: [Lighthouse, Bundle Analyzer, etc.]
-**React Compiler Enabled**: [Yes/No]
+**React Compiler Verified Compiling**: [Yes/No, with the application chunk count]
 ````
 
 ## Deliverables and Success Criteria
@@ -2760,21 +2816,22 @@ Recommended: [Date] (Monthly for active development)
 A successful audit produces the following:
 
 - **Zero critical issues**: No sequential async operations that could be parallelized, no unguarded backend endpoints, no heavy components in the initial bundle.
-- **Zero high-priority issues**: All data fetching uses TanStack Query, all event listeners use passive mode where applicable, no components defined inside other components.
+- **Zero high-priority issues**: All data fetching uses TanStack Query, no components defined inside other components.
 - **Score ≥ 90/100**: Based on the category breakdown in the report template.
-- **Verified baseline**: `bun run smoke:qc` passes before and after any fixes.
+- **Verified baseline**: The project's gate for ordinary work passes before and after any fixes.
 - **Actionable report**: Each finding includes file/line location, severity, and a concrete fix with code example.
 
 ## References
 
-- [Vercel React Best Practices Skill](https://github.com/vercel-labs/agent-skills/tree/4559f18a20c1691c744b4395194290db6a0df5e9/skills/react-best-practices): 70 rules, pinned source material
+- [Vercel React Best Practices Skill](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-best-practices): 70 rules, pinned source material
 - [Vercel Blog Post](https://vercel.com/blog/introducing-react-best-practices)
 - [React Documentation](https://react.dev)
+- [React Compiler](https://react.dev/learn/react-compiler/introduction)
 - [TanStack Query Documentation](https://tanstack.com/query/latest)
 - [You Might Not Need an Effect](https://react.dev/learn/you-might-not-need-an-effect)
 
 ---
 
-**Version**: 2.7
-**Last Updated**: 2026-08-30
-**Next Review**: 2026-09-30
+**Version**: 2.8
+**Last Updated**: 2026-12-26
+**Next Review**: 2027-01-26

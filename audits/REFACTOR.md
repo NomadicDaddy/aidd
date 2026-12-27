@@ -1,7 +1,7 @@
 ---
 title: 'Refactoring Roadmap and Safety Audit'
-last_updated: '2026-10-01'
-version: '1.1'
+last_updated: '2026-12-26'
+version: '1.2'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -70,7 +70,7 @@ This is a **synthesis-and-safety** audit, not a detection audit. It does **not**
 - Existing sibling audit reports under `.aidd/audit-reports/`: `COMPLICATION-*.md`, `TECHDEBT-*.md`, `DEAD_CODE-*.md`, `REORG-*.md`, `CODE_QUALITY-*.md`, `HYGIENE-*.md`
 - Open findings in `.aidd/features/` (`feature.json` files) produced by those audits
 - Git churn / change frequency (to weight candidates toward hotspots)
-- The current safety-net baseline: `bun run smoke:qc` status and the project's test, crawltest or integration coverage
+- The current safety-net baseline: the status of the gate the target's rules require, and the project's test, crawltest or integration coverage
 - Derived Spernakit apps: `.templateoverrides` at the app root and the template checkout the project registers
 
 ### Code (for assessment, not re-detection)
@@ -101,8 +101,10 @@ ls .aidd/features/   # feature.json findings to synthesize and sequence
 git log --since="90 days ago" --name-only --pretty=format: -- 'frontend/src' 'backend/src' 'shared/src' \
   | grep -E '\.(ts|tsx)$' | sort | uniq -c | sort -rn | head -40
 
-# 4. Safety-net baseline - must be green before recommending any refactor START
-bun run smoke:qc
+# 4. Safety-net baseline - must be green before recommending any refactor START.
+#    Reuse a retained result for the same commit first; run it only if that is authorized and needed.
+#    The full `smoke:qc` is for the cases the target's own rules name.
+bun run smoke:qc:fast
 
 # 5. Derived Spernakit apps only - recorded differences from the template
 cat .templateoverrides
@@ -112,19 +114,19 @@ cat .templateoverrides
 
 What counts as a regression net depends on the target. Identify the target first.
 
-- **Spernakit and derived apps** deliberately ship **no unit-test framework**. The regression net is crawltest and integration-script coverage plus the gate pipeline. Do not recommend adding a unit-test framework as the characterization step; add crawltest or integration-script coverage.
+- **Spernakit and derived apps** deliberately ship **no unit-test framework**. The regression net is crawltest, the browser flows in `tests/regression-suite.md` (`bun run test:regression-suite`), the `test:*` integration scripts (`bun run test` runs all of them that are gate steps) and the gate pipeline. Do not recommend adding a unit-test framework as the characterization step; add a crawltest, regression-suite or integration-script case.
 - **aidd** runs `bun:test` unit tests (in `smoke:qc` and in CI) as well as the gate pipeline. A test that pins the behavior of the refactor target is the first-choice characterization step there.
 - **Other targets**: read the project's own scripts and test setup. Do not assume either model.
 
 "Has a safety net" means one or more of:
 
-| Mechanism                                     | What it protects during a refactor                                                                                                                                                                                                                                                                                                                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `bun run smoke:qc`                            | The canonical gate pipeline. Read the step list from its source (Spernakit and derived apps: `scripts/smoke.json`; aidd: `scripts/smokestack/smokestack.json`); do **not** hardcode a step count here. Steps such as `typecheck`, `lint`, `build`, `check:api-types`, `check:schema-parity`, `check:feature-integration`, and `check:max-lines` catch a large class of structure-breaking regressions. |
-| Unit tests (aidd; any target that has them)   | Pin the behavior of the unit being restructured. Cite the test file and case that exercises the path                                                                                                                                                                                                                                                                                                   |
-| Crawltest / integration coverage              | Exercises the affected user path end-to-end; the primary behavioral safety net for UI/route refactors in Spernakit and derived apps                                                                                                                                                                                                                                                                    |
-| `check:api-types`                             | Catches a refactor that silently changes the API contract. It is a different check in Spernakit and in aidd; read `scripts/check-api-types.ts` in the target for what it covers                                                                                                                                                                                                                        |
-| `check:schema-parity` (dual-dialect projects) | Catches a refactor that diverges the SQLite/PostgreSQL schema mirror                                                                                                                                                                                                                                                                                                                                   |
+| Mechanism                                        | What it protects during a refactor                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run smoke:qc`                               | The canonical gate pipeline. Read the step list from its source (Spernakit and aidd: `bun run smoke:qc -- --list`, from `scripts/smokestack/smokestack.json`; for a derived app, read what its `smoke:qc` script starts); do **not** hardcode a step count here. Steps such as `typecheck`, `lint`, the bundle build, `check:api-types`, `check:schema-parity`, `check:feature-integration`, and `check:max-lines` catch a large class of structure-breaking regressions. |
+| Unit tests (aidd; any target that has them)      | Pin the behavior of the unit being restructured. Cite the test file and case that exercises the path                                                                                                                                                                                                                                                                                                                                                                      |
+| Crawltest, regression-suite and `test:*` scripts | Exercises the affected user path end-to-end; the primary behavioral safety net for UI/route refactors in Spernakit and derived apps                                                                                                                                                                                                                                                                                                                                       |
+| `check:api-types`                                | Catches a refactor that silently changes the API contract. It is a different check in Spernakit and in aidd; read `scripts/check-api-types.ts` in the target for what it covers                                                                                                                                                                                                                                                                                           |
+| `check:schema-parity` (dual-dialect projects)    | Catches a refactor that diverges the SQLite/PostgreSQL schema mirror                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 > A refactor target with **none** of the above exercising it is **uncovered**; its plan must begin with "add characterization coverage," not with the structural change.
 
@@ -153,11 +155,13 @@ Rank candidates by leverage. **Hotspots** (high churn × high complexity) lead t
 
 ### 3. Ownership gate: derived Spernakit apps (BLOCKING)
 
-Skip this step for the Spernakit template itself, for aidd, and for targets that are not derived from the template. For a derived app, classify every candidate's files before it enters the roadmap:
+In **any** target, first take out the files a `smokestack.lock` pins (normally `scripts/smokestack/smokestack.lock`). They are delivered copies held to a checksum, so a refactor in place fails the lock check. Record such a candidate once against the smokestack repository.
+
+Skip the rest of this step for the Spernakit template itself, for aidd, and for targets that are not derived from the template. For a derived app, classify every candidate's files before it enters the roadmap:
 
 - **Path has a `.templateoverrides` entry** (`KEEP`, `SKIP` or `DELETED`, normally with a written reason, which the parser does not require; parsed by `loadTemplateOverrides` in the template's `scripts/lib/template/overrides.ts`). The difference from the template is a recorded decision by the app's owner. Do not recommend overwriting the file from the template, moving it, or "realigning" it; that destroys app-owned work. A refactor inside the file is allowed only if it keeps what the entry's reason says the app is holding. If the reason looks stale, that is a finding for [SPERNAKIT.md](./SPERNAKIT.md), not a refactor item.
 - **Template-managed path with no entry.** The file is the template's. `check:drift` requires pure files to match the template byte for byte and fails on drift in security infrastructure, so a refactor applied in the app either fails the gate or is overwritten at the next template sync. Remove the candidate from the app's roadmap and record it once as a template-owned item, naming the template as the owner. The classification is in the template's `scripts/template-manifest.json` (`branded` and `infrastructure` lists; everything else the template ships is `pure`) and `SECURITY_INFRASTRUCTURE_FILES` in `scripts/lib/template/security.ts`.
-- **Infrastructure file the app extends** (for example `backend/src/app.ts`, `frontend/src/routes.tsx`, navigation). The app's own additions are the app's to refactor; the template's structure around them is not.
+- **Infrastructure file the app extends** (for example `backend/src/app.ts`, `backend/src/routes/domain.ts`, `frontend/src/routes.tsx`, navigation). The app's own additions are the app's to refactor; the template's structure around them is not.
 - **App-owned path** (domain routes, services, pages and schema the app added). The app's to refactor. Only these candidates, and the app-owned parts of the two cases above, go on the derived app's roadmap.
 
 To classify a path, compare it with the template checkout the project registers and with `.templateoverrides`. Do not infer ownership from the file's content.
@@ -209,6 +213,7 @@ Do not assume `smoke:qc` green equals "covered"; a passing build/typecheck does 
 - Flag any refactor that **cannot** be made incremental (a genuine big-bang) as **High risk**, and require an explicit mitigation before it is scheduled. Choose the mitigation from what the target's rules permit:
     - **Target forbids new feature-flag surfaces, transitional and compatibility code** (the rules covering Spernakit, derived apps and aidd do, unless the owner explicitly requests or approves one): characterization coverage first, then one reviewed change that moves every consumer together, with revert of that change as the rollback. Do not recommend a feature flag, a parallel run or an expand-then-contract migration. If no safe single change exists, say so and state that the plan needs the project owner's written approval for an exception.
     - **Target has no such rule**: a feature flag, a parallel run or an expand-then-contract migration are acceptable mitigations.
+- A complexity or length candidate follows the target's `check:function-size` ratchet where it has one (Spernakit, aidd and some derived apps). Splitting a function must not raise either count. When a step lowers one, lower the baseline in the same step (`--update-baseline`) so the gain is kept. The baseline is never raised to let a refactor through.
 - A file-size candidate taken from REORG follows the target's `check:max-lines` gate. Where that gate carries a baseline of files that were over the cap when it landed, a baselined file is existing recorded debt, not a new finding; it may still be a roadmap item, cited to its source finding.
 - Map each actionable item to the backlog (`feature.json`) for tracking, referencing the source finding IDs.
 
@@ -219,7 +224,9 @@ REFACTOR is a meta-layer. It owns the **plan, safety, and abstraction-correctnes
 | Concern                                                                                 | Owner                                                       |
 | --------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Measured intra-unit complexity (cyclomatic / nesting / params / premature optimization) | [COMPLICATION.md](./COMPLICATION.md)                        |
-| Duplication, naming, ordering, export conventions                                       | [CODE_QUALITY.md](./CODE_QUALITY.md)                        |
+| Naming, ordering, export conventions                                                    | [CODE_QUALITY.md](./CODE_QUALITY.md)                        |
+| Duplicated code (clones)                                                                | [HYGIENE.md](./HYGIENE.md)                                  |
+| Same purpose, different implementation                                                  | [TECHDEBT.md](./TECHDEBT.md)                                |
 | Deprecation-with-evidence, placeholder/mock code                                        | [TECHDEBT.md](./TECHDEBT.md)                                |
 | Unused files / exports / dependencies                                                   | [DEAD_CODE.md](./DEAD_CODE.md) / [HYGIENE.md](./HYGIENE.md) |
 | File / module / service size, structural boundaries                                     | [REORG.md](./REORG.md)                                      |
@@ -235,12 +242,13 @@ REFACTOR is a meta-layer. It owns the **plan, safety, and abstraction-correctnes
 
 ### Critical Checks
 
-- [ ] `bun run smoke:qc` is **green** before any refactor is recommended to start (safety-net precondition)
+- [ ] The gate the target's rules require is **green** for the current commit before any refactor is recommended to start (safety-net precondition), from a retained result where one exists
 - [ ] Every proposed or in-flight "refactor" verified **behavior-preserving**: no changed contracts, outputs, side effects, error handling, or persisted state
 - [ ] No roadmap item duplicates a sibling-audit finding **without citing its source finding ID** (synthesis, not re-detection)
 - [ ] Every high-value target lacking regression coverage has **"add characterization coverage" as its first sequenced step**
 - [ ] Derived Spernakit apps: `.templateoverrides` was read in full, and no roadmap item overwrites, moves or realigns a path that has an entry
 - [ ] Derived Spernakit apps: no roadmap item restructures a template-managed file in the app; each such candidate is recorded once as template-owned
+- [ ] No roadmap item edits a file pinned by `smokestack.lock` in the consuming repository
 
 ### High Priority Checks
 
@@ -296,7 +304,7 @@ Create report: `.aidd/audit-reports/REFACTOR-YYYY-MM-DD.md`. This audit produces
 
 ## Safety-Net Gaps (net-new)
 
-- `path/to/target.ts` - high-leverage refactor target with no gate/crawltest exercising it. First step must be characterization coverage.
+- `path/to/target.ts` - high-leverage refactor target with no gate, test or crawltest exercising it. First step must be characterization coverage.
 
 ## Template-Owned Candidates (derived Spernakit apps)
 

@@ -1,7 +1,7 @@
 ---
 title: 'Documentation Quality and Coverage Audit'
-last_updated: '2026-10-01'
-version: '1.4'
+last_updated: '2026-12-26'
+version: '1.5'
 category: 'Quality'
 priority: 'Medium'
 estimated_time: '1-2 hours'
@@ -62,6 +62,10 @@ green result as supporting evidence that the shipped config examples are schema-
 more. Compare the documented keys, defaults and precedence against the config loader and schema
 separately. A green config gate is never proof that the prose is correct.
 
+`check:docs`, where the target has it, checks one thing: that a link from a Markdown file outside
+`.aidd/` to another file resolves. It does not check anchors, external links, or anything the prose
+says.
+
 ### Verification Commands
 
 ```bash
@@ -103,6 +107,9 @@ either place is present.
 - `docs/template/TESTING.md`: Test strategy (crawltest / `smoke:qc`; Spernakit deliberately has no vitest/jest/@testing-library)
 - `docs/template/TROUBLESHOOTING.md` / `docs/template/KNOWN_ISSUES.md`: Operational gotchas and tracked gaps
 - `docs/template/DEPLOYMENT.md`: Deployment and Docker configuration
+- `docs/template/SETTINGS_GUIDE.md` / `docs/template/ADMIN_DB.md`: What each settings tab and the database admin page do
+- `docs/template/RBAC.md` / `docs/template/SECURITY.md` / `docs/template/API_KEY_AUTHENTICATION.md`: Roles, security controls and API keys
+- `docs/template/CUSTOMIZATION.md`: What a derived app may change, and how
 - `docs/template/CHANGELOG.md`: Version history
 - `docs/template/adr/`: Canonical home for architecture decision records (ADR-style)
 - `docs/template/architecture/`: System/backend/frontend/database/deployment architecture docs
@@ -188,6 +195,23 @@ Evaluate docs for:
 - **Clarity**: clear, concise, and logically structured
 - **Audience fit**: appropriate detail for target reader (dev, operator, user)
 
+For accuracy, take the claims that go wrong without anyone noticing and check each against the code
+that decides it. A page can read well, pass its link check and still be wrong on all of these:
+
+- **Names on screen**: tab, button, field and status names, against the component that renders them
+- **Who may do it**: the role or permission a page states, against the route's own check, not only
+  against what the menu hides
+- **Limits and defaults**: rate limits, sizes, timeouts, retention and default values, against the
+  schema or constant, and whether the setting can really change them
+- **What happens next**: what is kept, deleted, restarted, signed out or sent when the action runs,
+  and what the user sees when it is refused
+- **API shape**: the path, method, required headers, fields and status codes of each example
+  request, against the route
+- **Reach**: whose data a route or page shows
+
+When one of these is wrong, search the other documents, help text and release notes for the same
+claim before filing, and list every place in one finding.
+
 Review style by purpose, not by uniformity. Preserve prose that works: the author's voice, stated
 uncertainty, quotations and necessary technical detail. Do not recommend a rewrite solely to make
 documents sound alike, and do not apply a detector score or a stylistic quota. A release note, a
@@ -222,6 +246,7 @@ Sample representative modules and review:
 - [ ] Comments and inline documentation meet CODE_QUALITY standards
 - [ ] Known gaps and outdated docs are tracked as issues/tasks
 - [ ] Claims presented as current match today's code; dated history is judged against its stated period
+- [ ] In the sampled pages, on-screen names, stated roles, limits, defaults and example requests were each traced to the code that decides them
 - [ ] Style and tone fit each document's purpose and audience; effective prose and author voice are preserved, not flattened for consistency
 
 ### Low Priority Checks

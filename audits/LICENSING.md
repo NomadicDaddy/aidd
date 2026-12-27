@@ -1,7 +1,7 @@
 ---
 title: 'Third-Party Software Licensing Audit'
-last_updated: '2026-10-25'
-version: '2.2'
+last_updated: '2026-12-26'
+version: '2.3'
 category: 'Compliance'
 priority: 'High'
 estimated_time: '3-6 hours'
@@ -529,9 +529,8 @@ probe under the resource rules. Do not build release artifacts merely to invento
 matching retained artifacts are available.
 
 `bun run licenses:generate` rewrites the committed documents; do not run it in an audit. The
-license core (`scripts/smokestack/check-license-core.ts` and `scripts/smokestack/lib/license-core/`,
-at `scripts/check-license-core.ts` and `scripts/lib/license-core/` in a repository before smokestack
-0.6.0) is delivered by smokestack, pinned in `scripts/smokestack/smokestack.lock`, and must not be
+license core (`scripts/smokestack/check-license-core.ts` and `scripts/smokestack/lib/license-core/`)
+is delivered by smokestack, pinned in `scripts/smokestack/smokestack.lock`, and must not be
 edited in aidd. A defect in it is reported against smokestack.
 
 Checks specific to this model:
@@ -558,11 +557,13 @@ Spernakit, the template, is MIT-licensed: its `LICENSE` is the MIT text and its 
 `license` field is `MIT`. **A derived application owns its own license** and is not expected to
 carry the template's.
 
-**What initialization does, from the template release that follows v3.47.4.** Setup calls
+**What initialization does, from template v3.47.5.** Setup calls
 `claimAppLicense` (`scripts/lib/setup/license-materials.ts`, reached through
-`updateLicenseFiles`). When the app's `LICENSE` is still the template's MIT text, it writes an
-all-rights-reserved `LICENSE` and sets the `package.json` `license` field to `UNLICENSED`. It
-leaves the app alone when either of these is true:
+`updateLicenseFiles`). When the app's `LICENSE` is still the template's MIT text, it copies that
+text to `licenses/SPERNAKIT-LICENSE.txt`, writes an all-rights-reserved `LICENSE` that points to
+the copy, and sets the `package.json` `license` field to `UNLICENSED`. The new copyright line
+names the git `user.name` of whoever ran initialization, or the placeholder `<COPYRIGHT HOLDER>`
+when no git identity was set. It leaves the app alone when either of these is true:
 
 - the app's `.templateoverrides` carries a `KEEP LICENSE` line, or
 - the `LICENSE` file no longer begins with the MIT text.
@@ -572,22 +573,21 @@ Initialization then seeds `KEEP LICENSE` into `.templateoverrides` (`seedTemplat
 file. Confirm this behavior in the Spernakit checkout the app registers, and record which
 template version the app was created from and last upgraded to.
 
-**Release timing.** This behavior is in the template's main branch after tag v3.47.4. Until a
-template release includes it, and for every app created before that release, initialization
-copied the template's MIT `LICENSE` unchanged. Such an app can still carry an MIT file and
-`"license": "MIT"` that nobody chose.
+**Release timing.** This behavior first shipped in template v3.47.5. For every app created from
+an earlier template version, initialization copied the template's MIT `LICENSE` unchanged. Such
+an app can still carry an MIT file and `"license": "MIT"` that nobody chose.
 
 Checks for a derived application:
 
-| Check | Criterion                                                                                                                                                                        |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[ ]` | `LICENSE` and the `package.json` `license` field agree (Step 0). `UNLICENSED` with an all-rights-reserved file is a pass                                                         |
-| `[ ]` | An app with an owner-chosen license (any license, including MIT chosen on purpose) has `KEEP LICENSE` in `.templateoverrides`, so an upgrade cannot overwrite it                 |
-| `[ ]` | An inherited MIT file is identified: the text matches the template's and nothing records that the owner chose it. Raise it with the owner. Do not rewrite it                     |
-| `[ ]` | The copyright line names the app's actual owner. `claimAppLicense` carries the holder over from the template's copyright line, which is right only when the same party owns both |
-| `[ ]` | Where the app's owner is not the template's copyright holder, the template's MIT copyright and permission notice is kept for the template material the app contains (Section 5)  |
-| `[ ]` | The generated third-party documents describe the app's own terms the way `LICENSE` does (an `UNLICENSED` app is described as proprietary, not as MIT)                            |
-| `[ ]` | `licenses/SOURCE-OFFER.md` has no placeholders before any image is published; an app that never publishes may have removed it and the publication scripts                        |
+| Check | Criterion                                                                                                                                                                                                                                 |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[ ]` | `LICENSE` and the `package.json` `license` field agree (Step 0). `UNLICENSED` with an all-rights-reserved file is a pass                                                                                                                  |
+| `[ ]` | An app with an owner-chosen license (any license, including MIT chosen on purpose) has `KEEP LICENSE` in `.templateoverrides`, so an upgrade cannot overwrite it                                                                          |
+| `[ ]` | An inherited MIT file is identified: the text matches the template's and nothing records that the owner chose it. Raise it with the owner. Do not rewrite it                                                                              |
+| `[ ]` | The copyright line names the app's actual owner. `claimAppLicense` takes the holder from the git `user.name` of whoever ran initialization; a remaining `<COPYRIGHT HOLDER>` placeholder, or a name that is not the owner's, is a finding |
+| `[ ]` | The template's MIT copyright and permission notice is kept for the template material the app contains (Section 5): `licenses/SPERNAKIT-LICENSE.txt` exists and `LICENSE` points to it, or the app keeps the notice another way            |
+| `[ ]` | The generated third-party documents describe the app's own terms the way `LICENSE` does (an `UNLICENSED` app is described as proprietary, not as MIT)                                                                                     |
+| `[ ]` | `licenses/SOURCE-OFFER.md` has no placeholders before any image is published. An app with no publication path keeps the placeholders, or has no such file, and that is a pass: no offer is made for an image nobody else receives         |
 
 Do not report any of these as a defect: a derived app that is `UNLICENSED`; a derived app whose
 license differs from the template's; a `KEEP LICENSE` line.

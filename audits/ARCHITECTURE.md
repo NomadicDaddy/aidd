@@ -1,7 +1,7 @@
 ---
 title: 'Architecture, API Design, and Code Complexity Audit'
-last_updated: '2026-10-01'
-version: '3.3'
+last_updated: '2026-12-26'
+version: '3.4'
 category: 'Core Architecture'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -70,15 +70,18 @@ Consult these before forming findings; they anchor what "correct" architecture m
 ### Required Tools
 
 ```bash
-# API documentation (Spernakit and derived apps only): the swagger plugin mounted in
-# createApiApp serves the OpenAPI spec at /api/v1/docs/json in development mode.
-# aidd mounts no OpenAPI endpoint; read its route files and check:api-types instead.
+# API documentation (Spernakit and derived apps only): the development server passes the plugin
+# from backend/src/swaggerDocs.ts to createApiApp, which then serves the OpenAPI spec at
+# /api/v1/docs/json. Production never loads it. aidd mounts no OpenAPI endpoint; read its route
+# files and check:api-types instead.
 
 # Code quality tools (Spernakit, derived apps and aidd all define these scripts)
 bun run lint          # ESLint with perfectionist plugin
 bun run typecheck     # TypeScript type checking
 bun run smoke:qc      # Full quality gate (runs check:max-lines - see below)
 ```
+
+These name the instruments, not a sequence to run. Reuse a matching earlier result first, and run only what an open question needs (AUDIT_METHODOLOGY, "Execution boundary").
 
 For any other target, read its `package.json` (or equivalent) for the real script names before running anything. Per the methodology gate, a script this audit names is not evidence that the target has it.
 
@@ -94,13 +97,19 @@ rg "new Elysia|\.get\(|\.post\(|\.put\(|\.patch\(|\.delete\(" backend/src/routes
 # metrics come from the COMPLICATION audit tooling, not raw eslint)
 bun run lint
 
+# Function-size ratchet (Spernakit, derived apps and aidd): fails when more functions exceed
+# complexity 7 or 40 lines than scripts/function-size-baseline.json allows, and prints the worst
+# ones. It compares totals, so a pass does not mean that no function is over the limit.
+bun run check:function-size
+
 # Check route registration against the target's API app assembly
-# Spernakit and derived apps: the routePlugins chain in create-api-app.ts
-rg "\.use\(" backend/src/create-api-app.ts
+# Spernakit and derived apps: the domainRoutes chain, which create-api-app.ts mounts, plus the
+# WebSocket mount in app.ts
+rg "\.use\(" backend/src/routes/domain.ts backend/src/create-api-app.ts backend/src/app.ts
 # aidd: the route chain in server.ts
 rg "\.use\(" backend/src/server.ts
 
-# The enforcing gate in all three (reads the same assembly file)
+# The enforcing gate in all three (follows the .use() chains from that assembly)
 bun run check:feature-integration
 ```
 
@@ -185,7 +194,7 @@ In Spernakit and derived apps the shape is fixed. The types live in the shared w
 - `successResponse()` - returns `{ data: null }` for operations without return data
 - Error builders (`notFoundError`, `badRequestError`, `validationError`, `internalError` and the others exported from `errorResponse.ts`) - return `{ code, error, message }` with optional `details` and `requestId`. `code` is an `ErrorCode` value from the shared workspace.
 
-There is no `success` flag in this envelope. A handler that hand-builds an object in one of these shapes instead of calling the builder is a finding; so is a route that returns a different shape.
+There is no `success` flag in this envelope. A handler that hand-builds an object in one of these shapes instead of calling the builder is a finding; so is a route that returns a different shape. The health probes are the exception: `/api/v1/health` and `/api/v1/health/ready` return a bare object on purpose, documented in the code, because monitoring tools read them. A file download, a redirect or a stream has no envelope either.
 
 aidd returns bare typed objects and has no such builders. The requirement there is consistency within the app (see [Stack Applicability](#stack-applicability)).
 
@@ -230,7 +239,7 @@ Duplicated, drifting copies of `ErrorCode`, role enums, or response envelope typ
 
 All modules use named exports exclusively. This is enforced by lint in Spernakit, derived apps and aidd. `export default` is a finding.
 
-Barrel rules are a Spernakit convention, stated in the template documents (`docs/template/STACK.md` and `DEVELOPMENT.md` in the Spernakit checkout the project registers): route subdirectories re-export through `index.ts` (e.g. `routes/auth/index.ts`); `components/ui/` uses direct file imports; top-level `hooks/` and `services/` have no barrels. The two documents differ on service subdirectories: STACK.md still lists `services/auth/index.ts` as an example, while DEVELOPMENT.md says new service subdirectories must not add an `index.ts` barrel because the facade file is the public entry point. Apply the DEVELOPMENT.md rule to new code, accept the older service barrels it names, and record the document mismatch once as a template finding. For aidd and other targets, check barrels against the target's own documented convention; where it documents none, do not import Spernakit's.
+Barrel rules are a Spernakit convention, stated in the template documents (`docs/template/STACK.md` and `DEVELOPMENT.md` in the Spernakit checkout the project registers): route subdirectories re-export through `index.ts` (e.g. `routes/auth/index.ts`); `components/ui/` uses direct file imports; top-level `hooks/` and `services/` have no barrels; a service subdirectory has none either, because the facade file beside it (`services/<name>Service.ts`) is its public entry point. An import that goes past a facade into its subdirectory needs a stated reason in the code. A derived app on an older template version may still carry a service barrel; treat that as release-level template drift. For aidd and other targets, check barrels against the target's own documented convention; where it documents none, do not import Spernakit's.
 
 ### Input Validation
 
@@ -428,17 +437,21 @@ app.post('/posts/:id/publish', publishPost);
 
 **Every route file in `routes/` MUST be registered through the target's API app assembly.** The invariant is the same everywhere - no orphaned, unregistered route files. Where the assembly lives depends on the target:
 
-- **Spernakit and derived apps**: `backend/src/create-api-app.ts`. Route plugins are `.use()`'d on the `routePlugins` chain there, or reached from it through a registered domain route aggregator (a route `index.ts` that itself `.use()`s the files in its directory, e.g. `routes/auth/index.ts`). A file reachable only through an aggregator is registered; trace the chain before filing.
+- **Spernakit and derived apps**: `backend/src/routes/domain.ts`. Its `domainRoutes` chain `.use()`s every route group, and `backend/src/create-api-app.ts` mounts that chain under `/api/v1` with a single `.use()`. A group may itself be an aggregator (a route `index.ts` that `.use()`s the files in its directory, e.g. `routes/auth/index.ts`). A file reachable only through an aggregator is registered; trace the chain before filing.
+    - A derived app mounts its own groups through an aggregator file of its own, added with one more `.use()` at the end of `domainRoutes`. It does not add groups to `create-api-app.ts`.
+    - The aggregator's type is inferred. A type annotation or cast that widens it (`AnyElysia`, `Elysia<any, ...>`) is a finding: it hides those routes from `ReturnType<typeof createApiApp>`, which the typed gates read.
+    - WebSocket routes are mounted on the listening app in `backend/src/app.ts`, outside `/api/v1`.
+    - A derived app on an older template version may still have the whole chain in `create-api-app.ts`; treat that as release-level template drift owned by [SPERNAKIT.md](./SPERNAKIT.md), not as an architecture finding.
 - **aidd**: `backend/src/server.ts`. Route plugins are exported as `create*Routes` functions and the server `.use()`s each one. Files in `routes/` that export only schemas or helpers for a plugin are not route plugins.
 - **Other targets**: find the composition root by reading the entry point. Do not assume either filename.
 
 ```typescript
-// Spernakit and derived apps: backend/src/create-api-app.ts
-const routePlugins = new Elysia({ name: 'routes' })
+// Spernakit and derived apps: backend/src/routes/domain.ts
+const domainRoutes = new Elysia({ name: 'routes' })
 	.use(authRoutes)
-	.use(userRoutes)
-	.use(postRoutes) // Every route plugin is .use()'d here or by an aggregator that is
-	.use(settingsRoutes);
+	.use(settingsRoutes)
+	.use(usersRoutes) // Every route plugin is .use()'d here or by an aggregator that is
+	.use(appRoutes); // A derived app's own aggregator, last in the chain
 ```
 
 ### Page Registration
@@ -459,7 +472,7 @@ This audit is applied to three kinds of target: the **Spernakit template and the
 | Response envelope             | Required - `dataResponse` and the error builders (`{ data }`, `{ code, error, message }`)      | Exempt - bare typed objects; require consistency within the app           | Require consistency within the app                |
 | `/api/v1` prefix              | Required - set once in `createApiApp`                                                          | Used - set on each route plugin                                           | Not required; require a stable documented surface |
 | Shared workspace package      | `spernakit-shared` (derived apps keep the name; `shared/package.json` is a pure template file) | `aidd-shared`                                                             | Whatever the target declares                      |
-| API app assembly              | `backend/src/create-api-app.ts` or a registered route aggregator                               | `backend/src/server.ts`                                                   | The target's own composition root                 |
+| API app assembly              | `backend/src/routes/domain.ts`, mounted by `create-api-app.ts`                                 | `backend/src/server.ts`                                                   | The target's own composition root                 |
 | Page registration             | `routes/lazyPages.ts` + `routes/routeGroups.tsx` + `routes/settingsRoutes.tsx`                 | `frontend/src/App.tsx` + `components/layout/nav-items.ts`                 | The target's own router                           |
 | Database write surface        | Drizzle in process, called from services                                                       | Bun worker; transactions only as commands in `backend/src/db/commands.ts` | The target's own data layer                       |
 | OpenAPI document              | `/api/v1/docs/json` in development mode                                                        | None mounted                                                              | Only if the target ships one                      |
@@ -475,7 +488,7 @@ There is no separate registered "web" variant of Spernakit. Earlier versions of 
 A derived app records every deliberate difference from the template in `.templateoverrides` at its root. Each line is `ACTION  PATH  # REASON`, where the action is `KEEP`, `SKIP` or `DELETED` (parsed by `loadTemplateOverrides` in the template's `scripts/lib/template/overrides.ts`; the parser accepts an entry with no reason, and no gate requires one). Read the file in full before recommending any structural change to a derived app.
 
 - **A path with an entry is a recorded decision.** Do not recommend overwriting it from the template, moving it, or "realigning" it. Doing so destroys work the app's owner chose to keep. If the reason no longer holds, the finding is against the entry (stale or unjustified reason), and it is owned by [SPERNAKIT.md](./SPERNAKIT.md).
-- **A template-managed file is not the app's to restructure.** `check:drift` compares every file the template ships with the app's copy. The classification lives in the template: `scripts/template-manifest.json` lists the `branded` and `infrastructure` files, everything else the template ships is `pure`, and `SECURITY_INFRASTRUCTURE_FILES` in `scripts/lib/template/security.ts` names the security set, which takes precedence over the manifest's `infrastructure` list. Pure files must be byte-identical, branded files identical after name and port substitution, and security infrastructure (`backend/src/routes/auth/index.ts`, `backend/src/create-api-app.ts` and `backend/src/config/configSchemas/security.ts`) fails the gate on drift or removal unless a `.templateoverrides` entry acknowledges it. Infrastructure files (for example `backend/src/app.ts`, `frontend/src/routes.tsx`, navigation) are expected to carry the app's own extensions, but their structure is still the template's. An architecture problem in the template's part of any of these files is a finding against the template. File it once, name the template as the owner, and do not recommend that the derived app split, move or rewrite its copy. The app's own additions inside an infrastructure file are the app's to change.
+- **A template-managed file is not the app's to restructure.** `check:drift` compares every file the template ships with the app's copy. The classification lives in the template: `scripts/template-manifest.json` lists the `branded` and `infrastructure` files, everything else the template ships is `pure`, and `SECURITY_INFRASTRUCTURE_FILES` in `scripts/lib/template/security.ts` names the security set, which takes precedence over the manifest's `infrastructure` list. Pure files must be byte-identical, branded files identical after name and port substitution, and security infrastructure (`backend/src/routes/auth/index.ts`, `backend/src/create-api-app.ts` and `backend/src/config/configSchemas/security.ts`) fails the gate on drift or removal unless a `.templateoverrides` entry acknowledges it. Infrastructure files (for example `backend/src/app.ts`, `backend/src/routes/domain.ts`, `frontend/src/routes.tsx`, navigation) are expected to carry the app's own extensions, but their structure is still the template's. An architecture problem in the template's part of any of these files is a finding against the template. File it once, name the template as the owner, and do not recommend that the derived app split, move or rewrite its copy. The app's own additions inside an infrastructure file are the app's to change.
 - **App-owned files** (domain routes, services, pages, schema the app added) are the app's to change. Architecture findings and restructuring recommendations for a derived app belong here.
 
 To tell the three apart, compare the path with the template checkout the project registers and with `.templateoverrides`. Do not infer ownership from the file's content.
@@ -593,7 +606,7 @@ Is the complexity necessary?
 - [ ] **Critical**: All routes use TypeBox schemas for input validation (`t.Object()`)
 - [ ] **Critical**: Consistent error handling (Spernakit and derived apps: the error builders, with `ErrorCode` values from the shared workspace)
 - [ ] **Critical**: Handlers >30 lines extracted as named functions (NOT controller classes)
-- [ ] **Critical**: Every route file registered through the target's API app assembly (Spernakit and derived apps: `create-api-app.ts` or a registered route aggregator; aidd: `server.ts`)
+- [ ] **Critical**: Every route file registered through the target's API app assembly (Spernakit and derived apps: the `domainRoutes` chain in `routes/domain.ts` or an aggregator it mounts; aidd: `server.ts`)
 - [ ] **Critical**: Every page registered through the target's router and reachable from a user path (Spernakit and derived apps: `routes/lazyPages.ts` and `routes/routeGroups.tsx` or `settingsRoutes.tsx`, with no stray page entry in `routes.tsx`; aidd: `App.tsx`)
 - [ ] **Critical**: Endpoints use the `/api/v1` prefix (Spernakit, derived apps and aidd; not required of other targets)
 

@@ -1,7 +1,7 @@
 ---
 title: 'UI Parity Comparison Audit'
-last_updated: '2026-10-01'
-version: '1.3'
+last_updated: '2026-12-26'
+version: '1.4'
 category: 'Architecture'
 priority: 'High'
 estimated_time: '2-3 hours'
@@ -14,7 +14,9 @@ lifecycle: 'migration'
 > **Severity Reference**: See [SEVERITY_CLASSIFICATION.md](./SEVERITY_CLASSIFICATION.md) for issue prioritization.
 > **Methodology gate**: See [AUDIT_METHODOLOGY.md](./AUDIT_METHODOLOGY.md) - read the enforcing implementation (cite file:line), falsify every "by design"/"N/A" rationale, never score from a green gate.
 
-This audit compares the current application's UI against a reference codebase (previous version, backup, or pre-rebuild snapshot) to identify missing, degraded, or relocated features. It produces a structured gap analysis and generates feature.json files for each actionable gap.
+This audit compares the current application's UI against a reference codebase (previous version, backup, or pre-rebuild snapshot) to identify missing, degraded, or relocated features. It produces a structured gap analysis and one record for each actionable gap.
+
+**Who writes the records.** When aidd runs this audit, the session is read-only: it returns each MISSING or DEGRADED gap as a finding in `AIDD_RESULT.auditFindings` and the report as `reportMarkdown`, and aidd writes the feature records, the report file and their ids. In that case Steps 6, 8 and 9 below describe the content, not files to write. They apply as written only when the comparison is done by hand outside an audit run.
 
 ## Table of Contents
 
@@ -28,6 +30,8 @@ This audit compares the current application's UI against a reference codebase (p
 8. [Deliverables](#deliverables)
 
 ## Prerequisites
+
+This audit is off by default for every project. A project that needs it turns it on in `/.aidd/audit-profile-overrides.json` and names its reference.
 
 The target project's `/.aidd/project.md` **must** include a `ui_parity_reference` directive specifying the absolute path to the reference codebase:
 
@@ -43,7 +47,7 @@ Acceptable reference sources are not limited to a sibling directory on disk. Any
 - A prior release archive extracted to a temporary directory
 - A screenshot/route baseline captured before the rebuild (used as the comparison reference when no source tree survives)
 
-**No-reference outcome (required behavior)**: If the directive is missing - or the reference path cannot be resolved to a readable frontend or documented baseline - the audit MUST exit as a single clean **SKIPPED / not-applicable** result: record "Not applicable - no reference configured" in CHANGELOG.md and the report, and stop before route inventory, route-map validation, or current-app feature checks. In this case:
+**No-reference outcome (required behavior)**: If the directive is missing - or the reference path cannot be resolved to a readable frontend or documented baseline - the audit MUST exit as a single clean **SKIPPED / not-applicable** result and stop before route inventory, route-map validation, or current-app feature checks. In an aidd run, declare it as `auditStatus: "unavailable"` with an `unavailableReason` that names the missing or unreadable reference and an empty `auditFindings`; `not_applicable` is accepted only from audits that declare an applicability rule, and this one does not. By hand, record "Not applicable - no reference configured" in the report and CHANGELOG.md. In this case:
 
 - Do **not** emit a numeric score or score-like value (no `100/100`, no `N/A` masquerading as a passing grade).
 - Do **not** emit issue counts (`0 Critical`, `0 High`, etc.) or route-match commentary.
@@ -61,7 +65,7 @@ Before comparing UI surfaces:
     - A source tree with readable route/page/component files.
     - A checked-out tag, branch, worktree, or extracted release archive with a readable frontend.
     - A route/screenshot baseline with enough page-level evidence to compare visible features.
-3. If no concrete reference is available, write only the clean SKIPPED / not-applicable report and CHANGELOG entry described above.
+3. If no concrete reference is available, return only the clean SKIPPED / not-applicable result described above.
 4. If a screenshot/route baseline is used, identify the baseline files in the report and limit findings to gaps supported by those artifacts.
 
 ## Audit Objectives
@@ -108,13 +112,13 @@ Systematically catalog every UI surface in the **reference** codebase:
 
 #### 2a. Routes & Pages
 
-- Find all route definitions (React Router; Next.js app/pages only for non-Spernakit reference apps)
+- Find all route definitions (React Router, file-based routes, server routes that render pages)
 - For each route, identify:
     - Path pattern (e.g., `/reports/:id`)
     - Page component file
     - Required authentication/role
 
-> **Stack note**: The Spernakit v3 target stack (React 19 + Vite + React Router) has no Next.js - its routes are React Router definitions. The Next.js mention applies only when the _reference_ app is a non-Spernakit codebase.
+> **Stack note**: Read each app's own router. Spernakit-derived targets (React 19 + Vite + React Router) have no Next.js: their routes are React Router definitions. A reference on another stack can use Next.js app/pages, file-based routes or server templates.
 
 #### 2b. Per-Page Feature Inventory
 
@@ -142,7 +146,7 @@ For each page, catalog:
 
 ### Step 3: Inventory Current App UI
 
-Perform the identical inventory (Steps 2a - 2d) on the **current** codebase.
+Perform the identical inventory (Steps 2a - 2d) on the **current** codebase. Look for each reference feature by what it does as well as by its name: a rebuild often renames a component or moves it into a tab, a menu or a dialog, and a name that is not found is not yet a missing feature.
 
 #### 3a. Record the Build Identity (BLOCKING)
 
@@ -171,6 +175,11 @@ For each item in the reference inventory, classify its status in the current app
 - Replaced rich components with plain elements (e.g., chart → text, SQL editor → textarea)
 - Removed interactive features (favorites, bulk operations, keyboard shortcuts)
 - Removed role-based feature gating
+- Removed keyboard operation, accessible names or other accessibility behavior
+- Lost error, empty or loading states, or a confirmation before a destructive action
+- Lost a URL that used to work: a bookmarked route or filter that now leads nowhere
+
+A feature that was removed on purpose is not a gap. Check the changelog, the spec and closed feature records for a decision to drop it, and list it in the report with that source instead of filing it. Without such a record it stays MISSING.
 
 ### Step 5: Check for Existing Features
 
@@ -179,18 +188,19 @@ Before generating new feature.json files, scan `/.aidd/features/*/feature.json` 
 - Same page/component reference in description
 - Same functional gap (e.g., "search on Reports page")
 
-Skip generation if an existing feature with `"passes": false` already covers the gap.
+Skip generation if an open feature (`passes` is not `true` and `status` is not `completed`) already covers the gap.
 
 ### Step 6: Generate Feature Files
 
-For each MISSING or DEGRADED item, create a feature.json in `/.aidd/features/`:
+In an aidd run, return each MISSING or DEGRADED item as a finding with `title`, `severity`, `affectedFiles`, `spec` and a `description` whose evidence line starts with `Verified:`. aidd assigns the id and the priority. By hand, create a feature.json in `/.aidd/features/` as follows.
 
 **Directory naming**: Use a clean descriptive kebab-case slug - **no prefix, no date stamp** (e.g., `reports-search-filtering/`).
 
-**Feature.json template**. `description` keeps what changed and begins with a `Verified:` line citing the deciding `file:line`. A description with no evidence line is rejected.
+**Feature.json template**. `description` keeps what changed and begins with a `Verified:` line citing the deciding `file:line` in the current app; for something that is absent, cite the reference's `file:line` and the scoped search of the current app that found nothing (`searched frontend/src/**/*.tsx for exportReport, found none`). A description with no evidence line is rejected.
 
 ```json
 {
+	"affectedFiles": ["frontend/src/pages/Reports.tsx"],
 	"category": "Frontend",
 	"createdAt": "{ISO_TIMESTAMP}",
 	"dependencies": ["{existing_feature_ids}"],
@@ -205,11 +215,13 @@ For each MISSING or DEGRADED item, create a feature.json in `/.aidd/features/`:
 }
 ```
 
-**NOTE: The `id` field MUST be the plain descriptive slug and match the directory name (no `audit-` prefix, no timestamp).**
+**NOTE: In a record written by hand, the `id` field MUST be the plain descriptive slug and match the directory name (no `audit-` prefix, no timestamp).**
 
 > **Formatting note**: The key order shown above is illustrative only. On-disk `feature.json` files are normalized with prettier sort-json (alphabetically sorted keys, tabs), not the runtime's id-first serializer. Run `prettier --write` on each generated file before commit; the displayed order does not need to be preserved by hand.
 
-**Priority mapping**:
+Add the record to `/.aidd/roadmap.json` under an existing milestone in the same edit; a feature without a milestone fails validation.
+
+**Priority mapping** (the rank of a record written by hand; a finding from an aidd run gets its priority from [SEVERITY_CLASSIFICATION.md](./SEVERITY_CLASSIFICATION.md)):
 
 | Gap Severity | Priority | Examples                                                  |
 | ------------ | -------- | --------------------------------------------------------- |
@@ -233,7 +245,7 @@ For each MISSING or DEGRADED item, create a feature.json in `/.aidd/features/`:
 
 ### Step 7: Generate Audit Report
 
-Write the report to `/.aidd/audit-reports/UI_PARITY-{YYYY-MM-DD}.md`. The pipeline prepends an `<!-- aidd:audit-report-meta ... -->` HTML comment to the generated file; preserve it if present and write the report body below it:
+Use this body for `reportMarkdown`, or by hand for `/.aidd/audit-reports/UI_PARITY-{YYYY-MM-DD}.md`. aidd adds its own metadata comment at the top of the file it writes; keep it if you edit such a file. In an aidd run the ids do not exist yet, so name each gap by its finding title in the "Feature ID" column.
 
 ```markdown
 # UI_PARITY Audit Report - {YYYY-MM-DD}
@@ -256,21 +268,27 @@ Write the report to `/.aidd/audit-reports/UI_PARITY-{YYYY-MM-DD}.md`. The pipeli
 
 ### Critical & High Priority
 
-| Page/Component | Classification | Gap Description | Feature ID  |
-| -------------- | -------------- | --------------- | ----------- |
-| ...            | MISSING        | ...             | feature-... |
+| Page/Component | Classification | Gap Description | Feature ID |
+| -------------- | -------------- | --------------- | ---------- |
+| ...            | MISSING        | ...             | {slug}     |
 
 ### Medium Priority
 
-| Page/Component | Classification | Gap Description | Feature ID  |
-| -------------- | -------------- | --------------- | ----------- |
-| ...            | DEGRADED       | ...             | feature-... |
+| Page/Component | Classification | Gap Description | Feature ID |
+| -------------- | -------------- | --------------- | ---------- |
+| ...            | DEGRADED       | ...             | {slug}     |
 
 ### Relocated (No Action)
 
 | Page/Component | Old Location | New Location | Notes |
 | -------------- | ------------ | ------------ | ----- |
 | ...            | ...          | ...          | ...   |
+
+### Removed on Purpose (No Action)
+
+| Page/Component | Decision (changelog, spec or record) |
+| -------------- | ------------------------------------ |
+| ...            | ...                                  |
 
 ### New in Current (Context Only)
 
@@ -293,7 +311,7 @@ Write the report to `/.aidd/audit-reports/UI_PARITY-{YYYY-MM-DD}.md`. The pipeli
 
 ### Step 8: Update Changelog
 
-Add entry to `/.aidd/CHANGELOG.md`:
+By hand only: add an entry to `/.aidd/CHANGELOG.md`. An aidd run does not touch it.
 
 ```markdown
 ## [{YYYY-MM-DD}] - UI_PARITY Audit
@@ -308,14 +326,14 @@ Add entry to `/.aidd/CHANGELOG.md`:
 
 ### Step 9: Validate Generated Features
 
-Before completing the audit, confirm every generated `feature.json` is valid:
+By hand only (aidd validates what it writes itself). Before completing the comparison, confirm every generated `feature.json` is valid:
 
-1. Verify the reference path was a readable frontend tree and `aidd.sh` (or the app's equivalent CLI) is available.
+1. Verify the reference path was a readable frontend tree or a documented baseline.
 2. Normalize all generated files with `prettier --write` (sorted keys, tabs) and confirm with `prettier --check` on the `features/` directory.
-3. Run feature validation:
+3. Run feature validation from the aidd checkout:
 
     ```bash
-    aidd.sh --project-dir {current} --check-features
+    bun run start -- --project-dir {current} --check-features
     ```
 
 4. Resolve any malformed-JSON or missing-required-field errors before marking the audit complete. Do not leave the backlog in an invalid state.
@@ -337,6 +355,9 @@ Before completing the audit, confirm every generated `feature.json` is valid:
 - [ ] Chart/visualization components exist where reference had them
 - [ ] Dynamic/parameterized features are preserved (e.g., report parameters)
 - [ ] Role-based UI gating is consistent
+- [ ] Keyboard operation and accessible names are preserved
+- [ ] Bookmarked routes and filter URLs still work or redirect
+- [ ] Every gap was checked against recorded decisions to remove the feature
 
 ### Medium Priority Checks 📋
 
@@ -360,14 +381,14 @@ See Step 7 above for the full report template.
 ### Required Outputs
 
 1. UI parity gap report at `.aidd/audit-reports/UI_PARITY-YYYY-MM-DD.md` (or a clean "SKIPPED / not applicable - no reference configured" report when no reference is available)
-2. Feature.json files for each MISSING or DEGRADED gap, validated via `--check-features` and normalized with prettier
-3. CHANGELOG entry in `.aidd/CHANGELOG.md`
+2. One finding for each MISSING or DEGRADED gap. By hand: feature.json files, mapped in the roadmap, validated via `--check-features` and normalized with prettier
+3. By hand only: a CHANGELOG entry in `.aidd/CHANGELOG.md`
 
 ### Success Criteria
 
 - [ ] A reference codebase or documented baseline was resolved, or the audit exited cleanly as SKIPPED / not-applicable with no score, issue counts, recommendations, or simulated comparison
 - [ ] The report records the build identity of the reference and the current app; no gap rests on evidence from a build not shown to include the change under review
 - [ ] Every reference route/page/component was classified (MISSING/DEGRADED/RELOCATED/NEW)
-- [ ] No duplicate feature.json files for gaps already covered by an existing `"passes": false` feature
-- [ ] All generated feature.json files pass `--check-features` and are prettier-normalized
-- [ ] Report written to the correct `UI_PARITY-YYYY-MM-DD.md` path and CHANGELOG updated
+- [ ] No duplicates of gaps already covered by an open feature
+- [ ] In an aidd run: nothing was written to `.aidd/`, and every finding has a `Verified:` line
+- [ ] By hand: all generated feature.json files pass `--check-features` and are prettier-normalized, the report is at the correct `UI_PARITY-YYYY-MM-DD.md` path and the CHANGELOG is updated

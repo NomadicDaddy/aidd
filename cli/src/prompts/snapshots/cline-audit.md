@@ -711,49 +711,52 @@ Read referenced audit files when:
 
 ### JWT Token Lifecycle
 
-| Check | Criteria                                                  | Remediation                                                                                       |
-| ----- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `[ ]` | JWT uses ES256 algorithm (ECDSA P-256)                    | Update to ES256; RS256/HS256 are weaker                                                           |
-| `[ ]` | Tokens delivered via HTTP-only cookies                    | Move tokens out of localStorage/sessionStorage                                                    |
-| `[ ]` | SameSite attribute set on auth cookies                    | Add `SameSite=Lax` or `SameSite=Strict`                                                           |
-| `[ ]` | Token expiry is reasonable (not >24h for access tokens)   | Reduce expiry, use refresh tokens                                                                 |
-| `[ ]` | Refresh token rotation with atomic optimistic-concurrency | Atomic hash swap with reuse detection; concurrent or replayed refresh triggers blanket revocation |
-| `[ ]` | Token blacklist populated on logout                       | Verify `token_blacklist` table receives entries                                                   |
-| `[ ]` | Blacklist uses SHA-256 hashes (not raw tokens)            | Hash tokens before storing                                                                        |
-| `[ ]` | Blacklist cleanup scheduled (expired tokens pruned)       | Verify scheduled task exists                                                                      |
+| Check | Criteria                                                                                                                    | Remediation                                                                                       |
+| ----- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `[ ]` | JWT uses ES256 algorithm (ECDSA P-256)                                                                                      | Update to ES256; RS256/HS256 are weaker                                                           |
+| `[ ]` | Tokens delivered via HTTP-only cookies                                                                                      | Move tokens out of localStorage/sessionStorage                                                    |
+| `[ ]` | SameSite attribute set on auth cookies                                                                                      | Add `SameSite=Strict`; `SameSite=Lax` is the minimum                                              |
+| `[ ]` | Token expiry is reasonable (not >24h for access tokens)                                                                     | Reduce expiry, use refresh tokens                                                                 |
+| `[ ]` | Refresh token rotation with atomic optimistic-concurrency                                                                   | Atomic hash swap with reuse detection; concurrent or replayed refresh triggers blanket revocation |
+| `[ ]` | Token blacklist populated on logout, for every token the browser holds (during impersonation, the stashed original as well) | Verify `token_blacklist` table receives entries                                                   |
+| `[ ]` | Blacklist uses SHA-256 hashes (not raw tokens)                                                                              | Hash tokens before storing                                                                        |
+| `[ ]` | Blacklist cleanup scheduled (expired tokens pruned)                                                                         | Verify scheduled task exists                                                                      |
 
 ### Password Security
 
-| Check | Criteria                                                                                                 | Remediation                                                                                                        |
-| ----- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `[ ]` | `Bun.password.hash` with `{ algorithm: 'bcrypt' }` and configurable cost (no third-party bcrypt package) | Verify `Bun.password.hash`/`Bun.password.verify` in `services/auth/authCore.ts` and `config.security.bcryptRounds` |
-| `[ ]` | Password complexity validated server-side (length, character class, common-password rejection)           | Verify strength rules on register and change paths                                                                 |
-| `[ ]` | Password expiry enforced (configurable days)                                                             | Check `password_expiry` settings table entry                                                                       |
-| `[ ]` | Password minimum age prevents rapid cycling                                                              | Verify minimum age enforcement                                                                                     |
-| `[ ]` | Password history prevents reuse                                                                          | Verify `password_history` table checked on change                                                                  |
-| `[ ]` | `requiresPasswordChange` flag forces reset on next login                                                 | Verify guard enforcement                                                                                           |
-| `[ ]` | Failed login tracking with lockout                                                                       | Verify `failedLoginAttempts` field and lockout logic                                                               |
-| `[ ]` | Login equalizes response time on missing user (dummy-hash bcrypt against a constant hash)                | Verify timing-normalized dummy-hash path in login service                                                          |
-| `[ ]` | Account unlock mechanism exists (admin or time-based)                                                    | Verify unlock path                                                                                                 |
+| Check | Criteria                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Remediation                                                                                                        |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `[ ]` | `Bun.password.hash` with Argon2id (at least 19 MiB memory, 2 iterations, 1 lane) or bcrypt with a cost of at least 10; no third-party hashing package. OWASP prefers Argon2id and keeps bcrypt for legacy systems: neither the template's bcrypt nor a target's Argon2id is a finding by itself                                                                                                                                                                                                                                                                                                                                                                         | Verify `Bun.password.hash`/`Bun.password.verify` in `services/auth/authCore.ts` and `config.security.bcryptRounds` |
+| `[ ]` | Password strength validated server-side on every path that sets one: minimum length, common-password rejection, and no low maximum (allow at least 64 characters). NIST SP 800-63B-4 asks for 15 characters where the password is the only factor and 8 with MFA, and advises against character-class rules, so missing class rules are not a finding. A minimum below 8, or no common-password or strength check, is a Medium finding. A minimum of 8 to 14 where MFA is optional is a note, not a finding, as long as a strength or common-password check is enforced on every one of these paths; that is the template's default (8 characters and a strength score) | Verify strength rules on register, change, reset and admin-set paths                                               |
+| `[ ]` | Password expiry enforced where the policy turns it on. Off is the template default and matches NIST SP 800-63B-4, which forbids periodic changes and requires one on evidence of compromise; expiry being off is not a finding                                                                                                                                                                                                                                                                                                                                                                                                                                          | Check `passwordExpiryDays` in the authentication settings                                                          |
+| `[ ]` | Password minimum age prevents rapid cycling                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Verify minimum age enforcement                                                                                     |
+| `[ ]` | Password history prevents reuse                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Verify `password_history` table checked on change                                                                  |
+| `[ ]` | `requiresPasswordChange` flag forces reset on next login                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Verify guard enforcement                                                                                           |
+| `[ ]` | Failed login tracking with lockout                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Verify `failedLoginAttempts` field and lockout logic                                                               |
+| `[ ]` | A signed-in user asked again for a password or MFA code has a limited number of tries, shared by every route that asks for the same proof and separate from the sign-in count                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Verify the step-up limit runs before the check; a stolen session must not allow unlimited guessing                 |
+| `[ ]` | Login equalizes response time on missing user (dummy-hash verification against a constant hash)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Verify timing-normalized dummy-hash path in login service                                                          |
+| `[ ]` | Account unlock mechanism exists (admin or time-based)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Verify unlock path                                                                                                 |
 
 ### Session Security
 
-| Check | Criteria                                               | Remediation                                   |
-| ----- | ------------------------------------------------------ | --------------------------------------------- |
-| `[ ]` | No auth tokens in localStorage or sessionStorage       | Move to HTTP-only cookies                     |
-| `[ ]` | No tokens in URL parameters                            | Remove from query strings                     |
-| `[ ]` | Session invalidation on password change                | Blacklist all existing tokens                 |
-| `[ ]` | Frontend `useAuthStore` uses Zustand persist correctly | Verify store doesn't persist sensitive tokens |
+| Check | Criteria                                                                              | Remediation                                                                                            |
+| ----- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `[ ]` | No auth tokens in localStorage or sessionStorage                                      | Move to HTTP-only cookies                                                                              |
+| `[ ]` | No tokens in URL parameters                                                           | Remove from query strings                                                                              |
+| `[ ]` | Session invalidation on password change                                               | Blacklist all existing tokens                                                                          |
+| `[ ]` | A password or email change also cancels pending password-reset and email-change links | Verify the cancellation runs in the same transaction as the change, on every path that sets either one |
+| `[ ]` | Frontend `useAuthStore` uses Zustand persist correctly                                | Verify store doesn't persist sensitive tokens                                                          |
 
 ### OAuth Security
 
-| Check | Criteria                                                | Remediation                                   |
-| ----- | ------------------------------------------------------- | --------------------------------------------- |
-| `[ ]` | PKCE S256 code challenge implemented                    | Verify code challenge + verifier storage      |
-| `[ ]` | OAuth state parameter signed with HMAC-SHA256           | Verify `signOAuthState` with freshness window |
-| `[ ]` | Session-binding cookie compared with `timingSafeEqual`  | Verify state cookie validation on callback    |
-| `[ ]` | Per-IP OAuth callback rate limiting                     | Verify callback rate limit plugin             |
-| `[ ]` | Account status validated before issuing session cookies | Verify deleted/locked checks in callback flow |
+| Check | Criteria                                                                                                      | Remediation                                     |
+| ----- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `[ ]` | PKCE S256 code challenge implemented                                                                          | Verify code challenge + verifier storage        |
+| `[ ]` | OAuth state parameter signed with HMAC-SHA256                                                                 | Verify `signOAuthState` with freshness window   |
+| `[ ]` | Session-binding cookie compared with `timingSafeEqual`                                                        | Verify state cookie validation on callback      |
+| `[ ]` | Per-IP OAuth callback rate limiting                                                                           | Verify callback rate limit plugin               |
+| `[ ]` | Account status validated before issuing session cookies                                                       | Verify deleted/locked checks in callback flow   |
+| `[ ]` | OAuth first sign-in obeys the self-registration switch, and never links to an existing account by email alone | Verify both checks where the account is created |
 
 ---
 
@@ -761,15 +764,17 @@ Read referenced audit files when:
 
 ### Guard Coverage
 
-| Check | Criteria                                                             | Remediation                                    |
-| ----- | -------------------------------------------------------------------- | ---------------------------------------------- |
-| `[ ]` | Every mutation endpoint is behind `requireAuth` / `requireRoleFresh` | Add missing guards                             |
-| `[ ]` | Role-protected endpoints use `requireRoleFresh()` (NOT cached role)  | Replace stale role checks with fresh DB lookup |
-| `[ ]` | `requireRoleFresh` re-validates from database on every request       | Verify no cached role shortcuts                |
-| `[ ]` | Workspace-scoped endpoints use `workspaceAccess` guard               | Add workspace isolation                        |
-| `[ ]` | No authorization logic in route handlers (use guards)                | Move to guard layer                            |
-| `[ ]` | Frontend `ProtectedRoute` mirrors backend guard requirements         | Verify role requirements match                 |
-| `[ ]` | No reliance solely on frontend guards for security                   | Backend guards are the authority               |
+| Check | Criteria                                                                                                                                                                          | Remediation                                                                        |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `[ ]` | Every mutation endpoint is behind `requireAuth` / `requireRole`                                                                                                                   | Add missing guards                                                                 |
+| `[ ]` | Role-protected endpoints use `requireRole` / `requireRoleFresh()` (NOT the role cached in the token)                                                                              | Replace stale role checks with fresh DB lookup                                     |
+| `[ ]` | `requireRoleFresh` re-validates from database on every request                                                                                                                    | Verify no cached role shortcuts                                                    |
+| `[ ]` | Workspace-scoped endpoints use a workspace guard                                                                                                                                  | Add workspace isolation                                                            |
+| `[ ]` | Identity and role come from verified credentials, never from a header, query or body value the caller can set; a workspace the caller names is checked against current membership | Remove the trusted value; derive it from the session or key                        |
+| `[ ]` | Authentication, role and CSRF refusals run before body validation                                                                                                                 | A caller who may not use a route must not learn its schema from a validation error |
+| `[ ]` | No authorization logic in route handlers (use guards)                                                                                                                             | Move to guard layer                                                                |
+| `[ ]` | Frontend `ProtectedRoute` mirrors backend guard requirements                                                                                                                      | Verify role requirements match                                                     |
+| `[ ]` | No reliance solely on frontend guards for security                                                                                                                                | Backend guards are the authority                                                   |
 
 ### RBAC Hierarchy
 
@@ -798,13 +803,15 @@ Read referenced audit files when:
 
 ### TypeBox Validation on Routes
 
-| Check | Criteria                                                 | Remediation                            |
-| ----- | -------------------------------------------------------- | -------------------------------------- |
-| `[ ]` | All POST/PUT/PATCH routes have `body` TypeBox schema     | Add `t.Object()` validation            |
-| `[ ]` | All routes with path params have `params` TypeBox schema | Add `t.Object({ id: t.Number() })`     |
-| `[ ]` | Query parameters validated with TypeBox                  | Add query schemas                      |
-| `[ ]` | No Zod schemas on Elysia routes (TypeBox only)           | Replace `z.object()` with `t.Object()` |
-| `[ ]` | No unvalidated user input reaches database queries       | Trace data flow from request to query  |
+| Check | Criteria                                                                                     | Remediation                                                        |
+| ----- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `[ ]` | All POST/PUT/PATCH routes have `body` TypeBox schema                                         | Add `t.Object()` validation                                        |
+| `[ ]` | All routes with path params have `params` TypeBox schema                                     | Add `t.Object({ id: t.Number() })`                                 |
+| `[ ]` | Query parameters validated with TypeBox                                                      | Add query schemas                                                  |
+| `[ ]` | No Zod schemas on Elysia routes (TypeBox only)                                               | Replace `z.object()` with `t.Object()`                             |
+| `[ ]` | No unvalidated user input reaches database queries                                           | Trace data flow from request to query                              |
+| `[ ]` | Validation errors name the field and rule without echoing the submitted value                | Read the error handler; a rejected body can hold a password or key |
+| `[ ]` | A file path built from request input is resolved, then checked to be inside its allowed root | Reject `..`, absolute paths and links that leave the root          |
 
 **Expected pattern:**
 
@@ -827,23 +834,19 @@ app.post(
 
 ### XSS Prevention
 
-| Check | Criteria                                                              | Remediation                                                                                                                                                                             |
-| ----- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[ ]` | CSP headers configured with strict directives                         | Verify in security headers plugin                                                                                                                                                       |
-| `[ ]` | `style-src 'self' 'unsafe-inline'` documented as Radix UI requirement | Verify CSP comment                                                                                                                                                                      |
-| `[ ]` | `font-src 'self' data:` for self-hosted fonts + Recharts data URIs    | Verify font-src directive                                                                                                                                                               |
-| `[ ]` | No `dangerouslySetInnerHTML` without sanitization                     | Grep and verify each usage. **Before flagging, check the "Known-safe `dangerouslySetInnerHTML` usages" subsection below; MFA QR rendering is an intentional exemption with rationale.** |
-| `[ ]` | User-generated content escaped before rendering                       | Verify React's default escaping is not bypassed                                                                                                                                         |
+| Check | Criteria                                                                                 | Remediation                                                                                                                |
+| ----- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `[ ]` | CSP headers configured with strict directives                                            | Verify in security headers plugin                                                                                          |
+| `[ ]` | `style-src 'self' 'unsafe-inline'` documented as Radix UI requirement                    | Verify CSP comment                                                                                                         |
+| `[ ]` | `font-src 'self' data:` for self-hosted fonts + Recharts data URIs                       | Verify font-src directive                                                                                                  |
+| `[ ]` | No `dangerouslySetInnerHTML` without sanitization                                        | Grep and verify each usage. **Before flagging, check the "Known-safe `dangerouslySetInnerHTML` usages" subsection below.** |
+| `[ ]` | User-generated content escaped before rendering, including HTML the server builds itself | Verify React's default escaping is not bypassed, and that HTML strings built in the backend escape every value             |
 
 #### Known-safe `dangerouslySetInnerHTML` usages
 
-The following usages are intentional and should NOT be flagged as findings. Confirm the pattern matches before suppressing; unrelated `dangerouslySetInnerHTML` remains a finding.
+The template has none: the MFA QR code is an image from `QRCode.toDataURL()`. Every usage in a target is therefore a candidate finding until its input is traced.
 
-| Component / Location                                             | Rationale                                                                                                                                                                                                                                                                                                                                         |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `frontend/src/pages/profile/MfaSetupDialog.tsx`: MFA QR code SVG | The SVG is generated client-side by the `qrcode` library from a server-issued `otpauth://` URI (HMAC-signed, ES256 challenge-token key). QR codes encode the URI as bitmap path data, not as SVG text nodes. User-controlled fields (username, app.name) become QR pixels, not DOM text; there is no injection vector through a hostile username. |
-
-If future code introduces new `dangerouslySetInnerHTML` usages, they MUST be added to this table with a comparable rationale **before** being treated as exempt, and should prefer a non-innerHTML alternative (`QRCode.toDataURL()`, sanitizer libraries, or server-side rendering) when feasible.
+If future code introduces a `dangerouslySetInnerHTML` usage, its component, location and rationale MUST be recorded here **before** it is treated as exempt, and a non-innerHTML alternative (`QRCode.toDataURL()`, sanitizer libraries, or server-side rendering) is preferred when feasible.
 
 ### SQL Injection Prevention
 
@@ -879,18 +882,18 @@ If future code introduces new `dangerouslySetInnerHTML` usages, they MUST be add
 
 ### Transport Security Headers
 
-| Check | Criteria                                                                                                  | Remediation                                              |
-| ----- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `[ ]` | `Permissions-Policy` restricts camera, mic, geolocation                                                   | Verify directive in security headers plugin              |
-| `[ ]` | `Referrer-Policy: no-referrer` set                                                                        | Verify header presence                                   |
-| `[ ]` | `X-Content-Type-Options: nosniff` set                                                                     | Verify header presence                                   |
-| `[ ]` | `X-Frame-Options: DENY` or `frame-ancestors 'none'`                                                       | Verify frame protection                                  |
-| `[ ]` | HSTS with `includeSubDomains; preload` in production                                                      | Verify strict-transport-security                         |
-| `[ ]` | `Cross-Origin-Opener-Policy: same-origin` set                                                             | Prevents cross-origin window references                  |
-| `[ ]` | `Cross-Origin-Resource-Policy: same-origin` set                                                           | Prevents cross-origin resource loading                   |
-| `[ ]` | `Cross-Origin-Embedder-Policy: require-corp` set                                                          | Enables SharedArrayBuffer, prevents leaks                |
-| `[ ]` | Default `Cache-Control: no-store` applied to authenticated responses; only explicit opt-in paths override | Verify default header injection and audit override sites |
-| `[ ]` | Config validator blocks production startup when `cookieSecure=false`                                      | Verify production gate alongside rate-limit gate         |
+| Check | Criteria                                                                                                                                                                                                                                    | Remediation                                                                                                |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `[ ]` | `Permissions-Policy` restricts camera, mic, geolocation                                                                                                                                                                                     | Verify directive in security headers plugin                                                                |
+| `[ ]` | `Referrer-Policy: no-referrer` set                                                                                                                                                                                                          | Verify header presence                                                                                     |
+| `[ ]` | `X-Content-Type-Options: nosniff` set                                                                                                                                                                                                       | Verify header presence                                                                                     |
+| `[ ]` | `X-Frame-Options: DENY` or `frame-ancestors 'none'`                                                                                                                                                                                         | Verify frame protection                                                                                    |
+| `[ ]` | HSTS in production, with `includeSubDomains` only where every subdomain is served over HTTPS. `preload` is a deliberate choice that is slow to undo and that the preload list no longer recommends by default: its absence is not a finding | Verify strict-transport-security at the app and at nginx                                                   |
+| `[ ]` | `Cross-Origin-Opener-Policy: same-origin` set                                                                                                                                                                                               | Prevents cross-origin window references                                                                    |
+| `[ ]` | `Cross-Origin-Resource-Policy: same-origin` set                                                                                                                                                                                             | Prevents cross-origin resource loading                                                                     |
+| `[ ]` | `Cross-Origin-Embedder-Policy: require-corp` set where the app needs cross-origin isolation                                                                                                                                                 | Opt-in in the template (`config.security.crossOriginEmbedderPolicy`, off by default); off is not a finding |
+| `[ ]` | Default `Cache-Control: no-store` applied to authenticated responses; only explicit opt-in paths override                                                                                                                                   | Verify default header injection and audit override sites                                                   |
+| `[ ]` | Config validator blocks production startup when `cookieSecure=false`                                                                                                                                                                        | Verify production gate alongside rate-limit gate                                                           |
 
 ### API Versioning
 
@@ -918,11 +921,11 @@ If future code introduces new `dangerouslySetInnerHTML` usages, they MUST be add
 
 ## 7. Webhook Security
 
-| Check | Criteria                                              | Remediation                                                                            |
-| ----- | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `[ ]` | Webhook HMAC verification uses raw request body bytes | Use `request.clone().text()` not `JSON.stringify(body)`                                |
-| `[ ]` | Webhook URL validated against SSRF allowlist          | DELEGATED: see [OUTBOUND_SSRF.md](./OUTBOUND_SSRF.md); do not independently score here |
-| `[ ]` | Webhook secret rotated regularly                      | Verify rotation mechanism in settings                                                  |
+| Check | Criteria                                              | Remediation                                                                                                                              |
+| ----- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `[ ]` | Webhook HMAC verification uses raw request body bytes | Capture the body before Elysia parses it (`plugins/capturedBody.ts`), not `JSON.stringify(body)`; `request.clone()` after parsing throws |
+| `[ ]` | Webhook URL validated against SSRF allowlist          | DELEGATED: see [OUTBOUND_SSRF.md](./OUTBOUND_SSRF.md); do not independently score here                                                   |
+| `[ ]` | Webhook secret rotated regularly                      | Verify rotation mechanism in settings                                                                                                    |
 
 > For aidd-class (Class B) targets, outbound-SSRF verification is DELEGATED to OUTBOUND_SSRF.md; do not score it from this file's defaults or the code's own comments; open the named guard file.
 
@@ -943,12 +946,12 @@ If future code introduces new `dangerouslySetInnerHTML` usages, they MUST be add
 
 ### Logging Security
 
-| Check | Criteria                                                                                           | Remediation                          |
-| ----- | -------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `[ ]` | pino logger configured with field redaction                                                        | Verify redact paths in logger config |
-| `[ ]` | Redacted fields include: password, token, secret, apiKey, authorization, refreshToken, accessToken | Verify completeness                  |
-| `[ ]` | No `console.log` in backend production code                                                        | Grep for console.log                 |
-| `[ ]` | Audit trail logs user actions via audit plugin                                                     | Verify auditService coverage         |
+| Check | Criteria                                                                                           | Remediation                                                                                                    |
+| ----- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `[ ]` | pino logger configured with field redaction                                                        | Verify redact paths in logger config, and that redaction reaches nested fields and secrets inside message text |
+| `[ ]` | Redacted fields include: password, token, secret, apiKey, authorization, refreshToken, accessToken | Verify completeness                                                                                            |
+| `[ ]` | No `console.log` in backend production code                                                        | Grep for console.log                                                                                           |
+| `[ ]` | Audit trail logs user actions via audit plugin                                                     | Verify auditService coverage                                                                                   |
 
 ### Soft Delete Security
 
@@ -959,12 +962,12 @@ If future code introduces new `dangerouslySetInnerHTML` usages, they MUST be add
 
 ### PostgreSQL Connection Security
 
-| Check | Criteria                                                         | Remediation                                       |
-| ----- | ---------------------------------------------------------------- | ------------------------------------------------- |
-| `[ ]` | Connection uses SSL when `config.database.dialect` is `postgres` | Verify `sslmode=require` or `sslmode=verify-full` |
-| `[ ]` | Database credentials not embedded in plaintext connection URL    | Use separate credential fields or env injection   |
-| `[ ]` | PG app user has minimum required permissions (not superuser)     | Verify role grants match app needs only           |
-| `[ ]` | Connection pool size bounded to prevent resource exhaustion      | Verify pool configuration in `config.database`    |
+| Check | Criteria                                                         | Remediation                                                        |
+| ----- | ---------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `[ ]` | Connection uses SSL when `config.database.dialect` is `postgres` | Verify `config.database.ssl.enabled`, with `rejectUnauthorized` on |
+| `[ ]` | Database credentials not embedded in plaintext connection URL    | Use separate credential fields or env injection                    |
+| `[ ]` | PG app user has minimum required permissions (not superuser)     | Verify role grants match app needs only                            |
+| `[ ]` | Connection pool size bounded to prevent resource exhaustion      | Verify pool configuration in `config.database`                     |
 
 ### Child Process Security
 
@@ -988,72 +991,58 @@ If future code introduces new `dangerouslySetInnerHTML` usages, they MUST be add
 
 ## 9. WebSocket Security
 
-| Check | Criteria                                                                     | Remediation                                                      |
-| ----- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `[ ]` | WebSocket connections authenticate via JWT on handshake                      | Verify token validation in ws route                              |
-| `[ ]` | JWT re-validated every 2 minutes via periodic ping                           | Verify ping interval                                             |
-| `[ ]` | Connection rate limiting on WebSocket endpoint                               | Locate the upgrade handler and its limiter; cite file:line       |
-| `[ ]` | Maximum payload length enforced at Bun transport level (not only in handler) | Verify `maxPayloadLength` option on the WS upgrade/configuration |
-| `[ ]` | No sensitive data broadcast to unauthorized connections                      | Verify channel-based pub/sub respects permissions                |
+| Check | Criteria                                                                       | Remediation                                                                                                    |
+| ----- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `[ ]` | WebSocket connections authenticate via JWT on handshake                        | Verify token validation in ws route                                                                            |
+| `[ ]` | JWT re-validated at least every 2 minutes, and the socket closed when it fails | Verify the revalidation interval                                                                               |
+| `[ ]` | Connection rate limiting on WebSocket endpoint                                 | Locate the upgrade handler and its limiter; cite file:line                                                     |
+| `[ ]` | Maximum payload length enforced at Bun transport level (not only in handler)   | Verify `maxPayloadLength` option on the WS upgrade/configuration                                               |
+| `[ ]` | No sensitive data broadcast to unauthorized connections                        | Verify each delivery checks the token and the user's current role and membership, not the role held at connect |
 
 ---
 
 ## 10. API Key Security
 
-| Check | Criteria                                                                                            | Remediation                                    |
-| ----- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `[ ]` | API keys stored as hashed values (not plaintext)                                                    | Verify hash storage in `api_keys` table        |
-| `[ ]` | HMAC-SHA256 request signing via `apiKeySignatureService` is mandatory for every `X-API-Key` request | Verify unsigned API-key fallback is impossible |
-| `[ ]` | Nonce replay protection via `api_key_nonces` table                                                  | Verify nonce uniqueness check                  |
-| `[ ]` | API key lifecycle management (create, rotate, revoke)                                               | Verify full lifecycle in `apiKeyService`       |
-| `[ ]` | API key guard (`apiKey`) applied per route that permits API-key auth                                | Verify guard exists and is applied             |
+| Check | Criteria                                                                                            | Remediation                                                                                |
+| ----- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `[ ]` | API keys stored as hashed values (not plaintext)                                                    | Verify hash storage in `api_keys` table                                                    |
+| `[ ]` | HMAC-SHA256 request signing via `apiKeySignatureService` is mandatory for every `X-API-Key` request | Verify unsigned API-key fallback is impossible                                             |
+| `[ ]` | Nonce replay protection via `api_key_nonces` table                                                  | Verify nonce uniqueness check                                                              |
+| `[ ]` | API key lifecycle management (create, rotate, revoke)                                               | Verify full lifecycle in `apiKeyService`                                                   |
+| `[ ]` | API-key requests are capped by the same role guards as sessions                                     | Verify the effective role in `authPlugin`; there is no per-route API-key guard to look for |
 
 ---
 
 ## 11. MFA/TOTP Security
 
-| Check | Criteria                                           | Remediation                             |
-| ----- | -------------------------------------------------- | --------------------------------------- |
-| `[ ]` | TOTP secrets encrypted at rest                     | Verify encryption in MFA setup flow     |
-| `[ ]` | Backup codes encrypted at rest                     | Verify encryption in MFA setup flow     |
-| `[ ]` | Backup-code comparison uses constant-time equality | Verify `timingSafeEqual` or equivalent  |
-| `[ ]` | Dedicated ES256 challenge-token key pair for MFA   | Verify separate JWT key pair for MFA    |
-| `[ ]` | Recovery codes are single-use                      | Verify consumption on use               |
-| `[ ]` | MFA enforcement guard exists                       | Verify `requireMfa` or equivalent guard |
+| Check | Criteria                                                                    | Remediation                                                                                                             |
+| ----- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `[ ]` | TOTP secrets encrypted at rest                                              | Verify encryption in MFA setup flow                                                                                     |
+| `[ ]` | Backup codes encrypted at rest                                              | Verify encryption in MFA setup flow                                                                                     |
+| `[ ]` | Backup-code comparison uses constant-time equality                          | Verify `timingSafeEqual` or equivalent                                                                                  |
+| `[ ]` | Dedicated ES256 challenge-token key pair for MFA                            | Verify separate JWT key pair for MFA                                                                                    |
+| `[ ]` | Recovery codes are single-use                                               | Verify consumption on use                                                                                               |
+| `[ ]` | An accepted TOTP code cannot be used again in its time step                 | Verify the last accepted step is stored and compared                                                                    |
+| `[ ]` | A user with MFA enabled gets no session until the second factor is verified | Verify sign-in returns only the challenge token first; an app with a policy that requires MFA also needs a guard for it |
 
 ---
 
 ## 12. OWASP Top 10 Compliance
 
-### A01:2021 - Broken Access Control
+Categories follow the 2025 edition. It moved SSRF into A01, widened vulnerable components into the software supply chain (A03), and added exceptional conditions (A10).
 
-- [ ] Every endpoint has authentication guard
-- [ ] Role-based access enforced with `requireRoleFresh`
-- [ ] Workspace isolation via `workspaceAccess` guard
+### A01:2025 - Broken Access Control
+
+- [ ] Every endpoint has authentication guard, or a recorded reason to be public
+- [ ] Role-based access enforced with `requireRole` / `requireRoleFresh`
+- [ ] Workspace isolation via workspace guards
 - [ ] No IDOR vulnerabilities (verify user owns requested resource)
-
-### A02:2021 - Cryptographic Failures
-
-- [ ] JWT uses ES256 (not HS256)
-- [ ] Passwords hashed with bcrypt (not MD5/SHA)
-- [ ] Encryption uses AES-256-GCM with HKDF
-- [ ] No secrets in logs, code, or version control
-
-### A03:2021 - Injection
-
-- [ ] TypeBox validation on all route inputs
-- [ ] Drizzle ORM parameterized queries (no raw SQL concatenation)
-- [ ] Database admin uses runtime allowlist
-- [ ] No `eval()` or `Function()` constructor
-
-### A04:2021 - Insecure Design
-
-- [ ] Rate limiting on auth endpoints
-- [ ] Account lockout after failed attempts
-- [ ] Password policy enforcement (expiry, history, complexity)
 - [ ] CSRF protection on state-changing operations
+- [ ] No unrestricted file path access
+- [ ] OAuth callback URLs validated against allowlist (Class A only)
+- [ ] **DELEGATED**: outbound-SSRF (user-controlled URLs in server-side fetch / provider `baseUrl` / webhook targets) is owned by [OUTBOUND_SSRF.md](./OUTBOUND_SSRF.md). Record its status here from that report; do **not** independently score it (avoids OWASP double-counting).
 
-### A05:2021 - Security Misconfiguration
+### A02:2025 - Security Misconfiguration
 
 - [ ] No `.env` files (JSON-only config)
 - [ ] `bunfig.toml` has `env = false`
@@ -1061,37 +1050,59 @@ If future code introduces new `dangerouslySetInnerHTML` usages, they MUST be add
 - [ ] CORS restricted to known origins
 - [ ] OpenAPI docs disabled in production
 
-### A06:2021 - Vulnerable Components
+### A03:2025 - Software Supply Chain Failures
 
-- [ ] `bun run check-deps` passes (canonical, required dependency gate, part of `smoke:qc`); `bun audit` is supplementary and version-dependent, so treat its absence on older Bun as a non-finding
-- [ ] No known CVEs in dependencies
-- [ ] Dependencies regularly updated
+- [ ] `bun run check-deps` passes (canonical, required pinned-version gate, part of `smoke:qc`)
+- [ ] No unresolved advisories in shipped dependencies, transitive ones included (`bun audit`)
+- [ ] Dependencies regularly updated, from the official registry, with the lockfile committed
+- [ ] CI and release workflows are at least as protected as what they deploy; workflow detail is owned by [DEVOPS.md](./DEVOPS.md)
 
-### A07:2021 - Authentication Failures
+### A04:2025 - Cryptographic Failures
+
+- [ ] JWT uses ES256 (not HS256)
+- [ ] Passwords hashed with Argon2id or bcrypt (not MD5/SHA)
+- [ ] Encryption uses AES-256-GCM with HKDF
+- [ ] No secrets in logs, code, or version control
+
+### A05:2025 - Injection
+
+- [ ] TypeBox validation on all route inputs
+- [ ] Drizzle ORM parameterized queries (no raw SQL concatenation)
+- [ ] Database admin uses runtime allowlist
+- [ ] No `eval()` or `Function()` constructor
+- [ ] No unescaped value in HTML the server or client builds
+
+### A06:2025 - Insecure Design
+
+- [ ] Rate limiting on auth endpoints
+- [ ] Account lockout after failed attempts
+- [ ] Password policy enforcement (length, strength, history)
+
+### A07:2025 - Authentication Failures
 
 - [ ] Token blacklist functional on logout
 - [ ] Password history prevents reuse
-- [ ] Session invalidation on credential change
+- [ ] Session and pending-link invalidation on credential change
 - [ ] OAuth provider tokens validated correctly
 
-### A08:2021 - Software and Data Integrity
+### A08:2025 - Software or Data Integrity Failures
 
-- [ ] CSRF tokens validated on mutations
 - [ ] API key HMAC signatures verified
 - [ ] Nonce replay protection active
 
-### A09:2021 - Logging Failures
+### A09:2025 - Security Logging and Alerting Failures
 
 - [ ] Audit trail logs all user actions
 - [ ] Sensitive fields redacted in pino logger
 - [ ] Failed login attempts logged
 - [ ] Security events (lockout, password change, role change) logged
 
-### A10:2021 - SSRF
+### A10:2025 - Mishandling of Exceptional Conditions
 
-- [ ] **DELEGATED**: outbound-SSRF (user-controlled URLs in server-side fetch / provider `baseUrl` / webhook targets) is owned by [OUTBOUND_SSRF.md](./OUTBOUND_SSRF.md). Record A10 status here from that report; do **not** independently score it (avoids OWASP double-counting).
-- [ ] OAuth callback URLs validated against allowlist (Class A only; covered under A01/OAuth, not re-scored as SSRF)
-- [ ] No unrestricted file path access
+- [ ] A guard or check that throws refuses the request
+- [ ] A stored security setting that is unreadable or invalid falls back to the restrictive choice (for example, self-registration closed)
+- [ ] A multi-step security write rolls back as a whole when one step fails
+- [ ] Error responses carry no stack trace, query or internal path
 
 ### OWASP API Security Top 10 (2023) Cross-Reference
 
@@ -1112,14 +1123,16 @@ The OWASP API Security Top 10 addresses API-specific threats beyond the Web Top 
 # Primary dependency gate — pinned-version check (part of smoke:qc)
 bun run check-deps
 
-# Supplementary advisory scan (requires a recent Bun; baseline is Bun 1.4.2+)
+# Advisory scan; the template's `report:advisories` step prints the same data and never fails
 bun audit
 
-# Scan for secrets in git history
-bunx gitleaks detect --source . --verbose
+# Scan for secrets in git history (the installed Gitleaks binary, v8.19 or later)
+gitleaks git . --redact --verbose
 ```
 
-`bun run check-deps` is the canonical, required dependency gate (it runs as part of `smoke:qc`). `bun audit` is a supplementary advisory scan whose availability varies by Bun version (the stack baseline is Bun 1.4.2+); treat its absence on older Bun as a non-finding and rely on `check-deps`.
+`bun run check-deps` is the canonical, required dependency gate (it runs as part of `smoke:qc`), but it checks that versions are pinned exactly, not that they are safe: a pass says nothing about advisories. Read those from `bun audit`, and judge each by whether the package ships or runs in production. A scan that could not reach the registry is not a pass.
+
+Keep `--redact`: without it the scan prints every secret it finds in full, into the transcript and the report. Do not run Gitleaks through `bunx` or `npx`: the npm package of that name is not the scanner. When the binary is not installed, record the scan as not run.
 
 ### Security Monitoring
 
@@ -1155,7 +1168,7 @@ bunx gitleaks detect --source . --verbose
 >
 > Auth-boundary, outbound-SSRF, and secret-scrubbing verification for aidd-class (Class B) targets is DELEGATED to PROXY_AUTH_BOUNDARY.md, OUTBOUND_SSRF.md, and SECRET_HANDLING_RETENTION.md; do not score those dimensions from this file's defaults or the code's own comments; open the named guard files.
 
-Score **only** the two genuinely SECURITY-unique local rows below. The bearer-token / remote-bind / WS-upgrade-token / request Host-and-Origin boundary is now owned by **PROXY_AUTH_BOUNDARY.md**; scoring it here reproduces the exact 88/100 false-pass that audit was created to stop, so those rows are hard pointers, not checks.
+Score **only** the two genuinely SECURITY-unique local rows below. The bearer-token / remote-bind / WS-upgrade-token / request Host-and-Origin boundary is owned by **PROXY_AUTH_BOUNDARY.md**; scoring it here from defaults can pass a target whose boundary fails, so those rows are hard pointers, not checks.
 
 | Check     | Criteria                                                                                                                                      | Remediation                                                                                                                                     |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1181,7 +1194,9 @@ Score **only** the two genuinely SECURITY-unique local rows below. The bearer-to
 
 ### Critical Security Checks
 
-- [ ] Every mutation endpoint has requireAuth or apiKey guard
+- [ ] Every mutation endpoint has a `requireAuth` or `requireRole` guard
+- [ ] No identity or role taken from a caller-supplied header, query or body value
+- [ ] File paths built from request input stay inside their allowed root
 - [ ] JWT uses ES256 with HTTP-only cookies
 - [ ] Token blacklist populated on logout and cleaned up on schedule
 - [ ] No `.env` files anywhere; JSON-only config
@@ -1198,16 +1213,19 @@ Score **only** the two genuinely SECURITY-unique local rows below. The bearer-to
 ### High Priority Checks
 
 - [ ] `requireRoleFresh` validates role from database (not cached)
-- [ ] Workspace isolation via `workspaceAccess` guard
-- [ ] Password expiry, minimum age, and history enforcement
+- [ ] Workspace isolation via workspace guards
+- [ ] Password length, minimum age and history enforcement; expiry only where the policy enables it
+- [ ] Pending reset and email-change links canceled when a password or email changes
+- [ ] Password and MFA-code tries limited for signed-in users too
+- [ ] Unreadable security settings and failing guards fail closed
 - [ ] Account lockout on failed login attempts
 - [ ] API key HMAC-SHA256 signing with nonce replay protection is mandatory for all API-key requests
-- [ ] WebSocket JWT re-validation every 2 minutes
+- [ ] WebSocket JWT re-validation at least every 2 minutes, and authorization checked at each delivery
 - [ ] pino log redaction covers all sensitive fields
 - [ ] CSP headers configured (style-src 'unsafe-inline' documented as Radix requirement)
 - [ ] CORS restricted to known origins
 - [ ] Rate limiting on auth and global endpoints
-- [ ] Password hashing via `Bun.password.hash` (`{ algorithm: 'bcrypt' }`) with configurable rounds (no third-party bcrypt package)
+- [ ] Password hashing via `Bun.password.hash` with Argon2id, or bcrypt with a cost of at least 10 (no third-party hashing package)
 - [ ] Frontend ProtectedRoute mirrors backend guard requirements
 - [ ] File uploads subject to magic-byte + extension + MIME cross-check
 - [ ] Transport security headers present (Permissions-Policy, Referrer-Policy, HSTS)
@@ -1227,10 +1245,10 @@ Score **only** the two genuinely SECURITY-unique local rows below. The bearer-to
 - [ ] Security events (lockout, password change, role change) logged
 - [ ] Self-role-elevation prevented
 - [ ] No `eval()` or `Function()` constructor
-- [ ] TOTP secrets and backup codes encrypted at rest
+- [ ] TOTP secrets and backup codes encrypted at rest; an accepted TOTP code works once
 - [ ] Backup-code comparison uses constant-time equality
 - [ ] MFA challenge-token key pair is dedicated (not reused for session JWTs)
-- [ ] Cross-origin isolation headers (COOP/CORP/COEP) configured
+- [ ] Cross-origin isolation headers (COOP/CORP) configured; COEP only where the app needs it
 - [ ] JWT and encryption key rotation procedures documented
 - [ ] Object property-level authorization: no sensitive fields in API responses
 
@@ -1305,18 +1323,18 @@ Score **only** the two genuinely SECURITY-unique local rows below. The bearer-to
 
 ### 8. OWASP Top 10 Compliance - [Score]/15
 
-| OWASP Category                | Status              | Notes   |
-| ----------------------------- | ------------------- | ------- |
-| A01 Broken Access Control     | [Pass/Partial/Fail] | {Notes} |
-| A02 Cryptographic Failures    | [Pass/Partial/Fail] | {Notes} |
-| A03 Injection                 | [Pass/Partial/Fail] | {Notes} |
-| A04 Insecure Design           | [Pass/Partial/Fail] | {Notes} |
-| A05 Security Misconfiguration | [Pass/Partial/Fail] | {Notes} |
-| A06 Vulnerable Components     | [Pass/Partial/Fail] | {Notes} |
-| A07 Authentication Failures   | [Pass/Partial/Fail] | {Notes} |
-| A08 Software/Data Integrity   | [Pass/Partial/Fail] | {Notes} |
-| A09 Logging Failures          | [Pass/Partial/Fail] | {Notes} |
-| A10 SSRF                      | [Pass/Partial/Fail] | {Notes} |
+| OWASP Category (2025)                               | Status              | Notes   |
+| --------------------------------------------------- | ------------------- | ------- |
+| A01 Broken Access Control (SSRF from OUTBOUND_SSRF) | [Pass/Partial/Fail] | {Notes} |
+| A02 Security Misconfiguration                       | [Pass/Partial/Fail] | {Notes} |
+| A03 Software Supply Chain Failures                  | [Pass/Partial/Fail] | {Notes} |
+| A04 Cryptographic Failures                          | [Pass/Partial/Fail] | {Notes} |
+| A05 Injection                                       | [Pass/Partial/Fail] | {Notes} |
+| A06 Insecure Design                                 | [Pass/Partial/Fail] | {Notes} |
+| A07 Authentication Failures                         | [Pass/Partial/Fail] | {Notes} |
+| A08 Software or Data Integrity Failures             | [Pass/Partial/Fail] | {Notes} |
+| A09 Security Logging and Alerting Failures          | [Pass/Partial/Fail] | {Notes} |
+| A10 Mishandling of Exceptional Conditions           | [Pass/Partial/Fail] | {Notes} |
 
 ### 9. Container Security - [Score]/5
 
@@ -1324,7 +1342,7 @@ Score **only** the two genuinely SECURITY-unique local rows below. The bearer-to
 
 ### 10. Local-Tool / Delegated Surface - [Score]/0 (Class A) · scored variant for Class B
 
-This category captures the local-tool and agent-orchestration surface (Sections 15-16) that the nine Class-A categories above do **not** cover - the structural gap that let a Class B target score 88/100 while its real attack surface (auth boundary, outbound SSRF, secret handling, agent sandbox, git-destructive ops, orchestrator concurrency) went unscored.
+This category captures the local-tool and agent-orchestration surface (Sections 15-16) that the ten Class-A categories above do **not** cover. Without it, a Class B target can score well while its real attack surface (auth boundary, outbound SSRF, secret handling, agent sandbox, git-destructive ops, orchestrator concurrency) goes unscored.
 
 - **Class A (full multi-user app):** weight **0** - the nine categories above already govern the full multi-user surface; this row is informational only and is not added to the Class-A total.
 - **Class B (local-tool / agent-orchestration target):** the substantive score lives in the delegated sibling reports - [PROXY_AUTH_BOUNDARY](./PROXY_AUTH_BOUNDARY.md), [OUTBOUND_SSRF](./OUTBOUND_SSRF.md), [SECRET_HANDLING_RETENTION](./SECRET_HANDLING_RETENTION.md), [AGENT_TOOL_SANDBOX](./AGENT_TOOL_SANDBOX.md), [GIT_DESTRUCTIVE_SAFETY](./GIT_DESTRUCTIVE_SAFETY.md), [ORCHESTRATOR_CONCURRENCY](./ORCHESTRATOR_CONCURRENCY.md). **Reference those scores here; do not re-derive or double-count them in this file's total.** The only rows scored locally for Class B are the two SECURITY-unique §15 rows (loopback self-test fail-closed, OS-safe path containment).
@@ -1343,7 +1361,7 @@ This category captures the local-tool and agent-orchestration surface (Sections 
 
 ## False Positives Considered and Rejected
 
-Record every candidate pattern that looked like a finding but was intentionally rejected, with the rationale. This section is REQUIRED - if you found zero false-positive candidates, state that explicitly. Common candidates to document (if encountered): `dangerouslySetInnerHTML` in MFA QR rendering, `style-src 'unsafe-inline'` for Radix UI, health endpoint metadata exposure, refresh / logout CSRF exemption decisions, SameSite=Strict vs Lax choices.
+Record every candidate pattern that looked like a finding but was intentionally rejected, with the rationale. This section is REQUIRED - if you found zero false-positive candidates, state that explicitly. Common candidates to document (if encountered): `style-src 'unsafe-inline'` for Radix UI, health endpoint metadata exposure, refresh / logout CSRF exemption decisions, SameSite=Strict vs Lax choices.
 
 | Candidate                                            | Disposition                                                                                                                      |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -1370,7 +1388,7 @@ Record every candidate pattern that looked like a finding but was intentionally 
 
 1. Security audit report in `.aidd/audit-reports/SECURITY-YYYY-MM-DD.md`
 2. Feature.json files for each finding requiring code changes
-3. OWASP Top 10 compliance matrix (pass/partial/fail)
+3. OWASP Top 10:2025 compliance matrix (pass/partial/fail)
 4. Dependency vulnerability scan results
 
 ### Success Criteria

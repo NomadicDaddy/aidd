@@ -2,6 +2,18 @@
 
 All notable public aidd releases are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- All 46 audit definitions are brought up to date as of 2026-12-26. Each was read in full and compared with the current code of aidd and Spernakit, today's package versions and the official documentation. An audit run before this describes the older rules, so its result can differ from a new one.
+    - **Rules that led to wrong findings are corrected.** Examples: DATABASE applies rollback and compatibility rules only to released apps, TESTING no longer asks for speed measurements from a production build, LOGIC no longer forbids hand-written memoization where the React compiler doesn't run, and CONVEX has the real time limit of 1 second for queries and mutations.
+    - **Searches and examples that found nothing or didn't work are replaced,** for example in CONVEX, WEB_DESIGN_GUIDELINES, SECURITY and SPERNAKIT.
+    - **New checks for faults that came up since October.** Among them are a local address compiled into a published site, a failed reading shown as empty or healthy, a control that offers what the server always refuses, and an AI answer that was cut off or withheld but used as finished.
+    - **SECURITY follows the OWASP Top 10 of 2025** and the current NIST rules for passwords.
+    - CODE_QUALITY, ASSERTIONS and COMPOSITION_PATTERNS name the gate that the project's own rules require for ordinary work, in place of the full `smoke:qc`.
+    - SECURITY was measured again with three runs against its planted faults: precision 1.00, recall 0.89 (1.00 in October). The one fault counted as missed is in that run's report, but in a wording the scorer doesn't recognize.
+
 ## [3.13.0] - 2026-12-26
 
 ### Changed

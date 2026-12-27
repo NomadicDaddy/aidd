@@ -1,7 +1,7 @@
 ---
 title: 'Convex Database and Backend Patterns Audit Framework'
-last_updated: '2026-08-30'
-version: '2.0'
+last_updated: '2026-12-26'
+version: '2.1'
 min_convex: '1.31'
 category: 'Core Technology'
 priority: 'Critical'
@@ -9,12 +9,12 @@ estimated_time: '1-2 hours'
 prerequisites: 'Convex knowledge, TypeScript familiarity, database concepts'
 lifecycle: 'specialized'
 frequency: 'Quarterly'
-applies_to: 'Applications using Convex as BaaS (astrid.chat, keystrike, and any future [react+convex] apps)'
+applies_to: 'Applications using Convex as BaaS (any [react+convex] app)'
 ---
 
 # Convex Database and Backend Patterns Audit Framework
 
-> **Severity scale**: P1 = Critical (must fix before next deploy) • P2 = High (fix within the next sprint) • P3 = Medium (fix opportunistically) • P4 = Low (nice to have).
+> **Severity scale**: P1 = Critical (must fix before next deploy) • P2 = High (fix within the next sprint) • P3 = Medium (fix opportunistically) • P4 = Low (nice to have). The groups in the checklist order the work; a finding's severity follows its impact in the target, not the group it was found in.
 >
 > **Severity Reference**: See [SEVERITY_CLASSIFICATION.md](./SEVERITY_CLASSIFICATION.md) for issue prioritization.
 > **Methodology gate**: See [AUDIT_METHODOLOGY.md](./AUDIT_METHODOLOGY.md): read the enforcing implementation (cite file:line), falsify every "by design"/"N/A" rationale, never score from a green gate.
@@ -23,7 +23,7 @@ applies_to: 'Applications using Convex as BaaS (astrid.chat, keystrike, and any 
 
 **Run this check FIRST. If this is not a Convex app, stop and emit a single N/A report.**
 
-This audit targets `[react+convex]` applications (astrid.chat, keystrike, and future Convex apps). It deliberately does NOT apply to the Spernakit stack (Elysia + Drizzle + SQLite + Bun). Current workspace Convex apps use Bun, Vitest, `convex-test`, and Zod in the frontend. Follow each target's live `packageManager`, scripts, and lockfile; do not impose Spernakit's crawltest conventions on an independent Convex app.
+This audit targets `[react+convex]` applications. It deliberately does NOT apply to the Spernakit stack (Elysia + Drizzle + SQLite + Bun). Follow each target's live `packageManager`, scripts, and lockfile; do not impose Spernakit's crawltest conventions on an independent Convex app.
 
 ```bash
 # Confirm Convex usage before auditing
@@ -39,40 +39,43 @@ If `convex` is absent from `package.json`, or there is no `convex/` directory, o
 CONVEX owns Convex-**specific** anti-patterns and patterns:
 
 - `.filter()` on database queries (use `.withIndex()`)
-- mutation → internal-action workflows; never call actions from the browser
+- mutation → internal-action workflows; no actions called from the browser without a documented reason
 - scheduler / `api.*` vs `internal.*` misuse
 - Convex Components, crons, and HTTP-action patterns
 - Convex schema indexing, generated `Doc/Id/*Ctx` types, `@convex-dev/eslint-plugin`
 
-Generic concerns are **co-owned** with other audits and frequently already tracked there: return types and type safety (CODE_QUALITY), pagination and indexing fundamentals (DATABASE), authentication and authorization (SECURITY), and module boundaries (ARCHITECTURE). Before filing a finding, cross-reference existing features in those audits; prefer linking to the owning audit over duplicating a finding here. The astrid.chat history confirms this audit can surface **0 new issues** when the others already cover the same violations; that is expected, not a gap.
+Generic concerns are **co-owned** with other audits and frequently already tracked there: return types and type safety (CODE_QUALITY), pagination and indexing fundamentals (DATABASE), authentication and authorization (SECURITY), and module boundaries (ARCHITECTURE). Before filing a finding, cross-reference existing features in those audits; prefer linking to the owning audit over duplicating a finding here. This audit can surface **0 new issues** when the others already cover the same violations; that is expected, not a gap.
 
 ## Quick Reference - Mandatory Rules
 
 **🚨 CRITICAL - ZERO TOLERANCE VIOLATIONS**
 
-| Rule                   | ✅ Do This                                                                                  | ❌ Never Do This                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| **Database Filtering** | `ctx.db.query('posts').withIndex('by_status', q => q.eq('published', true))`                | `ctx.db.query('posts').collect().filter(p => p.published)` |
-| **Return Validators**  | `returns: v.array(v.object({ _id: v.id('posts') }))`                                        | `// No return validator`                                   |
-| **Authentication**     | `const user = await ctx.auth.getUserIdentity(); if (!user) throw new Error('Unauthorized')` | `// No auth check for sensitive ops`                       |
-| **Actions**            | `mutation → internal action` pattern                                                        | `useAction(api.myAction)` directly from browser            |
-| **Query Limits**       | `.take(100)` or `.paginate({ numItems: 50 })`                                               | `.collect()` without limits                                |
-| **Explicit Table IDs** | `ctx.db.get('posts', id)` and `ctx.db.patch('posts', id, value)`                            | Legacy table-less `ctx.db.get(id)` / `patch(id, value)`    |
-| **TypeScript Version** | Workspace baseline 6.0.3; Convex minimum 5.0.3                                              | Below 5.0.3 or an unexplained workspace-version drift      |
-| **ESLint**             | `@convex-dev/eslint-plugin` v4 recommended flat config                                      | Missing plugin or disabled recommended rules               |
+| Rule                   | ✅ Do This                                                                         | ❌ Never Do This                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Database Filtering** | `ctx.db.query('posts').withIndex('by_status', q => q.eq('published', true))`       | `ctx.db.query('posts').filter(q => q.eq(q.field('published'), true))`  |
+| **Return Validators**  | `returns: v.array(schema.doc('posts'))`                                            | No return validator, or one that omits a field the handler returns     |
+| **Access Control**     | Every public function checks who calls it, or documents why it is open             | `// No auth check for sensitive ops`                                   |
+| **Actions**            | `mutation → internal action` pattern                                               | `useAction(api.myAction)` from the browser without a documented reason |
+| **Query Limits**       | `.take(100)` or `.paginate(paginationOpts)`                                        | `.collect()` over a table or range that can grow                       |
+| **Explicit Table IDs** | `ctx.db.get('posts', id)` and `ctx.db.patch('posts', id, value)`                   | Table-less `ctx.db.get(id)` / `patch(id, value)`                       |
+| **Time in Queries**    | Pass the time as an argument, or store a coarse field a scheduled function updates | `Date.now()` in a query: the query doesn't rerun when time passes      |
+| **Promises**           | `await` every `ctx.db`, `ctx.scheduler` and `ctx.run*` call                        | A floating promise: the write or the scheduled function can be lost    |
+| **TypeScript Version** | Workspace baseline 6.0.3; Convex minimum 5.0.3                                     | Below 5.0.3 or an unexplained workspace-version drift                  |
+| **ESLint**             | `@convex-dev/eslint-plugin` recommended flat config                                | Missing plugin or disabled recommended rules                           |
 
 ## Executive Summary
 
 **Mandatory Rules (100% Compliance Required)**
 
-1. **NEVER use `.filter()` on database queries** - Always use `.withIndex()` for filtering
-2. **Return type validators REQUIRED on all PUBLIC functions** (queries/mutations/actions); strongly recommended on internal helpers, even for simple functions
-3. **Authentication required** for all sensitive operations using `ctx.auth.getUserIdentity()`
-4. **Query performance target**: <100ms execution time is an observability target (verify via the Convex dashboard Functions tab); keep record sets bounded; a few hundred is the healthy default, exact N is workload-dependent
-5. **Actions are restricted**: Never call actions directly from browser; use mutation → internal action pattern
+1. **Do not use `.filter()` on database queries** - Use `.withIndex()`. Two uses are not findings: `.filter()` on a paginated query whose range an index already narrows, and an array `.filter()` over a small result that is complete
+2. **Return type validators REQUIRED on all PUBLIC functions** (queries/mutations/actions); strongly recommended on internal helpers, even for simple functions. The validator must name every field the handler returns: an undeclared field makes the call throw
+3. **Access control required** in every public function, using `ctx.auth.getUserIdentity()` or the auth library's own lookup. A deliberately open function says so in a comment
+4. **Query performance target**: <100ms execution time is an observability target (verify via the Convex dashboard Functions tab); keep record sets bounded; a few hundred is the healthy default, exact N is workload-dependent. The hard limit is 1 second of user code per query or mutation
+5. **Actions are restricted**: Do not call actions directly from the browser without a documented reason; use the mutation → internal action pattern
 6. **Explicit table IDs**: On Convex 1.31+, use table-name database APIs (`ctx.db.get('posts', id)`, `patch`, `replace`, and `delete`) so authorization and data-flow reviews can see the table at the call site
 7. **TypeScript requirement**: Use the workspace baseline (currently 6.0.3) unless the target documents a compatibility constraint; anything below Convex's 5.0.3 floor is a failure
-8. **ESLint enforcement**: Use `@convex-dev/eslint-plugin` v4's recommended flat config and investigate any explicit rule override
+8. **ESLint enforcement**: Use `@convex-dev/eslint-plugin`'s recommended flat config and investigate any explicit rule override
+9. **Only live entry points are public**: every `query`, `mutation` and `action` can be called by anyone who has the deployment URL. One that no client calls is removed or made internal
 
 **Required Patterns (Must Follow)**
 
@@ -83,10 +86,10 @@ Generic concerns are **co-owned** with other audits and frequently already track
 - **Indexes**: Purpose-built indexes, avoid redundant single-field indexes
 - **TypeScript**: Use validators for types, `WithoutSystemFields`, and generated `Doc/Id/*Ctx` types
 - **Database IDs**: Use explicit table names for `get`, `patch`, `replace`, and `delete` on Convex 1.31+
-- **ESLint**: Enforce the v4 recommended rules, including function syntax, argument validators, explicit table IDs, index-backed queries, safe cron schedules, and acyclic schema imports
+- **ESLint**: Enforce the recommended rules, listed under [Enforced Rules](#enforced-rules)
 - **Components**: Prefer first-party Convex Components over hand-rolled primitives (rate limiting, aggregation, dynamic crons, migrations)
 - **Scheduled work**: Use built-in `cronJobs()` in `convex/crons.ts` for static schedules; `@convex-dev/crons` for dynamic ones; always target `internal.*`
-- **Environment**: Set secrets via `bunx convex env set` (per-deployment); `convex.json` is for build/runtime config only
+- **Environment**: Declare variables in `convex/convex.config.ts` and set them via `bunx convex env set` (per-deployment); `convex.json` is for build/runtime config only
 
 **Performance Standards (Enforced)**
 
@@ -108,50 +111,56 @@ Generic concerns are **co-owned** with other audits and frequently already track
 // ✅ CORRECT: Indexed query with limits
 export const getPublishedPosts = query({
 	args: { categoryId: v.optional(v.id('categories')) },
-	returns: v.array(v.object({ _id: v.id('posts'), title: v.string() })),
-	handler: async (ctx, args) => {
-		if (args.categoryId) {
+	returns: v.array(schema.doc('posts')),
+	handler: async (ctx, { categoryId }) => {
+		if (categoryId) {
 			return await ctx.db
 				.query('posts')
 				.withIndex('by_category_published', (q) =>
-					q.eq('categoryId', args.categoryId).eq('isPublished', true),
+					q.eq('categoryId', categoryId).eq('isPublished', true),
 				)
 				.take(20);
 		}
 		return await ctx.db
 			.query('posts')
-			.withIndex('by_published', (q) => q.eq('isPublished', true))
+			.withIndex('by_published_date', (q) => q.eq('isPublished', true))
 			.take(20);
 	},
 });
 
-// ❌ WRONG: Using .filter() and no limits
+// ❌ WRONG: reads the whole table, whatever the filter keeps, and has no limit
 export const getBadPosts = query({
 	// Missing return validator!
-	handler: async (ctx) => {
-		const allPosts = await ctx.db.query('posts').collect(); // Gets ALL posts
-		return allPosts.filter((post) => post.isPublished); // NEVER use .filter()
-	},
+	handler: async (ctx) =>
+		await ctx.db
+			.query('posts')
+			.filter((q) => q.eq(q.field('isPublished'), true))
+			.collect(),
 });
 ```
 
 ### **Authentication Pattern**
 
 ```typescript
-// ✅ CORRECT: Proper authentication check
-export const createPost = mutation({
-	args: { title: v.string(), content: v.string() },
-	returns: v.object({ _id: v.id('posts') }),
-	handler: async (ctx, args) => {
-		const user = await ctx.auth.getUserIdentity();
-		if (!user) throw new Error('Unauthorized');
+// ✅ CORRECT: one shared lookup, used by every function that needs a signed-in user
+export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<'users'>> {
+	const identity = await ctx.auth.getUserIdentity();
+	if (!identity) throw new ConvexError({ code: 'UNAUTHENTICATED', message: 'Sign in first' });
 
-		return await ctx.db.insert('posts', {
-			title: args.title,
-			content: args.content,
-			authorId: user.subject,
-			isPublished: false,
-		});
+	const user = await ctx.db
+		.query('users')
+		.withIndex('by_clerk_id', (q) => q.eq('clerkId', identity.subject))
+		.unique();
+	if (!user) throw new ConvexError({ code: 'UNAUTHENTICATED', message: 'User not found' });
+	return user;
+}
+
+export const createPost = mutation({
+	args: { title: v.string(), content: v.string(), categoryId: v.id('categories') },
+	returns: v.id('posts'), // insert returns the id, not a document
+	handler: async (ctx, args) => {
+		const user = await requireUser(ctx);
+		return await ctx.db.insert('posts', { ...args, authorId: user._id, isPublished: false });
 	},
 });
 ```
@@ -159,36 +168,38 @@ export const createPost = mutation({
 ### **Action Pattern (Mutation → Internal Action)**
 
 ```typescript
-// ✅ CORRECT: Mutation calls internal action
-export const processPayment = mutation({
-	args: { amount: v.number(), paymentMethodId: v.string() },
-	returns: v.object({ success: v.boolean(), transactionId: v.optional(v.string()) }),
+// ✅ CORRECT: The mutation records the request and schedules an internal action
+export const requestPayment = mutation({
+	args: { orderId: v.id('orders'), paymentMethodId: v.string() },
+	returns: v.object({ queued: v.literal(true) }), // the outcome is not known yet
 	handler: async (ctx, args) => {
-		const user = await ctx.auth.getUserIdentity();
-		if (!user) throw new Error('Unauthorized');
+		const user = await requireUser(ctx);
+		const order = await ctx.db.get('orders', args.orderId);
+		if (!order || order.userId !== user._id) throw new Error('Order not found');
 
-		// Schedule internal action
-		await ctx.scheduler.runAfter(0, internal.payments.processPaymentAction, {
-			userId: user.subject,
-			amount: args.amount,
-			paymentMethodId: args.paymentMethodId,
-		});
-
-		return { success: true };
+		await ctx.db.patch('orders', order._id, { paymentStatus: 'pending' });
+		await ctx.scheduler.runAfter(0, internal.payments.charge, args);
+		return { queued: true as const };
 	},
 });
 
-// Internal action (not called directly from browser)
-export const processPaymentAction = internalAction({
-	args: { userId: v.string(), amount: v.number(), paymentMethodId: v.string() },
-	returns: v.object({ transactionId: v.string() }),
+// Internal action (cannot be called from the browser)
+export const charge = internalAction({
+	args: { orderId: v.id('orders'), paymentMethodId: v.string() },
+	returns: v.null(),
 	handler: async (ctx, args) => {
-		// External API calls, heavy processing, etc.
+		// Call the provider with an idempotency key, then record the outcome in one mutation.
+		const transactionId = await chargeCard(args.orderId, args.paymentMethodId);
+		await ctx.runMutation(internal.payments.recordCharge, {
+			orderId: args.orderId,
+			transactionId,
+		});
+		return null;
 	},
 });
 ```
 
-> **Note**: All examples follow the canonical rules in [Mandatory Database Patterns](#mandatory-database-patterns): new function syntax (`{ args, returns, handler }`) with mandatory argument + return validators, `.withIndex()` never `.filter()`, and bounded result sets. This project intentionally enforces stricter standards than the public docs (return validators on all public functions; never `.filter()` in DB queries).
+> **Note**: All examples follow the canonical rules in [Mandatory Database Patterns](#mandatory-database-patterns): new function syntax (`{ args, returns, handler }`) with mandatory argument + return validators, `.withIndex()` never `.filter()`, and bounded result sets. This project intentionally enforces stricter standards than the public docs (return validators on all public functions). The examples are fragments: imports are left out, table fields differ from one to the next, and `requireUser` is the helper above.
 > References: <https://docs.convex.dev/understanding/best-practices/> • <https://docs.convex.dev/understanding/best-practices/typescript> • <https://docs.convex.dev/understanding/zen>
 
 ## Table of Contents
@@ -222,7 +233,7 @@ export const processPaymentAction = internalAction({
 22. [Convex Components](#convex-components)
 23. [Cron Jobs (Scheduled Recurring Work)](#cron-jobs-scheduled-recurring-work)
 24. [HTTP Actions (Webhooks and REST Endpoints)](#http-actions-webhooks-and-rest-endpoints)
-25. [Auth Patterns (Clerk + Convex)](#auth-patterns-clerk--convex)
+25. [Auth Patterns](#auth-patterns)
 
 ### **⚠️ Anti-Patterns (Avoid These)**
 
@@ -239,17 +250,18 @@ export const processPaymentAction = internalAction({
 >
 > - Use queries for nearly every app read; keep client state simple (Convex Zen)
 > - Keep queries/mutations light & fast (<100ms; few hundred records) (Convex Zen)
-> - Actions: use sparingly; do not call actions directly from the browser; prefer mutation → internal action workflows that record progress (Best Practices + Zen)
+> - Actions: use sparingly; do not call actions directly from the browser without a documented reason; prefer mutation → internal action workflows that record progress (Best Practices + Zen)
 > - Only schedule and `ctx.run*` internal functions; never reference `api.*` in Convex server code (Best Practices)
 > - Use helper TS functions; keep public functions thin; avoid sequential `ctx.runQuery/ctx.runMutation` from actions when a single internal function suffices (Best Practices)
-> - Avoid redundant indexes; be mindful that single-field indexes sort by that field then `_creationTime` (Best Practices)
+> - Avoid redundant indexes: `by_foo` is usually redundant beside `by_foo_and_bar`, unless results must be sorted by `foo`, then `_creationTime` (Best Practices)
+> - Await all promises, and do not read `Date.now()` in queries (Best Practices)
 > - Database IDs: on Convex 1.31+, pass the table name explicitly to `get`, `patch`, `replace`, and `delete`
 > - TypeScript: TS ≥ 5.0.3 and the workspace baseline where compatible; use validators for types, `WithoutSystemFields`, and generated `Doc/Id/*Ctx` (TypeScript page)
-> - ESLint: Use `@convex-dev/eslint-plugin` v4's recommended flat config; inspect rather than silently overriding its recommended rules
+> - ESLint: Use `@convex-dev/eslint-plugin`'s recommended flat config; inspect rather than silently overriding its recommended rules
 > - File Storage: Use `_storage` system table for metadata; deprecated `ctx.storage.getMetadata` should not be used
 > - Components: Prefer first-party Convex Components (`@convex-dev/rate-limiter`, `@convex-dev/aggregate`, `@convex-dev/crons`, `@convex-dev/migrations`, etc.) over hand-rolled equivalents for non-trivial use cases
-> - Environment: Set secrets per deployment via `bunx convex env set`; NEVER in `convex.json` (no such field)
-> - Auth (Clerk): Resolve `identity.subject` → Convex `users._id` via a `by_clerk_id` index; sync via Clerk webhook into an `internal` mutation
+> - Environment: Declare variables in `convex.config.ts`, set them per deployment via `bunx convex env set`, and read them through the typed `env` import; NEVER in `convex.json` (no such field)
+> - Auth: resolve the caller to a row in `users` through an index; with Clerk, sync users via its webhook into an `internal` mutation
 
 ## Pre-flight Checklist
 
@@ -258,34 +270,43 @@ export const processPaymentAction = internalAction({
 Run these commands before `bunx convex dev` to catch common issues. Use `rg` (ripgrep) for cross-platform compatibility; `grep -r` behaves differently on Windows/macOS/Linux shells.
 
 ```bash
-# Check for direct action calls from mutations (should schedule an internal action instead)
-rg "ctx\.runAction" convex/ -t ts
+# Database filters, which take q. An array filter such as .filter((post) => ...) is not one of them
+rg "\.filter\(\s*\(?q\)?\s*=>" convex/ -t ts
 
-# Check for .filter() on database queries (forbidden - use .withIndex())
-rg "\.filter\(" convex/ -t ts
-
-# Check for .collect() without an upstream .take() or .paginate() (unbounded reads)
+# .collect(): judge each hit by whether its table or index range can grow
 rg "\.collect\(\)" convex/ -t ts
 
-# Check scheduler usage in mutations (good pattern - mutation -> internal action)
-rg "ctx\.scheduler\.runAfter" convex/ -t ts
+# Database calls without a table name. A variable that holds a table name also matches; read the line
+rg -P "ctx\.db\s*\.(get|patch|replace|delete)\((?!\s*['\"])" convex/ -t ts
 
-# Check for exports missing a returns validator
-# HIGH FALSE-POSITIVE — manual triage required; do NOT file findings straight from grep counts
-# (the regex misses multi-line bodies and flags functions whose `returns:` sits outside the match window)
-rg -U "export const \w+ = (?:mutation|query|action|internalMutation|internalQuery|internalAction)\(\{(?:[^}]|\n)*?\}\)" convex/ -t ts --multiline | rg -v "returns:"
+# ctx.runAction exists only in actions; it is right only for crossing into the Node.js runtime
+rg "ctx\.runAction" convex/ -t ts
+
+# Scheduler usage (good pattern - mutation -> internal action)
+rg "ctx\.scheduler\.run(After|At)" convex/ -t ts
+
+# Public functions that reach their handler without a returns validator
+# (assumes `returns:` stands before `handler:`; read each hit before filing it)
+rg -U -P -o "export const \w+ = (query|mutation|action)\(\{(?:(?!\breturns:|\bhandler:)[\s\S])*\bhandler:" convex/ -t ts
+
+# Every public function: compare the list with what the client really calls
+# If the app builds functions with a wrapper (customQuery, customMutation or its own name for one),
+# add the wrapper's name here and in the search above, or its functions are missing from both
+rg -o "export const \w+ = (query|mutation|action)\(" convex/ -t ts
 ```
 
 ### Common Migration Errors & Solutions
 
-| Error Type                       | Symptom                                       | Solution                                                             |
-| -------------------------------- | --------------------------------------------- | -------------------------------------------------------------------- |
-| **Internal API Reference Error** | `internal.auth.storeUser is not a function`   | Add filename to path: `internal.auth.auth.storeUser`                 |
-| **Action Context Error**         | `ctx.runAction is not a function` in mutation | Use `ctx.scheduler.runAfter(0, ...)` instead                         |
-| **Type Annotation Error**        | `implicit any type`                           | Add explicit `returns:` validator                                    |
-| **Null/Undefined Error**         | `possibly undefined`                          | Use non-null assertion `!` after check                               |
-| **Query Filtering Error**        | `filter is not a function` on query           | Use `.withIndex()` or collect then filter                            |
-| **Export Type Error**            | Function not in internal API                  | Use `internalMutation`/`internalQuery` instead of `mutation`/`query` |
+| Error Type                       | Symptom                                         | Solution                                                                                 |
+| -------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Internal API Reference Error** | `internal.auth.storeUser` does not exist        | The path is `internal.<folder>.<file>.<function>`: `internal.auth.auth.storeUser`        |
+| **Action Context Error**         | `ctx.runAction is not a function` in mutation   | Use `ctx.scheduler.runAfter(0, ...)` instead                                             |
+| **Circular Type Error**          | `implicitly has type 'any'` on a handler        | Annotate the handler's return type                                                       |
+| **Null/Undefined Error**         | `possibly undefined`                            | Narrow with an `if` that throws or returns; no non-null assertion                        |
+| **Unawaited Query**              | `filter is not a function` after `.collect()`   | `await` the query before using it as an array                                            |
+| **Return Validation Error**      | The call throws: object contains an extra field | Declare every returned field, use `schema.doc('table')`, or return fewer fields          |
+| **Schema Push Refused**          | A stored document doesn't match the schema      | Migrate the rows before narrowing the schema (see [Schema Evolution](#schema-evolution)) |
+| **Export Type Error**            | Function not in internal API                    | Use `internalMutation`/`internalQuery` instead of `mutation`/`query`                     |
 
 ### Quick Validation Commands
 
@@ -296,38 +317,29 @@ rg -l "export const \w+ = internal(Mutation|Query|Action)" convex/ -t ts
 # Verify scheduler call targets - should only schedule internal.* (never api.*)
 rg "scheduler\.(runAfter|runAt)" convex/ -t ts -A 1 | rg "api\."
 # (any matches above are bugs - Convex server code must reference internal.* for scheduling)
-
-# Find functions missing return validators
-# HIGH FALSE-POSITIVE — manual triage required; do NOT file findings straight from grep counts
-rg -U "^export const \w+ = (mutation|query|action|internalMutation|internalQuery|internalAction)\(" convex/ -t ts -A 6 | rg -B 1 "handler:" | rg -v "returns:"
 ```
 
 ## Mandatory Database Patterns
 
 ### **🚨 CRITICAL: Database Query Rules**
 
-**Rule 1: NEVER use `.filter()` on database queries**
+**Rule 1: Do not use `.filter()` on database queries**
 
 ```typescript
-// ❌ WRONG: Using .filter() - NEVER DO THIS
-export const getBadPosts = query({
-	handler: async (ctx) => {
-		const posts = await ctx.db.query('posts').collect();
-		return posts.filter((post) => post.isPublished); // VIOLATION!
-	},
-});
+// ❌ WRONG: .filter() reads every row of the table and then drops most of them
+const slow = await ctx.db
+	.query('posts')
+	.filter((q) => q.eq(q.field('isPublished'), true))
+	.take(50);
 
-// ✅ CORRECT: Use .withIndex() for filtering
-export const getGoodPosts = query({
-	returns: v.array(v.object({ _id: v.id('posts') })),
-	handler: async (ctx) => {
-		return await ctx.db
-			.query('posts')
-			.withIndex('by_published', (q) => q.eq('isPublished', true))
-			.take(50);
-	},
-});
+// ✅ CORRECT: Use .withIndex() so that only matching rows are read
+const fast = await ctx.db
+	.query('posts')
+	.withIndex('by_published_date', (q) => q.eq('isPublished', true))
+	.take(50);
 ```
+
+**A bounded read must still be complete for its question.** Reading `.take(200)` and then filtering, sorting or searching those rows in code gives a wrong answer as soon as the table holds more rows. A leaderboard, a search or a "find a free game" query needs an index that puts the right rows first.
 
 **Rule 2: Return validators REQUIRED on all PUBLIC functions** (strongly recommended on internal helpers)
 
@@ -340,14 +352,17 @@ export const badFunction = query({
 	},
 });
 
-// ✅ CORRECT: Always include return validator
+// ✅ CORRECT: The validator covers the whole document
 export const goodFunction = query({
 	args: { id: v.id('posts') },
-	returns: v.union(v.object({ _id: v.id('posts') }), v.null()),
+	returns: v.nullable(schema.doc('posts')),
 	handler: async (ctx, args) => {
 		return await ctx.db.get('posts', args.id);
 	},
 });
+
+// ❌ WRONG: throws, because the document has more fields than the validator
+// returns: v.object({ _id: v.id('posts') })
 ```
 
 **Rule 3: Always limit query results**
@@ -355,28 +370,22 @@ export const goodFunction = query({
 ```typescript
 // ❌ WRONG: No limits - can return thousands of records
 export const getAllPosts = query({
-	returns: v.array(v.object({ _id: v.id('posts') })),
+	args: {},
+	returns: v.array(schema.doc('posts')),
 	handler: async (ctx) => {
 		return await ctx.db.query('posts').collect(); // DANGEROUS!
 	},
 });
 
 // ✅ CORRECT: Use .take() or .paginate()
-import { paginationOptsValidator } from 'convex/server';
+import { paginationOptsValidator, paginationResultValidator } from 'convex/server';
 
 export const getRecentPosts = query({
 	args: { paginationOpts: paginationOptsValidator },
-	returns: v.object({
-		page: v.array(v.object({ _id: v.id('posts') })),
-		isDone: v.boolean(),
-		continueCursor: v.string(),
-	}),
+	// Also covers splitCursor and pageStatus, which a hand-written validator tends to miss
+	returns: paginationResultValidator(schema.doc('posts')),
 	handler: async (ctx, args) => {
-		return await ctx.db
-			.query('posts')
-			.withIndex('by_creation_time')
-			.order('desc')
-			.paginate(args.paginationOpts);
+		return await ctx.db.query('posts').order('desc').paginate(args.paginationOpts);
 	},
 });
 ```
@@ -412,51 +421,34 @@ function PostFeed() {
 **Every sensitive operation MUST check authentication:**
 
 ```typescript
-// ✅ CORRECT: Always check authentication for sensitive operations
-export const createPost = mutation({
-	args: { title: v.string(), content: v.string() },
-	returns: v.object({ _id: v.id('posts') }),
-	handler: async (ctx, args) => {
-		const user = await ctx.auth.getUserIdentity();
-		if (!user) {
-			throw new Error('Unauthorized: Must be logged in to create posts');
-		}
-
-		return await ctx.db.insert('posts', {
-			title: args.title,
-			content: args.content,
-			authorId: user.subject,
-			createdAt: Date.now(),
-		});
-	},
-});
-
 // ✅ CORRECT: Authorization beyond authentication
 export const deletePost = mutation({
 	args: { postId: v.id('posts') },
-	returns: v.object({ success: v.boolean() }),
+	returns: v.null(),
 	handler: async (ctx, args) => {
-		const user = await ctx.auth.getUserIdentity();
-		if (!user) throw new Error('Unauthorized');
+		const user = await requireUser(ctx);
 
 		const post = await ctx.db.get('posts', args.postId);
 		if (!post) throw new Error('Post not found');
 
-		// Check if user owns the post or is admin
-		if (post.authorId !== user.subject && !user.roles?.includes('admin')) {
+		// Compare ids of the same kind: both are users._id here, not the provider's subject
+		if (post.authorId !== user._id && user.role !== 'admin') {
 			throw new Error("Forbidden: Cannot delete others' posts");
 		}
 
 		await ctx.db.delete('posts', args.postId);
-		return { success: true };
+		return null;
 	},
 });
 ```
+
+**Every public function is an entry point**, whether or not the app has a button for it. List them (see [Pre-flight Checklist](#pre-flight-checklist)) and check two things for each: who may call it, and which client code does. A mutation left over from an old screen still lets any caller write.
 
 ## Performance Requirements
 
 ### **Execution Time Targets**
 
+- **Hard limits** ([Limits](https://docs.convex.dev/production/state/limits)): a query or mutation gets 1 second of user code, and one transaction reads at most 32,000 documents or 16 MiB and writes at most 16,000 documents or 16 MiB. An action gets 30 minutes in the Convex runtime and 25 in Node.js.
 - **Functions**: <100ms execution time is an **observability target**, verified via the Convex dashboard Functions tab, NOT a static code-review pass/fail. The code-review proxies below are what an auditor checks statically.
 - **Queries**: a few hundred records is the healthy default; bounded `.take(N)` / `.paginate()` is mandatory, but the exact `N` is workload-dependent.
 - **Indexes**: Required for all filtering operations
@@ -492,7 +484,7 @@ Convex is designed around a set of core principles that guide its architecture a
 
 4. **Consistency and Reliability**
     - Use Convex's transaction guarantees for critical operations
-    - Design for eventual consistency where appropriate, but use transactions when strong consistency is needed
+    - Reads are strongly consistent; work handed to an action or the scheduler finishes later, so show its status
     - Build resilient systems that handle failures gracefully
 
 ### Philosophical Approaches
@@ -530,15 +522,17 @@ export default defineSchema({
 		content: v.string(),
 		authorId: v.id('users'),
 		categoryId: v.id('categories'),
-		tags: v.array(v.string()),
 		publishedAt: v.optional(v.number()),
 		isPublished: v.boolean(),
 	})
 		.index('by_author', ['authorId'])
-		.index('by_category', ['categoryId'])
-		.index('by_published', ['isPublished'])
-		.index('by_published_date', ['isPublished', 'publishedAt'])
-		.index('by_tags', ['tags']),
+		.index('by_category_published', ['categoryId', 'isPublished']) // also serves categoryId alone
+		.index('by_published_date', ['isPublished', 'publishedAt']), // also serves isPublished alone
+
+	// An index on an array field matches the whole array, not one element: use a join table for tags
+	postTags: defineTable({ postId: v.id('posts'), tag: v.string() })
+		.index('by_tag', ['tag'])
+		.index('by_post', ['postId']),
 });
 ```
 
@@ -550,8 +544,9 @@ export default defineSchema({
     - Consider compound indexes for queries that filter on multiple fields
 
 2. **Order Index Fields Strategically**
-    - Place fields with higher cardinality (more unique values) first in compound indexes
-    - Order fields based on query patterns - most frequently filtered fields first
+    - Put the fields compared with `eq` first, then at most one field used as a range or for sorting
+    - A query must use the fields from left to right; it can't skip one
+    - An index holds at most 16 fields, and a table at most 32 indexes
 
 3. **Avoid Over-Indexing**
     - Each index adds overhead to write operations
@@ -559,6 +554,14 @@ export default defineSchema({
     - Monitor query performance to identify missing indexes
 
 #### Schema Evolution
+
+A push fails while a stored document doesn't match the schema. So a field leaves in three steps:
+
+1. Make it `v.optional(...)` and stop writing it.
+2. Remove it from every document with a batched migration that sets it to `undefined`, and check that none is left.
+3. Take it out of the schema, the code and the return validators.
+
+Until step 2 is done, functions still return documents that carry the field, so their return validators must keep it, too. For a large table, stage the new validator or index first so that the check runs in the background ([Schemas](https://docs.convex.dev/database/schemas)).
 
 ```typescript
 // ✅ Good: Backward-compatible schema changes
@@ -688,95 +691,34 @@ TypeScript integration is one of Convex's strongest features. Follow these guide
 ### Type-Safe Schema Definition
 
 ```typescript
-// ✅ Good: Type-safe schema with explicit types
-import { defineSchema, defineTable } from 'convex/server';
-import { v } from 'convex/values';
+// ✅ Good: the schema is the only definition; types come from it
+import type { WithoutSystemFields } from 'convex/server';
 
-// Define explicit types for your data models
-type User = {
-	clerkId: string;
-	email: string;
-	name: string;
-	createdAt: number;
-	lastSeen: number;
-};
+import type { Doc, Id } from './_generated/dataModel';
 
-type Post = {
-	title: string;
-	content: string;
-	authorId: Id<'users'>;
-	categoryId: Id<'categories'>;
-	tags: string[];
-	publishedAt?: number;
-	isPublished: boolean;
-};
+type Post = Doc<'posts'>;
+type NewPost = WithoutSystemFields<Post>;
+type PostId = Id<'posts'>;
 
-export default defineSchema({
-	users: defineTable({
-		clerkId: v.string(),
-		email: v.string(),
-		name: v.string(),
-		createdAt: v.number(),
-		lastSeen: v.number(),
-	})
-		.index('by_clerk_id', ['clerkId'])
-		.index('by_email', ['email']),
-
-	posts: defineTable({
-		title: v.string(),
-		content: v.string(),
-		authorId: v.id('users'),
-		categoryId: v.id('categories'),
-		tags: v.array(v.string()),
-		publishedAt: v.optional(v.number()),
-		isPublished: v.boolean(),
-	})
-		.index('by_author', ['authorId'])
-		.index('by_category', ['categoryId'])
-		.index('by_published', ['isPublished'])
-		.index('by_category_published', ['categoryId', 'isPublished']),
-});
+// ❌ Bad: a hand-written `type Post = { title: string; ... }` beside the schema, which drifts from it
 ```
 
 ### Type-Safe Function Arguments
 
 ```typescript
-// ✅ Good: Type-safe function arguments with explicit interfaces
-import { v } from 'convex/values';
+// ✅ Good: argument types come from the validators
+import { type Infer, v } from 'convex/values';
 
-import { mutation, query } from './_generated/server';
-
-// Define interfaces for function arguments
-interface CreatePostArgs {
-	title: string;
-	content: string;
-	categoryId: Id<'categories'>;
-	tags?: string[];
-	scheduledAt?: number;
-}
-
-interface GetPostsArgs {
-	categoryId?: Id<'categories'>;
-	limit?: number;
-	cursor?: string;
-}
-
-export const createPost = mutation({
-	args: {
-		title: v.string(),
-		content: v.string(),
-		categoryId: v.id('categories'),
-		tags: v.optional(v.array(v.string())),
-		scheduledAt: v.optional(v.number()),
-	},
-	returns: v.id('posts'),
-	handler: async (ctx, args) => {
-		// Implementation with full type safety
-		// ...
-	},
+const createPostArgs = v.object({
+	title: v.string(),
+	content: v.string(),
+	categoryId: v.id('categories'),
 });
+type CreatePostArgs = Infer<typeof createPostArgs>;
 
-// (For a full paginated `getPosts` query, see Efficient Query Patterns below.)
+async function insertPost(ctx: MutationCtx, user: Doc<'users'>, post: CreatePostArgs) {
+	return await ctx.db.insert('posts', { ...post, authorId: user._id, isPublished: false });
+}
 ```
 
 ### TypeScript Best Practices
@@ -788,33 +730,6 @@ export const createPost = mutation({
 
 (Generic type-utility/documentation practices are co-owned with CODE_QUALITY.)
 
-```typescript
-// ✅ Good: Custom type utilities
-import { Id } from './_generated/dataModel';
-
-// Utility type for database entities with timestamps
-type WithTimestamps<T> = T & {
-	_creationTime: number;
-	_id: Id<T extends { _id: infer U } ? U : never>;
-};
-
-// Type for paginated results
-interface PaginatedResults<T> {
-	results: T[];
-	nextCursor: string | null;
-	hasMore: boolean;
-}
-
-// Type guard for user objects
-function isUser(obj: unknown): obj is User {
-	if (typeof obj !== 'object' || obj === null) return false;
-	const o = obj as Record<string, unknown>;
-	return (
-		typeof o.clerkId === 'string' && typeof o.email === 'string' && typeof o.name === 'string'
-	);
-}
-```
-
 ## Query and Mutation Patterns
 
 Efficient query and mutation patterns are essential for building responsive Convex applications.
@@ -822,47 +737,25 @@ Efficient query and mutation patterns are essential for building responsive Conv
 ### Efficient Query Patterns
 
 ```typescript
-// ✅ Good: Proper pagination and filtering
+// ✅ Good: pagination over an indexed range. The cursor comes from Convex; never build one from an _id
 export const getPosts = query({
-	args: {
-		categoryId: v.optional(v.id('categories')),
-		limit: v.optional(v.number()),
-		cursor: v.optional(v.string()),
-	},
-	returns: v.object({
-		posts: v.array(v.object({ _id: v.id('posts'), isPublished: v.boolean() })),
-		nextCursor: v.union(v.string(), v.null()),
-	}),
+	args: { categoryId: v.id('categories'), paginationOpts: paginationOptsValidator },
+	returns: paginationResultValidator(schema.doc('posts')),
 	handler: async (ctx, args) => {
-		const limit = Math.min(args.limit ?? 10, 100); // Cap at 100
-
-		let query = ctx.db.query('posts');
-
-		if (args.categoryId) {
-			query = query.withIndex('by_category_published', (q) =>
+		return await ctx.db
+			.query('posts')
+			.withIndex('by_category_published', (q) =>
 				q.eq('categoryId', args.categoryId).eq('isPublished', true),
-			);
-		} else {
-			query = query.withIndex('by_published', (q) => q.eq('isPublished', true));
-		}
-
-		if (args.cursor) {
-			query = query.after(args.cursor);
-		}
-
-		const posts = await query.take(limit);
-
-		return {
-			posts,
-			nextCursor: posts.length === limit ? posts[posts.length - 1]._id : null,
-		};
+			)
+			.order('desc')
+			.paginate(args.paginationOpts);
 	},
 });
 ```
 
 #### Query Best Practices
 
-1. **Never `.filter()` on database queries**: see the canonical rule in [Mandatory Database Patterns](#mandatory-database-patterns); create indexes for all filtering needs.
+1. **No `.filter()` on database queries**: see the canonical rule in [Mandatory Database Patterns](#mandatory-database-patterns); create indexes for all filtering needs.
 
 2. **Use Indexes Effectively**
     - Always use indexes for filtering and ordering
@@ -953,20 +846,23 @@ export const transferOwnership = mutation({
 ```typescript
 import { v } from 'convex/values';
 
-import { internal, internalAction, mutation } from './_generated/server';
+import { internal } from './_generated/api';
+import { internalAction, mutation } from './_generated/server';
 
-// Public mutation: enqueue work and schedule an internal action (do NOT call actions from the browser)
+// Public mutation: enqueue work and schedule an internal action
 export const requestScrape = mutation({
 	args: { url: v.string() },
-	returns: v.object({ queued: v.boolean() }),
+	returns: v.id('scrapeJobs'),
 	handler: async (ctx, { url }) => {
+		const user = await requireUser(ctx);
+		// Check the url against an allowlist here: the server will fetch it.
 		const jobId = await ctx.db.insert('scrapeJobs', {
 			url,
+			userId: user._id,
 			status: 'queued',
-			createdAt: Date.now(),
 		});
 		await ctx.scheduler.runAfter(0, internal.scrape.runScrape, { jobId });
-		return { queued: true };
+		return jobId;
 	},
 });
 
@@ -983,38 +879,24 @@ export const runScrape = internalAction({
 });
 ```
 
-- Never call actions directly from the browser.
+- Do not call actions directly from the browser. Convex's docs call it an anti-pattern in most cases, not all: a documented call whose result the client needs at once and that changes nothing is acceptable.
 - Keep public API thin; schedule internal work and record progress.
-- Prefer a single internal function to encapsulate multi-step logic instead of chaining many ctx.run\* calls from actions.
+- Each `ctx.runQuery` or `ctx.runMutation` from an action is a transaction of its own, so two reads in a row can disagree. Use a single internal function where the steps belong together.
+- Replace `ctx.runAction` with a plain TypeScript function unless it crosses into the Node.js runtime.
 
 ### Real-time Subscription Patterns
 
 ```typescript
 // ✅ Good: Efficient real-time queries
 export const getLiveNotifications = query({
-	args: { userId: v.id('users') },
-	returns: v.array(v.object({ _id: v.id('notifications'), isRead: v.boolean() })),
-	handler: async (ctx, args) => {
-		const identity = await ctx.auth.getUserIdentity();
-		if (!identity) throw new Error('Not authenticated');
-
-		// Get current user
-		const currentUser = await ctx.db
-			.query('users')
-			.withIndex('by_clerk_id', (q) => q.eq('clerkId', identity.subject))
-			.unique();
-
-		// Only return user's own notifications
-		if (!currentUser || args.userId !== currentUser._id) {
-			throw new ConvexError({
-				code: 'UNAUTHORIZED',
-				message: 'Unauthorized',
-			});
-		}
+	args: {},
+	returns: v.array(schema.doc('notifications')),
+	handler: async (ctx) => {
+		const user = await requireUser(ctx); // the caller's own rows; no userId argument to forge
 
 		return await ctx.db
 			.query('notifications')
-			.withIndex('by_user_unread', (q) => q.eq('userId', args.userId).eq('isRead', false))
+			.withIndex('by_user_unread', (q) => q.eq('userId', user._id).eq('isRead', false))
 			.order('desc')
 			.take(50);
 	},
@@ -1024,13 +906,14 @@ export const getLiveNotifications = query({
 #### Subscription Best Practices
 
 - **Subscription queries are just `query` functions**: every reactive subscription re-runs the query on each relevant write, so the same rules apply with extra weight: index the query, bound the result (`.take()`), enforce authorization inside the handler, and avoid expensive per-invocation computation. The `useQuery`/`usePaginatedQuery` React hooks manage subscription lifecycle automatically; no manual unsubscribe needed.
+- **Time does not trigger a rerun**: a query that compares with `Date.now()` keeps its old answer until a document it read changes. Pass a rounded time as an argument, or let a scheduled function set a field such as `isExpired`.
 
 ## ESLint Configuration and Enforcement
 
 ### **Required ESLint Setup**
 
-All Convex projects MUST use `@convex-dev/eslint-plugin` v4 with ESLint flat config. Use the
-target's package manager; current workspace Convex apps use Bun:
+All Convex projects MUST use `@convex-dev/eslint-plugin` with ESLint flat config. Use the
+target's package manager; with Bun:
 
 ```bash
 # Install ESLint plugin
@@ -1050,25 +933,33 @@ export default defineConfig([
 
 ### **Enforced Rules**
 
-The v4 recommended preset currently enables these six rules. Missing or disabled recommended rules
-are findings unless the target documents and falsifies a specific exception:
+The recommended preset of the current major (6.x) enables these nine rules. An older major has
+fewer, so compare with the preset that is installed. A disabled recommended rule is a finding
+unless the target documents and falsifies a specific exception:
 
 1. **`no-old-registered-function-syntax`** - Requires object syntax for registered functions
-2. **`require-argument-validators`** - Requires argument validators
+2. **`require-args-validator`** - Requires argument validators
 3. **`explicit-table-ids`** - Requires table names in database operations
 4. **`no-filter-in-query`** - Warns on inefficient database-query `.filter()` calls
 5. **`no-top-of-hour-crons`** - Avoids scheduling cron work at peak `:00`
 6. **`no-schema-import-cycle`** - Prevents schema-value import cycles
+7. **`no-duplicate-indexes`** - Warns on an index whose fields are a prefix of another's
+8. **`no-process-env`** - Prefers the typed `env` object over `process.env`
+9. **`no-time-or-random-in-queries`** - Disallows reading the time or random values in queries
 
-Two additional rules are available but are not in the recommended preset. Evaluate them for the
+Three additional rules are available but are not in the recommended preset. Evaluate them for the
 target; do not file a missing-rule finding solely because they are absent:
 
 - **`import-wrong-runtime`** - Prevents Convex runtime files importing Node-runtime files
 - **`no-collect-in-query`** - Prefers `.take()` or `.paginate()` when result size may grow
+- **`require-access-control`** - Requires an access control check in public functions
+
+The plugin does not catch floating promises. Enable `@typescript-eslint/no-floating-promises` for
+`convex/`, as Convex's best practices recommend.
 
 ### **Next.js Integration**
 
-For Next.js projects, add the convex directory to ESLint dirs:
+Next.js 16 removed `next lint`; there, run ESLint itself over `convex/`. For a project on an older version that still uses `next lint`, add the convex directory to its ESLint dirs:
 
 ```typescript
 // next.config.ts
@@ -1084,7 +975,7 @@ const nextConfig: NextConfig = {
 ### **Version Requirement**
 
 - **TypeScript**: current workspace baseline 6.0.3. Convex's minimum is 5.0.3; anything below that is a failure. A target below the workspace baseline needs an evidenced compatibility reason, not a generic "current stable" assertion.
-- **SDK currency**: current published Convex SDK is 1.45.0. The workspace apps inspected on 2026-08-30 still declare 1.28/1.29 ranges, which predate explicit table IDs; record an upgrade finding and do not claim v1.31+ rules are already enforced until the target upgrades. Current `convex-test` declarations are 0.0.56; it is pre-1.0, so review changes carefully when upgrading.
+- **SDK currency**: on 2026-12-26 npm had `convex` 1.52.0, `@convex-dev/eslint-plugin` 6.0.1 and `convex-test` 0.0.76. Look the versions up again (`bun pm view convex version`) and read the installed ones from `node_modules`, not from the range in `package.json`. Below 1.31 the explicit table IDs don't exist yet; record an upgrade finding instead of claiming that rule is enforced. `convex-test` is pre-1.0, so review changes carefully when upgrading.
 - **Configuration**: Use `tsconfig.json` in the Convex folder for typechecking settings
 
 ### **Type Safety Best Practices**
@@ -1102,12 +993,9 @@ export const createPost = mutation({
 	},
 	returns: v.id('posts'),
 	handler: async (ctx, args): Promise<Id<'posts'>> => {
+		const user = await requireUser(ctx);
 		// Full type inference from schema
-		return await ctx.db.insert('posts', {
-			...args,
-			isPublished: false,
-			createdAt: Date.now(),
-		});
+		return await ctx.db.insert('posts', { ...args, authorId: user._id, isPublished: false });
 	},
 });
 ```
@@ -1132,47 +1020,22 @@ Performance optimization is critical for building responsive Convex applications
 ```typescript
 // ✅ Good: Optimized compound queries
 export const getPostsWithAuthor = query({
-	args: { categoryId: v.optional(v.id('categories')) },
-	returns: v.array(
-		v.object({
-			_id: v.id('posts'),
-			title: v.string(),
-			content: v.string(),
-			authorId: v.id('users'),
-			categoryId: v.id('categories'),
-			tags: v.array(v.string()),
-			publishedAt: v.optional(v.number()),
-			isPublished: v.boolean(),
-			_creationTime: v.number(),
-			author: v.optional(v.object({ _id: v.id('users') })),
-		}),
-	),
-	handler: async (ctx, args) => {
-		let posts;
+	args: { categoryId: v.id('categories') },
+	returns: v.array(v.object({ post: schema.doc('posts'), authorName: v.nullable(v.string()) })),
+	handler: async (ctx, { categoryId }) => {
+		const posts = await ctx.db
+			.query('posts')
+			.withIndex('by_category_published', (q) =>
+				q.eq('categoryId', categoryId).eq('isPublished', true),
+			)
+			.take(20);
 
-		if (args.categoryId) {
-			posts = await ctx.db
-				.query('posts')
-				.withIndex('by_category_published', (q) =>
-					q.eq('categoryId', args.categoryId).eq('isPublished', true),
-				)
-				.take(20);
-		} else {
-			posts = await ctx.db
-				.query('posts')
-				.withIndex('by_published', (q) => q.eq('isPublished', true))
-				.take(20);
-		}
-
-		// Batch fetch authors
-		const authorIds = [...new Set(posts.map((p) => p.authorId))];
+		// Fetch each author once, and return only what the page shows
+		const authorIds = [...new Set(posts.map((post) => post.authorId))];
 		const authors = await Promise.all(authorIds.map((id) => ctx.db.get('users', id)));
-		const authorsMap = new Map(authors.filter(Boolean).map((a) => [a._id, a]));
+		const names = new Map(authors.map((author, i) => [authorIds[i], author?.name ?? null]));
 
-		return posts.map((post) => ({
-			...post,
-			author: authorsMap.get(post.authorId),
-		}));
+		return posts.map((post) => ({ post, authorName: names.get(post.authorId) ?? null }));
 	},
 });
 ```
@@ -1187,71 +1050,35 @@ For counts/sums/stats over a growing table (likes, comments, shares), do **not**
 
 ```typescript
 // ✅ Good: incremental counts via @convex-dev/aggregate (mounted in convex.config.ts)
-import { components } from './_generated/api';
 import { TableAggregate } from '@convex-dev/aggregate';
 
+import { components } from './_generated/api';
+
 const likesByPost = new TableAggregate<{
-	Key: Id<'posts'>;
+	Namespace: Id<'posts'>;
+	Key: number;
 	DataModel: DataModel;
 	TableName: 'likes';
-}>(components.likesByPost, { sortKey: (doc) => doc.postId });
+}>(components.likesByPost, {
+	namespace: (like) => like.postId,
+	sortKey: (like) => like._creationTime,
+});
 
 export const getLikeCount = query({
 	args: { postId: v.id('posts') },
 	returns: v.number(),
-	handler: (ctx, args) => likesByPost.count(ctx, { bounds: { prefix: [args.postId] } }),
+	handler: async (ctx, { postId }) => await likesByPost.count(ctx, { namespace: postId }),
 });
 ```
+
+The aggregate counts only what is reported to it: every insert, change and delete in the table must also update it, and existing rows need a backfill.
 
 Only fall back to a bounded `.take(N)` scan + cached field when the table is small and bounded by construction; flag any read-time scan over an unbounded, growing table.
 
 ### Performance Monitoring
 
-```typescript
-// ✅ Good: Timing wrapper inside a handler (Convex V8 runtime does NOT expose
-// process.memoryUsage; use Date.now for duration only, and rely on the Convex
-// dashboard's Functions tab for built-in timing / memory telemetry).
-import type { QueryCtx } from './_generated/server';
-
-async function timed<T>(name: string, fn: () => Promise<T>): Promise<T> {
-	const startTime = Date.now();
-	try {
-		const result = await fn();
-		const duration = Date.now() - startTime;
-		if (duration > 100) {
-			console.warn(`Slow function: ${name} took ${duration}ms`);
-		}
-		return result;
-	} catch (error) {
-		const duration = Date.now() - startTime;
-		console.error(`Function ${name} failed`, {
-			duration,
-			error: error instanceof Error ? error.message : String(error),
-		});
-		throw error;
-	}
-}
-
-// Usage example
-export const getPostsWithMetrics = query({
-	args: {},
-	returns: v.array(v.object({ _id: v.id('posts'), isPublished: v.boolean() })),
-	handler: async (ctx: QueryCtx) =>
-		timed('getPostsWithMetrics', async () =>
-			ctx.db
-				.query('posts')
-				.withIndex('by_published', (q) => q.eq('isPublished', true))
-				.order('desc')
-				.take(20),
-		),
-});
-```
-
-> **Observability**: Prefer the Convex dashboard's built-in Functions metrics (execution time, bandwidth, error rate) over hand-rolled instrumentation. Wrap only when you need custom alerts that the dashboard doesn't surface.
-
-#### Monitoring Best Practices
-
-- **Use the Convex dashboard Functions tab** for execution time, bandwidth, and error-rate metrics rather than hand-rolling instrumentation (the V8 runtime exposes no `process.memoryUsage`). Reserve custom `timed()` wrappers for alerts the dashboard doesn't surface.
+- **Do not time a query or mutation with `Date.now()`**: it returns the same value for the whole call, so a hand-written "slow function" warning never fires ([Runtimes](https://docs.convex.dev/functions/runtimes)). Such a wrapper is a finding.
+- **Use the Convex dashboard Functions tab** for execution time, bandwidth, and error-rate metrics. The Convex runtime exposes no `process.memoryUsage`.
 
 ## Security Considerations
 
@@ -1259,7 +1086,7 @@ Security is paramount when building applications with Convex. Follow these guide
 
 ### Authentication & Authorization
 
-See the canonical ownership + admin authorization example in [Required Security Patterns](#required-security-patterns) (`deletePost`). When the identity must be mapped to a Convex `users` row, resolve it via `.withIndex('by_clerk_id', q => q.eq('clerkId', identity.subject)).unique()` and compare against `user._id` (as shown in `transferOwnership` and `createComment`).
+See the canonical ownership + admin authorization example in [Required Security Patterns](#required-security-patterns) (`deletePost`). Compare ids of the same kind: the provider's `identity.subject` is not a Convex `users._id`, so a check that compares one with the other refuses even the owner.
 
 #### Authentication Best Practices
 
@@ -1345,10 +1172,7 @@ export const createComment = mutation({
 import { Webhook } from 'svix';
 
 export const clerkWebhook = httpAction(async (ctx, request) => {
-	const webhookSecret = process.env.CLERK_WEBHOOK_SECRET;
-	if (!webhookSecret) {
-		throw new Error('Missing CLERK_WEBHOOK_SECRET');
-	}
+	const webhookSecret = env.CLERK_WEBHOOK_SECRET;
 
 	// Verify webhook signature
 	const svix_id = request.headers.get('svix-id');
@@ -1407,62 +1231,52 @@ File handling is a common requirement for many applications. Follow these guidel
 ### File Upload Best Practices
 
 ```typescript
-// ✅ Good: Secure file upload
+// ✅ Good: hand out an upload URL only to a signed-in user
 export const generateUploadUrl = mutation({
-	args: {
-		fileType: v.string(),
-		fileName: v.string(),
-		fileSize: v.number(),
-	},
+	args: {},
 	returns: v.string(),
-	handler: async (ctx, args) => {
-		const identity = await ctx.auth.getUserIdentity();
-		if (!identity) throw new Error('Not authenticated');
+	handler: async (ctx) => {
+		await requireUser(ctx);
+		return await ctx.storage.generateUploadUrl();
+	},
+});
 
-		const user = await ctx.db
-			.query('users')
-			.withIndex('by_clerk_id', (q) => q.eq('clerkId', identity.subject))
-			.unique();
+// ✅ Good: check the stored file itself, then link it to its owner
+const MAX_BYTES = 10 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-		if (!user) throw new Error('User not found');
+export const saveUpload = mutation({
+	args: { storageId: v.id('_storage'), fileName: v.string() },
+	returns: v.nullable(v.id('files')),
+	handler: async (ctx, { storageId, fileName }) => {
+		const user = await requireUser(ctx);
+		const stored = await ctx.db.system.get('_storage', storageId);
+		if (!stored) return null;
 
-		// Validate file size (e.g., 10MB limit)
-		if (args.fileSize > 10 * 1024 * 1024) {
-			throw new ConvexError({
-				code: 'VALIDATION_ERROR',
-				message: 'File too large',
-			});
+		const linked = await ctx.db
+			.query('files')
+			.withIndex('by_storage_id', (q) => q.eq('storageId', storageId))
+			.first();
+		if (linked) return null; // before the delete below, so that nobody can remove another's file
+
+		if (stored.size > MAX_BYTES || !ALLOWED_TYPES.has(stored.contentType ?? '')) {
+			await ctx.storage.delete(storageId); // return, don't throw: a throw would undo the delete
+			return null;
 		}
-
-		// Validate file type
-		const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
-		if (!allowedTypes.includes(args.fileType)) {
-			throw new ConvexError({
-				code: 'VALIDATION_ERROR',
-				message: 'Invalid file type',
-			});
-		}
-
-		const uploadUrl = await ctx.storage.generateUploadUrl();
-
-		// Store file metadata for later reference
-		await ctx.db.insert('file_uploads', {
-			userId: user._id,
-			fileName: args.fileName,
-			fileType: args.fileType,
-			fileSize: args.fileSize,
-			uploadedAt: Date.now(),
-			status: 'pending',
+		return await ctx.db.insert('files', {
+			storageId,
+			fileName,
+			ownerId: user._id,
+			isPublic: false,
 		});
-
-		return uploadUrl;
 	},
 });
 ```
 
 #### File Upload Best Practices
 
-- **Use `ctx.storage.generateUploadUrl()`** (auth-checked) and persist a metadata row linking the returned storage id to the owning user; validate type/size before issuing the URL. The deprecated `ctx.storage.getMetadata` should not be used; read from the `_storage` system table instead. (Generic upload-validation hardening is co-owned with SECURITY.)
+- **Check size and type after the upload.** An upload URL accepts any file, so a size or type that the client names beforehand proves nothing. Read the real size from the `_storage` system table. Its `contentType` is still only what the uploader sent; where the type matters for safety, look at the bytes in an action.
+- **Link each file to its owner**, refuse a `storageId` that already belongs to someone, and clean up uploads that were never linked. The deprecated `ctx.storage.getMetadata` should not be used. (Generic upload-validation hardening is co-owned with SECURITY.)
 
 ### File Access Control
 
@@ -1518,76 +1332,33 @@ Robust error handling is essential for building reliable applications. Follow th
 ### Comprehensive Error Handling
 
 ```typescript
-// ✅ Good: Comprehensive error handling
-export const processPayment = mutation({
-	args: {
-		amount: v.number(),
-		paymentMethodId: v.string(),
-		orderId: v.id('orders'),
-	},
-	returns: v.object({
-		success: v.boolean(),
-		paymentId: v.optional(v.string()),
-	}),
-	handler: async (ctx, args) => {
-		const identity = await ctx.auth.getUserIdentity();
-		if (!identity) throw new Error('Not authenticated');
+// ✅ Good: structured errors the client can act on
+export const cancelOrder = mutation({
+	args: { orderId: v.id('orders') },
+	returns: v.null(),
+	handler: async (ctx, { orderId }) => {
+		const user = await requireUser(ctx);
 
-		try {
-			const user = await ctx.db
-				.query('users')
-				.withIndex('by_clerk_id', (q) => q.eq('clerkId', identity.subject))
-				.unique();
-
-			if (!user) throw new Error('User not found');
-
-			// Validate order exists and belongs to user
-			const order = await ctx.db.get('orders', args.orderId);
-			if (!order) {
-				throw new ConvexError({
-					code: 'ORDER_NOT_FOUND',
-					message: 'Order not found',
-					orderId: args.orderId,
-				});
-			}
-
-			if (order.userId !== user._id) {
-				throw new ConvexError({
-					code: 'UNAUTHORIZED',
-					message: 'Not authorized to process this order',
-				});
-			}
-
-			// Process payment logic here...
-			// ... payment processing code ...
-
-			return { success: true, paymentId: 'payment_123' };
-		} catch (error) {
-			// Log error for monitoring
-			console.error('Payment processing failed:', {
-				userId: identity?.subject,
-				orderId: args.orderId,
-				error: error instanceof Error ? error.message : String(error),
-				timestamp: Date.now(),
-			});
-
-			// Re-throw with appropriate error type
-			if (error instanceof ConvexError) {
-				throw error;
-			}
-
-			throw new ConvexError({
-				code: 'PAYMENT_PROCESSING_ERROR',
-				message: 'Payment processing failed',
-			});
+		const order = await ctx.db.get('orders', orderId);
+		// Same answer for "missing" and "not yours", so that ids can't be probed
+		if (!order || order.userId !== user._id) {
+			throw new ConvexError({ code: 'ORDER_NOT_FOUND', message: 'Order not found' });
 		}
+		if (order.status === 'shipped') {
+			throw new ConvexError({ code: 'ORDER_SHIPPED', message: 'Already shipped' });
+		}
+
+		await ctx.db.patch('orders', orderId, { status: 'canceled' });
+		return null;
 	},
 });
 ```
 
+A mutation can't call an outside service. Where one is involved, such as a payment provider, the mutation schedules an internal action (see [Action Pattern](#action-pattern-mutation--internal-action)). Catching an error inside a mutation and returning normally commits the writes made before it; rethrow unless that is intended.
+
 #### Error Handling Best Practices
 
-- **Throw `ConvexError({ code, message })` for client-facing failures**: only `ConvexError` payloads survive serialization to the client; a plain `Error` reaches the browser as a generic message. Use a code field for programmatic handling and never leak internals into the message. (Generic logging/observability is co-owned with CODE_QUALITY.)
+- **Throw `ConvexError({ code, message })` for client-facing failures**: in production only `ConvexError` payloads reach the client; a plain `Error` arrives as a generic "Server Error". Development deployments show the full message, so test this against a production build. Use a code field for programmatic handling and never leak internals into the message. (Generic logging/observability is co-owned with CODE_QUALITY.)
 
 ### Error Recovery Strategies
 
@@ -1654,7 +1425,7 @@ export const processWithRetry = internalAction({
 
 #### Error Recovery Best Practices
 
-- **Retry via `ctx.scheduler.runAfter(delay, …)` from an internal action**, passing an incrementing `attempt` arg with exponential backoff and a max-attempts cap (as shown above); do NOT busy-loop or `setTimeout` inside a single function; each attempt is its own scheduled invocation with a fresh time budget.
+- **Retry via `ctx.scheduler.runAfter(delay, …)` from an internal action**, passing an incrementing `attempt` arg with exponential backoff and a max-attempts cap (as shown above); each attempt is its own scheduled invocation with a fresh time budget. Convex retries mutations by itself but never actions, because they can have side effects: a retried action must be idempotent.
 
 ## Testing Strategy
 
@@ -1663,210 +1434,98 @@ A comprehensive testing strategy is essential for maintaining the quality and re
 ### Test Utilities and Fixtures
 
 ```typescript
-// ✅ Good: Test utilities with fixtures
-// convex/testUtils.ts
-export const createTestUser = async (ctx: any, overrides = {}) => {
+// ✅ Good: seed helpers with real types
+import type { WithoutSystemFields } from 'convex/server';
+
+import type { Doc, Id } from './_generated/dataModel';
+import type { MutationCtx } from './_generated/server';
+
+export async function createTestUser(
+	ctx: MutationCtx,
+	overrides: Partial<WithoutSystemFields<Doc<'users'>>> = {},
+): Promise<Id<'users'>> {
 	return await ctx.db.insert('users', {
-		clerkId: `test_user_${Date.now()}`,
+		clerkId: 'test_user_123',
 		email: 'test@example.com',
 		name: 'Test User',
-		createdAt: Date.now(),
-		lastSeen: Date.now(),
+		createdAt: 0,
+		lastSeen: 0,
 		...overrides,
 	});
-};
-
-export const createTestPost = async (ctx: any, authorId: Id<'users'>, overrides = {}) => {
-	return await ctx.db.insert('posts', {
-		title: 'Test Post',
-		content: 'This is a test post content',
-		authorId,
-		isPublished: false,
-		createdAt: Date.now(),
-		...overrides,
-	});
-};
-
-export const createTestCategory = async (ctx: any, overrides = {}) => {
-	return await ctx.db.insert('categories', {
-		name: 'Test Category',
-		slug: 'test-category',
-		createdAt: Date.now(),
-		...overrides,
-	});
-};
+}
 ```
 
 #### Test Utilities Best Practices
 
-- **`convexTest(schema)` gives a fresh in-memory DB per test**: no manual cleanup needed; build small seed helpers that take `ctx` and return ids. Mock auth by assigning `ctx.auth.getUserIdentity = () => Promise.resolve({ subject: '…' })` inside `t.run(...)`.
+- **`convexTest(schema, modules)` gives a fresh in-memory DB per test**, with `const modules = import.meta.glob('./**/*.ts')`; no manual cleanup needed. Run Vitest with the `edge-runtime` environment.
+- **Sign in with `t.withIdentity({ subject: '…' })`**, which returns an accessor whose calls carry that identity. Overwriting `ctx.auth` inside `t.run(...)` does not reach the function under test.
+- **The mock is not the backend**: it doesn't enforce the time limit or run crons, and it checks the read and write limits only with `convexTest({ schema, modules, transactionLimits: true })`. A passing test says nothing about what it doesn't check.
 
 ### Unit Testing Functions
 
 ```typescript
-// ✅ Good: Comprehensive function testing
-// convex/posts.test.ts
+// ✅ Good: call functions through the test accessor
 import { convexTest } from 'convex-test';
+import { expect, it } from 'vitest';
 
 import { api } from './_generated/api';
 import schema from './schema';
-import { createTestCategory, createTestPost, createTestUser } from './testUtils';
+import { createTestUser } from './testUtils';
 
-describe('posts functions', () => {
-	it('creates post with valid data', async () => {
-		const t = convexTest(schema);
+const modules = import.meta.glob('./**/*.ts');
 
-		const [userId, categoryId] = await t.run(async (ctx) => {
-			const userId = await createTestUser(ctx, {
-				name: 'John Doe',
-				email: 'john@example.com',
-			});
-			const categoryId = await createTestCategory(ctx, {
-				name: 'Technology',
-			});
-			return [userId, categoryId];
-		});
-
-		const postId = await t.run(async (ctx) => {
-			// Mock authentication
-			ctx.auth.getUserIdentity = () =>
-				Promise.resolve({
-					subject: 'test_user_123',
-					email: 'john@example.com',
-				});
-
-			return await ctx.runMutation(api.posts.createPost, {
-				title: 'Test Post',
-				content: 'This is a test post with sufficient content',
-				categoryId,
-			});
-		});
-
-		expect(postId).toBeDefined();
-
-		const post = await t.run(async (ctx) => {
-			return await ctx.db.get('posts', postId);
-		});
-
-		expect(post.title).toBe('Test Post');
-		expect(post.authorId).toBe(userId);
-		expect(post.isPublished).toBe(false);
-	});
-
-	it('rejects invalid post data', async () => {
-		const t = convexTest(schema);
-
-		await t.run(async (ctx) => {
-			const categoryId = await createTestCategory(ctx);
-
-			// Mock authentication
-			ctx.auth.getUserIdentity = () =>
-				Promise.resolve({
-					subject: 'test_user_123',
-					email: 'test@example.com',
-				});
-
-			await expect(
-				ctx.runMutation(api.posts.createPost, {
-					title: 'A', // Too short
-					content: 'Test',
-					categoryId,
-				}),
-			).rejects.toThrow('Title must be between 3 and 100 characters');
+it('lets only the author delete a post', async () => {
+	const t = convexTest(schema, modules);
+	const postId = await t.run(async (ctx) => {
+		const authorId = await createTestUser(ctx, { clerkId: 'author' });
+		await createTestUser(ctx, { clerkId: 'stranger' });
+		const categoryId = await ctx.db.insert('categories', { name: 'Technology' });
+		return await ctx.db.insert('posts', {
+			title: 'Test Post',
+			content: 'Text',
+			authorId,
+			categoryId,
+			isPublished: false,
 		});
 	});
 
-	it('handles authentication properly', async () => {
-		const t = convexTest(schema);
+	// Nobody signed in, then the wrong user, then the author
+	await expect(t.mutation(api.posts.deletePost, { postId })).rejects.toThrow();
+	const stranger = t.withIdentity({ subject: 'stranger' });
+	await expect(stranger.mutation(api.posts.deletePost, { postId })).rejects.toThrow('Forbidden');
+	await t.withIdentity({ subject: 'author' }).mutation(api.posts.deletePost, { postId });
 
-		await t.run(async (ctx) => {
-			const categoryId = await createTestCategory(ctx);
-
-			// No authentication
-			ctx.auth.getUserIdentity = () => Promise.resolve(null);
-
-			await expect(
-				ctx.runMutation(api.posts.createPost, {
-					title: 'Test Post',
-					content: 'This is a test post',
-					categoryId,
-				}),
-			).rejects.toThrow('Not authenticated');
-		});
-	});
+	expect(await t.run(async (ctx) => await ctx.db.get('posts', postId))).toBeNull();
 });
 ```
 
 #### Unit Testing Best Practices
 
-- **Assert the auth/authz rejections explicitly**: drive `ctx.runMutation` with no identity and with a non-owner identity and assert it `.rejects.toThrow(...)`; these negative paths are the ones the validators and `ctx.auth` checks exist to enforce. (Generic test-coverage practice is co-owned with the testing audits.)
+- **Assert the auth/authz rejections explicitly**: call each protected function with no identity and with a non-owner identity and assert that it rejects; these negative paths are the ones the validators and auth checks exist to enforce. (Generic test-coverage practice is co-owned with the testing audits.)
 
 ### Integration Testing
 
 ```typescript
-// ✅ Good: End-to-end workflow testing
-describe('post workflow', () => {
-	it('completes full post lifecycle', async () => {
-		const t = convexTest(schema);
+// ✅ Good: a workflow that schedules work, run to its end
+it('scrapes a page that was requested', async () => {
+	vi.useFakeTimers();
+	const t = convexTest(schema, modules);
+	await t.run(async (ctx) => await createTestUser(ctx, { clerkId: 'user' }));
 
-		// Setup test data
-		const [userId, categoryId] = await t.run(async (ctx) => {
-			const userId = await createTestUser(ctx, {
-				clerkId: 'test_user_123',
-			});
-			const categoryId = await createTestCategory(ctx);
-			return [userId, categoryId];
-		});
+	const jobId = await t
+		.withIdentity({ subject: 'user' })
+		.mutation(api.scrape.requestScrape, { url: 'https://example.com' });
+	await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-		// Mock authentication for all operations
-		const mockAuth = () =>
-			Promise.resolve({
-				subject: 'test_user_123',
-				email: 'test@example.com',
-			});
-
-		// Create post
-		const postId = await t.run(async (ctx) => {
-			ctx.auth.getUserIdentity = mockAuth;
-			return await ctx.runMutation(api.posts.createPost, {
-				title: 'Integration Test Post',
-				content: 'This is an integration test post',
-				categoryId,
-			});
-		});
-
-		// Publish post
-		await t.run(async (ctx) => {
-			ctx.auth.getUserIdentity = mockAuth;
-			return await ctx.runMutation(api.posts.publishPost, { postId });
-		});
-
-		// Verify post is published
-		const publishedPosts = await t.run(async (ctx) => {
-			return await ctx.runQuery(api.posts.getPublishedPosts, {});
-		});
-
-		expect(publishedPosts.posts).toHaveLength(1);
-		expect(publishedPosts.posts[0]._id).toBe(postId);
-		expect(publishedPosts.posts[0].isPublished).toBe(true);
-
-		// Test post stats
-		const stats = await t.run(async (ctx) => {
-			return await ctx.runQuery(api.posts.getPostStats, { postId });
-		});
-
-		expect(stats).toEqual({
-			likes: 0,
-			comments: 0,
-			shares: 0,
-		});
-	});
+	const job = await t.run(async (ctx) => await ctx.db.get('scrapeJobs', jobId));
+	expect(job?.status).toBe('completed');
+	vi.useRealTimers();
 });
 ```
 
 #### Integration Testing Best Practices
 
-- **Drive whole workflows through `t.run(...)` blocks** that chain `ctx.runMutation`/`ctx.runQuery` on the real generated `api.*`, re-applying the auth mock per step; this exercises the same function graph (including scheduled internal work) the deployed app runs.
+- **Drive whole workflows through the generated `api.*`**, as the client does, and let scheduled functions finish with `finishInProgressScheduledFunctions` or, for chains, `finishAllScheduledFunctions`. Without that, the test ends before the internal work has run.
 
 ## Data Migration and Schema Evolution
 
@@ -1877,57 +1536,33 @@ As your application evolves, you'll need to update your data models and migrate 
 ```typescript
 // ✅ Good: Safe migration patterns
 export const migrateUserSettings = internalMutation({
-	args: { batchSize: v.optional(v.number()) },
-	returns: v.object({
-		completed: v.boolean(),
-		processed: v.number(),
-		remaining: v.optional(v.number()),
-	}),
-	handler: async (ctx, args) => {
-		const batchSize = args.batchSize ?? 100;
+	args: {},
+	returns: v.object({ completed: v.boolean(), processed: v.number() }),
+	handler: async (ctx) => {
+		const BATCH = 100;
 
 		// Get users that need migration - use index instead of filter
 		const users = await ctx.db
 			.query('users')
 			.withIndex('by_migration_version', (q) => q.eq('migrationVersion', undefined))
-			.take(batchSize);
+			.take(BATCH);
 
-		if (users.length === 0) {
-			return { completed: true, processed: 0 };
-		}
-
-		let processed = 0;
-
+		// No try/catch per row: a row that can't be migrated must stop the run. Skipped, it would come
+		// back in every batch, and the run would never complete.
 		for (const user of users) {
-			try {
-				await ctx.db.patch('users', user._id, {
-					migrationVersion: 2,
-					settings: {
-						// Migrate old settings format
-						emailNotifications: user.emailNotifications ?? true,
-						theme: user.theme ?? 'light',
-						language: user.language ?? 'en',
-						// Add new settings with defaults
-						pushNotifications: true,
-						marketingEmails: false,
-					},
-					// Remove old fields
-					emailNotifications: undefined,
-					theme: undefined,
-					language: undefined,
-				});
-				processed++;
-			} catch (error) {
-				console.error(`Failed to migrate user ${user._id}:`, error);
-				// Continue with other users
-			}
+			await ctx.db.patch('users', user._id, {
+				migrationVersion: 2,
+				settings: {
+					emailNotifications: user.emailNotifications ?? true,
+					theme: user.theme ?? 'light',
+				},
+				// undefined removes the old fields
+				emailNotifications: undefined,
+				theme: undefined,
+			});
 		}
 
-		return {
-			completed: users.length < batchSize,
-			processed,
-			remaining: users.length - processed,
-		};
+		return { completed: users.length < BATCH, processed: users.length };
 	},
 });
 ```
@@ -1945,39 +1580,16 @@ export const runMigrations = internalAction({
 	returns: v.null(),
 	handler: async (ctx) => {
 		const migrations = [
-			{ name: 'migrateUserSettings', version: 1 },
-			{ name: 'migratePostSchema', version: 2 },
+			internal.migrations.migrateUserSettings,
+			internal.migrations.migratePostSchema,
 		];
 
 		for (const migration of migrations) {
-			console.log(`Running migration: ${migration.name}`);
-
 			let completed = false;
-			let totalProcessed = 0;
-
 			while (!completed) {
-				const result = await ctx.runMutation(internal.migrations[migration.name], {
-					batchSize: 100,
-				});
-
-				totalProcessed += result.processed;
-				completed = result.completed;
-
-				console.log(
-					`Migration ${migration.name}: processed ${result.processed}, total: ${totalProcessed}`,
-				);
-
-				// Add delay between batches to avoid overwhelming the system
-				if (!completed) {
-					await new Promise((resolve) => setTimeout(resolve, 1000));
-				}
+				({ completed } = await ctx.runMutation(migration, {}));
 			}
-
-			console.log(
-				`Migration ${migration.name} completed. Total processed: ${totalProcessed}`,
-			);
 		}
-
 		return null;
 	},
 });
@@ -1985,7 +1597,7 @@ export const runMigrations = internalAction({
 
 #### Migration Orchestration Best Practices
 
-- **Drive batches from an `internalAction`** that loops `ctx.runMutation` until `completed`, sequencing dependent migrations in order. Keep each mutation within the per-function time budget; the action paces the run.
+- **Drive batches from an `internalAction`** that loops `ctx.runMutation` until `completed`, sequencing dependent migrations in order. Keep each mutation well below its 1-second limit. `bunx convex run` stops waiting after 5 minutes while the action goes on, so read the result from the logs or the data, not from the command.
 
 ## Environment and Deployment
 
@@ -2009,202 +1621,105 @@ Effective environment and deployment practices ensure smooth development workflo
 > ```bash
 > # Set secrets per deployment (dev/preview/prod)
 > bunx convex env set CLERK_WEBHOOK_SECRET "whsec_..."
-> bunx convex env set CLERK_JWT_ISSUER_DOMAIN "https://clerk.your-app.com"
+> bunx convex env set CLERK_JWT_ISSUER_DOMAIN "https://clerk.example.com"
 > bunx convex env list
 > bunx convex env remove STRIPE_SECRET_KEY
 > ```
 >
-> Secrets are scoped to the deployment (dev, preview, prod) and never leave the Convex backend. Do NOT commit a `.env` file expecting Convex server functions to read it; only the frontend (Vite/Next) loads `.env` files; Convex server code reads from the deployment env set via the CLI/dashboard above.
+> Secrets are scoped to the deployment (dev, preview, prod) and never leave the Convex backend. Convex server code doesn't read `.env` files; the frontend build and the Convex CLI do.
 
 #### Configuration Best Practices
 
-- **Set Convex server secrets per deployment** via `bunx convex env set` (or the dashboard), NOT in `convex.json` (no `environment` field exists) and NOT in a `.env` file (only the frontend bundler reads `.env`). Validate required vars at startup (see Environment Validation). Generic secret-hygiene (rotation, never committing secrets) is co-owned with SECRET_HANDLING_RETENTION.
+- **Set Convex server secrets per deployment** via `bunx convex env set` (or the dashboard), NOT in `convex.json` (no `environment` field exists) and NOT in a `.env` file. Declare required variables so that a deploy fails without them (see Environment Validation). Generic secret-hygiene (rotation, never committing secrets) is co-owned with SECRET_HANDLING_RETENTION.
 
 ### Deployment Best Practices
 
 ```bash
-# ✅ Good: Deploy with a frontend build hook (Convex will run the cmd after server deploy)
-bunx convex deploy --cmd "bun run build"
-
-# ✅ Good: Deploy to a specific deployment (prod) - Convex decides dev vs prod via CONVEX_DEPLOY_KEY
-bunx convex deploy --prod
-
-# ✅ Good: Preview deployments (per-branch, auto-created on Vercel/Netlify)
-bunx convex deploy --preview-create "feature-branch-name"
-
 # ✅ Good: Pre-deployment checks (run locally before pushing)
 # NOTE: Vitest / convex-test are intentional for the [react+convex] stack.
-# Follow the target manifest; current workspace apps use Bun.
 bunx tsc -p convex          # typecheck Convex functions
 bun run lint                # ESLint with @convex-dev/eslint-plugin
 bun run test                # convex-test + vitest
-bunx convex deploy --prod
+
+# ✅ Good: build the frontend against the deployment that is being deployed to.
+# The command runs first, with that deployment's URL in the environment; then the functions are pushed.
+# If the build fails, nothing is pushed.
+bunx convex deploy --cmd "bun run build" --cmd-url-env-var-name VITE_CONVEX_URL
+
+# ✅ Good: Preview deployment (needs a preview deploy key; deletes one of the same name first)
+bunx convex deploy --preview-create "feature-branch-name"
 ```
 
-> **Preview deployments**: Convex supports per-branch preview deployments when wired to Vercel/Netlify via `CONVEX_DEPLOY_KEY`. Each preview gets its own isolated database and env vars. See <https://docs.convex.dev/production/hosting/preview-deployments>.
+There is no `--prod` flag. The target is the deployment of `CONVEX_DEPLOY_KEY` when that is set, and otherwise the production deployment of the project in `CONVEX_DEPLOYMENT`.
+
+> **Preview deployments**: Convex supports per-branch preview deployments when wired to Vercel/Netlify via `CONVEX_DEPLOY_KEY`. Each preview gets its own isolated database and env vars. See <https://docs.convex.dev/production/multiple-deployments>.
 
 #### Deployment Best Practices
 
-- **`bunx convex deploy --cmd "bun run build"`** runs the server deploy then the frontend build against the freshly-generated `_generated/` types; gate it behind `bunx tsc -p convex`, `bun run lint`, and `bun run test` (as above). Use per-branch preview deployments (`CONVEX_DEPLOY_KEY`) for isolated staging. Generic CI/CD/rollback practice is co-owned with the deployment audits.
+- **The published site must talk to the production deployment.** Vite writes `VITE_CONVEX_URL` into the scripts at build time, and a value already in the environment beats `.env.production`. Bun loads `.env.local` into a Bun program, which hands it on to a build it starts, so a build on a developer's machine can carry the local address and pass every gate. Check the built scripts before they are published: they name the production deployment and no `localhost` or `127.0.0.1` address with a port.
+- **Backend and site go live one after the other.** For that moment, and for every tab left open, the old site calls the new functions. Keep them compatible with the published client, or remove a function or argument only in the deploy after the client stopped using it.
+- **In a terminal without input** the CLI can't ask its confirmation question and stops. A deploy script must handle that openly and not report success halfway.
+- Use per-branch preview deployments for isolated staging. Generic CI/CD/rollback practice is co-owned with the deployment audits.
 
 ### Environment Validation
 
 ```typescript
-// ✅ Good: Environment validation
-export const validateEnvironment = internalQuery({
-	args: {},
-	returns: v.object({
-		status: v.string(),
-		timestamp: v.number(),
-	}),
-	handler: async (ctx) => {
-		const requiredEnvVars = [
-			'CLERK_WEBHOOK_SECRET',
-			'STRIPE_SECRET_KEY',
-			'EMAIL_SERVICE_API_KEY',
-		];
+// ✅ Good: convex/convex.config.ts declares what the backend needs; a deploy checks it
+import { defineApp } from 'convex/server';
+import { v } from 'convex/values';
 
-		const missing = requiredEnvVars.filter((envVar) => !process.env[envVar]);
-
-		if (missing.length > 0) {
-			throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
-		}
-
-		return { status: 'ok', timestamp: Date.now() };
+const app = defineApp({
+	env: {
+		CLERK_WEBHOOK_SECRET: v.string(),
+		LOG_LEVEL: v.optional(v.union(v.literal('debug'), v.literal('info'))),
 	},
 });
+
+export default app;
+
+// In any function
+import { env } from './_generated/server';
+
+const secret = env.CLERK_WEBHOOK_SECRET; // typed as string
 ```
 
 #### Environment Validation Best Practices
 
-- **Fail fast on missing `process.env.*`** in an internal function (as above), since Convex server code reads only deployment-set env vars; a missing secret otherwise surfaces as a runtime error deep in a webhook. Generic health-check/runbook practice is co-owned with the ops audits.
+- **Declare every required variable** as above; otherwise a missing one surfaces as a runtime error deep in a webhook. Undeclared variables are still reachable through `process.env`, without any check. Generic health-check/runbook practice is co-owned with the ops audits.
 
 ## Scalability and Performance Considerations
 
 As your application grows, scalability and performance become increasingly important. Follow these guidelines to ensure your Convex application can handle growth.
 
-### Function Timeout Handling
+### Work That Exceeds One Function
 
 ```typescript
-// ✅ Good: Timeout-aware operations
+// ✅ Good: a fixed batch per call, then the next call
 export const processLargeDataset = internalMutation({
-	args: { batchId: v.string(), startIndex: v.optional(v.number()) },
-	returns: v.object({
-		processed: v.number(),
-		completed: v.boolean(),
-		nextIndex: v.optional(v.number()),
-	}),
-	handler: async (ctx, args) => {
-		const startTime = Date.now();
-		const TIMEOUT_BUFFER = 5000; // 5 second buffer
-		const MAX_EXECUTION_TIME = 60000 - TIMEOUT_BUFFER; // 55 seconds
+	args: { cursor: v.union(v.string(), v.null()) },
+	returns: v.null(),
+	handler: async (ctx, { cursor }) => {
+		const page = await ctx.db.query('items').paginate({ cursor, numItems: 200 });
 
-		const startIndex = args.startIndex ?? 0;
-		let processed = 0;
-
-		// Use index instead of filter for better performance
-		const items = await ctx.db
-			.query('large_dataset')
-			.withIndex('by_batch_and_index', (q) =>
-				q.eq('batchId', args.batchId).gte('index', startIndex),
-			)
-			.take(1000);
-
-		for (const item of items) {
-			// Check if we're approaching timeout
-			if (Date.now() - startTime > MAX_EXECUTION_TIME) {
-				// Schedule continuation
-				await ctx.scheduler.runAfter(0, internal.processing.processLargeDataset, {
-					batchId: args.batchId,
-					startIndex: startIndex + processed,
-				});
-				return {
-					processed,
-					completed: false,
-					nextIndex: startIndex + processed,
-				};
-			}
-
-			// Process item
-			await ctx.db.patch('items', item._id, {
-				processed: true,
-				processedAt: Date.now(),
-			});
-
-			processed++;
+		for (const item of page.page) {
+			await ctx.db.patch('items', item._id, { processed: true });
 		}
 
-		return { processed, completed: processed === items.length };
+		if (!page.isDone) {
+			await ctx.scheduler.runAfter(0, internal.processing.processLargeDataset, {
+				cursor: page.continueCursor,
+			});
+		}
+		return null;
 	},
 });
 ```
 
-#### Timeout Handling Best Practices
+#### Batch Best Practices
 
-- **Self-reschedule before the time limit**: track elapsed `Date.now()` against a budget and, when approaching it, persist a cursor and `ctx.scheduler.runAfter(0, internal.x.continue, { nextIndex })` (as above) rather than trying to finish a large job in one invocation. Each continuation gets a fresh budget.
-
-### Memory Usage Optimization
-
-```typescript
-// ✅ Good: Memory-efficient processing
-export const generateReport = query({
-	args: {
-		reportType: v.string(),
-		dateRange: v.object({ start: v.number(), end: v.number() }),
-	},
-	returns: v.object({ totalUsers: v.number(), totalPosts: v.number(), totalRevenue: v.number() }),
-	handler: async (ctx, args) => {
-		// Process data in chunks to avoid memory issues
-		const CHUNK_SIZE = 100;
-		let cursor = null;
-		const aggregatedData = {
-			totalUsers: 0,
-			totalPosts: 0,
-			totalRevenue: 0,
-		};
-
-		do {
-			let query = ctx.db
-				.query('analytics_events')
-				.withIndex('by_timestamp', (q) =>
-					q.and(
-						q.gte(q.field('timestamp'), args.dateRange.start),
-						q.lte(q.field('timestamp'), args.dateRange.end),
-					),
-				);
-
-			if (cursor) {
-				query = query.after(cursor);
-			}
-
-			const chunk = await query.take(CHUNK_SIZE);
-
-			// Process chunk
-			for (const event of chunk) {
-				switch (event.type) {
-					case 'user_signup':
-						aggregatedData.totalUsers++;
-						break;
-					case 'post_created':
-						aggregatedData.totalPosts++;
-						break;
-					case 'payment_completed':
-						aggregatedData.totalRevenue += event.amount;
-						break;
-				}
-			}
-
-			cursor = chunk.length === CHUNK_SIZE ? chunk[chunk.length - 1]._id : null;
-		} while (cursor);
-
-		return aggregatedData;
-	},
-});
-```
-
-#### Memory Optimization Best Practices
-
-- **Page through large scans with a cursor + `.take(CHUNK_SIZE)`** (as above) instead of `.collect()`, accumulating only the aggregate; never hold an unbounded result set in memory. The V8 runtime exposes no `process.memoryUsage`, so rely on the dashboard for memory telemetry.
+- **Bound the batch by count, not by a clock.** A mutation has 1 second of user code, and `Date.now()` stands still while it runs, so "stop when the time is nearly up" never stops. Code that budgets by elapsed time in a query or mutation is a finding.
+- **A loop inside one query is still one transaction.** Reading a large table in chunks within a single query counts against the same read limits as `.collect()`. For a report over more data than that, page through an `internalQuery` from an action, or keep the totals with `@convex-dev/aggregate`.
+- A query may call `.paginate()` only once; loop over pages across calls, as above.
 
 ### Rate Limiting Patterns
 
@@ -2214,15 +1729,7 @@ export const sendMessage = mutation({
 	args: { content: v.string(), channelId: v.id('channels') },
 	returns: v.id('messages'),
 	handler: async (ctx, args) => {
-		const identity = await ctx.auth.getUserIdentity();
-		if (!identity) throw new Error('Not authenticated');
-
-		const user = await ctx.db
-			.query('users')
-			.withIndex('by_clerk_id', (q) => q.eq('clerkId', identity.subject))
-			.unique();
-
-		if (!user) throw new Error('User not found');
+		const user = await requireUser(ctx);
 
 		// Rate limiting check
 		const recentMessages = await ctx.db
@@ -2256,7 +1763,7 @@ export const sendMessage = mutation({
 
 ## Convex Components
 
-Convex Components (stable since v1.17; verify the installed `convex` SDK version before auditing) are reusable, isolated modules that extend your backend; think of them as private mini-backends with their own tables, functions, and schedulers that your app mounts at a path. Both astrid.chat (`@convex-dev/persistent-text-streaming`) and keystrike already consume or can consume first-party components.
+Convex Components are reusable, isolated modules that extend your backend; think of them as private mini-backends with their own tables, functions, and schedulers that your app mounts at a path.
 
 ### Mounting a Component
 
@@ -2295,7 +1802,7 @@ export const createStream = mutation({
 
 ### Persistent Text Streaming (server + client)
 
-`@convex-dev/persistent-text-streaming` (used by astrid.chat) streams an LLM response chunk-by-chunk to the browser **and** persists the accumulated text, so a late joiner or a refresh replays the full body from the DB instead of losing it. Two pieces:
+`@convex-dev/persistent-text-streaming` streams an LLM response chunk-by-chunk to the browser **and** persists the accumulated text, so a late joiner or a refresh replays the full body from the DB instead of losing it. Two pieces:
 
 ```typescript
 // convex/http.ts — stream chunks over HTTP via an httpAction, persisting as you go
@@ -2369,7 +1876,7 @@ crons.interval(
 
 crons.daily(
 	'aggregate daily stats',
-	{ hourUTC: 2, minuteUTC: 0 },
+	{ hourUTC: 2, minuteUTC: 17 }, // not :00, when everybody's jobs start
 	internal.analytics.aggregateDailyStats,
 	{},
 );
@@ -2380,13 +1887,13 @@ export default crons;
 ### Cron Best Practices
 
 1. **Only Schedule Internal Functions**: never reference `api.*` from `crons.ts`; use `internal.*` so the cron target can't be called from the browser.
-2. **Idempotent Handlers**: a cron may overlap with a previous still-running invocation if it runs long. Design handlers to be safely re-entrant (e.g., use a `status` field with CAS-style patches).
+2. **A Slow Cron Skips Runs**: at most one run of each cron executes at any moment, and following runs may be skipped while one is still going. Do not write a handler that relies on every run taking place; let it work from what the data says is due.
 3. **Keep Each Run Bounded**: crons are mutations/actions under the same time limits as any other function. For large backfills, have the cron enqueue batch work via `ctx.scheduler.runAfter(0, ...)` instead of doing it inline.
 4. **Prefer `@convex-dev/crons` for Dynamic Schedules**: the built-in `cronJobs()` is static (known at deploy time). If schedules must change at runtime (per-user digests, customer-configured reports), use the Crons component.
 
 ## HTTP Actions (Webhooks and REST Endpoints)
 
-HTTP actions expose raw HTTP handlers at `/api/...` on your Convex deployment. Used for webhooks (Clerk, Stripe, Svix), OAuth callbacks, and third-party integrations that need a URL.
+HTTP actions expose raw HTTP handlers at `https://<deployment>.convex.site/<path>` (`.convex.site`, not `.convex.cloud`). Used for webhooks (Clerk, Stripe, Svix), OAuth callbacks, and third-party integrations that need a URL.
 
 ```typescript
 // convex/http.ts
@@ -2413,11 +1920,22 @@ export default http;
 4. **Rate-Limit External Endpoints**: HTTP actions are publicly addressable. For anything that isn't signature-verified, add IP- or token-based rate limiting (use `@convex-dev/rate-limiter`).
 5. **CORS for Browser-Called Endpoints**: if you intentionally call an HTTP action from the browser, set `Access-Control-Allow-Origin` explicitly per-deployment; never `*` for authenticated endpoints.
 
-## Auth Patterns (Clerk + Convex)
+## Auth Patterns
 
-> **Convex Auth is a first-class alternative.** `@convex-dev/auth` runs authentication entirely inside Convex (password, OAuth, magic-link, OTP) with no third-party identity provider, exposing `useAuthActions()` on the client and `getAuthUserId(ctx)` on the server. An app built on Convex Auth (look for `convexAuth(...)` in `convex/auth.ts` and an `authTables` spread in the schema) is **correctly wired** and must NOT be flagged as "missing Clerk integration." The rest of this section assumes Clerk because both current apps (astrid.chat, keystrike) use it; apply it only when Clerk is actually the provider.
+First find out which provider the target uses, and apply only that part.
 
-Both astrid.chat and keystrike use Clerk as the identity provider. The canonical wire-up:
+### Convex Auth
+
+`@convex-dev/auth` runs authentication entirely inside Convex, with no third-party identity provider. An app built on it is **correctly wired** and must NOT be flagged as "missing Clerk integration."
+
+- **Version 2** is a component: look for `setupConvexAuth({ component: components.auth })` and a setup function per sign-in method, such as `setupGoogle`, in `convex/auth.ts`.
+- **Version 1** has `convexAuth(...)` in `convex/auth.ts` and an `authTables` spread in the schema. Do not apply its names to a version 2 app, or the reverse.
+- **Allowed redirect origins** of the production deployment hold only the live site. Local ports belong on local deployments alone.
+- **A test sign-in** that skips the provider must be impossible on production; check the guard itself, not its comment.
+
+### Clerk
+
+The canonical wire-up:
 
 ```typescript
 // convex/auth.config.ts
@@ -2433,7 +1951,7 @@ export default {
 
 ```typescript
 // App root (React)
-import { ClerkProvider, useAuth } from '@clerk/clerk-react';
+import { ClerkProvider, useAuth } from '@clerk/react';
 import { ConvexProviderWithClerk } from 'convex/react-clerk';
 import { ConvexReactClient } from 'convex/react';
 
@@ -2454,7 +1972,7 @@ export function App() {
 
 1. **`identity.subject` is the Clerk user ID**: it is NOT your Convex `users._id`. Always resolve the Convex user via `.withIndex('by_clerk_id', q => q.eq('clerkId', identity.subject)).unique()` in mutations that act on owned rows.
 2. **Sync Users via Webhook**: use a Clerk webhook → `internal.users.upsertFromClerk` mutation to keep your `users` table in sync. Do NOT lazily create users inside read queries (queries must be idempotent / no writes).
-3. **Environment**: Set `CLERK_JWT_ISSUER_DOMAIN` (for Convex) and `CLERK_WEBHOOK_SECRET` (for Svix verification) via `bunx convex env set`. Frontend needs `VITE_CLERK_PUBLISHABLE_KEY` in `.env.local` (frontend-only; never read by Convex server code).
+3. **Environment**: Set `CLERK_JWT_ISSUER_DOMAIN` (for Convex) and `CLERK_WEBHOOK_SECRET` (for Svix verification) via `bunx convex env set`. Frontend needs `VITE_CLERK_PUBLISHABLE_KEY` at build time (frontend-only; never read by Convex server code).
 4. **Handle Token Expiry Gracefully**: `ctx.auth.getUserIdentity()` returns `null` when the JWT has expired; return a consistent `null`/`Unauthorized` shape so the client can trigger a re-sign.
 
 ## Common Anti-Patterns to Avoid
@@ -2474,9 +1992,8 @@ Understanding common anti-patterns is as important as following best practices. 
     - Consider future needs when choosing data types
 
 3. **Circular References in Schema**
-    - Avoid circular dependencies between tables
-    - Design relationships to be unidirectional when possible
-    - Consider denormalization for frequently accessed data
+    - Two tables whose required fields point at each other can't be filled: neither row can be inserted first
+    - Make one of the two references nullable
 
 ### Query Performance Issues
 
@@ -2485,10 +2002,10 @@ Understanding common anti-patterns is as important as following best practices. 
     - Use `Promise.all` for parallel data fetching
     - Create maps for efficient lookups of related data
 
-2. **Fetching Unnecessary Data**
-    - Only fetch fields that are actually needed
+2. **Returning Unnecessary Data**
+    - Convex always reads whole documents; what can be saved is what is returned and how many are read
     - Use pagination to limit the number of records
-    - Consider denormalization for frequently accessed data
+    - Move large, rarely needed fields into a table of their own
 
 3. **Missing Pagination**
     - Never fetch all records at once
@@ -2543,7 +2060,7 @@ Understanding common anti-patterns is as important as following best practices. 
 
 3. **Client-Side Filtering**
     - Filter data on the server, not the client
-    - Use Convex's query filtering capabilities
+    - Use an index range on the server
     - Avoid fetching unnecessary data
 
 ### Data Consistency Issues
@@ -2553,10 +2070,10 @@ Understanding common anti-patterns is as important as following best practices. 
     - Design mutations to complete fully or not at all
     - Handle errors appropriately to avoid partial updates
 
-2. **Eventual Consistency Handling**
-    - Design for eventual consistency where appropriate
-    - Provide feedback to users about operation status
-    - Implement conflict resolution strategies
+2. **Work That Finishes Later**
+    - Reads and mutations are strongly consistent; scheduled functions and actions finish later
+    - Store the status of such work and show it to the user
+    - Let a late update check the current state before it writes, so that it can't undo a finished one
 
 3. **Missing Data Validation**
     - Validate all inputs in mutations
@@ -2569,17 +2086,22 @@ By following these best practices and avoiding common anti-patterns, you'll be w
 
 ### Critical Checks 🚨
 
-- [ ] Zero `.filter()` usage on database queries (use `.withIndex()`)
-- [ ] All functions have `returns:` validators (100% coverage)
-- [ ] Authentication checks on all sensitive operations
-- [ ] No direct action calls from browser (`useAction(api.*)` forbidden)
+- [ ] No `.filter()` on database queries, apart from the two exceptions in the Executive Summary
+- [ ] All PUBLIC functions have `returns:` validators that cover every field they return
+- [ ] Every public function checks its caller or documents why it is open, and a client really calls it
+- [ ] No undocumented action calls from the browser (`useAction(api.*)`)
 - [ ] Convex SDK is at least 1.31 and every `get` / `patch` / `replace` / `delete` call uses an explicit table name
-- [ ] `@convex-dev/eslint-plugin` v4 recommended config is spread into flat config; all six recommended rules are active
+- [ ] `@convex-dev/eslint-plugin`'s recommended config is spread into flat config; all rules of the installed preset are active
 - [ ] TypeScript meets the 5.0.3 minimum and either matches the workspace baseline or has an evidenced compatibility exception
+- [ ] The built site names the production deployment and no local address
+- [ ] Every promise is awaited
 
 ### High Priority Checks ⚠️
 
 - [ ] Query results bounded with `.take()` or `.paginate()` (exact N is workload-dependent)
+- [ ] No bounded sample is filtered, sorted or searched in code as if it were the whole table
+- [ ] No `Date.now()` in queries, and no time budget or timing by `Date.now()` in queries or mutations
+- [ ] A field leaves the schema only after every stored document has lost it
 - [ ] Function execution time <100ms, verified via Convex dashboard, not statically asserted
 - [ ] Proper authorization beyond authentication
 - [ ] Schema uses explicit `v.object()` field definitions
@@ -2675,6 +2197,7 @@ Recommended: [Date] (Quarterly - see frontmatter `frequency`. Monthly if active 
 ## References
 
 - [Convex Best Practices](https://docs.convex.dev/understanding/best-practices)
-- [Convex ESLint Rules](https://docs.convex.dev/eslint)
+- [Convex ESLint Rules](https://docs.convex.dev/linting/overview)
+- [Convex Limits](https://docs.convex.dev/production/state/limits)
 - [Convex TypeScript Best Practices](https://docs.convex.dev/understanding/best-practices/typescript)
 - [Convex Package Versions](https://www.npmjs.com/package/convex?activeTab=versions)

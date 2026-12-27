@@ -1,7 +1,7 @@
 ---
 title: 'Feature Integration and Reachability Audit'
-last_updated: '2026-10-25'
-version: '1.5'
+last_updated: '2026-12-26'
+version: '1.6'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -20,7 +20,7 @@ description: 'Detect features that are fully built but not wired into user-facin
 **🎯 Critical Integration Priorities**
 
 - **End-to-End Reachability**: Every feature must be accessible from a user-facing path (UI navigation, CLI command, scheduled job)
-- **Cross-Boundary Verification**: Every backend endpoint has a frontend caller; every frontend page has a route and navigation link
+- **Cross-Boundary Verification**: Every backend endpoint has a real consumer (frontend, CLI, webhook sender, integration or probe); every frontend page has a route and a user path to it
 - **No Library Code**: Services, utilities, and abstractions must have an immediate consumer, not "for future use"
 
 **📋 Essential Standards (Required)**
@@ -37,35 +37,39 @@ description: 'Detect features that are fully built but not wired into user-facin
 
 ### Spernakit File Path Reference
 
-| Concept                      | Spernakit Actual Path                     |
-| ---------------------------- | ----------------------------------------- |
-| Backend route registration   | `create-api-app.ts`                       |
-| Frontend route configuration | `routes.tsx`                              |
-| Frontend lazy page imports   | `routes/lazyPages.ts`                     |
-| Frontend API modules         | `frontend/src/api/` (one file per domain) |
-| Frontend pages               | `frontend/src/pages/{domain}/`            |
-| Navigation components        | `frontend/src/components/layout/`         |
-| Shared types                 | `shared/src/`                             |
+| Concept                      | Spernakit Actual Path                                                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend route registration   | `backend/src/routes/domain.ts` (the `domainRoutes` chain and the aggregators it mounts), which `create-api-app.ts` mounts; WebSocket routes in `app.ts`   |
+| Frontend route configuration | `frontend/src/routes/routeGroups.tsx` and `settingsRoutes.tsx`; `frontend/src/routes.tsx` only assembles them                                             |
+| Frontend lazy page imports   | `frontend/src/routes/lazyPages.ts`                                                                                                                        |
+| Frontend API modules         | `frontend/src/api/` (one file per domain)                                                                                                                 |
+| Frontend pages               | `frontend/src/pages/{domain}/`                                                                                                                            |
+| Navigation components        | `frontend/src/components/layout/`: `navConfig.tsx` holds the destinations. Tabs and the command palette (`routes/commandPaletteRoutes.tsx`) are paths too |
+| Shared types                 | `shared/src/`                                                                                                                                             |
+
+A derived app on an older template version may still register its routes in `create-api-app.ts` or
+its route objects in `routes.tsx`. Read the app's own files; the invariant is the same.
 
 ### aidd File Path Reference
 
-aidd does not follow Spernakit's `create-api-app.ts` / `routes/lazyPages.ts` convention. When
+aidd does not follow Spernakit's `routes/domain.ts` / `routes/lazyPages.ts` convention. When
 applying this audit to the aidd repository, substitute the following paths:
 
-| Concept                      | aidd Actual Path                           |
-| ---------------------------- | ------------------------------------------ |
-| Backend route registration   | `backend/src/server.ts`                    |
-| Frontend route configuration | `frontend/src/App.tsx`                     |
-| Frontend lazy page imports   | `frontend/src/App.tsx` (`lazy(() => ...)`) |
-| Frontend API modules         | `frontend/src/api/` (one file per domain)  |
-| Frontend pages               | `frontend/src/pages/{domain}/*Page.tsx`    |
-| Navigation components        | `frontend/src/components/layout/`          |
-| Shared types                 | `shared/src/`                              |
+| Concept                      | aidd Actual Path                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| Backend route registration   | `backend/src/server.ts`                                                                   |
+| Frontend route configuration | `frontend/src/App.tsx`; the path strings are in `shared/src/contracts/frontend-routes.ts` |
+| Frontend lazy page imports   | `frontend/src/App.tsx` (`lazy(() => ...)`)                                                |
+| Frontend API modules         | `frontend/src/api/` (one file per domain)                                                 |
+| Frontend pages               | `frontend/src/pages/{domain}/*Page.tsx`                                                   |
+| Navigation components        | `frontend/src/components/layout/`: the destinations are in `nav-destinations.ts`          |
+| Shared types                 | `shared/src/`                                                                             |
 
 The automated baseline check for aidd is `bun run check:feature-integration` and resolves to
-`scripts/check-feature-integration.ts`, which validates `backend/src/routes/*.ts` factories are
-`.use()`'d in `backend/src/server.ts` and `frontend/src/pages/**/*Page.tsx` files are imported
-in `frontend/src/App.tsx`.
+`scripts/check-feature-integration.ts`, which validates that the `create*Routes` and `*RouteGroup`
+factories in `backend/src/routes/*.ts` are reached by a `.use()` chain from
+`backend/src/server.ts`, and that `frontend/src/pages/**/*Page.tsx` files are imported in
+`frontend/src/App.tsx`.
 
 ## Relationship to DEAD_CODE.md
 
@@ -117,26 +121,32 @@ automatically:
 bun run check:feature-integration
 ```
 
-This catches two classes of drift. For Spernakit projects it compares against `create-api-app.ts`
-and `routes/lazyPages.ts`; for aidd it compares against `backend/src/server.ts` and
-`frontend/src/App.tsx`:
+In both repositories it catches two classes of integration drift:
 
-- Backend: Route plugins exported from `backend/src/routes/` not `.use()`'d in the project's
-  backend route registration file (Spernakit: `create-api-app.ts`; aidd: `backend/src/server.ts`)
+- Backend: route plugins exported from `backend/src/routes/` that no `.use()` chain reaches from
+  the composition root (Spernakit: `create-api-app.ts` and `app.ts`; aidd: `backend/src/server.ts`)
 - Frontend: `*Page.tsx` components under `frontend/src/pages/` not imported in the project's
-  frontend route configuration file (Spernakit: `frontend/src/routes/lazyPages.ts`;
-  aidd: `frontend/src/App.tsx`)
+  page import file (Spernakit: `frontend/src/routes/lazyPages.ts`; aidd: `frontend/src/App.tsx`)
+
+In Spernakit and derived apps the same script also fails on a forbidden skeleton import path, on a
+shared module that imports from `pages/`, and on manual React memoization without a file-level
+`'use no memo'` directive. Those say nothing about reachability. Read the script's header in the
+target for the checks it really runs.
 
 #### What the Automated Check Does NOT Cover
 
-A green `check:feature-integration` is **not** a passing audit. The script validates only the two
-classes of drift above (route factories `.use()`'d in the registration file; `*Page.tsx` imported
-in the route config). It does **not** perform the cross-boundary traversal that is the core of this
-audit. The following remain **manual-only** and must still be verified by reading the actual files:
+A green `check:feature-integration` is **not** a passing audit. For reachability the script
+validates only the two classes of drift above. An imported page is not yet a routed page: the
+script does not check that a route object uses it. It does **not** perform the cross-boundary
+traversal that is the core of this audit. The following remain **manual-only** and must still be
+verified by reading the actual files:
 
 - **Navigation-link coverage**: a routed page with no sidebar/menu link (Partial Cathedral)
-- **Frontend-API-to-endpoint pairing**: a registered endpoint with no frontend caller, or an API
-  module that targets no registered endpoint
+- **Consumer-to-endpoint pairing**: a registered endpoint with no real consumer, or an API module
+  that targets no registered endpoint
+- **Offered actions the server refuses**: a control shown for a state or role in which its endpoint
+  always answers with a refusal
+- **Agreement between entry surfaces**: a page that one menu hides and another still offers
 - **DB-table read/write reachability**: a table written by reachable code but never read (or vice
   versa)
 - **Configuration orphans**: config keys with no `getConfig()`/`getSecret()` read in reachable code
@@ -146,26 +156,27 @@ Do not stop at the green script; complete the [Cross-Boundary Verification](#3-c
 
 ### Required Information
 
-> **Note**: The commands below use Spernakit paths (`frontend/src/routes.tsx`,
-> `backend/src/create-api-app.ts`). When auditing aidd, substitute per the
-> [aidd File Path Reference](#aidd-file-path-reference) table (`frontend/src/App.tsx`,
-> `backend/src/server.ts`); running them verbatim on aidd returns empty results.
+> **Note**: The commands below use Spernakit paths. When auditing aidd, substitute per the
+> [aidd File Path Reference](#aidd-file-path-reference) table; run verbatim there, the route
+> commands fail or miss most routes. A search that finds nothing is not an empty inventory: check
+> the pattern against one route, link or table you know exists before you rely on it.
 
 ```bash
-# Frontend route inventory (React Router)
-grep -rn "path=" frontend/src/routes.tsx frontend/src/routes/
+# Frontend route inventory (React Router route objects, not <Route path=...> elements)
+grep -rnE "\bpath:" frontend/src/routes.tsx frontend/src/routes/
 
-# Backend route inventory (Elysia)
-grep -rn "\.use(" backend/src/create-api-app.ts
+# Backend route inventory (Elysia): the main chain, the aggregators it mounts, and WebSocket
+grep -rnE "\.use\(" backend/src/routes/ backend/src/create-api-app.ts backend/src/app.ts
 
-# Navigation link inventory
-grep -rn "to=" frontend/src/components/ --include="*.tsx" | grep -i "nav\|sidebar\|menu"
+# Navigation link inventory: `to:` in navigation data, `to=` on link elements
+grep -rnE "\bto[:=]" frontend/src/components/layout/ --include="*.ts" --include="*.tsx"
 
 # Frontend API module inventory
 ls frontend/src/api/
 
-# Database table inventory
-grep -rn "export const.*sqliteTable\|export const.*pgTable" backend/src/db/schema/
+# Database table inventory. Many tables are declared first and exported later, so do not search
+# for "export const". The PostgreSQL mirror (schema-pg/) repeats the same tables.
+grep -rnE "\bsqliteTable\(" backend/src/db/schema/
 
 # Orphan module detection (cross-check only — orphan/dead-code detection is DEAD_CODE.md's job)
 bunx knip
@@ -175,8 +186,8 @@ bunx knip
 
 Before auditing, collect:
 
-- **Route manifest**: Complete list of frontend routes from `routes.tsx` and backend routes from `create-api-app.ts`
-- **Navigation map**: All sidebar/menu/nav links and where they point
+- **Route manifest**: Complete list of frontend routes from the route files and backend routes from the `.use()` chain
+- **Navigation map**: All sidebar/menu/nav links, tabs and command palette entries, where they point, and the role or feature flag each one checks
 - **API module list**: All frontend service modules that call backend endpoints
 - **Schema inventory**: All database tables and their read/write consumers
 
@@ -185,8 +196,8 @@ Before auditing, collect:
 ### What This Audit Covers
 
 - Features that are internally coherent (imports resolve, tests pass) but unreachable from user-facing paths
-- Backend endpoints registered in route files but not wired into `create-api-app.ts`
-- Frontend pages that exist in `pages/` but have no route in `routes.tsx`
+- Backend endpoints defined in route files that no `.use()` chain reaches from the API app
+- Frontend pages that exist in `pages/` but have no route object
 - Frontend pages routed but not linked from any navigation component
 - Services with complete implementations but no consumer outside their own feature directory
 - Database tables/columns populated by seed scripts or migrations but never queried by reachable code
@@ -204,8 +215,8 @@ Before auditing, collect:
 
 Identify all user-facing entrypoints:
 
-- **Frontend**: `routes.tsx` route definitions, navigation components (sidebar, menu, breadcrumbs), lazy-loaded route splits
-- **Backend**: `create-api-app.ts` route registrations, cron/scheduled job registrations, WebSocket handler registrations
+- **Frontend**: route definitions, navigation components (sidebar, menu, breadcrumbs, tabs, command palette), lazy-loaded route splits
+- **Backend**: route registrations in the API app, cron/scheduled job registrations, WebSocket handler registrations
 - **CLI**: Command registrations (if applicable)
 
 ### 2. Forward Reachability Analysis
@@ -223,18 +234,25 @@ Any file NOT reachable from any entrypoint is a candidate for investigation.
 
 Verify that integration surfaces are complete across boundaries:
 
-| From                    | To                    | Check                                                      |
-| ----------------------- | --------------------- | ---------------------------------------------------------- |
-| Backend route file      | `create-api-app.ts`   | Is `.use(route)` present?                                  |
-| Backend endpoint        | Frontend API module   | Does a service module call this endpoint?                  |
-| Frontend API module     | Mounted component     | Is the module imported by a routed page/component?         |
-| Frontend page           | `routes.tsx`          | Does a `<Route>` entry exist?                              |
-| Frontend page           | `routes/lazyPages.ts` | Is the page component lazy-imported?                       |
-| Frontend route          | Navigation            | Is there a link in sidebar/menu/nav?                       |
-| Database table (writes) | Reachable service     | Is the writer called from a registered endpoint?           |
-| Database table (reads)  | Reachable service     | Is the reader called from a registered endpoint?           |
-| WebSocket channel       | Frontend subscriber   | Does a frontend client subscribe to this channel?          |
-| Cron/scheduled job      | Reachable output      | Does its result reach a user (UI surface or notification)? |
+| From                    | To                           | Check                                                                                  |
+| ----------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
+| Backend route file      | API app (`routes/domain.ts`) | Does a `.use()` chain reach it, directly or through an aggregator?                     |
+| Backend endpoint        | Real consumer                | Does an API module, CLI, webhook sender, integration or probe call this endpoint?      |
+| Frontend API module     | Mounted component            | Is the module imported by a routed page/component?                                     |
+| Frontend page           | Route files                  | Does a route object render it?                                                         |
+| Frontend page           | `routes/lazyPages.ts`        | Is the page component lazy-imported?                                                   |
+| Frontend route          | Navigation                   | Is there a link in sidebar/menu/nav, or another user path?                             |
+| Offered action          | Endpoint's own rules         | Does the server accept it for every state and role in which the control is shown?      |
+| Entry surface           | The other entry surfaces     | Do menu, tabs, command palette and links apply the same role, feature flag and routes? |
+| Database table (writes) | Reachable service            | Is the writer called from a registered endpoint?                                       |
+| Database table (reads)  | Reachable service            | Is the reader called from a registered endpoint?                                       |
+| WebSocket channel       | Frontend subscriber          | Does a frontend client subscribe to this channel?                                      |
+| Cron/scheduled job      | Reachable output             | Does its result reach a user (UI surface or notification)?                             |
+
+For the offered-action row, compare the condition that shows the control with the condition the
+server enforces. A choice list (scopes, statuses, tables, limits) belongs in one shared source that
+both sides read; two hand-kept copies drift apart. A refusal that depends on something the page
+cannot know in advance, such as another user's concurrent change, is not a finding.
 
 #### 3.1 Cross-Boundary Verification is MANDATORY, Not Advisory
 
@@ -246,10 +264,11 @@ Every row in the table above MUST be checked by **reading the actual file**, not
 2. Check for dynamic API calls that construct the URL at runtime (e.g., template literals, config-driven URLs)
 3. Check for hook wrappers (e.g., `useHealthChecks.ts` wrapping `api/health.ts` calls)
 4. Check for TanStack Query usage that may call the API module indirectly
+5. Check the other consumers: CLI commands, scripts, webhook senders, integrations and health probes
 
 **Before claiming "no backend endpoint" for a frontend page:**
 
-1. Read the route registration file (`create-api-app.ts`) and grep for the route import
+1. Read the route registration file (`routes/domain.ts`, then the aggregators it mounts) and grep for the route import
 2. Check for catch-all routes or parameterized routes that may serve the path
 3. Verify the page isn't a client-only page (settings UI, about page) that doesn't need a backend endpoint
 
@@ -258,7 +277,7 @@ Every row in the table above MUST be checked by **reading the actual file**, not
 ### 4. Classification
 
 - **Cathedral** 🚨 (Critical/High): Complete feature with service layer, routes, pages, possibly tests and documentation, but no integration into the live application. All internal references resolve; the island is self-consistent.
-- **Partial Cathedral** ⚠️ (Medium): Some layers wired, others dangling. Examples: backend endpoint exists and is registered but no frontend page calls it; page exists and is routed but has no navigation link.
+- **Partial Cathedral** ⚠️ (Medium): Some layers wired, others dangling. Examples: backend endpoint exists and is registered but nothing calls it; a control is shown whose action the server always refuses; page exists and is routed but has no navigation link.
 - **Dormant Feature** 📋 (Low): Intentionally built but not yet activated. **Must have explicit documentation** (ticket, comment, approved rollout/activation plan, or explicitly approved feature flag) justifying the dormant state. Undocumented dormant features are reclassified as Cathedrals.
 
 ## Detection Techniques
@@ -270,8 +289,8 @@ Every row in the table above MUST be checked by **reading the actual file**, not
 Unlike import-based dead code detection (which looks for zero inbound edges), Cathedral detection requires _forward traversal from known entrypoints_:
 
 ```
-routes.tsx routes → Pages → Components → Hooks → API Services → Backend Endpoints → DB Queries
-create-api-app.ts .use()  → Route files → Services → DB Queries
+Route objects → Pages → Components → Hooks → API Services → Backend Endpoints → DB Queries
+API app .use() chain → Route files → Services → DB Queries
 ```
 
 Modules reachable from these chains are alive. Modules that import each other but are NOT in any chain are Cathedral candidates.
@@ -280,9 +299,9 @@ Modules reachable from these chains are alive. Modules that import each other bu
 
 Generate a complete list of registered routes from both layers:
 
-- Frontend: Extract all `path=` values from `routes.tsx` route configuration
-- Backend: Extract all `.use()` registrations from `create-api-app.ts` and the prefix/path values within each route file
-- Compare: Every backend path should have a corresponding frontend API call; every frontend route should render a reachable page
+- Frontend: Extract all `path` values from the route objects (Spernakit: `routes/routeGroups.tsx`, `settingsRoutes.tsx`)
+- Backend: Extract all `.use()` registrations from the API app and its aggregators, and the prefix/path values within each route file
+- Compare: Every backend path should have a real consumer; every frontend route should render a reachable page
 
 **Configuration Orphans**
 
@@ -311,7 +330,7 @@ Watch for these patterns in PRs; they are the moments when Cathedrals are born:
 
 ### The "Library" PR
 
-A PR that adds a new service, utility, or module but makes **no changes to entrypoint files** (`create-api-app.ts`, `routes.tsx`, route config, navigation components). The description says "Added the `PaymentOrchestrator` service" but `checkout.tsx` is untouched.
+A PR that adds a new service, utility, or module but makes **no changes to entrypoint files** (route registration, route objects, navigation components). The description says "Added the `PaymentOrchestrator` service" but `checkout.tsx` is untouched.
 
 ✅ Good: PR adds `paymentService.ts` AND wires it into the checkout route AND adds a navigation path
 ❌ Bad: PR adds `paymentService.ts` with complete logic and tests but no consumer
@@ -327,8 +346,8 @@ Abstractions designed for hypothetical future use: "We'll wire this up when we b
 
 In a new feature PR, check whether the feature's top-level module is imported in an entrypoint:
 
-- New route file → is it `.use()`'d in `create-api-app.ts`?
-- New page component → is it in `routes.tsx` route config?
+- New route file → is it `.use()`'d in `routes/domain.ts` or in an aggregator it mounts?
+- New page component → is it imported in `lazyPages.ts` and used by a route object?
 - New sidebar item → is it rendered in the navigation component?
 
 If none of these imports exist, the feature is DOA regardless of code quality.
@@ -338,7 +357,7 @@ If none of these imports exist, the feature is DOA regardless of code quality.
 The README or docs are updated with usage examples and feature descriptions, but no actual route, page, or navigation link references the feature. The documentation describes a capability that users cannot access.
 
 ✅ Good: Documentation links match actual UI navigation paths
-❌ Bad: Docs describe "the reporting dashboard" but no route to `/reports` exists in routes.tsx
+❌ Bad: Docs describe "the reporting dashboard" but no route to `/reports` exists in the route files
 
 ## Prevention Strategies
 
@@ -346,7 +365,7 @@ The README or docs are updated with usage examples and feature descriptions, but
 
 The first commit for any feature should be a **steel thread**: the thinnest possible vertical slice touching all layers:
 
-1. Register the route in `create-api-app.ts` (backend) and `routes.tsx` (frontend)
+1. Register the route in `routes/domain.ts` (backend) and in `routes/lazyPages.ts` and `routes/routeGroups.tsx` (frontend)
 2. Add a navigation link in the sidebar/menu
 3. Implement the smallest functional page and endpoint that satisfy a real user action
 4. Verify that action through the UI and its real consumer/data path
@@ -357,8 +376,8 @@ Only after this wiring is proven do you build out the real implementation. This 
 
 Before a feature is considered complete:
 
-- [ ] Backend route registered in `create-api-app.ts`
-- [ ] Frontend route registered in `routes.tsx`
+- [ ] Backend route registered in `routes/domain.ts` or in an aggregator it mounts
+- [ ] Frontend route object added in `routes/routeGroups.tsx` or `settingsRoutes.tsx`, and the page imported in `lazyPages.ts`
 - [ ] Navigation link added to sidebar/menu component
 - [ ] Frontend API module calls the backend endpoint
 - [ ] At least one integration test exercises the full path (UI → API → DB)
@@ -370,24 +389,26 @@ Every feature should produce evidence of use:
 
 - Access logs show requests to the feature's endpoints
 - Route manifest diffs in CI detect when a route file exists without registration
-- Automated checks compare `pages/` directory contents against `routes.tsx` route entries
+- Automated checks compare `pages/` directory contents against the route objects
 
 ## Audit Checklist
 
 ### Critical Checks 🚨
 
-- [ ] All backend route files in `routes/` are `.use()`'d in `create-api-app.ts`
-- [ ] All frontend pages in `pages/` are registered in `routes.tsx` route configuration
+- [ ] Every backend route file in `routes/` is reached by a `.use()` chain from the API app (Spernakit: `routes/domain.ts`; WebSocket routes: `app.ts`)
+- [ ] Every frontend page in `pages/` has a route object in the target's route files
 - [ ] All frontend API modules are called from at least one mounted, routed component
 - [ ] No database tables exist without a reachable read and write path
 
 ### High Priority Checks ⚠️
 
-- [ ] Navigation (sidebar/menu) covers all registered frontend routes
+- [ ] Every registered frontend route has a user path: a navigation entry, or for detail, create, report and not-found pages a link or redirect
 - [ ] Shared types in `shared/` are consumed by at least one workspace package (backend or frontend); no orphaned shared exports
 - [ ] No services exist without a consumer outside their own feature directory
-- [ ] Cross-boundary verification complete: every backend endpoint has a frontend caller
+- [ ] Cross-boundary verification complete: every backend endpoint has a real consumer (frontend, CLI, webhook sender, integration or probe)
 - [ ] Every frontend API call targets a registered backend endpoint
+- [ ] No control offers an action the server always refuses for the state or role in which it is shown
+- [ ] Every entry surface (menu, tabs, command palette, links) applies the same role and feature-flag conditions
 
 ### Medium Priority Checks 📋
 
@@ -421,16 +442,16 @@ Create report: `.aidd/audit-reports/FEATURE_INTEGRATION-YYYY-MM-DD.md`.
 
 - Major Cathedral features (complete but unreachable)
 - Partial integration gaps (missing navigation links, unregistered routes)
-- Backend endpoints without frontend callers
+- Backend endpoints without a real consumer
 - Frontend pages without navigation paths
 
 ## Detailed Findings
 
 ### Cathedral Features (Critical/High)
 
-| Feature | Layers Present              | Missing Integration                              | Location                        | Remediation                      |
-| ------- | --------------------------- | ------------------------------------------------ | ------------------------------- | -------------------------------- |
-| [Name]  | Service, Route, Page, Tests | Not registered in create-api-app.ts; no nav link | `backend/src/routes/feature.ts` | Register route; add sidebar link |
+| Feature | Layers Present              | Missing Integration                             | Location                        | Remediation                      |
+| ------- | --------------------------- | ----------------------------------------------- | ------------------------------- | -------------------------------- |
+| [Name]  | Service, Route, Page, Tests | Not registered in routes/domain.ts; no nav link | `backend/src/routes/feature.ts` | Register route; add sidebar link |
 
 ### Partial Cathedrals (Medium)
 
@@ -446,10 +467,10 @@ Create report: `.aidd/audit-reports/FEATURE_INTEGRATION-YYYY-MM-DD.md`.
 
 ## Cross-Boundary Matrix
 
-| Backend Route  | Registered in create-api-app.ts? | Frontend API Module? | Mounted Component? | Navigation Link? | Status     |
-| -------------- | -------------------------------- | -------------------- | ------------------ | ---------------- | ---------- |
-| `/api/feature` | ✅                               | ✅                   | ✅                 | ✅               | Integrated |
-| `/api/orphan`  | ✅                               | ❌                   | ❌                 | ❌               | Cathedral  |
+| Backend Route  | Registered in the API app? | Frontend API Module? | Mounted Component? | Navigation Link? | Status     |
+| -------------- | -------------------------- | -------------------- | ------------------ | ---------------- | ---------- |
+| `/api/feature` | ✅                         | ✅                   | ✅                 | ✅               | Integrated |
+| `/api/orphan`  | ✅                         | ❌                   | ❌                 | ❌               | Cathedral  |
 
 ## Recommendations
 
@@ -492,9 +513,9 @@ This audit document is the source of truth for detecting and classifying feature
 - **DEAD_CODE.md**: Finds code with zero import references (orphaned files, unused exports)
 - **FEATURE_INTEGRATION.md**: Finds code with import references that form self-contained islands unreachable from user paths
 
-Prevention rules derived from this audit are enforced as architectural constraints in the project's `project.md` specification. Workflow integration is documented in `DEVELOPMENT.md` (Creating New Endpoints, Creating New Pages, Task Completion sections).
+Prevention rules derived from this audit belong to the project's own rules: its agent-instruction file and `.aidd/assertions.md`. `.aidd/project.md` holds project-local overrides only. In Spernakit, workflow integration is documented in `DEVELOPMENT.md` (Creating New API Endpoints, Creating New Pages and Task Completion sections).
 
 ---
 
-**Version**: 1.5
-**Last Updated**: 2026-10-25
+**Version**: 1.6
+**Last Updated**: 2026-12-26

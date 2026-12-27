@@ -1,7 +1,7 @@
 ---
 title: 'Schema Constraints and Integrity Audit'
-last_updated: '2026-10-25'
-version: '1.7'
+last_updated: '2026-12-26'
+version: '1.8'
 category: 'Core Architecture'
 priority: 'Critical'
 estimated_time: '1-2 hours'
@@ -22,13 +22,13 @@ consolidates: 'Schema constraint validation, data integrity checks, security-foc
 **Critical Schema Standards**
 
 - **Unique Constraints**: Every column that semantically requires uniqueness MUST have a database-level unique constraint
-- **Security Columns**: Nonces, tokens, and replay-attack prevention columns are CRITICAL - missing unique constraints are security vulnerabilities
+- **Security Columns**: Columns that decide whether a nonce or token was already used are CRITICAL - missing unique constraints are security vulnerabilities
 - **One-to-One Relationships**: Foreign key columns in 1:1 relationships MUST have unique constraints to prevent data integrity violations
 - **No Competing Systems**: No two tables or columns should serve overlapping purposes without clear documentation
 
 **Essential Constraint Patterns**
 
-- **Anti-Replay Columns**: `nonce`, `token`, `key` columns in security tables MUST be unique
+- **Anti-Replay Columns**: `nonce`, `token` and lookup-`key` columns in security tables MUST be unique. Password hashes, ciphertexts, salts and key names are not identifiers
 - **Per-Entity Settings**: `userId` in preference/settings tables MUST be unique (one row per user)
 - **Rate Limiting Keys**: The actual counter identity must be protected by a unique constraint/index or a demonstrated equivalent atomic serialization strategy
 - **Polymorphic Junctions**: Entity-tag/permission junction tables MUST have unique constraints on `(entityType, entityId, targetId)`
@@ -106,11 +106,11 @@ ls backend/src/db/autoMigrate.ts backend/drizzle 2>/dev/null
 ls backend/src/db/migrate.ts backend/src/db/migrations/registry.ts 2>/dev/null
 ```
 
-| Profile                                 | What the target has                                                                                                                                                                                                                                                 | Consequence for this audit                                                                                                                                                                                            |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Full-stack Spernakit, dual dialect**  | `config.database.dialect`; `backend/src/db/schema/` (SQLite, `sqliteTable()`) **and** `backend/src/db/schema-pg/` (PostgreSQL, `pgTable()`) carried together; `autoMigrate.ts`; drizzle-kit migrations under `backend/drizzle/`                                     | All constraint rules apply to both directories. Schema Parity applies. A remediation "writes the migration" by changing the schema and running the repo's `db:generate`                                               |
-| **spernakit-web variant** (aidd itself) | `backend/src/db/schema/` only; no `schema-pg/`, no `pgTable`, no `config.database.dialect`, no `autoMigrate.ts`, no `backend/drizzle/`; hand-written SQL in `backend/src/db/migrations/*.sql` registered in `migrations/registry.ts` and applied by `db/migrate.ts` | All constraint rules apply to `schema/`. Every check that names `schema-pg/`, PostgreSQL, or dual-dialect parity is **N/A**. A remediation "writes the migration" by adding a numbered `.sql` file and registering it |
-| **Anything else**                       | Record what was found                                                                                                                                                                                                                                               | Apply the constraint rules to the schema that exists; decide each dialect-specific check from the evidence                                                                                                            |
+| Profile                                 | What the target has                                                                                                                                                                                                                                                 | Consequence for this audit                                                                                                                                                                                                                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Full-stack Spernakit, dual schema**   | `config.database.dialect`; `backend/src/db/schema/` (SQLite, `sqliteTable()`, the running schema) **and** `backend/src/db/schema-pg/` (`pgTable()`, a source mirror) carried together; `autoMigrate.ts`; drizzle-kit migrations for SQLite under `backend/drizzle/` | All constraint rules apply to both directories. Schema Parity applies. A remediation "writes the migration" by changing both schemas and running the repo's `db:generate`. The template refuses to start on PostgreSQL, so a fault only in the mirror has no effect at run time: score it Medium at most |
+| **spernakit-web variant** (aidd itself) | `backend/src/db/schema/` only; no `schema-pg/`, no `pgTable`, no `config.database.dialect`, no `autoMigrate.ts`, no `backend/drizzle/`; hand-written SQL in `backend/src/db/migrations/*.sql` registered in `migrations/registry.ts` and applied by `db/migrate.ts` | All constraint rules apply to `schema/`. Every check that names `schema-pg/`, PostgreSQL, or dual-dialect parity is **N/A**. A remediation "writes the migration" by adding a numbered `.sql` file and registering it                                                                                    |
+| **Anything else**                       | Record what was found                                                                                                                                                                                                                                               | Apply the constraint rules to the schema that exists; decide each dialect-specific check from the evidence                                                                                                                                                                                               |
 
 A missing `schema-pg/` in a single-dialect target is **not** a finding. Do not report "the PostgreSQL mirror is missing" against an app that never declared a second dialect. Marking the dual-dialect checks N/A is permitted ONLY after confirming a second dialect truly does not exist in the target (no `schema-pg/`, no `pgTable` import, no dialect switch); if a degenerate equivalent exists (e.g. a second database opened by another process, or raw SQL DDL that duplicates the Drizzle schema), audit that equivalent.
 
@@ -118,25 +118,27 @@ Examples in this audit use `sqliteTable()`. Where `schema-pg/` exists, its files
 
 ### Schema Parity (SQLite ↔ PostgreSQL)
 
-> **Applies to**: the dual-dialect full-stack profile only. N/A where `schema-pg/` does not exist (see Dialect Awareness).
+> **Applies to**: the dual-schema full-stack profile only. N/A where `schema-pg/` does not exist (see Dialect Awareness).
 
-Dual-dialect apps maintain parallel schema directories (`schema/` for SQLite, `schema-pg/` for PostgreSQL), and their `check:schema-parity` check validates structural parity between them. During audit, spot-check that unique constraints present in SQLite schemas are mirrored in PostgreSQL schemas and vice versa. Flag any divergence as a finding.
+These apps maintain parallel schema directories (`schema/` for SQLite, `schema-pg/` for PostgreSQL). Their `check:schema-parity` compares the source text: the files, the column names in each file, names passed to `index('...')`, and a `chk_{table}_{column}` CHECK for each enum column. It does not compare `.unique()`, `uniqueIndex()`, foreign keys, nullability or defaults, and it does not open a database. Compare those by hand in both directions and flag any divergence as a finding.
 
 **The script name is not evidence of what it compares.** aidd also has a `check:schema-parity` script, and it checks something else: it runs the migration chain into an in-memory SQLite database and compares the result against the Drizzle schema (`scripts/check-schema-parity.ts`). Open the target's script and record which comparison it performs before citing it (AUDIT_METHODOLOGY Phase 0, assertion 3). In a single-dialect target, that migrations-versus-schema comparison is the parity surface to audit: a constraint declared in `schema/` that no migration creates, or the reverse, is a finding.
 
 ### Auto-Migration Safety
 
-Both profiles apply pending SQLite migrations on startup. In the full-stack profile the runner is `runAutoMigrations` (`autoMigrate.ts`, implemented in `db/migrate/runner.ts`), and it runs only when the configured dialect is SQLite: a PostgreSQL deployment is not migrated at startup, so record how its migrations are applied; in the spernakit-web variant it is `migrateWebDatabase` in `backend/src/db/migrate.ts`, called when the database worker initializes. Confirm which runner the target has from the detection above; a missing `autoMigrate.ts` in the variant is not a finding. When adding a new unique constraint via migration, verify that **existing data does not violate the constraint** before the migration runs; otherwise the application will fail to start. Check this by:
+Both profiles apply pending SQLite migrations on startup. In the full-stack profile the runner is `runAutoMigrations` (`autoMigrate.ts`, implemented in `db/migrate/runner.ts`); in the spernakit-web variant it is `migrateWebDatabase` in `backend/src/db/migrate.ts`, called when the database worker initializes. Confirm which runner the target has from the detection above; a missing `autoMigrate.ts` in the variant is not a finding. When adding a new unique constraint via migration, verify that **existing data does not violate the constraint** before the migration runs; otherwise the application will fail to start. Check this by:
 
 1. Querying for duplicate values in the target column before writing the migration
-2. Adding a data-fixup step in the migration if duplicates exist
+2. Adding a data-fixup step in the migration if duplicates exist (an application with no released data can reset it instead)
 3. Testing the migration against a copy of the production database brought to **head-minus-one and seeded**, as described under Table Rebuild Copy Safety below. A plain copy of production is not sufficient: a near-empty table passes anything, and a live database is often behind head
+
+**A constraint must reach upgraded databases too.** `CREATE TABLE IF NOT EXISTS` with a new constraint changes only fresh installs. Compare the schema of a fresh database with one migrated from the oldest supported version (`SELECT type, name, sql FROM sqlite_master`, indexes and triggers included). A constraint missing from the upgraded one is a finding. A step that treats "already exists" as success must also check that the existing object has the intended definition.
 
 ### Table Rebuild Copy Safety
 
-SQLite cannot add or change most constraints in place, so a constraint change usually lands as a table rebuild: create a temporary new table, copy the rows across with `INSERT ... SELECT`, drop the old table, rename the new one. The temporary name is a convention, not a rule: drizzle-kit writes `__new_<table>`, and aidd's hand-written migrations write `<table>__new`. The failure in Auto-Migration Safety is loud and happens at startup. This one is quiet and permanent.
+SQLite can create a UNIQUE index in place, and since 3.53.0 it can add or drop NOT NULL and CHECK constraints with `ALTER TABLE` ([sqlite.org](https://www.sqlite.org/lang_altertable.html)). Foreign keys, column types and the constraints an older SQLite cannot alter need a table rebuild, and drizzle-kit writes a rebuild for all of these: create a temporary new table, copy the rows across with `INSERT ... SELECT`, drop the old table, rename the new one. Keep that order; renaming the old table first can redirect references in other tables to it. The temporary name is a convention, not a rule: drizzle-kit writes `__new_<table>`, and aidd's hand-written migrations write `<table>__new`. The failure in Auto-Migration Safety is loud and happens at startup. This one is quiet and permanent.
 
-**The hazard.** If the copy statement's `SELECT` list names a column the **old** table does not have, SQLite does not raise. It treats an unresolvable double-quoted identifier as a string literal and writes that text into every row:
+**The hazard.** If the copy statement's `SELECT` list names a column the **old** table does not have in double quotes, SQLite does not raise. It treats an unresolvable double-quoted identifier as a string literal and writes that text into every row (backticks, or a table-qualified name, do raise an error):
 
 ```sql
 -- "new_col" does not exist in t. SQLite stores the text 'new_col' in every row.
@@ -148,18 +150,21 @@ INSERT INTO __new_t ("a", "b", "new_col") SELECT "a", "b", "new_col" FROM t;
 **Audit every table rebuild in the migration set**, in both profiles:
 
 - For each rebuild copy with a column list (`INSERT INTO <new> (...) SELECT ... FROM <table>`), confirm every identifier in the `SELECT` list is a column the table had **before** this migration (the preceding snapshot in the full-stack profile; the schema produced by the earlier migrations in the hand-written profile). A new column must be filled by an explicit literal, default, or expression, never by its own name.
-- A copy written as `INSERT INTO <new> SELECT * FROM <table>` is positional. Confirm the new table declares the same columns in the same order as the old one; where a column was added, removed or moved, require an explicit column list. A mismatch that happens to type-check shifts every later column into its neighbour without an error.
+- A copy written as `INSERT INTO <new> SELECT * FROM <table>` is positional. Confirm the new table declares the same columns in the same order as the old one; where a column was added, removed or moved, require an explicit column list. A mismatch that happens to type-check shifts every later column into its neighbor without an error.
+- `DROP TABLE` also drops the table's indexes and triggers. Confirm that the migration creates every one of them again.
+- For an `AUTOINCREMENT` table, the counter in `sqlite_sequence` restarts from the highest copied ID, so the ID of a deleted last row can be issued again. Where old IDs are still referenced (audit logs, external systems), the migration must carry the counter over.
+- Confirm that foreign keys are off before the transaction starts and checked before it commits. See [DATABASE.md, "Pre-Migration Safety Checklist"](./DATABASE.md#critical-pre-migration-safety-checklist).
 - Confirm whether the target gates this mechanically (a script that reads each rebuild against the prior schema, wired into `smoke:qc`). Where none exists, record that the property is held by review alone.
 
 **Testing a rebuild.** "Test against a copy of the production database" is not sufficient by itself, for two reasons that recur: the table under change may hold one row or none, and the live database may be several migrations behind head, so a straight copy tests a transition that will never happen. The test that proves a rebuild is:
 
-1. Copy the live database.
+1. Take a consistent copy of the live database (`VACUUM INTO`; copying the main file alone misses what is still in the `-wal` file).
 2. Apply every pending migration **except** the one under test (head-minus-one).
 3. Seed representative rows at that schema, covering every column the rebuild touches.
 4. Apply the migration under test.
 5. Compare every column of every row before and after.
 
-Read the "after" rows on a **fresh connection**. `bun:sqlite`'s `db.query()` caches the prepared statement by SQL text, and a cached `SELECT *` run again after a rebuild returns the new values under the old column names, so every column past an inserted one reads as its neighbour. That looks exactly like the corruption above and is not. Reopen the database, or use a statement prepared after the rebuild (a `Statement` held from before it is just as stale), before reading the result.
+Read the "after" rows on a **fresh connection**, or use a statement prepared after the rebuild. On some older Bun versions a `SELECT *` statement prepared before a rebuild returned the new values under the old column names, which looks exactly like the corruption above and is not. Bun 1.4.5 returns the right names.
 
 ### Verification Commands
 
@@ -171,14 +176,14 @@ The following are **illustrative triage commands** intended only to narrow which
 #    regardless of semantics. Always open the file to judge intent.
 grep -r "\.notNull()" backend/src/db/schema/ | grep -E "(nonce|token|key)"
 
-# Find every FK that references users.id WITHOUT an inline .unique().
+# Find user_id columns WITHOUT an inline .unique().
 # ⚠️ HEAVY FALSE POSITIVES: this flags every many-to-one relationship
 #    (auditLogs.userId, notifications.userId, fileUploads.userId, etc.) —
 #    most of these CORRECTLY have no unique constraint. Only flag findings
 #    where the schema's docstring or service usage implies 1:1 semantics
 #    (e.g., settings, preferences, per-user singleton tables). ALWAYS consult
 #    the "Intentionally NOT unique" table below before filing a finding.
-grep -r "references.*users\.id" backend/src/db/schema/ | grep -v "\.unique()"
+grep -rn "('user_id')" backend/src/db/schema/ | grep -v "\.unique()"
 
 # Verify index/FK naming conventions.
 # ⚠️ NAMING CONVENTION: per DEVELOPMENT.md, FKs use the column-qualified
@@ -186,8 +191,8 @@ grep -r "references.*users\.id" backend/src/db/schema/ | grep -v "\.unique()"
 #    foreignKey({...}).onDelete(...) in the constraints array. This is
 #    enforced across BOTH dialects — flag inline `.references()` and
 #    unnamed FKs as findings in SQLite (schema/) and, where it exists,
-#    PostgreSQL (schema-pg/).
-grep -r "index\|foreignKey\|\.references" backend/src/db/schema/ | grep -v "idx_\|fk_"
+#    PostgreSQL (schema-pg/). Formatted code puts the FK name on its own line.
+grep -rnE "(uniqueIndex|index)\('|^\s*name: '" backend/src/db/schema/ | grep -vE "'(idx|fk)_"
 
 # Find any remaining inline .references() (banned — anonymous constraints).
 # Every hit is a finding: the FK must move to a named foreignKey({...}) entry.
@@ -243,7 +248,7 @@ export const apiKeyNonces = sqliteTable(
 grep -n "nonce.*text" backend/src/db/schema/*.ts
 ```
 
-### CRITICAL: Rate Limit Key Columns
+### HIGH: Rate Limit Key Columns
 
 **Pattern**: Tables that track rate limit counters per key
 
@@ -315,21 +320,28 @@ export const dashboards = sqliteTable(
 
 ### CRITICAL: Real-World Template Unique Columns (Reference Inventory)
 
-The following columns on canonical spernakit tables MUST carry `.unique()` (or `uniqueIndex()` for composites). Derived applications that remove or weaken these constraints are regressing the template's security posture. Treat divergence as **CRITICAL**. This inventory applies only to files that exist in the target: a row whose file is absent is **N/A** under [Applicability](#applicability-auth-less-and-schema-less-apps), not a missing-file finding. Confirm the absence by listing `backend/src/db/schema/` before marking the row.
+The following columns on canonical spernakit tables MUST carry `.unique()` (or `uniqueIndex()` for composites). Derived applications that remove or weaken these constraints are regressing the template's security posture. Score a divergence by the [Severity Mapping](#severity-mapping) row for that kind of column. This inventory applies only to files that exist in the target: a row whose file is absent is **N/A** under [Applicability](#applicability-auth-less-and-schema-less-apps), not a missing-file finding. Confirm the absence by listing `backend/src/db/schema/` before marking the row.
 
-| File                                        | Column                           | Why Unique                                                 |
-| ------------------------------------------- | -------------------------------- | ---------------------------------------------------------- |
-| `backend/src/db/schema/users.ts`            | `email`                          | Login identifier: duplicates break auth and password reset |
-| `backend/src/db/schema/users.ts`            | `username`                       | Login identifier: duplicates break auth                    |
-| `backend/src/db/schema/users.ts`            | `csrfToken`                      | Per-session CSRF replay prevention                         |
-| `backend/src/db/schema/users.ts`            | `emailVerificationToken`         | Single-use verification link token                         |
-| `backend/src/db/schema/users.ts`            | `refreshTokenHash`               | JWT refresh binding: duplicates enable token re-use        |
-| `backend/src/db/schema/users.ts`            | `resetToken`                     | Single-use password-reset link token                       |
-| `backend/src/db/schema/apiKeys.ts`          | `keyIndexHash`                   | O(1) lookup hash; MUST be unique                           |
-| `backend/src/db/schema/apiKeyNonces.ts`     | `nonce`                          | Anti-replay                                                |
-| `backend/src/db/schema/rateLimitEntries.ts` | `key`                            | One counter per rate-limit key                             |
-| `backend/src/db/schema/mfaSettings.ts`      | `userId`                         | One MFA settings row per user                              |
-| `backend/src/db/schema/dashboards.ts`       | `shareToken` (via `uniqueIndex`) | Public share URL                                           |
+| File                                         | Column                                                                                 | Why Unique                                                 |
+| -------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `backend/src/db/schema/users.ts`             | `email`                                                                                | Login identifier: duplicates break auth and password reset |
+| `backend/src/db/schema/users.ts`             | `username`                                                                             | Login identifier: duplicates break auth                    |
+| `backend/src/db/schema/users.ts`             | `csrfToken`                                                                            | Per-session CSRF replay prevention                         |
+| `backend/src/db/schema/users.ts`             | `emailVerificationToken`                                                               | Single-use verification link token                         |
+| `backend/src/db/schema/refreshSessions.ts`   | `tokenHash`                                                                            | One session per refresh token                              |
+| `backend/src/db/schema/tokenBlacklist.ts`    | `tokenHash`                                                                            | One revocation record per token                            |
+| `backend/src/db/schema/emailChangeTokens.ts` | `tokenHash`                                                                            | Single-use email-change token                              |
+| `backend/src/db/schema/pkceVerifiers.ts`     | `state` (via `uniqueIndex`)                                                            | One OAuth sign-in attempt per state value                  |
+| `backend/src/db/schema/users.ts`             | `resetToken`                                                                           | Single-use password-reset link token                       |
+| `backend/src/db/schema/apiKeys.ts`           | `keyIndexHash`                                                                         | O(1) lookup hash; MUST be unique                           |
+| `backend/src/db/schema/apiKeys.ts`           | `(createdBy, keyName)`, active rows only (partial `uniqueIndex`)                       | A revoked key's name can be used again                     |
+| `backend/src/db/schema/apiKeyNonces.ts`      | `nonce`                                                                                | Anti-replay                                                |
+| `backend/src/db/schema/rateLimitEntries.ts`  | `key`                                                                                  | One counter per rate-limit key                             |
+| `backend/src/db/schema/mfaSettings.ts`       | `userId`                                                                               | One MFA settings row per user                              |
+| `backend/src/db/schema/dashboards.ts`        | `shareToken` (via `uniqueIndex`)                                                       | Public share URL                                           |
+| `backend/src/db/schema/oauthAccounts.ts`     | `(provider, providerAccountId)` and `(userId, provider)`                               | See Dual-Composite Uniqueness below                        |
+| `backend/src/db/schema/workspaces.ts`        | `slug`; `(workspaceId, userId)` on members; one active default (partial `uniqueIndex`) | Workspace address, single membership, single default       |
+| `backend/src/db/schema/settings.ts`          | `key`                                                                                  | One value per setting                                      |
 
 **Intentionally NOT unique** (these are easy false positives; do not flag as findings):
 
@@ -340,9 +352,21 @@ The following columns on canonical spernakit tables MUST carry `.unique()` (or `
 | `backend/src/db/schema/notifications.ts` | `userId`  | Many-to-one: one user receives many notifications                                                                                  |
 | `backend/src/db/schema/fileUploads.ts`   | `userId`  | Many-to-one: one user uploads many files                                                                                           |
 
+### HIGH: Case-Insensitive Identifiers
+
+**Pattern**: `email`, and `username` where sign-in ignores case. SQLite and PostgreSQL both compare `text` by exact case, so `.unique()` accepts `A@x.test` and `a@x.test` as two accounts.
+
+**Required**: one rule for writing, looking up and enforcing. Either every write path and every lookup normalizes the value first (registration, email change, OAuth sign-in, import, seed), or a unique index covers the expression:
+
+```sql
+CREATE UNIQUE INDEX idx_users_email_lower ON users (lower(email));
+```
+
+SQLite's `lower()` changes only ASCII letters. Before adding the index, look for existing pairs with `GROUP BY lower(email) HAVING COUNT(*) > 1`. Score **Critical** only when you can show a sign-in or reset path that reaches the wrong account. Score **High** when some lookups ignore case and others don't, even if no wrong account was shown. Score **Medium** when every lookup compares exact case, so that the effect is a duplicate account or a failed sign-in.
+
 ## Data Integrity Constraint Checks
 
-### CRITICAL: One-to-One Relationship Columns
+### HIGH: One-to-One Relationship Columns
 
 **Pattern**: Tables that should have exactly one row per entity (user preferences, user settings)
 
@@ -390,7 +414,7 @@ export const mfaSettings = sqliteTable(
 **Risk Without Constraint**:
 
 - Multiple preference rows can be created for a single user
-- `SELECT ... WHERE userId = ?` may return multiple rows, causing unpredictable behavior
+- `SELECT ... WHERE user_id = ?` may return multiple rows, causing unpredictable behavior
 - Updates may affect wrong row
 - Data integrity is compromised
 
@@ -492,7 +516,12 @@ const oauthAccounts = sqliteTable(
 );
 ```
 
-**Soft-delete interaction**: If the table supports soft delete, both unique indexes continue to occupy slots for deleted rows. `oauthAccounts.ts` explicitly documents this in its docstring: unlink operations **must hard-delete** to free the slots, or users cannot relink. Document this pattern in the schema file's JSDoc whenever soft delete coexists with composite uniqueness.
+**NULL and uniqueness**: SQLite and PostgreSQL treat NULLs as distinct, so a composite unique index with a nullable column accepts repeated rows whose other values match. Make the column NOT NULL, or add a partial unique index for the NULL case (PostgreSQL 15+ also has `NULLS NOT DISTINCT`).
+
+**Soft-delete interaction**: If the table supports soft delete, a full unique index also holds the values of deleted rows. Two answers are correct, and the schema's JSDoc must say which one applies:
+
+- **Keep the value reserved** (the template does this for email, username and workspace slug): a deleted account's identity cannot be taken over. Not a finding.
+- **Free the value**: a partial unique index over the live rows, or a hard delete (`oauthAccounts.ts` documents that unlinking must hard-delete, or users cannot relink). An upsert on a partial index must repeat its `WHERE` in the conflict target, or SQLite rejects it.
 
 **Detection**: Any table defining two or more `uniqueIndex()` entries in its constraints callback is using this pattern. Verify both capture real business invariants (not redundant coverage of the same column set).
 
@@ -505,7 +534,9 @@ const oauthAccounts = sqliteTable(
 **Required**:
 
 - **Enum-like text columns**: Inspect explicit CHECK constraints in the schema and resulting migration DDL. Drizzle's SQLite `text('col', { enum: [...] })` provides TypeScript inference only; it does not validate runtime values or emit a CHECK. Where database enforcement is required, declare `check(...)` explicitly and verify the generated SQL. Source shared value sets from the target's own contract module.
-- **JSON columns**: Add a `json_valid()` CHECK (SQLite) / equivalent (PostgreSQL) so malformed JSON cannot be persisted (e.g. a `settings.value` column that must be valid JSON).
+- **Who writes a column**: Count every writer, not only the typed services: a database admin page that edits rows, migrations, seeds, imports and scripts. "Every writer validates" holds only when each of them does.
+- **JSON columns**: Where every value must be JSON, add a `json_valid()` CHECK (SQLite) or use `json`/`jsonb` (PostgreSQL). It checks syntax only: `'"abc"'` passes where an array is expected, so add `json_type(col) = 'array'` or validate the shape when reading. A key-value column that also stores plain or encrypted text (the template's `settings.value`) must not get this check.
+- **Boolean columns**: `{ mode: 'boolean' }` does not limit an SQLite integer to 0 and 1, and Drizzle reads any other number as `false`. Require a CHECK only where another writer (raw SQL, import) can reach a column that decides access or state.
 
 ```typescript
 // ❌ RISK: backend accepts any string — no value-domain enforcement
@@ -524,7 +555,7 @@ export const runs = sqliteTable(
 		id: integer('id').primaryKey({ autoIncrement: true }),
 		backend: text('backend', { enum: ['cli', 'web'] }).notNull(),
 	},
-	(table) => [check('runs_backend_check', sql`${table.backend} IN ('cli', 'web')`)],
+	(table) => [check('chk_runs_backend', sql`${table.backend} IN ('cli', 'web')`)],
 );
 ```
 
@@ -541,7 +572,7 @@ grep -rnE "text\('(status|state|backend|type|kind|method|mode|role)" backend/src
 	| grep -v "enum:"
 ```
 
-### HIGH: Sequence / Ordering Uniqueness
+### MEDIUM: Sequence / Ordering Uniqueness
 
 **Pattern**: Tables with an ordering column (`displayOrder`, `sortOrder`, `position`, `rank`) scoped to a parent, where each position within a parent must be occupied at most once.
 
@@ -591,6 +622,8 @@ const pipelineStepResults = sqliteTable(
 
 **Risk Without Constraint**: Duplicate positions make ordering non-deterministic: reorder operations, "move up/down" actions, and rendered sequences become ambiguous, and a buggy write can silently collapse two items onto one slot.
 
+Both databases check a unique index row by row, so swapping two positions in one `UPDATE` can fail. The reorder code needs a temporary value inside its transaction. Where the reads break ties by ID and a duplicate does no harm, a missing index is not a finding.
+
 **Detection Pattern**: Search for ordering columns and verify each parent-scoped one has a composite `uniqueIndex` with its parent key.
 
 ```bash
@@ -635,34 +668,32 @@ Questions:
 
 **Pattern**: Tables with a boolean `isDefault` column where only one row per scope should be the default (e.g., one default workspace per user, one default dashboard per user)
 
-**Required**: A documented enforcement strategy: either a partial unique index (PostgreSQL) or application-layer enforcement with docstring note (SQLite)
+**Required**: A documented enforcement strategy: a partial unique index, which both dialects support, or application code that clears the old default and sets the new one in one transaction
 
-**PostgreSQL**: Use a partial unique index. In raw SQL: `CREATE UNIQUE INDEX idx_table_scope_default ON table (scopeId) WHERE isDefault = true`. In Drizzle (`schema-pg/`):
+In raw SQL: `CREATE UNIQUE INDEX idx_dashboard_configs_user_default ON dashboard_configs (user_id) WHERE is_default = 1` (SQLite; `WHERE is_default` in PostgreSQL). If the table soft-deletes, add `AND is_deleted = 0`. In Drizzle:
 
 ```typescript
 import { sql } from 'drizzle-orm';
-import { boolean, integer, pgTable, uniqueIndex } from 'drizzle-orm/pg-core';
+import { integer, sqliteTable, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
-const dashboards = pgTable(
+const dashboards = sqliteTable(
 	'dashboard_configs',
 	{
 		id: integer('id').primaryKey(),
 		userId: integer('user_id').notNull(),
-		isDefault: boolean('is_default').notNull().default(false),
+		isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
 		// ...
 	},
 	(table) => [
 		uniqueIndex('idx_dashboard_configs_user_default')
 			.on(table.userId)
-			.where(sql`${table.isDefault} = true`),
+			.where(sql`${table.isDefault} = 1`),
 	],
 );
 ```
 
-**SQLite**: SQLite supports partial indexes, and the installed Drizzle SQLite index builder
-exposes `.where(...)` after `.on(...)`. Inspect the target's exact version and migration DDL.
-Either use an appropriate partial unique index or demonstrate an atomic application-layer
-strategy; do not accept a docstring alone as evidence that concurrent default writes are safe.
+The template does this for its default workspace (`idx_workspaces_is_default_active` in
+`workspaces.ts`). Do not accept a docstring alone as evidence that concurrent default writes are safe.
 
 **Detection**: Search for `isDefault` or `is_default` boolean columns. For each, verify the enforcement strategy is documented in the schema docstring or implemented as a database constraint.
 
@@ -731,29 +762,31 @@ Escalate finding to template if ALL of:
 ### Critical Checks
 
 - [ ] **Nonce columns** have `.unique()` constraint (replay attack prevention)
-- [ ] Rate-limit counter identity enforced by a unique constraint/index or proven equivalent atomic serialization; upsert conflict targets match real constraints
-- [ ] **Per-user settings tables** have unique constraint on `userId`
 - [ ] **Security token columns** have `.unique()` constraint
 - [ ] **API key columns** have `.unique()` constraint where semantically required
-- [ ] **Share tokens and public access tokens** have `.unique()` or `uniqueIndex()` constraint
 - [ ] **New unique constraints** tested against existing data before auto-migration (no startup failures)
 - [ ] **Table rebuilds**: every rebuild copy with a column list selects only columns the table had before that migration (no column name silently stored as a string literal), and every `SELECT *` copy is between tables with the same columns in the same order
 
 ### High Priority Checks
 
+- [ ] Rate-limit counter identity enforced by a unique constraint/index or proven equivalent atomic serialization; upsert conflict targets match real constraints
+- [ ] **Per-user settings tables** have unique constraint on `userId`
+- [ ] **Share tokens and public access tokens** have `.unique()` or `uniqueIndex()` constraint
+- [ ] **Email** (and case-insensitive usernames) normalized on every write and lookup, or unique on `lower(...)`
 - [ ] **Junction tables** have composite unique constraints (use `uniqueIndex()` for named composite constraints)
 - [ ] **Email/username columns** have `.unique()` constraint
 - [ ] **External ID columns** have `.unique()` constraint
 - [ ] **Session token columns** have `.unique()` constraint
 - [ ] **Enum-like text columns** requiring database validation carry physical CHECK constraints; a TypeScript `enum:` option alone does not satisfy this. JSON constraints match each column's actual value contract
-- [ ] **Sequence/ordering columns** (`displayOrder`, `sortOrder`, `position`) have a composite `uniqueIndex(parentId, order)`
 - [ ] **Foreign keys** declared via named `foreignKey({...}).onDelete(...)` in the constraints array (no inline `.references()`), in `schema/` and, where it exists, `schema-pg/`
 - [ ] **Overlapping tables** documented or flagged for consolidation
-- [ ] **SQLite ↔ PostgreSQL schema parity** (dual-dialect targets only; N/A where `schema-pg/` does not exist): unique constraints mirrored between `schema/` and `schema-pg/` (spot-check; automated via `check:schema-parity` in CI). Single-dialect targets: the migrations produce the constraints the Drizzle schema declares
+- [ ] **SQLite ↔ PostgreSQL schema parity** (dual-schema targets only; N/A where `schema-pg/` does not exist): unique constraints, foreign keys and nullability compared by hand between `schema/` and `schema-pg/`; `check:schema-parity` does not cover them. Single-dialect targets: the migrations produce the constraints the Drizzle schema declares
+- [ ] **Upgraded databases** carry the same constraints, indexes and triggers as a fresh install
 - [ ] **Rebuild migrations tested at head-minus-one** with seeded rows and a row-by-row before/after comparison read on a fresh connection
 
 ### Medium Priority Checks
 
+- [ ] **Sequence/ordering columns** (`displayOrder`, `sortOrder`, `position`) have a composite `uniqueIndex(parentId, order)` where a duplicate position does harm
 - [ ] **Duplicate tagging systems** identified and documented
 - [ ] **Overlapping table purposes** documented
 - [ ] **Deprecated columns** flagged for removal
@@ -768,19 +801,20 @@ Escalate finding to template if ALL of:
 - [ ] Soft delete patterns consistent (core entities only; ephemeral/security tables use hard delete)
 - [ ] Index names follow `idx_{table}_{columns}` convention
 - [ ] Foreign key names follow `fk_{table}_{column}_{target}` convention, declared via `foreignKey({...}).onDelete(...)` in the constraints array; required in the schema source for every dialect the target carries. Flag inline `.references()` and unnamed/anonymous FKs in SQLite schemas as findings, not just PostgreSQL.
-- [ ] Soft-delete + unique constraint interaction handled (partial indexes or application-level enforcement)
-- [ ] Boolean `isDefault` flags have documented enforcement strategy (application-layer enforcement for SQLite with docstring note; partial unique index for PostgreSQL where the target carries that dialect)
+- [ ] Soft-delete + unique constraint interaction documented (value reserved, partial unique index, or hard delete)
+- [ ] Boolean `isDefault` flags enforced by a partial unique index or by one transaction (either dialect)
 
 ## Feature.json Generation
 
 ### Output Format
 
-For each finding, generate a feature.json in `.aidd/features/audit-database-{timestamp}-{slug}/`.
+For each finding, generate a feature.json in `.aidd/features/audit-schema-constraints-{timestamp}-{slug}/`.
 
 The example below shows the shape. Its table and column are illustrative, taken from an auth-bearing Spernakit target, and its paths are placeholders. `auditFinding.evidence` and every path in `spec` MUST be a file and line you opened in the target; a finding whose affected file does not resolve is invalid. The `description` keeps the issue and begins with a `Verified:` line citing that same `file:line`. A value in `auditFinding.evidence` does not replace that line. Write the migration step for the profile you detected under [Dialect Awareness](#dialect-awareness): regenerate with drizzle-kit in the full-stack profile, or add and register a numbered SQL file in the spernakit-web variant.
 
 ```json
 {
+	"affectedFiles": ["backend/src/db/schema/{schema-file}.ts"],
 	"auditFinding": {
 		"column": "nonce",
 		"evidence": "backend/src/db/schema/{schema-file}.ts:{line}",
@@ -791,14 +825,16 @@ The example below shows the shape. Its table and column are illustrative, taken 
 	"auditSeverity": "Critical",
 	"auditSource": "SCHEMA_CONSTRAINTS",
 	"category": "Audit",
-	"createdAt": "2026-03-01T00:00:00.000Z",
-	"description": "Verified: backend/src/db/schema/apiKeyNonces.ts:12 stores nonce with no unique constraint.",
-	"id": "audit-database-{timestamp}-{slug}",
+	"createdAt": "{ISO_timestamp}",
+	"dependencies": [],
+	"description": "Verified: backend/src/db/schema/{schema-file}.ts:{line} stores nonce with no unique constraint.",
+	"id": "audit-schema-constraints-{timestamp}-{slug}",
+	"passes": false,
 	"priority": 1,
 	"spec": "1. Modify backend/src/db/schema/{schema-file}.ts to add .unique() to the nonce column\n2. Create the database migration for the detected profile...",
 	"status": "backlog",
 	"title": "Fix Missing Unique Constraint on apiKeyNonces.nonce",
-	"updatedAt": "2026-03-01T00:00:00.000Z"
+	"updatedAt": "{ISO_timestamp}"
 }
 ```
 
@@ -806,16 +842,25 @@ The example below shows the shape. Its table and column are illustrative, taken 
 
 ### Severity Mapping
 
-| Issue Type                                        | Severity | Priority |
-| ------------------------------------------------- | -------- | -------- |
-| Missing unique on security nonce/token            | Critical | 1        |
-| Missing unique on rate-limit key                  | High     | 2        |
-| Missing unique on 1:1 relationship                | Critical | 1        |
-| Missing unique on public share token              | High     | 2        |
-| Overlapping tables                                | Medium   | 3        |
-| Duplicate systems                                 | Medium   | 3        |
-| Table rebuild copies a column the old table lacks | Critical | 1        |
-| Boolean isDefault without documented enforcement  | Low      | 4        |
+| Issue Type                                                                         | Severity | Priority |
+| ---------------------------------------------------------------------------------- | -------- | -------- |
+| Missing unique on security nonce/token                                             | Critical | 1        |
+| Missing unique on rate-limit key                                                   | High     | 2        |
+| Missing unique on a 1:1 table that guards sign-in or a permission check (e.g. MFA) | Critical | 1        |
+| Missing unique on any other 1:1 relationship                                       | High     | 2        |
+| Missing unique on public share token                                               | High     | 2        |
+| Email differs only in letter case, a wrong account is reached                      | Critical | 1        |
+| Email differs only in letter case, lookups are mixed                               | High     | 2        |
+| Email differs only in letter case, duplicate account only                          | Medium   | 3        |
+| Constraint missing from upgraded databases                                         | High     | 2        |
+| Missing CHECK where a bad value reaches a decision or a reader                     | High     | 2        |
+| Missing CHECK, every writer validates                                              | Medium   | 3        |
+| Missing unique on ordering, with visible harm                                      | Medium   | 3        |
+| Divergence only in an unused `schema-pg/` mirror                                   | Medium   | 3        |
+| Overlapping tables                                                                 | Medium   | 3        |
+| Duplicate systems                                                                  | Medium   | 3        |
+| Table rebuild copies a column the old table lacks                                  | Critical | 1        |
+| Boolean isDefault without documented enforcement                                   | Low      | 4        |
 
 ### Template Escalation
 
@@ -910,7 +955,7 @@ The following findings exist in template-origin files and should be escalated to
 
 ### Required Outputs
 
-1. **Feature.json files** for each finding in `.aidd/features/audit-database-{timestamp}-{slug}/`
+1. **Feature.json files** for each finding in `.aidd/features/audit-schema-constraints-{timestamp}-{slug}/`
 2. **Audit report** summarizing all findings
 3. **Origin map** showing template vs app-specific classification
 4. **Escalation list** for findings that apply to template

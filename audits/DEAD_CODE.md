@@ -1,7 +1,7 @@
 ---
 title: 'Dead Code and Orphaned Files Audit'
-last_updated: '2026-10-25'
-version: '1.7'
+last_updated: '2026-12-26'
+version: '1.8'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -34,7 +34,8 @@ lifecycle: 'development'
 
 - **Orphaned files**: Zero-import, zero-registration files with no runtime activation path
 - **Dead exports**: Unused exported types, functions, or constants (below knip's default file-level granularity)
-- **Unwired routes/pages**: Backend route plugins not reachable from the API app assembly (Spernakit: `backend/src/create-api-app.ts`; aidd: `backend/src/server.ts`); frontend pages not imported and routed (Spernakit: imported in `frontend/src/routes/lazyPages.ts` and given a route object in `routes/routeGroups.tsx` or `routes/settingsRoutes.tsx`; aidd: `frontend/src/App.tsx`)
+- **Test-only code**: Exports whose only callers are tests, so the tests prove nothing that runs
+- **Unwired routes/pages**: Backend route plugins not reachable from the API app assembly (Spernakit: the `domainRoutes` chain in `backend/src/routes/domain.ts`, which `backend/src/create-api-app.ts` mounts, with the WebSocket routes mounted in `backend/src/app.ts`; aidd: `backend/src/server.ts`); frontend pages not imported and routed (Spernakit: imported in `frontend/src/routes/lazyPages.ts` and given a route object in `routes/routeGroups.tsx` or `routes/settingsRoutes.tsx`; aidd: `frontend/src/App.tsx`)
 - **Shared workspace dead code**: Types, constants, or pure functions in `shared/src/` imported nowhere
 - **Orphaned stores/hooks**: Zustand stores or custom hooks with no component consumer
 
@@ -71,7 +72,7 @@ lifecycle: 'development'
 ### Backend
 
 - All files under `backend/src/` (route plugins, services, guards, Drizzle schema files, config modules, utilities)
-- Router/registration points (e.g. `create-api-app.ts` via `.use()` chaining)
+- Router/registration points (e.g. `routes/domain.ts` and `create-api-app.ts` via `.use()` chaining)
 - Entry scripts (`index.ts`, `server.ts`, workers)
 
 ### Shared
@@ -82,7 +83,7 @@ lifecycle: 'development'
 
 ### Other workspaces
 
-- Any further workspace the target declares in its root `package.json` is in scope. aidd has a `cli/` workspace (`cli/src/`, entry `cli/src/app.ts`) and both Canon repositories cover root `scripts/` through knip's root workspace (aidd's also covers `test/`)
+- Any further workspace the target declares in its root `package.json` is in scope. aidd has a `cli/` workspace (`cli/src/`, entries `cli/src/app.ts` and `cli/src/records-bundle-entry.ts`) and both Canon repositories cover root `scripts/` through knip's root workspace (aidd's also covers `test/`)
 - A project with no `frontend/`, `backend/` or `shared/` directory (a CLI, a static site, a mobile app) is inventoried by its own source roots and entry points; record them before starting
 
 ## Exclusions
@@ -92,6 +93,7 @@ lifecycle: 'development'
 - Configuration/infra files (`vite-env.d.ts`, `drizzle.config.ts`, `bunfig.toml`, `frontend/components.json`, `config/*.json`, migrations, seeds, and a `tailwind.config.*` where a project still has one; Tailwind v4 projects configure in CSS and have none)
 - Dual database schema pairs (dual-dialect projects only): if the project ships both `backend/src/db/schema/*.ts` and `backend/src/db/schema-pg/*.ts` (SQLite + PostgreSQL), treat the pair as a structural mirror, not dead code. Single-dialect projects (e.g., aidd and other SQLite-only apps) have only `backend/src/db/schema/` (and `backend/src/db/schema.ts`) with NO `schema-pg/` directory; evaluate those files normally.
 - Template-owned files a derived app holds unchanged (evaluated at the template level, not in the app; `bun run check:drift` reports the ones that differ from the template, and those are the app's to answer for)
+- Files a `smokestack.lock` pins (normally under `scripts/smokestack/`): delivered copies that must stay byte-identical. Report dead code in one against the smokestack repository, never as an edit here
 - Generated/vendored UI primitives under `frontend/src/components/ui/*` in Spernakit and derived apps (the knip frontend `ignore` in `knip.json`, excluded from the dead-code scan by config). aidd's knip config has no such ignore; evaluate its components normally
 
 ## Pre-Audit Setup
@@ -141,12 +143,12 @@ The Spernakit template ships these dead-code-relevant mechanisms. Verify each is
 
 > **Version source**: If the target project pins Knip in `package.json`, that pin is authoritative. Otherwise record the version resolved by `bunx knip --version` before interpreting output.
 
-| Tool / Mechanism               | Invocation                                                                                                                                          | What it detects                                                                                                                                                                                                                                                               |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `knip`                         | `bun run check:dead-code` (config: `knip.json` at repo root for Spernakit; `knip.jsonc` at repo root for aidd; project-specific location otherwise) | Unused files, exports, types, dependencies across workspaces. Read the config's `rules` block: Spernakit sets `exports` and `types` to `warn`, aidd sets both to `error` and enables `includeEntryExports`                                                                    |
-| `check:feature-integration`    | `bun run check:feature-integration`                                                                                                                 | Route plugins not registered in the project's backend route registration file (Spernakit: `create-api-app.ts`; aidd: `backend/src/server.ts`); pages missing from the project's frontend route configuration (Spernakit: `routes/lazyPages.ts`; aidd: `frontend/src/App.tsx`) |
-| `eslint-plugin-unused-imports` | `bun run lint` (config: `eslint.config.js`)                                                                                                         | Unused imports (error) and unused variables (warning) at file level. Lint runs with `--max-warnings 0`, so the warning still fails the gate                                                                                                                                   |
-| `prettier` + `perfectionist`   | `bun run format` / `bun run lint`                                                                                                                   | Import ordering; does not detect dead code but keeps exports organized                                                                                                                                                                                                        |
+| Tool / Mechanism               | Invocation                                                                                                                                          | What it detects                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `knip`                         | `bun run check:dead-code` (config: `knip.json` at repo root for Spernakit; `knip.jsonc` at repo root for aidd; project-specific location otherwise) | Unused files, exports, types, dependencies across workspaces. Read the config's `rules` block: Spernakit sets `exports` and `types` to `warn`, aidd sets both to `error` and enables `includeEntryExports`                                                                                                                                                                                           |
+| `check:feature-integration`    | `bun run check:feature-integration`                                                                                                                 | Route plugins no `.use()` chain reaches from the project's assembly (Spernakit: `create-api-app.ts` and `app.ts`; aidd: `backend/src/server.ts`); `*Page.tsx` files not imported by the project's page registration file (Spernakit: `routes/lazyPages.ts`; aidd: `frontend/src/App.tsx`). It proves the import only: a page with no route object, or a lazy component not named `*Page.tsx`, passes |
+| `eslint-plugin-unused-imports` | `bun run lint` (config: `eslint.config.js`)                                                                                                         | Unused imports (error) and unused variables (warning) at file level. Lint runs with `--max-warnings 0`, so the warning still fails the gate. Spernakit's `frontend/eslint.config.js` uses `@typescript-eslint/no-unused-vars` instead                                                                                                                                                                |
+| `prettier` + `perfectionist`   | `bun run format` / `bun run lint`                                                                                                                   | Import ordering; does not detect dead code but keeps exports organized                                                                                                                                                                                                                                                                                                                               |
 
 > **Note**: TypeScript's `noUnusedLocals` / `noUnusedParameters` are NOT enabled in Spernakit or aidd tsconfigs; the `unused-imports` ESLint plugin covers this at lint time instead. Do not recommend enabling the tsc flags without template-level approval.
 
@@ -174,7 +176,7 @@ For each candidate file:
 
 - **Backend**:
     - Search for import references across `backend/src/`
-    - Check route registration via `.use()` in the API app assembly (Spernakit: `create-api-app.ts`, directly or through a domain route aggregator it uses; aidd: `backend/src/server.ts`)
+    - Check route registration via `.use()` in the API app assembly. Spernakit: the `domainRoutes` chain in `routes/domain.ts`, directly or through a nested aggregator (a route directory's `index.ts`, or the app's own); the WebSocket routes in `app.ts`. aidd: `backend/src/server.ts`, or a route file it uses
     - Check for entry scripts (server/worker)
     - Consider plugin pipeline registration (Elysia `.use()` chaining)
 
@@ -205,8 +207,9 @@ Classify each file into one of:
     - Dynamic imports (`lazy(() => import(...))`)
     - Renamed lazy adapters (`.then((m) => ({ default: m.ComponentName }))`)
     - String-based references (route names, job names)
-    - Framework-specific registration (`.use()` in `create-api-app.ts`, Elysia plugin pipeline, Drizzle schema configs)
-    - CSS-only imports (`@import` in stylesheets), not tracked by JS-focused tools
+    - Framework-specific registration (`.use()` in `routes/domain.ts` or `create-api-app.ts`, Elysia plugin pipeline, Drizzle schema configs)
+    - Files started by path: a script or test helper another process spawns has no importer
+    - CSS-only imports (`@import` in stylesheets), which a search of `.ts`/`.tsx` files misses
 - If in doubt, categorize as **Potentially unused** instead of **Confirmed unused**.
 
 #### 4.1 Framework-Aware Patterns (NOT Dead Code)
@@ -215,20 +218,19 @@ These patterns appear unused by static import analysis but are active at runtime
 
 > **Note**: The filenames below name the canonical Spernakit registration points. Derived apps rename them; always check the project's _actual_ registration files (see the Spernakit Tooling Reference table for the Spernakit/aidd mapping: aidd registers backend routes in `backend/src/server.ts` and frontend pages in `frontend/src/App.tsx`, and has no `lazyPages.ts`). Do not classify a correctly-wired file as orphaned just because the Spernakit-named registration file does not exist in the project.
 
-| Pattern                                                                                        | Framework      | Why it is alive                                                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Files in `routes/` registered via `.use()` in `create-api-app.ts`                              | Elysia         | Dynamic route registration; grep for the import in create-api-app.ts                                                                                                                                           |
-| Pages loaded via `lazy(() => import(...))` or the `lazyNamed` helper in `routes/lazyPages.ts`  | React Router   | Code-split lazy loading; grep for the component name in `lazyPages.ts`, then for its route object in `routeGroups.tsx` / `settingsRoutes.tsx`                                                                  |
-| React.lazy adapters: `.then((m) => ({ default: m.ComponentName }))` for named exports          | React          | Knip's export-level scan may miss the renamed adapter; grep manually                                                                                                                                           |
-| Components lazily imported by `AppShell.tsx` (command palette, shortcuts help, banners)        | React          | Dynamic imports from the eagerly loaded shell; no static import exists anywhere                                                                                                                                |
-| `*Service.ts` files injected via plugin pipeline                                               | Elysia         | Plugin-based dependency injection via `.use()` chaining                                                                                                                                                        |
-| Files referenced only in `config/*.json`                                                       | Spernakit      | Configuration-driven loading at startup                                                                                                                                                                        |
-| API modules imported by hooks or TanStack Query calls                                          | TanStack Query | Indirect usage: `api/foo.ts` → `hooks/useFoo.ts` → page component                                                                                                                                              |
-| Barrel file re-exports consumed by other workspaces                                            | Monorepo       | Cross-workspace imports may not appear in single-workspace grep                                                                                                                                                |
-| `retryHandler.ts`, `withTimeout`, or similar client utilities                                  | fetch wrapper  | Used by the API client module, not by pages directly                                                                                                                                                           |
-| Re-export shim files (e.g. `backend/src/types/roles.ts`, `frontend/src/types/roles.ts`)        | Spernakit      | Thin re-exports from `shared/`, consumed by workspace imports                                                                                                                                                  |
-| Dual schema files (dual-dialect projects only): `db/schema/*.ts` mirror of `db/schema-pg/*.ts` | Drizzle        | SQLite and PostgreSQL variants coexist; both alive by build target. Single-dialect projects (e.g., aidd) have only `db/schema/` and no `schema-pg/` mirror; do not treat the absence of a mirror as a finding. |
-| CSS-only package imports: `@fontsource-variable/*`, `tw-animate-css`, `tailwindcss`            | CSS            | Imported via `@import` or referenced from `@font-face` `url()` in CSS, invisible to JS import scanners. Check the knip config's `ignoreDependencies` for the ones already accounted for                        |
+| Pattern                                                                                               | Framework      | Why it is alive                                                                                                                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Files in `routes/` registered via `.use()` in `routes/domain.ts` or an aggregator it mounts           | Elysia         | Dynamic route registration; grep for the import in `domain.ts`, then in the aggregators. `create-api-app.ts` mounts only `domainRoutes`, so a route file absent from it is not an orphan                                                                                                                |
+| Pages loaded via `lazy(() => import(...))` or the `lazyNamed` helper in `routes/lazyPages.ts`         | React Router   | Code-split lazy loading; grep for the component name in `lazyPages.ts`, then for its route object in `routeGroups.tsx` / `settingsRoutes.tsx`                                                                                                                                                           |
+| React.lazy adapters: `.then((m) => ({ default: m.ComponentName }))` for named exports                 | React          | Knip's export-level scan may miss the renamed adapter; grep manually                                                                                                                                                                                                                                    |
+| Components lazily imported by the shell (`AppShell.tsx`, `HeaderBarActions.tsx`, `LazyMobileNav.tsx`) | React          | Dynamic imports from the eagerly loaded shell; no static import exists anywhere                                                                                                                                                                                                                         |
+| Files referenced only in `config/*.json`                                                              | Spernakit      | Configuration-driven loading at startup                                                                                                                                                                                                                                                                 |
+| API modules imported by hooks or TanStack Query calls                                                 | TanStack Query | Indirect usage: `api/foo.ts` → `hooks/useFoo.ts` → page component                                                                                                                                                                                                                                       |
+| Barrel file re-exports consumed by other workspaces                                                   | Monorepo       | Cross-workspace imports may not appear in single-workspace grep                                                                                                                                                                                                                                         |
+| `retryHandler.ts`, `withTimeout`, or similar client utilities                                         | fetch wrapper  | Used by the API client module, not by pages directly                                                                                                                                                                                                                                                    |
+| Re-export shim files (e.g. `backend/src/types/roles.ts`, `frontend/src/types/roles.ts`)               | Spernakit      | Thin re-exports from `shared/`, consumed by workspace imports                                                                                                                                                                                                                                           |
+| Dual schema files (dual-dialect projects only): `db/schema/*.ts` mirror of `db/schema-pg/*.ts`        | Drizzle        | SQLite and PostgreSQL variants coexist; both alive by build target. Single-dialect projects (e.g., aidd) have only `db/schema/` and no `schema-pg/` mirror; do not treat the absence of a mirror as a finding.                                                                                          |
+| CSS-only package imports: `@fontsource-variable/*`, `tw-animate-css`, `tailwindcss`                   | CSS            | Imported via `@import` or referenced from `@font-face` `url()` in CSS, so a search of JS files misses them. Knip follows them when Tailwind is installed and its `project` globs include `.css`, as in Spernakit and aidd; there, no ignore entry is needed and a knip report on one is worth believing |
 
 #### 4.2 Mandatory Pre-Finding Verification (BLOCKING)
 
@@ -249,6 +251,15 @@ Distinct from an orphaned _file_, **dead wiring** is a dependency that is regist
 - **What to look for**: a service/dependency registered or injected (e.g., into `WebContext`, an Elysia `.use()` pipeline, or a service constructor) but whose injected value is never read at any real call site. A common shape is a dependency referenced only to satisfy the wiring or to suppress an unused-import/parameter error (a "void-only" reference).
 - **How to verify**: trace the injected symbol to at least one _real read site_ (a property access, method call, or value use that affects behavior). A reference that exists solely to register, destructure-and-discard, or `void` the dependency does NOT count as a live use.
 - **Scope guard**: do NOT flag legitimately deferred or interface-driven injection: dependencies wired for a documented future expansion, satisfying a required constructor/plugin contract, or consumed via dynamic/string-based dispatch. When the injection is intentional but currently unread, treat it as **Low** severity (a documentation/cleanup note), not a confirmed deletion.
+
+#### 4.4 What a Clean Scan Leaves Out
+
+A passing `check:dead-code` says nothing about these. Check each by hand:
+
+- **Entry files.** Every file an `entry` glob matches counts as used. In Spernakit and aidd that includes all of `scripts/*.ts`, so a top-level script nobody starts is never reported. For each one, find what starts it: a `package.json` script, a gate step, a hook, CI, another script or a documented command.
+- **Test-only callers.** Where tests are entries (aidd's `test/**/*.test.ts`) or live among the entry scripts (Spernakit's `scripts/test-*.ts`), an export only a test imports counts as used. Search for a caller outside the tests. If there is none, remove the wrapper and point its test at the code that production calls. A seam that exists so a test can inject a dependency into live code is not dead.
+- **Exports used only in their own file.** `ignoreExportsUsedInFile` hides them. For a candidate list, run the installed knip with `--config` and the absolute path of a temporary copy of the config, kept outside the repository, with that option off. The fix is to drop the `export` keyword, not the code.
+- **Dead exceptions.** Ignore lists outlive what they excused, and a stale one can hide a new unused file or package. Check each `ignore*` entry in the knip config, each lint override and each disabled rule against a file or package that still exists and still needs it. Knip prints configuration hints for entries it no longer needs; they do not fail the run.
 
 ## Deduplication with HYGIENE Audit
 
@@ -296,6 +307,8 @@ SEVERITY_CLASSIFICATION, not from an unused file's kind or its position in this 
 
 - [ ] **Medium**: Potentially unused files clearly marked for manual review
 - [ ] **Medium**: No unused exported types, functions, or barrel file re-exports
+- [ ] **Medium**: Entry files have something that starts them, and no export lives only for its tests (see [4.4](#44-what-a-clean-scan-leaves-out))
+- [ ] **Medium**: Every ignore entry in the knip and lint configs still excuses something that exists
 - [ ] **Medium**: No commented-out _executable_ code blocks (>3 lines) without an explanatory comment, excluding license headers and documented reference/example snippets (overlaps TECHDEBT; do not double-report the same finding)
 - [ ] **Medium**: Notes captured for dynamic patterns that complicate detection
 - [ ] **Medium**: Candidate files for deletion vs. consolidation identified

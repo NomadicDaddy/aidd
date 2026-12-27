@@ -1,7 +1,7 @@
 ---
 title: 'Deployment, Monitoring, and Infrastructure Audit'
-last_updated: '2026-10-25'
-version: '3.4'
+last_updated: '2026-12-26'
+version: '3.5'
 category: 'Infrastructure'
 priority: 'Medium'
 estimated_time: '1-2 hours'
@@ -86,12 +86,12 @@ The reverse-proxy posture remains IN SCOPE even for local tools: delegate it to 
 - **TLS Termination Outside the Container**: HTTPS is handled by an external reverse proxy (Caddy / Traefik / nginx-proxy-manager). The container listens on a single HTTP port (default 3330).
 - **Runtime Observability**: `healthService`, `metricsService`, pino structured logs, and the `alerting` config section must be wired and exercised.
 - **Backup Verification**: Database backups (SQLite file copy, optionally encrypted) must exist, rotate, and be restorable.
-- **Rollback Capability**: Image tag pinning + volume isolation means rollback is `docker compose` with a prior image tag; this must be documented and tested.
+- **Rollback Capability**: Image tag pinning + volume isolation means rollback is `docker compose` with a prior image tag, as long as the upgrade applied no migration; this must be documented and tested.
 
 **Essential Standards (Required)**
 
 - **Container shape**: Single image, single exposed port, `read_only: true`, non-root `bun` user, dropped capabilities.
-- **Config**: JSON-only (`config/{appname}.json`). No `.env` files. Secrets injected via environment variables at container start.
+- **Config**: JSON-only (`config/{appname}.json`). No `.env` files. Secrets stay outside the image and the repository: in the host-side config file, or in environment variables set at container start, which override it.
 - **Health endpoint**: `/api/v1/health` responds 200 from the internal backend; the Docker `HEALTHCHECK` directive hits it through nginx.
 - **Logging**: pino JSON logs to rotating files under `/app/logs` (mounted volume).
 - **Alerting**: `alerting` config section reviewed; at least one channel (inApp / email / webhook) enabled for production.
@@ -133,7 +133,8 @@ environment or configuration file into tool output.
 ```bash
 # Verify container runtime access
 docker ps
-docker compose -f docker-compose.production.yml ps
+# The production compose file refuses to run without its variables; pass the deployment's own file
+docker compose --env-file compose.vars -f docker-compose.production.yml ps
 
 # Verify host / reverse proxy access
 sudo systemctl status caddy    # or traefik, nginx
@@ -168,7 +169,7 @@ Good: Reference production shape
 ```yaml
 services:
     spernakit:
-        image: ghcr.io/<owner>/${APP_SLUG}:${APP_VERSION:-latest}
+        image: '${APP_IMAGE:?APP_IMAGE is required}'
         ports:
             - '127.0.0.1:${FRONTEND_PORT:-3330}:${FRONTEND_PORT:-3330}'
         volumes:
@@ -177,6 +178,7 @@ services:
             - ${APPDATA_ROOT}/${APP_SLUG}/logs:/app/logs
             - ${BACKUPS_ROOT}/${APP_SLUG}:/app/backups
         restart: unless-stopped
+        stop_grace_period: 30s
         security_opt:
             - no-new-privileges:true
         cap_drop:
@@ -186,6 +188,8 @@ services:
             - /tmp:uid=1000,gid=1000
             - /var/log/nginx:uid=1000,gid=1000
             - /var/log/supervisor:uid=1000,gid=1000
+            - /run/nginx:uid=1000,gid=1000
+            - /var/lib/nginx:uid=1000,gid=1000
         healthcheck:
             test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:${FRONTEND_PORT:-3330}/api/v1/health']
             interval: 30s
@@ -204,6 +208,8 @@ services:
                 max-size: 10m
 ```
 
+`APP_IMAGE` has no default: the file refuses to start without an exact image reference. The template builds its image locally (`<slug>-test:<version>`) and publishes it nowhere, so a registry reference such as `ghcr.io/<owner>/<slug>:<version>` appears only where a derived project runs its own registry. `APP_VERSION` is recorded beside it for rollback and is not read by the compose file.
+
 Bad: Drifted shape (any of the following is a finding)
 
 - Exposing the internal backend port (3331) directly to the host.
@@ -214,12 +220,14 @@ Bad: Drifted shape (any of the following is a finding)
 
 ## Configuration and Secrets
 
-**MANDATORY: JSON config mounted read-only; secrets injected via env only.**
+**MANDATORY: JSON config on the host; secrets outside the image and the repository.**
 
-- `config/{appname}.json` lives on the host and is mounted into `/app/config` (read-only recommended).
+- `config/{appname}.json` lives on the host and is mounted into `/app/config`.
 - No `.env` files anywhere. `bunfig.toml` has `env = false`.
-- Per-slug secret envs must be present: `{SLUG_UPPER}_JWT_PRIVATE_KEY`, `_JWT_PUBLIC_KEY`, `_JWT_REFRESH_PRIVATE_KEY`, `_JWT_REFRESH_PUBLIC_KEY`, `_COOKIE_SECRET`, `_ENCRYPTION_KEY`, `_API_KEY`.
-- `cookieSecure: true` when behind HTTPS.
+- Secrets reach the app one of two ways, and either is acceptable. By default the deployment helper writes generated keys into the host-side `config/{appname}.json`. Alternatively they are set as per-slug environment variables, which override the file: `{SLUG_UPPER}_JWT_PRIVATE_KEY`, `_JWT_PUBLIC_KEY`, `_JWT_REFRESH_PRIVATE_KEY`, `_JWT_REFRESH_PUBLIC_KEY`, `_COOKIE_SECRET`, `_ENCRYPTION_KEY`, `_API_KEY`, `_BACKUP_ENCRYPTION_KEY`, `_MFA_PRIVATE_KEY`, `_MFA_PUBLIC_KEY`, `_ALERTING_WEBHOOK_SECRET`. The full list, with the `*_PREVIOUS` rotation variables, is `backend/src/config/configSecrets.ts`. A deployment with no secret variables set is not a finding when the keys are in the host-side config file; establish which route the deployment uses before scoring.
+- Third-party credentials may sit in a sibling `config/{appname}.secrets.json`, used only where the main config names them in a `*Ref` field.
+- Where keys are in the host-side config, the host's config folder and its files are readable only by the account that runs the container, and no unprotected copy of them exists (a backup, an archive, a synced folder). The app cannot do this itself: it narrows permissions on paths it owns, but it cannot change a mounted folder the host owns, so securing that folder is the operator's part (`backend/src/config/secretPermissions.ts`). Read the folder's owner and permissions on the host; where the host cannot be reached, record it as unverified, not as a pass.
+- `security.cookieSecure: true` in production. The production validator rejects `false` and the backend does not start with it.
 - No plaintext secrets in the image, in config files committed to git, or in `docker inspect` output beyond what is already expected.
 
 ## Reverse Proxy and TLS
@@ -249,15 +257,17 @@ Audit checks:
 
 ## Rollback and Recovery
 
-Rollback = pin the previous image tag and restart.
+Rollback = select the previous image and restart, when the upgrade applied no migration.
 
 ```bash
-# Tag discipline: deploy by explicit version, never :latest in production
+# Tag discipline: deploy by explicit version, never :latest in production.
+# APP_SLUG, APPDATA_ROOT and BACKUPS_ROOT must be set too (the deployment's compose.vars).
+export APP_IMAGE=my-app-test:1.4.2
 export APP_VERSION=1.4.2
-docker compose -f docker-compose.production.yml pull
 docker compose -f docker-compose.production.yml up -d
 
 # Rollback
+export APP_IMAGE=my-app-test:1.4.1
 export APP_VERSION=1.4.1
 docker compose -f docker-compose.production.yml up -d
 
@@ -265,11 +275,13 @@ docker compose -f docker-compose.production.yml up -d
 curl -fsS http://127.0.0.1:3330/api/v1/health
 ```
 
+A deployment that pulls from its own registry adds `docker compose pull` before `up`.
+
 Audit checks:
 
-- Production compose pins `APP_VERSION` to an explicit tag (not `:latest`).
-- Previous image tags are retained in the registry (retention policy exists).
-- Database migration rollback plan is documented (Spernakit migrations are forward-only; rollback usually means restoring the pre-deploy backup).
+- The deployment sets `APP_IMAGE` to an explicit versioned image (not `:latest`) and records the matching `APP_VERSION`.
+- Every image a deployment has used is still available where the deployment gets its images: in the host's Docker daemon for locally built images, or in the registry (with a retention policy) where the project runs one.
+- Database migration rollback plan is documented. Spernakit migrations are forward-only, and a previous version refuses to start on a database a newer version has migrated. Rolling back past a migration means putting the pre-upgrade backup in place for the previous version, so that backup must be taken, and copied off the host, before each upgrade.
 - Volume data survives container recreation.
 
 ## Health Checks and Liveness
@@ -291,7 +303,7 @@ Audit checks:
 
 - `healthCheck.enabled: true` in the effective config.
 - `healthCheck.interval`, `retentionDays`, and per-check thresholds (`auth`, `db`, etc.) are present and reasonable.
-- `healthService` history is being written (`health_history` table rows are growing).
+- `healthService` history is being written (`health_check_logs` table rows are growing).
 - Integrity checks (`database.integrityCheck.enabled`) are scheduled.
 - Supervisord reports both `nginx` and `backend` processes healthy (`docker exec <container> supervisorctl status`).
 
@@ -301,8 +313,8 @@ Spernakit records runtime metrics via `metricsService` (request latency, error c
 
 Audit checks:
 
-- Metrics endpoint (`/api/v1/metrics` or equivalent admin route) returns data.
-- Retention window is reasonable relative to disk budget.
+- Metrics endpoint (`/api/v1/system/metrics`, authenticated, or the target's equivalent admin route) returns data.
+- Retention window (`retention.systemMetricsDays`) is reasonable relative to disk budget.
 - Dashboards in the app render recent data (no empty charts).
 - No third-party APM wired in (Spernakit does not ship Sentry / New Relic / Datadog integrations; if one is added it must be explicitly approved and documented).
 
@@ -315,7 +327,7 @@ Spernakit logs through `backend/src/utils/logger.ts` (pino). Logs go to console 
 Audit checks:
 
 - pino is the logger in use (no winston, no ad-hoc `console.log` in production paths).
-- Log rotation settings (size + retention) keep `/app/logs` bounded.
+- Log rotation settings (`logging.file.maxSize` and `logging.file.maxFiles`, applied by pino-roll) keep `/app/logs` bounded.
 - `docker inspect` confirms `logging.driver: json-file` with `max-size` and `max-file` caps so the container's stdout/stderr ring buffer does not grow unbounded.
 - Logs include the correlation IDs (`X-Request-ID`, `X-Session-ID`) from the request-correlation plugin.
 - No secrets, tokens, or PII in log output (spot-check recent entries).
@@ -343,18 +355,18 @@ Audit checks:
 - `cooldownMinutes` is set to avoid alert storms.
 - If `email.enabled`, recipients list is non-empty and SMTP config is valid.
 - If `webhook.enabled`, the webhook URL is reachable, uses a shared secret, and enforces a request timeout.
-- `healthAlertService` integration exercises each configured channel (test alert fires end-to-end).
+- Each configured channel has delivered an alert end-to-end. Alerts are created by `backend/src/services/health/healthAlertCreationService.ts` and delivered by `backend/src/services/notification/alertNotificationService.ts`; evidence is a real or test alert seen in `health_check_alerts` and at the channel's receiving end.
 - Incident response runbook exists: where to look (logs, metrics, health page), how to roll back, whom to notify.
 
 ## Audit Log Archival
 
-Spernakit writes to `audit_logs` via the `audit` plugin (pino-backed, DB-persisted). These rows grow forever unless managed.
+Spernakit writes to `audit_logs` via the `audit` plugin (pino-backed, DB-persisted). The scheduled audit log cleanup task deletes rows older than `retention.auditLogsDays` (default 90).
 
 Audit checks:
 
 - `audit.enabled: true` in production.
 - `audit.ipWhitelist` reviewed (should not silence real users).
-- An archival / pruning job exists (or is explicitly deferred with a documented retention policy).
+- `retention.auditLogsDays` matches the documented retention policy, and the cleanup task's last run is recent and succeeded. Where rows must be kept longer than that window, an archival step copies them out before they are pruned.
 - `audit_logs` row count and table size are tracked.
 
 ## Scheduled Task and Process Monitoring
@@ -425,13 +437,14 @@ Audit checks:
 #### Configuration and Secrets
 
 - [ ] **Critical**: Config mounted as `/app/config` (JSON only; no `.env` files)
-- [ ] **Critical**: All required `{SLUG_UPPER}_*` secret envs injected at runtime, not baked into the image
+- [ ] **Critical**: Every required secret is supplied from the host-side config file or a `{SLUG_UPPER}_*` environment variable at runtime, not baked into the image
+- [ ] **High**: Where keys are in the host-side config, its folder and files are readable only by the account that runs the container, and no unprotected copy exists
 - [ ] **Critical**: No plaintext secrets committed to the repo or visible in the image
-- [ ] **Critical**: `cookieSecure: true` when served via HTTPS
+- [ ] **Critical**: `security.cookieSecure: true` in production
 
 #### Deployment Safety
 
-- [ ] **Critical**: Image tag pinned (no `:latest` in production compose)
+- [ ] **Critical**: Image pinned: `APP_IMAGE` names an explicit version (no `:latest` in production)
 - [ ] **Critical**: Rollback to previous image tag documented and tested
 - [ ] **Critical**: Docker `HEALTHCHECK` configured and passing
 - [ ] **Critical**: Reverse proxy handles TLS; container port bound to `127.0.0.1`
@@ -466,7 +479,7 @@ Audit checks:
 
 - [ ] **Medium**: HTTPS enforced (HSTS header, HTTP→HTTPS redirect)
 - [ ] **Medium**: Certificate auto-renewal configured (Caddy / Traefik / certbot)
-- [ ] **Medium**: Proxy forwards `X-Forwarded-For` / `X-Forwarded-Proto` and backend `trustProxy: true`
+- [ ] **Medium**: Proxy forwards `X-Forwarded-For` / `X-Forwarded-Proto`, backend `server.trustProxy: true`, and `server.trustedProxies` is narrowed to the deployment's own proxies, not left at the whole private range
 
 #### Resource Controls
 
@@ -477,7 +490,7 @@ Audit checks:
 #### Audit Logs
 
 - [ ] **Medium**: `audit.enabled: true` in production
-- [ ] **Medium**: `audit_logs` size tracked; archival or pruning strategy in place
+- [ ] **Medium**: `audit_logs` size tracked; `retention.auditLogsDays` set to the documented policy and the cleanup task running
 
 ### **Non-Container Checks**
 
@@ -532,7 +545,7 @@ Use these in place of the container, proxy, and backup-service items above when 
 ## Configuration and Secrets
 
 - **Config mount**: [path → /app/config]
-- **Secret envs present**: [list of `{SLUG}_*` vars observed]
+- **Secret source**: [host-side config file / names of `{SLUG}_*` vars observed]
 - **Plaintext secrets found**: [None / list]
 - **`cookieSecure`**: [true/false]
 
@@ -630,7 +643,7 @@ Use these in place of the container, proxy, and backup-service items above when 
 ### Required Outputs
 
 - **Container and image assessment**: shape matches Spernakit reference; security posture (non-root, read-only, cap_drop) verified.
-- **Configuration and secrets review**: JSON mount + env-injected secrets; no plaintext leaks.
+- **Configuration and secrets review**: JSON mount; secrets from the host-side config or the environment; no plaintext leaks.
 - **Reverse proxy and TLS report**: external termination, auto-renewal, HSTS.
 - **Runtime observability report**: `healthService`, `metricsService`, pino logs, correlation IDs.
 - **Alerting report**: channels enabled, cooldown sane, end-to-end test.

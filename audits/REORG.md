@@ -1,7 +1,7 @@
 ---
 title: 'Codebase Reorganization Audit'
-last_updated: '2026-10-25'
-version: '2.7'
+last_updated: '2026-12-26'
+version: '2.8'
 category: 'Architecture'
 priority: 'Medium'
 estimated_time: '1-2 hours'
@@ -48,6 +48,7 @@ Systematic review of file organization, naming conventions, directory structure,
 11. [Audit Checklist](#audit-checklist)
 12. [Known False Positive Patterns](#known-false-positive-patterns)
 13. [Report Template](#report-template)
+14. [Deliverables](#deliverables)
 
 ## Relationship to Other Audits
 
@@ -74,12 +75,16 @@ Identify the target before applying any rule. A convention stated here is a requ
 
 A derived app records every deliberate difference from the template in `.templateoverrides` at its root. Each line is `ACTION  PATH  # REASON`, where the action is `KEEP`, `SKIP` or `DELETED` (parsed by `loadTemplateOverrides` in the template's `scripts/lib/template/overrides.ts`; the parser accepts an entry with no reason, and no gate requires one). Read the file in full before recommending that anything in a derived app be moved, renamed, split, merged, deleted, restored or "realigned" with the template.
 
-- **A path with an entry is a recorded decision.** Do not recommend moving, renaming or overwriting it, and do not recommend restoring a path recorded as `DELETED`. That destroys work the app's owner chose to keep. Example: a derived app's `KEEP backend/src/create-api-app.ts` entry is what holds its own domain routes in the API app assembly; overwriting that file from the template unregisters every one of them. If the written reason no longer holds, the finding is against the entry and is owned by [SPERNAKIT.md](./SPERNAKIT.md).
+- **A path with an entry is a recorded decision.** Do not recommend moving, renaming or overwriting it, and do not recommend restoring a path recorded as `DELETED`. That destroys work the app's owner chose to keep. Example: a derived app's `KEEP backend/src/routes/domain.ts` entry holds the line that mounts its own routes; overwriting that file from the template unregisters every one of them. If the written reason no longer holds, the finding is against the entry and is owned by [SPERNAKIT.md](./SPERNAKIT.md).
 - **A template-managed file is not the app's to reorganize.** `check:drift` requires a `pure` file to match the template byte for byte, so moving, renaming or splitting it in the app fails the gate or is undone at the next template sync. A reorganization recommendation for such a file belongs to the template: list it under template-origin issues and do not file it against the app. The classification is in the template's `scripts/template-manifest.json` (`branded` and `infrastructure` lists; everything else the template ships is `pure`) and `SECURITY_INFRASTRUCTURE_FILES` in `scripts/lib/template/security.ts`.
-- **Infrastructure files the app extends** (for example `backend/src/app.ts`, `backend/src/create-api-app.ts`, `frontend/src/routes.tsx`, navigation): the app's own additions are in scope; the template's structure around them is not.
+- **Infrastructure files the app extends** (for example `backend/src/app.ts`, `backend/src/routes/domain.ts`, `frontend/src/routes.tsx`, navigation): the app's own additions are in scope; the template's structure around them is not.
 - **App-owned files** (domain routes, services, pages and schema the app added) are fully in scope.
 
 To tell these apart, compare the path with the template checkout the project registers and with `.templateoverrides`. Do not infer ownership from the file's content.
+
+### Any target: files pinned by `smokestack.lock`
+
+A repository that carries `scripts/smokestack/smokestack.lock` holds delivered copies pinned by checksum. Do not recommend moving, renaming, splitting or editing one there. File the item once against the smokestack repository.
 
 ## Spernakit Directory Reference
 
@@ -87,7 +92,7 @@ This table describes the Spernakit template and derived apps. Read the live tree
 
 | Directory                                                   | Convention                                         | Contents                                                                                                                                                                |
 | ----------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backend/src/routes/`                                       | One file per domain                                | Elysia route groups with TypeBox validation                                                                                                                             |
+| `backend/src/routes/`                                       | One file per domain                                | Elysia route groups with TypeBox validation. `domain.ts` is the aggregator that mounts every group                                                                      |
 | `backend/src/services/`                                     | Flat for simple, subdirectory + facade for complex | Business logic (NOT in routes)                                                                                                                                          |
 | `backend/src/plugins/`                                      | One file per concern                               | Elysia plugins for cross-cutting concerns                                                                                                                               |
 | `backend/src/guards/`                                       | One file per concern                               | Role guards (`requireAuth`, `requireRoleFresh` in `role.ts`) and workspace access guards. aidd has no `guards/` directory by design; its bearer-token guard is a plugin |
@@ -101,8 +106,8 @@ This table describes the Spernakit template and derived apps. Read the live tree
 | `frontend/src/api/types/`                                   | Domain-specific types                              | Frontend-only type definitions                                                                                                                                          |
 | `frontend/src/routes/lazyPages.ts`                          | Lazy page component imports                        | All `*Page.tsx` components imported here for code-splitting                                                                                                             |
 | `frontend/src/routes/routeGroups.tsx`, `settingsRoutes.tsx` | Route objects                                      | Public, protected and settings route groups. `frontend/src/routes.tsx` only assembles them and must not gain page entries                                               |
-| `frontend/src/hooks/`                                       | Custom hooks (NO barrel file)                      | Direct imports only                                                                                                                                                     |
-| `frontend/src/stores/`                                      | Zustand stores                                     | auth, theme, sidebar, layout, workspace, command, ws                                                                                                                    |
+| `frontend/src/hooks/`                                       | Shared custom hooks (NO barrel file)               | Direct imports only. A hook only one page domain uses stays beside its page (`pages/{domain}/use<Name>.ts`)                                                             |
+| `frontend/src/stores/`                                      | Zustand stores                                     | auth, theme, sidebar, layout, workspace, command, shortcut, ws                                                                                                          |
 | `shared/src/`                                               | Cross-workspace types, constants, pure functions   | Zero runtime deps                                                                                                                                                       |
 | `config/`                                                   | Project root                                       | `{slug}.json`: JSON-only configuration                                                                                                                                  |
 
@@ -131,8 +136,10 @@ bun run check:max-lines
 # so in aidd read that list instead.
 bun -e "import {existsSync,readdirSync,readFileSync} from 'node:fs';import {join} from 'node:path';const roots=['backend/src','frontend/src','shared/src','scripts','cli/src'];const skip=new Set(['build','dist','node_modules','snapshots']);const rows=[];const walk=(d)=>{for(const e of readdirSync(d,{withFileTypes:true})){if(skip.has(e.name))continue;const p=join(d,e.name);if(e.isDirectory())walk(p);else if(/\.tsx?$/.test(e.name)&&!e.name.endsWith('.d.ts')){const t=readFileSync(p,'utf8');const n=(t.endsWith('\n')?t.slice(0,-1):t).split(/\r?\n/).length;if(n>=250)rows.push([n,p]);}}};for(const r of roots){if(existsSync(r))walk(r);}rows.sort((a,b)=>b[0]-a[0]);for(const [n,p] of rows.slice(0,30)){console.log(n+' '+p);}"
 
-# Multi-component files (count exported components per .tsx)
+# Multi-component files: candidates to read, not findings (constants and types match too).
+# The first form finds inline exports, the second an `export { A, B }` list; a codebase may use either.
 rg -c "export (function|const) [A-Z]" frontend/src -g "*.tsx" | rg -v ":1$"
+rg -lU "^export \{[^}]*\b[A-Z][a-z]\w*[^}]*,\s*[A-Z][a-z]\w*" frontend/src -g "*.tsx"
 
 # Default exports (should be zero)
 rg -l "export default" backend/src frontend/src -g "*.ts" -g "*.tsx"
@@ -143,8 +150,9 @@ rg -l "require\(" backend/src frontend/src -g "*.ts" -g "*.tsx"
 # Controller classes (forbidden - breaks Elysia type chain)
 rg -l "class\s+\w*Controller" backend/src -g "*.ts"
 
-# Barrel files in wrong locations (should not exist)
-rg --files frontend/src -g "hooks/index.ts" -g "services/index.ts" -g "components/ui/index.ts"
+# Barrel files in wrong locations (should not exist). The leading **/ is needed: without it the
+# glob does not match below the search root and the command always prints nothing.
+rg --files frontend/src backend/src -g "**/hooks/index.ts" -g "**/services/**/index.ts" -g "**/components/ui/index.ts"
 ```
 
 ---
@@ -166,7 +174,7 @@ rg --files frontend/src -g "hooks/index.ts" -g "services/index.ts" -g "component
 - **Spernakit and derived apps**: a hard **300-line cap with no grandfather list**, over `.ts`/`.tsx` files in `backend/src`, `frontend/src`, `shared/src` and `scripts`, run inside `smoke:qc`. A file is either under the cap or the build is broken. DEVELOPMENT.md states the same rule.
 - **aidd**: the same hard 300-line cap with no grandfather list, with `cli/src` added to the scanned roots. Its gate also prints a non-failing `[WARN]` list of files at 290 to 300 lines (`WARNING_LINES`); that list is the near-cap inventory.
 - **Repositories whose gate carries a baseline** (a map of files that were over the cap when the gate landed, each pinned at its recorded size): the baseline is part of the gate. A baselined file at or under its recorded size is existing, recorded debt. Do not report it as a new finding. Report it only if it has grown past its baseline (the gate fails), or list it once under existing debt when recommending which baselined files to split first. A file over the cap with no baseline entry is a new finding.
-- **Targets with no file-size gate**: the cap is not enforced. Apply a 300-line guideline only if the target's own rules state one, and say in the report that nothing enforces it.
+- **Targets with no file-size gate**: measure hand-written source files against 300 lines and say in the report that nothing enforces it. Skip the limit only where the target's `.aidd/project.md` states that the owner waived it, and quote that statement. This is the same rule as in [CODE_QUALITY.md](./CODE_QUALITY.md).
 
 The gate scans only its listed roots and file types. A long file outside them (another directory, a `.js` or `.css` file) is not covered; say so in the report without presenting it as a gate failure.
 
@@ -241,16 +249,18 @@ These are the Spernakit conventions (template documents, Coding Style). For aidd
 - [ ] Frontend pages organized in `pages/{domain}/` directories (not flat)
 - [ ] API modules in `frontend/src/api/` (one per domain, not a single file)
 - [ ] Schema files in `backend/src/db/schema/` (one per entity)
-- [ ] If `config.database.dialect` supports `postgres`, `backend/src/db/schema-pg/` mirrors `backend/src/db/schema/` (parity enforced by `bun run check:schema-parity`)
+- [ ] Where `backend/src/db/schema-pg/` exists, it mirrors `backend/src/db/schema/` (parity enforced by `bun run check:schema-parity`)
 - [ ] No `src/features/` directory (spernakit uses domain-based organization, not feature folders)
 - [ ] No `src/controllers/` directory (controllers break Elysia type chain)
 - [ ] `components/ui/` has NO barrel file: direct imports only (`@/components/ui/button`)
 - [ ] Top-level `hooks/` and `services/` have NO barrel files
-- [ ] Service subdirectories have NO `index.ts` barrels; the facade imports directly from sub-files (legacy barrels in older subdirectories are acceptable but should not be replicated)
-- [ ] Hooks stay under `frontend/src/hooks/` with at most one domain-directory level; while
-      STACK.md says 3+ related hooks and DEVELOPMENT.md says 2+, record that upstream documentation
-      drift once rather than scoring either grouping threshold as an application defect
-- [ ] Shared skeletons imported via direct subdirectory path `@/components/shared/skeletons/<Name>`; no barrel re-export from `@/components/shared/<Name>` (Spernakit and derived apps, where `scripts/check-feature-integration.ts` enforces it; aidd's gate of the same name checks route and page registration only and aidd has no `@/` alias)
+- [ ] Service subdirectories have NO `index.ts` barrels; the facade imports directly from sub-files. Route directories are different: an `index.ts` there is a route aggregator, not a barrel
+- [ ] Shared hooks are under `frontend/src/hooks/`, in a domain subdirectory once there are 2 or more
+      related ones. A hook used by one page domain stays beside its page, and a hook private to one
+      shared component stays in that component's directory; neither is misplaced
+- [ ] Modules in `components/`, `hooks/`, `lib/` and `stores/` import nothing from `pages/`
+      (Spernakit and derived apps: enforced by `check:feature-integration`)
+- [ ] Shared skeletons imported via direct subdirectory path `@/components/shared/skeletons/<Name>`; no barrel re-export from `@/components/shared/<Name>` (Spernakit and derived apps, where `scripts/check-feature-integration.ts` enforces it; aidd's gate of the same name checks route and page registration only, and aidd has no `@/` alias)
 - [ ] `shared/` workspace exists with types, constants, pure functions
 - [ ] Database files in `data/` at the application root (NEVER `backend/data/`). Verify the resolved database path in the code that opens the database, not only the directory listing; Spernakit and derived apps also gate this with `check:db-location`. An existing `backend/data/` directory is a finding to report with its contents listed: do not recommend moving or deleting data without the owner's direction
 
@@ -284,7 +294,7 @@ services/
 - [ ] Simple services (<200 lines, single responsibility) are flat files
 - [ ] Complex services use subdirectory + facade pattern
 - [ ] Facade files re-export the public API from subdirectory modules
-- [ ] Consumers import from facades only (never from subdirectory modules directly)
+- [ ] Consumers import from facades only (never from subdirectory modules directly). DEVELOPMENT.md names two deliberate exceptions: `create-api-app.ts` importing `services/health/healthChecks.ts`, and `routes/ws/rate-limit.ts` importing `services/websocket/wsConnections.ts`
 - [ ] Services use subdirectory + facade extraction per the ~200-line DEVELOPMENT.md guideline; the 300-line hard cap (`check:max-lines`) already prevents any service from exceeding 300 lines, so flag services that are _approaching_ the cap or are under it but doing too much, not raw line counts
 - [ ] Business logic is in services, NOT in route handlers
 
@@ -303,10 +313,11 @@ The facade pattern and the ~200-line guideline come from the Spernakit DEVELOPME
 ### What to Check
 
 - [ ] Route files in `backend/src/routes/` (one file per domain)
-- [ ] All route files registered through the target's API app assembly. Spernakit and derived apps: `backend/src/create-api-app.ts` (the `routePlugins` chain) or a registered domain route aggregator such as a route directory's `index.ts`. aidd: `backend/src/server.ts`. Other targets: the composition root found by reading the entry point. Derived apps do not move the assembly to `server.ts` or `app.ts`; `create-api-app.ts` is security infrastructure there and its removal fails `check:drift`
+- [ ] All route files registered through the target's API app assembly. Spernakit and derived apps: the `domainRoutes` chain in `backend/src/routes/domain.ts`, which `backend/src/create-api-app.ts` mounts with one `.use()`, or an aggregator that chain mounts (a route directory's `index.ts`, or the app's own aggregator added at the end). The WebSocket routes are mounted in `backend/src/app.ts`. aidd: `backend/src/server.ts`. Other targets: the composition root found by reading the entry point. Derived apps add no route group to `create-api-app.ts`, which is security infrastructure there: its removal fails `check:drift`
 - [ ] All pages registered through the target's router. Spernakit and derived apps: page imports in `frontend/src/routes/lazyPages.ts`, route objects in `frontend/src/routes/routeGroups.tsx` (settings routes in `settingsRoutes.tsx`), and no page entry added to `frontend/src/routes.tsx`, which only assembles the groups; a route added there sits outside `ProtectedRoute` and `AppShell`. aidd: page imports and routes in `frontend/src/App.tsx`, top-level destinations in `frontend/src/components/layout/nav-items.ts`
 - [ ] Complex handlers (>30 lines) extracted as named functions in the route file
 - [ ] No controller classes: named functions only (controller classes break Elysia type chain)
+- [ ] No route aggregator widened with `AnyElysia`, `Elysia<any, ...>` or a cast (Spernakit and derived apps); its inferred type carries the routes to the typed gate scripts
 - [ ] TypeBox schemas for request/response validation on routes
 - [ ] Route files use Elysia plugin pipeline (NOT Express/Fastify middleware)
 
@@ -365,7 +376,7 @@ plugin or per-route API-key guard when reviewing the pipeline.
 
 - [ ] Route handlers >30 lines extracted as named functions
 - [ ] Complex services use subdirectory + facade extraction per the ~200-line DEVELOPMENT.md guideline (raw line count over 300 is already a build failure via `check:max-lines`; flag near-cap and under-cap-but-overloaded services here)
-- [ ] All route files registered through the target's API app assembly (Spernakit and derived apps: `create-api-app.ts` or a registered route aggregator; aidd: `server.ts`)
+- [ ] All route files registered through the target's API app assembly (Spernakit and derived apps: `routes/domain.ts` or an aggregator it mounts; aidd: `server.ts`)
 - [ ] All pages registered through the target's router (Spernakit and derived apps: imports in `routes/lazyPages.ts`, route objects in `routes/routeGroups.tsx` or `routes/settingsRoutes.tsx`, no page entries added to `routes.tsx`; aidd: `App.tsx`)
 - [ ] Frontend pages organized in `pages/{domain}/` directories
 - [ ] Schema files: one per entity in `backend/src/db/schema/`
@@ -511,12 +522,12 @@ Every location in the report is the live `file:line` read during this audit, wit
 - [ ] 0 CommonJS patterns
 - [ ] 0 controller classes
 - [ ] 0 files over the cap that the target's `check:max-lines` gate does not account for (Spernakit, derived apps and aidd: a hard 300-line cap with no exemptions; a repository whose gate carries a baseline: no file past its recorded size and no unbaselined file over the cap)
-- [ ] 100% route registration through the target's API app assembly (Spernakit and derived apps: `create-api-app.ts` or a registered route aggregator; aidd: `server.ts`)
+- [ ] 100% route registration through the target's API app assembly (Spernakit and derived apps: `routes/domain.ts` or an aggregator it mounts; aidd: `server.ts`)
 - [ ] 100% page registration through the target's router, with no page entry added to `routes.tsx` in Spernakit and derived apps
 - [ ] All complex services use facade pattern
 - [ ] Derived Spernakit apps: no recommendation touches a path recorded in `.templateoverrides` or reorganizes a template-managed file
 
 ---
 
-**Version**: 2.7
-**Last Updated**: 2026-10-25
+**Version**: 2.8
+**Last Updated**: 2026-12-26

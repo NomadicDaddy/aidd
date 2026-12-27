@@ -1,7 +1,7 @@
 ---
 title: 'Data Architecture, Single Source of Truth, and Scheduled Tasks Audit'
-last_updated: '2026-10-25'
-version: '2.5'
+last_updated: '2026-12-26'
+version: '2.6'
 category: 'Core Architecture'
 priority: 'Critical'
 estimated_time: '1-2 hours'
@@ -22,17 +22,17 @@ consolidates: 'TRUTH.md, SCHEDULED_TASKS.md'
 **🎯 Critical Data Architecture Priorities**
 
 - **Single Source of Truth (SSOT)**: One authoritative place for each data category with clear ownership
-- **Authority Boundaries**: Clear separation between Environment (build-time), User (runtime/local), and System (database) authorities
+- **Authority Boundaries**: Clear separation between Config (loaded at startup), User (runtime/local), and System (database) authorities
 - **Database Integrity**: Safe migrations, proper indexing, and data validation
 - **Scheduled Tasks**: Eliminate client-side polling, use backend scheduled tasks and real-time subscriptions
 - **Runtime Alignment**: Runtime behavior perfectly matches authority design
 
 **📋 Essential Standards (Required)**
 
-- **Configuration Tiers**: Clear separation between build-time, runtime, and database configuration
+- **Configuration Tiers**: Clear separation between build-time flags, startup configuration, user preferences, and database settings
 - **Data Model Authority**: Single authoritative source for all business data
-- **Schema Safety**: Non-destructive migrations with proper validation and rollback procedures
-- **Query Performance**: All database operations use proper indexes and bounded queries
+- **Schema Safety**: Migrations that keep the data the target has promised to keep, with validation and a tested way back
+- **Query Performance**: Indexes justified by the workload, and bounded queries
 - **Real-time Updates**: Use backend's reactive capabilities instead of polling
 
 **⚡ Architecture Requirements**
@@ -40,7 +40,7 @@ consolidates: 'TRUTH.md, SCHEDULED_TASKS.md'
 - **Authority Clarity**: Every domain has a single, clearly documented authority
 - **Consistency**: 100% of consumers read from designated authority
 - **No Duplication**: Zero duplicate registries or parallel interfaces
-- **Schema Quality**: All queries use proper indexes, no in-memory filtering
+- **Schema Quality**: Indexes match the frequent and large queries; no in-memory filtering of unbounded results
 - **Scheduled Tasks**: Proper background job patterns, no browser-initiated heavy operations
 
 ## Table of Contents
@@ -77,6 +77,8 @@ Do not migrate data, trigger a real scheduled job or repair a baseline during th
 
 ### Verification Commands
 
+Run only what the assignment authorizes; otherwise cite existing gate evidence.
+
 ```bash
 # Full quality baseline
 bun run smoke:qc
@@ -90,15 +92,15 @@ bun run lint
 # Type check validation
 bun run typecheck
 
-# SQLite / PostgreSQL schema parity
+# SQLite / PostgreSQL source comparison (columns, plain index names, enum CHECKs; full-stack profile)
 bun run check:schema-parity
 ```
 
-> **Note**: The search commands below are illustrative pseudo-commands. The canonical aidd/Spernakit environment is Windows/PowerShell, where POSIX `grep` is unavailable; prefer `rg` (ripgrep) and adapt globs to your shell. `rg` equivalents are shown inline.
+> **Note**: The search commands below are illustrative. Prefer `rg` (ripgrep); its `ts` type covers `.tsx` files too. The `grep` forms need a POSIX shell such as Git Bash.
 
 ```bash
 # Search for polling patterns
-# rg: rg -t ts -t tsx "setInterval|setTimeout" frontend/src backend/src
+# rg: rg -t ts "setInterval|setTimeout|refetchInterval" frontend/src backend/src
 grep -r "setInterval\|setTimeout" --include="*.ts" --include="*.tsx" frontend/src/ backend/src/
 
 # Search for authority conflicts
@@ -118,19 +120,20 @@ grep -r "\.all()" --include="*.ts" backend/src/ | grep -v "count()\|sum()\|avg()
 
 Create an authority map for each data domain. The rows below are a worked example of the shape; their paths are illustrative; do not cite them:
 
-| Domain        | Authority   | Files/Tables (example)                              | Consumers (example)                        |
-| ------------- | ----------- | --------------------------------------------------- | ------------------------------------------ |
-| AI Providers  | Database    | `backend/src/routes/ai-providers.ts`, `aiProviders` | `frontend/src/hooks/useProviders.ts`       |
-| Feature Flags | JSON Config | `config/{slug}.json`, `bunfig.toml`                 | `backend/src/config/`, `import.meta.env`   |
-| User Quotas   | Database    | `backend/src/routes/quotas.ts`, `userQuotas` table  | `frontend/src/components/QuotaDisplay.tsx` |
+| Domain        | Authority | Files/Tables (example)                              | Consumers (example)                        |
+| ------------- | --------- | --------------------------------------------------- | ------------------------------------------ |
+| AI Providers  | Database  | `backend/src/routes/ai-providers.ts`, `aiProviders` | `frontend/src/hooks/useProviders.ts`       |
+| Feature Flags | Database  | `settings` table via `settingsService`              | `frontend/src/hooks/`, route guards        |
+| User Quotas   | Database  | `backend/src/routes/quotas.ts`, `userQuotas` table  | `frontend/src/components/QuotaDisplay.tsx` |
 
 ### Authority Boundaries
 
 **Configuration Tiers**:
 
-1. **JSON Config (Build-time)**: `config/{slug}.json` and `bunfig.toml` (no .env files)
-2. **User (Runtime/Local)**: User preferences, local settings (Zustand persisted stores)
-3. **System (Database)**: Business data, application state (Drizzle ORM + SQLite/PostgreSQL)
+1. **Build-time flags**: values fixed when the bundle is built, such as `import.meta.env.DEV`
+2. **JSON Config (loaded at startup)**: `config/{slug}.json`; a change takes effect after a restart. No `.env` files (`env = false` in `bunfig.toml`)
+3. **User (Runtime/Local)**: User preferences, local settings (Zustand persisted stores)
+4. **System (Database)**: Business data, application state, runtime-editable settings (Drizzle ORM + SQLite)
 
 **Configuration Boundary Rules** (from DEVELOPMENT.md):
 
@@ -138,15 +141,15 @@ Create an authority map for each data domain. The rows below are a worked exampl
 - If it requires a restart to take effect (ports, keys, DB path) → `config/{slug}.json`
 - Never store the same setting in both places; pick one source of truth
 - New runtime-editable settings go in the database via `settingsService`
-- New static infrastructure settings go in `config/configSchemas/` with a Zod schema
+- New static infrastructure settings go in `backend/src/config/configSchemas/` with a TypeBox schema and an explicit entry in `config/defaults.json`
 
 ✅ **Good Example: Clear Authority**:
 
 ```typescript
 import { eq } from 'drizzle-orm';
-import { users } from './db/schema/users';
+import { userPreferences } from './db/schema/userPreferences';
 
-// Build-time flags (JSON config authority — config/{slug}.json)
+// Build-time flags (fixed when the bundle is built)
 export const BUILD_FEATURES = {
 	EXPERIMENTAL_UI: import.meta.env.DEV,
 	DEBUG_MODE: import.meta.env.DEV,
@@ -158,12 +161,16 @@ interface RuntimeFeatures {
 	advancedMode: boolean;
 }
 
-async function getRuntimeFeatures(userId: string): Promise<RuntimeFeatures> {
-	const [user] = await db.select().from(users).where(eq(users.id, userId));
+function getRuntimeFeatures(userId: string): RuntimeFeatures {
+	const preferences = db
+		.select()
+		.from(userPreferences)
+		.where(eq(userPreferences.userId, userId))
+		.get();
 
 	return {
-		betaFeatures: user?.tier === 'pro',
-		advancedMode: user?.preferences?.advancedMode ?? false,
+		betaFeatures: preferences?.betaFeatures ?? false,
+		advancedMode: preferences?.advancedMode ?? false,
 	};
 }
 ```
@@ -186,7 +193,7 @@ const providers = (await getProviders()) || FALLBACK_PROVIDERS; // Dual authorit
 
 ### Detecting Duplication and Conflicts
 
-**Search Patterns** (canonical aidd/Spernakit environment is Windows/PowerShell, where POSIX `grep` is unavailable; prefer `rg` and adapt globs to your shell):
+**Search Patterns** (prefer `rg`; see the note in Pre-Audit Setup):
 
 ```bash
 # Find duplicate constants (see Pre-Audit Setup for the authority-conflict variant)
@@ -212,8 +219,8 @@ grep -E "^export\s+(type|interface|enum|const)" shared/src/index.ts
 # rg: rg -t ts "type\s+WorkspaceMemberRole|enum\s+ApiKeyScope|type\s+NotificationType" backend/src frontend/src
 grep -r "type\s+WorkspaceMemberRole\|enum\s+ApiKeyScope\|type\s+NotificationType" backend/src/ frontend/src/ --include="*.ts"
 
-# Step 3: Any type that appears in BOTH backend/src/types/ (or backend route schemas)
-# AND frontend/src/api/types/ should be consolidated into shared/
+# Step 3: Any type declared separately in BOTH backend and frontend/src/api/types/
+# should be consolidated into shared/. A file that only re-exports from shared/ is correct.
 ```
 
 ### Data Flow Validation
@@ -244,20 +251,26 @@ Domain: AI Provider Selection
 
 **🚨 CRITICAL Requirements**:
 
-- All migrations must have rollback capability
-- Use batch processing (≤50 records per batch)
-- Validate data integrity before and after migration
-- All queries must use indexed fields for filtering
+- A migration that can lose data the target must keep has a tested way back: a verified snapshot, an inverse migration or a forward fix. An application without released data may reset it instead
+- Data changes are set-based SQL, or batches sized by measurement and safe to repeat
+- Validate data integrity before and after migration, foreign keys included (`PRAGMA foreign_key_check`; `integrity_check` does not report them)
+- Frequent and large queries filter on indexed fields; a scan of a small or bounded table is not a finding
+
+**Transactions must hold what they claim**: on `bun:sqlite`, a transaction with an `async` callback commits at its first `await`, so writes after it are not atomic. See [DATABASE.md, "Connection Settings and Transactions"](./DATABASE.md#connection-settings-and-transactions).
 
 **Centralized Write Authority**:
 
 Where a deployment uses a single-writer or worker-isolated database model (e.g., a backend that runs SQLite inside a dedicated worker), all mutating transactions must route through one designated command/transaction surface rather than ad-hoc `db.transaction()` calls scattered across the codebase. This preserves a single write authority, makes transactions registrable/auditable, and prevents write races. In standard Spernakit this is the service layer; in worker-isolated models it is the registered command set (e.g., `db/commands.ts`).
 
+**Derived data**: A search index, counter, cache table or denormalized column is a second copy. Name what keeps it current (trigger, same transaction, rebuild) and how drift is noticed. Equal row counts do not prove equal content.
+
+**Retention and restore**: For each table that grows without end, find the retention setting, what `0` means (never delete, in the template), and whether a capped cleanup run can keep up with the write rate. Check that a backup status shows the last successful backup and its age, not the last attempt, and that a restore drops everything loaded from the old database (caches, sessions, scheduler overrides).
+
 ### Schema Design Standards
 
 **Index Requirements**:
 
-- All queries must use indexed fields for filtering
+- Index the fields that frequent or large queries filter and join on, foreign-key columns included
 - Compound indexes for multi-field queries
 - Proper index ordering for query patterns
 
@@ -331,7 +344,7 @@ function useAvailableModels() {
 	return useQuery({
 		queryKey: ['models', 'available'],
 		// Always go through apiClient — never raw fetch — so auth, CSRF, and retry are applied
-		queryFn: () => apiClient.get('/models'),
+		queryFn: () => apiClient.get<DataResponse<Model[]>>('/models'),
 		staleTime: 5 * 60 * 1000, // Consider data fresh for 5 minutes
 		refetchOnWindowFocus: true,
 	});
@@ -360,39 +373,34 @@ async function getAvailableModels(): Promise<Model[]> {
 ✅ **Good: Proper Scheduled Task Pattern**:
 
 ```typescript
-// Using spernakit's built-in schedulerService (backend/src/services/scheduler/)
-// schedulerService registers tasks at startup and manages lifecycle
+// Spernakit's scheduler (backend/src/services/scheduler/). Built-in tasks are listed in
+// schedulerTaskDefinitions.ts; registerTask() adds one before the scheduler starts.
+import { models } from '../../db/schema/models.ts';
+import { registerTask } from './schedulerRegistry.ts';
 
-import { eq } from 'drizzle-orm';
-import { models } from '../db/schema/models';
-import { scheduledTaskExecutions } from '../db/schema/scheduled-task-executions';
-import { schedulerService } from '../services/scheduler';
-
-// Register scheduled task via schedulerService
-schedulerService.register({
-	name: 'sync-external-models',
-	schedule: '0 * * * *', // Every hour
+registerTask({
+	cronExpression: '1h', // An interval ('30m', '6h', '5000ms'), not cron syntax, despite the name
+	enabled: true,
 	handler: syncExternalModels,
+	name: 'sync-external-models',
 });
 
 // Background task function
 interface SyncResult {
 	synced: number;
-	errors: string[];
 }
 
 async function syncExternalModels(): Promise<SyncResult> {
 	// Scheduled task logic
-	const startedAt = new Date();
 	const externalModels = await fetchExternalModels();
 
 	let synced = 0;
 	const errors: string[] = [];
 
+	// The list comes from outside: cap its length. Finish network work before opening a transaction.
 	for (const model of externalModels) {
 		try {
-			await db
-				.insert(models)
+			db.insert(models)
 				.values({
 					externalId: model.id,
 					name: model.name,
@@ -400,49 +408,49 @@ async function syncExternalModels(): Promise<SyncResult> {
 					syncedAt: new Date(),
 				})
 				.onConflictDoUpdate({
-					target: models.externalId,
+					target: models.externalId, // Needs a UNIQUE constraint on external_id
 					set: {
 						name: model.name,
 						available: model.available,
 						syncedAt: new Date(),
 					},
-				});
+				})
+				.run();
 			synced++;
 		} catch (error) {
 			errors.push(`Model ${model.id}: ${(error as Error).message}`);
 		}
 	}
 
-	// Persist execution history (ScheduledTaskExecution per STACK.md) so runs are
-	// auditable — every scheduled task records its outcome to scheduledTaskExecutions.
-	await db.insert(scheduledTaskExecutions).values({
-		taskName: 'sync-external-models',
-		startedAt,
-		finishedAt: new Date(),
-		status: errors.length === 0 ? 'success' : 'partial',
-		result: { synced, errors },
-	});
+	// The scheduler writes the row in scheduledTaskExecutions itself (startedAt, completedAt,
+	// durationMs, status, result, error). It records 'failed' only when the handler throws, so a
+	// handler that returns its errors is stored as 'completed'.
+	if (errors.length > 0) {
+		throw new Error(`${errors.length} of ${externalModels.length} failed: ${errors[0]}`);
+	}
 
-	return { synced, errors };
+	return { synced };
 }
 ```
 
+**Check in every scheduler**: a task that is still running is not started a second time, a run cut off by a crash is not left as `running`, and a restart does not push a long interval back each time so that the task never runs.
+
 ## Spernakit Applicability
 
-This audit is designed to be stack-agnostic, but the following notes adapt its generic rules to the **Spernakit v3** stack (React 19 + Vite 8 + Elysia + Drizzle ORM + SQLite/PostgreSQL + TanStack Query + Zustand + Bun).
+This audit is designed to be stack-agnostic, but the following notes adapt its generic rules to the **Spernakit v3** stack (React 19 + Vite 8 + Elysia + Drizzle ORM + SQLite + TanStack Query + Zustand + Bun).
 
-| Generic Rule            | Spernakit Status | Spernakit Equivalent / Notes                                                                                                                                                                                                           |
-| ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Configuration authority | Directly applies | `config/{slug}.json` is the sole config authority. No `.env` files. Bun configured with `env = false`. Approved exception: secret injection via `SECRET_CONFIG_KEYS` mapping only.                                                     |
-| Cross-boundary types    | Directly applies | `shared/` workspace is the single source of truth for types consumed by both frontend and backend (`ErrorCode`, `UserRole`, `DataResponse<T>`, etc.). Domain-specific types stay in `frontend/src/api/types/` or backend-only helpers. |
-| Database ORM            | Directly applies | Drizzle ORM with `bun:sqlite` (default) or `pg` driver. Schema in `backend/src/db/schema/` (SQLite) and `backend/src/db/schema-pg/` (PostgreSQL).                                                                                      |
-| Schema parity           | Directly applies | `bun run check:schema-parity` ensures both dialects define the same columns and indexes. Always update both in the same commit.                                                                                                        |
-| Scheduled tasks         | Directly applies | `schedulerService` with wall-clock-aligned `setTimeout`, config-derived intervals, bounded batch sizes, and persisted execution history in `scheduledTaskExecutions`.                                                                  |
-| Real-time updates       | Directly applies | WebSocket channel-based pub/sub drives TanStack Query invalidation. No client-side polling.                                                                                                                                            |
-| Server state            | Directly applies | TanStack Query for server state, Zustand for client state. Never React Context for state.                                                                                                                                              |
-| Database location       | Directly applies | Database files ONLY in `data/` at project root. Never `backend/data/`.                                                                                                                                                                 |
-| Auto-migration          | Adapt            | SQLite auto-applies pending migrations on startup (`autoMigrate.ts`) with pre/post `PRAGMA integrity_check`, backup, and automatic restore. PostgreSQL requires explicit `bun run db:migrate`.                                         |
-| Index naming            | Directly applies | `idx_{table}_{columns}` for indexes. Foreign keys use `fk_{table}_{column}_{target}` (e.g., `fk_audit_logs_user_id_users`), declared via `foreignKey({...}).onDelete(...)` in the constraints array; never inline `.references()`.     |
+| Generic Rule            | Spernakit Status | Spernakit Equivalent / Notes                                                                                                                                                                                                                                                                                         |
+| ----------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configuration authority | Directly applies | `config/{slug}.json` is the authority for startup settings, the `settings` table for runtime-editable ones. No `.env` files. Bun configured with `env = false`. Approved exception: the environment overrides named in `backend/src/config/configSecrets.ts` (secrets, storage and OAuth credentials, database URL). |
+| Cross-boundary types    | Directly applies | `shared/` workspace is the single source of truth for types consumed by both frontend and backend (`ErrorCode`, `UserRole`, `DataResponse<T>`, etc.). Domain-specific types stay in `frontend/src/api/types/` or backend-only helpers.                                                                               |
+| Database ORM            | Directly applies | Drizzle ORM with `bun:sqlite`. Schema in `backend/src/db/schema/`. `backend/src/db/schema-pg/` is a source mirror for PostgreSQL; the template refuses to start on it.                                                                                                                                               |
+| Schema parity           | Directly applies | `bun run check:schema-parity` compares column names, plain `index()` names and enum CHECKs between the two directories. It does not see unique indexes, foreign keys or nullability. Always update both in the same commit.                                                                                          |
+| Scheduled tasks         | Directly applies | `registerTask()` with an interval, re-armed after each run on the monotonic clock; overlapping runs skipped; cleanup in capped batches; execution history in `scheduledTaskExecutions`.                                                                                                                              |
+| Real-time updates       | Directly applies | WebSocket channel-based pub/sub drives TanStack Query invalidation. No client-side polling, except a health check that polls only while the WebSocket is disconnected.                                                                                                                                               |
+| Server state            | Directly applies | TanStack Query for server state, Zustand for client state. Never React Context for state.                                                                                                                                                                                                                            |
+| Database location       | Directly applies | Database files ONLY in `data/` at project root. Never `backend/data/`.                                                                                                                                                                                                                                               |
+| Auto-migration          | Adapt            | SQLite auto-applies pending migrations on startup (`autoMigrate.ts`) with pre/post `PRAGMA integrity_check`, a `VACUUM INTO` backup, and automatic restore.                                                                                                                                                          |
+| Index naming            | Directly applies | `idx_{table}_{columns}` for indexes. Foreign keys use `fk_{table}_{column}_{target}` (e.g., `fk_audit_logs_user_id_users`), declared via `foreignKey({...}).onDelete(...)` in the constraints array; never inline `.references()`.                                                                                   |
 
 ### aidd context (Class B)
 
@@ -455,18 +463,18 @@ aidd is a single-user **local CLI + embedded Elysia control panel + spawned agen
 #### Single Source of Truth
 
 - [ ] Every domain has a single, clearly documented authority
-- [ ] Authority boundaries are clearly defined (environment/user/system)
+- [ ] Authority boundaries are clearly defined (build-time/config/user/system)
 - [ ] Zero duplicate registries or parallel interfaces
 - [ ] No hardcoded fallbacks that create dual authority
 - [ ] Runtime behavior aligns with declared authorities
-- [ ] JSON config (`config/{slug}.json`) is the primary configuration authority; no `.env` files
+- [ ] JSON config (`config/{slug}.json`) is the authority for startup configuration; no `.env` files
 
 #### Database Integrity
 
-- [ ] All migrations have proper validation and rollback procedures
-- [ ] All queries use indexed fields for filtering
-- [ ] All database operations are bounded (use `.limit()` or pagination)
-- [ ] Schema has proper indexes for all query patterns
+- [ ] Migrations that can lose kept data have validation and a tested way back
+- [ ] No `async` callback in a `bun:sqlite` or Drizzle SQLite transaction
+- [ ] Database operations on growing tables are bounded (use `.limit()` or pagination)
+- [ ] Frequent and large queries are backed by suitable indexes
 - [ ] All API functions have proper input validation and return types
 - [ ] Where a single-writer or worker-isolated DB model is used, all mutating transactions route through the designated command/transaction surface (a single write authority) rather than scattered inline `db.transaction()` calls
 
@@ -475,7 +483,7 @@ aidd is a single-user **local CLI + embedded Elysia control panel + spawned agen
 - [ ] No _unbounded or duplicative_ client-side polling (use React Query or similar). Bounded polling for active/long-lived entities is acceptable when documented at the feature-spec level and not duplicating an existing WebSocket invalidation path.
 - [ ] All scheduled tasks use proper background job patterns
 - [ ] Heavy operations not triggered directly from browser
-- [ ] All scheduled tasks have proper error handling
+- [ ] All scheduled tasks have proper error handling, and a partly failed run is not recorded as a success
 - [ ] Scheduled tasks use bounded, indexed database queries
 
 ### **High Priority Data Architecture Checks** ⚠️
@@ -496,10 +504,12 @@ aidd is a single-user **local CLI + embedded Elysia control panel + spawned agen
 
 - [ ] Compound indexes for multi-field queries
 - [ ] Proper index ordering for query patterns
-- [ ] Migration performance analysis completed
+- [ ] Migration duration known where the data volume makes it matter
 - [ ] Data validation during migrations
-- [ ] Schema versioning and compatibility management
-- [ ] Summary and aggregation functions use SQL aggregates (`count()`, `sum()`) with `.limit()`, not unbounded `.all()` + JS reduce
+- [ ] Schema version recorded in one ledger; compatibility layers only where old code still runs against the database
+- [ ] Derived copies (search index, counters, caches) have a named way to stay current
+- [ ] Growing tables have a retention rule, and cleanup keeps up with the write rate
+- [ ] Summary and aggregation functions use SQL aggregates (`count()`, `sum()`), not unbounded `.all()` + JS reduce
 - [ ] All types that participate in the frontend/backend contract are declared in `shared/` workspace, not duplicated in `backend/src/types/` or `frontend/src/api/types/`
 
 #### Task Architecture
@@ -520,8 +530,8 @@ aidd is a single-user **local CLI + embedded Elysia control panel + spawned agen
 - [ ] Data flow diagrams current
 - [ ] Schema evolution strategy documented
 - [ ] Auto-migration on SQLite startup verified safe for data integrity
-- [ ] Dual-dialect support (SQLite/PostgreSQL) does not cause data authority confusion
-- [ ] PostgreSQL schema (`schema-pg/`) covers all tables defined in SQLite schema (`schema/`); verified via `bun run check:schema-parity`
+- [ ] The `schema-pg/` mirror is not presented as working PostgreSQL support
+- [ ] `schema-pg/` covers all tables defined in `schema/` (full-stack profile); verified via `bun run check:schema-parity`
 
 #### Monitoring
 
@@ -568,9 +578,9 @@ Critical=1, High=2, Medium=3, Low=4; do not substitute zero-based priority label
 
 ### Configuration Authorities
 
-| Domain   | Authority         | Files/Tables | Consumers    | Status  |
-| -------- | ----------------- | ------------ | ------------ | ------- |
-| [Domain] | [Env/User/System] | [Files]      | [Components] | [✅/❌] |
+| Domain   | Authority                  | Files/Tables | Consumers    | Status  |
+| -------- | -------------------------- | ------------ | ------------ | ------- |
+| [Domain] | [Build/Config/User/System] | [Files]      | [Components] | [✅/❌] |
 
 ### Data Model Authorities
 
@@ -611,13 +621,13 @@ Critical=1, High=2, Medium=3, Low=4; do not substitute zero-based priority label
 
 - **Index Coverage**: [Percentage]% of queries use proper indexes
 - **Query Performance**: [Percentage]% of queries under 100ms
-- **Migration Safety**: [Percentage]% of migrations have rollback procedures
+- **Migration Safety**: [Number] migrations that can lose kept data, [Number] of them with a tested way back
 - **Schema Quality**: [Score]/5 - [Description]
 
 ### Scheduled Tasks
 
 - **Polling Elimination**: [Percentage]% client-side polling removed
-- **Task Pattern Compliance**: [Percentage]% use proper mutation → action pattern
+- **Task Pattern Compliance**: [Percentage]% run through the scheduler with recorded outcomes
 - **Error Handling**: [Percentage]% have comprehensive error handling
 - **Performance**: [Percentage]% of tasks complete within time limits
 

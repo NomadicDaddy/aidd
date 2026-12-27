@@ -1,7 +1,7 @@
 ---
 title: 'Lighthouse Report Processing with Business Context'
-last_updated: '2026-10-03'
-version: '2.3'
+last_updated: '2026-12-26'
+version: '2.4'
 category: 'Performance'
 priority: 'Medium'
 estimated_time: '1-2 hours'
@@ -73,7 +73,9 @@ Each URL should be captured twice:
 1. **Mobile Report:** `configSettings.formFactor === 'mobile'` (simulated throttling).
 2. **Desktop Report:** `configSettings.formFactor === 'desktop'`.
 
-The user should provide this data, clearly identifying which is which. You should also have the context of the URL that was tested (`finalUrl` in the JSON).
+The user should provide this data, clearly identifying which is which. You should also have the context of the URL that was tested: `requestedUrl` is what was asked for and `finalDisplayedUrl` is the page that was on screen at the end.
+
+**Lab scores vary between runs.** One run per profile is enough to find problems. Before you claim a regression, an improvement or a missed target by a small margin, take the median of five runs per profile on an otherwise idle machine, and say how many runs a number rests on.
 
 ### Spernakit-Specific Input: crawltest Web Vitals
 
@@ -81,7 +83,7 @@ Spernakit applications also emit **field-mode-style** Web Vitals via `bun run cr
 
 - **Use crawltest data** to identify pages that regress across multiple routes or build runs.
 - **Use Lighthouse data** for a deep, single-page diagnostic with opportunity/diagnostic breakdowns.
-- **Known measurement artifact**: Prior to 2026-04-05, crawler interactions could inflate LCP/FCP ratings because `reportAllChanges: true` was applied to all metrics. The current configuration uses `reportAllChanges: true` **only** for CLS and INP (cumulative metrics) and default behavior for LCP/FCP. When comparing trends across reports, note the measurement-configuration date.
+- **Known measurement artifact**: Prior to 2026-04-05, crawler interactions could inflate LCP/FCP ratings because `reportAllChanges: true` was applied to all metrics. The current configuration uses `reportAllChanges: true` **only** for CLS and INP (cumulative metrics) and default behavior for LCP/FCP, and only in a development build; a production build (`crawltest:preview`) reports final values. When comparing trends across reports, note the measurement-configuration date.
 
 ## Pre-Audit Setup
 
@@ -89,15 +91,17 @@ This audit processes Lighthouse JSON. When no JSON is handed over (the common ca
 
 ### Artifact Acquisition
 
-1. **Detect a running instance vs. start a preview server.** Check whether the application is already serving (e.g., the project's configured preview/dev port is reachable). If it is, target that URL. If not, build and start a detached preview server (`bun run build` then serve the built output), capturing the local URL and port. Always shut down any server you started once artifacts are captured.
+1. **Detect a running instance vs. start a preview server.** Check whether the application is already serving (e.g., the project's configured preview/dev port is reachable). If it is, first check which build it serves: a page whose HTML contains `/@vite/client` (or another development client) is a development server. Its unminified modules, request count and blocking time say nothing about what users receive, so use it for accessibility findings only and measure performance on a production build. If nothing suitable is running, build and start a detached preview server (`bun run build` then serve the built output), capturing the local URL and port. Always shut down any server you started once artifacts are captured.
 2. **Run Lighthouse for both form factors** against the local URL:
 
     ```bash
-    bunx lighthouse <url> --output=json --output-path=lighthouse-mobile.json --form-factor=mobile --screenEmulation.mobile
-    bunx lighthouse <url> --output=json --output-path=lighthouse-desktop.json --preset=desktop
+    bunx lighthouse <url> --output=json --output-path=lighthouse-mobile.json --form-factor=mobile --screenEmulation.mobile --chrome-flags="--headless=new"
+    bunx lighthouse <url> --output=json --output-path=lighthouse-desktop.json --preset=desktop --chrome-flags="--headless=new"
     ```
 
-    Requires a Chrome/Chromium binary available to Lighthouse.
+    Requires a Chrome/Chromium binary available to Lighthouse and, for Lighthouse 13, Node 22.19 or later. Write the JSON outside the repository or to an ignored path. Run the two captures one after the other: two at once slow each other down and spoil both.
+
+    **Pages behind a sign-in.** Without a session, every protected URL ends on the login page and Lighthouse measures that. Compare `requestedUrl` with `finalDisplayedUrl`, and name the page that was really measured. To measure a signed-in page, use a disposable account and the DevTools panel in a signed-in browser, or pass the session with `--extra-headers`. Older releases (12.x and 13.6 among them) write those header values into the JSON under `configSettings`; 13.9.1 redacts them. Check before you retain or share a report, and look at its screenshots for private data. If neither is possible, report the login page only and say that the signed-in pages were not measured.
 
 3. **Crawltest fallback.** If the Lighthouse CLI or Chrome is unavailable, fall back to field-mode crawler output: run `bun run crawltest` (or `bun run crawltest:preview` against a built preview) and read the emitted `logs/crawltest.json`. This provides web-vitals field data even when Lighthouse lab capture is not possible.
 
@@ -107,7 +111,9 @@ Lighthouse measures a page fetched over HTTP. A target whose interface is not se
 
 ### Data-Availability Rule (SKIPPED vs. PASS)
 
-- When **at least one** real artifact (Lighthouse JSON or `logs/crawltest.json`) was parsed, proceed with the workflow and report only the scores supported by that data.
+- When **at least one** real artifact (Lighthouse JSON or `logs/crawltest.json`) was parsed, proceed with the workflow and report only the scores supported by that data. In an aidd run, declare each artifact in the result's `instruments` array; without a verified instrument aidd removes the scores from the report.
+- An artifact is evidence for the build it was taken from. Compare its `fetchTime` with the commit under review; an older one supports history, not a current score.
+- When a report has a `runtimeError`, or entries in `runWarnings` that affect the load, say so and capture again before using its numbers.
 - When only `logs/crawltest.json` is available, produce a crawltest-only Web Vitals report. Leave Lighthouse category scores unavailable; do not infer Performance, Accessibility, Best Practices, or SEO scores from crawler data.
 - When **neither** a Lighthouse JSON nor a crawltest JSON artifact can be produced, the audit cannot be performed. Declare `auditStatus: "unavailable"` in the result, with an `unavailableReason` that states explicitly that no measurement artifact was available and what was attempted. A report, if you write one, **MUST** be marked **SKIPPED / data-unavailable** and **MUST NOT** report a passing score, score-like `N/A`, issue counts, recommendations, or implied PASS.
 - File a High finding in that result only when the missing instrument is a defect of this project: its interface is served and nothing can produce a Lighthouse or crawltest artifact for it. File none when the target has nothing to measure.
@@ -119,11 +125,11 @@ Follow these steps to analyze the provided JSON reports.
 ### Step 1: Ingestion and Validation
 
 1. **Parse JSON:** Ingest the two JSON strings and parse them into structured objects.
-2. **Initial Validation:** For each report, verify the presence of essential top-level keys: `categories`, `audits`, `finalUrl`, `fetchTime`, `lighthouseVersion`, `configSettings`.
+2. **Initial Validation:** For each report, verify the presence of essential top-level keys: `categories`, `audits`, `requestedUrl`, `finalDisplayedUrl`, `fetchTime`, `lighthouseVersion`, `configSettings`.
 3. **Version Check:** Record `lighthouseVersion`. Reports from Lighthouse <11 lack INP support; flag such reports and recommend rerunning with a current version. The version also decides which audit ids exist: Lighthouse 13 replaced most "opportunity" audits with **insight** audits (see [Audit ids by Lighthouse version](#audit-ids-by-lighthouse-version)).
 4. **A missing audit key is never "no issue".** Before reading `audits['<id>']`, check that the key exists in this report. An absent key means "not present in this Lighthouse version": look up its replacement in the table, and if neither id exists, write **not reported by this Lighthouse version** for that item. Reading `undefined` and concluding the page has no third-party cost or no caching problem is the false pass this rule exists to prevent.
 5. **Identify Key Information:** From each report, extract and store:
-    - **URL Tested:** `finalUrl`
+    - **URL Tested:** `requestedUrl` and `finalDisplayedUrl` (`finalUrl` is deprecated and repeats `mainDocumentUrl`, which does not follow a client-side redirect)
     - **Timestamp:** `fetchTime`
     - **Device Type:** `configSettings.formFactor` (`mobile` or `desktop`)
     - **Throttling Profile:** `configSettings.throttling` (detect custom profiles vs defaults)
@@ -150,10 +156,15 @@ Create a comparison table for these scores with business impact interpretation.
 
 **Score Interpretation**:
 
-- **90-100**: Excellent
-- **80-89**: Good; minor optimizations available
-- **70-79**: Needs improvement; user-visible impact likely
-- **Below 70**: Poor; immediate action recommended
+These are Lighthouse's own ranges:
+
+- **90-100**: Good
+- **50-89**: Needs improvement
+- **0-49**: Poor
+
+**What the other scores do not say.** An accessibility score of 100 means that the automated checks passed on one page in one state. It is not WCAG conformance: keyboard operation, focus order and most labels in context need the manual checks in [FRONTEND.md](./FRONTEND.md) and [WEB_DESIGN_GUIDELINES.md](./WEB_DESIGN_GUIDELINES.md). A single failed check still matters in a report that scores above 90, so list failed accessibility audits by id whatever the score.
+
+**Agentic Browsing.** Reports from Lighthouse 13.3 on can carry a fifth category, `categories['agentic-browsing']`. It is a ratio of passed checks rather than a score from 0 to 100, and it is still being developed. Mention it for public sites as information; do not average it with the other scores and do not file findings from it alone.
 
 ### Step 3: Extract Key Performance Metrics with Business Impact
 
@@ -168,7 +179,7 @@ Dive deeper into the performance category. Extract the primary metrics that cons
 | Interaction to Next Paint (INP) | `audits['interaction-to-next-paint'].numericValue` | ms   | **Core Web Vital**: interaction responsiveness (field; may be absent in lab reports) |
 | Cumulative Layout Shift (CLS)   | `audits['cumulative-layout-shift'].numericValue`   | -    | **Core Web Vital**: visual stability                                                 |
 
-> **Note**: INP replaced FID as a Core Web Vital in **March 2024**. Do not extract, reference, or report on FID. Lighthouse lab reports do not directly measure INP (no real user interactions); use **TBT** as the lab proxy and pull real INP from CrUX/PSI origin data or crawltest field measurements.
+> **Note**: INP replaced FID as a Core Web Vital in **March 2024**. Do not extract, reference, or report on FID. A Lighthouse page load does not measure INP (no real user interactions): the audit runs only in timespan mode, so its key is absent from a normal report. Use **TBT** as the lab proxy and pull real INP from CrUX/PSI origin data or crawltest field measurements.
 
 Create a detailed comparison table for these key metrics, showing the values for mobile and desktop side-by-side with pass/fail classification against current thresholds.
 
@@ -183,14 +194,14 @@ Create a detailed comparison table for these key metrics, showing the values for
 **Stakeholder Translation**:
 
 - **LCP > 4.0s**: "Users wait 4+ seconds to see main content; high abandonment risk"
-- **TBT > 300ms / INP > 500ms**: "Page feels unresponsive to user interactions"
+- **TBT > 600ms / INP > 500ms**: "Page feels unresponsive to user interactions"
 - **CLS > 0.25**: "Content jumps around while loading; frustrating user experience"
 
 ### Step 4: Identify and Prioritize Opportunities
 
 The "Opportunities" section in Lighthouse suggests improvements with the highest potential impact.
 
-1. **Filter for Opportunities:** Iterate through the `audits` object. In Lighthouse 11 and 12 these are audits where `details.type === 'opportunity'`. In Lighthouse 13 most of them are insight audits instead: ids ending in `-insight`, with a score below 1. Collect both kinds; a report where the `opportunity` filter finds almost nothing is a Lighthouse 13 report, not a fast page.
+1. **Filter for Opportunities:** Iterate through the `audits` object. In Lighthouse 11 and 12 these are audits where `details.type === 'opportunity'`. In Lighthouse 13 most of them are insight audits instead: ids ending in `-insight`, with a score of 0. A `null` score marks an insight as informative or not applicable, not as failed. Insights carry no weight in the Performance score, so do not predict a score change from them. Collect both kinds; a report where the `opportunity` filter finds almost nothing is a Lighthouse 13 report, not a fast page.
 2. **Extract Savings:** For a legacy opportunity, extract `details.overallSavingsMs` (time) or `details.overallSavingsBytes` (data). For an insight, read `metricSavings` (per-metric milliseconds, for example `metricSavings.LCP`) and the byte figures in `details.items` where present. Where an insight carries no estimate, say so and rank it by which Core Web Vital it names rather than inventing a number.
 3. **Apply Prioritization Framework:** Use the matrix below.
 4. **Summarize Top 3:** List the top 3 opportunities for each platform with justification.
@@ -240,19 +251,30 @@ Diagnostics provide additional information about how the page adheres to web dev
 
 #### Audit ids by Lighthouse version
 
-Verified against `bunx lighthouse --list-all-audits` on 13.5.0 (2026-10-03). Re-run that command when the installed major changes; do not extend this table from memory.
+Verified against `bunx lighthouse --list-all-audits` on 12.8.2 and 13.9.1 (2026-12-26). Lighthouse 12.8 already carries most insight ids next to the old ones. Re-run that command when the installed major changes; do not extend this table from memory.
 
-| What it reports           | Lighthouse 11-12 id          | Lighthouse 13 id                  |
-| ------------------------- | ---------------------------- | --------------------------------- |
-| Render-blocking chains    | `critical-request-chains`    | `network-dependency-tree-insight` |
-| Render-blocking resources | `render-blocking-resources`  | `render-blocking-insight`         |
-| Third-party script cost   | `third-party-summary`        | `third-parties-insight`           |
-| Cache lifetimes           | `uses-long-cache-ttl`        | `cache-insight`                   |
-| Text compression          | `uses-text-compression`      | `document-latency-insight`        |
-| HTTP/2 or later           | `uses-http2`                 | `modern-http-insight`             |
-| Animated content format   | `efficient-animated-content` | removed, no replacement           |
+| What it reports               | Lighthouse 11-12 id                                                       | Lighthouse 13 id                                                        |
+| ----------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Request chains                | `critical-request-chains`                                                 | `network-dependency-tree-insight`                                       |
+| Preconnect hints              | `uses-rel-preconnect`                                                     | `network-dependency-tree-insight`                                       |
+| Render-blocking resources     | `render-blocking-resources`                                               | `render-blocking-insight`                                               |
+| Third-party script cost       | `third-party-summary`                                                     | `third-parties-insight`                                                 |
+| Cache lifetimes               | `uses-long-cache-ttl`                                                     | `cache-insight`                                                         |
+| Text compression              | `uses-text-compression`                                                   | `document-latency-insight` (the HTML document only, see the note below) |
+| HTTP/2 or later               | `uses-http2`                                                              | `modern-http-insight`                                                   |
+| Image format, size, encoding  | `modern-image-formats`, `uses-responsive-images`, `uses-optimized-images` | `image-delivery-insight`                                                |
+| Animated content format       | `efficient-animated-content`                                              | `image-delivery-insight` (GIF files above 100 KB)                       |
+| LCP element and its phases    | `largest-contentful-paint-element`                                        | `lcp-breakdown-insight`                                                 |
+| LCP image priority, lazy load | `prioritize-lcp-image`, `lcp-lazy-loaded`                                 | `lcp-discovery-insight`                                                 |
+| Font display                  | `font-display`                                                            | `font-display-insight`                                                  |
+| DOM size                      | `dom-size`                                                                | `dom-size-insight`                                                      |
+| Legacy, duplicated JavaScript | `legacy-javascript`, `duplicated-javascript`                              | `legacy-javascript-insight`, `duplicated-javascript-insight`            |
+| Viewport meta tag             | `viewport`                                                                | `viewport-insight`                                                      |
+| Off-screen images             | `offscreen-images`                                                        | removed, no replacement                                                 |
 
-Present under the same id in both: the metric audits (`first-contentful-paint`, `largest-contentful-paint`, `total-blocking-time`, `cumulative-layout-shift`, `speed-index`, `interaction-to-next-paint`), `mainthread-work-breakdown`, `network-requests`, `server-response-time`, `unused-javascript`, `bootup-time`.
+> **Compression in Lighthouse 13**: `document-latency-insight` looks at the main document. An uncompressed script or stylesheet no longer has an audit of its own, so check the `Content-Encoding` of the largest text responses yourself.
+
+Present under the same id in both: the metric audits (`first-contentful-paint`, `largest-contentful-paint`, `total-blocking-time`, `cumulative-layout-shift`, `speed-index`), `layout-shifts`, `mainthread-work-breakdown`, `network-requests`, `server-response-time`, `unused-javascript`, `unminified-javascript`, `bootup-time`. `cls-culprits-insight` names what moved. `interaction-to-next-paint` is listed in both and is filled only in timespan mode.
 
 ### Step 6: Cross-Check with Field/Crawler Data (Spernakit)
 
@@ -309,7 +331,7 @@ Here is an example of what the final report should look like after processing tw
 
 ### Business-Focused Lighthouse Performance Analysis for `https://example.com`
 
-Comparative analysis of Lighthouse v12 reports for desktop and mobile, run on `2026-04-22` (mobile: Moto G Power emulation, 4× CPU throttling; desktop: default Lighthouse desktop profile).
+Comparative analysis of Lighthouse 13 reports for desktop and mobile, run on `2026-12-01` against the production build (mobile: Moto G Power emulation, 4× CPU throttling; desktop: default Lighthouse desktop profile; median of five runs each).
 
 #### Executive Summary
 
@@ -323,28 +345,28 @@ The site scores **92** on desktop and **65** on mobile. The 27-point gap indicat
 
 #### Business Impact Dashboard
 
-| Metric             | Current State         | Risk                             | Impact                                 |
-| ------------------ | --------------------- | -------------------------------- | -------------------------------------- |
-| Mobile Performance | 65/100 (Poor)         | HIGH: user abandonment           | Slow first impression on mobile users  |
-| Core Web Vitals    | LCP failing on mobile | MEDIUM: discoverability (if SEO) | Public deploys: ranking signal penalty |
-| User Experience    | Degraded on mobile    | HIGH: perceived tool quality     | Users may prefer alternatives          |
+| Metric             | Current State              | Risk                             | Impact                                 |
+| ------------------ | -------------------------- | -------------------------------- | -------------------------------------- |
+| Mobile Performance | 65/100 (Needs improvement) | HIGH: user abandonment           | Slow first impression on mobile users  |
+| Core Web Vitals    | LCP failing on mobile      | MEDIUM: discoverability (if SEO) | Public deploys: ranking signal penalty |
+| User Experience    | Degraded on mobile         | HIGH: perceived tool quality     | Users may prefer alternatives          |
 
 #### Overall Score Comparison
 
 | Category        | Mobile | Desktop | Interpretation                      |
 | --------------- | :----: | :-----: | ----------------------------------- |
-| **Performance** |   65   |   92    | CRITICAL on mobile                  |
-| Accessibility   |   95   |   95    | Good: legal compliance maintained   |
-| Best Practices  |  100   |   100   | Excellent: no hygiene issues        |
+| **Performance** |   65   |   92    | Needs improvement on mobile         |
+| Accessibility   |   95   |   95    | Good: one failed check, to be named |
+| Best Practices  |  100   |   100   | Good: all automated checks passed   |
 | SEO             |  100   |   100   | Good: non-performance SEO is strong |
 
 #### Core Web Vitals & Performance Metrics
 
 | Metric                          |   Mobile   | Desktop | Verdict                   |
 | ------------------------------- | :--------: | :-----: | ------------------------- |
-| First Contentful Paint (FCP)    |    1.8s    |  0.9s   | Mobile: needs improvement |
+| First Contentful Paint (FCP)    |    2.1s    |  0.9s   | Mobile: needs improvement |
 | Largest Contentful Paint (LCP)  |  **3.5s**  |  1.4s   | **FAILING on mobile**     |
-| Speed Index (SI)                |    2.9s    |  1.2s   | Mobile: needs improvement |
+| Speed Index (SI)                |    4.2s    |  1.2s   | Mobile: needs improvement |
 | Total Blocking Time (TBT)       | **280 ms** |  45 ms  | Mobile: needs improvement |
 | INP (field, via CrUX/crawltest) |   240 ms   |  80 ms  | Mobile: needs improvement |
 | Cumulative Layout Shift (CLS)   |    0.01    |  0.01   | Passing                   |
@@ -352,7 +374,7 @@ The site scores **92** on desktop and **65** on mobile. The 27-point gap indicat
 #### Priority Action Plan
 
 1. **Optimize and Defer Images (Critical)**: hero banner drives LCP.
-    - **Action:** Serve AVIF/WebP, set explicit width/height, `loading="lazy"` below fold.
+    - **Action:** Serve AVIF/WebP, set explicit width/height, load the hero eagerly with `fetchpriority="high"`, and use `loading="lazy"` only below the fold.
     - **Estimated savings:** 1.2s
     - **CWV linkage:** Directly improves LCP.
 
@@ -370,15 +392,15 @@ The site scores **92** on desktop and **65** on mobile. The 27-point gap indicat
 
 **Mobile Top 3:**
 
-1. Properly size images (Est. Savings: 1.5s)
-2. Eliminate render-blocking resources (Est. Savings: 650ms)
-3. Reduce unused JavaScript (Est. Savings: 420ms)
+1. `image-delivery-insight`: smaller hero image (Est. Savings: 1.2s)
+2. `render-blocking-insight`: two stylesheets (Est. Savings: 650ms)
+3. `unused-javascript`: vendor chunk (Est. Savings: 420ms)
 
 **Desktop Top 3:**
 
-1. Properly size images (Est. Savings: 0.4s)
-2. Reduce initial server response time (Est. Savings: 0.2s)
-3. Avoid chaining critical requests (Est. Savings: 0.2s)
+1. `image-delivery-insight`: smaller hero image (Est. Savings: 0.4s)
+2. `document-latency-insight`: server response time (Est. Savings: 0.2s)
+3. `network-dependency-tree-insight`: chained requests (no estimate; names LCP)
 
 ---
 
@@ -387,6 +409,8 @@ The site scores **92** on desktop and **65** on mobile. The 27-point gap indicat
 ### Critical Checks
 
 - [ ] Lighthouse version recorded; reports from < v11 flagged (no INP support)
+- [ ] The measured build identified; performance numbers come from a production build
+- [ ] The page on screen (`finalDisplayedUrl`) is the page the report names
 - [ ] Core Web Vitals passing (LCP ≤ 2.5s, INP ≤ 200ms, CLS ≤ 0.1)
 - [ ] Mobile Performance score ≥ 70¹
 - [ ] No render-blocking resources with > 1s impact
@@ -399,7 +423,7 @@ The site scores **92** on desktop and **65** on mobile. The 27-point gap indicat
 
 - [ ] Both mobile AND desktop reports analyzed
 - [ ] Top 3 opportunities identified per platform with CWV linkage
-- [ ] Accessibility score ≥ 90
+- [ ] Accessibility score ≥ 90, and every failed accessibility audit listed by id
 - [ ] SEO score ≥ 90 (for publicly indexed deployments)
 - [ ] Crawltest field data consulted for multi-page context (if spernakit project)
 
@@ -427,7 +451,9 @@ The site scores **92** on desktop and **65** on mobile. The 27-point gap indicat
 ## Executive Summary
 
 **Status**: [MEASURED | CRAWLTEST-ONLY | SKIPPED / data-unavailable]
-**URL**: [finalUrl]
+**URL**: [requestedUrl → finalDisplayedUrl]
+**Build measured**: [production preview / deployed / development server, with commit]
+**Runs per profile**: [number; median reported when more than one]
 **Artifacts parsed**: [mobile JSON, desktop JSON, logs/crawltest.json]
 **Lighthouse versions**: [versions from artifacts]
 **Fetch times**: [timestamps]
@@ -463,6 +489,7 @@ Do not include scores, issue counts, or recommendations.
 ## Deliverables
 
 - A Lighthouse report at `.aidd/audit-reports/LIGHTHOUSE-YYYY-MM-DD.md`.
+- In an aidd run, an `instruments` entry for every artifact a number came from.
 - The mobile and desktop Lighthouse JSON artifacts when available, or a clear note that only `logs/crawltest.json` was available.
 - A result declaring the audit unavailable, with the attempted acquisition steps as its reason, when no measurement artifact can be produced.
 - Feature.json remediation entries only for findings supported by parsed artifacts and deduplicated against existing backlog items.

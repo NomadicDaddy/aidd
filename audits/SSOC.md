@@ -1,7 +1,7 @@
 ---
 title: 'Shared vs Page UI Separation Audit'
-last_updated: '2026-10-01'
-version: '1.6'
+last_updated: '2026-12-26'
+version: '1.7'
 category: 'Frontend'
 priority: 'Medium'
 estimated_time: '1-2 hours'
@@ -30,8 +30,8 @@ lifecycle: 'specialized'
 
 **Requirements**
 
-- `bun run smoke:qc` must pass as a baseline before auditing
-- Boundary violations must be resolved before the audit is considered complete
+- Record the state of the target's gate from matching existing evidence; a red or missing gate result does not stop this audit, and a green one does not answer it
+- Every boundary violation is reported. The audit reports and does not repair, so it is complete when each violation is recorded
 
 ## Table of Contents
 
@@ -71,41 +71,41 @@ This audit fully applies to the Spernakit template and the apps derived from it 
 
 Read the target's own `package.json` files for the versions in use.
 
-| Concept            | Spernakit Implementation                                                                                                                                                                                                                  |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frontend framework | React with React Compiler (automatic memoization)                                                                                                                                                                                         |
-| Bundler            | Vite                                                                                                                                                                                                                                      |
-| Server state       | TanStack Query (query keys, optimistic updates, invalidation)                                                                                                                                                                             |
-| Client state       | Zustand stores in `frontend/src/stores/`                                                                                                                                                                                                  |
-| UI primitives      | shadcn/ui in `frontend/src/components/ui/` (direct imports, no barrel)                                                                                                                                                                    |
-| Path alias         | `@/` resolves to `frontend/src/` (Spernakit and derived apps; aidd has no alias)                                                                                                                                                          |
-| Page registration  | Pages imported in `frontend/src/routes/lazyPages.ts`, route objects in `frontend/src/routes/routeGroups.tsx` and `settingsRoutes.tsx` (aidd: `frontend/src/App.tsx`)                                                                      |
-| API and utilities  | API modules in `frontend/src/api/`, utilities in `frontend/src/lib/`. Neither Spernakit nor aidd has a `frontend/src/services/` directory                                                                                                 |
-| Hooks              | All hooks live in `frontend/src/hooks/`; domain subdirectories are at most one level deep. STACK.md currently says 3+ related hooks while DEVELOPMENT.md says 2+; do not score that upstream documentation conflict as derived-app drift. |
-| Testing            | Spernakit and derived apps: `crawltest` + `smoke:qc` only, no unit-test framework by design. aidd: `bun:test` unit tests run in `smoke:qc` and CI                                                                                         |
+| Concept            | Spernakit Implementation                                                                                                                                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend framework | React with React Compiler (automatic memoization)                                                                                                                                                                 |
+| Bundler            | Vite                                                                                                                                                                                                              |
+| Server state       | TanStack Query (query keys, optimistic updates, invalidation)                                                                                                                                                     |
+| Client state       | Zustand stores in `frontend/src/stores/`                                                                                                                                                                          |
+| UI primitives      | shadcn/ui in `frontend/src/components/ui/` (direct imports, no barrel)                                                                                                                                            |
+| Path alias         | `@/` resolves to `frontend/src/` (Spernakit and derived apps; aidd has no alias)                                                                                                                                  |
+| Page registration  | Pages imported in `frontend/src/routes/lazyPages.ts`, route objects in `frontend/src/routes/routeGroups.tsx` and `settingsRoutes.tsx` (aidd: `frontend/src/App.tsx`)                                              |
+| API and utilities  | API modules in `frontend/src/api/`, utilities in `frontend/src/lib/`. Neither Spernakit nor aidd has a `frontend/src/services/` directory                                                                         |
+| Hooks              | Shared hooks live in `frontend/src/hooks/`, with a domain subdirectory (one level at most) for 2 or more related hooks. A hook that one page domain uses stays beside its page; see [Import Rules](#import-rules) |
+| Testing            | Spernakit and derived apps: `crawltest` + `smoke:qc` only, no unit-test framework by design. aidd: `bun:test` unit tests run in `smoke:qc` and CI                                                                 |
 
 ### React Compiler Note
 
-React Compiler handles automatic memoization - **do not** add manual `React.memo`, `useMemo`, or `useCallback` to shared components unless profiling proves the compiler misses a hot path. See `STACK.md` for details.
+React Compiler handles automatic memoization - **do not** add manual `React.memo`, `useMemo`, or `useCallback` to shared components unless profiling proves the compiler misses a hot path. In Spernakit and derived apps `check:feature-integration` fails on manual memoization in a file without a file-level `'use no memo'` directive. See `STACK.md` for details.
 
 ## Pre-Audit Setup
 
 Before beginning the audit, prepare search commands to identify boundary violations:
 
-> **Note**: The `grep` commands below are diagnostic aids for manual scanning. The canonical reachability gate is `bun run check:feature-integration` (part of `smoke:qc`), which detects unwired routes and orphan pages. In Spernakit and derived apps the same gate also fails on a shared module under `components/`, `hooks/`, `lib/` or `stores/` that imports from `pages/`, and on the forbidden skeleton import path; read the header of `scripts/check-feature-integration.ts` in the target for the checks it really runs. aidd's gate covers registration only. Always scan **both** `*.tsx` and `*.ts` - hooks, API modules, and constants that bridge boundaries live in `.ts` files, not just `.tsx`.
+> **Note**: The `grep` commands below are diagnostic aids for manual scanning. The canonical reachability gate is `bun run check:feature-integration` (part of `smoke:qc`), which detects unwired routes and orphan pages. In Spernakit and derived apps the same gate also fails on a shared module under `components/`, `hooks/`, `lib/` or `stores/` that imports from `pages/`, and on the forbidden skeleton import path. It does not look at `api/`, `utils/` or `routes/`; route files import pages by design. Read the header of `scripts/check-feature-integration.ts` in the target for the checks it really runs. aidd's gate covers registration only. Always scan **both** `*.tsx` and `*.ts` - hooks, API modules, and constants that bridge boundaries live in `.ts` files, not just `.tsx`.
 
 > **Absence checks need a control**: steps 2 to 4 pass by printing nothing. Before reading an empty result as clean, run the same search for something known to be present (for example an import that page files certainly contain) to show the pattern and the paths work in this target and this shell. The `grep` forms need a POSIX shell; on Windows PowerShell use `rg` or the agent's search tool.
 
-1. **Run quality checks**: `bun run smoke:qc` must pass to establish a clean baseline.
-2. **Scan for shared → page imports** (should be zero). Scan every shared directory, not only `components/`:
+1. **Record the gate state**: use a matching earlier result of the target's gate where one exists. Do not run the full gate for this audit; it does not prove the boundary (see [Testing & Linting](#testing--linting)).
+2. **Scan for shared → page imports** (should be zero). Scan every shared directory the target has, not only `components/` (aidd has no `utils/`):
     ```bash
-    grep -rE "from ['\"].*pages/" frontend/src/components/ frontend/src/hooks/ frontend/src/lib/ frontend/src/stores/ frontend/src/api/ --include="*.tsx" --include="*.ts"
+    grep -rE "(from|import\() ?['\"].*pages/" frontend/src/components/ frontend/src/hooks/ frontend/src/lib/ frontend/src/stores/ frontend/src/api/ frontend/src/utils/ --include="*.tsx" --include="*.ts"
     ```
 3. **Scan for cross-page imports** (cross-domain hits should be zero). Both commands produce candidates, not findings: review each hit and keep only those where the importing file's page domain differs from the imported one. An import within the same domain is fine, whether written as `@/pages/<same-domain>/...` or as `../` inside a nested page directory. The alias form applies to Spernakit and derived apps. The relative form is how a page directory reaches a sibling (`../<other-domain>/...`) and is the only form in aidd, which has no alias; it leaves out relative imports of the shared directories.
     ```bash
     grep -rE "from ['\"]@/pages/" frontend/src/pages/ --include="*.tsx" --include="*.ts"
     grep -rE "from ['\"](\.\./)+" frontend/src/pages/ --include="*.tsx" --include="*.ts" \
-      | grep -vE "from ['\"](\.\./)+(components|hooks|lib|stores|api|types)/"
+      | grep -vE "from ['\"](\.\./)+(components|hooks|lib|stores|api|types|utils)/"
     ```
 4. **Scan for barrel file boundary blurring**:
     ```bash
@@ -126,7 +126,8 @@ Before beginning the audit, prepare search commands to identify boundary violati
 - Place reusable UI under the appropriate components directory:
     - `components/ui/` - shadcn/ui primitives (installed via CLI, not hand-edited)
     - `components/shared/` - application-level shared components (used by 2+ features)
-    - `components/layout/` - layout shell components (sidebar, header, nav, workspace switcher)
+    - `components/layout/` - layout shell components (sidebar, header, nav)
+    - `components/<domain>/` - app-wide components of one cross-cutting domain that the shell or several pages use (Spernakit: `auth/`, and `workspace/` with the workspace switcher; aidd: `terminal/`)
 - Place page-scoped UI under `src/pages/<route>/...` (e.g., `src/pages/users/UserTable`).
 - Keep API types in `src/api/types/` (directory) or `src/api/types.ts` (single file) - choose by app scale; a single-file type module is appropriate for small self-hosted single-team apps and is not a violation. Keep page-only composite types in `src/pages/<route>/types.ts`.
 
@@ -137,10 +138,16 @@ Before beginning the audit, prepare search commands to identify boundary violati
 - Shared components must never import from `src/pages/...`.
 - Non-component shared code (hooks, API modules, `lib/` utilities, stores) must never import from
   `src/pages/...`. Page-local helpers stay in the page domain until a second genuine consumer
-  justifies promotion to `hooks/`, `api/`, or `lib/`. All hooks live under
-  `frontend/src/hooks/` (never `pages/*/hooks/`) and domain folders are at most one level deep.
-  STACK.md currently says 3+ related hooks while DEVELOPMENT.md says 2+; report that once as
-  upstream documentation drift and do not file either threshold as an application defect.
+  justifies promotion to `hooks/`, `api/`, or `lib/`.
+- Hooks are placed by who uses them (Spernakit and derived apps, stated in STACK.md and
+  DEVELOPMENT.md; aidd also keeps page-local hooks beside their pages):
+    - Used by two or more page domains, or by shared components or layout: `frontend/src/hooks/`,
+      in a domain subdirectory once a domain has 2 or more related hooks, one level deep at most.
+    - Used by one page domain: beside its page as `pages/<domain>/use<Name>.ts(x)`, not in a
+      `pages/<domain>/hooks/` directory. A hook that imports page-local modules must stay there.
+      A hook beside its page is not a finding; one that a second page domain imports is. A
+      one-domain hook that still sits in `hooks/` is Low at most.
+    - Private to one shared component: in that component's own directory.
 - Page components may import shared components, hooks, API modules, and utilities.
 
 ## Shared Component Criteria
@@ -181,7 +188,7 @@ Before beginning the audit, prepare search commands to identify boundary violati
 - Skeletons/loaders that can be reused belong in `components/shared/`.
 - Build-enforced in Spernakit and derived apps (per DEVELOPMENT.md, checked by `check-feature-integration.ts`): shared skeletons must be imported via the DIRECT subdirectory path `@/components/shared/skeletons/<Name>`; a barrel re-export at `@/components/shared/<Name>` FAILS the build. aidd's gate has no skeleton check; apply the placement rule there by reading the imports.
 - Keep action buttons and semantics consistent (e.g., `onClose`, `onSubmit`, `isPending`).
-- React Compiler handles memoization automatically - do not add manual `React.memo`, `useMemo`, or `useCallback` unless profiling proves the compiler misses a hot path.
+- React Compiler handles memoization automatically; see [React Compiler Note](#react-compiler-note).
 
 ## Testing & Linting
 
@@ -207,6 +214,7 @@ Before beginning the audit, prepare search commands to identify boundary violati
 - [ ] **High**: Layout components may use useNavigate/useLocation (expected route coupling, unlike shared components)
 - [ ] **Medium**: No barrel file re-exports that blur the shared/page boundary
 - [ ] **Medium**: Shared components used by 2+ features (not single-feature misplacements)
+- [ ] **Medium**: Hooks sit where their users put them: shared in `hooks/`, one-domain hooks beside their page, none imported across page domains
 - [ ] **Medium**: Props contracts are narrow and stable for shared components
 - [ ] **Low**: Skeletons and reusable loaders are in `components/shared/`, not duplicated in pages
 - [ ] **Low**: Shared skeletons imported via the DIRECT path `@/components/shared/skeletons/<Name>` (Spernakit and derived apps, build-enforced by `check-feature-integration.ts`); no barrel re-export at `@/components/shared/<Name>`
@@ -369,13 +377,15 @@ Recommended: [Date] (Quarterly for active development)
 
 ### Success Criteria
 
+These describe a healthy target after remediation. They are not conditions for finishing the audit.
+
 - [ ] 0 shared components importing from `src/pages/...`
 - [ ] 0 cross-page directory imports
 - [ ] 0 single-feature components misplaced in `components/shared/`
 - [ ] All shared components use generic props with no route coupling
-- [ ] `bun run smoke:qc` passes after all fixes
+- [ ] The gate the target's own rules require passes after the fixes
 
 ---
 
-**Version**: 1.6
-**Last Updated**: 2026-10-01
+**Version**: 1.7
+**Last Updated**: 2026-12-26

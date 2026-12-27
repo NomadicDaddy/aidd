@@ -1,7 +1,7 @@
 ---
 title: 'Comprehensive Code Hygiene Audit'
-last_updated: '2026-10-25'
-version: '2.5'
+last_updated: '2026-12-26'
+version: '2.6'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -20,7 +20,7 @@ Execute a comprehensive code hygiene audit by running multiple static analysis t
 
 **Critical Priorities**
 
-- **Zero circular dependencies**: Circular imports break tree-shaking and create fragile coupling
+- **No harmful circular dependencies**: a runtime cycle can leave a module half-initialized; a type-only cycle has no runtime effect
 - **Zero missing dependencies**: Unlisted deps cause runtime failures in clean installs
 - **Low duplication**: Target <5% code duplication (JSCPD)
 - **Zero unused dependencies**: Bloats bundle size and install time
@@ -80,21 +80,23 @@ bunx jscpd --version
 bunx madge --version
 ```
 
-> **Tool version capture is mandatory**: Resolve and record the actual Knip, JSCPD, and Madge versions at run time. Some targets pin Knip in `package.json`; others resolve it through `bunx`. JSCPD and Madge are intentionally run through `bunx`, so they resolve to whatever version is fetched at run time; duplication % and circular-dep output are therefore non-deterministic across runs and apps. Record every resolved version on the Report Template's "Tool versions" line for every run (this is required, not optional).
+> **Tool version capture is mandatory**: Resolve and record the actual Knip, JSCPD, and Madge versions at run time. Some targets pin Knip in `package.json`; others resolve it through `bunx`. JSCPD and Madge are usually not installed and run through `bunx`, so they resolve to whatever version is fetched at run time; duplication % and circular-dep output are therefore non-deterministic across runs and apps. Record every resolved version on the Report Template's "Tool versions" line for every run (this is required, not optional).
 
 ### Verification Commands
 
 ```bash
-# Record an authorized quality baseline or reuse matching evidence; report failures without fixing them
-bun run smoke:qc
+# Record an authorized quality baseline or reuse matching evidence; report failures without fixing them.
+# The full `smoke:qc` is for the cases the target's own rules name.
+bun run smoke:qc:fast
 
 # Quick smoke test — if these run without errors, tools are ready
 # (no POSIX pipes — these commands run as-is in PowerShell or bash)
 bunx knip --no-exit-code
-bunx madge --extensions ts,tsx --ts-config tsconfig.json --circular frontend/src backend/src
+# Run Madge from the folder whose tsconfig.json defines the path aliases (see Phase 1.3)
+bunx madge --extensions ts,tsx --ts-config tsconfig.json --warning --circular src
 ```
 
-> **`smoke:qc` already covers some hygiene surface**: The `smoke:qc` pipeline (canonical step list in `scripts/smokestack/smokestack.json` in aidd; do not quote a fixed step count, it drifts) already runs `lint` (with `eslint-plugin-unused-imports`) and `check:env-spread`. So **dead/unused imports** and the **`.env`/`process.env` invariant** are pre-enforced by the quality gate. Knip's incremental value over `lint` is unused **files, exports, types, and dependencies**; do not re-report unused imports as a HYGIENE finding when `smoke:qc` is green.
+> **`smoke:qc` already covers some hygiene surface**: In aidd, Spernakit and apps that take the same gate, the canonical step list is `scripts/smokestack/smokestack.json` (`bun run smoke:qc -- --list` prints it; do not quote a fixed step count, it drifts). It runs `lint` (with `eslint-plugin-unused-imports`), `check:dead-code` (Knip, with the project's own config) and `check:env-spread`. Do not re-report unused imports when that gate is green. Knip in the gate leaves less to find, not nothing: read the config's `rules` and `ignore` entries, because an issue type set to `warn` or `off` never fails the gate, and check that each ignored file, dependency or export still needs its entry.
 
 ## Phase 1: Execute Analysis Tools
 
@@ -104,7 +106,8 @@ Run the following tools against the codebase and capture their complete output:
 
 - [ ] **Run Knip**: `bunx knip`, the primary tool for dead code and dependency analysis
     - Capture: unused files, unused exports, unused dependencies, missing dependencies, unused types
-    - If Knip reports configuration hints, address them first to reduce false positives
+    - If Knip reports configuration hints, account for them first: a hint often means that an entry file is missing or an ignore entry is stale. Report the config change; the audit does not make it
+    - A file run by path (spawned by a test, a hook or another process, or named in a config string) has no import for Knip to follow. Search for its file name before calling it unused, and recommend an `entry` pattern rather than an ignore
     - Cross-reference unused files with Madge orphan output (Phase 1.3) for confirmation
 
 > For comprehensive manual dead-code analysis beyond what automated tools detect, run the [DEAD_CODE.md](./DEAD_CODE.md) audit separately. For detecting fully-built but unwired features ("Cathedrals"), run [FEATURE_INTEGRATION.md](./FEATURE_INTEGRATION.md).
@@ -130,32 +133,38 @@ CRUD entity pages are the #1 source of duplication across Spernakit applications
 
 ### 3. Module Dependency Analysis
 
-- [ ] **Run Madge (Circular Dependencies)**: `bunx madge --extensions ts,tsx --ts-config tsconfig.json --circular frontend/src backend/src`
+Run Madge once per workspace, from the workspace's own folder, so that `tsconfig.json` is the file that defines its path aliases. Spernakit has no root `tsconfig.json`, and its `@/` alias is defined in `frontend/tsconfig.json`; without the right file, Madge drops aliased imports, so cycles go missing and live modules look like orphans. Imports between workspaces go through package names, so confirm that one known cross-workspace edge and one known aliased edge are in the graph. Repeat the commands for every source root, `shared/src` and `scripts` included.
+
+- [ ] **Run Madge (Circular Dependencies)**: `bunx madge --extensions ts,tsx --ts-config tsconfig.json --warning --circular src`
     - Capture: all circular dependency chains
     - Separate runtime cycles from type-only edges. File a finding only after tracing an actual initialization, correctness or maintenance problem; severity follows impact, not the presence of a graph cycle alone
 
-- [ ] **Run Madge (Orphan Modules)**: `bunx madge --extensions ts,tsx --ts-config tsconfig.json --orphans frontend/src backend/src`
-    - Capture: files that are never imported
+- [ ] **Run Madge (Orphan Modules)**: `bunx madge --extensions ts,tsx --ts-config tsconfig.json --warning --orphans src`
+    - Capture: files that are never imported. Entry points, tests and command-line scripts are expected here
     - Cross-reference with Knip unused files for confirmation
 
-- [ ] **Run Madge (Leaf Modules)**: `bunx madge --extensions ts,tsx --ts-config tsconfig.json --leaves frontend/src backend/src`
+- [ ] **Run Madge (Leaf Modules)**: `bunx madge --extensions ts,tsx --ts-config tsconfig.json --warning --leaves src`
     - Capture: files that don't import anything (potential utility candidates)
     - Severity: **Informational**; leaf modules are not necessarily problems
 
 > **Madge instrument validity**: Every Madge analysis must emit a processed-file count, and the
 > report must record it. `Processed 0 files` invalidates the instrument even when Madge exits zero;
-> correct the scope or TypeScript configuration and rerun it before drawing conclusions.
+> correct the scope or TypeScript configuration and rerun it before drawing conclusions. A skipped
+> file or unresolved import listed by `--warning` is a hole in the graph: explain each one.
 
 ## Configuration & Module-Style Hygiene
 
-These stack-level invariants (`docs/template/STACK.md` in the target repository) are **already enforced by `smoke:qc` and owned by other audits**; HYGIENE does not re-run grep checks for them. Confirm the gate is green and delegate any deeper analysis; do not invent undocumented checks under HYGIENE.
+These stack-level invariants (`docs/template/STACK.md` in the target repository) are **already enforced by the gate or the commit hook and owned by other audits**; HYGIENE does not re-run grep checks for them. Confirm that the target runs the named check and that it is green, and delegate any deeper analysis; do not invent undocumented checks under HYGIENE.
 
-| Invariant                                                        | Enforced by                        | Owning audit                         |
-| ---------------------------------------------------------------- | ---------------------------------- | ------------------------------------ |
-| JSON-only config / no `.env` / single approved `process.env` use | `check:env-spread` (in `smoke:qc`) | [SECURITY.md](./SECURITY.md)         |
-| No hardcoded secrets in committed config or source               | secret scanning                    | [SECURITY.md](./SECURITY.md)         |
-| Named exports only (no stray `export default`)                   | `lint` (in `smoke:qc`)             | [CODE_QUALITY.md](./CODE_QUALITY.md) |
-| ESM only (no `require()` / `module.exports`)                     | `lint` (in `smoke:qc`)             | [CODE_QUALITY.md](./CODE_QUALITY.md) |
+| Invariant                                                               | Enforced by                                               | Owning audit                         |
+| ----------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------ |
+| JSON-only config / environment read only in the approved config modules | the environment-read check in Spernakit's `smoke:qc`      | [SECURITY.md](./SECURITY.md)         |
+| Child processes do not receive the whole parent environment             | `check:env-spread` (in `smoke:qc`)                        | [SECURITY.md](./SECURITY.md)         |
+| No hardcoded secrets in committed config or source                      | the leak guard in the pre-commit hook, on the staged diff | [SECURITY.md](./SECURITY.md)         |
+| Named exports only (no stray `export default`)                          | `lint` (in `smoke:qc`)                                    | [CODE_QUALITY.md](./CODE_QUALITY.md) |
+| ESM only (no `require()` / `module.exports`)                            | `lint` (in `smoke:qc`)                                    | [CODE_QUALITY.md](./CODE_QUALITY.md) |
+
+> **What the leak guard proves**: the gate step `check:leak-guard` tests the guard against planted fixtures; it does not scan the repository. The scan is the hook's, and it sees only what a commit adds, so a green gate says nothing about secrets committed before the hook or with the hook skipped. The guard reads binary files as plain text only from smokestack 1.6; with an earlier delivery, a plain-text key inside a file that holds a zero byte passes. `scripts/smokestack/smokestack.lock` names the delivered smokestack commit, not a version; read the guard itself before relying on it.
 
 > **Delegation note**: If a finding requires deeper analysis (e.g. secret rotation, broad code-style enforcement), file it under [SECURITY.md](./SECURITY.md) or [CODE_QUALITY.md](./CODE_QUALITY.md) rather than expanding HYGIENE's scope.
 
@@ -163,16 +172,15 @@ These stack-level invariants (`docs/template/STACK.md` in the target repository)
 
 These patterns are consistently flagged by tools across Spernakit applications but are not actual issues. Verify before dismissing, but expect these to be false positives:
 
-| Pattern                                       | Tool       | Why it's a false positive                                                                                           |
-| --------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| `@fontsource-variable/*` reported unused      | Knip       | Imported in CSS (`@import`), not in JS; Knip only scans JS imports (also in `knip.json` `ignoreDependencies`)       |
-| `tw-animate-css` reported unused              | Knip       | Referenced via CSS `@import`; Knip only scans JS imports (also in `knip.json` `ignoreDependencies`)                 |
-| `tailwindcss` reported unused                 | Knip       | Imported in CSS (`@import "tailwindcss"`) or via `@tailwindcss/vite` plugin, not in JS (also in `knip.json`)        |
-| `@tailwindcss/vite` reported unused           | Knip       | Referenced in `vite.config.ts` plugins array, not a direct import                                                   |
-| Barrel file re-exports flagged by Knip        | Knip       | `index.ts` re-exports may appear unused if consumers import from the barrel; check Knip config for `entry` patterns |
-| Template-provided scripts (spernakit-browser) | Knip/Madge | Automation scripts from the Spernakit template; evaluate at template level, not per-app                             |
-| SQLite/PostgreSQL dual schema duplication     | JSCPD      | `schema/*.ts` and `schema-pg/*.ts` produce expected structural duplication; exclude from clone detection            |
-| Frontend/backend type mirroring               | JSCPD      | `frontend/src/api/types/` mirrors backend types by design (workspace isolation); architectural, not a clone         |
+| Pattern                                                                     | Tool       | Why it's a false positive                                                                                                                                                                              |
+| --------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tailwindcss`, `tw-animate-css` or `@fontsource-variable/*` reported unused | Knip       | They are imported from a stylesheet. Knip reads `.css` files in a Tailwind project, but only those its `project` patterns include: add `css` to the pattern instead of listing the packages as ignored |
+| Barrel file re-exports flagged by Knip                                      | Knip       | `index.ts` re-exports may appear unused if consumers import from the barrel; check Knip config for `entry` patterns                                                                                    |
+| Files run by path (hook helpers, spawned test helpers, process entries)     | Knip/Madge | Nothing imports them. Confirm the caller by file name, then list the file as an entry                                                                                                                  |
+| Template-provided scripts and generated UI components                       | Knip/Madge | They come from the Spernakit template; evaluate at template level, not per-app                                                                                                                         |
+| Shared gate scripts under `scripts/smokestack/`                             | All        | Delivered copies pinned by `scripts/smokestack/smokestack.lock`; never change them in the target. Report a real fault for the repository that delivers them                                            |
+| SQLite/PostgreSQL dual schema duplication                                   | JSCPD      | `schema/*.ts` and `schema-pg/*.ts` produce expected structural duplication; exclude from clone detection                                                                                               |
+| Frontend/backend type mirroring                                             | JSCPD      | `frontend/src/api/types/` mirrors backend types by design (workspace isolation); architectural, not a clone                                                                                            |
 
 **Template-origin files**: Use the target repository's `scripts/template-manifest.json` and
 `.templateoverrides` to classify template infrastructure. If a listed file is genuinely unused,
@@ -237,7 +245,7 @@ Assign priority levels based on:
 
 ### Configuration & Module-Style (delegated to `smoke:qc` + owning audits)
 
-- [ ] `smoke:qc` is green: `check:env-spread` (`.env`/`process.env` invariant) and `lint` (named-exports-only, ESM-only) passed; deeper issues filed under [SECURITY.md](./SECURITY.md) / [CODE_QUALITY.md](./CODE_QUALITY.md), not expanded under HYGIENE
+- [ ] The gate steps that cover this audit are green, from a matching earlier result where one exists: the environment-read check where the target has one, `check:env-spread` and `lint` (named-exports-only, ESM-only) passed; deeper issues filed under [SECURITY.md](./SECURITY.md) / [CODE_QUALITY.md](./CODE_QUALITY.md), not expanded under HYGIENE
 
 ### Consolidation
 
@@ -246,7 +254,7 @@ Assign priority levels based on:
 - [ ] Findings categorized and prioritized
 - [ ] Remediation plan created with effort estimates
 - [ ] Feature.json files created for high-priority findings
-- [ ] Audit artifacts are not future-dated and committed report metadata is sane (aidd-specific: run/reference `check-audit-artifact-hygiene`; optional for non-aidd apps)
+- [ ] Audit artifacts are not future-dated and committed report metadata is sane (run/reference `check:audit-artifact-hygiene` where the target has it; it skips, and proves nothing, when there are no reports to read)
 
 ## Report Template
 
@@ -271,7 +279,7 @@ Assign priority levels based on:
 
 - **Duplication rate**: {n}% (target: <5%)
 - **Madge processed files**: {n} (must be greater than 0)
-- **Circular dependencies**: {n} (target: 0)
+- **Circular dependencies**: {n} runtime, {n} type-only (target: 0 with a traced effect)
 - **Unused dependencies**: {n} (target: 0)
 - **Missing dependencies**: {n} (target: 0)
 - **Unused files**: {n}
@@ -315,7 +323,7 @@ Assign priority levels based on:
 
 ## Success Metrics
 
-- [ ] 0 circular dependencies
+- [ ] 0 circular dependencies with a traced effect
 - [ ] 0 missing dependencies
 - [ ] 0 unused dependencies
 - [ ] <5% code duplication (soft target - see exception below)
@@ -334,7 +342,7 @@ Assign priority levels based on:
 
 ## Notes
 
-- All tools run via `bunx`; no global installation required
+- All tools run from the project or via `bunx`; no global installation required
 - If a tool fails or is not applicable, document why and skip it
 - Filter known false positives before classifying findings
 - For template-origin files, evaluate at the template level; escalate to Spernakit if the fix belongs there
@@ -342,6 +350,6 @@ Assign priority levels based on:
 
 ---
 
-**Version**: 2.5
-**Last Updated**: 2026-10-25
-**Next Review**: 2027-01-25
+**Version**: 2.6
+**Last Updated**: 2026-12-26
+**Next Review**: 2027-03-26

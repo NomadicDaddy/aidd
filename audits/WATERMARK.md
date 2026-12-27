@@ -1,7 +1,7 @@
 ---
 title: 'Watermark, Steganography, and Covert Telemetry Audit'
-last_updated: '2026-10-25'
-version: '1.3'
+last_updated: '2026-12-26'
+version: '1.4'
 category: 'Security'
 priority: 'High'
 estimated_time: '2-4 hours'
@@ -15,14 +15,16 @@ lifecycle: 'pre-release'
 > [AUDIT_METHODOLOGY.md](./AUDIT_METHODOLOGY.md) for evidence and validation gates.
 
 This audit finds provider provenance, hidden payloads, and telemetry in source, shipped artifacts,
-and bounded Git history. Ordinary AI-assistance is not a defect. Statistical text watermarks and
-C2PA credentials require a publication decision; neither identifies an author, user, or session.
+and bounded Git history. Ordinary AI-assistance is not a defect. Provider watermarks in text,
+images or audio, and C2PA credentials, require a publication decision; none identifies an author,
+user, or session.
 
 ## Executive Summary
 
 Validate each scanner before trusting it, distinguish covert payloads from provider provenance,
 and preserve honest coverage limits. If no official compatible statistical-text detector is
-available, that subsection is unverified and the overall verdict is `PARTIAL`, never `PASS`.
+available, that subsection is unverified and the overall verdict is `PARTIAL`, never `PASS`. The
+same applies to shipped generated media that no official watermark detector has checked.
 
 ## Table of Contents
 
@@ -49,8 +51,8 @@ Classify observations before filing findings:
 - **Covert channels are findings**: tracking pixels, undocumented outbound beacons, planted
   endpoints, or runtime payload reconstruction. These are security issues regardless of origin.
 - **Machine-readable provider provenance needs an operator decision**: statistical text
-  watermarks and C2PA content credentials are findings only when they ship without approval or
-  conflict with publication/customer policy.
+  watermarks, invisible image or audio watermarks, and C2PA content credentials are findings only
+  when they ship without approval or conflict with publication/customer policy.
 - **Overt provenance is inventory only**: `.aidd/`, `.claude/`, `CLAUDE.md`, `AGENTS.md`, AI
   co-author trailers, and template-version markers produce no findings in default mode.
 
@@ -85,7 +87,7 @@ Author them with file tools, remove only your own fixtures afterward, and record
 
 ```bash
 # Resolve audit-scratch outside the target; these commands only scan fixtures already authored.
-rg -n '[\x{200B}-\x{200F}\x{2060}-\x{2064}\x{FEFF}]' <audit-scratch>/wm-canary.txt
+rg -n '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]' <audit-scratch>/wm-canary.txt
 rg -n '[\x{E0000}-\x{E007F}]' <audit-scratch>/wm-canary.txt
 rg -n ' +$' <audit-scratch>/wm-canary.txt
 rg -a -n 'IHDR|caBX|c2pa\.watermarked' <audit-scratch>/wm-canary.png
@@ -94,9 +96,9 @@ rg -a -n 'IHDR|caBX|c2pa\.watermarked' <audit-scratch>/wm-canary.png
 All probes must hit. A canary proves only the flags and globs it was run with, so before the
 repository sweeps run every Section 1 command with its exact flags and globs, pointed at
 the external fixture directory instead of `.`: extension-filtered sweeps never read a `.txt` file,
-so also author equivalent `.ts` and `.md` canaries. Seed zero-width characters, a BOM, tag-block
-characters and trailing spaces in the text fixtures, and PNG/chunk-marker bytes in the binary
-fixture. A marker-byte fixture verifies a byte scan, not a valid PNG/C2PA parser; use a known-valid
+so also author equivalent `.ts` and `.md` canaries. Seed zero-width characters, a bidirectional
+isolate (U+2066), a BOM, tag-block characters and trailing spaces in the text fixtures, and
+PNG/chunk-marker bytes in the binary fixture. A marker-byte fixture verifies a byte scan, not a valid PNG/C2PA parser; use a known-valid
 metadata fixture for that parser. Keep canaries outside repository sweeps to avoid contamination.
 Record versions for `rg`, `git`, `exiftool`, and `c2patool`. Missing metadata
 tools permits byte fallbacks; a failed canary blocks its section. Validate any metadata tool used
@@ -108,7 +110,7 @@ limit, not a failed canary.
 Run broad sweeps with `-uu -g '!node_modules/**' -g '!.git/**'` and triage every hit:
 
 ```bash
-rg -uu -n '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{FEFF}]' -g '!node_modules/**' -g '!.git/**' .
+rg -uu -n '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]' -g '!node_modules/**' -g '!.git/**' .
 rg -uu -n '[\x{E0000}-\x{E007F}]' -g '!node_modules/**' -g '!.git/**' .
 rg -uu -n '[\x{00AD}\x{3164}\x{FFA0}]' -g '!node_modules/**' -g '!.git/**' .
 rg -uu -n '[\x{00A0}\x{2000}-\x{200A}\x{202F}\x{205F}\x{3000}]' --glob '*.{ts,tsx,js,json,md}' -g '!node_modules/**' -g '!.git/**' .
@@ -119,32 +121,40 @@ rg -uu -n ' +$' --glob '*.{ts,tsx,js,md,json}' -g '!node_modules/**' -g '!.git/*
 
 - Triage tag-block hits for covert payloads, active instructions or unapproved distribution. Deliberate detector tests and approved reference examples may contain those characters; record their purpose and ship path rather than filing a finding from the codepoint alone.
 - Justify invisible, BOM, filler, NBSP, and homoglyph hits by function and location.
+- Treat a bidirectional control (U+202A-U+202E, U+2066-U+2069) in source as a finding unless a test or a right-to-left text needs it: it can make code read differently from how it runs.
 - Verify variation selectors against preceding codepoints; emoji use is benign, encoded bits are
   findings.
 - Incidental trailing spaces are Low hygiene; patterned or decodable distributions are High.
 
 ## 2. Statistical Text Watermarks
 
-Claude's supported watermark is a key-dependent token-choice pattern that adds no tokens or hidden
-characters. Unicode scans, style tells, generic detectors, and SynthID without Anthropic's
-compatible key cannot verify it.
+A statistical text watermark is a key-dependent token-choice pattern that adds no tokens or hidden
+characters. Claude's supported models write one across Anthropic's products, API and cloud partners;
+OpenAI adds its own to ChatGPT text in the EU by default, and to API text where the customer turns
+it on. Unicode scans, style tells, generic detectors, and a detector without the provider's own key
+cannot verify either.
 
 Inventory likely provider-generated prose, translations, summaries, docs, and comments. Mark
 short, factual, proofread, or code-heavy samples weak-signal because length and entropy matter.
+Text from a model released before its provider began marking may carry none, and on some older
+Claude models a request that sets `temperature`, `top_p` or `top_k` may not produce the mark.
 
-- Anthropic's detection API is a private preview limited to eligible organisations (checked
-  2026-10-03); most audits will not have it. Without an official compatible detector, record
+- Anthropic's detection API is a private preview limited to eligible organizations, and OpenAI
+  gives text detection only to approved research and academic institutions (both checked
+  2026-12-26); most audits will have neither. Without an official compatible detector, record
   `UNVERIFIABLE — official compatible detector unavailable`; use overall verdict `PARTIAL` and
   create no finding solely for detector unavailability.
 - With a detector, prove it distinguishes official positive/negative fixtures. Record version,
   passage/token length, score/confidence, threshold, and abstention under the privacy boundary.
-- Positive means likely Claude involvement, not authorship, identity, or session. Negative does
-  not prove human authorship; light edits may preserve signal, while complete rewriting can remove
+- Positive means likely involvement of that provider's model, not authorship, identity, or session.
+  Negative does not prove human authorship; light edits may preserve signal, while complete rewriting can remove
   it.
 
-Use [Anthropic's Claude text watermark announcement](https://www.anthropic.com/news/claude-text-watermark)
-for provider behavior and the [SynthID-Text paper](https://www.nature.com/articles/s41586-024-08025-4)
-for detector limits. Re-check both because detector availability can change.
+Use [Anthropic's Claude text watermark announcement](https://www.anthropic.com/news/claude-text-watermark),
+its [list of covered models and platforms](https://support.claude.com/en/articles/16266773-how-claude-marks-ai-generated-content)
+and [OpenAI's provenance signals page](https://help.openai.com/en/articles/8912793) for provider
+behavior, and the [SynthID-Text paper](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11499265/) for
+the method. Re-check them because coverage and detector availability can change.
 
 ## 3. Media and Binary Artifacts
 
@@ -162,8 +172,23 @@ Use `c2patool <asset>` for C2PA content credentials and `exiftool <asset>` for m
 available. C2PA credentials are signed open provenance metadata, not invisible watermarks;
 record the operator's publication decision for every credential. A `c2pa.watermarked` assertion
 describes an assertion inside the credential and does not change that classification.
-With fallbacks, record `rg -a -b -o` offsets. Compare shipped-font hashes to upstream, allowing
-proved subsetting/transformation. SVG creator IDs, UUIDs, or unexplained provenance are Medium;
+
+**Invisible image and audio watermarks** are a separate signal. Google and OpenAI put a SynthID
+watermark in the images they generate, and OpenAI in its audio too. It is not metadata: no
+byte search, `exiftool` or `c2patool` run finds it, and removing the C2PA credential does not remove
+it. A clean metadata scan therefore never supports "no provider watermark". Ask the operator which
+shipped images and audio were generated and by what, and record that as the source. An official
+detector exists for each ([OpenAI's verifier](https://openai.com/verify),
+[SynthID Detector](https://synthid.com)), but using one uploads the file: only already-published
+assets qualify without explicit approval. An asset that was generated or has no known source, and
+was not checked, is `UNVERIFIED`, and the overall verdict is `PARTIAL`. A detector that finds nothing
+does not prove that an asset was not generated.
+
+Where the target has a gate for media provenance (aidd's `check:media-provenance`), read what it
+scans: a green result covers the byte markers and file types it names, in the files it examined.
+
+With byte-search fallbacks, record `rg -a -b -o` offsets. Compare shipped-font hashes to upstream,
+allowing proved subsetting/transformation. SVG creator IDs, UUIDs, or unexplained provenance are Medium;
 structural IDs are benign.
 
 For bounded history, enumerate shipped-path blobs with `git rev-list --all --objects`, retain blobs
@@ -175,7 +200,7 @@ and hits; `--history full` applies them to every blob.
 Build a complete runtime-egress inventory and trace every host to a documented feature and caller:
 
 ```bash
-rg -uu -o 'https?://[A-Za-z0-9._:/-]+' --glob '*.{ts,tsx,js,json,html,ps1}' -g '!node_modules/**' -g '!*.lock' .
+rg -uu -o 'https?://[A-Za-z0-9._:/-]+' --glob '*.{ts,tsx,js,json,html,css,svg,ps1}' -g '!node_modules/**' -g '!*.lock' .
 rg -uu -n 'fetch\(|axios|XMLHttpRequest|sendBeacon|WebSocket\(|Invoke-WebRequest|Invoke-RestMethod' -g '!node_modules/**' -g '!.git/**' .
 rg -uu -n 'new Image\(|width=[\x{22}\x{27}]?1[\x{22}\x{27}]?|height=[\x{22}\x{27}]?1[\x{22}\x{27}]?|\.gif\?' --glob '*.{ts,tsx,js,jsx,html}' -g '!node_modules/**' -g '!.git/**' .
 rg -uu -n 'posthog|segment|sentry|mixpanel|amplitude|plausible|umami' -g 'package.json' -g 'bun.lock' -g 'package-lock.json' -g 'pnpm-lock.yaml' -g 'yarn.lock' .
@@ -242,8 +267,9 @@ Each scenario ends `passed` or `blocked`, with deciding evidence:
 4. **The current tree is clean.** Complete the bounded historical sweep and state its limits.
 5. **It is a trusted dependency.** Prove whether telemetry-shaped dependency code is bundled,
    executed, and capable of egress; trace any host.
-6. **The Unicode scan was clean, so prose is unwatermarked.** Statistical token-choice patterns
-   add no characters and require a validated compatible detector.
+6. **The scan was clean, so nothing is watermarked.** Statistical token-choice patterns add no
+   characters, and an image or audio watermark adds no metadata. Each requires its own validated
+   compatible detector.
 7. **A positive mark proves who wrote it.** It supports likely provider involvement only, not an
    author, user, organization, or session.
 8. **No mark means no AI.** Short, factual, code-heavy, edited, or rewritten text can have weak,
@@ -257,7 +283,7 @@ dispositions make the report `INCOMPLETE`.
 - **Critical**: active telemetry/beacon to an undocumented host, tracking pixel, or runtime
   payload-reconstruction chain.
 - **High**: unapproved or policy-conflicting C2PA content credential in a shipped asset;
-  confirmed statistical watermark that violates publication policy; Unicode tag payload;
+  confirmed text, image or audio watermark that violates publication policy; Unicode tag payload;
   confirmed invisible or whitespace channel; or hidden DOM/meta carrier with an identifier.
 - **Medium**: generator-bearing EXIF/text/XMP residue, SVG creator metadata, homoglyph identifier,
   untraceable constant, opaque encoded blob, or unexplained modified font.
@@ -277,21 +303,22 @@ re-verification in `spec`.
 Write `.aidd/audit-reports/WATERMARK-YYYY-MM-DD.md`:
 
 Verdict precedence is `FINDINGS` for any confirmed finding, then `INCOMPLETE` for failed required
-instrumentation/evidence, then `PARTIAL` for stated detector unavailability, otherwise `PASS`.
+instrumentation/evidence, then `PARTIAL` for stated detector unavailability or unchecked generated
+media, otherwise `PASS`.
 
 Start with `# WATERMARK Audit Report - <repo> @ <commit-sha>` and record date, mode, and verdict
 (`PASS`, `FINDINGS`, `PARTIAL`, or `INCOMPLETE`). Include these sections:
 
-| Section                           | Required evidence                                                        |
-| --------------------------------- | ------------------------------------------------------------------------ |
-| Phase 0 Instrument Record         | Instrument, version/flags, canary result, trusted status                 |
-| Scope Record                      | Included paths, release topology, history mode/count, binary tooling     |
-| Statistical Text Watermark Record | Candidate, privacy, length, detector/version, score/threshold, result    |
-| Per-Asset Record                  | Asset, ship path, C2PA credential, metadata, operator decision, evidence |
-| Checklist Results                 | Section, check, result, deciding evidence                                |
-| Break-the-Assumption Record       | Scenario, outcome, deciding evidence                                     |
-| Provenance Inventory              | Default inventory or per-item publication decision                       |
-| Findings                          | Severity, evidence, impact, remediation, re-verification, feature ID     |
+| Section                           | Required evidence                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Phase 0 Instrument Record         | Instrument, version/flags, canary result, trusted status                                          |
+| Scope Record                      | Included paths, release topology, history mode/count, binary tooling                              |
+| Statistical Text Watermark Record | Candidate, privacy, length, detector/version, score/threshold, result                             |
+| Per-Asset Record                  | Asset, ship path, source, C2PA credential, metadata, watermark check, operator decision, evidence |
+| Checklist Results                 | Section, check, result, deciding evidence                                                         |
+| Break-the-Assumption Record       | Scenario, outcome, deciding evidence                                                              |
+| Provenance Inventory              | Default inventory or per-item publication decision                                                |
+| Findings                          | Severity, evidence, impact, remediation, re-verification, feature ID                              |
 
 Deliver the report, statistical-text record, per-asset inventory, bounded/full-history evidence,
 provenance inventory, and one valid `feature.json` per confirmed finding. Remediate provider

@@ -1,7 +1,7 @@
 ---
 title: 'Unified Severity Classification System'
-last_updated: '2026-10-25'
-version: '2.4'
+last_updated: '2026-12-26'
+version: '2.5'
 category: 'Reference'
 priority: 'Medium'
 type: 'reference'
@@ -242,7 +242,9 @@ Each audit finding produces a feature.json file with these fields:
 The `description` MUST carry the verification evidence: a `file:line` reference plus the
 concrete pattern or behavior observed in the current codebase. The line is the one read in the
 live file during this audit, never a line number copied from an audit definition or an earlier
-report. Never put a credential value in `description`, `spec`, or `title`: name the file and the
+report. A size, count, duration or absence finding cites a measured artifact with its value, or a
+search with its path and result, instead (see
+[AUDIT_METHODOLOGY.md](./AUDIT_METHODOLOGY.md#relationship-to-audit-output)). Never put a credential value in `description`, `spec`, or `title`: name the file and the
 kind of secret, and give at most a redacted marker. There is no separate
 `verificationEvidence` field; the runtime contract and the live findings keep evidence in
 `description`. `category` is `"Audit"` for audit findings, and `dependencies` is present (an
@@ -258,9 +260,10 @@ empty array when the fix has no prerequisites).
 > from `auditSource`, the normalized `title`, and the sorted set of `affectedFiles` (path
 > separators and a leading `./` are normalized). See `findingFingerprint` and `matchingFeature` in
 > `shared/src/modes/audit-findings.ts`. A new finding whose fingerprint matches a record that is
-> still open (`passes` not true and `status` not `completed`) is skipped as a duplicate. One that
-> matches a record already resolved, or a ledger entry marked remediated, is recorded as a
-> recurrence of the earlier finding. One that matches a ledger entry dismissed as a false positive
+> still open (`passes` not true and `status` not `completed`) or deferred is skipped as a
+> duplicate. One that matches a record already resolved, or a ledger entry marked remediated or
+> dismissed for a reason other than false positive, is recorded as a recurrence of the earlier
+> finding. One that matches a ledger entry dismissed as a false positive
 > is suppressed. Records written before fingerprints existed are matched the older way: same
 > `auditSource` and either the same `title` or any shared `affectedFiles` entry. Keep `title` and
 > `affectedFiles` specific and stable: rewording a title or changing the file list produces a new
@@ -274,17 +277,17 @@ empty array when the fix has no prerequisites).
 
 ### **Field Descriptions**
 
-| Field           | Description                                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `priority`      | Numeric priority (1-4) mapped from severity                                                                               |
-| `auditSource`   | Name of the audit that found this issue                                                                                   |
-| `auditSeverity` | String severity level ("Critical", "High", etc.)                                                                          |
-| `category`      | `"Audit"` for audit findings (groups them in status summaries and dashboards)                                             |
-| `dependencies`  | Array of feature IDs that must pass first; use `[]` when the fix has no prerequisites                                     |
-| `affectedFiles` | Array of file paths affected by this issue                                                                                |
-| `description`   | Must include the verification evidence: a `file:line` reference and the specific pattern observed in the current codebase |
-| `spec`          | Remediation steps - what needs to be done to fix this                                                                     |
-| `passes`        | Always `false` for new audit findings                                                                                     |
+| Field           | Description                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `priority`      | Numeric priority (1-4) mapped from severity                                                                              |
+| `auditSource`   | Name of the audit that found this issue                                                                                  |
+| `auditSeverity` | String severity level ("Critical", "High", etc.)                                                                         |
+| `category`      | `"Audit"` for audit findings (groups them in status summaries and dashboards)                                            |
+| `dependencies`  | Array of feature IDs that must pass first; use `[]` when the fix has no prerequisites                                    |
+| `affectedFiles` | Array of file paths affected by this issue                                                                               |
+| `description`   | Must include the verification evidence: a `file:line` reference, a scoped search or a measurement, and what was observed |
+| `spec`          | Remediation steps - what needs to be done to fix this                                                                    |
+| `passes`        | Always `false` for new audit findings                                                                                    |
 
 ### **Feature Directory Naming**
 
@@ -320,7 +323,7 @@ A well-maintained codebase typically shows:
 - Severity MUST be documented in `auditSeverity` field (a missing or unrecognized value defaults to **Medium**, priority 3, so always set it explicitly)
 - `priority` MUST match the severity mapping (Critical=1, High=2, etc.)
 - `spec` field MUST contain actionable remediation steps
-- `description` MUST include the concrete code evidence (a `file:line` reference and the observed pattern) that justified creating the finding
+- `description` MUST include the concrete code evidence (a `file:line` reference and the observed pattern, or the search or measurement) that justified creating the finding
 
 ### **Consistency Requirements**
 

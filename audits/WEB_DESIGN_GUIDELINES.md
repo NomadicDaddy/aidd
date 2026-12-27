@@ -1,7 +1,7 @@
 ---
 title: 'Web Interface Guidelines Audit (Vercel)'
-last_updated: '2026-10-25'
-version: '1.9'
+last_updated: '2026-12-26'
+version: '2.0'
 category: 'Frontend'
 priority: 'High'
 estimated_time: '2-3 hours'
@@ -13,12 +13,14 @@ lifecycle: 'active'
 
 Based on
 [Vercel's Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md),
-synchronized against the current `command.md` source on 2026-10-25. Companion audit to
+synchronized against the current `command.md` source on 2026-12-26 (last changed upstream on
+2026-10-05). Companion audit to
 [REACT_BEST_PRACTICES.md](./REACT_BEST_PRACTICES.md) and
 [COMPOSITION_PATTERNS.md](./COMPOSITION_PATTERNS.md).
 
 Comprehensive UI quality and accessibility guide covering the current upstream checks across 17
-categories, plus one aidd-specific manual color-contrast check. It covers accessibility, forms,
+categories, plus two aidd-specific checks from WCAG 2.2 AA: color contrast (1.13) and target size
+(10.8). It covers accessibility, forms,
 animation, typography, performance, navigation, theming, and interaction patterns.
 
 ## Executive Summary
@@ -36,7 +38,7 @@ animation, typography, performance, navigation, theming, and interaction pattern
 
 **Impact Levels**
 
-- **CRITICAL**: Accessibility violations (screen reader breakage, keyboard traps)
+- **CRITICAL**: Accessibility violations that stop a user from completing a core task (keyboard traps, a sign-in or save that assistive technology cannot operate)
 - **HIGH**: Form UX, performance, navigation, focus states
 - **MEDIUM**: Animation, theming, content handling, and typography that affects readability or data comparison
 - **LOW**: Copy style, punctuation-only typography polish, minor visual polish
@@ -54,7 +56,10 @@ The notes below marked **Spernakit** apply only when the target derives from Spe
 
 ### React Compiler / Tailwind CSS 4 Note
 
-`babel-plugin-react-compiler` does NOT affect any of these upstream checks - they are all DOM/HTML/CSS concerns, not render optimization concerns. Tailwind CSS 4.3.x uses CSS-first configuration with `@theme` directive; `focus-visible:ring-*` and `text-wrap` utilities work differently from v3 - verify Tailwind v4 syntax when checking rules in Sections 2 (Focus States) and 5 (Typography).
+`babel-plugin-react-compiler` does NOT affect any of these upstream checks - they are all DOM/HTML/CSS concerns, not render optimization concerns. Tailwind CSS 4.3.x uses CSS-first configuration with `@theme` directive; two focus utilities changed meaning from v3, so check them in Section 2:
+
+- `outline-none` now sets `outline-style: none`, which also removes the outline in forced-colors mode (Windows High Contrast). The v3 behavior is called `outline-hidden`. Where the focus indicator is a `ring` (a box shadow, which forced-colors mode does not draw), the control needs `outline-hidden`, not `outline-none`.
+- `ring` is 1px wide in `currentColor`; it was 3px blue in v3. `ring-3` gives the old width.
 
 ### Spernakit-Specific Notes
 
@@ -62,15 +67,15 @@ Spernakit-derived targets only. Each row names how the template satisfies a rule
 
 | Guideline Area                          | Spernakit Context                                                                                                                                                                        |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Hydration safety                        | Spernakit is a client SPA - no SSR hydration. Rules 69-71 are N/A.                                                                                                                       |
+| Hydration safety                        | Spernakit is a client SPA - no SSR hydration. 14.2 and 14.3 are N/A; 14.1 applies to every React target.                                                                                 |
 | `<Link>` component                      | Use React Router's `<Link>` (not Next.js `<Link>`)                                                                                                                                       |
 | Dark mode                               | Spernakit uses shadcn/ui theme system with Zustand persist                                                                                                                               |
 | Toasts                                  | Use sonner via shadcn/ui (already has `aria-live` support)                                                                                                                               |
 | URL state                               | Use React Router `useSearchParams` or a library like nuqs                                                                                                                                |
-| Font loading                            | Handled in `index.html` - ensure `<link rel="preload">` and `font-display: swap`                                                                                                         |
+| Font loading                            | Self-hosted through `@fontsource-variable/*`, imported in `tailwind.css` with `font-display: swap`. Check the built HTML for a preload of the first-screen font (8.6).                   |
 | Date/number formatting (13.1, 13.2)     | Use `useFormatters` (`hooks/useFormatters.ts`) - user-preference-aware `Intl.DateTimeFormat`/`Intl.NumberFormat`. Flag "not using `useFormatters`" rather than hand-rolled `Intl` calls. |
 | Unsaved-changes warning (3.11)          | Use `useUnsavedChanges` (`hooks/useUnsavedChanges.ts`) - browser `beforeunload` + React Router blocker.                                                                                  |
-| Pagination / filter URL sync (9.1, 9.3) | Use `usePagination({ syncToUrl })` (`hooks/usePagination.ts`) and `useUrlFilters` (`hooks/useUrlFilters.ts`) - URL-synced pagination with filter params and auto page reset.             |
+| Pagination / filter URL sync (9.1, 9.3) | Use `usePagination(limit, true)` (`hooks/usePagination.ts`) and `useUrlFilters` (`hooks/useUrlFilters.ts`) - URL-synced pagination with filter params and auto page reset.               |
 | Theme-color + color-scheme (12.1, 12.2) | Use `useTheme` (`hooks/useTheme.ts`) - manages the `<meta name="theme-color">` tag and the `color-scheme` CSS property on theme change.                                                  |
 | Virtualization (8.1)                    | Spernakit ships built-in virtual scrolling for large datasets (10,000+ items). Prefer the in-template primitive over adding a redundant third-party virtualizer.                         |
 
@@ -89,7 +94,7 @@ Spernakit-derived targets only. Each row names how the template satisfies a rule
 11. [Safe Areas & Layout](#11-safe-areas--layout) - **LOW**
 12. [Dark Mode & Theming](#12-dark-mode--theming) - **MEDIUM**
 13. [Locale & i18n](#13-locale--i18n) - **MEDIUM**
-14. [Hydration Safety](#14-hydration-safety) - **LOW** (N/A for spernakit)
+14. [Hydration Safety](#14-hydration-safety) - **LOW** (14.2 and 14.3 only where markup is pre-rendered)
 15. [Hover & Interactive States](#15-hover--interactive-states) - **MEDIUM**
 16. [Content & Copy](#16-content--copy) - **LOW**
 17. [Anti-patterns](#17-anti-patterns) - **HIGH**
@@ -105,7 +110,7 @@ Before beginning the audit, locate the interface and prepare search commands aga
 
 1. **Locate the UI source first.** Do not assume `frontend/src`. Read the manifest and build
    configuration and record the directories and file types that hold markup, styles and interface
-   scripts. Seen in this fleet: `frontend/src` with `*.tsx` (a Vite React app); `src` with
+   scripts. Examples: `frontend/src` with `*.tsx` (a Vite React app); `src` with
    `*.astro`, `src/styles/*.css` and `src/scripts` (an Astro site); `src/desktop/*.ts` with
    `index.html` and plain `*.css` (an Electron renderer written against the DOM). Every scan below
    uses `<ui-source>` for those directories and `<ui-globs>` for the matching `-g` filters, for
@@ -116,6 +121,9 @@ Before beginning the audit, locate the interface and prepare search commands aga
     rg --files <ui-source> <ui-globs> | wc -l    # must be greater than zero
     ```
     A zero here means the scan looked at nothing. Fix the path and re-run; never report it as a pass.
+    The tag scans below use `(?:=>|[^>])*` for "the rest of this tag", because a plain `[^>]*`
+    stops at the first arrow function in a JSX prop. Before trusting an empty result, run the same
+    pattern on a small file that contains the fault.
 3. **Record quality context** from matching retained evidence first. If an unresolved question
    needs new execution, inspect the actual gate and run only an authorized isolated check under
    resource rules. Do not repeat a full build/lint/typecheck gate merely for this definition.
@@ -125,21 +133,24 @@ Before beginning the audit, locate the interface and prepare search commands aga
 5. **Identify icon-library accessibility defaults**: Record each icon component library and
    its installed version. Inspect the rendered DOM or that exact version's implementation before
    treating an absent `aria-hidden` attribute as a violation.
-6. **Scan for missing aria-labels on icon buttons**:
+6. **Scan for missing aria-labels on icon buttons**: a button without `aria-label` whose only
+   content is one self-closing element. Icon names rarely end in `Icon`, and shadcn projects use
+   `<Button>`:
     ```bash
-    rg "<button[^>]*>\s*<\w+Icon" <ui-source> <ui-globs>
+    rg -U -P -n "<[Bb]utton\b(?!(?:=>|[^>])*\b(?:aria-label|asChild)\b)(?:=>|[^>])*>\s*<\w+(?:=>|[^>])*/>\s*</[Bb]utton>" <ui-source> <ui-globs>
     ```
-    Component-style icons only. In hand-written markup, read each `<button>` whose content is an
-    `<svg>` or an image instead.
+    Read each match: a wrapper component that receives its label through spread props is not a
+    violation. In hand-written markup, read each `<button>` whose content is an `<svg>` or an image
+    instead.
 7. **Scan for images without alt text**. The look-ahead needs PCRE (`-P`), and `-U` lets it span a
    tag whose attributes sit on following lines; without both the pattern either fails to parse or
    matches every image:
     ```bash
-    rg -U -P -n "<img\b(?![^>]*\balt=)" <ui-source> <ui-globs>
+    rg -U -P -n "<img\b(?!(?:=>|[^>])*\balt=)" <ui-source> <ui-globs>
     ```
 8. **Scan for outline-none without focus-visible replacement**:
     ```bash
-    rg -n "outline-none|outline:\s*(none|0)" <ui-source> -A 5
+    rg -n "outline-none|outline-hidden|outline:\s*(none|0)" <ui-source> -A 5
     ```
 9. **Scan for transition: all**:
     ```bash
@@ -147,7 +158,7 @@ Before beginning the audit, locate the interface and prepare search commands aga
     ```
 10. **Scan for click handlers on non-interactive elements**:
     ```bash
-    rg -n "<(div|span)[^>]*onClick" <ui-source> <ui-globs>                 # JSX
+    rg -U -P -n "<(div|span)\b(?:=>|[^>])*\bonClick" <ui-source> <ui-globs>  # JSX, multi-line tags too
     rg -n "addEventListener\(\s*'click'" <ui-source>                       # DOM scripts: read each target element
     ```
 11. **Scan for hardcoded date/number formats**:
@@ -156,7 +167,7 @@ Before beginning the audit, locate the interface and prepare search commands aga
     ```
 12. **Scan for missing image dimensions** (multi-line tags need `-U -P`, as in step 7):
     ```bash
-    rg -U -P -n "<img\b(?![^>]*\bwidth=)|<img\b(?![^>]*\bheight=)" <ui-source> <ui-globs>
+    rg -U -P -n "<img\b(?!(?:=>|[^>])*\bwidth=)|<img\b(?!(?:=>|[^>])*\bheight=)" <ui-source> <ui-globs>
     ```
     Images sized by a build step (an image component that emits `width`/`height`) are checked in
     the built output, not the source.
@@ -231,7 +242,7 @@ accessible name instead of hiding it.
 ```
 
 > **Lucide note**: Current Lucide React releases (check the installed version; this was verified on
-> 1.31.0) add `aria-hidden="true"` automatically when an icon
+> 1.94.0) add `aria-hidden="true"` automatically when an icon
 > receives neither children nor an accessibility prop. Lucide treats `aria-*`, `role`, and `title`
 > as accessibility props; those props or children suppress the automatic fallback. Verify the
 > resulting semantics before filing a finding, and require an explicit `aria-hidden` only when a
@@ -275,7 +286,7 @@ support.
 
 ### 1.13 Color Contrast (Manual Verification)
 
-Text and interactive elements must meet WCAG 2.1 AA contrast ratios: **4.5:1** for normal text, **3:1** for large text (≥18.66px bold or ≥24px) and for UI component/graphic boundaries. This is **not statically greppable** - verify manually (or with a browser/axe DevTools pass) on representative pages, paying special attention to: muted/secondary text on tinted backgrounds, placeholder text, disabled-state legibility, and text over images or gradients. Check **both** light and dark themes, since a token that passes in one often fails in the other.
+Text and interactive elements must meet WCAG 2.2 AA contrast ratios: **4.5:1** for normal text, **3:1** for large text (≥18.66px bold or ≥24px) and for UI component/graphic boundaries. This is **not statically greppable** - verify manually (or with a browser/axe DevTools pass) on representative pages, paying special attention to: muted/secondary text on tinted backgrounds, placeholder text, the borders of inputs and unchecked checkboxes, hover and selected states, and text over images or gradients. Disabled controls are exempt. Measure the color that is really painted: an inherited `-webkit-text-fill-color` or a clipped gradient background overrides `color`, and can make a label inside such a heading invisible. Check **both** light and dark themes, since a token that passes in one often fails in the other.
 
 > **Spernakit note**: Contrast is governed by the shadcn/ui theme tokens (CSS custom properties). When a contrast failure is found, fix it at the token level (`--muted-foreground`, `--border`, etc.) rather than per-component, so the fix applies everywhere. Severity: **High** for body/control text that fails AA; **Medium** for decorative or large-text near-misses.
 
@@ -322,6 +333,9 @@ Sticky headers, drawers, cookie banners, and other overlays must not cover the c
 element. Verify keyboard navigation at each supported viewport, including after scrolling and route
 changes.
 
+Also check that focus still exists after an update. A pager or submit button that is disabled or
+replaced while its request runs drops focus to the page.
+
 ---
 
 ## 3. Forms
@@ -352,7 +366,7 @@ Use semantic input types and `inputMode` for mobile keyboard optimization.
 
 ### 3.3 Never Prevent Paste
 
-Never block paste via `onPaste` + `preventDefault`. Users paste passwords, verification codes, and addresses.
+Never block paste via `onPaste` + `preventDefault`. Users paste passwords, verification codes, and addresses. On a sign-in step this also fails WCAG 3.3.8 when no other way without a memory or typing test is offered.
 
 ### 3.4 Clickable Labels
 
@@ -372,11 +386,11 @@ Label and control must share a single hit target with no dead zones between them
 
 ### 3.7 Submit Button State
 
-Keep the submit button enabled until the request starts. Show a spinner during the request. Don't disable on initial render.
+Keep the submit button enabled until the request starts. Show a spinner during the request. Don't disable on initial render. A submit button that is disabled while a field is invalid also makes that field's error message unreachable: the user never gets the submit that would show it.
 
 ### 3.8 Inline Error Placement
 
-Display validation errors inline, adjacent to the field. On submit, focus the first error field.
+Display validation errors inline, adjacent to the field. On submit, focus the first error field and keep everything the user entered.
 
 ### 3.9 Placeholder Guidance
 
@@ -388,7 +402,7 @@ Placeholders should end with `…` and show an example pattern, not repeat the l
 
 ### 3.10 Non-Auth Fields: autocomplete="off"
 
-Use `autocomplete="off"` on fields that aren't login/signup to avoid password manager interference.
+Use `autocomplete="off"` on fields that aren't login/signup to avoid password manager interference. Exception: fields that collect the user's own details (name, email, phone, address, payment) keep their token on any form; WCAG 1.3.5 requires it.
 
 ### 3.11 Unsaved Changes Warning
 
@@ -412,10 +426,16 @@ Honor the user's `prefers-reduced-motion` preference. Provide an alternative or 
 	*::before,
 	*::after {
 		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
 		transition-duration: 0.01ms !important;
 	}
 }
 ```
+
+Without `animation-iteration-count: 1`, an infinite animation shortened to 0.01ms flickers instead of
+stopping. The rule does not reach scripted motion (`scrollIntoView({ behavior: 'smooth' })`, canvas,
+chart libraries): check those separately.
 
 ### 4.2 Animate Only transform and opacity
 
@@ -449,7 +469,7 @@ Animations must respond to user input mid-animation. Don't lock out interaction 
 
 ### 4.7 Long Autoplay Motion Needs a Control
 
-Autoplaying motion that lasts more than five seconds must provide a pause, stop, or hide control.
+Autoplaying motion that lasts more than five seconds and is shown alongside other content must provide a pause, stop, or hide control.
 The control must be keyboard accessible and preserve the user's choice.
 
 ### 4.8 Decorative Loops Respect Reduced Motion
@@ -578,7 +598,7 @@ Performance issues directly impact user experience and Core Web Vitals scores.
 
 ### 8.1 Virtualize Large Lists
 
-Lists with >50 items should use virtualization (`virtua`, `@tanstack/react-virtual`, or `content-visibility: auto`).
+Lists with >50 items should bound what they render: virtualization (`virtua`, `@tanstack/react-virtual`, or `content-visibility: auto`).
 
 > **Spernakit note**: The template ships built-in virtual scrolling for large datasets (10,000+ items) - prefer the in-template primitive over adding a redundant third-party virtualizer to a small, single-team self-hosted tool. Treat the >50-item count as guidance, not a hard threshold: the cost-benefit of virtualization scales with row complexity and total rows, so do not flag a modest, paginated table as a violation.
 
@@ -596,7 +616,7 @@ Prefer `defaultValue` (uncontrolled) over `value` + `onChange` (controlled) for 
 
 ### 8.5 Preconnect to CDN Domains
 
-Add `<link rel="preconnect">` for external domains you fetch from.
+Add `<link rel="preconnect">` for external domains that every visit fetches from. Do not preconnect to an optional provider that waits for the user's consent, and do not file its absence where all assets are local.
 
 ```html
 <link href="https://fonts.googleapis.com" rel="preconnect" />
@@ -614,8 +634,9 @@ descriptive still image or equivalent alternative when the animation conveys mea
 
 ### 8.8 Short Decorative Loops Need Browser Fallbacks
 
-For short nonessential loops, provide a Safari-compatible H.264 source plus a poster or still
-fallback, and suppress motion under `prefers-reduced-motion`.
+For short nonessential loops, upstream uses a `<picture>` with an H.264 MP4 source for Safari, a
+`prefers-reduced-motion` condition in that source's `media` attribute, and a still image as the
+fallback. A muted `<video>` with a poster that stops under reduced motion also satisfies the rule.
 
 ---
 
@@ -627,7 +648,7 @@ Proper URL state and navigation patterns enable browser features (back/forward, 
 
 ### 9.1 URL Reflects UI State
 
-Filters, tabs, pagination, expanded panels, and sort order should be reflected in URL query params.
+Filters, tabs, pagination, expanded panels, and sort order should be reflected in URL query params. Check by reloading the page: the same view must come back. Keep private data out of the URL (tokens, exact locations, personal notes); leaving such state out is not a finding.
 
 ### 9.2 Use Semantic Links for Navigation
 
@@ -639,7 +660,7 @@ If using `useState` for filters/tabs/pagination, sync to URL via `useSearchParam
 
 ### 9.4 Destructive Action Protection
 
-Destructive actions (delete, remove, reset) require a confirmation modal or undo window. Never execute immediately.
+Destructive actions (delete, remove, reset) require a confirmation modal or undo window. Never execute immediately. Security changes count: turning off multi-factor sign-in, replacing recovery codes and revoking a key all destroy something the user cannot get back.
 
 ---
 
@@ -651,7 +672,7 @@ Touch interaction details matter on mobile and tablet devices.
 
 ### 10.1 touch-action: manipulation
 
-Apply to interactive elements to prevent 300ms double-tap zoom delay.
+Apply to interactive elements to prevent the double-tap zoom delay.
 
 ### 10.2 Tap Highlight Color
 
@@ -668,7 +689,9 @@ During drag operations, disable text selection on the page and apply `inert` to 
 ### 10.5 Gestures Need Non-Gesture Alternatives
 
 Swipe, drag, pinch, and path-based gestures must have an equivalent click, tap, or keyboard action.
-Do not make a gesture the only way to complete an operation.
+Do not make a gesture the only way to complete an operation, unless the gesture itself is essential
+(a signature, freehand drawing). Pointing at a place on a map or canvas is such a gesture too: offer
+a keyboard path or a field that reaches the same result.
 
 ### 10.6 autoFocus Sparingly
 
@@ -678,8 +701,16 @@ Use `autoFocus` only on desktop, only on single primary inputs (search, login). 
 
 For fine-pointer layouts, consider `overscroll-behavior: none` on `html` inside
 `@media (pointer: fine)` to suppress page rubber-banding. Preserve coarse-pointer native scrolling
-and pull-to-refresh. Check hybrid devices and scroll chaining before adopting the rule; a global
-suppression without that distinction can remove expected touch behavior.
+and pull-to-refresh. `pointer` describes the primary input only, so check hybrid devices, and `none`
+also disables scroll chaining and native swipe navigation. A missing rule is not a finding.
+
+### 10.8 Target Size (local check)
+
+WCAG 2.2 AA (2.5.8) requires pointer targets of at least 24 by 24 CSS pixels. A smaller target passes
+when a 24-pixel circle centered on it touches no other target or its circle, when the same function
+is available through a large enough control on the page, or when it is a link within a sentence.
+Measure the rendered box, padding included, not the icon. Look at table row actions, chip remove
+buttons, close buttons and pagination. For touch-first interfaces aim higher (44 pixels).
 
 ---
 
@@ -771,15 +802,13 @@ Brand names, code tokens, API identifiers, and technical terms should be wrapped
 
 ## 14. Hydration Safety
 
-**Impact: LOW (N/A for spernakit)**
+**Impact: LOW**
 
-> **Spernakit note**: These rules apply only to SSR/SSG apps. Spernakit is a client SPA with no hydration phase. Retained for reference when auditing Next.js codebases.
+> **Applicability**: 14.1 applies to every React target. 14.2 and 14.3 apply only where markup is rendered ahead of the client (SSR, static generation); they are N/A for a client SPA such as Spernakit.
 
 ### 14.1 Controlled Input onChange
 
 Inputs with `value` prop must have `onChange` handler (or use `defaultValue`).
-
-> **Note**: This rule applies to spernakit as a general React correctness rule, even without hydration concerns. Also covered in Section 3 (Forms) for completeness.
 
 ### 14.2 Date/Time Hydration Guard
 
@@ -817,9 +846,9 @@ Consistent, clear copy improves usability and professionalism.
 
 Use active voice: "Install the CLI" not "The CLI will be installed".
 
-### 16.2 Heading Title Case
+### 16.2 Heading and Button Title Case
 
-Apply Chicago-style Title Case to headings.
+Apply Chicago-style Title Case to headings and buttons. Where the project has chosen sentence case, that choice stands: check that it is used consistently and file only the exceptions.
 
 ### 16.3 Use Numerals for Counts
 
@@ -868,7 +897,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 | Images without dimensions     | `<img>` missing `width` / `height`                                        | Add explicit dimensions              |
 | Unvirtualized large lists     | Demonstrated excessive rendering cost without pagination or another bound | Choose a measured rendering strategy |
 | Unlabeled inputs              | `<input>` without `<label>` or `aria-label`                               | Add label                            |
-| Unlabeled icon buttons        | Icon-only `<button>` without `aria-label`                                 | Add aria-label                       |
+| Unlabeled icon buttons        | Icon-only `<button>` without an accessible name                           | Add aria-label                       |
 | Hardcoded date/number formats | Date/number formatting without `Intl.*`                                   | Use Intl APIs                        |
 | Unjustified autoFocus         | `autoFocus` without clear justification                                   | Remove or justify                    |
 | Animated GIF                  | Large or meaningful motion delivered only as a GIF                        | Use video plus a still alternative   |
@@ -879,6 +908,11 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 ## Audit Checklist
 
 ### Critical Issues
+
+The labels below are upper limits. File an item as Critical only when the instance stops a user from
+completing a core task. A WCAG AA failure that does not is High, and one with no effect on operation
+or understanding (a skipped heading level, a decorative icon announced once) is Medium, as in
+[SEVERITY_CLASSIFICATION.md](./SEVERITY_CLASSIFICATION.md).
 
 **Accessibility**
 
@@ -903,16 +937,18 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 - [ ] **High**: All interactive elements have visible focus indicators
 - [ ] **High**: No `outline-none` without `focus-visible` replacement
 - [ ] **High**: `:focus-visible` used instead of `:focus`
+- [ ] **High**: Focus indicators stay visible in forced-colors mode (Tailwind v4: `outline-hidden`, not `outline-none`)
+- [ ] **High**: Focus is kept while a control's own request runs
 - [ ] **High**: Compound controls use `:focus-within`
 - [ ] **High**: Sticky overlays never obscure the focused element at supported viewports
 
 **Forms**
 
-- [ ] **High**: Login/signup fields have `autocomplete` attribute
+- [ ] **High**: Login/signup fields and fields for the user's own details have the right `autocomplete` token
 - [ ] **High**: Correct input types used (`email`, `tel`, `url`, `number`)
 - [ ] **High**: Paste is never prevented
 - [ ] **High**: Labels are clickable and associated with controls
-- [ ] **High**: Validation errors shown inline, first error focused on submit
+- [ ] **High**: Validation errors shown inline, first error focused on submit, input kept
 - [ ] **High**: Submit button stays enabled, shows spinner during request
 - [ ] **High**: Unsaved changes trigger navigation warning
 
@@ -924,10 +960,10 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 
 **Performance**
 
-- [ ] Large-list rendering is bounded by pagination, virtualization or another measured strategy; a modest paginated list is not a violation merely because it exceeds 50 items
+- [ ] **High**: Large-list rendering is bounded by pagination, virtualization or another measured strategy; a modest paginated list is not a violation merely because it exceeds 50 items
 - [ ] **High**: No `getBoundingClientRect` / `offsetHeight` in render
 - [ ] **High**: DOM reads/writes batched (no layout thrashing)
-- [ ] **High**: CDN domains have `<link rel="preconnect">`
+- [ ] **High**: Domains that every visit fetches from have `<link rel="preconnect">`
 - [ ] **High**: Critical fonts preloaded with `font-display: swap`
 
 **Navigation & State**
@@ -939,7 +975,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 **Anti-patterns**
 
 - [ ] **High**: No `transition: all` - specific properties listed
-- [ ] Unvirtualized arrays assessed for actual row complexity, rendered count and interaction cost
+- [ ] **High where a cost was demonstrated**: Unvirtualized arrays assessed for actual row complexity, rendered count and interaction cost
 - [ ] **High**: No `<div>` / `<span>` with `onClick` as interactive elements
 - [ ] **High**: No gesture-only interaction path
 
@@ -947,7 +983,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 
 **Animation**
 
-- [ ] **Medium**: `prefers-reduced-motion` respected
+- [ ] **Medium**: `prefers-reduced-motion` respected, scripted motion included
 - [ ] **Medium**: Only `transform` / `opacity` animated
 - [ ] **Medium**: Animations are interruptible
 - [ ] **Medium**: SVG transforms applied to `<g>` wrapper
@@ -969,6 +1005,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 
 **Touch & Interaction**
 
+- [ ] **Medium**: Pointer targets are at least 24 by 24 CSS pixels or meet an exception in 10.8
 - [ ] **Medium**: `touch-action: manipulation` on interactive elements
 - [ ] **Medium**: Modal scroll containment (`overscroll-behavior: contain`)
 - [ ] **Medium**: Fine-pointer page overscroll evaluated while preserving coarse-pointer and hybrid-device behavior
@@ -1003,7 +1040,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 **Content & Copy**
 
 - [ ] **Low**: Active voice used
-- [ ] **Low**: Headings use Title Case
+- [ ] **Low**: Headings and buttons follow one case style (Title Case unless the project chose otherwise)
 - [ ] **Low**: Numerals used for counts
 - [ ] **Low**: Button labels are specific (not generic "Submit")
 - [ ] **Low**: Error messages include next steps
@@ -1032,7 +1069,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 
 **Compliance Summary**:
 
-- Accessibility: [Score]/25
+- Accessibility, with Focus States: [Score]/25
 - Forms & Input: [Score]/20
 - Performance: [Score]/20
 - Visual Polish: [Score]/20
@@ -1051,7 +1088,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 
 ### 2. Focus States (HIGH)
 
-**Score**: [Score]/10
+**Score**: counted under Accessibility
 **Issues Found**: [Number]
 
 | ID   | Issue         | Impact   | Location    | Fix        |
@@ -1060,7 +1097,7 @@ These patterns should be flagged on sight. They indicate accessibility, performa
 
 ### 3. Forms (HIGH)
 
-**Score**: [Score]/15
+**Score**: [Score]/20
 **Issues Found**: [Number]
 
 | ID   | Issue         | Impact   | Location    | Fix        |
@@ -1159,22 +1196,23 @@ Recommended: [Date] (Monthly for active development)
 
 ## Deliverables
 
-- A report covering the current upstream inventory and the local color-contrast adaptation.
-- Manual browser evidence for contrast, focus occlusion, media controls, gestures, and motion where
+- A report covering the current upstream inventory and the two local checks (1.13 contrast, 10.8 target size).
+- Manual browser evidence for contrast, target size, focus occlusion, media controls, gestures, and motion where
   static source inspection cannot establish the behavior.
 - `file:line` evidence for every source finding and exact page/viewport evidence for rendered issues.
 - Valid `feature.json` records for confirmed actionable findings, using the shared severity mapping.
 
 ## References
 
-- [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md) - source inventory reviewed 2026-10-25
-- [WCAG 2.1 Guidelines](https://www.w3.org/TR/WCAG21/)
+- [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/main/command.md) - source inventory reviewed 2026-12-26
+- [WCAG 2.2 Guidelines](https://www.w3.org/TR/WCAG22/)
+- [Tailwind CSS v4 upgrade guide](https://tailwindcss.com/docs/upgrade-guide)
 - [MDN Accessibility Guide](https://developer.mozilla.org/en-US/docs/Web/Accessibility)
-- [web.dev Core Web Vitals](https://web.dev/vitals/)
+- [web.dev Core Web Vitals](https://web.dev/articles/vitals)
 - [React Accessibility Docs](https://react.dev/reference/react-dom/components#common-props)
 
 ---
 
-**Version**: 1.9
-**Last Updated**: 2026-10-25
-**Next Review**: 2026-11-25
+**Version**: 2.0
+**Last Updated**: 2026-12-26
+**Next Review**: 2027-01-26

@@ -1,7 +1,7 @@
 ---
 title: 'Performance Optimization Audit Framework'
-last_updated: '2026-10-25'
-version: '2.5'
+last_updated: '2026-12-26'
+version: '2.6'
 category: 'Core Technology'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -49,7 +49,7 @@ lifecycle: 'pre-release'
 
 **Performance Monitoring Requirements**
 
-- **Real-time metrics**: Core Web Vitals via `web-vitals` package (LCP, INP, CLS, FCP, TTFB); attached to `logs/crawltest.json`
+- **Real-time metrics**: Core Web Vitals via `web-vitals` package (LCP, INP, CLS, FCP, TTFB); attached to `logs/crawltest.json` in a dev crawl, and in production posted by the browser to the application's own metrics store
 - **Backend metrics**: `system_metrics` table populated by `metricsService`
 - **Bundle analysis**: the target's `build:analyze` (rollup-plugin-visualizer) + `bun run verify-compression` where the target has it + `bun run check:critical-path` for the structural invariants a size figure cannot express. Script names and output paths differ by target; see [Pre-Audit Setup](#pre-audit-setup)
 - **Regression detection**: `crawltest` records per-route web vitals in `logs/crawltest.json`; compare across branches
@@ -78,8 +78,8 @@ This unified framework consolidates performance-related auditing across all tech
 
 **Stack reference** (see the target repository's stack document, `docs/template/STACK.md` in the template; read exact versions from the target's `package.json` files, which are the only authority):
 
-- React 19 + Vite 8 + Tailwind CSS v4 + TanStack Query 5 + Zustand 5 (major lines as read on 2026-10-01)
-- React Compiler (`babel-plugin-react-compiler`, stable since 1.0.0) is the intended default. Verify it in the build output before relying on it: `grep -l "react.memo_cache_sentinel" <build-output>/assets/*.js | wc -l` must be non-zero. Configured-but-not-compiling is a High finding in its own right, and in that state manual `React.memo` / `useMemo` / `useCallback` are doing real work. Where compilation is verified, they are settled anti-patterns unless profiling proves need
+- React 19 + Vite 8 + Tailwind CSS v4 + TanStack Query 5 + Zustand 5 (major lines as read on 2026-12-26)
+- React Compiler (`babel-plugin-react-compiler`, stable since 1.0.0) is the intended default. Verify it in the build output before relying on it: `grep -l "react.memo_cache_sentinel" <build-output>/assets/*.js` must name at least one chunk **other than the one that holds the React runtime**. The runtime defines that string itself, so a build with the compiler switched off still matches once, and a non-zero count proves nothing. Spernakit's `check:critical-path` makes this comparison; aidd's does not. A compiler option that a newer bundler plugin no longer reads is the usual cause. Configured-but-not-compiling is a High finding in its own right, and in that state manual `React.memo` / `useMemo` / `useCallback` are doing real work. Where compilation is verified, they are settled anti-patterns unless profiling proves need
 - Elysia + Bun + Drizzle ORM + SQLite (or PostgreSQL in a dual-dialect Spernakit app)
 - `web-vitals` wired into crawltest for LCP/INP/CLS/FCP/TTFB collection in `logs/crawltest.json`
 
@@ -160,7 +160,7 @@ A byte budget is blind to how bytes are distributed. Moving the framework runtim
 2. **No waterfall** — the entry chunk never _statically_ imports a chunk that is not preloaded. That combination is a serialized round trip by definition: the browser cannot know it needs the chunk until it has fetched and parsed the entry.
 3. **Declared groups emitted** — every chunk group the build config declares appears in the output. A modern bundler may accept a legacy config shape, apply it partially, and warn about nothing.
 
-**Every target that ships a browser bundle MUST ship a gate asserting these, wired into a smoke mode or CI job.** The template's `scripts/check-critical-path.ts` is the reference implementation, and aidd carries its own version. Read what the target's copy asserts instead of assuming: the reference script asserts the byte budget, runtime placement (invariant 1) and no waterfall (invariant 2), with a `--update-budget` regeneration path. It does **not** compare declared chunk groups with emitted chunks, so invariant 3 has no gate in either Canon repository and is checked by the auditor at every audit ([BUILD_OUTPUT.md](./BUILD_OUTPUT.md) Phase 3). Invariant 3 applies only where the build config declares groups; a config with no manual chunking has nothing to compare, which you establish by reading the config.
+**Every target that ships a browser bundle MUST ship a gate asserting these, wired into a smoke mode or CI job.** The template's `scripts/check-critical-path.ts` is the reference implementation, and aidd carries its own version. Read what the target's copy asserts instead of assuming: the reference script asserts the byte budget, runtime placement (invariant 1), no waterfall (invariant 2), React Compiler output outside the runtime chunk and the default border color in the built stylesheet, with a `--update-budget` regeneration path; aidd's asserts the first three. It does **not** compare declared chunk groups with emitted chunks, so invariant 3 has no gate in either Canon repository and is checked by the auditor at every audit ([BUILD_OUTPUT.md](./BUILD_OUTPUT.md) Phase 3). Invariant 3 applies only where the build config declares groups; a config with no manual chunking has nothing to compare, which you establish by reading the config.
 
 The gate's absence in a target is a **High** finding; so is its presence in `package.json` with no gate invoking it - see Phase 0 below, and note that this catalog's own `verify-minification` sat uninvoked for months while being cited as a control. A target that declares chunk groups and has no gate covering invariant 3 has no regression signal for it between audits; report that as a finding of its own and do the comparison by hand.
 
@@ -184,7 +184,7 @@ Every script named in this section is a **template** script. A derived applicati
 3. **Faithful** — confirm it measures what it claims: which build, which server, which statistic. A flag that names a mode is not proof the mode took effect; read the code that consumes the flag.
 4. **Evidence provenance** - a gate step that prints `[CACHED]` replays an earlier result. Record its source revision, declared inputs, artifact identity and age; reuse it only for claims those inputs support. Prefer matching retained measurements before acquiring more. A new measurement is needed for an unresolved claim about the current runtime or changed inputs, not merely because this is a new audit session. Do not force or clear caches to obtain a fresh-looking pass.
 
-As read on 2026-10-01, the scripts below exist as follows. This is a starting point for assertion 1, not a substitute for it:
+As read on 2026-12-26, the scripts below exist as follows. This is a starting point for assertion 1, not a substitute for it:
 
 | Script                         | Spernakit template                                                                                                                                                                                                                          | aidd                                                                                            |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -223,7 +223,7 @@ bun run check:critical-path
 # In Spernakit the vitals are harvested from console lines that only a dev build emits, so
 # `bun run crawltest` yields dev numbers that cannot be reported as production, and
 # `bun run crawltest:preview` against a served production build checks crawl correctness and
-# captures no vitals at all. Both run the analysis afterwards.
+# captures no vitals at all. Both run the analysis afterward.
 bun run crawltest
 bun run crawltest:analyze
 
@@ -246,11 +246,13 @@ Inputs required for the audit:
 1. Capture Core Web Vitals via crawltest, then **verify which build produced them before reading a single number**. Dev-mode measurements are inflated by HMR/React DevTools, so a dev crawl cannot be reported as a production result. Two specific traps, both of which have already produced false findings in this catalog:
     - **A `--mode` flag is a label, not a guarantee.** Confirm the harness actually resolved a different URL and that the served build is the one claimed — ask the running application what it is serving rather than trusting the flag. A mode flag that the URL resolver ignores measures whatever happened to be listening.
     - **Console-harvested vitals may be dev-only.** Where the instrumentation emits console lines under a dev guard, a production build yields **zero** samples and the crawl silently reports nothing rather than failing. Read the emitting module before attributing numbers to a build.
+    - **Production vitals come from the field.** Where the application posts its vitals to its own backend (the template posts to `/api/v1/system/web-vitals`), read p75 from what that endpoint stored, with the build and the sample count. That is the production measurement a crawl of a production build cannot give.
+    - **A crawl can measure the wrong page.** An error page, a JSON answer or another application on the same port loads fast and looks healthy. Confirm that each crawled page is the target application before using its numbers.
 
     Record the resolved build in the instrument record. Where the harness cannot prove which build it measured, the vitals are unusable: raise the instrument finding and do not report the numbers.
 
-2. **Aggregate at p75, never the mean.** Core Web Vitals thresholds are defined at the 75th percentile; averaging hides exactly the tail those thresholds exist to catch, so a page that is fast on most loads and slow on the worst quarter averages out to a passing score. Any dashboard, card, or report surfacing a vitals figure must state its statistic — an unlabelled figure is an unverified instrument. Note also that `reportAllChanges` is appropriate only for CLS and INP; where it is set, those two are worst-intermediate values rather than the Core Web Vitals definitions, and must be labelled as such.
-3. Record bundle sizes from `build:analyze`. Parse the analysis report the target writes (see the table in Pre-Audit Setup for its path; prefer a JSON output where one exists) for the top-N chunk sizes (gzip and brotli variants) and compare each against the documented budget (critical-path JS ≤170KB gzipped, total ≤300KB, CSS ≤50KB). Confirm the report describes the build you are auditing: an analysis left over from an older build attributes bytes to the wrong source. Where a prior snapshot exists, diff per-chunk sizes across branches so the finding is a quantitative delta, not a presence/absence judgement. **A passing size budget is not a passing critical path** — run the structural invariants (`check:critical-path`) alongside it, since the regression they exist to catch is byte-neutral.
+2. **Aggregate at p75, never the mean.** Core Web Vitals thresholds are defined at the 75th percentile; averaging hides exactly the tail those thresholds exist to catch, so a page that is fast on most loads and slow on the worst quarter averages out to a passing score. Any dashboard, card, or report surfacing a vitals figure must state its statistic — an unlabeled figure is an unverified instrument. Note also that `reportAllChanges` is appropriate only for CLS and INP; where it is set, those two are worst-intermediate values rather than the Core Web Vitals definitions, and must be labeled as such.
+3. Record bundle sizes from `build:analyze`. Parse the analysis report the target writes (see the table in Pre-Audit Setup for its path; prefer a JSON output where one exists) for the top-N chunk sizes (gzip and brotli variants) and compare each against the documented budget (critical-path JS ≤170KB gzipped, total ≤300KB, CSS ≤50KB). Confirm the report describes the build you are auditing: an analysis left over from an older build attributes bytes to the wrong source. Where a prior snapshot exists, diff per-chunk sizes across branches so the finding is a quantitative delta, not a presence/absence judgment. **A passing size budget is not a passing critical path** — run the structural invariants (`check:critical-path`) alongside it, since the regression they exist to catch is byte-neutral.
 4. Run backend route benchmark to capture p50/p95 distribution.
 5. If Lighthouse lab metrics or bundle-stats artifacts are unavailable at execution time, fall back to the workflow in [LIGHTHOUSE.md](./LIGHTHOUSE.md) and record the gap explicitly rather than scoring on qualitative "React Compiler + lazy active" evidence alone. Where a target has deliberately removed lab measurement, check for an ADR recording that decision before raising it again as a gap.
 6. Do not emit a numeric `Overall Performance Score` unless at least one real measurement artifact was parsed (`logs/crawltest.json`, Lighthouse JSON, bundle analysis output, route benchmark output, or backend metrics). If no measurement artifact is available, declare the audit unavailable in the result (`auditStatus: "unavailable"` with an `unavailableReason`), mark any report you write `SKIPPED / data-unavailable`, and do not include score-like `N/A`, issue counts, or remediation recommendations.
@@ -259,9 +261,9 @@ Inputs required for the audit:
 
 ### Phase 2: Frontend Audit
 
-1. Grep for `React.memo(`, `useMemo(`, `useCallback(`; escalate only **bare** usages. In Spernakit, `check:feature-integration` already fails on manual memoization in a file without a `'use no memo'` directive, so read that check and its result first and spend the manual pass on what it does not cover. Treat as a PASS any occurrence carrying a co-located justification comment (profiling-backed) OR a documented referential-stability / effect-dependency reason (e.g., stabilizing a value used in an effect dependency array, or memoizing props passed to an expensive third-party component). React Compiler obviates most usage, so escalate the unjustified remainder rather than every match.
+1. Grep for `React.memo(`, `memo(`, `useMemo(`, `useCallback(`; escalate only **bare** usages. In Spernakit, `check:feature-integration` already fails on manual memoization in a file without a `'use no memo'` directive, so read that check and its result first and spend the manual pass on what it does not cover. Treat as a PASS any occurrence carrying a co-located justification comment (profiling-backed) OR a documented referential-stability / effect-dependency reason (e.g., stabilizing a value used in an effect dependency array, or memoizing props passed to an expensive third-party component). React Compiler obviates most usage, so escalate the unjustified remainder rather than every match.
 2. Grep for `ResponsiveContainer` (recharts); flag any occurrence (replace with `useContainerWidth`).
-3. Grep for `<Cell>` inside recharts `<Bar>` / `<Pie>`; flag (deprecated in recharts v3, causes infinite setState loops; use `fill` in data points).
+3. Find `Cell` imported from `recharts` and used inside `<Bar>` / `<Pie>`; flag (deprecated in recharts v3, causes infinite setState loops; use `fill` in data points). Search by the import: `<Cell` alone also matches an application's own table cells and names such as `<CellValue`.
 4. Inspect the file that imports the pages; confirm every non-critical page uses `React.lazy()` with a named-export adapter. In Spernakit that file is `frontend/src/routes/lazyPages.ts` (pages go through its `lazyNamed` helper; `frontend/src/routes.tsx` only assembles the route groups). In aidd it is `frontend/src/App.tsx`.
 5. Check `frontend/src/api/*` for N+1 TanStack Query patterns (multiple queries in a loop vs one batched query).
 6. Grep for `refetchInterval`; flag any polling cadence < 5s without a justifying comment, and flag any polling loop where server-pushed invalidation is the Spernakit-native pattern (`wsStore` WebSocket events + `queryClient.invalidateQueries`). Unbounded or aggressive polling is a real recurring cost (client wakeups, backend fan-out, mobile battery).
@@ -325,14 +327,12 @@ export const OrderList = React.memo(({ items }: { items: Order[] }) => {
 
 ```tsx
 // Good: defer expensive derived UI, keep input snappy
-import { useDeferredValue, useMemo } from 'react';
+// (no useMemo: the compiler memoizes `filtered` on its two inputs)
+import { useDeferredValue } from 'react';
 
 export function FilteredTable({ query, rows }: Props) {
 	const deferredQuery = useDeferredValue(query);
-	const filtered = useMemo(
-		() => rows.filter((r) => r.name.includes(deferredQuery)),
-		[rows, deferredQuery],
-	);
+	const filtered = rows.filter((r) => r.name.includes(deferredQuery));
 	return <Table rows={filtered} />;
 }
 
@@ -369,7 +369,7 @@ const UsersPage = lazy(() =>
 </ResponsiveContainer>;
 
 // Good: useContainerWidth hook (Spernakit pattern)
-const { ref, width } = useContainerWidth();
+const [ref, width] = useContainerWidth();
 <div ref={ref}>
 	<BarChart width={width} height={300} data={data}>
 		...
@@ -423,10 +423,11 @@ export async function listRecentOrders(workspaceId: string, status?: OrderStatus
 // Good: compound index on frequent filter + sort
 import { index, sqliteTable } from 'drizzle-orm/sqlite-core';
 
-export const orders = sqliteTable('orders', {/* ... */}, (t) => ({
-	workspaceCreatedIdx: index('idx_orders_workspace_created').on(t.workspaceId, t.createdAt),
-	statusIdx: index('idx_orders_status').on(t.status),
-}));
+// The third argument returns an array; the object form is deprecated in Drizzle.
+export const orders = sqliteTable('orders', {/* ... */}, (t) => [
+	index('idx_orders_workspace_created').on(t.workspaceId, t.createdAt),
+	index('idx_orders_status').on(t.status),
+]);
 ```
 
 - **CRITICAL**: Never filter in application code what can be filtered in the database
@@ -464,14 +465,17 @@ export const orders = sqliteTable('orders', {/* ... */}, (t) => ({
 ```typescript
 import { onCLS, onFCP, onINP, onLCP, onTTFB } from 'web-vitals';
 
+// Dev only: lets a short headless crawl see CLS and INP before the page is hidden.
+const cumulative = import.meta.env.DEV ? { reportAllChanges: true } : undefined;
+
 onLCP((metric) => logger.info('LCP', metric));
-onINP((metric) => logger.info('INP', metric));
-onCLS((metric) => logger.info('CLS', metric), { reportAllChanges: true });
+onINP((metric) => logger.info('INP', metric), cumulative);
+onCLS((metric) => logger.info('CLS', metric), cumulative);
 onFCP((metric) => logger.info('FCP', metric));
 onTTFB((metric) => logger.info('TTFB', metric));
 ```
 
-- `reportAllChanges: true` is appropriate **only** for CLS and INP; using it on LCP/FCP inflates ratings under the crawltest interaction model. Where it is set, CLS and INP are worst-intermediate values rather than the Core Web Vitals definitions — label them as such wherever they surface.
+- `reportAllChanges: true` is appropriate **only** for CLS and INP, and only in a dev crawl; the `web-vitals` documentation does not recommend it for production measurement. Using it on LCP/FCP inflates ratings under the crawltest interaction model. Where it is set, CLS and INP are worst-intermediate values rather than the Core Web Vitals definitions — label them as such wherever they surface.
 - **Aggregate at p75 in the store, not in the client.** Whatever consumes these samples — a dashboard card, an audit report, a trend table — must report the 75th percentile, because that is where the thresholds above are defined. Computing it in SQL with a window function keeps an unbounded row set out of memory and works on both SQLite and PostgreSQL. A mean passes a page that is fast on most loads and slow on the worst quarter, which is precisely the case the thresholds exist to catch.
 - Verify the emission guard before trusting a sample count: instrumentation that only logs under a dev flag yields **zero** samples from a production build, and a zero-sample crawl reports nothing rather than failing.
 
@@ -671,8 +675,8 @@ Performance problem identified
 
 - [ ] Applicable instruments mapped to the target's actual capabilities and required regression coverage
 - [ ] Automated instruments traced to their real callers; retained artifacts and manual probes identified separately
-- [ ] Retained and cached evidence labelled with provenance; new measurement limited to unresolved claims
-- [ ] Every reported number labelled with its build, its server, and its statistic
+- [ ] Retained and cached evidence labeled with provenance; new measurement limited to unresolved claims
+- [ ] Every reported number labeled with its build, its server, and its statistic
 - [ ] Crawl-derived vitals traced to the build that actually served them
 - [ ] High instrument findings limited to confirmed missing required capability; absence of a template name or execution permission is not a product finding
 - [ ] Score withheld entirely if no instrument verified
@@ -816,7 +820,7 @@ These are the catalog's targets. A target also records its own limits in budget 
 
 ### Runtime Performance Budgets
 
-- **Time to Interactive (TTI)**: ≤ 3s (Lighthouse target)
+- **Time to Interactive (TTI)**: no budget. Lighthouse dropped it from the score in version 10; use Total Blocking Time (≤ 200ms) in the lab and INP in the field
 - **Long tasks**: no task >50ms on the main thread
 - **Memory baseline**: ≤ 100MB (mobile-first)
 - **Frame rate**: ≥ 60fps for animations (`transform`/`opacity` only)
@@ -896,7 +900,7 @@ Do not include scores, issue counts, or recommendations.
 ## Metrics and KPIs
 
 - **Core Web Vitals**: LCP: [X]s, INP: [X]ms, CLS: [X] (targets ≤2.5s, ≤200ms, ≤0.1)
-- **Lighthouse Score**: [X]/100 (target ≥90)
+- **Lighthouse Score**: [X]/100 (target ≥95)
 - **Bundle Size (gzipped)**: [X]KB (target ≤170KB critical path, ≤300KB total)
 - **Backend route p95**: [X]ms (target ≤300ms)
 

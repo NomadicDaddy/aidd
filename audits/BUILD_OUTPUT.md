@@ -1,7 +1,7 @@
 ---
 title: 'Build Output and Delivery Audit'
-last_updated: '2026-10-25'
-version: '1.3'
+last_updated: '2026-12-26'
+version: '1.4'
 category: 'Performance'
 priority: 'High'
 estimated_time: '1-2 hours'
@@ -42,6 +42,11 @@ Every other audit in this catalog reads source code or configuration. This one r
 - An 864 KB PNG, byte-duplicated across two directories, `<link rel=preload>`ed as a landing-page hero. 191 KB of legacy `.woff` fallbacks no browser capable of running the app would fetch. A 250 KB CommonMark parser statically imported into a route chunk for a dialog most visitors never open.
 
 Not one of those is visible in a source diff, and only the last is visible in a total-bytes budget. Every one of them is plainly visible in the artifact.
+
+Two more get past a green build:
+
+- A production bundle with a **development address** compiled in. An environment file on the build machine supplies the API address, the build succeeds, and the published page tries to reach a local host and loads forever.
+- A build plugin that strips redundant CSS removes a declaration that is not redundant. The source stylesheet is right; in the built one, every border without a color class takes the text color.
 
 ## The Governing Rule
 
@@ -142,7 +147,7 @@ public example environment file as a credential leak merely from its extension.
 Classify unapproved source-map exposure by demonstrated sensitive content, audience and impact under SEVERITY_CLASSIFICATION. Public source or intentionally distributed desktop code is not a Critical secret disclosure merely because it is readable. Assess map metadata and embedded sources separately:
 
 1. **Is the map in the artifact?** Build config decides this. A build that emits maps only under an explicit opt-in passes.
-2. **Is the map reachable over HTTP?** The server decides this. A deny rule for `.map` is defence in depth and does not excuse emitting them.
+2. **Is the map reachable over HTTP?** The server decides this. A deny rule for `.map` is defense in depth and does not excuse emitting them.
 
 Check the image separately from `dist`. A `.dockerignore` entry cannot filter a file that a multi-stage `COPY --from` pulls out of a build stage, which is precisely how maps reached a production image while the ignore file looked correct.
 
@@ -151,6 +156,27 @@ Check the image separately from `dist`. A `.dockerignore` entry cannot filter a 
 For every distinct extension in the artifact, issue a request and compare the `Content-Type` against the correct type. A handler with a hardcoded extension map is the usual culprit and typically knows `css`, `js`, `html`, `svg` and nothing else — so `woff2`, `jpg`, `png`, `ico`, and `webmanifest` fall through to `application/octet-stream`.
 
 Consequences are not cosmetic: `application/octet-stream` defeats content-based compression rules, can defeat font loading, and can turn a navigable asset into a download. **Medium**, or **High** where it breaks a render-blocking resource.
+
+### Values compiled into the bundle
+
+A bundler replaces build-time variables (`import.meta.env.*`, `define` entries, `process.env.*`) with literals, so the environment of the machine that built the artifact becomes part of it. Nothing fails when the value is wrong: the build exits 0 and only the running page shows it.
+
+Read the values out of the emitted files, not out of the config:
+
+1. **List what the source reads.** Search it for `import.meta.env`, `process.env` and the config's `define` block, and note the production value each one should have.
+2. **Search the emitted scripts and HTML** for those values and for addresses that must not be there: `localhost`, `127.0.0.1`, private network addresses, development ports and staging hosts. Judge each hit by what uses it. A string in a help text, a URL parser or a loopback check is not an endpoint.
+3. **Establish which source won.** For Vite, a variable already set in the process environment beats every `.env` file, and `.env.[mode]` beats `.env` and `.env.local`. A runner that loads `.env` files itself changes that: Bun reads `.env.local` into the process environment before the bundler starts, so its value then beats `.env.production`. A correct `.env.production` therefore proves nothing about the artifact.
+4. **Check that `NODE_ENV` was production.** A development build of the framework in a production artifact is the same defect: a file or variable on the build machine changed the build.
+
+- The artifact calls a development or local address, or lacks the production one → **High**; **Critical** where that artifact is published, because the application cannot work.
+- The production value depends on a file or variable of the build machine, and nothing checks the emitted result → **Medium**. Accept either a build that takes the value explicitly and ignores `.env` files (Vite `envDir: false`, Bun `env = false`), or a check of the emitted files before publication.
+- A secret compiled into a client bundle is a disclosure whatever its variable was called. Report it under `SECURITY.md` and cross-reference it here.
+
+The output of a quality gate's build step is not automatically publishable. A gate may build with development or placeholder values, so identify the build that is published and audit that one.
+
+### Rules the build removed from the stylesheet
+
+Minifiers, purgers and custom CSS plugins drop rules they judge redundant. Compare the built stylesheet with the source for the rules the whole page rests on: the base rules for `*`, `html`, `body` and `::placeholder`, the custom properties of each theme, and `@font-face`. A declaration that is present in the source and missing from the output with nothing equivalent left → **High** where it changes the appearance of every page, otherwise **Medium**.
 
 ## Phase 3: Chunk Graph and Critical Path
 
@@ -179,7 +205,7 @@ Budgets with the same name measure different things, so read the check before qu
 - **Scope.** A limit may cover every render-blocking asset or the blocking JavaScript alone. A figure for one cannot be compared with a target stated for the other.
 - **Encoding.** Gzip and brotli totals differ by a wide margin for the same files. A check that reads precompressed `.br`/`.gz` files measures what the build emitted; one that compresses in the check measures at whatever level it was written to use. Either is sound only if it matches what the origin serves (Phase 4).
 - **Ceiling or ratchet.** A ratchet records what the build costs today plus a pad, and is regenerated after deliberate growth; it catches accidental growth and says nothing about whether the total is acceptable. A ceiling is a fixed commitment that regeneration must not move. A check whose regeneration path can raise the number it is supposed to hold has no ceiling, whatever the field is called.
-- **Absent file.** A check that skips its budget leg when the budget file is missing, and still exits 0, has not asserted the budget. Treat that run as assertion 1 not executed.
+- **Absent file.** A check that skips its budget leg when the budget file is missing, and still exits 0, has not asserted the budget. Treat that run as assertion 1 not executed. The template's check still does this; aidd's fails on a missing or unusable budget file.
 
 The two reference implementations differ on these points, which is why the file must be read rather than assumed. In the Spernakit template (`scripts/lib/critical-path-budget.ts`) both limits are regenerated from the build with a flat byte pad, and the gzip limit counts blocking JavaScript only. In aidd (`scripts/lib/critical-path/budget.ts`) the gzip limit is a fixed ceiling over the whole critical path that regeneration carries through untouched, and only the brotli limit is a ratchet. A derived app may have regenerated its own numbers; read its file, not the template's.
 
@@ -199,7 +225,7 @@ A size check compares two numbers, and the measured one is not exactly repeatabl
 Diff the chunk groups the build config declares against the chunks actually present in the output. A modern bundler may accept a legacy config shape, apply it partially, and warn about nothing.
 
 - A declared group with no corresponding emitted chunk → **High**. The config is a fiction and the modules went somewhere unintended.
-- Any custom build plugin that _removes_ or rewrites preload hints, integrity attributes, or import statements → inspect it and justify it in the report. A plugin that suppresses a browser hint is fighting the platform, and once placement is correct it usually has nothing left to do. If it is retained, the report must state what it strips and why.
+- Any custom build plugin that _removes_ or rewrites preload hints, integrity attributes, import statements, or CSS rules → inspect it and justify it in the report. A plugin that suppresses a browser hint is fighting the platform, and once placement is correct it usually has nothing left to do. If it is retained, the report must state what it strips and why.
 
 ### Deprecated and ignored build options
 
@@ -210,10 +236,10 @@ it declares silently disappears. That is a lagging check turned into a leading o
 
 - Build emits a deprecation or ignored-option warning for an option that **controls chunking,
   preloading, or asset emission** → **High**. Removal of that option reverts the chunk graph without
-  touching a line of application code, and the Phase 3 assertions above will only notice afterwards.
+  touching a line of application code, and the Phase 3 assertions above will only notice afterward.
 - Any other deprecation warning in the build log → Medium.
 - Two options set where the tool documents that one **overrides or ignores** the other → **High**
-  regardless of deprecation status. The config states two intents and the build honours one; which
+  regardless of deprecation status. The config states two intents and the build honors one; which
   one is a property of the tool version, not of the repository.
 
 Do not accept "it still builds" as a resolution. The finding is that the artifact's correctness now
@@ -223,7 +249,7 @@ silently-different grouping is the exact failure this phase exists to catch.
 
 ### Reference implementation
 
-The template ships `scripts/check-critical-path.ts` implementing all three assertions with a `--update-budget` regeneration path. It is a step of the `qc` smoke mode in `scripts/smoke.json`, placed after the build step whose output it reads; aidd carries its own version of the same script as a step in `scripts/smokestack/smokestack.json`. Read the target's copy before writing a bespoke equivalent, and confirm the order: a critical-path step ahead of the build measures the previous build. `PERFORMANCE.md` requires an equivalent gate in every target that ships a browser bundle; **its absence in such a target is a High finding here**, since without it Phase 3 has no regression signal between audits. A target with no browser bundle (a CLI, a library) records this phase as not applicable, with the evidence that nothing is built for a browser.
+The template ships `scripts/check-critical-path.ts` implementing all three assertions with a `--update-budget` regeneration path. The template's copy also asserts that React Compiler output is present outside the runtime chunk and that the built stylesheet kept its default border color; aidd's asserts only the three. In both repositories it is a step in `scripts/smokestack/smokestack.json`, which `smoke:qc` runs, placed after the build step whose output it reads. (The template also lists it in the `qc` mode of `scripts/smoke.json`; `smoke:qc` does not run that file, so a step that is only there is not wired.) Read the target's copy before writing a bespoke equivalent, and confirm the order: a critical-path step ahead of the build measures the previous build. `PERFORMANCE.md` requires an equivalent gate in every target that ships a browser bundle; **its absence in such a target is a High finding here**, since without it Phase 3 has no regression signal between audits. A target with no browser bundle (a CLI, a library) records this phase as not applicable, with the evidence that nothing is built for a browser.
 
 The script does not check declared chunk groups against emitted chunks. That comparison is the auditor's (see "Declared groups versus emitted chunks" above), and it applies only where the build config declares groups: a config with no manual chunking has nothing to diff, which you establish by reading the config, not by assuming it.
 
@@ -252,7 +278,7 @@ The entry HTML rule is the one teams get backwards, and it is load-bearing in bo
 
 That second failure is a specific, recurring trap: a blanket `no-store` default set by a security-headers layer will silently apply to static assets unless the static handler is exempted. Where a target has such a default, verify the exemption exists in the handler and cite its `file:line` — a security default suppressing all caching is a **High** performance finding, not an acceptable trade.
 
-### Repeat-visit behaviour
+### Repeat-visit behavior
 
 Request the entry document, then re-request every asset it references with the validators from the first response. A correctly configured origin fetches **nothing** but the entry document on a repeat visit. Anything else is a finding with a measured byte count attached.
 
@@ -271,7 +297,7 @@ Report weight by type — JS, CSS, fonts, images, media — for the artifact as 
 - Legacy formats (`.woff`, `.ttf`, `.eot`) shipped alongside `.woff2` → **High**. No browser that can run a modern React application lacks `woff2`; these bytes are unreachable by construction. Package-provided stylesheets are the usual source, since they list a legacy fallback after the modern source.
 - Fixed-weight face sets where a variable face covers the range → Medium, with the byte delta measured.
 - Subsets shipped that the application does not render → Medium. Conversely, check for **missing** coverage: a face whose subset omits glyphs the app renders falls back mid-line to a system font, which is a visible defect rather than a weight one.
-- Faces synthesised by the browser because no matching weight was loaded → Medium; the requested weight renders as a faux-bold approximation.
+- Faces synthesized by the browser because no matching weight was loaded → Medium; the requested weight renders as a faux-bold approximation.
 
 ### Route payloads
 
@@ -285,11 +311,14 @@ State the finding with both numbers: the dependency's contribution and the route
 | ------------------------------------------------------------------------- | ------------------------------------ |
 | Source maps, original sources, or `.env` files reachable over HTTP        | Impact-based; see publication policy |
 | Source maps or `.env` files present in the image but not served           | Impact-based; see publication policy |
+| Development or local address compiled into the production bundle          | **High**, Critical if published      |
+| Production value depends on the build machine, emitted result unchecked   | Medium                               |
+| Base CSS rule present in source, missing from the built stylesheet        | **High** if on every page, or Medium |
 | Framework runtime not in a preloaded chunk                                | **High**                             |
 | Entry statically imports a non-preloaded chunk                            | **High**                             |
 | Declared chunk group not present in the emitted output                    | **High**                             |
 | Deprecated build option controlling chunking, preload, or emission        | **High**                             |
-| Two build options set where the tool ignores one in favour of the other   | **High**                             |
+| Two build options set where the tool ignores one in favor of the other    | **High**                             |
 | Other deprecation warnings in the build log                               | Medium                               |
 | Text assets served uncompressed                                           | **High**                             |
 | Content-hashed assets not immutably cacheable                             | **High**                             |
@@ -321,6 +350,9 @@ State the finding with both numbers: the dependency's contribution and the route
 - [ ] No `*.map`, source files, or `.env*` in the served directory **or** the image
 - [ ] `.map` requests denied by the origin
 - [ ] Correct `Content-Type` for every extension present
+- [ ] Emitted scripts and HTML carry the production addresses and no development or local one; `NODE_ENV` was production
+- [ ] The build that is published is the one audited, not a gate's own build
+- [ ] Base rules, theme properties and `@font-face` survived into the built stylesheet
 
 **Chunk graph**
 
@@ -352,9 +384,9 @@ State the finding with both numbers: the dependency's contribution and the route
 
 ## Cross-Audit Boundaries
 
-- **[PERFORMANCE.md](./PERFORMANCE.md)** — runtime behaviour and Core Web Vitals. It owns _how fast the application runs_; this audit owns _what it ships and how it is served_. Its Phase 4 delegates the delivery measurement here.
+- **[PERFORMANCE.md](./PERFORMANCE.md)** — runtime behavior and Core Web Vitals. It owns _how fast the application runs_; this audit owns _what it ships and how it is served_. Its Phase 4 delegates the delivery measurement here.
 - **[FRONTEND.md](./FRONTEND.md)** — source-level structure, lazy boundaries, component patterns. Findings that read as "this import should be dynamic" originate here as artifact evidence and are remediated in source.
-- **[DEPLOYMENT.md](./DEPLOYMENT.md)** — the container's runtime behaviour, health, and observability. It owns the deployed _process_; this audit owns the _bytes inside the image_.
+- **[DEPLOYMENT.md](./DEPLOYMENT.md)** — the container's runtime behavior, health, and observability. It owns the deployed _process_; this audit owns the _bytes inside the image_.
 - **[SECURITY.md](./SECURITY.md)** — application attack surface. Artifact-leak findings (source maps, `.env`, sources) are raised here and cross-referenced there; they are inside no other framework's scope.
 - **[LIGHTHOUSE.md](./LIGHTHOUSE.md)** — lab measurement, where a target performs it.
 
@@ -381,6 +413,8 @@ State the finding with both numbers: the dependency's contribution and the route
 | ---- | ----- | --- | ------ |
 
 **Must-not-ship classes present**: [none | list]
+**Addresses compiled in**: [list, each with what uses it]
+**Base CSS rules missing from the built stylesheet**: [none | list]
 
 ## Critical Path
 

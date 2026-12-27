@@ -1,7 +1,7 @@
 ---
 title: 'Technical Debt Audit Specification'
-last_updated: '2026-10-25'
-version: '2.6'
+last_updated: '2026-12-26'
+version: '2.7'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '30-60 min'
@@ -18,7 +18,7 @@ lifecycle: 'any'
 
 > **Applicability tiers**: This audit serves three kinds of target. **Full-stack apps** (the Spernakit template and the apps derived from it, which ship the auth/RBAC/workspace/notification layer) apply every rule, including the auth/admin/role-check remediation examples. **Web-layer apps** (aidd - no auth/RBAC/workspace surface) skip all auth/RBAC/workspace/role-check examples entirely; they are guidance for full-stack apps, not universal detection rules. **Other targets** (CLIs, static sites, mobile apps, services on another stack) apply Categories 1 and 4 in full and skip every Spernakit-specific pattern, path and library rule. Determine the tier before scoring and do not file findings for surfaces the target does not ship.
 
-> **Derived Spernakit apps**: read `.templateoverrides` at the app root before recommending any change to a file the template also ships. A path with an entry (`KEEP`, `SKIP` or `DELETED`, normally with a written reason, which the parser does not require) is a recorded decision: do not report its difference from the template as debt and do not recommend overwriting or realigning it. Debt found in a template-managed file with no entry belongs to the template; file it once against the template, not per app (see [Known False Positive Patterns](#known-false-positive-patterns)).
+> **Derived Spernakit apps**: read `.templateoverrides` at the app root before recommending any change to a file the template also ships. A path with an entry (`KEEP`, `SKIP` or `DELETED`, normally with a written reason, which the parser does not require) is a recorded decision: do not report its difference from the template as debt and do not recommend overwriting or realigning it. Debt found in a template-managed file with no entry belongs to the template; file it once against the template, not per app (see [Known False Positive Patterns](#known-false-positive-patterns)). In any target, a file pinned by `smokestack.lock` is a delivered copy: file its debt once against the smokestack repository.
 
 > **Target rules**: where the target's agent-instruction file states a rule against placeholder, transitional, dead, backward-compatibility or legacy code (the one covering Spernakit, its derived apps and aidd does), that rule is the standard for Categories 1 and 4. Such code is debt unless the project owner approved it explicitly, and the approval is on record.
 
@@ -27,7 +27,7 @@ lifecycle: 'any'
 **🎯 Critical Priorities**
 
 - **Zero deprecated code in production**: All `@deprecated` markers, past-due migration shims, and legacy aliases that create source-of-truth drift must be tracked and resolved. A bare `TODO`/`FIXME` with no removal deadline and no canonical replacement is NOT a CRITICAL finding (see the Legacy Alias Threshold gate in Category 1).
-- **Zero placeholder/mock data in production paths**: Hardcoded data, artificial delays, and stub implementations must be replaced with real functionality
+- **Zero placeholder/mock data in production paths**: Hardcoded data, artificial delays, stub implementations, and values shown as measured when nothing was measured must be replaced with real functionality
 - **Stack compliance**: Stack drift (wrong libraries, wrong patterns) is owned by [SPERNAKIT](./SPERNAKIT.md) and [CODE_QUALITY](./CODE_QUALITY.md) - TECHDEBT only points to them, it does not re-detect
 
 **📋 Essential Standards (Required)**
@@ -58,11 +58,13 @@ TECHDEBT's two **primary, uniquely-owned** deliverables are Category 1 and Categ
 7. [Spernakit Stack Violation Patterns](#spernakit-stack-violation-patterns)
 8. [Known False Positive Patterns](#known-false-positive-patterns)
 9. [Pre-Audit Setup](#pre-audit-setup)
-10. [Technical Standards](#technical-standards)
-11. [Deliverables](#deliverables)
-12. [Focus Areas](#focus-areas)
-13. [Success Criteria](#success-criteria)
-14. [Companion Audits](#companion-audits)
+10. [Audit Checklist](#audit-checklist)
+11. [Technical Standards](#technical-standards)
+12. [Deliverables](#deliverables)
+13. [Focus Areas](#focus-areas)
+14. [Success Criteria](#success-criteria)
+15. [Report Template](#report-template)
+16. [Companion Audits](#companion-audits)
 
 ## Relationship to Other Audits
 
@@ -188,10 +190,10 @@ completion, or creates security/authorization ambiguity.
 
 **TECHDEBT covers only the manual edge cases automated tools miss**: ambiguous dynamic/conditional imports, and framework registration patterns that Knip cannot statically resolve. The registration points differ by target:
 
-- **Spernakit and derived apps**: `.use()` on the `routePlugins` chain in `backend/src/create-api-app.ts` or in a registered route aggregator; `lazyNamed()` page imports in `frontend/src/routes/lazyPages.ts`, with the route objects in `frontend/src/routes/routeGroups.tsx` and `settingsRoutes.tsx`.
+- **Spernakit and derived apps**: `.use()` on the `domainRoutes` chain in `backend/src/routes/domain.ts` or in an aggregator it mounts, with the WebSocket routes mounted in `backend/src/app.ts`; `lazyNamed()` page imports in `frontend/src/routes/lazyPages.ts`, with the route objects in `frontend/src/routes/routeGroups.tsx` and `settingsRoutes.tsx`.
 - **aidd**: `.use(create*Routes(...))` in `backend/src/server.ts`; `lazy()` page imports and routes in `frontend/src/App.tsx`.
 
-`bun run check:feature-integration` enforces both registrations in all three. If you suspect dead code outside those edge cases, route it to HYGIENE/DEAD_CODE rather than filing it here.
+`bun run check:feature-integration` proves that each route plugin is reached and each `*Page.tsx` is imported by the page registration file. It does not prove that an imported page has a route object, so check that by reading. If you suspect dead code outside those edge cases, route it to HYGIENE/DEAD_CODE rather than filing it here.
 
 ### 3. Duplicated Functionality (defer-stub → HYGIENE)
 
@@ -206,7 +208,8 @@ completion, or creates security/authorization ambiguity.
 **Clear Boundaries**:
 
 - ✅ **Include**: Hardcoded data in production, mock implementations, artificial delays
-- ❌ **Exclude**: Test mocks, legitimate fallbacks, development-only code
+- ✅ **Include**: A failed, refused or not-yet-taken reading that is shown or returned as a real value: `0`, an empty list, "healthy" or "ready"
+- ❌ **Exclude**: Test mocks, legitimate fallbacks, development-only code. A fallback is legitimate when its reader can tell it is one (`'Anonymous'`, a dash, "not measured yet", an error state)
 
 **Detection Patterns**:
 
@@ -226,6 +229,10 @@ function getMockData() {
 
 // ✅ DETECT: Placeholder markers
 const PlaceholderComponent = () => <div>TODO: Implement</div>;
+
+// ✅ DETECT: A failed request that reads as a real zero
+const { data } = useQuery({ queryKey: ['failedJobs'], queryFn: fetchFailedJobs });
+const failedJobs = data?.count ?? 0; // Shows "0 failed jobs" when the request was refused
 
 // ❌ DON'T DETECT: Test mocks
 // In test files only
@@ -290,7 +297,7 @@ const InternalAPI = () => useQuery({ queryKey: ['internalData'], queryFn: fetchI
 
 #### Stack Anti-Patterns & React Compiler Conflicts (defer-stub → SPERNAKIT / CODE_QUALITY)
 
-> **Defer-stub**: Stack drift (wrong libraries - Express, Fastify, Prisma, Winston, DaisyUI, react-hot-toast, Axios, Zod-on-routes; controller classes; CommonJS; default exports; `.env`/dotenv; cross-workspace imports; React Context for global state) and **manual memoization conflicts** (`React.memo`/`useMemo`/`useCallback` redundant under `babel-plugin-react-compiler`, except files with the `'use no memo'` directive) are owned by [SPERNAKIT.md](./SPERNAKIT.md) (template diff) and [CODE_QUALITY.md](./CODE_QUALITY.md). TECHDEBT does **not** re-detect them - if SPERNAKIT/CODE_QUALITY have run, skip entirely; otherwise route findings to them. The consolidated detection table is retained under [Spernakit Stack Violation Patterns](#spernakit-stack-violation-patterns) below as a reference for those audits, not as a TECHDEBT detection mandate.
+> **Defer-stub**: Stack drift (wrong libraries - Express, Fastify, Prisma, Winston, DaisyUI, react-hot-toast, Axios, Zod-on-routes; controller classes; CommonJS; default exports; `.env`/dotenv; cross-workspace imports; React Context for global state) and **manual memoization conflicts** (`React.memo`/`useMemo`/`useCallback` redundant under `babel-plugin-react-compiler`, except files that start with the `'use no memo'` directive; `check:feature-integration` enforces this in Spernakit and derived apps) are owned by [SPERNAKIT.md](./SPERNAKIT.md) (template diff) and [CODE_QUALITY.md](./CODE_QUALITY.md). TECHDEBT does **not** re-detect them - if SPERNAKIT/CODE_QUALITY have run, skip entirely; otherwise route findings to them. The consolidated detection table is retained under [Spernakit Stack Violation Patterns](#spernakit-stack-violation-patterns) below as a reference for those audits, not as a TECHDEBT detection mandate.
 
 ### 6. Code Quality Issues (defer-stub → CODE_QUALITY)
 
@@ -314,9 +321,9 @@ if (users.length > 50) {
 } // Flag only if the 50 is duplicated elsewhere or its meaning is non-obvious → MAX_USERS constant
 
 // ✅ DETECT: Magic strings (only when repeated 3+ times or encoding a non-obvious business rule)
-if (user.role === 'admin') {
+if (order.state === 'held') {
 	/* ... */
-} // Flag only if 'admin' is duplicated or non-obvious → USER_ROLES.ADMIN
+} // Flag only if 'held' is duplicated or non-obvious → ORDER_STATE.HELD
 
 // ❌ DON'T DETECT: Single-use literal in a clear conditional (not debt for a small tool)
 
@@ -408,7 +415,7 @@ const mutation = useMutation({
 
 ### Deprecated Service Patterns
 
-> **Applicability tier - FULL-STACK ONLY**: Every auth/admin/role-check example in this section is gated to the full-stack tier (see the [Applicability tiers](#technical-debt-audit-specification) callout at the top). Web-layer apps (e.g. aidd) ship no auth/RBAC surface - skip this entire section for them. The `useAuth`/`requireRoleFresh()`/role-check examples are guidance for full-stack apps, not universal detection rules.
+> **Applicability tier - FULL-STACK ONLY**: Every auth/admin/role-check example in this section is gated to the full-stack tier (see the [Applicability tiers](#technical-debt-audit-specification) callout at the top). Web-layer apps (e.g. aidd) ship no auth/RBAC surface - skip this entire section for them. The `useAuthorization`/`requireRoleFresh()`/role-check examples are guidance for full-stack apps, not universal detection rules.
 
 - Legacy admin check methods (replace with auth-based user management patterns)
 - Deprecated user hooks (replace with modern data hooks for user data)
@@ -422,8 +429,9 @@ const mutation = useMutation({
 const isAdmin = localStorage.getItem('isAdmin') === 'true';
 
 // ✅ GOOD: Auth-based admin check (apps that ship the Spernakit auth/RBAC layer)
-const { user } = useAuth();
-const isAdmin = user?.role === 'admin';
+// Roles are hierarchical, so ask for a minimum role instead of comparing the role string
+const { isAdmin } = useAuthorization();
+const canManageUsers = isAdmin();
 
 // ❌ BAD: Manual user data fetching
 const [user, setUser] = useState(null);
@@ -457,26 +465,26 @@ const { data: user } = useQuery({
 
 > **Applies to**: Spernakit and derived apps in full. For aidd, the library rows that match its stack (Elysia, Drizzle, React with the React Compiler, named exports, ESM, no `any`, bun) apply; the `.env` row does not, because aidd has no `configSecrets.ts` and reads its own documented environment variables. For other targets, apply only the rows the target's own stack rules state.
 
-| Pattern                     | Detection                                                                                                                                                                                                                                            | Category / Owner   | Priority |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- |
-| Database in `backend/data/` | Directory exists                                                                                                                                                                                                                                     | Structural → REORG | CRITICAL |
-| Express middleware          | `app.use()` with Express middleware, `express.Router()`, `from 'express'`                                                                                                                                                                            | 5 (Architectural)  | HIGH     |
-| Fastify plugins             | `fastify.register()`, `from 'fastify'`                                                                                                                                                                                                               | 5 (Architectural)  | HIGH     |
-| Controller classes          | `class *Controller`, handler methods on classes                                                                                                                                                                                                      | 5 (Architectural)  | HIGH     |
-| Zod on routes               | `z.object()`, `z.string()` in route validation (should be `t.Object()`)                                                                                                                                                                              | 5 (Architectural)  | HIGH     |
-| Prisma ORM                  | `@prisma/client`, `PrismaClient` (should be Drizzle)                                                                                                                                                                                                 | 5 (Architectural)  | HIGH     |
-| Winston logging             | `from 'winston'`, `winston.createLogger` (should be pino)                                                                                                                                                                                            | 5 (Architectural)  | HIGH     |
-| DaisyUI components          | `from 'daisyui'`, `@daisyui/*` imports (should be shadcn/ui)                                                                                                                                                                                         | 5 (Architectural)  | HIGH     |
-| react-hot-toast             | `from 'react-hot-toast'`, `useToaster` (should be sonner)                                                                                                                                                                                            | 5 (Architectural)  | HIGH     |
-| Axios HTTP client           | `from 'axios'`, `axios.get/post` (should be native fetch via apiClient)                                                                                                                                                                              | 5 (Architectural)  | HIGH     |
-| React Context for state     | `createContext` + `useReducer` for global state (should be Zustand)                                                                                                                                                                                  | 5 (Architectural)  | HIGH     |
-| Manual memoization          | `React.memo`, `useMemo`, `useCallback` without `'use no memo'` directive or a narrow `// eslint-disable-next-line react-hooks/incompatible-library` escape hatch for third-party libraries (e.g. `@tanstack/react-virtual`, `@tanstack/react-table`) | 5 (Architectural)  | HIGH     |
-| CommonJS patterns           | `require()`, `module.exports`, `__dirname`, `__filename`                                                                                                                                                                                             | 5 (Architectural)  | MEDIUM   |
-| Default exports             | `export default` (stack mandates named exports only)                                                                                                                                                                                                 | 5 (Architectural)  | MEDIUM   |
-| .env files                  | `.env`, `.env.local`, `dotenv` import, `process.env.*` outside the two approved files (`configSecrets.ts` for `SECRET_CONFIG_KEYS`, `configLogger.ts` for `NODE_ENV`), enforced by `check:process-env`                                               | 5 (Architectural)  | HIGH     |
-| Cross-workspace imports     | Frontend importing from backend or vice versa outside `shared/`                                                                                                                                                                                      | 5 (Architectural)  | HIGH     |
-| `any` types                 | `as any`, `: any`, `<any>` - zero tolerance                                                                                                                                                                                                          | 6 (Code Quality)   | HIGH     |
-| npm/npx usage               | `npm run`, `npx`, `npm install` in scripts or docs                                                                                                                                                                                                   | 6 (Code Quality)   | MEDIUM   |
+| Pattern                     | Detection                                                                                                                                                                                                                              | Category / Owner   | Priority |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- |
+| Database in `backend/data/` | Directory exists                                                                                                                                                                                                                       | Structural → REORG | CRITICAL |
+| Express middleware          | `app.use()` with Express middleware, `express.Router()`, `from 'express'`                                                                                                                                                              | 5 (Architectural)  | HIGH     |
+| Fastify plugins             | `fastify.register()`, `from 'fastify'`                                                                                                                                                                                                 | 5 (Architectural)  | HIGH     |
+| Controller classes          | `class *Controller`, handler methods on classes                                                                                                                                                                                        | 5 (Architectural)  | HIGH     |
+| Zod on routes               | `z.object()`, `z.string()` in route validation (should be `t.Object()`)                                                                                                                                                                | 5 (Architectural)  | HIGH     |
+| Prisma ORM                  | `@prisma/client`, `PrismaClient` (should be Drizzle)                                                                                                                                                                                   | 5 (Architectural)  | HIGH     |
+| Winston logging             | `from 'winston'`, `winston.createLogger` (should be pino)                                                                                                                                                                              | 5 (Architectural)  | HIGH     |
+| DaisyUI components          | `from 'daisyui'`, `@daisyui/*` imports (should be shadcn/ui)                                                                                                                                                                           | 5 (Architectural)  | HIGH     |
+| react-hot-toast             | `from 'react-hot-toast'`, `useToaster` (should be sonner)                                                                                                                                                                              | 5 (Architectural)  | HIGH     |
+| Axios HTTP client           | `from 'axios'`, `axios.get/post` (should be native fetch via apiClient)                                                                                                                                                                | 5 (Architectural)  | HIGH     |
+| React Context for state     | `createContext` + `useReducer` for global state (should be Zustand)                                                                                                                                                                    | 5 (Architectural)  | HIGH     |
+| Manual memoization          | `React.memo`, `useMemo`, `useCallback` in a file that does not start with the `'use no memo'` directive. A `react-hooks/incompatible-library` suppression on a third-party hook call is not manual memoization and does not excuse any | 5 (Architectural)  | HIGH     |
+| CommonJS patterns           | `require()`, `module.exports`, `__dirname`, `__filename`                                                                                                                                                                               | 5 (Architectural)  | MEDIUM   |
+| Default exports             | `export default` (stack mandates named exports only)                                                                                                                                                                                   | 5 (Architectural)  | MEDIUM   |
+| .env files                  | `.env`, `.env.local`, `dotenv` import, `process.env.*` outside the two approved files (`configSecrets.ts` for `SECRET_CONFIG_KEYS`, `configLogger.ts` for `NODE_ENV`), enforced by `check:process-env`                                 | 5 (Architectural)  | HIGH     |
+| Cross-workspace imports     | Frontend importing from backend or vice versa outside `shared/`                                                                                                                                                                        | 5 (Architectural)  | HIGH     |
+| `any` types                 | `as any`, `: any`, `<any>` - zero tolerance                                                                                                                                                                                            | 6 (Code Quality)   | HIGH     |
+| npm/npx usage               | `npm run`, `npx`, `npm install` in scripts or docs                                                                                                                                                                                     | 6 (Code Quality)   | MEDIUM   |
 
 ## Known False Positive Patterns
 
@@ -484,10 +492,10 @@ These patterns are consistently flagged during tech debt audits but are not actu
 
 | Pattern                                                                                         | Why it's a false positive                                                                                                                                                                                                 |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@fontsource-variable/*` reported unused                                                        | Imported in CSS (`@import`), not in JS - static analysis only scans JS imports                                                                                                                                            |
-| `tw-animate-css` reported unused                                                                | Referenced via CSS `@import` - static analysis only scans JS imports                                                                                                                                                      |
+| `@fontsource-variable/*` reported unused                                                        | Imported in CSS (`@import`), so a search of JS files misses it. Knip follows it when Tailwind is installed and its `project` globs include `.css`; there, a knip report is worth believing                                |
+| `tw-animate-css` reported unused                                                                | Same as above: referenced via CSS `@import`                                                                                                                                                                               |
 | `pino-pretty` reported unused                                                                   | Used as a runtime pino transport (`transport: 'pino-pretty'`), not a static import                                                                                                                                        |
-| `babel-plugin-*` reported unused                                                                | Referenced in `vite.config.ts` plugins array, not directly imported                                                                                                                                                       |
+| `babel-plugin-react-compiler` reported unused                                                   | Loaded by name through `reactCompilerPreset()` in `vite.config.ts`, not imported                                                                                                                                          |
 | `tailwindcss` reported unused                                                                   | Imported in CSS (`@import "tailwindcss"`) or via `@tailwindcss/vite` plugin                                                                                                                                               |
 | `@tailwindcss/vite` reported unused                                                             | Referenced in `vite.config.ts` plugins array                                                                                                                                                                              |
 | SQLite/PostgreSQL dual schema duplication                                                       | `schema/*.ts` and `schema-pg/*.ts` produce expected structural duplication - exclude from clone detection                                                                                                                 |
@@ -512,12 +520,12 @@ definition. Record failures and execution limits without converting them into au
 ```bash
 # Optional authorized baseline acquisition; report failures without repairing them during the audit.
 # Read the step list from its source instead of hardcoding a count:
-#   Spernakit and derived apps: scripts/smoke.json (the "qc" mode)
-#   aidd: scripts/smokestack/smokestack.json
+#   Spernakit and aidd: bun run smoke:qc -- --list (from scripts/smokestack/smokestack.json)
+#   derived apps: read what their smoke:qc script starts
 #   other targets: the project's own qc script, if it has one
 bun run smoke:qc
 
-# Verify codebase is clean
+# Narrower alternative when no full result is retained
 bun run typecheck && bun run lint
 ```
 
@@ -555,7 +563,7 @@ find . -name ".env*" -not -path "*/node_modules/*" -not -path "*/.git/*"
 grep -r "dotenv" backend/src/ frontend/src/ --include="*.ts" --include="*.tsx"
 
 # Check for manual memoization (React Compiler handles this)
-grep -r "React.memo\|useMemo\|useCallback" frontend/src/ --include="*.ts" --include="*.tsx"
+grep -rE "\bmemo\(|useMemo|useCallback" frontend/src/ --include="*.ts" --include="*.tsx"
 
 # Check for cross-workspace imports
 grep -r "from '.*backend/" frontend/src/ --include="*.ts" --include="*.tsx"
@@ -588,6 +596,7 @@ grep -r "from 'daisyui'\|from 'react-hot-toast'\|from 'axios'" frontend/src/ --i
 
 - [ ] No unused/dead code (zero references) in codebase
 - [ ] No placeholder/mock data in production code paths
+- [ ] No count, status or health value that reads as measured when its source failed, was refused or has not run yet
 - [ ] No hardcoded credentials or secrets
 - [ ] Legacy real-time patterns replaced with modern subscriptions
 - [ ] No stack violations against the target's own stack rules (Spernakit and derived apps: wrong libraries such as Express, Prisma, Winston, DaisyUI, Axios, react-hot-toast; routed to SPERNAKIT)
@@ -596,7 +605,7 @@ grep -r "from 'daisyui'\|from 'react-hot-toast'\|from 'axios'" frontend/src/ --i
 
 ### Medium Priority Checks 📋
 
-- [ ] Duplicated functionality consolidated (<80% code similarity threshold)
+- [ ] Functions with the same business purpose consolidated (clone thresholds are HYGIENE's: 5 lines, 50 tokens, under 5% overall)
 - [ ] Architectural patterns consistent across similar components
 - [ ] Error handling follows established project patterns
 - [ ] State management approach unified (Zustand for global, TanStack Query for server)
@@ -625,9 +634,11 @@ grep -r "from 'daisyui'\|from 'react-hot-toast'\|from 'axios'" frontend/src/ --i
 
 ### Verification Process
 
-1. Run build and formatting commands to verify build success
-2. Execute application checks to ensure no runtime errors or exceptions
-3. Fix any remaining lint errors when touching files (zero tolerance policy)
+These steps verify a remediation, not the audit. The audit itself changes no source.
+
+1. Run the gate the target's rules require for the change (Spernakit and aidd: `bun run smoke:qc:fast` for ordinary work)
+2. Exercise the changed path to confirm no runtime errors or exceptions
+3. Leave no lint errors in the files the remediation touched
 4. Ensure all imports are used and all functions are properly typed
 
 ## Deliverables
@@ -818,5 +829,5 @@ The report must also carry the sections [AUDIT_METHODOLOGY.md](./AUDIT_METHODOLO
 
 ---
 
-**Version**: 2.6
-**Last Updated**: 2026-10-25
+**Version**: 2.7
+**Last Updated**: 2026-12-26

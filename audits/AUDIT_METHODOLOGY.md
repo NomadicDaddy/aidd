@@ -1,7 +1,7 @@
 ---
 title: 'Audit Methodology - Falsification-First Verification'
-last_updated: '2026-10-25'
-version: '1.4'
+last_updated: '2026-12-26'
+version: '1.5'
 category: 'Reference'
 priority: 'Critical'
 estimated_time: 'Reference'
@@ -137,7 +137,7 @@ This is the rule the 2026-07-18 reports broke. When an instrument fails Phase 0,
 
 A measurement audit that clears zero instruments cannot be performed. Declare that in the structured result: `auditStatus: "unavailable"`, with an `unavailableReason` naming the instruments that failed Phase 0 and why. A report, if you write one, carries the Phase 0 records and the status line `**Status:** SKIPPED / data-unavailable` - and **no** numeric score, no issue counts, and no remediation recommendations. The audit stays stale, so a later run performs it.
 
-File the High finding in that same result only when the missing instrument is a defect of this project: a project that should be measurable has no way to produce the measurement. When the target has nothing for the audit to measure, file nothing. Such a target should not have the audit applied at all, and its project profile or an audit override is where that is settled, not a finding.
+File the High finding in that same result only when the missing instrument is a defect of this project: a project that should be measurable has no way to produce the measurement. When the target has nothing for the audit to measure, file nothing. Such a target should not have the audit applied at all, and its project profile or an audit override is where that is settled, not a finding. The one exception is an audit whose definition declares an `applicability` rule in its frontmatter: when its stated condition is not met, answer `auditStatus: "not_applicable"` with a `notApplicableReason` and no findings. aidd rejects that answer from any other audit.
 
 The score rule is enforced mechanically at report-write time for `PERFORMANCE`, `LIGHTHOUSE`, and `BUILD_OUTPUT`: a score declared without at least one structurally valid instrument record with `verified: true` is stripped and replaced with `SKIPPED / data-unavailable`, and the run summary carries a warning. The report writer validates the record's required fields and recognized `kind`; it cannot independently rerun the instrument or authenticate the evidence path. Phase 0's present, wired, and faithful assertions remain the auditor's responsibility, and setting `verified: true` without performing them invalidates the audit. Do not treat the enforcement as the rule - emit and verify the records.
 
@@ -163,7 +163,7 @@ A config default, a documentation comment, an assertion in the code's own prose,
 
 **What "the enforcing implementation" means:** the line that returns/throws/closes on the failure path - not the line that describes the intent.
 
-**Worked example (the `bb387ae4` failure):** The audit cited the comment above the plugin chain in `createWebServer` (`backend/src/server.ts`) as evidence the API was unreachable off-box. That comment describes intent, not enforcement. The enforcing implementation is `isPeerAuthorized` in `backend/src/plugins/bearerTokenGuard.ts`, plus its mount: the unconditional `.use(createBearerTokenGuardPlugin(...))` in `createWebServer`. Reading `isPeerAuthorized` shows that its first statement handles a forwarded request (`if (requestIsForwarded)`) and returns before any loopback shortcut is reached - a fact the comment did not state. Reading on shows more that no comment would have told you: with no token configured, the panel is open to direct callers only while `web.allowRemote` is false; a remote-bound panel with no token is held to loopback peers, and `assertWebAuthTokenPresent` (`backend/src/startHelpers.ts`) refuses to start that configuration at all. You cannot assess the control without reading the function that implements it.
+**Worked example (the `bb387ae4` failure):** The audit cited the comment above the plugin chain in `createWebServer` (`backend/src/server.ts`) as evidence the API was unreachable off-box. That comment describes intent, not enforcement. The enforcing implementation is `isPeerAuthorized` in `backend/src/plugins/bearerTokenGuard.ts`, plus its mount: the unconditional `.use(createBearerTokenGuardPlugin(...))` in `createWebServer`. Reading `isPeerAuthorized` shows that its first statement handles a forwarded request (`if (requestIsForwarded)`) and returns before any loopback shortcut is reached - a fact the comment did not state. Reading on shows more that no comment would have told you: with no token configured, the panel is open to direct callers only while `web.allowRemote` is false; a remote-bound panel with no token is held to loopback peers, and `assertWebAuthTokenPresent` (`backend/src/startHelpers.ts`) refuses to start that configuration at all. The predicate is not the whole decision either: the plugin that calls it also requires a trusted `Host` before it grants the loopback shortcut. You cannot assess the control without reading the function that implements it and the hook that calls it.
 
 - A control whose only cited evidence is a comment, a config default, or a spec claim is an **un-verified control** and must be re-examined against its enforcing code before the audit may score it.
 
@@ -225,8 +225,9 @@ When a SaaS-shaped control is marked **N/A** for an aidd target (RBAC, JWT sessi
 | SaaS control marked N/A        | aidd reduced equivalent to audit instead                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------- |
 | 5-tier RBAC / role guards      | The web bearer token (`web.authToken`) enforced by `bearerTokenGuard.ts`                    |
-| Multi-tenant isolation         | The allowed-root containment policy (`pathIsInside` in `backend/src/paths.ts`)              |
+| Multi-tenant isolation         | The allowed-root containment policy (`backend/src/paths.ts`, `pathIsInside`)                |
 | JWT sessions / token blacklist | The single static bearer token + loopback-vs-forwarded trust decision in `isPeerAuthorized` |
+| CSRF tokens                    | The origin guard (`backend/src/plugins/originGuard.ts`) and the trusted-`Host` requirement  |
 | OAuth / external IdP           | The provider `apiKey` handling and the outbound provider-trust boundary (see OUTBOUND_SSRF) |
 
 Marking RBAC "N/A by design (single-user)" without auditing the bearer-token-in-place-of-RBAC is the same class of error as the `bb387ae4` failure: it dismisses a control surface by classification instead of examining the control that actually stands in for it.
@@ -269,13 +270,16 @@ A valid report carries one falsification record per "by design" / "N/A" / "not a
 
 ## Relationship to Audit Output
 
-Findings produced under this methodology - including "incomplete audit" findings raised when a prior report lacked falsification records - become `feature.json` files in `.aidd/features/` exactly as defined in [SEVERITY_CLASSIFICATION.md](./SEVERITY_CLASSIFICATION.md). The `description` field MUST carry the falsification record's deciding `file:line` and the concrete scenario traced, so the evidence is reproducible by the next auditor.
+Findings produced under this methodology - including "incomplete audit" findings raised when a prior report lacked falsification records - become `feature.json` files in `.aidd/features/` exactly as defined in [SEVERITY_CLASSIFICATION.md](./SEVERITY_CLASSIFICATION.md). The `description` field MUST carry the falsification record's deciding `file:line` and the concrete scenario traced, so the evidence is reproducible by the next auditor. A size, count, duration or absence finding has no deciding line; it carries the measurement or the search instead, in the form given below.
 
 In `AIDD_RESULT.auditFindings`, begin each finding's `description` with `Verified:` followed by
 concrete evidence, or place that evidence on a new line beginning with `Verified:`. The validator
 matches the start of a line: `The issue exists. Verified: path:12 ...` is rejected. For example,
 `"description":"Verified: backend/src/guard.ts:12 accepts an unauthenticated request.\nA request with a forged header reaches the privileged branch."`
-has a valid evidence line. Encode the line break as `\n` in JSON, not as the literal characters
+has a valid evidence line. The evidence must take one of three forms: a `path:line`; a search with
+its path and its result (`Verified: searched backend/src/**/*.ts for retryLimit, found none`); or a
+measured artifact with its value (`Verified: measured shared/src/lock.ts at 297 lines`). The path must
+name a file or a pattern with its extension; a folder alone is rejected. Encode the line break as `\n` in JSON, not as the literal characters
 `\\n` in the decoded description. Evidence appearing only in `reportMarkdown` does not satisfy
 the finding contract. Review every finding's evidence line before submitting the result; one
 invalid entry causes the entire report to be rejected without persisting its findings.

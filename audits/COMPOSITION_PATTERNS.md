@@ -1,7 +1,7 @@
 ---
 title: 'React Composition Patterns Audit (Vercel)'
-last_updated: '2026-08-30'
-version: '1.5'
+last_updated: '2026-12-26'
+version: '1.6'
 category: 'Frontend'
 priority: 'Medium'
 estimated_time: '30-60 minutes'
@@ -12,11 +12,11 @@ lifecycle: 'active'
 # React Composition Patterns Audit
 
 Based on
-[Vercel's React Composition Patterns skill](https://github.com/vercel-labs/agent-skills/tree/4559f18a20c1691c744b4395194290db6a0df5e9/skills/composition-patterns),
-synchronized against `vercel-labs/agent-skills@4559f18`. Companion audit to
+[Vercel's React Composition Patterns skill](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/composition-patterns),
+synchronized against `vercel-labs/agent-skills@18e8440`. Companion audit to
 [REACT_BEST_PRACTICES.md](./REACT_BEST_PRACTICES.md).
 
-Composition patterns for building flexible, maintainable React components. Covers 8 rules across 4 categories: component architecture, state management, implementation patterns, and React 19 APIs.
+Composition patterns for building flexible, maintainable React components. Covers the 8 upstream rules across 4 categories (component architecture, state management, implementation patterns, and React 19 APIs), plus one Spernakit rule for `asChild` (3.3).
 
 ## Executive Summary
 
@@ -41,11 +41,11 @@ Composition patterns for building flexible, maintainable React components. Cover
 
 ## Spernakit Applicability
 
-This audit fully applies to spernakit applications (React 19 + Vite). All 8 rules are relevant.
+This audit fully applies to spernakit applications (React 19 + Vite). All 8 upstream rules and rule 3.3 are relevant.
 
 ### Context vs Zustand Clarification
 
-Spernakit rules state: "Zustand stores for client state (NOT React Context for state)". This refers to **global/app-level state** (auth, theme, sidebar, workspace). The composition patterns in this audit use React Context for **local compound component state**, a different use case that is fully compatible with spernakit's architecture.
+Spernakit keeps client state in Zustand and server state in TanStack Query, not in React Context. This refers to **global/app-level state** (auth, theme, sidebar, workspace). The composition patterns in this audit use React Context for **local compound component state**, a different use case that is fully compatible with spernakit's architecture.
 
 | Use Case                                  | Correct Approach                                |
 | ----------------------------------------- | ----------------------------------------------- |
@@ -56,7 +56,7 @@ Spernakit rules state: "Zustand stores for client state (NOT React Context for s
 
 ### React 19 Alignment
 
-Spernakit uses React 19 with React Compiler enabled. All React 19 patterns in this audit (ref as prop, `use()` instead of `useContext()`, `<MyContext value={}>` instead of `<MyContext.Provider value={}>`) are the correct approach. React Compiler's automatic memoization is compatible with compound component patterns; no manual `React.memo` needed on subcomponents.
+Spernakit uses React 19 with React Compiler enabled. All React 19 patterns in this audit (ref as prop, `use()` instead of `useContext()`, `<MyContext value={}>` instead of `<MyContext.Provider value={}>`) are the correct approach. React Compiler's automatic memoization is compatible with compound component patterns; no manual `React.memo` needed on subcomponents. This holds only where the compiler is verified compiling (Pre-Audit Setup step 2). Without it, a context `value={{ … }}` built during render is new on every render and re-renders every consumer, so the value needs `useMemo`.
 
 ## Table of Contents
 
@@ -71,8 +71,8 @@ Spernakit uses React 19 with React Compiler enabled. All React 19 patterns in th
 
 Before beginning the audit, prepare search commands to identify composition pattern issues in the target codebase:
 
-1. **Run quality checks**: `bun run smoke:qc` must pass to establish a clean baseline.
-2. **Verify React Compiler**: Open `frontend/vite.config.ts` and confirm `babel-plugin-react-compiler` is present in the Babel plugins array.
+1. **Establish the baseline**: Use the gate the project allows for ordinary work (`bun run smoke:qc:fast` where it exists), or its retained result for the audited commit.
+2. **Verify React Compiler**: Check the build output, not the configuration, as described in step 2 of [REACT_BEST_PRACTICES.md](./REACT_BEST_PRACTICES.md#pre-audit-setup). With `@vitejs/plugin-react` 6 the compiler runs through `@rolldown/plugin-babel` with `reactCompilerPreset()`; a `react({ babel: … })` option is silently ignored.
 3. **Scan for boolean prop proliferation**:
     ```bash
     # Find components with many boolean props (heuristic)
@@ -86,7 +86,11 @@ Before beginning the audit, prepare search commands to identify composition patt
     ```bash
     rg "useContext" frontend/src/ --type ts
     ```
-6. **Scan for render props pattern**:
+6. **Scan for legacy context providers** (Radix parts such as `TooltipPrimitive.Provider` are components, not contexts, and are fine):
+    ```bash
+    rg "<\w+(\.\w+)?\.Provider\b" frontend/src/ --type ts
+    ```
+7. **Scan for render props pattern**:
     ```bash
     rg "render\w+\??: \(" frontend/src/ --type ts
     ```
@@ -108,6 +112,8 @@ Fundamental patterns for structuring components to avoid prop proliferation and 
 Don't add boolean props like `isThread`, `isEditing`, `isDMThread` to customize component behavior. Each boolean doubles possible states and creates unmaintainable conditional logic. Use composition instead.
 
 **Warning signs**: A component accepts 3+ boolean props that control rendering behavior, or has nested ternaries/conditionals driven by prop flags.
+
+> **Audit scope (avoid false positives)**: Count only flags that select what is rendered. Booleans that report a state (`open`, `disabled`, `isPending`, `canMoveUp`) are not variants. Two flags that must never disagree (such as `isBusy` and `isPending`) are a finding of a different kind: replace them with one status value.
 
 Incorrect (boolean props create exponential complexity):
 
@@ -232,6 +238,12 @@ Correct (compound components with shared context):
 ```tsx
 const ComposerContext = createContext<ComposerContextValue | null>(null);
 
+function useComposer() {
+	const composer = use(ComposerContext);
+	if (!composer) throw new Error('Composer parts must be inside a Composer provider');
+	return composer;
+}
+
 function ComposerProvider({ children, state, actions, meta }: ProviderProps) {
 	return <ComposerContext value={{ state, actions, meta }}>{children}</ComposerContext>;
 }
@@ -245,7 +257,7 @@ function ComposerInput() {
 		state,
 		actions: { update },
 		meta: { inputRef },
-	} = use(ComposerContext);
+	} = useComposer();
 	return (
 		<input
 			ref={inputRef}
@@ -258,8 +270,12 @@ function ComposerInput() {
 function ComposerSubmit() {
 	const {
 		actions: { submit },
-	} = use(ComposerContext);
-	return <button onClick={submit}>Send</button>;
+	} = useComposer();
+	return (
+		<button type="button" onClick={submit}>
+			Send
+		</button>
+	);
 }
 
 // Export as compound component
@@ -306,6 +322,8 @@ Patterns for lifting state and managing shared context across composed component
 
 The provider component should be the only place that knows how state is managed. UI components consume the context interface; they don't know if state comes from useState, Zustand, or a server sync.
 
+> **Audit scope (avoid false positives)**: This applies to reusable composed UI that has, or needs, more than one state source. A page or a single-use component that reads a Zustand store or a TanStack Query hook directly follows the stack's architecture and is **not** a violation; do not recommend a context around it.
+
 Incorrect (UI coupled to state implementation):
 
 ```tsx
@@ -335,7 +353,7 @@ function ChannelProvider({
 	children: React.ReactNode;
 }) {
 	const { state, update, submit } = useGlobalChannel(channelId);
-	const inputRef = useRef(null);
+	const inputRef = useRef<HTMLInputElement>(null);
 
 	return (
 		<Composer.Provider state={state} actions={{ update, submit }} meta={{ inputRef }}>
@@ -375,7 +393,7 @@ Different providers, same UI: swap the provider, keep the UI.
 
 > **Skill rule**: `state-context-interface`
 
-Define a generic interface for your component context with three parts: `state`, `actions`, and `meta`. This interface is a contract that any provider can implement, enabling the same UI components to work with completely different state implementations.
+Define a generic interface for your component context with three parts: `state`, `actions`, and `meta`. This interface is a contract that any provider can implement, enabling the same UI components to work with completely different state implementations. A small context with one provider and one or two values does not need the three-part shape.
 
 Correct (generic interface enables dependency injection):
 
@@ -393,7 +411,7 @@ interface ComposerActions {
 }
 
 interface ComposerMeta {
-	inputRef: React.RefObject<HTMLInputElement>;
+	inputRef: React.RefObject<HTMLInputElement | null>;
 }
 
 interface ComposerContextValue {
@@ -413,7 +431,7 @@ function ComposerInput() {
 		state,
 		actions: { update },
 		meta,
-	} = use(ComposerContext);
+	} = useComposer(); // See 1.2
 
 	// Works with ANY provider that implements the interface
 	return (
@@ -432,7 +450,7 @@ Different providers implement the same interface:
 // Provider A: Local state for ephemeral forms
 function ForwardMessageProvider({ children }: { children: React.ReactNode }) {
 	const [state, setState] = useState(initialState);
-	const inputRef = useRef(null);
+	const inputRef = useRef<HTMLInputElement>(null);
 	const submit = useForwardMessage();
 
 	return (
@@ -450,7 +468,7 @@ function ForwardMessageProvider({ children }: { children: React.ReactNode }) {
 // Provider B: Global synced state for channels
 function ChannelProvider({ channelId, children }: Props) {
 	const { state, update, submit } = useGlobalChannel(channelId);
-	const inputRef = useRef(null);
+	const inputRef = useRef<HTMLInputElement>(null);
 
 	return (
 		<ComposerContext
@@ -512,7 +530,7 @@ Correct (state lifted to provider):
 function ForwardMessageProvider({ children }: { children: React.ReactNode }) {
 	const [state, setState] = useState(initialState);
 	const forwardMessage = useForwardMessage();
-	const inputRef = useRef(null);
+	const inputRef = useRef<HTMLInputElement>(null);
 
 	return (
 		<Composer.Provider
@@ -540,7 +558,7 @@ function ForwardMessageDialog() {
 }
 
 function ForwardButton() {
-	const { actions } = use(ComposerContext);
+	const { actions } = useComposer();
 	return <button onClick={actions.submit}>Forward</button>;
 }
 ```
@@ -574,13 +592,13 @@ Correct (explicit variants):
 
 ```tsx
 // Immediately clear what this renders
-<ThreadComposer channelId="abc" />
+<ThreadComposer channelId="abc" />;
 
 // Or
-<EditMessageComposer messageId="xyz" />
+<EditMessageComposer messageId="xyz" />;
 
 // Or
-<ForwardMessageComposer messageId="123" />
+<ForwardMessageComposer messageId="123" />;
 ```
 
 Each variant is explicit about:
@@ -692,7 +710,9 @@ Correct (`asChild` delegates rendering to the child, merging Button's props/ref)
 </Button>
 ```
 
-**Audit guidance**: Do NOT flag idiomatic `asChild`/`Slot` usage as a deviation from compound-component patterns; it is the correct stack idiom. When you find a wrapper component that duplicates a shadcn primitive's styling/behavior solely to swap the rendered element, recommend `asChild` instead. The child passed to `asChild` must be a single element that accepts and forwards `ref` (in React 19, `ref` is a regular prop; see §4.1).
+**Audit guidance**: Do NOT flag idiomatic `asChild`/`Slot` usage as a deviation from compound-component patterns; it is the correct stack idiom. When you find a wrapper component that duplicates a shadcn primitive's styling/behavior solely to swap the rendered element, recommend `asChild` instead. The child passed to `asChild` must be a single element that spreads the props it receives and forwards `ref` (in React 19, `ref` is a regular prop; see §4.1).
+
+**Check what the child gives up**: `asChild` replaces the primitive's own element, so the child must stay focusable and operable by keyboard. A tooltip trigger on a `<span>`, `<div>`, or badge without `tabIndex={0}` cannot be reached from the keyboard, and its content is lost there: report it as **Medium**, or **High** where the content is needed and appears nowhere else.
 
 ---
 
@@ -710,7 +730,7 @@ React 19 API changes that affect composition patterns.
 
 > **Skill rule**: `react19-no-forwardref`
 
-In React 19, `ref` is a regular prop (no `forwardRef` wrapper needed), and `use()` replaces `useContext()`.
+In React 19, `ref` is a regular prop (no `forwardRef` wrapper needed), and `use()` can read context in place of `useContext()`. React plans to deprecate `forwardRef` and `<Context.Provider>` in a future release; both still work, and `useContext()` is not deprecated.
 
 **ref as a prop** - Incorrect (forwardRef in React 19):
 
@@ -728,7 +748,7 @@ function ComposerInput({ ref, ...props }: Props & { ref?: React.Ref<HTMLInputEle
 }
 ```
 
-> **Audit guidance (forwardRef exception)**: Flag `forwardRef` as a **High** issue in feature code and in new components. A **single** `forwardRef` in a shared UI primitive (e.g. `Button`/`IconButton`) is **Low** severity and acceptable when required to wrap a third-party library that still expects it. Do not escalate that lone-primitive case; prioritize feature-level `forwardRef`.
+> **Audit guidance (forwardRef exception)**: Flag `forwardRef` as a **Medium** issue in feature code and in new components. A **single** `forwardRef` in a shared UI primitive (e.g. `Button`/`IconButton`) is **Low** severity and acceptable, for example where the code must also run on React 18. Do not escalate that lone-primitive case; prioritize feature-level `forwardRef`.
 
 **use() instead of useContext()** - Incorrect:
 
@@ -748,11 +768,27 @@ const value = use(MyContext);
 function MaybeComposerInput({ standalone }: { standalone?: boolean }) {
 	if (standalone) return <input />;
 
-	// use() works inside conditionals
-	const { state } = use(ComposerContext);
-	return <input value={state.input} />;
+	// use() works after an early return
+	const composer = use(ComposerContext);
+	return <input readOnly value={composer?.state.input ?? ''} />;
 }
 ```
+
+A leftover `useContext()` is a consistency issue: **Low**.
+
+**`<Context>` as the provider** - Incorrect:
+
+```tsx
+<ComposerContext.Provider value={composer}>{children}</ComposerContext.Provider>
+```
+
+Correct:
+
+```tsx
+<ComposerContext value={composer}>{children}</ComposerContext>
+```
+
+**Refs on `<Fragment>`** (React 19.3): a component that needs a handle on its children no longer needs a wrapper element for it. This is optional; its absence is not a finding.
 
 ---
 
@@ -771,9 +807,9 @@ function MaybeComposerInput({ standalone }: { standalone?: boolean }) {
 
 **State Management**
 
-- [ ] **Medium**: Provider is the only place that knows state implementation details
-- [ ] **Medium**: UI components consume context interface, not specific hooks/stores
-- [ ] **Medium**: Context interfaces follow `{ state, actions, meta }` pattern
+- [ ] **Medium**: For reusable composed UI, provider is the only place that knows state implementation details
+- [ ] **Medium**: Parts of a compound component consume the context interface, not specific hooks/stores
+- [ ] **Medium**: Context interfaces with several providers follow `{ state, actions, meta }` pattern
 - [ ] **Medium**: State lifted into providers when siblings need shared access
 - [ ] **Medium**: No useEffect callbacks or refs used to sync state between siblings
 
@@ -783,13 +819,18 @@ function MaybeComposerInput({ standalone }: { standalone?: boolean }) {
 - [ ] **Medium**: Render props only used when parent provides data to child
 - [ ] **Medium**: Variant components are self-documenting (clear what they render)
 - [ ] **Medium**: Radix/shadcn primitives composed via `asChild`/Slot, not duplicated prop-forwarding wrappers
+- [ ] **Medium**: Every `asChild` child spreads props, forwards `ref`, and stays keyboard focusable
 
 **React 19 APIs**
 
 - [ ] **Medium**: No `forwardRef` in feature/new code; `ref` passed as regular prop (a lone legacy `forwardRef` in a shared primitive like `Button`/`IconButton` is **Low** and acceptable; see §4.1 exception)
-- [ ] **Medium**: `use()` used instead of `useContext()` for context consumption
-- [ ] **Medium**: No unnecessary `useContext` imports from React
-- [ ] **Medium**: No `<Context.Provider>` usage; use `<Context value={}>` directly (React 19)
+
+### Low Priority Issues
+
+**React 19 APIs**
+
+- [ ] **Low**: `use()` used instead of `useContext()` for context consumption
+- [ ] **Low**: No `<Context.Provider>` usage; use `<Context value={}>` directly (React 19)
 
 ---
 
@@ -803,13 +844,15 @@ function MaybeComposerInput({ standalone }: { standalone?: boolean }) {
 **Overall Score**: [Score]/100
 **High Priority Issues Found**: [Number]
 **Medium Priority Issues Found**: [Number]
+**Low Priority Issues Found**: [Number]
 
 **Composition Health Summary**:
 
 - Boolean prop proliferation: [None/Minor/Major]
-- Compound component adoption: [Score]/25
-- State management decoupling: [Score]/25
-- React 19 API compliance: [Score]/25
+- Component architecture: [Score]/30
+- State management: [Score]/30
+- Implementation patterns: [Score]/20
+- React 19 API compliance: [Score]/20
 
 ## Category Breakdown
 
@@ -873,6 +916,10 @@ function MaybeComposerInput({ standalone }: { standalone?: boolean }) {
 
 [Similar format]
 
+### Low Priority Issues
+
+[Similar format]
+
 ## Recommendations
 
 ### Immediate Actions (0-7 days)
@@ -907,7 +954,7 @@ Recommended: [Date] (Monthly for active development)
 
 **Auditor**: [Name]
 **Date**: [Date]
-**React Compiler Enabled**: [Yes/No]
+**React Compiler Verified Compiling**: [Yes/No]
 ````
 
 ## Deliverables
@@ -915,17 +962,18 @@ Recommended: [Date] (Monthly for active development)
 - A report covering all eight upstream composition rules plus the Spernakit `asChild` adaptation.
 - `file:line` evidence and an observable composition cost for every finding.
 - Valid `feature.json` records for confirmed actionable findings, using the shared severity mapping.
-- A recorded `bun run smoke:qc` result and an explicit statement when no source-rule gap remains.
+- The recorded gate result and an explicit statement when no source-rule gap remains.
 
 ## References
 
-- [Vercel Composition Patterns Skill](https://github.com/vercel-labs/agent-skills/tree/4559f18a20c1691c744b4395194290db6a0df5e9/skills/composition-patterns)
+- [Vercel Composition Patterns Skill](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/composition-patterns)
 - [React Documentation - Context](https://react.dev/learn/passing-data-deeply-with-context)
 - [React Documentation - use()](https://react.dev/reference/react/use)
 - [React Documentation - Extracting State Logic](https://react.dev/learn/extracting-state-logic-into-a-reducer)
+- [Radix Primitives - Composition](https://www.radix-ui.com/primitives/docs/guides/composition)
 
 ---
 
-**Version**: 1.5
-**Last Updated**: 2026-08-30
-**Next Review**: 2026-09-30
+**Version**: 1.6
+**Last Updated**: 2026-12-26
+**Next Review**: 2027-01-26

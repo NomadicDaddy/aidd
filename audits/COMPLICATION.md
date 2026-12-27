@@ -1,7 +1,7 @@
 ---
 title: 'Code Complexity and Optimization Audit'
-last_updated: '2026-10-25'
-version: '1.4'
+last_updated: '2026-12-26'
+version: '1.5'
 category: 'Core Quality'
 priority: 'High'
 estimated_time: '30-60 min'
@@ -34,7 +34,7 @@ lifecycle: 'development'
 
 ## Executive Summary
 
-This audit identifies and documents overcomplication and premature optimization across the codebase, using objective, measurable complexity metrics rather than subjective judgement.
+This audit identifies and documents overcomplication and premature optimization across the codebase, using objective, measurable complexity metrics rather than subjective judgment.
 
 **Critical priorities**:
 
@@ -48,7 +48,8 @@ This audit identifies and documents overcomplication and premature optimization 
 
 **Scope boundary (cross-audit triage)**: COMPLICATION owns _measured intra-unit_ complexity - cyclomatic complexity, nesting depth, parameter count, and premature optimization. To avoid double-counting, route related findings to their most specific audit category:
 
-- **Code duplication and naming** → **CODE_QUALITY**
+- **Code duplication** → **HYGIENE** (clones) or **TECHDEBT** (same purpose, different implementation)
+- **Naming** → **CODE_QUALITY**
 - **Deferred or known-shortcut technical debt** → **TECHDEBT**
 - **File-, module-, and service-size** concerns → **REORG**
 
@@ -82,14 +83,15 @@ This audit can run against any target with source code. Establish its actual roo
 configuration before applying the Spernakit-specific notes below. Thresholds select candidates;
 they do not establish a defect or its severity without a concrete maintenance or runtime effect.
 
-- **React Compiler handles memoization.** Spernakit apps enable `babel-plugin-react-compiler`, so the compiler memoizes automatically. Flag manual `useMemo`, `useCallback`, and `React.memo` as unnecessary complexity - **unless** the file contains a `'use no memo'` directive, which is the sanctioned escape hatch and must not be flagged.
-- **ESLint enforces no complexity rules.** The lint config configures no `complexity`, `max-lines-per-function`, `max-params`, or `max-depth` rules. All thresholds in this audit are audit-time observations, not CI gates (see [Pre-Audit Setup](#pre-audit-setup)).
+- **React Compiler handles memoization.** Spernakit apps and aidd enable `babel-plugin-react-compiler`, so the compiler memoizes automatically. Flag manual `useMemo`, `useCallback`, and `React.memo` as unnecessary complexity - **unless** the file starts with a `'use no memo'` directive, which is the sanctioned escape hatch and must not be flagged. In Spernakit and derived apps `check:feature-integration` fails on manual memoization without that directive; aidd's gate of the same name does not check it. A `react-hooks/incompatible-library` suppression on a third-party hook call is not manual memoization.
+- **A ratchet limits two of the metrics.** The lint config sets no `complexity`, `max-lines-per-function`, `max-params`, or `max-depth` rule. Spernakit, aidd and the derived apps that have it do run `check:function-size` in `smoke:qc`. It counts the functions over complexity 7 and over 40 lines (blank and comment lines excluded) and fails when either count rises above `scripts/function-size-baseline.json`. Parameter count and nesting depth have no gate.
+- **The ratchet counts; it does not judge.** A change that adds one oversized function and shrinks another passes, and `scripts/` is outside its roots. Its baseline is recorded debt: name the worst offenders and any function that got larger since the last audit, but do not file one finding per baselined function, and never recommend raising the baseline.
 - **Handler extraction, not controller classes.** Route handlers exceeding ~30 lines should be extracted as named functions, not controller classes - controller classes break the Elysia type chain.
 - **Service-facade convention.** A facade that over-abstracts or adds indirection without clear value is a COMPLICATION concern. The _size_ threshold for splitting a service into a subdirectory + facade belongs to **REORG**, not here.
 
 ## Pre-Audit Setup
 
-The thresholds and compliance targets in this audit are **audit-time observations, not CI gates**. Spernakit's lint config does not enforce complexity rules by default (no `complexity`, `max-lines-per-function`, `max-params`, or `max-depth` rules are configured), so measure each metric explicitly during the audit using one of the methods below.
+The compliance targets in this audit are **audit-time observations, not CI gates**. Where the target has `check:function-size`, read its script and baseline and record its result: the thresholds are the same as here (complexity 7, 40 lines) and it prints the counts. It reports neither the full distribution nor parameters and nesting, so measure those with one of the methods below.
 
 ### **Option A: Ad-hoc ESLint pass**
 
@@ -100,9 +102,11 @@ boundary; manual counting remains available when execution is unavailable.
 
 ```bash
 # Audit-time only — flags candidates for manual review, not a CI gate
-bunx eslint backend/src frontend/src \
+# Use the target's own source roots (aidd adds cli/src). --no-inline-config ignores eslint-disable
+# comments, and the skip options match check:function-size, so the counts can be compared.
+bunx eslint backend/src frontend/src shared/src --no-inline-config \
 	--rule '{"complexity": ["warn", 7]}' \
-	--rule '{"max-lines-per-function": ["warn", 40]}' \
+	--rule '{"max-lines-per-function": ["warn", {"max": 40, "skipBlankLines": true, "skipComments": true}]}' \
 	--rule '{"max-params": ["warn", 5]}' \
 	--rule '{"max-depth": ["warn", 3]}'
 ```
@@ -111,8 +115,8 @@ bunx eslint backend/src frontend/src \
 
 Where an ESLint pass is impractical (mixed JSX, generated code), count manually:
 
-- **Cyclomatic complexity**: start at 1, add 1 for each `if`, `while`, `for`, `case`, `&&`, `||`, `?`, and `catch`.
-- **Function length**: lines between the opening and closing brace, excluding blank lines and the OpenAPI `detail` block for route handlers.
+- **Cyclomatic complexity**: start at 1, add 1 for each `if`, `while`, `do`, `for`, `case` (not `default`), `&&`, `||`, `??`, `?:` and `catch`. ESLint's `complexity` rule, and so the ratchet, also adds 1 for each optional chain step (`?.`), default value and logical assignment (`&&=`, `||=`, `??=`). Say which count you used; do not compare a manual count with the ratchet's.
+- **Function length**: the function's lines from first to last, excluding blank and comment lines. A nested function is measured on its own and also counts toward the function around it. A route's options object, with its OpenAPI `detail` block, is not part of the handler.
 - **Parameter count**: positional parameters (an object parameter counts as one).
 - **Nesting depth**: maximum number of enclosing block scopes at the deepest statement.
 
@@ -126,7 +130,7 @@ The "compliance %" figures in the report template are derived from these audit-t
 
 #### **1. Cyclomatic Complexity (McCabe Complexity)**
 
-**Measurement**: Count decision points (if, while, for, case, &&, ||, ?, catch)
+**Measurement**: Count decision points (see [Option B](#option-b-manual-counting-protocol))
 
 ```typescript
 // ✅ LOW COMPLEXITY (Score: 3: base 1 plus two if statements)
@@ -386,41 +390,31 @@ async function processLargeDataset(datasetId: string): Promise<ProcessedRecord[]
 
 ```typescript
 // ✅ JUSTIFIED: Complex error handling for reliability
+// Only for endpoints that are safe to call twice: a failed response can follow a completed write.
 async function reliableApiCall<T>(endpoint: string, data: unknown): Promise<T> {
 	const MAX_RETRIES = 3;
 	const BACKOFF_BASE = 1000;
 
-	for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+	for (let attempt = 0; ; attempt++) {
+		const canRetry = attempt < MAX_RETRIES;
 		try {
 			const response = await fetch(endpoint, {
 				method: 'POST',
 				body: JSON.stringify(data),
 				headers: { 'Content-Type': 'application/json' },
 			});
+			if (response.ok) return (await response.json()) as T;
 
-			if (response.ok) {
-				return await response.json();
+			const isRetryable = response.status >= 500 || response.status === 429;
+			if (!isRetryable || !canRetry) {
+				throw new ApiError(`API call failed: ${response.status}`);
 			}
-
-			// Complex retry logic justified by reliability requirements
-			if (attempt < MAX_RETRIES) {
-				const isRetryable = response.status >= 500 || response.status === 429;
-				if (isRetryable) {
-					const delay = BACKOFF_BASE * Math.pow(2, attempt);
-					await new Promise((resolve) => setTimeout(resolve, delay));
-					continue;
-				}
-			}
-
-			throw new Error(`API call failed: ${response.status}`);
-		} catch (error) {
-			if (attempt === MAX_RETRIES) {
-				throw error;
-			}
+		} catch (err) {
+			// A refused request is final; only a network failure is worth another try
+			if (err instanceof ApiError || !canRetry) throw err;
 		}
+		await new Promise((resolve) => setTimeout(resolve, BACKOFF_BASE * 2 ** attempt));
 	}
-
-	throw new Error('Unreachable');
 }
 
 // JUSTIFICATION:
@@ -436,7 +430,7 @@ async function reliableApiCall<T>(endpoint: string, data: unknown): Promise<T> {
 
 ```typescript
 // ❌ UNJUSTIFIED: Over-engineered simple validation
-class UserValidationStrategy {
+abstract class UserValidationStrategy {
 	abstract validate(user: User): ValidationResult;
 }
 
@@ -542,9 +536,13 @@ const UserDisplay = ({ user }: { user: User }) => {
 
 ## Audit Checklist
 
+Checklist priorities indicate review order. Assign finding severity from demonstrated impact and
+SEVERITY_CLASSIFICATION, not from a number over a threshold alone.
+
 ### Critical Checks
 
-- [ ] No functions exceed cyclomatic complexity of 10
+- [ ] No functions exceed cyclomatic complexity of 10 without a stated reason, and none got more complex since the last audit
+- [ ] `check:function-size` passes where the target has it, and its baseline was not raised (check the file's git history)
 - [ ] No premature optimizations affecting production code
 - [ ] No unnecessary abstraction layers blocking maintainability
 
@@ -560,7 +558,7 @@ const UserDisplay = ({ user }: { user: User }) => {
 
 - [ ] All optimizations have documented performance justification
 - [ ] Caching mechanisms backed by measured benefit
-- [ ] State management complexity matches requirements
+- [ ] State management complexity matches requirements, and no local copy of server data or props outlives its source
 - [ ] **Medium**: Route handlers >30 lines extracted as named functions (see [Spernakit Applicability](#spernakit-applicability))
 - [ ] **Medium**: Service facade abstractions are appropriate - a facade that over-abstracts or adds indirection without clear value is a COMPLICATION concern; the _size_ threshold for splitting a service into a subdirectory + facade belongs to **REORG** (see [Spernakit Applicability](#spernakit-applicability))
 
@@ -576,7 +574,7 @@ A clean pass is a valid outcome, but a green gate or a narrative ("complexity lo
 not sufficient evidence. To claim a clean pass, the auditor must demonstrate:
 
 - [ ] The **measured complexity distribution** is cited with actual numbers - e.g. peak cyclomatic complexity observed, count/percentage of functions over each threshold, deepest nesting level, and largest parameter count - not a summary adjective.
-- [ ] The measurement method is recorded (Option A ESLint pass or Option B manual protocol) so the result is reproducible.
+- [ ] The measurement method is recorded (Option A ESLint pass or Option B manual protocol) so the result is reproducible, with the `check:function-size` counts and baseline beside it where the target has that gate.
 - [ ] Each metric's compliance percentage is backed by the underlying counts, not asserted.
 - [ ] Any function within review range (cyclomatic 5-7, 21-40 lines, 4-5 params, 3 nesting levels) is named and justified, even when no critical finding results.
 
@@ -589,6 +587,7 @@ Use the [no-findings / clean-pass variant](#report-template) of the Report Templ
 - Complex patterns where simple ones suffice
 - Premature performance optimizations
 - Excessive memoization and caching
+- A second copy of server data or props in local state with no rule for when it resets, so it goes stale or carries over to another record
 - Overly generic implementations
 
 ## Deliverables
@@ -618,6 +617,7 @@ Use the [no-findings / clean-pass variant](#report-template) of the Report Templ
 - **Function Length**: [X]% functions ≤40 lines (target: 90%)
 - **Parameter Count**: [X]% functions ≤5 params (target: 95%)
 - **Nesting Depth**: [X]% ≤3 levels (target: 90%)
+- **Function-size ratchet**: [counts now / baseline / baseline at the last audit, or "target has no such gate"]
 
 ### Key Findings
 

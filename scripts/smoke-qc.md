@@ -152,7 +152,7 @@ Steps (in order):
 
 ## Fast gate (`bun run smoke:qc:fast`)
 
-The inner-loop gate: line limit, the starter project's versions, licence classification, the function-size ratchet, types,
+The inner-loop gate: line limit, the starter project's versions, license classification, the function-size ratchet, types,
 formatting and lint, plus the two delivered gates smokestack's manifest marks fast
 (`check:gate-conventions` and `check:destructive-confirmation`; the runner refuses a fast lane that
 leaves either out). No test suite, no builds, no project checks. It's the normal gate: run it repeatedly while fixing errors,
@@ -203,7 +203,7 @@ Steps (in order):
 2. `bun run check:max-lines`
     - Source modules warn at 290 lines and fail above the 300-line modularity ceiling.
 3. `bun run check:scaffold:parity`
-    - The starter project has aidd's package versions and exact copies of its shared files.
+    - The fresh-project scaffold matches its owners and passes its own quality gate, where it sits and in a fresh copy installed on its own.
 4. `bun run check:destructive-confirmation`
     - Every destructive frontend action is confirmed before dispatch (WEB-007).
 5. `bun run check:licenses`
@@ -215,4 +215,4 @@ Steps (in order):
 8. `bun run format:check`
     - Prettier reports no formatting drift.
 9. `bun run lint:fast`
-    - Every workspace passes ESLint, which rechecks only what changed (ESLint's own cache).
+    - Every workspace passes ESLint, uncached so the type-aware rules are authoritative.

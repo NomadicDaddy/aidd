@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { monitorBackend } from 'aidd-shared/backends/monitor';
 import { runProcessBackend, shouldDetachProcessBackend } from 'aidd-shared/backends/process';
 import type { AgentEvent, CLIBackend, PromptInput } from 'aidd-shared/backends/types';
+import { isProcessAlive } from 'aidd-shared/lib/processTree';
 
 import { BackendSafetyEnvelope } from '../../cli/src/orchestrator/backend-safety.ts';
 import { allowProcessStops } from '../_helpers/process-stops.ts';
@@ -164,6 +165,16 @@ describe('monitorBackend', () => {
 		expect(events.some((event) => event.type === 'error' && event.reason === 'provider')).toBe(
 			false,
 		);
+
+		// The events end before the process does, and only this file may stop a real process, so
+		// the next file must not start while the stop is still under way.
+		const pids = events.flatMap((event) =>
+			event.type === 'started' && event.pid !== undefined ? [event.pid] : [],
+		);
+		expect(pids).toHaveLength(1);
+		const until = Date.now() + 4000;
+		while (pids.some(isProcessAlive) && Date.now() < until) await Bun.sleep(10);
+		expect(pids.filter(isProcessAlive)).toEqual([]);
 	});
 });
 

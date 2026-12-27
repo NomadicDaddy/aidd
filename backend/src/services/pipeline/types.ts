@@ -87,6 +87,8 @@ export interface StepDispatchResult {
 	 * not retry it or launch its auto-fix.
 	 */
 	needsPerson?: boolean | undefined;
+	/** The session's stop came before the shell command started, so it never ran. */
+	notStarted?: true | undefined;
 	/** The run completed without selecting anything to work on (`stopReason: no_work`). */
 	noWork?: boolean | undefined;
 	ok: boolean;

@@ -18,6 +18,7 @@ export class ShellCommandRunner {
 	private readonly activeShellProcesses: Map<string, Set<ReturnType<typeof Bun.spawn>>>;
 	private readonly containment: (requireContainment: boolean) => StepContainment;
 	private readonly getAllowedRoots: () => readonly string[];
+	private readonly isStopping: (sessionId: string) => boolean;
 	private readonly noProjectDirFor: (executionId: string) => Promise<null | string>;
 
 	constructor(input: {
@@ -25,6 +26,8 @@ export class ShellCommandRunner {
 		/** Injectable for tests; defaults to this platform's containment. */
 		containment?: (requireContainment: boolean) => StepContainment;
 		getAllowedRoots: () => readonly string[];
+		/** Whether the session's stop was requested. Absent, no session is ever stopping. */
+		isStopping?: (sessionId: string) => boolean;
 		/**
 		 * The no-project directory of a scheduled execution with no project, or null for any other
 		 * (scheduled/noProjectDir.ts). Absent, no session gets the exception.
@@ -34,6 +37,7 @@ export class ShellCommandRunner {
 		this.activeShellProcesses = input.activeShellProcesses;
 		this.containment = input.containment ?? stepContainment;
 		this.getAllowedRoots = input.getAllowedRoots;
+		this.isStopping = input.isStopping ?? (() => false);
 		this.noProjectDirFor = input.noProjectDirFor ?? (async () => null);
 	}
 
@@ -69,6 +73,13 @@ export class ShellCommandRunner {
 		if ('error' in prepared) {
 			await containment.settle();
 			return { errorMessage: `Shell step was not run: ${prepared.error}`, ok: false };
+		}
+		// Session Stop kills what it finds in the registry, so a stop that came while this command was
+		// being prepared must be seen here. Nothing may wait between this check and the registration
+		// below: a stop then either finds the process or is seen in time.
+		if (this.isStopping(sessionId)) {
+			await containment.settle();
+			return { notStarted: true, ok: false };
 		}
 
 		const childProcess = Bun.spawn(prepared.argv, {

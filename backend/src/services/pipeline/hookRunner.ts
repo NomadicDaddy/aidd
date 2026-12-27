@@ -1,9 +1,14 @@
 import type { RecipeConfigValue } from '../../types.ts';
 import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { ShellCommandRunner } from './shellCommandRunner.ts';
-import type { ExecutionContext } from './types.ts';
+import type { ExecutionContext, StepDispatchResult } from './types.ts';
 
 import { configString } from './helpers.ts';
+
+function hookStatus(dispatch: StepDispatchResult): 'completed' | 'failed' | 'stopped' {
+	if (dispatch.notStarted === true) return 'stopped';
+	return dispatch.ok ? 'completed' : 'failed';
+}
 
 // Runs a step's pre/post hook as a tracked shell command and records its own
 // step-result row so hook failures are visible without aborting the parent step.
@@ -63,7 +68,7 @@ export class HookRunner {
 			outputSummary: dispatch.outputSummary,
 			resultId: result.id,
 			startedAt,
-			status: dispatch.ok ? 'completed' : 'failed',
+			status: hookStatus(dispatch),
 		});
 	}
 }

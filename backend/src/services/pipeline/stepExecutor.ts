@@ -74,6 +74,7 @@ export class StepExecutor {
 		const shell = new ShellCommandRunner({
 			activeShellProcesses: input.activeShellProcesses,
 			getAllowedRoots: input.getAllowedRoots,
+			isStopping: (sessionId) => input.stopFlags.has(sessionId),
 			...(input.noProjectDirFor ? { noProjectDirFor: input.noProjectDirFor } : {}),
 		});
 		this.recipeRefHandler = new RecipeRefHandler({

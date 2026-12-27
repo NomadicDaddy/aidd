@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RunPlan } from 'aidd-shared/plan/types';
@@ -204,5 +204,33 @@ describe('the watch', () => {
 		await toolCall();
 		await settlePreExistingPathWatch(acc, plan, undefined, undefined);
 		expect(hows(acc, name)).toEqual(['changed']);
+	});
+});
+
+describe('a file written while it is being checked', () => {
+	test('is reported as changed once, not also as rewritten', async () => {
+		const { projectDir } = await makeProject('written-while-checked', tmpRoot);
+		const path = join(projectDir, dirtyPath);
+		const { acc, toolCall } = await watching(projectDir, [dirtyPath], resolvePlan(projectDir));
+		await writeFile(path, '// half written\n');
+		const realFile = Bun.file;
+		const file = spyOn(Bun, 'file');
+		// The check has read the write time; the rest of the write lands before it reads the content.
+		file.mockImplementationOnce(((opened: string) => ({
+			arrayBuffer: async () => {
+				await writeFile(path, committedContent);
+				const later = new Date('2026-02-01T00:00:00.000Z');
+				await utimes(path, later, later);
+				return realFile(opened).arrayBuffer();
+			},
+		})) as unknown as typeof Bun.file);
+		try {
+			await toolCall();
+		} finally {
+			file.mockRestore();
+		}
+		await toolCall();
+		await settlePreExistingPathWatch(acc, resolvePlan(projectDir), undefined, undefined);
+		expect(hows(acc, dirtyPath)).toEqual(['changed']);
 	});
 });

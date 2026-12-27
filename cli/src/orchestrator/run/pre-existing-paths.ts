@@ -5,7 +5,6 @@ import {
 	preExistingChangedMarker,
 	preExistingCommittedMarker,
 } from 'aidd-shared/runs/outcome-preexisting';
-import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type {
@@ -18,6 +17,7 @@ import type {
 } from './types.ts';
 
 import { gitOutput } from './git-exec.ts';
+import { readFileState } from './pre-existing-file-state.ts';
 
 // Watches the paths that were already uncommitted when a run started. They belong to someone else,
 // and the prompts tell the agent to leave them alone; this is the check that it did. Run-end status
@@ -36,39 +36,6 @@ const howDescribed: Record<PreExistingChangeKind, string> = {
 	rewritten: 'rewritten with the same content',
 	staged: 'staged differently',
 };
-
-function statMatches(
-	known: PreExistingFileState | undefined,
-	size: number,
-	mtimeMs: number,
-): boolean {
-	return (
-		known !== undefined &&
-		known !== 'missing' &&
-		known.size === size &&
-		known.mtimeMs === mtimeMs
-	);
-}
-
-// This runs twice per tool call in the awaited event loop, so a file is only read when its size or
-// write time moved. The cost: a replacement that keeps both, as cp -p of a same-sized file would, goes
-// unseen until something else changes them.
-async function readFileState(
-	path: string,
-	known?: PreExistingFileState,
-): Promise<PreExistingFileState | undefined> {
-	try {
-		const info = await stat(path);
-		if (!info.isFile()) return undefined;
-		if (statMatches(known, info.size, info.mtimeMs)) return known;
-		const bytes = await Bun.file(path).arrayBuffer();
-		const hash = Bun.SHA256.hash(new Uint8Array(bytes), 'hex');
-		return { hash, mtimeMs: info.mtimeMs, size: info.size };
-	} catch (err) {
-		// Gone is a finding. Anything else, such as a lock on Windows, says nothing about the file.
-		return (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : undefined;
-	}
-}
 
 // Index entries per watched path. Undefined when git could not answer, so a failed read is never
 // reported as every path having been unstaged.

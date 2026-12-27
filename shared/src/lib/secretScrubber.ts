@@ -137,6 +137,27 @@ const DANGEROUS_SUFFIX = new RegExp(
 // can outgrow STREAM_HOLD_MAX; once its start is out, no rule would recognize the rest.
 const UNFINISHED_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
 
+/** What ends a value that is still arriving after its start was redacted. */
+const VALUE_REST = /^[^\s"'\\,;&]+/;
+/** A cookie header goes on to the end of its line, past every semicolon. */
+const COOKIE_REST = /^[^\r\n"\\]+/;
+const COOKIE_START = /^(?:Set-)?Cookie:/i;
+
+/**
+ * Where text can be cut at or before `cut` without splitting a finished secret: one that reaches
+ * `cut` stays held as a whole, and so does the character after it, because the rule for a password
+ * in a URL needs its `@`. It isn't sent early instead, since what follows can belong to a second
+ * secret, as in `Authorization: Bearer <token>`.
+ */
+function cutBeforeSecrets(text: string, cut: number): number {
+	const matches = SECRET_RULES.flatMap((rule) => [...text.matchAll(rule.pattern)]);
+	let start = cut;
+	for (const match of matches.sort((x, y) => y.index - x.index)) {
+		if (match.index < start && match.index + match[0].length >= start) start = match.index;
+	}
+	return start;
+}
+
 /**
  * Stateful scrubber for incrementally streamed text (live run-console chunks). Scrubbing each
  * chunk independently misses a secret split across a chunk boundary — neither half matches any
@@ -145,26 +166,28 @@ const UNFINISHED_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
  */
 export class StreamingSecretScrubber {
 	private pending = '';
-	private discardingSecret = false;
+	/** Set while the rest of a redacted secret is still arriving: the characters that belong to it. */
+	private rest: RegExp | undefined;
 
 	/** Append streamed text; returns the scrubbed portion that is safe to emit now. */
 	write(chunk: string): string {
-		if (this.discardingSecret) {
-			chunk = chunk.replace(/^[^\s"'\\,;&]+/, '');
+		if (this.rest) {
+			chunk = chunk.replace(this.rest, '');
 			if (chunk.length === 0) return '';
-			this.discardingSecret = false;
+			this.rest = undefined;
 		}
 		this.pending += chunk;
 		const tail = this.pending.slice(-STREAM_HOLD_MAX);
 		const match = DANGEROUS_SUFFIX.exec(tail);
-		const cut = this.pending.length - (match ? tail.length - match.index : 0);
-		if (cut <= 0) return '';
-		const redacted = this.redactOutgrown(cut);
+		const held = this.pending.length - (match ? tail.length - match.index : 0);
+		if (held <= 0) return '';
+		const redacted = this.redactOutgrown(held);
 		if (redacted !== undefined) {
 			this.pending = '';
-			this.discardingSecret = true;
 			return redacted;
 		}
+		const cut = cutBeforeSecrets(this.pending, held);
+		if (cut === 0) return '';
 		const out = scrubSecrets(this.pending.slice(0, cut));
 		this.pending = this.pending.slice(cut);
 		return out;
@@ -172,22 +195,25 @@ export class StreamingSecretScrubber {
 
 	/** The scrubbed text when a secret starts before `cut` and is still arriving, else undefined. */
 	private redactOutgrown(cut: number): string | undefined {
-		const isRecognized = SECRET_RULES.some((rule) =>
-			[...this.pending.matchAll(rule.pattern)].some(
-				(candidate) =>
-					candidate.index < cut &&
-					candidate.index + candidate[0].length === this.pending.length,
-			),
+		const arriving = SECRET_RULES.flatMap((rule) => [
+			...this.pending.matchAll(rule.pattern),
+		]).filter(
+			(match) => match.index < cut && match.index + match[0].length === this.pending.length,
 		);
-		if (isRecognized) return scrubSecrets(this.pending);
+		if (arriving.length > 0) {
+			const isCookie = arriving.some((match) => COOKIE_START.test(match[0]));
+			this.rest = isCookie ? COOKIE_REST : VALUE_REST;
+			return scrubSecrets(this.pending);
+		}
 		const jwtStart = this.pending.search(UNFINISHED_JWT);
 		if (jwtStart === -1 || jwtStart >= cut) return undefined;
+		this.rest = VALUE_REST;
 		return scrubSecrets(this.pending.slice(0, jwtStart)) + SECRET_REDACTED;
 	}
 
 	/** Stream ended (or a complete line follows): scrub and release everything still held. */
 	flush(): string {
-		this.discardingSecret = false;
+		this.rest = undefined;
 		if (this.pending.length === 0) return '';
 		const out = scrubSecrets(this.pending);
 		this.pending = '';

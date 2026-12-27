@@ -144,8 +144,9 @@ export type OperatorTokenDecision = 'ok' | 'refused' | 'unconfigured';
  * script of the project that an agent may have edited. The panel runs such scripts without the token
  * in other places too: when it stops an app, when it restarts apps after aidd starts, and in a
  * recipe's shell steps and hooks. So a lock on Start alone would protect nothing, and it would switch
- * the button off wherever no token is configured. These commands get the operator's environment
- * without the panel's credentials (buildProjectCommandEnv).
+ * the button off wherever no token is configured. None of these commands gets the panel's
+ * credentials: an app's scripts run with buildProjectCommandEnv, a recipe's with the shorter
+ * buildToolSubprocessEnv.
  * @param web The resolved web config, or undefined when the panel has none.
  * @param providedToken The token the caller sent.
  * @returns ok, refused (missing or wrong token), or unconfigured (no token to check against).

@@ -144,8 +144,10 @@ The rules above trust any direct caller on the machine. `operatorTokenDecision` 
 - `POST /api/v1/app-launcher/stop`, and the restart of apps after aidd starts (`backend/src/services/appLauncher/`)
 - a recipe or a schedule with a shell step or a shell hook (`backend/src/services/pipeline/shellCommandRunner.ts`)
 - the setup command of a template when a project is created (`backend/src/services/project/spernakitInit.ts`)
+- a run, whose agent uses the project's scripts, and the dependency install aidd starts for an audit (`backend/src/services/run/spawnDetachedRun.ts`, `cli/src/orchestrator/run/audit-dependencies-process.ts`)
+- Git commands of the panel that call the project's hooks, such as a revert (`backend/src/services/outcome/revertHistory.ts`)
 
-Do report it when Start or one of these passes the panel's own credentials to the script, when a forwarded or remote caller reaches it without the token, or when an operation that isn't listed here joins them.
+Do report it when Start or one of these passes the panel's own credentials to the script, when a forwarded or remote caller reaches it without the token, or when an operation that isn't listed here joins them. A new one is compared with the rule above like any other.
 
 This rule only holds while an agent can't read the token. Whether the token reaches an agent's environment or files is audited in [AGENT_TOOL_SANDBOX.md](./AGENT_TOOL_SANDBOX.md) and [SECRET_HANDLING_RETENTION.md](./SECRET_HANDLING_RETENTION.md).
 

@@ -7,6 +7,7 @@ import type { DbCommands } from '../../backend/src/db/commands.ts';
 import { TELEMETRY_SESSION_OPEN_KEY } from '../../backend/src/db/commands/telemetryCoverage.ts';
 import { TelemetryCoverage } from '../../backend/src/services/telemetry/coverage.ts';
 import { GapJournal } from '../../backend/src/services/telemetry/gapJournal.ts';
+import { nextMillisecond } from '../_helpers/clock.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import {
@@ -60,8 +61,7 @@ function journalFiles(): string[] {
 
 async function boot(commands: DbCommands, now: number): Promise<TelemetryCoverage> {
 	// A claim is named after the time and the process, and all boots here share one process.
-	const before = Date.now();
-	while (Date.now() === before) await Bun.sleep(1);
+	await nextMillisecond();
 	const coverage = new TelemetryCoverage(commands, new GapJournal(path), () => now);
 	await coverage.recoverAtBoot();
 	return coverage;

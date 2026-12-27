@@ -157,7 +157,7 @@ describe('swapFrontend', () => {
 	test('an input edited since the build began refuses, keeping the new dist', async () => {
 		const root = checkout(BEFORE_SOURCE);
 		const builtFrom = await built(root);
-		editSource(root);
+		await editSource(root);
 		const swap = await swapFrontend(root, defaultChangedSince, builtFrom);
 		expect(swap).toMatchObject({ kind: 'failed' });
 		if (swap.kind === 'failed') {

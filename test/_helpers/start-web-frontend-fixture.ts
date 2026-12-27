@@ -8,6 +8,7 @@ import {
 	runStartSteps,
 } from '../../scripts/lib/start-web/frontend-build.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { nextMillisecond } from './clock.ts';
 import { testTempDirSync } from './temp.ts';
 
 // Times in epoch seconds, all in the past, so nothing a fixture writes counts as changed since a
@@ -36,9 +37,14 @@ export function writeAt(path: string, contents: string, at: number): void {
 	utimesSync(path, at, at);
 }
 
-/** An edit to frontend/src/main.tsx made now, as an editor or a landing would make it. */
-export function editSource(root: string): void {
+/**
+ * An edit to frontend/src/main.tsx made now, as an editor or a landing would make it. It gets a
+ * millisecond of its own: start:web can't tell which came first within one, and builds again.
+ */
+export async function editSource(root: string): Promise<void> {
+	await nextMillisecond();
 	writeAt(join(root, 'frontend', 'src', 'main.tsx'), 'export const x = 9;', nowSeconds());
+	await nextMillisecond();
 }
 
 /** A checkout with source, an old public icon, and a dist whose index.html is dated `builtAt`. */
@@ -78,7 +84,7 @@ export function fakeBuild(
 			if (outcome === 'fails') return 1;
 			if (edits > 0) {
 				edits -= 1;
-				editSource(root);
+				await editSource(root);
 			}
 			const out = join(root, 'frontend', outDirName);
 			writeAt(join(out, 'favicon.ico'), 'icon', PUBLIC_AT);
@@ -97,7 +103,7 @@ export function fakeBuild(
  * Drives the whole start step with the stop and the spawn recorded instead of run. `duringStop`
  * runs while the old backend stops.
  */
-export async function start(root: string, outcome: BuildOutcome, duringStop?: () => void) {
+export async function start(root: string, outcome: BuildOutcome, duringStop?: () => Promise<void>) {
 	const logs = join(root, 'logs');
 	mkdirSync(logs, { recursive: true });
 	const steps: string[] = [];
@@ -109,7 +115,7 @@ export async function start(root: string, outcome: BuildOutcome, duringStop?: ()
 		},
 		stopOld: async () => {
 			steps.push('stop');
-			duringStop?.();
+			await duringStop?.();
 			return true;
 		},
 	});

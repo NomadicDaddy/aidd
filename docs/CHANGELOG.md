@@ -33,6 +33,7 @@ These are accepted for this release, which covers everything since 3.10.7:
 - Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary. Closing it needs a boundary that the operating system enforces, and that work is put off to a later version.
 - None of the 37 audits that apply to aidd was rerun for this release, so aidd has no current audit report on itself.
 - Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had no real run since 3.10.7. Only aidd's automatic tests cover them. Claude Code, Codex, the native backend and LM Studio were used for real in that time.
+- On Linux and macOS, stopping a script can still let its next command run. In `sleep 60; rm -rf build`, stopped during the sleep, `rm` can start and run to its end; aidd doesn't stop it, and can still report the stop as complete. 3.10.7 had the same gap, but 3.13.0 makes it longer. A fix is planned for 3.14.
 
 ## [3.12.0] - 2026-12-24
 

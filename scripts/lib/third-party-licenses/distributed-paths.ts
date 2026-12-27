@@ -76,7 +76,8 @@ function safeRelativePath(configuredPath: string): string {
  * Files under the distributed surfaces that a release would carry: tracked files and untracked ones
  * git does not ignore. Untracked files count because the gate's job is to catch a new file before it
  * is committed; listing tracked files only let a new unclassified panel script pass a full gate and
- * fail only once committed (fa764811).
+ * fail only once committed (fa764811). `-z` because git quotes a name with an accent or a quote mark
+ * in its plain listing, and that spelling exists nowhere on disk.
  */
 export async function listDistributableFiles(
 	root: string,
@@ -88,6 +89,7 @@ export async function listDistributableFiles(
 		'--cached',
 		'--others',
 		'--exclude-standard',
+		'-z',
 		'--',
 		...safeTargets,
 	];
@@ -104,12 +106,7 @@ export async function listDistributableFiles(
 	if (code !== 0) {
 		throw new Error(`Cannot enumerate distributed files: ${stderr.trim()}`);
 	}
-	const trackedPaths = uniqueSorted(
-		stdout
-			.split(/\r?\n/)
-			.map((path) => path.trim().replaceAll('\\', '/'))
-			.filter(Boolean),
-	);
+	const trackedPaths = uniqueSorted(stdout.split('\0').filter(Boolean));
 	const existingPaths = await Promise.all(
 		trackedPaths.map(async (path) => {
 			const info = await stat(join(root, path)).catch(() => null);

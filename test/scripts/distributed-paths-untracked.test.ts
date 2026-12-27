@@ -2,7 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { listDistributableFiles } from '../../scripts/lib/third-party-licenses/distributed-paths.ts';
+import {
+	discoverDistributedPaths,
+	listDistributableFiles,
+} from '../../scripts/lib/third-party-licenses/distributed-paths.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
@@ -31,6 +34,32 @@ describe('the distributed-file listing', () => {
 				'frontend/public/new-script.js',
 				'frontend/public/tracked.svg',
 			]);
+		} finally {
+			await removeTempTree(root);
+		}
+	});
+
+	// Git quotes such a name in its plain listing and escapes its bytes, so the path didn't exist and
+	// the file was dropped without a word.
+	test('gives a name that git quotes as it is, untracked and once added', async () => {
+		const root = await testTempDir('aidd-distributed-quoted-');
+		try {
+			git(root, 'init', '-q');
+			git(root, 'config', 'core.quotePath', 'true');
+			await mkdir(join(root, 'frontend', 'public'), { recursive: true });
+			await writeFile(join(root, 'frontend', 'public', 'caf\u00e9.svg'), '<svg/>');
+			const surfaces = {
+				catalogRoots: [],
+				publicDocumentPaths: [],
+				publicDocumentRoots: [],
+				publicStaticAssetRoots: ['frontend/public'],
+			};
+			const untracked = await discoverDistributedPaths(root, surfaces, []);
+			git(root, 'add', '.');
+			const added = await discoverDistributedPaths(root, surfaces, []);
+
+			expect(untracked).toEqual(['frontend/public/caf\u00e9.svg']);
+			expect(added).toEqual(untracked);
 		} finally {
 			await removeTempTree(root);
 		}

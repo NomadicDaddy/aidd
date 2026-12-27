@@ -60,6 +60,13 @@ describe('fresh release baseline validation', () => {
 		);
 	});
 
+	test('reads a file whose name git quotes', async () => {
+		const root = await seedRoot({ 'docs/caf\u00e9.md': 'Upgrade to aidd Pro.\n' });
+		expect(await validateFreshRelease(root)).toEqual([
+			'docs/caf\u00e9.md: references a paid or gated aidd product variant',
+		]);
+	});
+
 	test('rejects a pre-baseline artifact name and changelog entry', async () => {
 		const root = await seedRoot({
 			'docs/old.md': 'Download aidd-v2.140.0-bun-windows-x64-modern.zip.\n',

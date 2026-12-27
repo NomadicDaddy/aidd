@@ -157,7 +157,7 @@ function validateChangelog(changelogText: string, currentVersion: string): strin
 }
 
 async function listTrackedPaths(rootDir: string): Promise<string[]> {
-	const proc = Bun.spawn(['git', '-C', rootDir, 'ls-files'], {
+	const proc = Bun.spawn(['git', '-C', rootDir, 'ls-files', '-z'], {
 		stderr: 'pipe',
 		stdout: 'pipe',
 		windowsHide: true,
@@ -168,10 +168,7 @@ async function listTrackedPaths(rootDir: string): Promise<string[]> {
 		new Response(proc.stdout).text(),
 	]);
 	if (exitCode !== 0) throw new Error(`Cannot enumerate tracked files: ${stderr.trim()}`);
-	return stdout
-		.split(/\r?\n/)
-		.map((path) => path.trim().replaceAll('\\', '/'))
-		.filter(Boolean);
+	return stdout.split('\0').filter(Boolean);
 }
 
 function shouldInspect(path: string): boolean {

@@ -34,6 +34,9 @@ These are accepted for this release, which covers everything since 3.10.7:
 - None of the 37 audits that apply to aidd was rerun for this release, so aidd has no current audit report on itself.
 - Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had no real run since 3.10.7. Only aidd's automatic tests cover them. Claude Code, Codex, the native backend and LM Studio were used for real in that time.
 - On Linux and macOS, stopping a script can still let its next command run. In `sleep 60; rm -rf build`, stopped during the sleep, `rm` can start and run to its end; aidd doesn't stop it, and can still report the stop as complete. 3.10.7 had the same gap, but 3.13.0 makes it longer. A fix is planned for 3.14.
+- The native agent's file tools can write into the project's own `.git` folder. An agent could place a Git hook there that runs at the next commit, outside aidd's checks for commands. 3.10.7 had this too. A fix is planned for 3.14.
+- When Z.ai withholds an answer, breaks it off or runs out of room, aidd can take it as finished, because it doesn't know three of Z.ai's reasons for ending. 3.10.7 had this too. A fix is planned for 3.14.
+- aidd removes known kinds of keys from its logs and records, but in running text it doesn't recognize five kinds yet: tokens from Slack, GitLab, npm and Google sign-in, and bare JWTs. Look through a log before you share it. 3.10.7 had this too. A fix is planned for 3.14.
 
 ## [3.12.0] - 2026-12-24
 

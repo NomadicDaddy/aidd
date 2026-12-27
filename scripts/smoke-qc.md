@@ -215,4 +215,4 @@ Steps (in order):
 8. `bun run format:check`
     - Prettier reports no formatting drift.
 9. `bun run lint:fast`
-    - Every workspace passes ESLint, uncached so the type-aware rules are authoritative.
+    - Every workspace passes ESLint, which rechecks only what changed (ESLint's own cache).

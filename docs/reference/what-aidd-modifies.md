@@ -624,10 +624,17 @@ the run: its parent is already known to belong, and it started no earlier than t
 Anything it can't prove is left running, and each stop is logged with the program's name and
 number.
 
-A stopped script doesn't go on to its next command. On Linux and macOS, aidd first pauses all the
-processes it is about to stop; on Windows it stops the script before the command it waits for. If
-aidd itself is ended during those moments, a process can stay paused: `kill -CONT <number>` lets it
-run on.
+A script that aidd stops completely doesn't go on to its next command. On Linux and macOS, aidd first
+pauses every process it can confirm as part of the task, then stops them. On Windows it stops the
+script before the command the script waits for. There are two exceptions:
+
+- **The stop is only partly successful.** A process that can't be confirmed or stopped is left
+  running, not paused, and a script among them can go on. aidd doesn't report such a stop as
+  complete.
+- **aidd itself is ended during the stop.** On Linux and macOS, a process can then stay paused. Find
+  out which one it is before you act: `ps -eo pid,stat,args` lists paused processes with a `T`.
+  `kill -KILL <number>` ends it. `kill -CONT <number>` lets it run on, and a script then goes on
+  to its next command.
 
 ## What aidd does not do
 

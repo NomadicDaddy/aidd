@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 
 // The scaffold's own gate owns this list; this gate reads it rather than restating it, because a
 // second copy only stays right for as long as everyone who adds a scaffold file remembers it.
-import { REQUIRED_SCAFFOLD_PATHS } from './check-scaffold.ts';
+import { REQUIRED_SCAFFOLD_PATHS } from './lib/scaffold-parity.ts';
 
 const requiredPaths = [
 	'backend',

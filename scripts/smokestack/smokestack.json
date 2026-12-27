@@ -1,6 +1,44 @@
 {
 	"fast": {
 		"replace": {
+			"check:scaffold": {
+				"cache": {
+					"inputs": [
+						".editorconfig",
+						".gitattributes",
+						".prettierignore",
+						".prettierrc",
+						"frontend/eslint.config.js",
+						"frontend/package.json",
+						"package.json",
+						"scaffolding/.aidd/CHANGELOG.md",
+						"scaffolding/.aidd/project-structure.md",
+						"scaffolding/.aidd/project.md",
+						"scaffolding/.editorconfig",
+						"scaffolding/.gitattributes",
+						"scaffolding/.gitignore",
+						"scaffolding/.prettierignore",
+						"scaffolding/.prettierrc",
+						"scaffolding/eslint.config.js",
+						"scaffolding/frontend/eslint.config.js",
+						"scaffolding/frontend/index.html",
+						"scaffolding/frontend/package.json",
+						"scaffolding/frontend/src/App.tsx",
+						"scaffolding/frontend/src/main.tsx",
+						"scaffolding/frontend/tsconfig.json",
+						"scaffolding/frontend/vite.config.ts",
+						"scaffolding/package.json",
+						"scaffolding/scripts/require-bun.ts",
+						"scaffolding/tsconfig.json",
+						"scripts/check-scaffold.ts",
+						"scripts/lib/scaffold-fresh-copy.ts",
+						"scripts/lib/scaffold-parity.ts",
+						"scripts/require-bun.ts"
+					]
+				},
+				"name": "check:scaffold:parity",
+				"run": ["bun", "run", "check:scaffold:parity"]
+			},
 			"lint": {
 				"name": "lint:fast",
 				"run": ["bun", "run", "lint:fast"]
@@ -9,6 +47,7 @@
 		"steps": [
 			"check:gate-conventions",
 			"check:max-lines",
+			"check:scaffold",
 			"check:destructive-confirmation",
 			"check:licenses",
 			"check:function-size",

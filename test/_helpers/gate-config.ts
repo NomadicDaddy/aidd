@@ -16,8 +16,15 @@ export interface ConfigStep {
 	run: string[];
 }
 
+/** What the fast gate runs in a step's place, with a cache of its own if it names one. */
+interface FastReplacement {
+	cache?: Record<string, unknown>;
+	name: string;
+	run: string[];
+}
+
 interface GateConfig {
-	fast: { replace?: Record<string, { name: string; run: string[] }>; steps: string[] };
+	fast: { replace?: Record<string, FastReplacement>; steps: string[] };
 	qc: { steps: ConfigStep[] };
 }
 
@@ -52,7 +59,20 @@ export function stepInputs(name: string): string[] {
  * globs instead would accept dot entries, which the walk's `**` skips (Morticia #112561).
  */
 export async function hashedInputs(name: string, root: string): Promise<Set<string>> {
-	const cache = parseStepCache(qcStep(name).cache, name);
+	return hashedBy(name, qcStep(name).cache, root);
+}
+
+/** The same for what the fast gate runs in the step's place. */
+export async function fastHashedInputs(name: string, root: string): Promise<Set<string>> {
+	return hashedBy(name, gateConfig().fast.replace?.[name]?.cache ?? {}, root);
+}
+
+async function hashedBy(
+	name: string,
+	block: Record<string, unknown>,
+	root: string,
+): Promise<Set<string>> {
+	const cache = parseStepCache(block, name);
 	if (cache.state !== 'cached') throw new Error(`${name} is not a cached step`);
 	return new Set(await collectInputs(root, cache, new Map()));
 }

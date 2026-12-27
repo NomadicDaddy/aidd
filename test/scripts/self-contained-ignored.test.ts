@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { REQUIRED_SCAFFOLD_PATHS } from '../../scripts/check-scaffold.ts';
+import { REQUIRED_SCAFFOLD_PATHS } from '../../scripts/lib/scaffold-parity.ts';
 import { stepInputs } from '../_helpers/gate-config.ts';
 import { scannedPaths } from '../../scripts/self-contained.ts';
 import { testTempDir } from '../_helpers/temp.ts';

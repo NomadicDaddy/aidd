@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test';
 
 import { join } from 'node:path';
 
+import { EXACT_PAIRS, REQUIRED_SCAFFOLD_PATHS } from '../../scripts/lib/scaffold-parity.ts';
 import {
 	discoverDistributedPaths,
 	expectedPackagedTrackedSurfaces,
 } from '../../scripts/lib/third-party-licenses/distributed-paths.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import {
+	fastHashedInputs,
 	gateConfig,
 	hashedInputs,
 	qcStep,
@@ -54,6 +56,27 @@ describe('the gate config', () => {
 			]),
 		);
 		expect(fast.replace?.['lint']?.run).toEqual(['bun', 'run', 'lint:fast']);
+	});
+
+	// A package update that forgot the starter project passed the fast gate, and v3.13's one full
+	// test went red on it hours later (#120684).
+	test('the fast gate compares the starter project, without its install and its gate', async () => {
+		const { fast } = gateConfig();
+		expect(fast.steps).toContain('check:scaffold');
+		expect(fast.replace?.['check:scaffold']?.run).toEqual([
+			'bun',
+			'run',
+			'check:scaffold:parity',
+		]);
+		const hashed = await fastHashedInputs('check:scaffold', ROOT);
+		const compared = [
+			...REQUIRED_SCAFFOLD_PATHS,
+			...EXACT_PAIRS.flat(),
+			'.prettierrc',
+			'frontend/package.json',
+			'package.json',
+		];
+		expect(compared.filter((path) => !hashed.has(path))).toEqual([]);
 	});
 
 	test('both gates run typecheck before formatting', () => {

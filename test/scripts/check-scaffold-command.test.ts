@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import { REQUIRED_SCAFFOLD_PATHS } from '../../scripts/check-scaffold.ts';
+import { REQUIRED_SCAFFOLD_PATHS } from '../../scripts/lib/scaffold-parity.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
 const REPO = resolve(import.meta.dir, '..', '..');
@@ -76,9 +76,9 @@ describe('bun run check:scaffold against a fixture', () => {
 	});
 
 	/** Runs the real command; the child's temp folder is `temp`, so leftovers can be seen. */
-	function checkScaffold(): { code: number; stderr: string; stdout: string } {
+	function checkScaffold(...flags: string[]): { code: number; stderr: string; stdout: string } {
 		const result = Bun.spawnSync(
-			[process.execPath, 'run', 'check:scaffold', '--root', fixture],
+			[process.execPath, 'run', 'check:scaffold', '--root', fixture, ...flags],
 			{
 				cwd: REPO,
 				env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp },
@@ -133,6 +133,22 @@ describe('bun run check:scaffold against a fixture', () => {
 		expect(readdirSync(temp)).toEqual([]);
 	}, 120_000);
 
+	test('--parity-only names a differing package and both versions, and runs nothing', () => {
+		writeFixture(fixture, 'process.exit(1);\n');
+		const passed = checkScaffold('--parity-only');
+		expect(passed.code).toBe(0);
+		expect(passed.stderr).not.toContain('smoke:qc');
+
+		put(fixture, 'frontend/package.json', '{"dependencies":{"react":"19.3.1"}}');
+		put(fixture, 'scaffolding/frontend/package.json', '{"dependencies":{"react":"19.2.0"}}');
+		const failed = checkScaffold('--parity-only');
+		expect(failed.code).toBe(1);
+		expect(failed.stderr).toContain(
+			'react must match frontend/package.json (19.2.0 != 19.3.1)',
+		);
+		expect(readdirSync(temp)).toEqual([]);
+	});
+
 	test('a mistyped flag is a usage error, not a finding', () => {
 		const result = Bun.spawnSync(
 			[process.execPath, 'run', 'check:scaffold', '--rot', fixture],
@@ -143,6 +159,8 @@ describe('bun run check:scaffold against a fixture', () => {
 			},
 		);
 		expect(result.exitCode).toBe(2);
-		expect(result.stderr.toString()).toContain('usage: bun run check:scaffold [--root <dir>]');
+		expect(result.stderr.toString()).toContain(
+			'usage: bun run check:scaffold [--parity-only] [--root <dir>]',
+		);
 	});
 });

@@ -6,7 +6,7 @@ import {
 	findScaffoldFrontendProblems,
 	findScaffoldIdentityProblems,
 	findScaffoldParityProblems,
-} from '../../scripts/check-scaffold.ts';
+} from '../../scripts/lib/scaffold-parity.ts';
 import { qcSteps } from '../_helpers/gate-config.ts';
 
 const ROOT = resolve(import.meta.dir, '..', '..');

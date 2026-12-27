@@ -16,7 +16,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
-- The native agent's file tools can no longer write into a repository's `.git` folder. `write_file` and `edit_file` refused only another repository's folder, so an agent could place a Git hook in the project's own, and it ran at the next commit, outside aidd's checks for commands. The refusal also holds for a linked worktree, for links, and for Windows' other spellings of the folder (`GIT~1`, `.git::$INDEX_ALLOCATION`). The `bash` tool now refuses those two spellings as well. A run without a project can't write into its own repository's `.git` with these tools either; it uses Git commands.
+- The native agent's `write_file` and `edit_file` no longer write into the `.git` folder of the repository they work in. They refused only another repository's, so an agent could place a Git hook there that ran at the next commit, outside aidd's checks for commands. The refusal covers what these two tools write themselves, in a linked worktree too, where it includes the Git folder behind it, and it holds for links and other spellings of the path. The `bash` tool's check before a command starts now recognizes more spellings of that path; it remains a check of the command's text. A run without a project can't write into its own repository's `.git` with the two file tools either.
 
 ## [3.13.0] - 2026-12-26
 

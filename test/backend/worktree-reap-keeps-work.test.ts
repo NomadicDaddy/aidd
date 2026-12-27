@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -28,6 +28,32 @@ allowProcessStops();
 // checks, losing unmerged commits and the only copy of its iteration logs
 // (audit-git-destructive-safety-1792505776). It now deletes only what it can account for, and
 // leaves git's own refusals in force when it deletes.
+
+/** A deadline no real call uses, so only the timers of the call under test are replaced. */
+const MISSED_DEADLINE_MS = 7_654_321;
+
+/**
+ * Run `act` with its deadline already missed. A deadline of 0 or 1 ms is no substitute: git on
+ * Linux often answers sooner.
+ * @param act - The call under test, given the deadline to pass on.
+ * @returns What the call returned.
+ */
+async function pastDeadline<T>(act: (timeoutMs: number) => Promise<T>): Promise<T> {
+	const realSetTimeout = globalThis.setTimeout;
+	const expireAtOnce = (handler: () => void, ms?: number) => {
+		if (ms !== MISSED_DEADLINE_MS) return realSetTimeout(handler, ms);
+		queueMicrotask(handler);
+		return realSetTimeout(() => undefined, 0);
+	};
+	const timers = spyOn(globalThis, 'setTimeout').mockImplementation(
+		expireAtOnce as typeof setTimeout,
+	);
+	try {
+		return await act(MISSED_DEADLINE_MS);
+	} finally {
+		timers.mockRestore();
+	}
+}
 
 type Arrange = (project: string, worktree: string) => Promise<unknown> | unknown;
 
@@ -127,10 +153,9 @@ describe('the orphan reaper keeps a dead run’s worktree and branch when deleti
 	test('a check that misses its deadline', async () => {
 		const { project, root, worktree } = await deadRun();
 		try {
-			expect(await planReap(project, worktree, BRANCH, 1)).toMatchObject({
-				kind: 'kept',
-				reason: KEPT_UNCHECKED,
-			});
+			expect(
+				await pastDeadline((ms) => planReap(project, worktree, BRANCH, ms)),
+			).toMatchObject({ kind: 'kept', reason: KEPT_UNCHECKED });
 		} finally {
 			await removeTempTree(root);
 		}
@@ -214,7 +239,7 @@ describe('deleting leaves git’s own refusals in force', () => {
 		try {
 			const plan = await planReap(project, worktree, BRANCH);
 			if (plan.kind !== 'plan') throw new Error('expected a plan');
-			expect(await carryOutReap(project, plan, 1)).toMatchObject({
+			expect(await pastDeadline((ms) => carryOutReap(project, plan, ms))).toMatchObject({
 				kind: 'kept',
 				reason: KEPT_UNCHECKED,
 			});

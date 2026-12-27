@@ -123,8 +123,8 @@ describe('the scaffold names each fresh project after its folder', () => {
 		await mkdir(scripts, { recursive: true });
 		await writeFile(join(scripts, 'require-bun.ts'), '// guard\n');
 		await writeFile(join(scripts, 'zzz-late.ts'), '// late\n');
-		// A link to nothing, between the two files: the dereferencing copy of scripts/ fails on it
-		// after require-bun.ts and before zzz-late.ts.
+		// A link to nothing: the dereferencing copy of scripts/ fails on it. Which of the two files
+		// it has copied by then depends on the file system's own order.
 		const broken = join(scripts, 'zz-broken');
 		await symlink(join(root, 'missing'), broken, 'junction');
 		const projectDir = join(root, 'Keep Notes');
@@ -133,15 +133,15 @@ describe('the scaffold names each fresh project after its folder', () => {
 		await expect(
 			scaffoldProjectAssets(initializerPlan(projectDir), aiddRoot),
 		).rejects.toThrow();
-		// The run failed with scripts/ half copied, and left no manifest to mark it finished.
-		expect(existsSync(join(projectScripts, 'require-bun.ts'))).toBe(true);
-		expect(existsSync(join(projectScripts, 'zzz-late.ts'))).toBe(false);
+		// The run failed part way and left no manifest to mark it finished.
 		expect(existsSync(join(projectDir, 'package.json'))).toBe(false);
 		expect(await stagesIn(projectDir)).toEqual([]);
 
-		// Only the broken source is repaired; the half-copied destination is left as it is, apart
-		// from an edit the project made meanwhile, which the retry must keep.
+		// The broken source is repaired. The destination is half copied: one file is there, with an
+		// edit the project made meanwhile, which the retry must keep, and the other is missing.
 		await removeTempTree(broken);
+		await mkdir(projectScripts, { recursive: true });
+		await removeTempTree(join(projectScripts, 'zzz-late.ts'));
 		await writeFile(join(projectScripts, 'require-bun.ts'), '// edited by the project\n');
 		await scaffoldProjectAssets(initializerPlan(projectDir), aiddRoot);
 

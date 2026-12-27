@@ -32,7 +32,7 @@ const config: ResolvedConfig = {
 	web: defaultWebConfig,
 };
 
-// One tool call: the action happens, then its events arrive, as they do from a real backend.
+// One tool call: its call event, the action, then its result.
 // A step that makes the run's commit names its command: a run is credited only with commits its own
 // shell calls can have made, and otherwise waits for one.
 export type ScriptStep = { act: () => Promise<void>; command?: string };
@@ -49,6 +49,10 @@ class ScriptedBackend implements CLIBackend {
 	async *runPrompt(_input: PromptInput): AsyncIterable<AgentEvent> {
 		for (const step of this.steps) {
 			yield { args: { command: step.command ?? 'x' }, tool: 'bash', type: 'tool_call' };
+			// The monitor asks for the next event before the check of this one has run, so without an
+			// event in between the action would start during that check, and what the check sees would
+			// depend on timing.
+			yield { chunk: '', kind: 'text', type: 'assistant_delta' };
 			await step.act();
 			yield { result: 'ok', tool: 'bash', type: 'tool_result' };
 		}

@@ -624,6 +624,11 @@ the run: its parent is already known to belong, and it started no earlier than t
 Anything it can't prove is left running, and each stop is logged with the program's name and
 number.
 
+A stopped script doesn't go on to its next command. On Linux and macOS, aidd first pauses all the
+processes it is about to stop; on Windows it stops the script before the command it waits for. If
+aidd itself is ended during those moments, a process can stay paused: `kill -CONT <number>` lets it
+run on.
+
 ## What aidd does not do
 
 - It does not provide an operating-system filesystem sandbox for native-agent or recipe shell

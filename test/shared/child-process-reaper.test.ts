@@ -287,5 +287,5 @@ test('on Windows, an ended shell is kept until its server is listed with a start
 	await reaper.snapshot();
 	expect(machine.holdsNumberOf('shell')).toBe(true);
 	expect(await reaper.reap()).toEqual([300]);
-	expect(machine.stopped).toEqual(['server', 'backend']);
+	expect(machine.stopped).toEqual(['backend', 'server']);
 });

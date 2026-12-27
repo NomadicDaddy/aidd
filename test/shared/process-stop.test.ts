@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
-import { holdChild, identifySince, openProcess } from '../../shared/src/lib/processHold.ts';
+import {
+	holdChild,
+	identifySince,
+	openProcess,
+	type StopOutcome,
+} from '../../shared/src/lib/processHold.ts';
 import { stopChildTree, stopOwned, systemStopDeps } from '../../shared/src/lib/processStop.ts';
 
 import { FakeMachine } from '../_helpers/fake-machine.ts';
@@ -21,10 +26,14 @@ function machineWithTree(platform: 'linux' | 'win32'): FakeMachine {
 }
 
 describe.each(platforms)('stopChildTree on %s', (platform) => {
-	test('stops the whole tree, children first, and says it is complete', async () => {
+	// Windows: parents first, so none sees its child end. Linux: all are paused by then.
+	const inOrder = <T>(...items: T[]): T[] =>
+		platform === 'win32' ? items : [...items].reverse();
+
+	test('stops the whole tree and says it is complete', async () => {
 		const machine = machineWithTree(platform);
 		const report = await stopChildTree(100, { deps: machine.deps, timeoutMs: 50 });
-		expect(machine.stopped).toEqual(['worker', 'server', 'shell']);
+		expect(machine.stopped).toEqual(inOrder('shell', 'server', 'worker'));
 		expect(machine.isRunning('outside')).toBe(true);
 		expect(report).toMatchObject({
 			complete: true,
@@ -57,7 +66,9 @@ describe.each(platforms)('stopChildTree on %s', (platform) => {
 		machine.start('stubborn', 200, 100, 11, { stoppable: false });
 		const report = await stopChildTree(100, { deps: machine.deps, timeoutMs: 50 });
 		expect(report).toMatchObject({ complete: false, rootSeen: true, survivors: [200] });
-		expect(machine.log.map(({ outcome }) => outcome)).toEqual(['refused', 'stopped']);
+		expect(machine.log.map(({ outcome }) => outcome)).toEqual(
+			inOrder<StopOutcome>('stopped', 'refused'),
+		);
 	});
 
 	test('stops only the root, unconfirmed, when the list cannot be read', async () => {
@@ -73,7 +84,7 @@ describe.each(platforms)('stopChildTree on %s', (platform) => {
 		machine.start('unproven', 400, 200, 20, { readable: false });
 		machine.start('under-unproven', 401, 400, 21);
 		await stopChildTree(100, { deps: machine.deps, timeoutMs: 50 });
-		expect(machine.stopped).toEqual(['worker', 'server', 'shell']);
+		expect(machine.stopped).toEqual(inOrder('shell', 'server', 'worker'));
 		expect(machine.isRunning('unproven')).toBe(true);
 		expect(machine.isRunning('under-unproven')).toBe(true);
 	});
@@ -81,7 +92,7 @@ describe.each(platforms)('stopChildTree on %s', (platform) => {
 	test('is not complete when the time runs out right after a new find', async () => {
 		const machine = machineWithTree(platform);
 		const report = await stopChildTree(100, { deps: machine.deps, timeoutMs: 0 });
-		expect(machine.stopped).toEqual(['worker', 'server', 'shell']);
+		expect(machine.stopped).toEqual(inOrder('shell', 'server', 'worker'));
 		expect(report).toMatchObject({ complete: false, rootSeen: true, tableRead: true });
 	});
 });
@@ -204,12 +215,12 @@ describe('stopOwned', () => {
 		expect(report).toMatchObject({ complete: false, tableRead: false });
 	});
 
-	test('on Windows, asking does nothing and children still go first', async () => {
+	test('on Windows, asking does nothing and parents still go first', async () => {
 		const machine = machineWithTree('win32');
 		const ask = { signals: ['SIGINT', 'SIGTERM'], waitMs: 50 } as const;
 		const root = machine.identity('shell');
 		await stopOwned([root], { ask, deps: machine.deps, timeoutMs: 50 });
-		expect(machine.stopped).toEqual(['worker', 'server', 'shell']);
+		expect(machine.stopped).toEqual(['shell', 'server', 'worker']);
 	});
 
 	test('lets go of every process it held', async () => {
@@ -224,9 +235,9 @@ describe('stopOwned', () => {
 		const machine = machineWithTree('win32');
 		await stopChildTree(100, { deps: machine.deps, timeoutMs: 50 });
 		expect(machine.log.map(({ identity }) => identity)).toEqual([
-			{ name: 'worker', pid: 300, ppid: 200, startId: '12' },
-			{ name: 'server', pid: 200, ppid: 100, startId: '11' },
 			{ name: 'shell', pid: 100, ppid: SELF, startId: '10' },
+			{ name: 'server', pid: 200, ppid: 100, startId: '11' },
+			{ name: 'worker', pid: 300, ppid: 200, startId: '12' },
 		]);
 	});
 });

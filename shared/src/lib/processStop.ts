@@ -4,13 +4,16 @@
  * Every process is held first, then stopped through that hold, then the list is read again: a child
  * started between the reading and the stop still names a parent that is held, so the next pass
  * finds it. The stop is finished only when a pass finds nothing new and nothing it can't judge.
+ *
+ * No process may act on the end of another one, as a script does that goes on to its next command.
+ * On POSIX all are paused before the first is stopped; on Windows parents are stopped first.
+ *
  * Nothing is ever stopped by its number alone.
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import {
-	type HeldProcess,
 	holdChild,
 	holdProcess,
 	openProcess,
@@ -21,10 +24,17 @@ import {
 import {
 	findOwned,
 	identityKey,
-	type OwnedParent,
 	type ProcessIdentity,
 	unprovenChildren,
 } from './processOwnership.ts';
+import {
+	asParents,
+	nameFrom,
+	pausePending,
+	resumeUnstopped,
+	stillRunning,
+	type Target,
+} from './processStopTargets.ts';
 import {
 	listProcessTable,
 	type ProcessTableEntry,
@@ -108,12 +118,6 @@ interface StopRun {
 	timeoutMs: number;
 }
 
-interface Target {
-	held: HeldProcess;
-	identity: ProcessIdentity;
-	outcome?: StopOutcome;
-}
-
 /**
  * Stops `roots` and every process proven to descend from them.
  * @param roots Processes known to belong to the task, by number and start time.
@@ -147,6 +151,7 @@ export async function stopOwned(
 		const complete = rootSeen && settled && survivors.length === 0;
 		return { complete, rootSeen, stopped, survivors, tableRead: run.tableRead };
 	} finally {
+		await resumeUnstopped(run.targets);
 		for (const { held } of run.targets.values()) held.release();
 	}
 }
@@ -214,11 +219,13 @@ async function askOne(
 	deps.report(target.identity, target.outcome);
 }
 
-/** Stops and rereads until a reading shows nothing more to do. False when time ran out first. */
+/** Pauses, stops and rereads until a reading shows nothing more to do; false when time ran out. */
 async function stopUntilSettled(run: StopRun): Promise<boolean> {
 	const deadline = Date.now() + run.timeoutMs;
 	while (run.targets.size > 0) {
 		const nothingNew = await takeDescendants(run);
+		const pausedAny = await pausePending(run.targets);
+		if (pausedAny && run.tableRead && Date.now() < deadline) continue;
 		const stoppedAny = await stopPending(run);
 		if (nothingNew && !stoppedAny) return run.tableRead;
 		if (!run.tableRead || Date.now() >= deadline) return false;
@@ -246,26 +253,14 @@ export async function stopChildTree(
 	}
 }
 
-function asParents(targets: ReadonlyMap<string, Target>): OwnedParent[] {
-	return [...targets.values()].map(({ held, identity }) => ({
-		...identity,
-		held: held.keepsNumber,
-	}));
-}
-
-/** A process opened by number has no name until the list gives one. */
-function nameFrom(table: readonly ProcessTableEntry[], target: Target): void {
-	const { identity } = target;
-	if (identity.name !== undefined) return;
-	const row = table.find(
-		({ pid, startId }) => pid === identity.pid && startId === identity.startId,
-	);
-	if (row?.name !== undefined) target.identity = { ...identity, name: row.name };
-}
-
-/** Stops whatever hasn't been tried yet, children before their parents. False when nothing was. */
+/**
+ * Stops whatever hasn't been tried yet; false when nothing was. Where a hold keeps the number,
+ * parents go first and their children stay linked to them. Elsewhere that link ends with the
+ * parent, so the children, paused like it, go first.
+ */
 async function stopPending({ deps, targets }: StopRun): Promise<boolean> {
-	const pending = [...targets.values()].filter(({ outcome }) => outcome === undefined).reverse();
+	const pending = [...targets.values()].filter(({ outcome }) => outcome === undefined);
+	if (pending.some(({ held }) => !held.keepsNumber)) pending.reverse();
 	for (const target of pending) {
 		target.outcome = await target.held.stop();
 		deps.report(target.identity, target.outcome);
@@ -282,16 +277,4 @@ async function tableWithin(deps: StopDeps, ms: number): Promise<null | ProcessTa
 	} finally {
 		controller.abort();
 	}
-}
-
-async function stillRunning(targets: readonly Target[], timeoutMs: number): Promise<number[]> {
-	const deadline = Date.now() + timeoutMs;
-	const isRunning = ({ held, outcome }: Target): boolean =>
-		outcome !== 'changed' && outcome !== 'gone' && !held.hasExited();
-	let running = targets.filter(isRunning);
-	while (running.length > 0 && Date.now() < deadline) {
-		await sleep(25);
-		running = running.filter(isRunning);
-	}
-	return running.map(({ identity }) => identity.pid);
 }

@@ -17,6 +17,7 @@ All notable public aidd releases are documented here.
 ### Fixed
 
 - The native agent's `write_file` and `edit_file` no longer write into the `.git` folder of the repository they work in. They refused only another repository's, so an agent could place a Git hook there that ran at the next commit, outside aidd's checks for commands. The refusal covers what these two tools write themselves, in a linked worktree too, where it includes the Git folder behind it, and it holds for links and other spellings of the path. The `bash` tool's check before a command starts now recognizes more spellings of that path; it remains a check of the command's text. A run without a project can't write into its own repository's `.git` with the two file tools either.
+- Stopping a script no longer lets its next command run. aidd stopped the command a script was waiting for before the script itself, so the script could go on: in `sleep 60; rm -rf build`, stopped during the sleep, `rm` could run. On Linux that happened in most of 50 trial stops, and once in 50 on Windows, where 3.13.0's notes didn't expect it. On Linux and macOS aidd now pauses every process of the task before it stops the first one, and lets a process it can't stop run on. On Windows it stops the script before the command. In the same trials, no script went on. macOS uses the same code as Linux and wasn't tried.
 
 ## [3.13.0] - 2026-12-26
 

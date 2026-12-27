@@ -26,7 +26,7 @@ describe('stopping a launched app', () => {
 		machine.start('app', PID, 1, at(1_000));
 		machine.start('server', 200, PID, at(2_000));
 		await stopTrackedPid(PID, 5_000, machine.deps);
-		expect(machine.stopped).toEqual(['server', 'app']);
+		expect(machine.stopped).toEqual(['app', 'server']);
 	});
 
 	test('fails when the app or its server will not stop', async () => {

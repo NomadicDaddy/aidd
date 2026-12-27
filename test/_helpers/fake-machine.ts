@@ -8,6 +8,7 @@ interface FakeProcess {
 	readable: boolean;
 	exited: boolean;
 	holds: number;
+	paused: boolean;
 	row: { startId: string } & ProcessTableEntry;
 	stoppable: boolean;
 	/** How many more readings of the list give its row no start time, though it can be opened. */
@@ -27,6 +28,8 @@ export class FakeMachine {
 	readonly stopped: string[] = [];
 	/** Runs just before each reading of the list, to change the machine between readings. */
 	beforeList: (() => void) | undefined;
+	/** Runs just before each pause. */
+	beforePause: ((name: string) => void) | undefined;
 	/** Runs just before each stop. */
 	beforeStop: ((name: string) => void) | undefined;
 	/** Numbers that can't be opened, though the list gives their start time. */
@@ -59,6 +62,7 @@ export class FakeMachine {
 		this.processes.push({
 			exited: false,
 			holds: 0,
+			paused: false,
 			readable: options.readable ?? true,
 			row: { name, pid, ppid, startId },
 			stoppable: options.stoppable ?? true,
@@ -71,6 +75,10 @@ export class FakeMachine {
 		found.exited = true;
 		if (this.platform === 'win32') return;
 		for (const { row } of this.processes) if (row.ppid === found.row.pid) row.ppid = 1;
+	}
+
+	isPaused(name: string): boolean {
+		return this.named(name).paused;
 	}
 
 	/** True while that process keeps its number after its own exit. */
@@ -115,6 +123,13 @@ export class FakeMachine {
 				open = false;
 			},
 			stop: async () => this.stop(found),
+			// Windows can't pause a process, so its holds don't offer it.
+			...(this.platform === 'linux' && {
+				pause: async () => this.pause(found),
+				resume: async () => {
+					found.paused = false;
+				},
+			}),
 		};
 	};
 
@@ -124,6 +139,12 @@ export class FakeMachine {
 			open: this.open,
 			report: (identity, outcome) => this.log.push({ identity, outcome }),
 		};
+	}
+
+	private pause(found: FakeProcess): boolean {
+		this.beforePause?.(found.row.name ?? '');
+		found.paused = !found.exited;
+		return found.paused;
 	}
 
 	private stop(found: FakeProcess): StopOutcome {

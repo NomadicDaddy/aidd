@@ -25,7 +25,11 @@ export interface HeldProcess {
 	readonly identity: ProcessIdentity;
 	/** True when the number can't be reused until `release`. */
 	readonly keepsNumber: boolean;
+	/** Pauses exactly this process, and answers whether it did. Missing where the platform can't. */
+	pause?: () => Promise<boolean>;
 	release: () => void;
+	/** Lets it run on after `pause`. */
+	resume?: () => Promise<void>;
 	/**
 	 * Stops exactly the process that was held, whatever its number means by now. Windows has no
 	 * polite signal for another process, so there every signal ends it.
@@ -70,6 +74,21 @@ function openOnWindows(pid: number): HeldProcess | null {
 	};
 }
 
+/** Sends a signal, but only while the number still belongs to this process. */
+async function signalPosix(
+	{ pid, startId }: ProcessIdentity,
+	signal: 'SIGCONT' | 'SIGSTOP' | StopSignal,
+): Promise<StopOutcome> {
+	const current = (await readProcessEntry(pid))?.startId;
+	if (current !== startId) return isProcessPossiblyAlive(pid) ? 'changed' : 'gone';
+	try {
+		process.kill(pid, signal);
+		return 'stopped';
+	} catch {
+		return isProcessPossiblyAlive(pid) ? 'refused' : 'gone';
+	}
+}
+
 async function openOnPosix(pid: number): Promise<HeldProcess | null> {
 	const identity = identityOf((await readProcessEntry(pid)) ?? undefined);
 	if (identity === undefined) return null;
@@ -77,19 +96,17 @@ async function openOnPosix(pid: number): Promise<HeldProcess | null> {
 		hasExited: () => !isProcessPossiblyAlive(pid),
 		identity,
 		keepsNumber: false,
+		pause: async () => {
+			if (stopGuard?.(identity) === false) return false;
+			return (await signalPosix(identity, 'SIGSTOP')) === 'stopped';
+		},
 		release: () => undefined,
+		resume: async () => {
+			await signalPosix(identity, 'SIGCONT');
+		},
 		stop: async (signal = 'SIGKILL') => {
 			if (stopGuard?.(identity) === false) return 'refused';
-			const current = (await readProcessEntry(pid))?.startId;
-			if (current !== identity.startId) {
-				return isProcessPossiblyAlive(pid) ? 'changed' : 'gone';
-			}
-			try {
-				process.kill(pid, signal);
-				return 'stopped';
-			} catch {
-				return isProcessPossiblyAlive(pid) ? 'refused' : 'gone';
-			}
+			return await signalPosix(identity, signal);
 		},
 	};
 }

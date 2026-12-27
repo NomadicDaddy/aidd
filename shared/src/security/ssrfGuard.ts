@@ -27,8 +27,10 @@ const BLOCKED_METADATA_HOSTS = new Set([
 	'169.254.169.254', // AWS / Azure / GCP IMDS
 	'169.254.170.2', // AWS ECS container credentials
 	'169.254.170.23', // AWS EKS Pod Identity
+	'fd00:c1::a9fe:a9fe', // Oracle Cloud metadata IPv6
 	'fd00:ec2::23', // AWS EKS Pod Identity IPv6
 	'fd00:ec2::254', // AWS IMDSv6
+	'fd20:ce::254', // Google Cloud metadata IPv6
 	'metadata', // Search-domain shorthand for the metadata service
 	'metadata.goog',
 	'metadata.google.internal',

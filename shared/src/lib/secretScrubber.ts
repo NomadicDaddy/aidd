@@ -23,6 +23,25 @@ const SECRET_RULES: readonly SecretRule[] = [
 	{ pattern: /\bgh[pousr]_[A-Za-z0-9]{20,}/g, replacement: SECRET_REDACTED },
 	{ pattern: /\bAIza[A-Za-z0-9_-]{20,}/g, replacement: SECRET_REDACTED },
 	{ pattern: /\bxai-[A-Za-z0-9_-]{20,}/g, replacement: SECRET_REDACTED },
+	// Slack: bot, user, app-level and rotating tokens.
+	{ pattern: /\b(?:xox[a-z]|xapp)-[A-Za-z0-9-]{10,}/g, replacement: SECRET_REDACTED },
+	// GitLab: personal, deploy, runner, CI job, trigger and the other `gl...-` tokens. The newer
+	// ones carry two more parts after dots.
+	{
+		pattern:
+			/\bgl(?:agent|cbt|dt|ffct|ft|imt|oas|pat|ptt|rt|rtr|soat|wt)-[\w-]{20,}(?:\.[\w-]+)*/g,
+		replacement: SECRET_REDACTED,
+	},
+	{ pattern: /\bnpm_[A-Za-z0-9]{30,}/g, replacement: SECRET_REDACTED },
+	// Google OAuth: access token, refresh token and client secret.
+	{
+		pattern: /\b(?:ya29\.[\w.-]{20,}|1\/\/0[\w-]{30,}|GOCSPX-[\w-]{20,})/g,
+		replacement: SECRET_REDACTED,
+	},
+	// A JWT: header and payload are both base64 of JSON, which starts with `eyJ`. The signature is
+	// optional, so a token still arriving in a stream is recognized before it is complete.
+	// The lookbehind allows one start per run of characters, which keeps long input fast.
+	{ pattern: /(?<![\w-])eyJ[\w-]{8,}\.eyJ[\w-]{8,}(?:\.[\w-]*)?/g, replacement: SECRET_REDACTED },
 	// The password in a URL's userinfo, any scheme: `scheme://user:<password>@host`. The scheme,
 	// the user and the host stay readable. A password cannot contain `/`, which is what keeps a
 	// port (`://host:8080/a@b`) from matching; a `git@host:path` remote has no `://` at all. Two
@@ -114,6 +133,10 @@ const DANGEROUS_SUFFIX = new RegExp(
 	'i',
 );
 
+// A JWT whose payload hasn't arrived far enough for its rule above. A header with a certificate in it
+// can outgrow STREAM_HOLD_MAX; once its start is out, no rule would recognize the rest.
+const UNFINISHED_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
+
 /**
  * Stateful scrubber for incrementally streamed text (live run-console chunks). Scrubbing each
  * chunk independently misses a secret split across a chunk boundary — neither half matches any
@@ -136,23 +159,30 @@ export class StreamingSecretScrubber {
 		const match = DANGEROUS_SUFFIX.exec(tail);
 		const cut = this.pending.length - (match ? tail.length - match.index : 0);
 		if (cut <= 0) return '';
-		if (
-			SECRET_RULES.some((rule) =>
-				[...this.pending.matchAll(rule.pattern)].some(
-					(candidate) =>
-						candidate.index < cut &&
-						candidate.index + candidate[0].length === this.pending.length,
-				),
-			)
-		) {
-			const out = scrubSecrets(this.pending);
+		const redacted = this.redactOutgrown(cut);
+		if (redacted !== undefined) {
 			this.pending = '';
 			this.discardingSecret = true;
-			return out;
+			return redacted;
 		}
 		const out = scrubSecrets(this.pending.slice(0, cut));
 		this.pending = this.pending.slice(cut);
 		return out;
+	}
+
+	/** The scrubbed text when a secret starts before `cut` and is still arriving, else undefined. */
+	private redactOutgrown(cut: number): string | undefined {
+		const isRecognized = SECRET_RULES.some((rule) =>
+			[...this.pending.matchAll(rule.pattern)].some(
+				(candidate) =>
+					candidate.index < cut &&
+					candidate.index + candidate[0].length === this.pending.length,
+			),
+		);
+		if (isRecognized) return scrubSecrets(this.pending);
+		const jwtStart = this.pending.search(UNFINISHED_JWT);
+		if (jwtStart === -1 || jwtStart >= cut) return undefined;
+		return scrubSecrets(this.pending.slice(0, jwtStart)) + SECRET_REDACTED;
 	}
 
 	/** Stream ended (or a complete line follows): scrub and release everything still held. */

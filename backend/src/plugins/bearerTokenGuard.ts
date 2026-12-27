@@ -7,8 +7,8 @@ import { timingSafeEqual } from 'node:crypto';
 /**
  * Inbound bearer-token guard.
  *
- * Always mounted (see server.ts wiring). It gates `/api/*` (which includes the
- * `/api/v1/ws` upgrade). A direct same-machine caller — the local browser UI, local
+ * Always mounted (see server.ts wiring). It gates `/api/*` (which includes both
+ * WebSocket upgrades). A direct same-machine caller — the local browser UI, local
  * MCP/bridge — connects over loopback with no forwarding headers and is allowed without
  * a token; every other caller must present `Authorization: Bearer <token>`.
  *
@@ -31,8 +31,8 @@ import { timingSafeEqual } from 'node:crypto';
  * peers instead. `assertWebAuthTokenPresent` (startHelpers.ts) stops that configuration from
  * binding in the first place; this is the second line, for a config that arrives some other way.
  *
- * Query-string tokens (`?token=`) are accepted ONLY for the `/api/v1/ws` upgrade,
- * where browsers cannot set request headers on the WebSocket handshake. Every other
+ * Query-string tokens (`?token=`) are accepted ONLY for the two WebSocket upgrades, `/api/v1/ws`
+ * and `/api/v1/terminal/ws`, where browsers cannot set request headers on the handshake. Every other
  * `/api/` request must use the `Authorization` header: query-string tokens leak more
  * readily through browser history, proxies, and access logs.
  */

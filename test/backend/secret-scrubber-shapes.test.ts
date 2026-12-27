@@ -13,6 +13,14 @@ import {
 const hex = 'ab12'.repeat(12);
 const token = 'Zq9'.repeat(10);
 
+/** A JWT with a header this many characters longer than the plain one. */
+function jwt(extra = 0): string {
+	const part = (value: object): string =>
+		Buffer.from(JSON.stringify(value)).toString('base64url');
+	const header = part({ alg: 'HS256', ...(extra > 0 && { x5c: 'c'.repeat(extra) }) });
+	return [header, part({ name: 'n'.repeat(300), sub: '1' }), token].join('.');
+}
+
 interface Shape {
 	name: string;
 	/** Text carrying the secret. */
@@ -72,6 +80,21 @@ const SHAPES: Shape[] = [
 		secret: `session=${token}; theme=dark`,
 		text: `Cookie: session=${token}; theme=dark`,
 	},
+	...Object.entries({
+		'a GitLab token': `glpat-${token}`,
+		'a GitLab token with parts': `glpat-${token}.01.${token.slice(0, 9)}`,
+		'a Google OAuth access token': `ya29.a0${token}`,
+		'a Google OAuth client secret': `GOCSPX-${token}`,
+		'a Google OAuth refresh token': `1//0${token}`,
+		'a Slack app token': `xapp-1-${token}`,
+		'a Slack bot token': `xoxb-1234-${token}`,
+		'an npm token': `npm_${token}`,
+	}).map(([name, secret]) => ({
+		kept: ['it printed ', ' and went on'],
+		name,
+		secret,
+		text: `it printed ${secret} and went on`,
+	})),
 ];
 
 describe('secret scrubber: shapes found surviving on 2026-10-01', () => {
@@ -116,6 +139,28 @@ describe('secret scrubber: shapes found surviving on 2026-10-01', () => {
 		});
 	}
 
+	// Longer than the stream holds back, so the parts are checked, not only the whole.
+	test.each([
+		['a usual header', jwt()],
+		['a header longer than the held tail', jwt(600)],
+	])('a JWT with %s leaves no part readable, whole or split', (_name, secret) => {
+		const text = `it printed ${secret} and went on`;
+		const clean = `it printed ${SECRET_REDACTED} and went on`;
+		expect(scrubSecrets(text)).toBe(clean);
+		for (let cut = 1; cut < text.length; cut += 1) {
+			const scrubber = new StreamingSecretScrubber();
+			const out =
+				scrubber.write(text.slice(0, cut)) +
+				scrubber.write(text.slice(cut)) +
+				scrubber.flush();
+			expect(out).toBe(clean);
+		}
+		const scrubber = new StreamingSecretScrubber();
+		let out = '';
+		for (const character of text) out += scrubber.write(character);
+		expect(out + scrubber.flush()).toBe(clean);
+	});
+
 	// The new rules must not eat ordinary text. Each of these was a way a looser rule would.
 	test.each([
 		'http://localhost:3210/path',
@@ -128,6 +173,11 @@ describe('secret scrubber: shapes found surviving on 2026-10-01', () => {
 		'task-1790852982 finished; ghost_writer_function_name_is_long_enough ran',
 		'xai-short and gho_short are not credentials',
 		'A cookie is a small file. Cookies: none.',
+		'npm_config_registry and npm_lifecycle_event_name_is_a_long_variable are set',
+		'glob-patterns-for-the-whole-repository and glpat-short stay',
+		'xoxb-short, ya29.short and eyJhbGciOiJIUzI1NiJ9 alone stay',
+		'commit 10d999522ec94ac290fb7b861e3a52e622942ef2, version 3.14.0-rc.1',
+		'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU= http://a.test//0/index',
 	])('ordinary text is unchanged: %s', (text) => {
 		expect(scrubSecrets(text)).toBe(text);
 	});

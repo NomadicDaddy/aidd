@@ -226,16 +226,16 @@ After successfully folding all specs:
 
 1. **Fold every completed remediation/audit record through the records command** when its
    criteria are all `carried`, `process` or `one-off → CHANGELOG` in the Phase 3 ledger, including
-   one folded into a Phase 2 feature. In an aidd run use the run's staged bundle; outside one,
-   `aidd records` with the same arguments:
+   one folded into a Phase 2 feature. If the project cleans up `.aidd/reports`, first copy what the
+   record still needs to `.aidd/reports/evidence/<id>/` and name that evidence in the base record's
+   notes; the check below then prints a hash that includes that edit. In an aidd run use the run's
+   staged bundle; outside one, `aidd records` with the same arguments:
    `bun .aidd/bin/aidd-records.js fold --project-dir . --finding <id> --into <base-id> --spec-file .aidd/reports/<merged-spec-file> --at <time>`.
    Take `<time>` from `date -u +%Y-%m-%dT%H:%M:%SZ`. First run it without `--apply`, which
    checks the finding is completed, passing and unchanged and prints a `to apply, add:` line; then
-   with `--apply`, those flags and the same `--at`. If the project cleans up `.aidd/reports`, first
-   copy what the record still needs to `.aidd/reports/evidence/<id>/` and name that evidence in the
-   base record's notes. The command copies the finding's exact bytes for as long as the apply needs them, writes
-   the base record and removes the folder and roadmap mapping, all or none, and refuses any file
-   changed since the check. If it refuses, keep the live finding and its references, stop that
+   with `--apply`, those flags and the same `--at`. The command copies the finding's exact
+   bytes for as long as the apply needs them, writes the base record and removes the folder and
+   roadmap mapping, all or none, and refuses any file changed since the check. If it refuses, keep the live finding and its references, stop that
    candidate, and report any provisional edits; do not overwrite another editor's changes to undo
    them or mark the fold complete. Never delete a finding's folder by hand. In a run the command
    accepts only this fold and the notes trim (Phase 5a), and only from the run that staged it.
@@ -310,9 +310,8 @@ Everywhere else, notes are append-only. Coding runs add a revision entry each ti
 its loop, and this skill adds fold notes, so a record's history only grows until it buries what a
 run needs. This phase is the one place notes get shorter. The records command makes the change and
 copies the original first (Phase 4), but only to undo or verify the apply: the project may clean up
-`.aidd/reports`, so nothing the record still needs may stay only there. The
-staged helper `.aidd/skills/consolidate-features/scripts/trim-notes.ts` (in the aidd
-checkout: `skills/consolidate-features/scripts/trim-notes.ts`) lists and verifies. An unreadable
+`.aidd/reports`, so nothing the record still needs may stay only there. The staged
+helper `.aidd/skills/consolidate-features/scripts/trim-notes.ts` (in the aidd checkout: `skills/consolidate-features/scripts/trim-notes.ts`) lists and verifies. An unreadable
 or missing helper is a blocker.
 
 1. **List the records due a trim:** `bun <helper> list --features .aidd/features`. It names every
@@ -328,13 +327,13 @@ or missing helper is a blocker.
    will be copied to `.aidd/reports/records/<folder>/files/features/<dir>/feature.json`; keep
    that path, the hash and `list`'s note characters for the ledger.
 
-3. **Write the new `notes` array from the whole history** into the patch file, then apply it with
+3. **Write the new `notes` array from the whole history** into the patch file. If the project cleans
+   up `.aidd/reports`, copy what the record still needs to `.aidd/reports/evidence/<record>/` before
+   you apply, and name that evidence in the first entry. Then apply the patch with
    `--apply`, the flags step 2 printed and the same `--at`. It replaces `notes`, and the command
    sets `updatedAt`; in a run it refuses a patch that touches any other field.
     - The first entry says what was removed: `Notes trimmed {YYYY-MM-DD}: {N} characters of history removed (original sha256 {hash}).`
       Write `(original sha256 {hash})` exactly as shown; verify looks for it. Never name the temporary copy.
-      If the project cleans up `.aidd/reports`, copy what the record still needs to
-      `.aidd/reports/evidence/<record>/` first, and name that evidence here.
     - Then the current state, meaning everything a run still needs: each decision, ruling or
       approval that still binds, with its reference; each hold and what releases it; each
       accepted limitation; each open question; and the latest revision line for every spec

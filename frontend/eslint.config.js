@@ -133,6 +133,18 @@ export default defineConfig([
 					message: 'React Compiler owns callback identity; do not import `useCallback`.',
 					selector: "ImportSpecifier[imported.name='useCallback']",
 				},
+				// hsl() around a token that is already a color is invalid CSS, and the browser drops it
+				// without a word.
+				{
+					message:
+						'Theme tokens hold a complete CSS color. Use var(--token) or a Tailwind token class, not hsl(var(--token)).',
+					selector: 'Literal[value=/hsl\\(\\s*var\\(/]',
+				},
+				{
+					message:
+						'Theme tokens hold a complete CSS color. Use var(--token) or a Tailwind token class, not hsl(var(--token)).',
+					selector: 'TemplateElement[value.raw=/hsl\\(\\s*var\\(/]',
+				},
 			],
 			'prefer-const': 'error',
 

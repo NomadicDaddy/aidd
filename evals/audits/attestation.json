@@ -101,13 +101,13 @@
 			"minRecall": 0.75,
 			"minRuns": 3,
 			"precision": 1,
-			"recall": 0.8888888888888888,
+			"recall": 1,
 			"runs": 3,
-			"uncatalogedFindings": 1
+			"uncatalogedFindings": 0
 		}
 	],
-	"generatedAt": "2026-12-27T03:40:44.053Z",
+	"generatedAt": "2026-12-28T03:27:41.540Z",
 	"manifestHash": "9ee07eb6310a5f03dcd6daa87b3054ef8504d15a7d112cb7f38bc9e996d9b28b",
-	"resultsDigest": "0097ebabc641684fad84e4f4a5958ec5a2ae994dbfd9d6ba8293bf188ac97464",
+	"resultsDigest": "ab213838a9d4c2db1f238b485e617a86498ed47f6c04c33fca037f019d55697b",
 	"version": 1
 }

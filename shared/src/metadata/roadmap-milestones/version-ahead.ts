@@ -32,7 +32,7 @@ export interface CompletedAheadOfVersion {
  * own shippedVersion, through the same pull-back rule the store applies on write
  * (shippedMilestoneOverride), so it is never asked to move forward. An unstamped one is judged
  * against the app's own version: its milestone's v<major>.<minor> bound must not be above it, unless
- * it is the active milestone, which runs ahead of the version until its first behaviour merge. One
+ * it is the active milestone, which runs ahead of the version until its first behavior merge. One
  * that states in shipsNothing why nothing shipped is where it belongs, whatever its milestone. MVP,
  * Deferred and other unversioned milestones, an app that declares no version, and unfinished
  * records are never reported.
@@ -61,7 +61,7 @@ export function findCompletedAheadOfAppVersion(
 /**
  * What every record is judged against: the app's version, and the milestone the coding gate is
  * working on. Under R5 a newly opened milestone runs ahead of the app's version until its first
- * behaviour-changing merge stamps X.Y.0 (#60558), and a patch milestone vX.Y.Z until the merge that
+ * behavior-changing merge stamps X.Y.0 (#60558), and a patch milestone vX.Y.Z until the merge that
  * lands its last record stamps X.Y.Z, so an unstamped record completed in the active milestone is
  * where it belongs (Morticia L1 on b68e90b0).
  */

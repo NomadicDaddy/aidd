@@ -8,6 +8,7 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 import { runOrchestrator } from '../../../cli/src/orchestrator/orchestrator.ts';
 import { resolveRunPlan } from '../../../cli/src/plan/resolve.ts';
 import { testTempRoot } from '../../_helpers/temp.ts';
+import { runGit } from './fixture-git.ts';
 
 const rootDir = join(import.meta.dir, '..', '..', '..');
 export const tmpRoot = join(testTempRoot, 'pre-existing-paths-tests');
@@ -62,26 +63,6 @@ class ScriptedBackend implements CLIBackend {
 		};
 		yield { exitCode: 0, filesModified: [], type: 'done' };
 	}
-}
-
-export async function runGit(projectDir: string, args: string[]): Promise<string> {
-	const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
-		stderr: 'pipe',
-		stdout: 'pipe',
-		windowsHide: true,
-	});
-	const [exitCode, stdout, stderr] = await Promise.all([
-		proc.exited,
-		new Response(proc.stdout).text(),
-		new Response(proc.stderr).text(),
-	]);
-	if (exitCode !== 0) {
-		// Both streams: git reports some failures, such as "nothing to commit", on stdout alone.
-		throw new Error(
-			`git ${args.join(' ')} exited ${exitCode}\nstdout: ${stdout.trim()}\nstderr: ${stderr.trim()}`,
-		);
-	}
-	return stdout;
 }
 
 /** A project whose src/teammate.ts holds someone's uncommitted edit, with an old write time so a

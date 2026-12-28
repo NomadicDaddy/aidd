@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { AgentEvent, CLIBackend, PromptInput } from 'aidd-shared/backends/types';
 import { classifyWebRun } from 'aidd-shared/runs/outcome';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { runGit } from './_helpers/fixture-git.ts';
 import {
 	commitCommand,
 	committedContent,
@@ -12,7 +13,6 @@ import {
 	howFor,
 	makeProject,
 	runBackend,
-	runGit,
 	runWith,
 	teammateContent,
 	tmpRoot,

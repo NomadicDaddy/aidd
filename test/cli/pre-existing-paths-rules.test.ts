@@ -18,12 +18,12 @@ import {
 } from '../../cli/src/orchestrator/run/pre-existing-paths.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempRoot } from '../_helpers/temp.ts';
+import { runGit } from './_helpers/fixture-git.ts';
 import {
 	committedContent,
 	dirtyPath,
 	makeProject,
 	resolvePlan,
-	runGit,
 	teammateContent,
 } from './_helpers/pre-existing-paths-fixture.ts';
 

@@ -8,7 +8,8 @@ import { classifyWebRun } from 'aidd-shared/runs/outcome';
 import { parkReasonForSummary } from '../../cli/src/modes/coding/verification.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 import { testTempRoot } from '../_helpers/temp.ts';
-import { runBackend, runGit } from './_helpers/pre-existing-paths-fixture.ts';
+import { runGit } from './_helpers/fixture-git.ts';
+import { runBackend } from './_helpers/pre-existing-paths-fixture.ts';
 
 // run_1792066967106_c0bc9f97 on beazley.org: a finding whose criterion 9 required it to stay backlog
 // was honoured by the agent and recorded as exit 73. State alone cannot tell that from an agent that

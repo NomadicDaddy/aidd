@@ -32,7 +32,8 @@ export interface CompletedAheadOfVersion {
  * own shippedVersion, through the same pull-back rule the store applies on write
  * (shippedMilestoneOverride), so it is never asked to move forward. An unstamped one is judged
  * against the app's own version: its milestone's v<major>.<minor> bound must not be above it, unless
- * it is the active milestone, which runs ahead of the version until its first behaviour merge. MVP,
+ * it is the active milestone, which runs ahead of the version until its first behaviour merge. One
+ * that states in shipsNothing why nothing shipped is where it belongs, whatever its milestone. MVP,
  * Deferred and other unversioned milestones, an app that declares no version, and unfinished
  * records are never reported.
  * @param roadmap The project's roadmap.
@@ -51,6 +52,7 @@ export function findCompletedAheadOfAppVersion(
 		appVersion,
 	};
 	return features
+		.filter((feature) => feature.shipsNothing === undefined)
 		.map((feature) => placementFinding(roadmap, feature, judged))
 		.filter((entry): entry is CompletedAheadOfVersion => entry !== null)
 		.sort((a, b) => a.featureDirectory.localeCompare(b.featureDirectory));
@@ -117,5 +119,5 @@ export function describeCompletedAheadOfVersion(entry: CompletedAheadOfVersion):
 	if (entry.expectedMilestone !== null && entry.shippedVersion !== null) {
 		return `Completed record shipped in ${entry.shippedVersion} sits in milestone '${entry.milestone}'; it belongs in '${entry.expectedMilestone}' (Convention A, #34088)`;
 	}
-	return `Completed record sits in milestone '${entry.milestone}', above the app's version ${entry.appVersion ?? 'unknown'}, with no shippedVersion: stamp the version it shipped in and move it back to that version's milestone (Convention A, #34088)`;
+	return `Completed record sits in milestone '${entry.milestone}', above the app's version ${entry.appVersion ?? 'unknown'}, with no shippedVersion: stamp the version it shipped in and move it back to that version's milestone, or say in shipsNothing why nothing shipped (Convention A, #34088)`;
 }

@@ -2,7 +2,11 @@ import { describe, expect, test } from 'bun:test';
 
 import type { Feature } from 'aidd-shared/metadata/features/types';
 
-import { heldRecord, isParkedByHold } from '../../cli/src/orchestrator/run/held-record.ts';
+import {
+	heldRecord,
+	isParkedByHold,
+	recordAsHeldStepSees,
+} from '../../cli/src/orchestrator/run/held-record.ts';
 
 // The reason a held record shows in its details. A record held by a session's step names no land
 // command while the session may still add to the hold; a lone held run's record names its own.
@@ -39,6 +43,17 @@ describe('a held record is parked as blocked, and aidd land still finds it', () 
 		expect(held).toMatchObject({ passes: false, status: 'blocked' });
 		expect(held.blockingContext).toMatchObject({ kind: 'held-for-review' });
 		expect(held.blockingContext?.waitsOn).toContain('`aidd land` of branch aidd/run-r1');
+	});
+
+	test('a statement that nothing shipped is kept aside and given back to a later step', () => {
+		const held = heldRecord({ ...record, shipsNothing: 'only tests' }, pin, at);
+		expect(held.shipsNothing).toBeUndefined();
+		const path = 'features/one/feature.json';
+		const seen = recordAsHeldStepSees(path, Buffer.from(JSON.stringify(held)), 'r1');
+		expect(JSON.parse(seen.toString())).toMatchObject({
+			shipsNothing: 'only tests',
+			status: 'completed',
+		});
 	});
 
 	test('the hold recognises the record it parked by its run, not by its status', () => {

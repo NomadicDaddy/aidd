@@ -144,7 +144,7 @@ describe('milestones gate callout severity', () => {
 		expect(markup).toContain('Each line says where it belongs');
 		expect(markup).toContain('room-history-page');
 		expect(markup).toContain(
-			'above the app&#x27;s 1.1.1, with no shippedVersion. Stamp where it shipped and move it there',
+			'above the app&#x27;s 1.1.1, with no shippedVersion. Stamp where it shipped and move it there, or say in shipsNothing why nothing shipped',
 		);
 		expect(markup).toContain('shipped in 1.0.0, so it belongs in v1.0');
 		// Each line carries its own fix, so the summary never tells a stamped record to stamp itself.

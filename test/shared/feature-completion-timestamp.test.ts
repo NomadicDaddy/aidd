@@ -32,6 +32,16 @@ async function readStored(projectDir: string): Promise<Record<string, unknown>> 
 	return JSON.parse(raw) as Record<string, unknown>;
 }
 
+test('reopening a record in the store removes its shipsNothing statement', async () => {
+	const projectDir = await project('completed');
+	const store = new FileAiddStore(projectDir);
+	const done = feature({ shipsNothing: 'only tests', status: 'completed' });
+	await store.writeFeature(done);
+	expect((await readStored(projectDir))['shipsNothing']).toBe('only tests');
+	await store.writeFeature({ ...done, status: 'in_progress' });
+	expect(await readStored(projectDir)).not.toHaveProperty('shipsNothing');
+});
+
 describe('applyCompletionTimestamp', () => {
 	test('stamps the instant a feature enters completed', () => {
 		const stamped = applyCompletionTimestamp(

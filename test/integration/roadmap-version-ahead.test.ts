@@ -3,6 +3,7 @@ import type { Feature } from 'aidd-shared/metadata/features';
 import { describe, expect, test } from 'bun:test';
 import { roadmapSchema } from 'aidd-shared/metadata/roadmap';
 import { findCompletedAheadOfAppVersion } from 'aidd-shared/metadata/roadmap-milestones';
+import { describeCompletedAheadOfVersion } from 'aidd-shared/metadata/roadmap-milestones/version-ahead';
 import { evaluateFeatureValidation } from 'aidd-shared/metadata/store/validation';
 
 // A completed record placed later than it can have shipped (Phillip #55973, Steward #55992).
@@ -58,6 +59,32 @@ describe('findCompletedAheadOfAppVersion', () => {
 		expect(
 			findCompletedAheadOfAppVersion(roadmap, [record('a'), record('b')], '1.1.1'),
 		).toEqual([]);
+	});
+
+	test('a record that says why nothing shipped is not reported; one that says neither is', () => {
+		const roadmap = roadmapOf(SUMMON_MILESTONES, { neither: 'v1.7', 'tests-only': 'v1.7' });
+		const features = [record('neither'), record('tests-only', { shipsNothing: 'only tests' })];
+		const found = findCompletedAheadOfAppVersion(roadmap, features, '1.1.1');
+		expect(found.map((entry) => entry.featureDirectory)).toEqual(['neither']);
+		expect(found.map(describeCompletedAheadOfVersion).join()).toMatch(
+			/stamp the version it shipped in .* or say in shipsNothing why nothing shipped/u,
+		);
+	});
+
+	test('the contract refuses the statement beside a version and on an open record', async () => {
+		const roadmap = roadmapOf(SUMMON_MILESTONES, { both: 'v1.1', open: 'v1.1' });
+		const shipsNothing = 'only tests';
+		const result = await evaluateFeatureValidation(
+			[
+				record('both', { shippedVersion: '1.1.1', shipsNothing }),
+				record('open', { passes: false, shipsNothing, status: 'backlog' }),
+			],
+			() => Promise.resolve(roadmap),
+		);
+		expect(result.issues.map((issue) => [issue.id, issue.message])).toEqual([
+			['both', 'a record carries either shippedVersion or shipsNothing, not both'],
+			['open', 'only a completed record can carry shipsNothing'],
+		]);
 	});
 
 	test('a stamped record is judged by its own version, and only ever pulled back', () => {

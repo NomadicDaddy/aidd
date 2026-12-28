@@ -15,6 +15,7 @@ All notable public aidd releases are documented here.
     - SECURITY was measured again with three runs against its planted faults: precision 1.00, recall 0.89 (1.00 in October). The one fault counted as missed is in that run's report, but in a wording the scorer doesn't recognize.
 - The audits UI_PARITY, CONVEX and MOBILE can now answer that they don't apply to a project: no reference configured, not a Convex app, or no mobile app. Until now that counted as "could not run", so every `--audit-all` ran them again. A reference that is configured but can't be read still counts as "could not run". After adding a reference, start UI_PARITY by name.
 - The starter project's frontend lint refuses `hsl(var(--token))`. A theme token should hold a complete color, and `hsl()` around a complete color is invalid CSS, which a browser drops without a word. aidd's own frontend has the same rule.
+- A completed record can say that it shipped nothing. When only checks, tests or development tooling changed, the project gets no new version, and `--check-features` and the Milestones tab still asked for one if the record's milestone was above the app's version. `aidd records close --ships-nothing "<why>"` now writes the reason into the record as `shipsNothing`, and the warning is gone. A record can't carry both this and a `shippedVersion`.
 
 ### Fixed
 

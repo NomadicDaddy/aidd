@@ -20,6 +20,7 @@ import {
 	isValidFeatureStatus,
 	summarizeFeatures,
 } from './features.ts';
+import { withoutStaleStatement } from './features/ships-nothing.ts';
 import { assertStatusContext } from './features/status-context.ts';
 import { assertAcceptanceKept } from './features/statuses.ts';
 import { type IterationRecord } from './iterations.ts';
@@ -161,7 +162,7 @@ export class FileAiddStore implements AiddStore {
 		// entry into completed is dated, judged against the record on disk (see status-policy.ts).
 		// The assignment pass gets the stamped record too — it can persist a priority-synced copy,
 		// and handing it the pre-stamp one would write the timestamp straight back out.
-		const stamped = applyCompletionTimestamp(resolved, existingFeature);
+		const stamped = withoutStaleStatement(applyCompletionTimestamp(resolved, existingFeature));
 		// The remediation event lands before feature.json: if the append fails the record stays
 		// in its prior state rather than reading completed with no ledger trace. The ledger, not
 		// the previous status, decides whether this completion is the first (see finding-lifecycle).

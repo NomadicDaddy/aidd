@@ -67,6 +67,7 @@ export const FEATURE_METADATA_KEYS = [
 	'auditSource',
 	'auditSeverity',
 	'shippedVersion',
+	'shipsNothing',
 	'createdAt',
 	'updatedAt',
 	'justFinishedAt',

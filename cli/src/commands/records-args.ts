@@ -28,9 +28,10 @@ Operations:
   change --feature <id> [--set <field>=<json>]... [--unset <field>]... [--note <text>]...
          [--patch <merge-patch.json>] [--milestone <name>]
       edit fields, append notes or move the record's milestone; nothing else changes
-  close --feature <id> --commit <sha> [--shipped-version <version>] [--note <text>]
-        [--accepted-by <who> --evidence <text>]
-      completed, passing, shippedVersion and a dated note naming the merge commit; a record
+  close --feature <id> --commit <sha> [--shipped-version <version> | --ships-nothing <why>]
+        [--note <text>] [--accepted-by <who> --evidence <text>]
+      completed, passing, shippedVersion and a dated note naming the merge commit; with
+      --ships-nothing the record says why users receive nothing instead of a version; a record
       that waits for acceptance needs who accepted it and the evidence, and keeps both
   fold --finding <id> --into <id> --spec-file <file>
       give the target the merged spec, then remove the completed finding and its mapping
@@ -43,7 +44,15 @@ Exit codes: 0 checked or applied, 1 refused or failed (the project is as it was)
 /** The value-taking flags each operation accepts; `*` marks a flag that may repeat. */
 const OPERATION_FLAGS: Record<RecordOperation, string[]> = {
 	change: ['feature', 'milestone', 'note*', 'patch', 'set*', 'unset*'],
-	close: ['accepted-by', 'commit', 'evidence', 'feature', 'note', 'shipped-version'],
+	close: [
+		'accepted-by',
+		'commit',
+		'evidence',
+		'feature',
+		'note',
+		'shipped-version',
+		'ships-nothing',
+	],
 	fold: ['finding', 'into', 'spec-file'],
 	intake: ['from', 'milestone'],
 	remove: ['feature'],

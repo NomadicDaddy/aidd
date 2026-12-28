@@ -176,6 +176,32 @@ describe('aidd records: planning', () => {
 		).toThrow(/not a commit hash/u);
 	});
 
+	test('close can say that nothing shipped, and a version and that statement never stand together', async () => {
+		const snapshot = await readProjectSnapshot(await recordsProject());
+		const options = { commit: 'e7d331e', feature: 'pin-notes', shipsNothing: 'only tests' };
+		const record = JSON.parse(
+			planClose(snapshot, options, NOW).changes[0]?.after ?? '{}',
+		) as Record<string, unknown>;
+		expect(record).toMatchObject({ shipsNothing: 'only tests', status: 'completed' });
+		expect(record.shippedVersion).toBeUndefined();
+		expect((record.notes as string[]).at(-1)).toBe(
+			'2026-12-07: completed in e7d331e, shipped nothing (only tests).',
+		);
+		expect(() => planClose(snapshot, { ...options, shippedVersion: '0.2.0' }, NOW)).toThrow(
+			/either shippedVersion or shipsNothing/u,
+		);
+		expect(() => planClose(snapshot, { ...options, shipsNothing: ' ' }, NOW)).toThrow(
+			/must say in a few words/u,
+		);
+		expect(() =>
+			planChange(
+				snapshot,
+				{ feature: 'pin-notes', set: { shipsNothing: 'only tests' } },
+				NOW,
+			),
+		).toThrow(/only a completed record/u);
+	});
+
 	test('remove drops the folder and the mapping; fold refuses an open finding', async () => {
 		const snapshot = await readProjectSnapshot(await recordsProject());
 		const removal = await planRemove(snapshot, 'pin-notes');

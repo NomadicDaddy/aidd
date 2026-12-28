@@ -306,12 +306,12 @@ common optional `priority`, `spec`, `affectedFiles`, `summary`, `notes`, `create
 
     Name the target heading's version from Phase 4 (new, or the branch's reused one).
     `shippedVersion` is the release that first delivered a record (Steward #73604): set it on each
-    record this merge completes that has none, and leave it on one that has, its revision note
-    naming the new version. When the target is `## [Unreleased]`, write `Revision Unreleased` and
-    leave `shippedVersion` as it is. A patch milestone's finishing merge stamps and notes its
-    members and marked records as references/PATCH-MILESTONES.md "The finishing merge" sets out.
-    Revision detail must be
-    specific (what behavior/area changed), not a generic "updated".
+    record this merge completes that has none; on one that has, only the revision note names the new
+    version. When the target is `## [Unreleased]`, write `Revision Unreleased` and leave it as it is.
+    A record whose change users never receive (checks, tests, development tooling) says why in
+    `shipsNothing` instead, never beside a `shippedVersion`; one that waits for its version carries
+    neither. For a patch milestone's finishing merge, read references/PATCH-MILESTONES.md "The finishing
+    merge". Revision detail must be specific (what behavior/area changed), not a generic "updated".
 
     **Trim notes that have grown too long.** Notes only ever grow, and this step is where they grow
     before each push. After appending, list the project's records whose notes pass 3,000

@@ -1,3 +1,4 @@
+import { shipsNothingIssue, withoutStaleStatement } from '../features/ships-nothing.ts';
 import { acceptanceDropIssue } from '../features/statuses.ts';
 import {
 	shippedMilestoneOverride,
@@ -112,14 +113,12 @@ export function planChange(
 ): RecordPlan {
 	const directory = options.feature;
 	const current = requireRecord(snapshot, directory).value;
-	const record = withCompletionStamp(
-		current,
-		editedRecord(current, options, now),
-		directory,
-		now,
-	);
-	const dropped = acceptanceDropIssue(current, record);
-	if (dropped !== undefined) throw new RecordRefusal(`${directory}: ${dropped}`);
+	const edited = editedRecord(current, options, now);
+	const record = withoutStaleStatement(withCompletionStamp(current, edited, directory, now));
+	// A statement this change makes is judged as given; one an earlier completion left goes with it.
+	const stated = edited.shipsNothing === current.shipsNothing ? record : edited;
+	const refused = acceptanceDropIssue(current, record) ?? shipsNothingIssue(stated);
+	if (refused !== undefined) throw new RecordRefusal(`${directory}: ${refused}`);
 	const change = recordChange(snapshot, directory, record);
 	requireDifferent(change);
 	const roadmap = readRoadmapState(snapshot);
@@ -151,14 +150,18 @@ export interface CloseOptions {
 	feature: string;
 	note?: string;
 	shippedVersion?: string;
+	/** Why nothing shipped, for work users never receive. */
+	shipsNothing?: string;
 }
 
 function closeNote(options: CloseOptions, now: Date): string {
 	const shipped =
 		options.shippedVersion === undefined ? '' : `, shipped in ${options.shippedVersion}`;
+	const nothing =
+		options.shipsNothing === undefined ? '' : `, shipped nothing (${options.shipsNothing})`;
 	const accepted = options.acceptedBy === undefined ? '' : `, accepted by ${options.acceptedBy}`;
 	const extra = options.note === undefined ? '' : ` ${options.note}`;
-	return `${noteDate(now)}: completed in ${options.commit}${shipped}${accepted}.${extra}`;
+	return `${noteDate(now)}: completed in ${options.commit}${shipped}${nothing}${accepted}.${extra}`;
 }
 
 /**
@@ -188,22 +191,31 @@ function closeAcceptance(
 	return { at: now.toISOString(), by: options.acceptedBy, evidence: options.evidence };
 }
 
-/** Plan `close`: completed, passing, shippedVersion, and a dated note naming the merge commit. */
+/** The version a close records, or the reason nothing shipped; both together are refused later. */
+function shippingFields(current: RawRecord, options: CloseOptions): RawRecord {
+	const { feature, shippedVersion, shipsNothing } = options;
+	const shipped = current.shippedVersion;
+	if (shippedVersion !== undefined && shipped !== undefined && shipped !== shippedVersion) {
+		throw new RecordRefusal(`${feature} already shipped in ${String(shipped)}`);
+	}
+	return {
+		...(shippedVersion === undefined ? {} : { shippedVersion }),
+		...(shipsNothing === undefined ? {} : { shipsNothing }),
+	};
+}
+
+/** Plan `close`: completed, passing, shippedVersion or shipsNothing, and a dated note naming the
+ * merge commit. */
 export function planClose(snapshot: ProjectSnapshot, options: CloseOptions, now: Date): RecordPlan {
 	if (!/^[0-9a-f]{7,40}$/u.test(options.commit)) {
 		throw new RecordRefusal(`--commit ${options.commit} is not a commit hash`);
 	}
 	const current = requireRecord(snapshot, options.feature).value;
-	const shipped = current.shippedVersion;
-	if (
-		options.shippedVersion !== undefined &&
-		shipped !== undefined &&
-		shipped !== options.shippedVersion
-	) {
-		throw new RecordRefusal(`${options.feature} already shipped in ${String(shipped)}`);
-	}
-	const set: RawRecord = { passes: true, status: 'completed' };
-	if (options.shippedVersion !== undefined) set.shippedVersion = options.shippedVersion;
+	const set: RawRecord = {
+		...shippingFields(current, options),
+		passes: true,
+		status: 'completed',
+	};
 	const acceptance = closeAcceptance(current, options, now);
 	if (acceptance !== undefined) set.acceptance = acceptance;
 	return planChange(

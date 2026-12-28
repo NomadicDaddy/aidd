@@ -22,7 +22,7 @@ function summary(entries: CompletedAheadOfVersion[]): string {
 /** One record's problem and its fix, after its name and milestone. */
 function entryNote(entry: CompletedAheadOfVersion): string {
 	if (entry.expectedMilestone === null) {
-		return `: above the app's ${entry.appVersion ?? 'version'}, with no shippedVersion. Stamp where it shipped and move it there`;
+		return `: above the app's ${entry.appVersion ?? 'version'}, with no shippedVersion. Stamp where it shipped and move it there, or say in shipsNothing why nothing shipped`;
 	}
 	return `: shipped in ${entry.shippedVersion ?? '?'}, so it belongs in ${entry.expectedMilestone}`;
 }

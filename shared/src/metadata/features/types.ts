@@ -58,6 +58,7 @@ const heldBlockingContextSchema = z.object({
 		head: z.string(),
 		runId: z.string(),
 		shippedVersion: z.string().optional(),
+		shipsNothing: z.string().optional(),
 		worktree: z.string(),
 	}),
 	kind: z.literal(HELD_FOR_REVIEW_PARK_KIND),
@@ -122,6 +123,8 @@ export const featureSchema = z
 		passes: z.boolean().optional(),
 		priority: z.union([z.number(), z.string()]).optional(),
 		shippedVersion: z.string().optional(),
+		/** Why a completed record shipped nothing, instead of a shippedVersion (ships-nothing.ts). */
+		shipsNothing: z.string().optional(),
 		status: z.string().optional(),
 		title: z.string().optional(),
 		updatedAt: z.string().optional(),

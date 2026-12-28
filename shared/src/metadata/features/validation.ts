@@ -4,6 +4,7 @@ import { notesSizeWarnings } from './notes-size.ts';
 import { openFeatureWarnings } from './open-features.ts';
 import { isAuditFinding, isFeatureComplete, isRemediationFeature } from './query.ts';
 import { retiredFieldIssues } from './retired-fields.ts';
+import { shipsNothingIssue } from './ships-nothing.ts';
 import { statusContextIssues } from './status-context.ts';
 import { isValidFeatureStatus, OPEN_FEATURE_STATUSES } from './statuses.ts';
 import { templateTimestampWarnings, timestampIssues } from './timestamps.ts';
@@ -70,6 +71,8 @@ export function validateFeatureContract(
 		issues.push({ id, message: `Invalid status: ${feature.status}` });
 	}
 	issues.push(...statusContextIssues(feature, id));
+	const shipping = shipsNothingIssue(feature);
+	if (shipping !== undefined) issues.push({ id, message: shipping });
 	if (feature.dependencies !== undefined && !Array.isArray(feature.dependencies)) {
 		issues.push({ id, message: 'dependencies must be an array' });
 	}

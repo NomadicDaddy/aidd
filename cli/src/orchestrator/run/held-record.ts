@@ -38,7 +38,7 @@ function parkReason(pin: HeldRunPin): string {
 
 /** The record a held run completed, parked for review: never completed, passing or shipped. */
 export function heldRecord(record: Feature, pin: HeldRunPin, parkedAt: string): Feature {
-	const { completedAt, shippedVersion, ...rest } = record;
+	const { completedAt, shippedVersion, shipsNothing, ...rest } = record;
 	return {
 		...rest,
 		blockingContext: {
@@ -48,6 +48,7 @@ export function heldRecord(record: Feature, pin: HeldRunPin, parkedAt: string): 
 				head: pin.head,
 				runId: pin.runId,
 				...(shippedVersion === undefined ? {} : { shippedVersion }),
+				...(shipsNothing === undefined ? {} : { shipsNothing }),
 				worktree: pin.dir,
 			},
 			kind: HELD_FOR_REVIEW_PARK_KIND,
@@ -87,12 +88,13 @@ function serialized(record: Feature, previous: Buffer): Buffer {
 export function recordAsHeldStepSees(path: string, content: Buffer, holdRunId: string): Buffer {
 	const parked = parkedByHold(path, content, holdRunId);
 	if (parked === undefined) return content;
-	const { completedAt, shippedVersion } = parked.context.held;
+	const { completedAt, shippedVersion, shipsNothing } = parked.context.held;
 	const { blockingContext: _blockingContext, ...rest } = parked.record;
 	const seen: Feature = {
 		...rest,
 		...(completedAt === undefined ? {} : { completedAt }),
 		...(shippedVersion === undefined ? {} : { shippedVersion }),
+		...(shipsNothing === undefined ? {} : { shipsNothing }),
 		passes: true,
 		status: 'completed',
 	};

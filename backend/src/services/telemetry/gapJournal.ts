@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
@@ -76,7 +77,8 @@ export class GapJournal {
 	claim(): JournalClaim {
 		let read = EMPTY;
 		try {
-			renameSync(this.path, `${this.path}${RECOVERING}${Date.now()}-${process.pid}`);
+			// A rename replaces a file of the same name, so no two claims may ever share one.
+			renameSync(this.path, `${this.path}${RECOVERING}${randomUUID()}`);
 		} catch (err) {
 			// A rename that fails for any reason but absence leaves its gaps unread.
 			if (!isMissing(err)) read = UNREADABLE;

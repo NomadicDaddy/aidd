@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -7,7 +7,6 @@ import type { DbCommands } from '../../backend/src/db/commands.ts';
 import { TELEMETRY_SESSION_OPEN_KEY } from '../../backend/src/db/commands/telemetryCoverage.ts';
 import { TelemetryCoverage } from '../../backend/src/services/telemetry/coverage.ts';
 import { GapJournal } from '../../backend/src/services/telemetry/gapJournal.ts';
-import { nextMillisecond } from '../_helpers/clock.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import {
@@ -60,8 +59,6 @@ function journalFiles(): string[] {
 }
 
 async function boot(commands: DbCommands, now: number): Promise<TelemetryCoverage> {
-	// A claim is named after the time and the process, and all boots here share one process.
-	await nextMillisecond();
 	const coverage = new TelemetryCoverage(commands, new GapJournal(path), () => now);
 	await coverage.recoverAtBoot();
 	return coverage;
@@ -136,6 +133,26 @@ describe('gap journal after the seal', () => {
 });
 
 describe('gap journal at boot', () => {
+	test('claims made in the same millisecond keep both gaps, beside one named the old way', () => {
+		const clock = spyOn(Date, 'now').mockReturnValue(1_000);
+		try {
+			const journal = new GapJournal(path);
+			writeFileSync(`${path}.recovering-999-${process.pid}`, '5000\n');
+			journal.append(6_000);
+			expect(journal.claim().read.latest).toBe(6_000);
+			journal.append(4_000);
+			const { files, read } = journal.claim();
+			expect(read).toEqual({ corrupt: false, latest: 6_000 });
+			expect(files.map((file) => readFileSync(file, 'utf8')).sort()).toEqual([
+				'4000\n',
+				'5000\n',
+				'6000\n',
+			]);
+		} finally {
+			clock.mockRestore();
+		}
+	});
+
 	test('a journal that will not parse, or ends in a torn write, moves the boundary to boot time', async () => {
 		for (const text of ['5000\nnot-a-gap\n', '5000\n12']) {
 			const { commands, sqlite } = database();

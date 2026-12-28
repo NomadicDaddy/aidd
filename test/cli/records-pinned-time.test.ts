@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { runRecordsCommand } from '../../cli/src/commands/records.ts';
-import { recordsProject } from '../_helpers/records-project.ts';
+import { projectState, recordsProject } from '../_helpers/records-project.ts';
 
 // records-check-only-shows-values-and-pins-time criteria 2 to 4. The check and the apply run at
 // different clock times, as a reviewed preview and its later apply do, so a matching after hash
@@ -134,17 +134,23 @@ describe('aidd records --at', () => {
 		expect(run1.applied).not.toEqual(run1.checked);
 	});
 
-	test('fold: a pinned archive folder that already exists is refused', async () => {
+	test('fold: a pinned archive folder that already exists is refused, and every folder stays', async () => {
 		const argv = (await operations()).fold;
 		const project = argv[2] ?? '';
 		const folder = '2026-12-07T120000000Z-fold-remediation-20261201-say-what-failed';
-		await mkdir(join(project, '.aidd', 'reports', 'records', folder), { recursive: true });
+		for (const name of [folder, '2026-12-06-fold-another']) {
+			const kept = join(project, '.aidd', 'reports', 'records', name);
+			await mkdir(kept, { recursive: true });
+			await writeFile(join(kept, 'manifest.json'), name);
+		}
+		const before = await projectState(project);
 		const result = await run(
-			pinned(argv, '2026-12-07T12:00:00.000Z'),
+			[...pinned(argv, '2026-12-07T12:00:00.000Z'), '--apply'],
 			'2026-12-07T12:01:00.000Z',
 		);
 		expect(result.code).toBe(1);
 		expect(result.out).toContain(`REFUSED: .aidd/reports/records/${folder} already exists`);
+		expect(await projectState(project)).toEqual(before);
 	});
 
 	test('a time without milliseconds stamps as the same time with .000Z', async () => {

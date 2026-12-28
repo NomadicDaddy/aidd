@@ -57,7 +57,7 @@ Known at this release, which covers everything since 3.13.0:
     - The last lines of a run's live output can be missing in the panel when the run ends. The saved transcript has them.
     - The panel's access log records a missing frontend asset as a success (200).
     - Codex sometimes prints two events on one line. aidd then drops both, so a run's record can lack a command's result, an error or the token counts. The transcript still shows them.
-    - When aidd hides an `Authorization: Bearer` token in a line of JSON without spaces, the text after the token can be missing from the log. The token itself stays hidden.
+    - When aidd hides an `Authorization: Bearer` token in a line of JSON without spaces, the text after the token can be missing from the log. This happens more often than in 3.13.0, because a header and its token are now held back until they can be read together. The token itself stays hidden.
     - While a run waits because z.ai's weekly limit is used up, the panel shows it as running. Only its log says that it waits; after an hour the run ends.
     - A run that leaves an unreadable `roadmap.json` still counts as completed. Only a note in its summary says so.
     - A run's summary can list a failed command as blocking although a later one in the same run fixed it.

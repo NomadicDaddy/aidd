@@ -73,13 +73,12 @@ function foldedTarget(target: RawRecord, finding: RawRecord, input: FoldInput): 
 	return withNote(
 		next,
 		`${noteDate(input.now)}: folded ${input.options.finding} ` +
-			`(sha256 ${input.sha256}); its record and roadmap mapping were removed, and the exact ` +
-			`original is archived at ${input.archive}.`,
+			`(sha256 ${input.sha256}); its record and roadmap mapping were removed. Its lasting ` +
+			`requirements are in this spec, and a finding's history in .aidd/findings-ledger.jsonl.`,
 	);
 }
 
 interface FoldInput {
-	archive: string;
 	now: Date;
 	options: FoldOptions;
 	sha256: string;
@@ -102,17 +101,16 @@ function requireEligible(snapshot: ProjectSnapshot, options: FoldOptions): strin
 /**
  * Plan `fold`: the finding's requirements land in the target (as the caller's merged spec), then
  * the finding's folder and roadmap mapping are removed. Only a completed, passing finding folds.
- * @param archive The archive folder path the target's note names, from `.aidd`.
  */
 export async function planFold(
 	snapshot: ProjectSnapshot,
 	options: FoldOptions,
-	context: { archive: string; now: Date },
+	now: Date,
 ): Promise<RecordPlan> {
 	const sha256 = requireEligible(snapshot, options);
 	const target = requireRecord(snapshot, options.target).value;
 	const finding = requireRecord(snapshot, options.finding).value;
-	const next = foldedTarget(target, finding, { ...context, options, sha256 });
+	const next = foldedTarget(target, finding, { now, options, sha256 });
 	const removal = await removalChanges(snapshot, options.finding);
 	return {
 		changes: [recordChange(snapshot, options.target, next), ...removal],

@@ -223,7 +223,7 @@ Beyond the per-field contract above, the collection-level checks that raise hard
   the ref can never resolve, so the feature can never be selected.
 - A dependency cycle in which no member passes: every member is permanently unselectable.
 
-Warnings never fail the gate; they flag conventions worth following. Ten exist today:
+Warnings never fail the gate; they flag conventions worth following. Eleven exist today:
 
 - A `completed` feature with `passes: true` missing a non-empty `affectedFiles`: the changed
   files are knowable from the diff at completion time, so completed work should carry them.
@@ -240,7 +240,11 @@ Warnings never fail the gate; they flag conventions worth following. Ten exist t
 - More than two features `in_progress`: selection resumes started work before any
   higher-priority backlog item, so each is named until one is finished or returned to backlog.
 - A feature whose `notes` hold more than 3000 characters: it is due a `consolidate-features`
-  notes trim, which archives the history and keeps the current state.
+  notes trim, which shortens the history and keeps the current state.
+- A feature whose `notes` name a copy under `.aidd/reports/records/` or
+  `.aidd/reports/consolidation/` that is not on disk. Say in that note that the copy is no longer on
+  disk, or name where it is kept. In an app built from Spernakit, the template's own records are left
+  out: only the template can correct them.
 - A `roadmap.json` milestone not named `MVP`, `vX.X` or `vX.X.X`. A milestone named `Deferred`
   gets its own warning: it is retired, so give each of its records the milestone it belongs in,
   with status `deferred` for work set aside.

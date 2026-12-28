@@ -42,6 +42,7 @@ import {
 	readFeatureFile,
 } from './store/feature-files.ts';
 import { remediatedFindingEvent, remediationCandidate } from './store/finding-lifecycle.ts';
+import { missingCopyWarnings } from './store/note-copies.ts';
 import {
 	type FeatureEntries,
 	type FeatureReadFailure,
@@ -273,6 +274,7 @@ export class FileAiddStore implements AiddStore {
 			() => this.readRoadmap(),
 			entries.failures,
 			() => readAppVersion(this.projectDir),
+			() => missingCopyWarnings(this.projectDir, features),
 		);
 	}
 

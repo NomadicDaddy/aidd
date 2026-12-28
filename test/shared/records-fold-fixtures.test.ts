@@ -17,7 +17,7 @@ import { NOW, projectState, recordsProject } from '../_helpers/records-project.t
 
 const FINDING = 'remediation-20261201-say-what-failed';
 const FINDING_FILE = `features/${FINDING}/feature.json`;
-const CONTEXT = { archive: 'reports/records/2026-12-07-fold-x', now: NOW };
+const ARCHIVE = 'reports/records/2026-12-07-fold-x';
 const FOLD = {
 	finding: FINDING,
 	spec: '1. Verify the grid.\n2. Verify a failed save names the note.',
@@ -41,7 +41,7 @@ describe('fold eligibility: one fixture set for the skill helper and the command
 		expect(skillAssess(bytes).reason).toBe('eligible');
 		expect(assessFoldSource(bytes).reason).toBe('eligible');
 		const snapshot = await readProjectSnapshot(project);
-		const plan = await planFold(snapshot, FOLD, CONTEXT);
+		const plan = await planFold(snapshot, FOLD, NOW);
 		const expect_ = new Map(
 			expectedFlags(plan.changes).map(
 				(flag) => flag.replace('--expect ', '').split('=') as [string, string],
@@ -49,7 +49,7 @@ describe('fold eligibility: one fixture set for the skill helper and the command
 		);
 		await executePlan(snapshot, plan, {
 			apply: true,
-			archive: CONTEXT.archive,
+			archive: ARCHIVE,
 			expect: expect_,
 		});
 		expect((await projectState(project)).has(FINDING_FILE)).toBe(false);
@@ -64,7 +64,7 @@ describe('fold eligibility: one fixture set for the skill helper and the command
 		const bytes = await readFile(join(project, '.aidd', FINDING_FILE));
 		expect(skillAssess(bytes).reason).toBe('not-completed');
 		expect(assessFoldSource(bytes).reason).toBe('not-completed');
-		await expect(planFold(await readProjectSnapshot(project), FOLD, CONTEXT)).rejects.toThrow(
+		await expect(planFold(await readProjectSnapshot(project), FOLD, NOW)).rejects.toThrow(
 			/not-completed/u,
 		);
 	});
@@ -77,7 +77,7 @@ describe('fold eligibility: one fixture set for the skill helper and the command
 		const bytes = await readFile(join(project, '.aidd', FINDING_FILE));
 		expect(skillAssess(bytes).reason).toBe('not-passing');
 		expect(assessFoldSource(bytes).reason).toBe('not-passing');
-		await expect(planFold(await readProjectSnapshot(project), FOLD, CONTEXT)).rejects.toThrow(
+		await expect(planFold(await readProjectSnapshot(project), FOLD, NOW)).rejects.toThrow(
 			/not-passing/u,
 		);
 	});
@@ -87,7 +87,7 @@ describe('fold eligibility: one fixture set for the skill helper and the command
 		const read = await readFile(join(project, '.aidd', FINDING_FILE));
 		const snapshotSha = assessFoldSource(read).sha256;
 		const snapshot = await readProjectSnapshot(project);
-		const plan = await planFold(snapshot, FOLD, CONTEXT);
+		const plan = await planFold(snapshot, FOLD, NOW);
 		const expect_ = new Map(
 			expectedFlags(plan.changes).map(
 				(flag) => flag.replace('--expect ', '').split('=') as [string, string],
@@ -101,7 +101,7 @@ describe('fold eligibility: one fixture set for the skill helper and the command
 		expect(assessFoldSource(edited, snapshotSha).reason).toBe('source-changed');
 		const before = await projectState(project);
 		await expect(
-			executePlan(snapshot, plan, { apply: true, archive: CONTEXT.archive, expect: expect_ }),
+			executePlan(snapshot, plan, { apply: true, archive: ARCHIVE, expect: expect_ }),
 		).rejects.toThrow(RecordRefusal);
 		expect(await projectState(project)).toEqual(before);
 	});

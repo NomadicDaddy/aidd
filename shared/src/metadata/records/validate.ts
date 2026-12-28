@@ -1,5 +1,6 @@
 import { type Feature, featureSchema, type FeatureValidationResult } from '../features.ts';
 import { type Roadmap, roadmapSchema } from '../roadmap.ts';
+import { missingCopyWarnings } from '../store/note-copies.ts';
 import { type FeatureReadFailure } from '../store/read-failures.ts';
 import { evaluateFeatureValidation } from '../store/validation.ts';
 import { type ProjectSnapshot, ROADMAP_FILE } from './snapshot.ts';
@@ -62,12 +63,16 @@ function roadmapReader(files: FileContents): () => Promise<Roadmap> {
 
 /** check-features' rules over one side, with the app version the snapshot read. */
 async function evaluate(
-	appVersion: null | string,
+	{ appVersion, projectDir }: ProjectSnapshot,
 	files: FileContents,
 ): Promise<FeatureValidationResult> {
 	const loaded = loadFeatures(files);
-	return evaluateFeatureValidation(loaded.features, roadmapReader(files), loaded.failures, () =>
-		Promise.resolve(appVersion),
+	return evaluateFeatureValidation(
+		loaded.features,
+		roadmapReader(files),
+		loaded.failures,
+		() => Promise.resolve(appVersion),
+		() => missingCopyWarnings(projectDir, loaded.features),
 	);
 }
 
@@ -119,8 +124,8 @@ export async function validatePlan(
 ): Promise<PlanValidation> {
 	const beforeFiles = beforeContents(snapshot);
 	const afterFiles = afterContents(beforeFiles, changes);
-	const before = await evaluate(snapshot.appVersion, beforeFiles);
-	const after = await evaluate(snapshot.appVersion, afterFiles);
+	const before = await evaluate(snapshot, beforeFiles);
+	const after = await evaluate(snapshot, afterFiles);
 	const known = new Set(before.issues.map(issueKey));
 	const introduced = after.issues
 		.filter((issue) => !known.has(issueKey(issue)))

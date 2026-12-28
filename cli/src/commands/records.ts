@@ -114,11 +114,11 @@ function closePlan(snapshot: ProjectSnapshot, args: RecordsArgs, now: Date): Rec
 async function foldPlan(
 	snapshot: ProjectSnapshot,
 	args: RecordsArgs,
-	context: { archive: string; now: Date },
+	now: Date,
 ): Promise<RecordPlan> {
 	const spec = await readFile(required(args, 'spec-file'), 'utf8');
 	const finding = required(args, 'finding');
-	return planFold(snapshot, { finding, spec, target: required(args, 'into') }, context);
+	return planFold(snapshot, { finding, spec, target: required(args, 'into') }, now);
 }
 
 async function intakePlan(
@@ -138,17 +138,17 @@ function subject(args: RecordsArgs): string {
 async function buildPlan(
 	snapshot: ProjectSnapshot,
 	args: RecordsArgs,
-	context: { archive: string; now: Date },
+	now: Date,
 ): Promise<RecordPlan> {
 	switch (args.operation) {
 		case 'change':
-			return changePlan(snapshot, args, context.now);
+			return changePlan(snapshot, args, now);
 		case 'close':
-			return closePlan(snapshot, args, context.now);
+			return closePlan(snapshot, args, now);
 		case 'fold':
-			return foldPlan(snapshot, args, context);
+			return foldPlan(snapshot, args, now);
 		case 'intake':
-			return intakePlan(snapshot, args, context.now);
+			return intakePlan(snapshot, args, now);
 		case 'remove':
 			return planRemove(snapshot, required(args, 'feature'));
 	}
@@ -174,7 +174,7 @@ function printPlan(plan: RecordPlan, result: ExecuteResult, archive: Archive, at
 
 /** After a check: the archive a pinned operation will use, and how to apply. */
 function printNextStep(plan: RecordPlan, archive: Archive, at?: Date): void {
-	// A name fixed by --at is known before the apply, so a note can cite it (a notes trim does).
+	// A name fixed by --at is known before the apply: a notes trim is verified against that copy.
 	if (archive.pinned) console.log(`  archive, named by --at: .aidd/${archive.folder}`);
 	console.log(`  to apply, add: ${['--apply', ...expectedFlags(plan.changes)].join(' ')}`);
 	if (at !== undefined) {
@@ -188,15 +188,15 @@ interface Archive {
 	pinned: boolean;
 }
 
-/** A pinned change that rewrites only one record's notes: a notes trim, in a run or by hand. */
-function isPinnedTrim(args: RecordsArgs, plan: RecordPlan): boolean {
-	return args.at !== undefined && args.operation === 'change' && isNotesTrim(plan);
+/** A fold, or a change that rewrites only one record's notes: a notes trim, in a run or by hand. */
+function namesItsArchive(plan: RecordPlan): boolean {
+	return plan.operation === 'fold' || isNotesTrim(plan);
 }
 
 /**
  * The plan and its archive folder. A pinned fold and a pinned notes trim are named by the --at
- * time, since the note each writes cites the path; every other archive keeps the day's name. A
- * change's plan doesn't depend on its archive, so the trim is recognised from the plan itself.
+ * time, so the caller knows where the original will be before it applies; every other archive keeps
+ * the day's name.
  */
 async function planWithArchive(
 	snapshot: ProjectSnapshot,
@@ -205,18 +205,13 @@ async function planWithArchive(
 ): Promise<{ archive: Archive; plan: RecordPlan }> {
 	const now = args.at ?? clock;
 	const id = subject(args);
-	if (args.at !== undefined && args.operation === 'fold') {
-		const folder = await pinnedArchiveFolder(snapshot.metadataDir, 'fold', id, args.at);
-		const plan = await buildPlan(snapshot, args, { archive: folder, now });
+	const plan = await buildPlan(snapshot, args, now);
+	if (args.at !== undefined && namesItsArchive(plan)) {
+		const folder = await pinnedArchiveFolder(snapshot.metadataDir, args.operation, id, args.at);
 		return { archive: { folder, pinned: true }, plan };
 	}
 	const folder = await archiveFolder(snapshot.metadataDir, args.operation, id, clock);
-	const plan = await buildPlan(snapshot, args, { archive: folder, now });
-	if (args.at === undefined || !isPinnedTrim(args, plan)) {
-		return { archive: { folder, pinned: false }, plan };
-	}
-	const pinned = await pinnedArchiveFolder(snapshot.metadataDir, 'change', id, args.at);
-	return { archive: { folder: pinned, pinned: true }, plan };
+	return { archive: { folder, pinned: false }, plan };
 }
 
 async function runOperation(args: RecordsArgs, clock: Date): Promise<number> {

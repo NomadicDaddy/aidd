@@ -49,7 +49,7 @@ describe('notes size warning', () => {
 		expect(result.issues).toEqual([]);
 		expect(result.warnings.map((warning) => warning.message)).toContain(
 			`Notes hold ${NOTES_TRIM_THRESHOLD + 1} characters (over ${NOTES_TRIM_THRESHOLD}); ` +
-				"run consolidate-features' notes trim to archive the history and keep current state",
+				"run consolidate-features' notes trim to shorten the history and keep the current state",
 		);
 	});
 

@@ -93,7 +93,7 @@ export function probeFor(
 }
 
 /** The fold the consolidation run makes: the fixture finding into notes-grid. */
-export async function foldPlan(project: string, archive: string): Promise<RecordPlan> {
+export async function foldPlan(project: string): Promise<RecordPlan> {
 	return planFold(
 		await readProjectSnapshot(project),
 		{
@@ -101,7 +101,7 @@ export async function foldPlan(project: string, archive: string): Promise<Record
 			spec: '1. Verify the grid.\n2. Verify a failed save names the note.',
 			target: 'notes-grid',
 		},
-		{ archive, now: NOW },
+		NOW,
 	);
 }
 

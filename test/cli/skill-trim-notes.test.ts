@@ -41,7 +41,6 @@ async function writeFeature(root: string, directory: string, value: unknown): Pr
 }
 
 const ORIGINALS = '.aidd/reports/consolidation/20261103-notes-trim/originals';
-const LINK = `${ORIGINALS}/run-list.feature.json`;
 
 async function archived(prefix: string) {
 	const root = await testTempDir(prefix);
@@ -51,9 +50,9 @@ async function archived(prefix: string) {
 	return { original, result, root, source };
 }
 
-function trimmedNotes(sha256: string, link = LINK): string[] {
+function trimmedNotes(sha256: string): string[] {
 	return [
-		`Notes trimmed 2026-11-03: history archived at ${link} (sha256 ${sha256}).`,
+		`Notes trimmed 2026-11-03: 3001 characters of history removed (original sha256 ${sha256}).`,
 		'Current state: shipped; no open decision.',
 	];
 }
@@ -84,7 +83,7 @@ describe('notes trim helper', () => {
 		expect(await readFile(result.archive)).toEqual(original);
 	});
 
-	test('passes a trim that changes only notes and updatedAt and links the archive', async () => {
+	test('passes a trim that changes only notes and updatedAt and names the original hash', async () => {
 		const { result, source } = await archived('trim-verify-');
 		const trimmed = record({
 			notes: trimmedNotes(result.sha256),
@@ -96,39 +95,16 @@ describe('notes trim helper', () => {
 		expect(check.after).toBeLessThan(check.before);
 	});
 
-	test('refuses a trim that changes any other field, drops the link or saves nothing', async () => {
+	test('refuses a trim that changes any other field, drops the hash or saves nothing', async () => {
 		const { result, source } = await archived('trim-refuse-');
 		const notes = trimmedNotes(result.sha256);
 		const cases: [Record<string, unknown>, string][] = [
 			[record({ notes, spec: '1. List every run' }), 'field-changed:spec'],
 			[record({ notes, status: 'backlog' }), 'field-changed:status'],
 			[{ ...record({ notes }), summary: 'added' }, 'field-changed:summary'],
-			[record({ notes: ['Current state: shipped.'] }), 'notes-missing-archive-link'],
-			[record({ notes: notes.join(' ') }), 'notes-missing-archive-link'],
-			[
-				// Positive control for Roger's 4dddb529 Low: the same file name and hash under another
-				// folder passed when only the name was matched.
-				record({
-					notes: trimmedNotes(
-						result.sha256,
-						'.aidd/reports/consolidation/WRONG/originals/run-list.feature.json',
-					),
-				}),
-				'notes-missing-archive-link',
-			],
-			// Morticia's f3f808b9 Low: a longer path containing the link passed a substring match.
-			[
-				record({ notes: trimmedNotes(result.sha256, `${LINK}.old`) }),
-				'notes-missing-archive-link',
-			],
-			[
-				record({ notes: trimmedNotes(result.sha256, `${LINK}-v2.json`) }),
-				'notes-missing-archive-link',
-			],
-			[
-				record({ notes: trimmedNotes(result.sha256, `D:/other/${LINK}`) }),
-				'notes-missing-archive-link',
-			],
+			[record({ notes: ['Current state: shipped.'] }), 'notes-missing-original-hash'],
+			[record({ notes: notes.join(' ') }), 'notes-missing-original-hash'],
+			[record({ notes: trimmedNotes('0'.repeat(64)) }), 'notes-missing-original-hash'],
 			[record({ notes: [...notes, LONG] }), 'notes-not-shorter'],
 		];
 		for (const [value, reason] of cases) {
@@ -138,16 +114,6 @@ describe('notes trim helper', () => {
 				reason,
 			});
 		}
-	});
-
-	test('refuses an archive kept outside a .aidd folder, which no note can cite', async () => {
-		const root = await testTempDir('trim-outside-');
-		const source = await writeFeature(join(root, 'features'), 'run-list', record());
-		const result = await archiveFeature(source, join(root, 'elsewhere'));
-		await writeFile(source, JSON.stringify(record({ notes: trimmedNotes(result.sha256) })));
-		expect((await verifyTrim(source, result.archive, result.sha256)).reason).toBe(
-			'archive-outside-aidd',
-		);
 	});
 
 	test('refuses when the archive no longer matches its recorded hash', async () => {

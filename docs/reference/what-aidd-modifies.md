@@ -27,7 +27,7 @@ feature records, run history, and reports:
 | `.aidd/iterations/*.log` / `*.json`  | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`           | Audit reports                                                      |
 | `.aidd/reports/artifact-refresh/`    | Test-scenario catalogs aidd put back, kept for review              |
-| `.aidd/reports/records/`             | Originals archived by `aidd records` before it changed them        |
+| `.aidd/reports/records/`             | Temporary copies `aidd records` makes before it changes a file     |
 | `.aidd/reports/consolidation-guard/` | Start bytes of findings a consolidate-features run broke, per run  |
 | `.aidd/audits/`, `.aidd/_common/`    | Audit definitions and templates copied in from aidd                |
 | `.aidd/.stop`                        | The stop signal (see [Stopping a run](#stopping-a-run))            |
@@ -97,11 +97,10 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   of the clock, so a check and a later `--apply` with the same inputs and `--at` print the same
   after hashes, and a review can bind to the exact bytes written. Under the flags to add, the check
   names the `--at` to keep. A malformed time, a rolled-over date such as `02-30`, or a time later than
-  the clock is refused. A pinned `fold` archives under `.aidd/reports/records/<time>-fold-<id>/`,
-  because its note cites that path, and so does a pinned notes trim (a `change` that rewrites one
-  record's `notes` and nothing else) under `<time>-change-<id>/`, because its new notes cite the
-  archived original. Both refuse that folder if it already exists, and the check prints it, so the
-  note can be written before the apply. Other operations keep the dated archive folder.
+  the clock is refused. A pinned `fold` copies to `.aidd/reports/records/<time>-fold-<id>/`, and a
+  pinned notes trim (a `change` that rewrites one record's `notes` and nothing else) to
+  `<time>-change-<id>/`, where the trim is verified against the original. Both refuse that folder if
+  it already exists, and the check prints it. Other operations keep the dated folder.
 - **It refuses with `--apply`** while any aidd run is active in the project, including one whose
   heartbeat has gone stale. It also refuses unless every file it writes is named with
   `--expect <path>=<sha256>` (or `=absent` for a new file) and still has that hash. It holds the
@@ -141,7 +140,10 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   or a restored file can't be read back to confirm it, it keeps the archive and the staged files,
   names each unconfirmed file, and prints the steps to restore by hand. When it refuses before
   publishing, it removes only the archive and staged files it created itself. An archive folder or
-  staged file left by an earlier operation makes it refuse, and that file is kept.
+  staged file left by an earlier operation makes it refuse, and that file is kept. aidd never
+  removes these copies after a successful apply, but they are temporary: a cleanup of
+  `.aidd/reports/` may take them, so no note aidd writes points to one. check-features warns when a
+  record's `notes` still name a copy that is not on disk.
 
 ### Dismissing an audit finding
 

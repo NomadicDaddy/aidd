@@ -34,7 +34,7 @@ const fold = async (project: string): Promise<RecordPlan> =>
 			spec: '1. Verify the grid.\n2. Verify a failed save names the note.',
 			target: 'notes-grid',
 		},
-		{ archive: 'reports/records/2026-12-07-fold-x', now: NOW },
+		NOW,
 	);
 
 /** Publish io that fails the n-th call (1-based) and otherwise does the real thing. */
@@ -130,6 +130,25 @@ describe('aidd records: apply', () => {
 		).rejects.toThrow(/run is active/u);
 		await removeTempTree(runs);
 		expect(await projectState(run.project)).toEqual(run.before);
+	});
+
+	test('a rolled-back apply leaves every other archive folder in place', async () => {
+		const run = await prepared(intake);
+		for (const other of ['reports/records/2026-12-06-fold-y', `${run.archive}-2`]) {
+			const folder = join(run.project, '.aidd', other);
+			await mkdir(folder, { recursive: true });
+			await writeFile(join(folder, 'manifest.json'), other);
+		}
+		const before = await projectState(run.project);
+		await expect(
+			executePlan(run.snapshot, run.plan, {
+				apply: true,
+				archive: run.archive,
+				beforePublish: () => Promise.reject(new Error('forced failure')),
+				expect: expectAll(run.plan),
+			}),
+		).rejects.toThrow('forced failure');
+		expect(await projectState(run.project)).toEqual(before);
 	});
 
 	test('a concurrent writer holding the checkout lease refuses the apply', async () => {

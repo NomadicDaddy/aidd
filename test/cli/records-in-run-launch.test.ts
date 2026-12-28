@@ -126,7 +126,7 @@ function agentScript(
 				archive = `${lineAfter(output, 'archive, named by --at: ')}/files/features/notes-grid/feature.json`;
 				const flags = lineAfter(output, 'to apply, add: ');
 				hash = flags.split('=').pop() ?? '';
-				const note = `Notes trimmed 2026-12-17: history archived at ${archive} (sha256 ${hash}).`;
+				const note = `Notes trimmed 2026-12-17: 40 characters of history removed (original sha256 ${hash}).`;
 				await writeFile(
 					join(dir, '.aidd', 'reports', 'notes-grid-notes.json'),
 					JSON.stringify({ notes: [note] }),

@@ -59,7 +59,7 @@ async function ordinaryRefusal(project: string, plan: RecordPlan): Promise<strin
 	throw new Error('expected the ordinary apply to refuse');
 }
 
-const fold = (project: string): Promise<RecordPlan> => foldPlan(project, ARCHIVE);
+const fold = (project: string): Promise<RecordPlan> => foldPlan(project);
 
 describe('aidd records inside a proven consolidation run', () => {
 	test('the run folds from inside itself, and its own record and lease stay as they were', async () => {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { copyFile, lstat, mkdir, readdir, readFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 // Staged into each app's .aidd/skills with no aidd packages beside it, so it uses only Node and
@@ -111,41 +111,27 @@ function changedProtectedField(
 	return null;
 }
 
-/**
- * The archive's path from its `.aidd` folder on, with forward slashes: the exact text a trimmed
- * note must cite. A file name alone would also match the same name in a different folder.
- */
-export function archiveLink(archive: string): null | string {
-	const path = resolve(archive).replaceAll('\\', '/');
-	const at = path.lastIndexOf('/.aidd/');
-	return at === -1 ? null : path.slice(at + 1);
-}
-
-// The skill's template text, exactly: a bare substring match let a longer path that merely
-// contains the link (`<link>.old`, `D:/other/<link>`) pass as the citation.
-function linksArchive(notes: unknown, link: string, sha256: string): boolean {
+// The skill's template text: the hash identifies the original without promising a copy of it.
+function namesOriginal(notes: unknown, sha256: string): boolean {
 	if (!Array.isArray(notes) || notes.some((entry) => typeof entry !== 'string')) return false;
-	const escaped = link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	const citation = new RegExp(`(?:^|\\s)archived at ${escaped} \\(sha256 ${sha256}\\)`, 'i');
-	return notes.some((entry: string) => citation.test(entry));
+	return notes.some((entry: string) =>
+		entry.toLowerCase().includes(`(original sha256 ${sha256})`),
+	);
 }
 
 function trimReason(
 	live: Record<string, unknown>,
 	original: Record<string, unknown>,
-	archive: string,
 	sha256: string,
 ): string {
 	const changed = changedProtectedField(live, original);
 	if (changed !== null) return `field-changed:${changed}`;
-	const link = archiveLink(archive);
-	if (link === null) return 'archive-outside-aidd';
-	if (!linksArchive(live.notes, link, sha256)) return 'notes-missing-archive-link';
+	if (!namesOriginal(live.notes, sha256)) return 'notes-missing-original-hash';
 	if (noteTextLength(live.notes) >= noteTextLength(original.notes)) return 'notes-not-shorter';
 	return 'trimmed';
 }
 
-/** Checks a trimmed record against its archive: only notes and updatedAt may differ. */
+/** Checks a trimmed record against the copy the records command made: only notes and updatedAt may differ. */
 export async function verifyTrim(
 	source: string,
 	archive: string,
@@ -160,7 +146,7 @@ export async function verifyTrim(
 	const live = parseRecord(await readRegularFile(source));
 	const reason =
 		sha256 === expectedSha256.toLowerCase()
-			? trimReason(live, original, archive, sha256)
+			? trimReason(live, original, sha256)
 			: 'archive-changed';
 	const id = typeof live.id === 'string' ? live.id : null;
 	const before = noteTextLength(original.notes);

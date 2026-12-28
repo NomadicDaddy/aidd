@@ -12,7 +12,6 @@ import { validatePlan } from '../../shared/src/metadata/records/validate.ts';
 import { NOW, readRecordText, recordsProject } from '../_helpers/records-project.ts';
 
 const FINDING = 'remediation-20261201-say-what-failed';
-const ARCHIVE = { archive: 'reports/records/2026-12-07-fold-x', now: NOW };
 
 /** The lines of `after` that are not in `before`, and the reverse. */
 function lineDiff(before: string, after: string): { added: string[]; removed: string[] } {
@@ -210,7 +209,7 @@ describe('aidd records: planning', () => {
 			['roadmap.json', expect.any(String)],
 		]);
 		const fold = { finding: 'pin-notes', spec: '1. x', target: 'notes-grid' };
-		await expect(planFold(snapshot, fold, ARCHIVE)).rejects.toThrow(/not-completed/u);
+		await expect(planFold(snapshot, fold, NOW)).rejects.toThrow(/not-completed/u);
 	});
 
 	test('fold gives the target the merged spec, a dated note and both files lists', async () => {
@@ -220,7 +219,7 @@ describe('aidd records: planning', () => {
 		const plan = await planFold(
 			snapshot,
 			{ finding: FINDING, spec, target: 'notes-grid' },
-			ARCHIVE,
+			NOW,
 		);
 		expect(plan.changes.map((change) => change.path)).toEqual([
 			'features/notes-grid/feature.json',
@@ -230,8 +229,11 @@ describe('aidd records: planning', () => {
 		const target = JSON.parse(plan.changes[0]?.after ?? '{}') as Record<string, unknown>;
 		expect(target.spec).toBe(spec);
 		expect(target.affectedFiles).toEqual(['src/feedback.ts', 'src/grid.ts']);
-		expect((target.notes as string[]).at(-1)).toContain(`folded ${FINDING} (sha256 `);
-		expect((target.notes as string[]).at(-1)).toContain(ARCHIVE.archive);
+		const note = (target.notes as string[]).at(-1);
+		expect(note).toContain(`folded ${FINDING} (sha256 `);
+		expect(note).toContain('findings-ledger.jsonl');
+		// The copy is temporary, so the note must not send a reader to it.
+		expect(note).not.toContain('reports/records');
 	});
 
 	test('validation refuses only what the operation newly breaks', async () => {

@@ -8,8 +8,9 @@ change and prints it, and writes nothing. With --apply it refuses while an aidd 
 in the project, and unless every file it writes is named with --expect and still has that hash.
 The one exception is a consolidate-features run's own fold or notes trim, made through the
 bundle that run staged at .aidd/bin/aidd-records.js and proven to come from that run.
-Every touched file is archived under .aidd/reports/records/<date>-<operation>-<id>/ first; the
-files publish all or none.
+Every touched file is copied under .aidd/reports/records/<date>-<operation>-<id>/ first, so a
+failed apply can be undone; the files publish all or none. The copy is temporary: a cleanup of
+.aidd/reports may remove it, so no note should promise it.
 
 The check prints every changed field with its whole new value, and the lines a ledger change
 appends, so a reviewer reads exactly what --apply will write.
@@ -17,10 +18,10 @@ appends, so a reviewer reads exactly what --apply will write.
 --at <YYYY-MM-DDTHH:MM:SS[.sss]Z> stamps every time the operation writes (updatedAt, completedAt,
 a note's date, a ledger event) with that UTC time instead of the clock, so the check and the
 --apply given the same inputs and --at print the same after hashes. A malformed, rolled-over or
-future time is refused. A pinned fold archives under .aidd/reports/records/<time>-fold-<id>/,
-which its note cites, and a pinned notes trim (a change to one record's notes alone) under
-<time>-change-<id>/, which its new notes cite. Both refuse a folder of that name that already
-exists, and the check prints it.
+future time is refused. A pinned fold copies to .aidd/reports/records/<time>-fold-<id>/, and a
+pinned notes trim (a change to one record's notes alone) to <time>-change-<id>/, where the trim
+is verified against the original. Both refuse a folder of that name that already exists, and the
+check prints it.
 
 Operations:
   intake --from <record.json> --milestone <name>
@@ -30,9 +31,9 @@ Operations:
       edit fields, append notes or move the record's milestone; nothing else changes
   close --feature <id> --commit <sha> [--shipped-version <version> | --ships-nothing <why>]
         [--note <text>] [--accepted-by <who> --evidence <text>]
-      completed, passing, shippedVersion and a dated note naming the merge commit; with
-      --ships-nothing the record says why users receive nothing instead of a version; a record
-      that waits for acceptance needs who accepted it and the evidence, and keeps both
+      completed, passing and a dated note naming the merge commit, with the version it shipped
+      in or the reason nothing shipped when one is given; a record that waits for acceptance
+      needs who accepted it and the evidence, and keeps both
   fold --finding <id> --into <id> --spec-file <file>
       give the target the merged spec, then remove the completed finding and its mapping
   remove --feature <id>

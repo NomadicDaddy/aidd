@@ -41,7 +41,7 @@ The goal is to ensure every fix, audit finding, and remediation spec is represen
     `[existingString]`, and an array is copied as-is; then append the new note. Never drop or split
     an existing string while normalizing. Any helper script that maps, filters, spreads, or pushes
     `notes` must apply this normalization first. Phase 5a's notes trim is the only step that
-    shortens notes, and it archives the exact original first.
+    shortens notes.
 
 2. **Classify features** into four buckets:
 
@@ -204,7 +204,7 @@ listing. Require exit 0, `eligible: true` and `mode: verification`; never substi
 
 4. **Write the base feature's whole merged `spec` to a file under this run's `.aidd/reports/`,**
    not to the record. The Phase 4 fold writes it with `updatedAt`, the joined `affectedFiles` and
-   a fold note naming the folded record, its sha256 and its archive. Do not change `id`,
+   a fold note naming the folded record and its sha256. Do not change `id`,
    `category`, `status`, `priority`, or other fields. Make a `title` or `description` correction
    (above) and the Spernakit template-feature revision note (Phase 1) by hand before the fold's
    check, and name each one in the report.
@@ -231,7 +231,9 @@ After successfully folding all specs:
    `bun .aidd/bin/aidd-records.js fold --project-dir . --finding <id> --into <base-id> --spec-file .aidd/reports/<merged-spec-file> --at <time>`.
    Take `<time>` from `date -u +%Y-%m-%dT%H:%M:%SZ`. First run it without `--apply`, which
    checks the finding is completed, passing and unchanged and prints a `to apply, add:` line; then
-   with `--apply`, those flags and the same `--at`. It archives the finding's exact bytes, writes
+   with `--apply`, those flags and the same `--at`. If the project cleans up `.aidd/reports`, first
+   copy what the record still needs to `.aidd/reports/evidence/<id>/` and name that evidence in the
+   base record's notes. The command copies the finding's exact bytes for as long as the apply needs them, writes
    the base record and removes the folder and roadmap mapping, all or none, and refuses any file
    changed since the check. If it refuses, keep the live finding and its references, stop that
    candidate, and report any provisional edits; do not overwrite another editor's changes to undo
@@ -306,9 +308,10 @@ Beyond remediation folding, look for consolidation opportunities among base feat
 
 Everywhere else, notes are append-only. Coding runs add a revision entry each time a finding closes
 its loop, and this skill adds fold notes, so a record's history only grows until it buries what a
-run needs. This phase is the one place notes get shorter, and it loses nothing because the exact
-original is archived first. The records command makes the change and keeps the archive (Phase
-4); the staged helper `.aidd/skills/consolidate-features/scripts/trim-notes.ts` (in the aidd
+run needs. This phase is the one place notes get shorter. The records command makes the change and
+copies the original first (Phase 4), but only to undo or verify the apply: the project may clean up
+`.aidd/reports`, so nothing the record still needs may stay only there. The
+staged helper `.aidd/skills/consolidate-features/scripts/trim-notes.ts` (in the aidd
 checkout: `skills/consolidate-features/scripts/trim-notes.ts`) lists and verifies. An unreadable
 or missing helper is a blocker.
 
@@ -316,39 +319,39 @@ or missing helper is a blocker.
    record whose note text passes 3,000 characters, whatever its status, longest first. aidd's
    feature validation warns about the same records. Skip template-owned records in a derived app
    (Principle 9), and skip any record a run or another editor is changing now.
-2. **Learn where the original will be archived.** Take `<time>` as in Phase 4, write a patch
+2. **Learn where the original will be copied.** Take `<time>` as in Phase 4, write a patch
    file `.aidd/reports/<dir>-notes.json` holding `{"notes": ["draft"]}`, and check the trim
    without `--apply`. Inside a run use the staged bundle; outside one, `aidd records`:
    `bun .aidd/bin/aidd-records.js change --project-dir . --feature <dir> --patch .aidd/reports/<dir>-notes.json --at <time>`.
    It prints `archive, named by --at: .aidd/reports/records/<folder>`, and its `to apply, add:`
    line ends `--expect features/<dir>/feature.json=<hash>`, the record's sha256 now. The original
-   will be archived at `.aidd/reports/records/<folder>/files/features/<dir>/feature.json`; keep
+   will be copied to `.aidd/reports/records/<folder>/files/features/<dir>/feature.json`; keep
    that path, the hash and `list`'s note characters for the ledger.
 
 3. **Write the new `notes` array from the whole history** into the patch file, then apply it with
    `--apply`, the flags step 2 printed and the same `--at`. It replaces `notes`, and the command
    sets `updatedAt`; in a run it refuses a patch that touches any other field.
-    - The first entry names the archive: `Notes trimmed {YYYY-MM-DD}: {N} characters of history archived at .aidd/reports/records/{folder}/files/features/{dir}/feature.json (sha256 {hash}).`
-      Write `archived at {path} (sha256 {hash})` exactly as shown, where the path is the
-      archive's own path from `.aidd/` on, with forward slashes. verify matches that text whole,
-      so a different folder, a longer name or an added prefix fails.
+    - The first entry says what was removed: `Notes trimmed {YYYY-MM-DD}: {N} characters of history removed (original sha256 {hash}).`
+      Write `(original sha256 {hash})` exactly as shown; verify looks for it. Never name the temporary copy.
+      If the project cleans up `.aidd/reports`, copy what the record still needs to
+      `.aidd/reports/evidence/<record>/` first, and name that evidence here.
     - Then the current state, meaning everything a run still needs: each decision, ruling or
       approval that still binds, with its reference; each hold and what releases it; each
       accepted limitation; each open question; and the latest revision line for every spec
       criterion a note says changed. When a later ruling superseded an earlier one, keep the later
       one and say what it replaced. A dropped ruling that still binds is the failure to avoid.
     - Leave out what only records how the record got here: progress logs, superseded plans,
-      review back-and-forth, gate output and repeated revision lines. They stay in the archive.
+      review back-and-forth, gate output and repeated revision lines.
     - Never move a requirement into or out of `spec`, and never change `spec`, `description`,
       `title`, `status`, `passes`, `priority`, `dependencies` or any other field. If the history
       shows the spec is wrong, report that to the owner instead of fixing it here.
 4. **Verify each trim:** `bun <helper> verify --source .aidd/features/<dir>/feature.json --archive <archive> --expect-sha256 <hash>`.
    Only exit 0 with `reason: trimmed` passes. Every other reason (`field-changed:<name>`,
-   `notes-missing-archive-link`, `notes-not-shorter`, `archive-changed`, `archive-outside-aidd`)
+   `notes-missing-original-hash`, `notes-not-shorter`, `archive-changed`)
    means another trim at a new `--at`: correct the notes, or put the originals back and report the
    record untrimmed.
 5. **Record the trim ledger:** one line per record with its id, the `before` and `after`
-   characters from verify, and the archive path and `sha256`, plus totals for the pass. It goes
+   characters from verify, and the original's `sha256`, plus totals for the pass. It goes
    in the report and in this run's `.aidd/CHANGELOG.md` entry, so the fleet's note size stays
    measurable.
 
@@ -397,7 +400,7 @@ Phase 4a and Phase 5 already scrub deleted/renamed IDs out of `.aidd/roadmap.jso
       highest number elsewhere in the document
     - Every edited `notes` value is an array that preserves all pre-existing note content; untouched
       missing/string/array shapes remain untouched. The one exception is a record trimmed in
-      Phase 5a, which instead passes the helper's `verify` against its archive
+      Phase 5a, which instead passes the helper's `verify` against the copy the apply made
     - Every deleted record has a complete Phase 3 ledger with no unmapped criterion, every
       `carried` line was confirmed against the base feature as it is on disk now, and every
       `one-off → CHANGELOG` line names its finding in this run's `.aidd/CHANGELOG.md` entry. A deleted record
@@ -433,7 +436,7 @@ Consolidation is a source-of-truth maintenance operation. When changes were made
     - Deleted folded remediation/audit feature directories
     - Renamed feature directories
     - Updated `.aidd/roadmap.json`, `.aidd/screen-map.md`, or equivalent current artifacts
-    - Trimmed feature files and their Phase 5a archives under `.aidd/reports/consolidation/`
+    - Trimmed feature files
 3. Do not stage unrelated dirty files. If unrelated dirty files block a clean commit, commit only the intended paths.
     - Never stage a helper script written to perform this pass. Write such scripts outside the
       repository (the system temp directory) or delete them before committing: nothing uses them
@@ -462,7 +465,7 @@ Template features: {N} ({read-only in a derived app | source records in Spernaki
 Folded: {N} remediation features into {M} base features
 Removed: {N} standalone remediation/audit directories
 Renamed: {N} feature-* directories to clean slugs
-Trimmed: {N} records' notes, {before} → {after} characters, archives in .aidd/reports/consolidation/
+Trimmed: {N} records' notes, {before} → {after} characters
 Updated: {list of base feature IDs that were modified}
 Upstream: {list of remediations targeting template features; need the aidd-local consolidate-features skill for Spernakit}
 Created: {new features for unowned lasting requirements, with the findings each holds}
@@ -481,7 +484,7 @@ Commit: {commit hash or "not committed: reason"}
 4. **Validation gate**: Never finish leaving a record you wrote unreadable — aidd's end-of-run feature-contract check is what reports it, and a failure there is your failure.
 5. **Formatting gate**: Format changed feature artifacts before validation and before committing.
 6. **Commit gate**: If consolidation changed files and the run was not `--dry-run`, commit the completed, validated bundle before final reporting unless the user explicitly opts out.
-7. **No data loss**: Base feature semantics must be preserved. Only append/refine spec content, never remove existing requirements. A notes trim keeps the exact original in its archive and every binding decision in the new notes (Phase 5a). The same holds for the record being folded: each lasting requirement is carried with its measured values into an owning feature (a new one under the Phase 2 rule if none exists), and each one-off change is named in the changelog, before the record is removed.
+7. **No data loss**: Base feature semantics must be preserved. Only append/refine spec content, never remove existing requirements. A notes trim keeps every binding decision in the new notes (Phase 5a). The same holds for the record being folded: each lasting requirement is carried with its measured values into an owning feature (a new one under the Phase 2 rule if none exists), and each one-off change is named in the changelog, before the record is removed.
 8. **Dry-run safety**: When `--dry-run` is specified, report everything but modify nothing.
 9. **Template provenance**: Features with `spernakit_version` are template-owned. In derived apps, never modify, rename, delete, or fold into them. Fixes to template features must be upstreamed to the Spernakit repository. This principle is inert when no feature carries the field.
 10. **Stack independence**: Never decline a consolidation because of the target's stack, framework, or lack of Spernakit provenance. The corpus is the input; if `.aidd/features/` exists, the skill runs. If it genuinely does not exist, say so plainly instead of reporting a scope restriction.

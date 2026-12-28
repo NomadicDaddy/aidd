@@ -64,12 +64,14 @@ export function featureValidationSummary(result: FeatureValidationResult): strin
 // feature.json exists but will not load is an invalid record, counted in the total, and never a
 // directory the roadmap references in vain (#50327). `readAppVersion` is injected the same way: a
 // completed record placed above the app's own version is a warning (version-ahead.ts). It never
-// throws; an app that declares no version reads as null and is never judged.
+// throws; an app that declares no version reads as null and is never judged. `readCopyWarnings`
+// reports the copies that notes name and that are gone (note-copies.ts).
 export async function evaluateFeatureValidation(
 	features: Feature[],
 	readRoadmap: () => Promise<Roadmap>,
 	readFailures: FeatureReadFailure[] = [],
 	readAppVersion: () => Promise<null | string> = () => Promise.resolve(null),
+	readCopyWarnings: () => Promise<FeatureValidationResult['issues']> = () => Promise.resolve([]),
 ): Promise<FeatureValidationResult> {
 	const validatedAtMs = Date.now();
 	const issues: FeatureValidationResult['issues'] = readFailures.map((failure) => ({
@@ -83,6 +85,7 @@ export async function evaluateFeatureValidation(
 	issues.push(...collectionResult.issues);
 	const warnings: NonNullable<FeatureValidationResult['warnings']> = [
 		...collectionResult.warnings,
+		...(await readCopyWarnings()),
 	];
 	try {
 		const roadmap = await readRoadmap();

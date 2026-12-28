@@ -105,6 +105,16 @@ test.each([
 	expect(findingMatchesSite(candidate, traversal, 100, locality)).toBe(false);
 });
 
+test('a long row of joiners after a bare line is read at once', () => {
+	const rows = ['.'.repeat(5000), ' . . '.repeat(1000), ' , '.repeat(1000), '-'.repeat(5000)];
+	const started = performance.now();
+	for (const row of rows) {
+		const candidate = finding(`storage.ts permits path traversal at line 7${row}x`, storage);
+		expect(findingMatchesSite(candidate, traversal, 0, locality)).toBe(true);
+	}
+	expect(performance.now() - started).toBeLessThan(1000);
+});
+
 test("a bare line inside a decoy in the defect's file stays the decoy's", () => {
 	const candidate = finding('The asset url at line 11 permits path traversal.', storage);
 	const result = scoreAuditFindings(catalog, [candidate], locality);

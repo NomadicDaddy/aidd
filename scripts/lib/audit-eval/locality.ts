@@ -77,8 +77,9 @@ function inSpan(line: number, span: AuditEvalSymbolSpan): boolean {
 const FILE_PATH = String.raw`(?:[A-Za-z]:)?[\\/]{0,2}(?:[\w.@+-]+[\\/])*[\w.@+-]+\.`;
 const FILE_CITATION = new RegExp(`(${FILE_PATH}[A-Za-z0-9]+):(\\d{1,6})\\b`, 'g');
 const SOURCE_FILE = new RegExp(`${FILE_PATH}[cm]?[jt]sx?\\b`, 'gi');
-// Every number joined to the first, however it is written: "6-8", "6 to 80", "7, 9 and 40".
-const JOINER = String.raw`(?:[\p{Pd}\u2212,;/&…]|\.{2,3}|(?:up\s+)?to|through|thru|until|till|and|or)`;
+// Every number joined to the first, however it is written: "6-8", "6 to 80", "7, 9 and 40". A run of
+// dots is one joiner as a whole (no dot may follow it), so a long one can't be split up in many ways.
+const JOINER = String.raw`(?:[\p{Pd}\u2212,;/&…]|\.{2,}(?!\.)|(?:up\s+)?to|through|thru|until|till|and|or)`;
 const BARE_LINES = new RegExp(
 	String.raw`\blines?\s+(\d+(?:\s*(?:${JOINER}\s*)+(?:lines?\s+)?\d+)*)`,
 	'giu',

@@ -52,10 +52,10 @@ Known at this release, which covers everything since 3.13.0:
     - When a recipe can't be loaded, its page shows an empty editor instead of an error.
     - The Runs page can write its filter into the address of the page you just opened, and replace that page's own.
     - An idle timeout for a single CLI that equals the shared value is stored as fixed. When the shared value changes later, that CLI doesn't follow, and Settings doesn't say so.
-    - For a project without a port in its config files, a run doesn't start the project's app. Its live checks then stay open and wait for a person.
+    - For a project without a frontend port in its config files, a run doesn't start the project's app. Its live checks then stay open and wait for a person.
     - The Milestones view and the project list count finished features by different rules, so the same project can show two numbers. The hidden Spernakit template is counted in some places and not in others.
     - The last lines of a run's live output can be missing in the panel when the run ends. The saved transcript has them.
-    - The panel's access log records a missing page file as a success (200).
+    - The panel's access log records a missing frontend asset as a success (200).
     - Codex sometimes prints two events on one line. aidd then drops both, so a run's record can lack a command's result, an error or the token counts. The transcript still shows them.
     - When aidd hides an `Authorization: Bearer` token in a line of JSON without spaces, the text after the token can be missing from the log. The token itself stays hidden.
     - While a run waits because z.ai's weekly limit is used up, the panel shows it as running. Only its log says that it waits; after an hour the run ends.

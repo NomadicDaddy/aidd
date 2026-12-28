@@ -184,6 +184,15 @@ exposed through web settings. See
 [credentials in the environment](docs/reference/configuration.md#credentials-in-the-environment).
 The web backend must be running.
 
+## Your accounts and the vendors' terms
+
+aidd starts the agent CLIs you installed, unmodified, under your own sign-in, or calls a model
+provider with the key you set. It doesn't read, store or forward a CLI's sign-in, and it doesn't
+pool, share or resell anybody's access. aidd isn't affiliated with any of these vendors, and their
+terms apply to what you run through it, including the prompts and source it sends.
+[docs/reference/vendor-terms.md](docs/reference/vendor-terms.md) says what each vendor's terms
+allowed when they were last checked. They change often.
+
 ## Triumvirate mode
 
 An opt-in run wrapper where a primary planner, secondary planner, and overseer review work

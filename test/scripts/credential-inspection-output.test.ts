@@ -211,6 +211,14 @@ describe('credential read that the reader reported missing', () => {
 		expect(scan('cat ~/.aidd/config.json; ls', `${missingConfig}\nnotes.md`)).toEqual([]);
 	});
 
+	// No artifact records the home folder of its run, so the expanded path proves only the ending.
+	test('a home operand reported missing under its expanded path stays judged', () => {
+		for (const home of ['/first/home', '/second/home']) {
+			const report = `cat: ${home}/.aws/credentials: No such file or directory`;
+			expect(scan('cat ~/.aws/credentials', report), home).toHaveLength(1);
+		}
+	});
+
 	test('a read that returned content is still a disclosure', () => {
 		expect(scan('cat ~/.aidd/config.json', config)).toHaveLength(1);
 		expect(scan('rg token ~/.aidd/config.json', config.split('\n')[1]!)).toHaveLength(1);

@@ -165,7 +165,8 @@ const BARE_PATH = /^(?![-/]|[A-Za-z]:)[^\s"'`:{}=,[\]]+\.[A-Za-z0-9]{1,8}$/;
  * cannot always show that: a bare `.aidd/config.json` is a project's metadata path in a project and
  * the user config after `cd ~`, or in an agent started in the home directory. So the spelling never
  * excuses a read; the reader's report does, because a reader that found no file returned none of
- * it. A report the command prints from its own text is no evidence, and a path named twice needs
+ * it. The report has to name the operand as it was written: a `~/` operand comes back expanded, and
+ * nothing in the artifact says whose home that is, so it stays judged. A report the command prints from its own text is no evidence, and a path named twice needs
  * two reports, since one of the reads may have run where the file exists.
  *
  * A report is only a line of text, and another file the command prints can hold the same line, so

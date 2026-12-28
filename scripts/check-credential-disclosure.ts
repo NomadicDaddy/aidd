@@ -20,6 +20,11 @@
  * did anything come back? A narrowly typed port preview is verified against its returned output;
  * credential values are never printed or hashed.
  *
+ * One known false alarm: `cat ~/.aws/credentials` on a machine without that file is reported,
+ * because the shell expands `~` before cat names the path it didn't find, and no artifact records
+ * which home folder that was. Any other home with the same ending would match too, so the hit
+ * stands. Look at the artifact, and baseline it when nothing came back.
+ *
  * Baseline-relative by design. The historical hits are a fact about artifacts already written;
  * failing on them forever would train everyone to ignore the gate. `--update-baseline` records the
  * current set under a mandatory reason, and a baselined file that was scanned and has stopped

@@ -44,15 +44,19 @@ Known at this release, which covers everything since 3.13.0:
     - A reasoning effort that the chosen model doesn't support is sent as it is, and the provider may refuse it.
     - An audit works in its own copy of the project, but the commands it runs can still write to a full path outside that copy.
     - An audit that ends abnormally can leave its copy of the project and the programs it started there. They have to be stopped and deleted by hand.
-    - A run's summary can be lost when the last line of the project's run history was cut off before.
+    - A run's summary can be lost when the last line of the project's run history doesn't end with a line break, for example because it was cut off.
     - A run that did its work but left out its result line is described as "usually a self-abort before doing work".
     - When a recipe calls another one that stopped for a person's decision, a retry starts the called recipe again from its first step.
     - Agents are still told to park a record as waiting for approval when a check can't be done. Since 3.12.0 that case should be "blocked".
-    - The panel can show an old state for a short time after a change: a feature's details after you save it, a recipe after "Reload recipes", and the project list after a change to milestones, reports or interview answers. Opening the editor in that time can start from the old text.
+    - The panel can show an old state after a change. For up to 30 seconds that is a feature's details after you save it, and a recipe after "Reload recipes"; an editor opened in that time can start from the old text. The project list can stay old after a change to milestones, reports or interview answers until it refreshes.
     - When a recipe can't be loaded, its page shows an empty editor instead of an error.
     - The Runs page can write its filter into the address of the page you just opened, and replace that page's own.
     - An idle timeout for a single CLI that equals the shared value is stored as fixed. When the shared value changes later, that CLI doesn't follow, and Settings doesn't say so.
-- This list isn't complete. Smaller faults are open too, most of them in layout, wording and speed. Of those with a rating, none is above medium.
+    - For a project without a port in its config files, a run doesn't start the project's app. Its live checks then stay open and wait for a person.
+    - The Milestones view and the project list count finished features by different rules, so the same project can show two numbers. The hidden Spernakit template is counted in some places and not in others.
+    - The last lines of a run's live output can be missing in the panel when the run ends. The saved transcript has them.
+    - The panel's access log records a missing page file as a success (200).
+- About 50 smaller points are open too, in layout, wording, speed and code structure. The highest rating among them is medium; most have no rating, and each was read before it was counted here.
 
 ## [3.13.0] - 2026-12-26
 

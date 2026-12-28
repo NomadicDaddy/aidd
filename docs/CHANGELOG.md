@@ -27,6 +27,23 @@ All notable public aidd releases are documented here.
 - Fixed a streaming redaction bug that could leave recognized credentials readable in run logs and dependency audit evidence. A finished credential could be split while the text was written, for example inside a long line without spaces. The fix also covers later cookies in a long cookie header. Every version from 3.0.0 to 3.13.0 has this bug, so look through such files from those versions before you share them.
 - A shell command or hook in a pipeline no longer starts when aidd receives Stop before its launch. There was a short gap between aidd's last check for a stop and the launch, in which Stop found nothing to end: the command then ran to its own end while the session stayed in "stopping". aidd now checks once more directly before the launch. A command or hook that never starts is recorded as stopped. When Stop prevents a hook that runs after a step, the finished step keeps its own result.
 
+### Known issues
+
+These are accepted for this release, which covers everything since 3.13.0:
+
+- Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary. Closing it needs a boundary that the operating system enforces, and that work is put off to a later version.
+- None of the audits that apply to aidd was rerun for this release, so aidd has no current audit report on itself. The audit definitions themselves changed in this release.
+- Since 3.13.0 only Claude Code and Codex had real runs. The native backend and LM Studio were last used for real before 3.13.0; Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had no real run since 3.10.7. For all of these, this release relies on aidd's automatic tests.
+- Faults that were there before and are planned for later versions:
+    - When several runs start at once, the first lines of a queued run's transcript can be lost.
+    - When a backend stops a run with an error, such as a used-up balance, the Runs page can show the failure without the reason. It stands in the run's output.
+    - A held run whose commits have already reached the main branch another way can't be closed with `aidd land`.
+    - After a restart of the computer, the panel can take another program for an app it had started, and then doesn't start that app again.
+    - After the access token is changed, an open panel page can receive each live update twice until it is reloaded.
+    - Director chat and aidd's other direct AI calls ignore a provider's `stream` and `streamIdleTimeoutMs` settings.
+    - A reasoning effort that the chosen model doesn't support is sent as it is, and the provider may refuse it.
+- This list isn't complete. aidd's records hold about 60 more open findings, most of them about layout, wording and speed. About a third of them have a rating, and none of those is above medium.
+
 ## [3.13.0] - 2026-12-26
 
 ### Changed

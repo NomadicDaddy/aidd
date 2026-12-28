@@ -19,6 +19,8 @@ type SourceName = keyof typeof SOURCES;
 function lintMessages(): Record<SourceName, string[]> {
 	const script = [
 		"import { ESLint } from 'eslint';",
+		// With CI set, typescript-eslint reads the file from disk once instead of the text given here.
+		"process.env.TSESTREE_SINGLE_RUN = 'false';",
 		`const sources = ${JSON.stringify(SOURCES)};`,
 		'const eslint = new ESLint();',
 		'const found = {};',

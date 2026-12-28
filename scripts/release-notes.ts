@@ -15,6 +15,9 @@
  * `--since <version>` names the last published release (the Release workflow passes the tag
  * `releases/latest` resolves to, with or without its `v`). The notes then hold every changelog
  * section above that release's heading, not only the newest one.
+ *
+ * `--tag <tag>` names the tag being published. It has to be `v` plus the package version, or
+ * nothing is written (exit 1).
  */
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -36,6 +39,7 @@ export async function runReleaseNotes(
 	rootDir = cwd(),
 	checkOnly = false,
 	sinceTag?: string,
+	tag?: string,
 ): Promise<number> {
 	// The workflow passes a tag such as `v3.7.0`; the changelog heading is `## [3.7.0]`.
 	const sinceVersion = sinceTag?.replace(/^v/u, '');
@@ -43,7 +47,7 @@ export async function runReleaseNotes(
 		// --check is parity only, so a floor matters only when rendering: `--check --since <any>`
 		// passes or fails exactly as `--check` does (Roger #75689).
 		const info = await readVersionInfo(rootDir, checkOnly ? undefined : sinceVersion);
-		const issues = assertVersionParity(info);
+		const issues = assertVersionParity(info, tag);
 		if (issues.length > 0) {
 			console.error('[FAIL] release version parity:');
 			for (const issue of issues) console.error(`- ${issue}`);
@@ -98,8 +102,12 @@ function reportBareMentions(markdown: string, source: string): boolean {
 
 if (import.meta.main) {
 	const { values } = parseArgs({
-		options: { check: { type: 'boolean' }, since: { type: 'string' } },
+		options: {
+			check: { type: 'boolean' },
+			since: { type: 'string' },
+			tag: { type: 'string' },
+		},
 		strict: true,
 	});
-	exit(await runReleaseNotes(cwd(), values.check === true, values.since));
+	exit(await runReleaseNotes(cwd(), values.check === true, values.since, values.tag));
 }

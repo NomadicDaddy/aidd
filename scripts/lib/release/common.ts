@@ -88,8 +88,19 @@ export async function readVersionInfo(
 	};
 }
 
-export function assertVersionParity(info: VersionInfo): string[] {
+/**
+ * Compares the places that name the release's version.
+ * @param info The version metadata as read from the tree.
+ * @param expectedTag The tag about to be published, with its `v`; left out for a local check.
+ * @returns One line per disagreement; empty when all agree.
+ */
+export function assertVersionParity(info: VersionInfo, expectedTag?: string): string[] {
 	const issues: string[] = [];
+	if (expectedTag !== undefined && expectedTag !== `v${info.packageVersion}`) {
+		issues.push(
+			`the tag (${expectedTag}) does not match package.json (v${info.packageVersion})`,
+		);
+	}
 	if (info.versionFile !== info.packageVersion) {
 		issues.push(
 			`VERSION (${info.versionFile}) does not match package.json (${info.packageVersion})`,

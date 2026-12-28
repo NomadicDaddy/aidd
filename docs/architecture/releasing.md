@@ -147,8 +147,10 @@ it or move an already published tag.
 
 Pushing the tag triggers CI on the tag. On success, `.github/workflows/release.yml` reads the
 release marked Latest with `gh release view` (with no tag it returns the newest release that isn't
-a draft or prerelease, and fails if there is none) and runs `release:notes --since <that tag>`. The
-script re-asserts version parity, then writes `dist/release/release-notes.md` with every changelog
+a draft or prerelease, and fails if there is none) and runs
+`release:notes --since <that tag> --tag <the pushed tag>`. The script re-asserts version parity, the
+pushed tag included: a tag made on GitHub passes no local hook, so `v99.0.0` on a 3.14.0 tree stops
+here. Then it writes `dist/release/release-notes.md` with every changelog
 section from the new version down to, not including, the previous release's heading. A release
 that spans several stamped versions gets all of them, not only its last patch. The script refuses
 a `--since` version the changelog doesn't name or the version being released, and a failed lookup

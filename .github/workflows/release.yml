@@ -60,7 +60,8 @@ jobs:
 
             # CI already ran the behavioral gates (bun test, build:frontend, smoke:qc,
             # feature/artifact checks) on this exact SHA before this workflow_run fired. This
-            # re-checks only that the tag's version metadata agrees before it is published. The
+            # re-checks only that the tag and the tree's version metadata agree before the tag is
+            # published: a tag made on GitHub never passes the local hooks that compare them. The
             # notes cover every changelog section since the last published release: `gh release
             # view` with no tag reads the release marked Latest, which is still the previous one
             # because this tag's release isn't created until the last step. A failed lookup stops
@@ -68,10 +69,11 @@ jobs:
             - name: Release notes
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG_NAME: ${{ github.event.workflow_run.head_branch }}
               run: |
                   previous="$(gh release view --json tagName --jq .tagName)"
                   echo "Previous published release: ${previous}"
-                  bun run release:notes -- --since "${previous}"
+                  bun run release:notes -- --since "${previous}" --tag "${TAG_NAME}"
 
             # The published artifact is a source archive, and the only thing that turns it into a
             # runnable control panel is the install lifecycle. This exports the tag's tracked tree

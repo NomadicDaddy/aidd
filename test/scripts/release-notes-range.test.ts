@@ -105,4 +105,15 @@ describe('release notes range', () => {
 			'is the version being released',
 		);
 	});
+
+	test('a tag that is not v plus the package version writes no notes', async () => {
+		const dir = await project();
+		const notes = Bun.file(join(dir, 'dist', 'release', 'release-notes.md'));
+		for (const tag of ['v99.0.0', '9.1.2', 'v9.1.2-rc.1', '']) {
+			expect(await runReleaseNotes(dir, false, 'v9.0.0', tag)).toBe(1);
+			expect(await notes.exists()).toBe(false);
+		}
+		expect(await runReleaseNotes(dir, false, 'v9.0.0', 'v9.1.2')).toBe(0);
+		expect(await notes.exists()).toBe(true);
+	});
 });

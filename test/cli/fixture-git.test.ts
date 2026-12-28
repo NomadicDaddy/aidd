@@ -30,7 +30,7 @@ test('a git step that fails without a word still says what state it left', async
 	// --quiet exits with 1 and prints nothing, as a git that was ended from outside does.
 	const quiet = ['diff', '--quiet'];
 	expect(await failure(root, quiet)).toBe(
-		`git diff --quiet exited 1, signal none\nstdout: \nstderr: \nHEAD: ${head}\nlock files: none`,
+		`git diff --quiet exited 1; stderr: (empty); stdout: (empty)\nHEAD: ${head}\nlock files: none`,
 	);
 	await writeFile(join(root, '.git', 'index.lock'), '');
 	expect(await failure(root, quiet)).toContain('lock files: index.lock');

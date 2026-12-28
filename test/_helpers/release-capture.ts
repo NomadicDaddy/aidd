@@ -45,7 +45,7 @@ export function fixtureGitEnv(source: NodeJS.ProcessEnv = process.env): Record<s
 	};
 }
 
-interface GitOutcome {
+export interface GitOutcome {
 	exitCode: null | number;
 	signalCode?: null | string;
 	stderr: string;

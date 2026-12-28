@@ -1,14 +1,9 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-interface GitResult {
-	exitCode: null | number;
-	signal: null | number | string;
-	stderr: string;
-	stdout: string;
-}
+import { describeGitFailure, type GitOutcome } from '../../_helpers/release-capture.ts';
 
-async function git(projectDir: string, args: string[]): Promise<GitResult> {
+async function git(projectDir: string, args: string[]): Promise<GitOutcome> {
 	const proc = Bun.spawn(['git', '-C', projectDir, ...args], {
 		stderr: 'pipe',
 		stdout: 'pipe',
@@ -19,7 +14,8 @@ async function git(projectDir: string, args: string[]): Promise<GitResult> {
 		new Response(proc.stdout).text(),
 		new Response(proc.stderr).text(),
 	]);
-	return { exitCode: proc.exitCode, signal: proc.signalCode, stderr, stdout };
+	const signalCode = proc.signalCode === null ? null : String(proc.signalCode);
+	return { exitCode: proc.exitCode, signalCode, stderr, stdout };
 }
 
 /** Whether HEAD resolves and which lock files exist, read right after a git step failed. */
@@ -29,7 +25,7 @@ async function repositoryState(projectDir: string): Promise<string> {
 	const locks = entries?.filter((entry) => entry.endsWith('.lock')).join(', ');
 	return [
 		`HEAD: ${head.exitCode === 0 ? head.stdout.trim() : `does not resolve (${head.stderr.trim()})`}`,
-		`lock files: ${locks === undefined ? 'no .git folder' : locks || 'none'}`,
+		`lock files: ${locks === undefined ? 'could not list .git' : locks || 'none'}`,
 	].join('\n');
 }
 
@@ -40,13 +36,5 @@ async function repositoryState(projectDir: string): Promise<string> {
 export async function runGit(projectDir: string, args: string[]): Promise<string> {
 	const result = await git(projectDir, args);
 	if (result.exitCode === 0) return result.stdout;
-	// Both streams: git reports some failures, such as "nothing to commit", on stdout alone.
-	throw new Error(
-		[
-			`git ${args.join(' ')} exited ${result.exitCode}, signal ${result.signal ?? 'none'}`,
-			`stdout: ${result.stdout.trim()}`,
-			`stderr: ${result.stderr.trim()}`,
-			await repositoryState(projectDir),
-		].join('\n'),
-	);
+	throw new Error(`${describeGitFailure(args, result)}\n${await repositoryState(projectDir)}`);
 }

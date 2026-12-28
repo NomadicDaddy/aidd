@@ -161,6 +161,7 @@ export function renderReport(
 	previous: null | RunRecord,
 	holds: Hold[],
 	now: Date,
+	note = '',
 ): string {
 	const { closed, opened, outOfScope, unverified } = diffRuns(record, previous);
 	const unswept = unsweptNames(record);
@@ -173,6 +174,7 @@ export function renderReport(
 		'',
 		`Findings: ${countBySeverity(record.trees)}. LOCK-ONLY trees: ${lockOnlyTrees.length === 0 ? 'none' : lockOnlyTrees.map((t) => t.key).join(', ')}. Stale holds: ${String(staleHolds.length)}.`,
 		'',
+		...(note === '' ? [] : [note, '']),
 		'## Stale holds',
 		'',
 		...staleHoldLines(staleHolds, record),

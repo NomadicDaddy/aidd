@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { CommandOutput } from '../../scripts/lib/advisory-audit/audit.ts';
@@ -39,6 +39,14 @@ const output = (stdout: string, exitCode: number): CommandOutput => ({
 
 let base = '';
 
+const OPERATOR_FILES = { 'acknowledged-holds.json': '[]', 'owners.json': '{}' };
+
+async function operatorFiles(out: string): Promise<void> {
+	await mkdir(out, { recursive: true });
+	for (const [name, text] of Object.entries(OPERATOR_FILES))
+		await writeFile(join(out, name), text);
+}
+
 afterEach(async () => {
 	if (base) await removeTempTree(base);
 });
@@ -56,6 +64,7 @@ describe('advisory audit run', () => {
 		const root = join(base, 'root');
 		const tree = join(root, 'app');
 		const out = join(base, 'out');
+		await operatorFiles(out);
 		await mkdir(tree, { recursive: true });
 		await writeFile(join(tree, 'bun.lock'), LOCK);
 		const linked = join(
@@ -105,6 +114,7 @@ describe('advisory audit run', () => {
 		const root = join(base, 'root');
 		const tree = join(root, 'app');
 		const out = join(base, 'out');
+		await operatorFiles(out);
 		await mkdir(tree, { recursive: true });
 		await writeFile(join(tree, 'bun.lock'), LOCK);
 		const common = { out, timeoutMs: 10 };
@@ -146,6 +156,7 @@ describe('advisory audit run', () => {
 		base = await testTempDir('aidd-advisory-run-stamp-');
 		const root = join(base, 'root');
 		const out = join(base, 'out');
+		await operatorFiles(out);
 		await mkdir(join(root, 'app'), { recursive: true });
 		await writeFile(join(root, 'app', 'bun.lock'), LOCK);
 		const run = () =>
@@ -175,6 +186,7 @@ describe('advisory audit run', () => {
 		const root = join(base, 'root');
 		const tree = join(root, 'app');
 		const out = join(base, 'out');
+		await operatorFiles(out);
 		await mkdir(tree, { recursive: true });
 		await writeFile(join(tree, 'bun.lock'), LOCK);
 		const linked = join(tree, 'node_modules', '.bun', 'postcss@8.5.28', 'node_modules');
@@ -205,6 +217,7 @@ describe('advisory audit run', () => {
 		base = await testTempDir('aidd-advisory-run-subtree-');
 		const root = join(base, 'root');
 		const out = join(base, 'out');
+		await operatorFiles(out);
 		await mkdir(join(root, 'locked', 'app'), { recursive: true });
 		await writeFile(join(root, 'locked', 'app', 'bun.lock'), LOCK);
 		const denied = join(root, 'locked');
@@ -224,5 +237,46 @@ describe('advisory audit run', () => {
 		expect(await readFile(join(out, 'latest.md'), 'utf8')).toContain(
 			`UNSWEPT: ${denied} (unreadable).`,
 		);
+	});
+
+	test('a folder with a history but without one of its files stops before anything is written', async () => {
+		base = await testTempDir('aidd-advisory-run-inputs-');
+		const out = join(base, 'out');
+		const run = () =>
+			runAdvisoryAudit({
+				now: new Date('2026-10-06T19:00:00Z'),
+				out,
+				roots: [],
+				runner: () => Promise.resolve(output('{}', 0)),
+				timeoutMs: 10,
+			});
+
+		// A first run has no history, so both files count as empty, and the report says so once.
+		expect(await run()).toBe(0);
+		const first = await readFile(join(out, 'latest.md'), 'utf8');
+		expect(first.split('First run into this folder')).toHaveLength(2);
+		const history = await readFile(join(out, 'history.md'), 'utf8');
+		await expect(run()).rejects.toThrow(
+			/missing owners\.json .* and acknowledged-holds\.json/u,
+		);
+
+		for (const lost of Object.keys(OPERATOR_FILES)) {
+			await operatorFiles(out);
+			await rm(join(out, lost));
+			await expect(run()).rejects.toThrow(`is missing ${lost} `);
+		}
+		expect(await readFile(join(out, 'latest.md'), 'utf8')).toBe(first);
+		expect(await readFile(join(out, 'history.md'), 'utf8')).toBe(history);
+		expect(await readdir(join(out, 'runs'))).toHaveLength(1);
+
+		await operatorFiles(out);
+		expect(await run()).toBe(0);
+		expect(await readFile(join(out, 'latest.md'), 'utf8')).not.toContain('First run');
+
+		await writeFile(join(out, 'owners.json'), '[]');
+		await expect(run()).rejects.toThrow('owners.json: expected an object');
+		await operatorFiles(out);
+		await writeFile(join(out, 'acknowledged-holds.json'), '[{}]');
+		await expect(run()).rejects.toThrow('entry 0 is not a hold');
 	});
 });

@@ -28,7 +28,8 @@ export function readHolds(path: string): Hold[] {
 	let text: string;
 	try {
 		text = readFileSync(path, 'utf8');
-	} catch {
+	} catch (err) {
+		if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err;
 		return [];
 	}
 	const parsed = JSON.parse(text) as unknown;

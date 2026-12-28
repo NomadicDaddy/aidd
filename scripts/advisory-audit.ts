@@ -35,6 +35,7 @@ import {
 	treeKey,
 } from './lib/advisory-audit/enumerate.ts';
 import { readHolds } from './lib/advisory-audit/holds.ts';
+import { checkOperatorFiles, readOwners } from './lib/advisory-audit/inputs.ts';
 import { historyLine, renderReport } from './lib/advisory-audit/report.ts';
 import { ADVISORY_AUDIT_OUT } from './lib/advisory-paths.ts';
 
@@ -95,31 +96,6 @@ async function baselineRecord(runsDir: string, before: string): Promise<null | R
 	return newest === null ? null : { ...newest, trees: [...trees.values()] };
 }
 
-/**
- * Owners by tree name, from `<out>/owners.json` (`{ "<tree>": ["<name>", ...] }`). The map lives
- * outside the repository on purpose: several tree names are private patterns the leak guard
- * refuses in tracked files, and which name owns what is the operator's to settle. A missing file
- * means every tree reports as unowned.
- */
-async function readOwners(out: string): Promise<Record<string, string[]>> {
-	let text: string;
-	try {
-		text = await readFile(join(out, 'owners.json'), 'utf8');
-	} catch {
-		return {};
-	}
-	const parsed = JSON.parse(text) as unknown;
-	if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
-		throw new Error('owners.json: expected an object of tree name to owner names');
-	const owners: Record<string, string[]> = {};
-	for (const [tree, names] of Object.entries(parsed as Record<string, unknown>)) {
-		if (!Array.isArray(names) || !names.every((n) => typeof n === 'string'))
-			throw new Error(`owners.json: ${tree} must list owner names`);
-		owners[tree] = names as string[];
-	}
-	return owners;
-}
-
 export async function runAdvisoryAudit(options: {
 	/** Injected by tests; the script lists real directories. */
 	list?: DirectoryLister | undefined;
@@ -133,6 +109,7 @@ export async function runAdvisoryAudit(options: {
 }): Promise<number> {
 	const now = options.now ?? new Date();
 	const stamp = now.toISOString().replace(/[-:]/g, '');
+	const firstRunNote = await checkOperatorFiles(options.out);
 	const runsDir = join(options.out, 'runs');
 	await mkdir(runsDir, { recursive: true });
 	const previous = await baselineRecord(runsDir, stamp);
@@ -215,7 +192,7 @@ export async function runAdvisoryAudit(options: {
 	);
 	await writeFile(
 		join(options.out, 'latest.md'),
-		renderReport(record, previous, holds, now),
+		renderReport(record, previous, holds, now, firstRunNote),
 		'utf8',
 	);
 	const line = historyLine(record, previous, holds, now, `runs/${recordName}`);

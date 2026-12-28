@@ -1,12 +1,13 @@
 ---
 title: 'UI Parity Comparison Audit'
-last_updated: '2026-12-26'
-version: '1.4'
+last_updated: '2026-12-27'
+version: '1.5'
 category: 'Architecture'
 priority: 'High'
 estimated_time: '2-3 hours'
 frequency: 'As needed (post-rebuild, migration, rewrite)'
 lifecycle: 'migration'
+applicability: 'codebase'
 ---
 
 # UI Parity Comparison Audit
@@ -47,7 +48,12 @@ Acceptable reference sources are not limited to a sibling directory on disk. Any
 - A prior release archive extracted to a temporary directory
 - A screenshot/route baseline captured before the rebuild (used as the comparison reference when no source tree survives)
 
-**No-reference outcome (required behavior)**: If the directive is missing - or the reference path cannot be resolved to a readable frontend or documented baseline - the audit MUST exit as a single clean **SKIPPED / not-applicable** result and stop before route inventory, route-map validation, or current-app feature checks. In an aidd run, declare it as `auditStatus: "unavailable"` with an `unavailableReason` that names the missing or unreadable reference and an empty `auditFindings`; `not_applicable` is accepted only from audits that declare an applicability rule, and this one does not. By hand, record "Not applicable - no reference configured" in the report and CHANGELOG.md. In this case:
+**Without a usable reference (required behavior)**: the audit ends with one of two results, and stops before route inventory, route-map validation, or current-app feature checks.
+
+- **No directive: not applicable.** The project names nothing to compare with. In an aidd run, answer with `auditStatus: "not_applicable"`, a `notApplicableReason` that says `.aidd/project.md` has no `ui_parity_reference`, and an empty `auditFindings`. By hand, record "Not applicable - no reference configured" in the report and CHANGELOG.md. aidd then leaves the audit out of `--audit-all` until that report goes stale by age or code changes. After adding a reference, start the audit by name (`--audit UI_PARITY`) so that it is picked up at once.
+- **A directive whose reference cannot be read: could not run.** The project does have something to compare with, so the audit is still owed. In an aidd run, answer with `auditStatus: "unavailable"`, an `unavailableReason` that names the path and what failed, and an empty `auditFindings`. The audit stays stale until the reference can be read.
+
+In both cases:
 
 - Do **not** emit a numeric score or score-like value (no `100/100`, no `N/A` masquerading as a passing grade).
 - Do **not** emit issue counts (`0 Critical`, `0 High`, etc.) or route-match commentary.
@@ -65,7 +71,7 @@ Before comparing UI surfaces:
     - A source tree with readable route/page/component files.
     - A checked-out tag, branch, worktree, or extracted release archive with a readable frontend.
     - A route/screenshot baseline with enough page-level evidence to compare visible features.
-3. If no concrete reference is available, return only the clean SKIPPED / not-applicable result described above.
+3. Without a directive, or with one that resolves to none of these, return only the matching result described above.
 4. If a screenshot/route baseline is used, identify the baseline files in the report and limit findings to gaps supported by those artifacts.
 
 ## Audit Objectives
@@ -104,7 +110,7 @@ Before comparing UI surfaces:
 1. Read `/.aidd/project.md`
 2. Extract the line matching `ui_parity_reference:` (case-insensitive)
 3. Validate that the reference exists and is either a readable frontend tree or a documented route/screenshot baseline
-4. If missing or invalid, abort with the clean SKIPPED / not-applicable result described in Prerequisites
+4. If the line is missing, end as not applicable; if its reference cannot be read, end as could not run (see Prerequisites)
 
 ### Step 2: Inventory Reference App UI
 
@@ -380,13 +386,13 @@ See Step 7 above for the full report template.
 
 ### Required Outputs
 
-1. UI parity gap report at `.aidd/audit-reports/UI_PARITY-YYYY-MM-DD.md` (or a clean "SKIPPED / not applicable - no reference configured" report when no reference is available)
+1. UI parity gap report at `.aidd/audit-reports/UI_PARITY-YYYY-MM-DD.md` (or the "not applicable" or "could not run" result from [Prerequisites](#prerequisites) when there is no usable reference)
 2. One finding for each MISSING or DEGRADED gap. By hand: feature.json files, mapped in the roadmap, validated via `--check-features` and normalized with prettier
 3. By hand only: a CHANGELOG entry in `.aidd/CHANGELOG.md`
 
 ### Success Criteria
 
-- [ ] A reference codebase or documented baseline was resolved, or the audit exited cleanly as SKIPPED / not-applicable with no score, issue counts, recommendations, or simulated comparison
+- [ ] A reference codebase or documented baseline was resolved, or the audit ended as not applicable (no directive) or could not run (unreadable reference) with no score, issue counts, recommendations, or simulated comparison
 - [ ] The report records the build identity of the reference and the current app; no gap rests on evidence from a build not shown to include the change under review
 - [ ] Every reference route/page/component was classified (MISSING/DEGRADED/RELOCATED/NEW)
 - [ ] No duplicates of gaps already covered by an open feature

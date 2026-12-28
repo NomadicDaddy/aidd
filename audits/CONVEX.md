@@ -1,7 +1,7 @@
 ---
 title: 'Convex Database and Backend Patterns Audit Framework'
-last_updated: '2026-12-26'
-version: '2.1'
+last_updated: '2026-12-27'
+version: '2.2'
 min_convex: '1.31'
 category: 'Core Technology'
 priority: 'Critical'
@@ -10,6 +10,7 @@ prerequisites: 'Convex knowledge, TypeScript familiarity, database concepts'
 lifecycle: 'specialized'
 frequency: 'Quarterly'
 applies_to: 'Applications using Convex as BaaS (any [react+convex] app)'
+applicability: 'codebase'
 ---
 
 # Convex Database and Backend Patterns Audit Framework
@@ -21,7 +22,7 @@ applies_to: 'Applications using Convex as BaaS (any [react+convex] app)'
 
 ## Applicability Gate (Convex Apps Only)
 
-**Run this check FIRST. If this is not a Convex app, stop and emit a single N/A report.**
+**Run this check FIRST. If this is not a Convex app, end with the not-applicable result and stop.**
 
 This audit targets `[react+convex]` applications. It deliberately does NOT apply to the Spernakit stack (Elysia + Drizzle + SQLite + Bun). Follow each target's live `packageManager`, scripts, and lockfile; do not impose Spernakit's crawltest conventions on an independent Convex app.
 
@@ -32,7 +33,7 @@ ls convex/                     # a convex/ directory must exist
 ls convex/schema.ts            # a schema must exist
 ```
 
-If `convex` is absent from `package.json`, or there is no `convex/` directory, or no `convex/schema.ts`: this project is **Not Applicable**. Emit a single N/A report ("not a Convex app") and stop; do not run the rest of this checklist.
+If `convex` is absent from `package.json`, or there is no `convex/` directory, or no `convex/schema.ts`: this project is **not applicable**. In an aidd run, answer with `auditStatus: "not_applicable"`, a `notApplicableReason` that says it is not a Convex app and names the checks that found nothing, and an empty `auditFindings`. By hand, record the same in one line. Do not run the rest of this checklist. A check that could not be made, such as a manifest that cannot be read, is not evidence: report the audit as could not run (`auditStatus: "unavailable"`).
 
 ## Relationship to Other Audits
 

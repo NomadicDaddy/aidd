@@ -214,8 +214,9 @@ still listed as could not run for that run, and the summary says the existing re
 
 ### An audit that does not apply
 
-Some audits are conditional: FEASIBILITY needs a proposal awaiting a decision, and AI needs a project
-that calls a language model itself. Such an audit declares its rule in the `applicability` field of
+Some audits are conditional: FEASIBILITY needs a proposal awaiting a decision, AI a project that
+calls a language model itself, CONVEX a Convex app, MOBILE a mobile app, and UI_PARITY a configured
+reference. Such an audit declares its rule in the `applicability` field of
 its definition's frontmatter, and only then does its prompt offer this third result:
 
 ```text

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { recoverStaleAuditArtifacts } from '../../backend/src/services/run/staleAuditRecovery.ts';
@@ -13,7 +14,10 @@ import { createCliActiveRunRecord } from '../../shared/src/metadata/active-runs.
 import { notApplicableMarker } from '../../shared/src/metadata/audit-freshness/not-applicable.ts';
 import { evaluateAuditReportFreshness } from '../../shared/src/metadata/audit-freshness.ts';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
-import { auditApplicabilityRule } from '../../shared/src/modes/audit-applicability.ts';
+import {
+	auditApplicabilityRule,
+	conditionalAudits,
+} from '../../shared/src/modes/audit-applicability.ts';
 import { persistAuditReports } from '../../shared/src/modes/audit-persist.ts';
 import { simulationMarker, unavailableMarker } from '../../shared/src/modes/audit-shared.ts';
 import { testTempRoot } from '../_helpers/temp.ts';
@@ -64,9 +68,16 @@ function daysFromNow(days: number): Date {
 
 describe('which audits are conditional', () => {
 	test('is declared by the shipped definition, and most audits always apply', async () => {
-		expect(await auditApplicabilityRule('FEASIBILITY')).toBe('proposal');
-		expect(await auditApplicabilityRule('AI')).toBe('codebase');
-		expect(await auditApplicabilityRule('SECURITY')).toBeUndefined();
+		const files = await readdir('audits');
+		const catalog = files.map((file) => file.replace(/\.md$/, '')).sort();
+		// Every audit that may answer "not applicable", so none gains or loses its rule unnoticed.
+		expect(Object.fromEntries(await conditionalAudits(catalog))).toEqual({
+			AI: 'codebase',
+			CONVEX: 'codebase',
+			FEASIBILITY: 'proposal',
+			MOBILE: 'codebase',
+			UI_PARITY: 'codebase',
+		});
 		expect(await auditApplicabilityRule('../audits/AI')).toBeUndefined();
 	});
 });
@@ -186,17 +197,33 @@ describe('how long the answer stands', () => {
 		expect(old.staleReasons).toEqual(['age']);
 	});
 
-	test('--audit-all leaves it out, and a launch naming the audit runs it', async () => {
-		const { projectDir, store } = await persist('select', 'FEASIBILITY', answer('FEASIBILITY'));
-		const context = { projectDir, store };
-		const requested = ['FEASIBILITY', 'SECURITY'];
+	for (const name of ['FEASIBILITY', 'UI_PARITY', 'CONVEX', 'MOBILE']) {
+		test(`--audit-all leaves out ${name}, and a launch naming it runs it`, async () => {
+			const { projectDir, store } = await persist('select', name, answer(name));
+			const context = { projectDir, store };
 
+			const all = plan(projectDir, ['--audit-all']);
+			expect(await pendingAuditNames(all, context, [name, 'SECURITY'], new Set())).toEqual([
+				'SECURITY',
+			]);
+			const named = plan(projectDir, ['--audit', name]);
+			expect(await pendingAuditNames(named, context, [name], new Set())).toEqual([name]);
+		});
+	}
+
+	test('a parity reference that cannot be read could not run, and the audit is still owed', async () => {
+		const { projectDir, result, store } = await persist('unreadable', 'UI_PARITY', {
+			auditFindings: [],
+			auditName: 'UI_PARITY',
+			auditStatus: 'unavailable',
+			unavailableReason: 'The configured reference folder does not exist.',
+		});
+		expect(result.notApplicableAudits).toEqual([]);
+		expect(result.unavailableAudits).toHaveLength(1);
 		const all = plan(projectDir, ['--audit-all']);
-		expect(await pendingAuditNames(all, context, requested, new Set())).toEqual(['SECURITY']);
-		const named = plan(projectDir, ['--audit', 'FEASIBILITY']);
-		expect(await pendingAuditNames(named, context, ['FEASIBILITY'], new Set())).toEqual([
-			'FEASIBILITY',
-		]);
+		expect(
+			await pendingAuditNames(all, { projectDir, store }, ['UI_PARITY'], new Set()),
+		).toEqual(['UI_PARITY']);
 	});
 });
 

@@ -1,12 +1,13 @@
 ---
 title: 'Mobile Application Audit - Expo and React Native'
-last_updated: '2026-12-26'
-version: '1.1'
+last_updated: '2026-12-27'
+version: '1.2'
 category: 'Core Technology'
 priority: 'High'
 estimated_time: '2-4 hours'
 frequency: 'Per-release'
 lifecycle: 'pre-release'
+applicability: 'codebase'
 description: 'Expo and React Native application audit: app config, native dependencies, gates, measured performance, local data, offline behavior, build profiles and signing, OTA updates, store readiness, accessibility, security, device coverage, and release artifacts'
 ---
 
@@ -76,7 +77,7 @@ Run this first. The audit applies only when the target is an Expo or React Nativ
 | `expo` or `react-native` | `dependencies` or `devDependencies` of the root manifest and every nested one    | In scope                                                |
 | App config               | `app.json` with an `expo` key, or `app.config.js` / `app.config.ts`              | Supporting evidence; also locates the app's root folder |
 | Native projects          | `android/` or `ios/` directories beside the app config                           | Supporting evidence; see section 2 on prebuild drift    |
-| None of the above        | Every `package.json` outside `node_modules`, and a search for an app config file | Whole audit N/A                                         |
+| None of the above        | Every `package.json` outside `node_modules`, and a search for an app config file | Whole audit not applicable                              |
 
 ```bash
 # Every project manifest that names either package (nested workspaces included)
@@ -86,11 +87,14 @@ grep -lE '"(expo|react-native)"[[:space:]]*:' --include=package.json -r . --excl
 git ls-files | grep -E '(^|/)app\.(json|config\.(js|ts|mjs|cjs))$'
 ```
 
-When nothing matches, record the whole audit as **N/A** with the command output as evidence, and
-write the falsification record AUDIT_METHODOLOGY Rule 2 requires: the scenario is a mobile app kept
-in a nested workspace that a root-only check would miss, and the record shows every manifest was
-searched. Do not record N/A from a project description or a stack label. A repository that holds a
-mobile app beside other code is in scope for the mobile app's folder only; state that folder.
+When nothing matches, the whole audit is **not applicable**. In an aidd run, answer with
+`auditStatus: "not_applicable"` and an empty `auditFindings`. Its `notApplicableReason` carries the
+falsification record AUDIT_METHODOLOGY Rule 2 requires: the scenario is a mobile app kept in a
+nested workspace that a root-only check would miss, and the reason says that every manifest was
+searched and what the commands printed. By hand, record the same as the whole report. Do not reach
+this result from a project description or a stack label. When a search could not run, or a manifest
+could not be read, the audit could not run (`auditStatus: "unavailable"`). A repository that holds
+a mobile app beside other code is in scope for the mobile app's folder only; state that folder.
 
 An app that ships on one platform only is audited for that platform. The evidence is the app
 config's `platforms` list or a written decision in the repository, not the mere absence of an
@@ -348,7 +352,7 @@ A report with no outcome for every scenario is incomplete (AUDIT_METHODOLOGY Sco
 
 ## Audit Checklist
 
-- [ ] Applicability gate run first; scope folder stated, or whole audit N/A with evidence
+- [ ] Applicability gate run first; scope folder stated, or whole audit not applicable with evidence
 - [ ] None of the forbidden actions were taken; sections 7, 8 and 9 are recorded as traced
 - [ ] Installed SDK and React Native versions recorded; every version-specific check confirmed against that version's documentation
 - [ ] Every instrument has a Phase 0 record; each failed instrument raised a High finding
@@ -372,7 +376,7 @@ checklist ticks or from a green gate.
 
 The report must carry the sections [AUDIT_METHODOLOGY.md](./AUDIT_METHODOLOGY.md) requires: the
 instrument validation table, the methodology validity summary and the falsification records. Every
-"not applicable" disposition, including a whole-audit N/A and a section set aside because the app
+"not applicable" disposition, including a whole audit that is not applicable and a section set aside because the app
 has no OTA updates or no store release yet, needs a falsification record.
 
 ```markdown
@@ -441,7 +445,7 @@ has no OTA updates or no store release yet, needs a falsification record.
 ## Deliverables
 
 - The report at `.aidd/audit-reports/MOBILE-YYYY-MM-DD.md`, following the template above.
-- The applicability evidence, or the whole-audit N/A with its falsification record.
+- The applicability evidence, or the not-applicable result with its falsification record.
 - The instrument validation table, methodology validity summary and falsification records
   required by [AUDIT_METHODOLOGY.md](./AUDIT_METHODOLOGY.md).
 - The measurements table and the absence-claims table, each row carrying its instrument or its

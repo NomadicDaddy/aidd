@@ -62,10 +62,12 @@ Known at this release, which covers everything since 3.13.0:
     - A run that leaves an unreadable `roadmap.json` still counts as completed. Only a note in its summary says so.
     - A run's summary can list a failed command as blocking although a later one in the same run fixed it.
     - The Director can rank a critical audit finding below routine interface work, and leave it out of its suggestions.
-    - When the panel starts after a pause, two overdue scheduled tasks for the same project start at once, and the later one is skipped. The task's history shows it as skipped.
+    - When the panel starts after a pause, it tries two overdue scheduled tasks for the same project at once. If the first has made the project busy, the later one is skipped and never runs. The task's history shows it as skipped.
     - A project disappears from the project list, without a message, when its `.aidd/.artifacts-check.json` exists but can't be read.
     - The project list and a project's own page can show a different artifact health, because the list uses the last saved check.
     - In a project that tracks `.aidd` in Git, a file the panel writes under `.aidd/runtime/` can make the project's own format check fail. Adding that folder to `.prettierignore` helps.
+    - A project card can leave out the ports of a project that has fixed ones. It then looks the same as for a project without any.
+    - A folder with an empty or leftover `.aidd` folder in it is listed as a project. Opening it there writes a small check file into that folder.
 - About 50 smaller points are open too, in layout, wording, speed and code structure. The highest rating among them is medium; most have no rating, and each was read before it was counted here.
 
 ## [3.13.0] - 2026-12-26

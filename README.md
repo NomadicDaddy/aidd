@@ -186,8 +186,9 @@ The web backend must be running.
 
 ## Your accounts and the vendors' terms
 
-aidd starts the agent CLIs you installed, unmodified, under your own sign-in, or calls a model
-provider with the key you set. It doesn't read, store or forward a CLI's sign-in, and it doesn't
+aidd starts the agent CLIs you installed, unmodified, under your own sign-in, calls a model
+provider with the key you set, or uses a model server on your own machine (Ollama, LM Studio), which
+needs no vendor account. It doesn't read, store or forward a CLI's sign-in, and it doesn't
 pool, share or resell anybody's access. aidd isn't affiliated with any of these vendors, and their
 terms apply to what you run through it, including the prompts and source it sends.
 [docs/reference/vendor-terms.md](docs/reference/vendor-terms.md) says what each vendor's terms

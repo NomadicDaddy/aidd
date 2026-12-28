@@ -14,6 +14,7 @@ All notable public aidd releases are documented here.
     - CODE_QUALITY, ASSERTIONS and COMPOSITION_PATTERNS name the gate that the project's own rules require for ordinary work, in place of the full `smoke:qc`.
     - SECURITY was measured again with three runs against its planted faults: precision 1.00, recall 0.89 (1.00 in October). The one fault counted as missed is in that run's report, but in a wording the scorer doesn't recognize.
 - The audits UI_PARITY, CONVEX and MOBILE can now answer that they don't apply to a project: no reference configured, not a Convex app, or no mobile app. Until now that counted as "could not run", so every `--audit-all` ran them again. A reference that is configured but can't be read still counts as "could not run". After adding a reference, start UI_PARITY by name.
+- The starter project's frontend lint refuses `hsl(var(--token))`. A theme token should hold a complete color, and `hsl()` around a complete color is invalid CSS, which a browser drops without a word. aidd's own frontend has the same rule.
 
 ### Fixed
 

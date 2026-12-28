@@ -64,7 +64,7 @@ export function findingMatchesSite(
 	if (!fileMatches) return false;
 	const localityMatches =
 		site.symbol !== undefined
-			? namesSymbol(text, site.symbol) || citesAuditSymbol(finding.text, site, locality)
+			? namesSymbol(text, site.symbol) || citesAuditSymbol(finding, site, locality)
 			: site.line !== undefined &&
 				finding.lines.some((line) => Math.abs(line - (site.line ?? 0)) <= lineTolerance);
 	if (!localityMatches) return false;

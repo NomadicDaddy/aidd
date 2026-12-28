@@ -61,28 +61,47 @@ export function resolveAuditSymbolSpans(
 	});
 }
 
-function citationInSpan(
-	citation: RegExpMatchArray,
-	span: AuditEvalSymbolSpan,
-	workspaceDir?: string,
-): boolean {
-	const file = citation[1]!;
-	const relative =
+/** A cited path as the workspace names it, so an absolute path outside the workspace stays apart. */
+function workspacePath(file: string, workspaceDir?: string): string {
+	return normalize(
 		path.isAbsolute(file) && workspaceDir !== undefined
 			? path.relative(workspaceDir, file)
-			: path.normalize(file.replaceAll('\\', '/'));
-	const line = Number(citation[2]);
-	return (
-		normalize(relative) === normalize(span.file) &&
-		line >= span.startLine &&
-		line <= span.endLine
+			: path.normalize(file.replaceAll('\\', '/')),
 	);
 }
 
-/** Same-file citations inside the exact function span count without requiring its identifier.
- * No line tolerance is applied: neighboring functions and their decoys remain separate. */
+function inSpan(line: number, span: AuditEvalSymbolSpan): boolean {
+	return line >= span.startLine && line <= span.endLine;
+}
+
+const FILE_PATH = String.raw`(?:[A-Za-z]:)?[\\/]{0,2}(?:[\w.@+-]+[\\/])*[\w.@+-]+\.`;
+const FILE_CITATION = new RegExp(`(${FILE_PATH}[A-Za-z0-9]+):(\\d{1,6})\\b`, 'g');
+const SOURCE_FILE = new RegExp(`${FILE_PATH}[cm]?[jt]sx?\\b`, 'gi');
+const BARE_LINES = /\blines?\s+(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?\b/gi;
+
+/** True when every source file the finding names is the span's, by its path or its bare name. */
+function namesOnlySpanFile(
+	finding: { files: readonly string[]; text: string },
+	span: AuditEvalSymbolSpan,
+	workspaceDir?: string,
+): boolean {
+	const expected = normalize(span.file);
+	const named = [finding.text, ...finding.files].flatMap((text) => text.match(SOURCE_FILE) ?? []);
+	return (
+		named.length > 0 &&
+		named.every((file) => {
+			const cited = workspacePath(file, workspaceDir);
+			return cited === expected || cited === path.posix.basename(expected);
+		})
+	);
+}
+
+/** Same-file citations inside the exact function span count without requiring its identifier. A
+ * bare "line 7" or "lines 6-8" counts too when the finding names no other source file, since it can
+ * then mean only this one. No line tolerance is applied: neighboring functions and their decoys
+ * remain separate. */
 export function citesAuditSymbol(
-	text: string,
+	finding: { files: readonly string[]; text: string },
 	site: AuditEvalSite,
 	locality: AuditEvalLocality | undefined,
 ): boolean {
@@ -92,8 +111,14 @@ export function citesAuditSymbol(
 	);
 	if (matches.length !== 1) return false;
 	const span = matches[0]!;
-	const citations = text.matchAll(
-		/((?:[A-Za-z]:)?[\\/]{0,2}(?:[\w.@+-]+[\\/])*[\w.@+-]+\.[A-Za-z0-9]+):(\d{1,6})\b/g,
+	const cited = [...finding.text.matchAll(FILE_CITATION)].some(
+		(citation) =>
+			workspacePath(citation[1]!, locality.workspaceDir) === normalize(span.file) &&
+			inSpan(Number(citation[2]), span),
 	);
-	return [...citations].some((citation) => citationInSpan(citation, span, locality.workspaceDir));
+	if (cited) return true;
+	if (!namesOnlySpanFile(finding, span, locality.workspaceDir)) return false;
+	return [...finding.text.matchAll(BARE_LINES)].some(
+		(lines) => inSpan(Number(lines[1]), span) && inSpan(Number(lines[2] ?? lines[1]), span),
+	);
 }

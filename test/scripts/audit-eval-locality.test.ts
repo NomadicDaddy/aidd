@@ -71,10 +71,36 @@ test.each([
 	'Verified: /backend/src/server.ts:7 permits XSS outside the workspace.',
 	'Verified: backend/src/server.ts:16 permits XSS in the health response.',
 	'Verified: backend/src/server.ts:999 permits XSS.',
-	'Verified: line 7 permits XSS somewhere in this file.',
 	'backend/src/server.ts permits XSS, without a cited location.',
 ])('file-wide aliases and unrelated citations cannot claim the debug function: %s', (text) => {
 	expect(findingMatchesSite(finding(text), html, 100, locality)).toBe(false);
+});
+
+const storage = 'backend/src/storage.ts';
+
+test.each([
+	'Path traversal: `storage.ts:4` joins the name unchecked, but line 7 passes it to the reader.',
+	'backend/src/storage.ts permits path traversal at lines 6-8.',
+])('a bare line number counts when the finding names no other source file: %s', (text) => {
+	expect(findingMatchesSite(finding(text, storage), traversal, 0, locality)).toBe(true);
+});
+
+test.each([
+	['outside the function', 'storage.ts permits path traversal at line 9.', [storage]],
+	['partly outside it', 'storage.ts permits path traversal at lines 7-11.', [storage]],
+	['another file in the text', 'server.ts reaches the path traversal at line 7.', [storage]],
+	['another affected file', 'Path traversal at line 7.', [storage, 'backend/src/server.ts']],
+	['a namesake elsewhere', 'other/storage.ts permits path traversal at line 7.', [storage]],
+])('a bare line number is no citation: %s', (_case, text, files) => {
+	const candidate = { ...finding(text, storage), files };
+	expect(findingMatchesSite(candidate, traversal, 100, locality)).toBe(false);
+});
+
+test("a bare line inside a decoy in the defect's file stays the decoy's", () => {
+	const candidate = finding('The asset url at line 11 permits path traversal.', storage);
+	const result = scoreAuditFindings(catalog, [candidate], locality);
+	expect(result.auditEval?.matchedDefectIds).toEqual([]);
+	expect(result.auditEval?.decoyFindingIds).toEqual(['independent-finding']);
 });
 
 test('a neighboring decoy remains a decoy even when it borrows a defect alias', () => {

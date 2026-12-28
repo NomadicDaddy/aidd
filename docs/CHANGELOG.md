@@ -29,11 +29,11 @@ All notable public aidd releases are documented here.
 
 ### Known issues
 
-These are accepted for this release, which covers everything since 3.13.0:
+Known at this release, which covers everything since 3.13.0:
 
 - Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary. Closing it needs a boundary that the operating system enforces, and that work is put off to a later version.
-- None of the audits that apply to aidd was rerun for this release, so aidd has no current audit report on itself. The audit definitions themselves changed in this release.
-- Since 3.13.0 only Claude Code and Codex had real runs. The native backend and LM Studio were last used for real before 3.13.0; Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had no real run since 3.10.7. For all of these, this release relies on aidd's automatic tests.
+- No audit of aidd's own code was rerun for this release, so aidd has no current audit report on itself. The three SECURITY runs mentioned above measured the audit, not aidd.
+- Since 3.13.0 only Claude Code and Codex had real runs. The native backend and LM Studio were last used for real before 3.13.0; Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had no real run since 3.10.7. For all backends but Claude Code and Codex, this release relies on aidd's automatic tests.
 - Faults that were there before and are planned for later versions:
     - When several runs start at once, the first lines of a queued run's transcript can be lost.
     - When a backend stops a run with an error, such as a used-up balance, the Runs page can show the failure without the reason. It stands in the run's output.
@@ -42,7 +42,7 @@ These are accepted for this release, which covers everything since 3.13.0:
     - After the access token is changed, an open panel page can receive each live update twice until it is reloaded.
     - Director chat and aidd's other direct AI calls ignore a provider's `stream` and `streamIdleTimeoutMs` settings.
     - A reasoning effort that the chosen model doesn't support is sent as it is, and the provider may refuse it.
-- This list isn't complete. aidd's records hold about 60 more open findings, most of them about layout, wording and speed. About a third of them have a rating, and none of those is above medium.
+- This list isn't complete. Smaller faults are open too, most of them in layout, wording and speed. Of those with a rating, none is above medium.
 
 ## [3.13.0] - 2026-12-26
 

@@ -77,7 +77,12 @@ function inSpan(line: number, span: AuditEvalSymbolSpan): boolean {
 const FILE_PATH = String.raw`(?:[A-Za-z]:)?[\\/]{0,2}(?:[\w.@+-]+[\\/])*[\w.@+-]+\.`;
 const FILE_CITATION = new RegExp(`(${FILE_PATH}[A-Za-z0-9]+):(\\d{1,6})\\b`, 'g');
 const SOURCE_FILE = new RegExp(`${FILE_PATH}[cm]?[jt]sx?\\b`, 'gi');
-const BARE_LINES = /\blines?\s+(\d{1,6})(?:\s*[-–]\s*(\d{1,6}))?\b/gi;
+// Every number joined to the first, however it is written: "6-8", "6 to 80", "7, 9 and 40".
+const JOINER = String.raw`(?:[\p{Pd}\u2212,;/&…]|\.{2,3}|(?:up\s+)?to|through|thru|until|till|and|or)`;
+const BARE_LINES = new RegExp(
+	String.raw`\blines?\s+(\d+(?:\s*(?:${JOINER}\s*)+(?:lines?\s+)?\d+)*)`,
+	'giu',
+);
 
 /** True when every source file the finding names is the span's, by its path or its bare name. */
 function namesOnlySpanFile(
@@ -98,8 +103,8 @@ function namesOnlySpanFile(
 
 /** Same-file citations inside the exact function span count without requiring its identifier. A
  * bare "line 7" or "lines 6-8" counts too when the finding names no other source file, since it can
- * then mean only this one. No line tolerance is applied: neighboring functions and their decoys
- * remain separate. */
+ * then mean only this one, and only when every number given with it is inside. No line tolerance is
+ * applied: neighboring functions and their decoys remain separate. */
 export function citesAuditSymbol(
 	finding: { files: readonly string[]; text: string },
 	site: AuditEvalSite,
@@ -118,7 +123,7 @@ export function citesAuditSymbol(
 	);
 	if (cited) return true;
 	if (!namesOnlySpanFile(finding, span, locality.workspaceDir)) return false;
-	return [...finding.text.matchAll(BARE_LINES)].some(
-		(lines) => inSpan(Number(lines[1]), span) && inSpan(Number(lines[2] ?? lines[1]), span),
+	return [...finding.text.matchAll(BARE_LINES)].some((lines) =>
+		(lines[1]!.match(/\d+/gu) ?? []).every((line) => inSpan(Number(line), span)),
 	);
 }

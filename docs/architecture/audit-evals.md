@@ -25,9 +25,9 @@ A finding is credited for a site only when all three hold:
 2. it points at the cataloged location: for a symbol site it names the symbol as a whole
    identifier (`health` does not match `healthy`), or cites that same file at a line within
    the function's exact source span. A bare `line 7` or `lines 6-8` counts for that too when the
-   finding names no other source file. For a line site it cites a line, as
-   `server.ts:12` or `line 12`, within `scoring.auditEval.lineTolerance` (default 3) of the
-   cataloged line;
+   finding names no other source file and every line it gives is inside. For a line site it cites a
+   line, as `server.ts:12` or `line 12`, within `scoring.auditEval.lineTolerance` (default 3) of
+   the cataloged line;
 3. it uses one of the site's aliases.
 
 Matching is evaluated per defect, so one consolidated finding that names two planted defects

@@ -81,6 +81,8 @@ const storage = 'backend/src/storage.ts';
 test.each([
 	'Path traversal: `storage.ts:4` joins the name unchecked, but line 7 passes it to the reader.',
 	'backend/src/storage.ts permits path traversal at lines 6-8.',
+	'storage.ts permits path traversal at lines 6 to 8.',
+	'storage.ts permits path traversal at lines 6, 7 and 8.',
 ])('a bare line number counts when the finding names no other source file: %s', (text) => {
 	expect(findingMatchesSite(finding(text, storage), traversal, 0, locality)).toBe(true);
 });
@@ -88,6 +90,13 @@ test.each([
 test.each([
 	['outside the function', 'storage.ts permits path traversal at line 9.', [storage]],
 	['partly outside it', 'storage.ts permits path traversal at lines 7-11.', [storage]],
+	...['7 to 80', '7—80', '7 – 80', '7 through 80', '7 to line 80', '7, 8 and 80', '7..80'].map(
+		(lines): [string, string, string[]] => [
+			`partly outside it, as "${lines}"`,
+			`storage.ts permits path traversal at lines ${lines}.`,
+			[storage],
+		],
+	),
 	['another file in the text', 'server.ts reaches the path traversal at line 7.', [storage]],
 	['another affected file', 'Path traversal at line 7.', [storage, 'backend/src/server.ts']],
 	['a namesake elsewhere', 'other/storage.ts permits path traversal at line 7.', [storage]],

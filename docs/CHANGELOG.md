@@ -19,6 +19,7 @@ All notable public aidd releases are documented here.
     - When a coding step with `skipRemainingOnNoWork` parks its record and changes nothing, the steps after it are skipped, with that as the reason. Until now they reviewed and documented older commits. A run that left commits, held work or uncommitted files still gets its review, remediation and documents.
     - A run with several iterations names every record it parked in its summary, unless a later iteration completed it. Until now it named only the last iteration's.
     - The session's `metrics.json` has `outcome` and `outcomeReason` once the session has ended, and `parkedRecords` when a run parked a record that still waits. A file written while the session runs has none of the three.
+    - `metrics.json` is now replaced in one step, so a tool that reads it while a session runs doesn't find it empty or half-written. Only when Windows keeps refusing that, because another program has the file open, is it written in place as before.
     - Every run that a session starts carries `pipelineSessionId` in its `.aidd/active-runs` record and its line in `.aidd/runs.jsonl`, so other tools can tell which runs belong together. Entries without it stay valid.
 
 - The shared files a run copies into a project, such as a workspace `AGENTS.md`, no longer show up there as changes. Until now they stood as untracked files in every project whose `.gitignore` didn't name them: `aidd land` refused a held run because of aidd's own copy, and `git add --all` would have committed private rules. aidd now names each copy in its block of the repository's `info/exclude` before it writes it.
@@ -33,6 +34,7 @@ All notable public aidd releases are documented here.
     - `--replaces <number>` names a criterion you change or drop on purpose, by its old number, and can be given several times. `--replaces text` does the same for the text around the criteria, and `--replaces all` for the whole spec. The owner's fold note says what was replaced. A name that fits nothing that is missing is refused.
     - An owner without numbered criteria is compared as a whole.
     - The check and `--apply` both print how many criteria are kept, replaced and added.
+    - The `consolidate-features` skill explains this. When a fold is refused over missing text, it adds the text, or names what it changed on purpose with `--replaces` and gives the reason in its report.
 
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.
 

@@ -9,8 +9,8 @@ All notable public aidd releases are documented here.
 - A project can declare how its app is started, in `.aidd/app.json`: the command, its port, the arguments that point it at a data folder, and a committed folder of synthetic data. When no app is running, a run may then start exactly that command on a fresh copy of that data, check the UI, and stop it. Until now a run in such a project was told nothing about its app, so its agent either guessed a command from a README or parked the record.
     - `aidd records app --project-dir <dir> --from <file>` checks and files the declaration.
     - The iteration's record names the server under `verificationServer`: the command, port, data folder, and whether the agent or aidd stopped it. A start whose server never answered is recorded as `never seen answering`, not as a live check.
-    - **Without a declaration and without a configured port, a run no longer starts a server for a live check.** It is told that live verification is blocked and why, and a record that needs one is parked as `blocked`. The same holds when the declared fixture is missing or not committed.
-    - The panel starts a declared app by its command instead of `bun run dev`. A `dev` script that serves only the frontend of an app with a `backend` or `server` folder is refused, with a message that asks for a declaration.
+    - **Without a declaration and without a configured port, a run no longer starts a server for a live check.** It is told that live verification is blocked and why, and a record that needs one is parked as `blocked`. The same holds when the declaration isn't valid, or when its fixture is missing or not committed.
+    - The panel's start button starts a declared app by its command instead of `bun run dev`, on the app's own data. An app built from Spernakit keeps its own start and stop scripts there. The panel doesn't start a declared app for a run: the run does that itself, on the copy. A `dev` script that serves only the frontend of an app with a `backend` or `server` folder is refused, with a message that asks for a declaration.
     - The command has to run the checkout's own code. An app that runs from a built image needs a script that builds it first.
     - One run at a time may start the app on its port. A server another run started, or one left running, is not taken for the project's app: the live check is blocked until it is stopped.
     - A run started from a terminal now finds the app's configured port too, as one started from the panel already did, and a run on aidd itself finds the panel. **Nothing starts the app for such a run.** If it isn't running, the run is told that you have to start it first, and a record that needs a live check is parked.
@@ -59,7 +59,7 @@ All notable public aidd releases are documented here.
     - The same goes for a record that an agent parks as `blocked`: a quoted sentence no longer makes it look as if a check is what it waits for.
     - When a report that the agent returns with its result really says that a required check did not run, the `blockingContext` shows that line. Until now it showed the start of the raw result.
 
-- The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.
+- The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first. `bun install` runs once the manifests, scripts and dependency patches are all in place.
 
 ## [3.14.0] - 2026-12-27
 

@@ -40,7 +40,7 @@ Fleet Maturity
 Recent Activity
 : recent runs and iterations across the fleet, with status, source, execution identity, duration, and a summary when recorded.
 Recent Sessions
-: the five newest finished pipeline sessions, each with what it came to and a sentence that says why. Amber means it waits for you: **Ready for your look** has work held on a branch, and **Waits for a decision** has a parked record or a run that stopped for a person.
+: the five newest finished pipeline sessions, each with what it came to and a sentence that says why. **Ready for your look** has work held on a branch until it lands. **Waits for a decision** has a run that parked its record, or that stopped for a person without failing; it stays after the decision is made, so check whether the record still waits.
 
 The card layout starts locked. Unlock it from the page header to reorder cards, switch a card between half and full width, or resize its height. Lock it again when you're finished. Your order and sizes are saved in this browser.
 

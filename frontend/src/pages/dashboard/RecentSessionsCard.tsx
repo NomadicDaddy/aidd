@@ -35,7 +35,7 @@ function shownSessions(sessions: PipelineSessionRecord[]): PipelineSessionRecord
 function SessionRow({ session }: { session: PipelineSessionRecord }) {
 	const explanation = sessionExplanation(session);
 	return (
-		<li className="px-1 py-2">
+		<li className="py-2 pr-1 pl-1 max-sm:pr-4">
 			<div className="flex flex-wrap items-baseline justify-between gap-x-2">
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
 					<SessionOutcomeBadge session={session} />

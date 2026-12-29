@@ -59,15 +59,14 @@ describe('push-guards contract', () => {
 		expect(hookBody).toContain(MARKER);
 	});
 
-	test('the hook replays stdin into each guard rather than letting one consume it', () => {
-		// git delivers the ref updates on stdin exactly once. A second guard reading it directly
-		// gets nothing, checks nothing, and exits 0 — a guard that passes because it was starved is
-		// indistinguishable from one that found no problem.
-		if (referencedGuards.length < 2) return;
-		for (const guard of referencedGuards) {
-			expect(hookBody).toMatch(
-				new RegExp(`\\|\\s*bash "\\$hooks_dir/${guard.replace('.', '\\.')}`),
-			);
-		}
+	test('the hook hands every guard the refs, from one file it wrote itself', () => {
+		// git delivers the ref updates on stdin exactly once. A guard started without them reads
+		// what is left, checks nothing and exits 0, which looks like a guard that found no problem.
+		// They come from a file and not a pipe: a guard may end without reading them, and pipefail
+		// then refused the push for the broken pipe (smokestack 1.6.2).
+		expect(hookBody).toContain('printf \'%s\\n\' "$refs" > "$refs_file"');
+		const calls = hookBody.split('\n').filter((line) => line.includes('bash "$hooks_dir/'));
+		expect(calls).toHaveLength(referencedGuards.length);
+		for (const call of calls) expect(call).toMatch(/^bash "\$hooks_dir\/.* < "\$refs_file"$/u);
 	});
 });

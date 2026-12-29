@@ -14,7 +14,7 @@ All notable public aidd releases are documented here.
     - The command has to run the checkout's own code. An app that runs from a built image needs a script that builds it first.
     - One run at a time may start the app on its port. A server another run started, or one left running, is not taken for the project's app: the live check is blocked until it is stopped.
     - A run started from a terminal now finds the app's configured port too, as one started from the panel already did, and a run on aidd itself finds the panel. **Nothing starts the app for such a run.** If it isn't running, the run is told that you have to start it first, and a record that needs a live check is parked.
-    - Only a run that can owe a live check may start the app: a coding, todo, triumvirate or validate run. An audit or a directive run uses an app that already answers, and otherwise is told nothing about a declared one.
+    - Only a run that can owe a live check may start the app: a coding, todo, triumvirate or validate run. An audit or a directive run uses an app that already answers. When a declared app isn't running, it is told nothing about it, unless the panel tried to start the app and couldn't.
 
 ### Changed
 
@@ -65,9 +65,9 @@ All notable public aidd releases are documented here.
 ### Fixed
 
 - When aidd hides the token of an `Authorization` header, the text after it stays in the log. In a line of JSON without spaces, everything up to the next space went missing with the token, such as `","done":true}`. The hidden value now ends at the quote that closes it, also when the quotes are escaped, or at a line break written as `\n` or `\r\n`, whole or in a stream (record hidden-tokens-keep-the-text-after-them).
-    - A `Bearer` token that contains `+`, `/`, `~` or `=` is now hidden to its end everywhere. Until now part of one could be shown in a run's live log and transcript, when the line around it was long and had no spaces.
+    - A `Bearer` token that contains `+`, `/`, `~` or `=` is now hidden to its end. Until now part of one could be shown in a run's live log and transcript, when the line around it was long and had no spaces.
     - A line of JSON in which something was hidden keeps its line break, so the next line no longer runs into it.
-    - **Some credentials in this header are still shown,** as in earlier versions. With another scheme, such as `Authorization: Basic <value>`, or with the header in lower case or in capitals, only the name of the scheme is hidden in running text.
+    - **Some authorization credentials can still be readable in run logs and transcripts,** as in earlier versions, for example after a scheme other than `Bearer` or with the header in lower case. Record remediation-20261229-credentials-shown-beside-their-scheme covers further schemes and spellings.
 
 ## [3.14.0] - 2026-12-27
 

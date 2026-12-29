@@ -1,0 +1,82 @@
+# Spirit review: a park for a blocked check becomes `blocked`
+
+**Verdict: mostly satisfied, but not complete.** The prompts and aidd's handling of an agent's own `blocked` park do what the task asked. The third part, where aidd rewrites an agent's `waiting_approval`, can hide a real question from the owner. Criterion 3 forbids that. Fix gap 1 before landing.
+
+## Boundary
+
+- **Reviewed:** commit `877f6828` alone (`e83b2381..877f6828`, 66 files, +959/-494), on `aidd/run-run_1798569616036_16dd3d00`. The working tree is clean.
+- **Left out:** `e83b2381`, `4032b52a` and older, which belong to other units of work.
+- **Contract:** `remediation-20261226-agent-parks-blocked-work-as-waiting-approval`, and criteria 1, 5 and 9 of `blocked-status-for-condition-parked-records`.
+
+## Acceptance criteria
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| 1. Texts tell the two parks apart | Met | Every listed text is changed, plus `prompts/todo.md` and `result-contract.ts`, which had the same fault. The remaining `waiting_approval` mentions aren't about blocked checks. |
+| 2. An agent's `blocked` park is recognized and made valid | Met | `recordVerificationSelfPark` writes `kind` and `waitsOn`, also when the agent gave no reason. |
+| 3. A decision stays `waiting_approval`; old parks aren't new | **Partly met** | Records that were already parked are handled correctly. Decisions are not always kept: see gap 1. |
+| 4. Listed tests | Met as listed | All four cases exist, but the decision examples miss the wordings in gap 1. |
+| 5. Source record corrected | Met | It has a new criterion 9 and a revision note. Its claim about decisions depends on gap 1. |
+| 6. Gates | Met, from records | See Validation. |
+
+The new kind `blocked-work` passes validation, and the run-summary reader accepts the new causes.
+
+## Gaps
+
+This run is read-only, so nothing was fixed.
+
+### 1. A real question can be filed as a blocked check (important, introduced here)
+
+`selfParkKind` in `cli/src/modes/coding/self-park.ts` changes `waiting_approval` to `blocked` when the agent's last message names a blocked check and matches none of the words in `asksForDecision`. That word list is too narrow. I ran the real function on in-memory records that the agent had set to `waiting_approval`. All of these became `blocked`:
+
+- "The two criteria contradict each other, so the page could not be verified."
+- "Browser verification was blocked. Tell me whether to keep the old route or drop it."
+- "Live verification was blocked: the spec names two owners for this page and I need your call on which one wins."
+- "I could not verify criterion 3: the spec asks to implement or remove the export, and it does not say which."
+- "Browser verification is unavailable. Needs owner input: keep SSO or remove it."
+- "I could not verify the page. Please confirm which layout you want."
+- A clear question ("I need a decision: …?") followed by a tool call and then "Parked. Browser verification was blocked." Only the last message is read.
+
+**Effect:** the Dashboard row then says "Someone runs the live verification the agent could not". The agent's words appear only in the record's details, and an earlier message doesn't appear at all. Before this commit these records stayed `waiting_approval`. The code comment, `docs/CHANGELOG.md`, `docs/reference/feature-fields.md` and criterion 9 all say a question is never treated this way.
+
+**Suggested fix:**
+- Read all the agent's text from the iteration when looking for a question, not only the last message.
+- Add the missing signals: `contradict`, `conflict`, `whether`, `which`, `your call`, `owner`, `input`, `confirm`, `implement or remove`, `keep … or …`.
+- A word list will always miss something. When aidd changes the status, have `waitsOn` say that the agent had asked for approval and that its words should be read for a question.
+- Add the sentences above to the decision cases in `test/cli/self-park.test.ts`.
+
+### 2. This task's own record is parked by mistake (needs action, not caused by this diff)
+
+The record reads `blocked`, `passes: false`, while the changelog calls it completed. aidd rejected the completion because the final report contained the phrase "could not verify". That sentence only described the new `--validate` rule. I confirmed that the detector matches it, and that the record counts as owing a live check because its spec contains the words "live check".
+
+- No live check is actually owed: the criteria cover texts, records and tests. Once gap 1 is fixed, complete the record with `aidd records change`.
+- The detector (`detectBlockedVerificationAdmission` in `verification.ts`) is older than this commit. A quoted phrase shouldn't count as an admission. That deserves its own remediation record, because any work on this subject will trigger it again.
+
+### 3. Smaller points
+
+- **Wrong cause in the summary:** a `waiting_approval` park that names neither a check nor a question is reported as "a person has to decide". The changed test in `test/cli/modes.test.ts` shows it: "no component can be safely changed" is work that couldn't be built. Keeping the status is right, but the summary claims more than is known.
+- **Field name shown to users:** the `blocked-work` sentence says "in its own words in outputExcerpt". The Dashboard shows that sentence but not the excerpt. "See the record's details" would be clearer.
+- **Glossary:** `frontend/content/docs/glossary.md:29` still says `blocked` is for a record "a run parked". The reference page now says "a run or its agent".
+- **`affectedFiles`:** the task's record omits `self-park.ts`, `test/cli/self-park.test.ts`, `prompts/todo.md`, `result-contract.ts`, `guardrails.ts`, the changed `shared/` files and `feature-fields.md`. It lists `test/cli/feature-claim.test.ts`, which didn't change.
+
+## Validation
+
+**Run in this review**
+- Ten focused test files through `bun run test`: 287 passed, 0 failed.
+- The park-sorting and detector probes above, without writing any file.
+
+**Confirmed from records, not rerun**
+- **Fast gate:** `.smokestack-result.json` shows a pass at the time of the commit. Its recorded head is `f10d5330` with uncommitted changes, an earlier version of this commit. The two differ only in `test/cli/self-park.test.ts`.
+- **Full `bun run test`:** the coding run's log shows a final run with 10,802 and 131 passed and none failed. An earlier run had two failures. The coding run reported one as its own test fixture, now fixed, and the other as an intermittent failure in `test-run-lock.test.ts`.
+
+**Not run:** the full `smoke:qc`, which workspace rules reserve for releases and gate-pipeline changes. I didn't open the panel; the Dashboard statements come from reading its code.
+
+## Next steps
+
+1. Fix gap 1 on this branch with the new test cases, then run the focused tests and `bun run smoke:qc:fast`.
+2. Correct the small wording points in the same change.
+3. Land the branch, complete the record, and file the detector's false match separately.
+
+Yahtzee!
+
+AIDD_RESULT: {"directiveCompleted":true,"reportMarkdown":"# Spirit review: a park for a blocked check becomes `blocked`\n\n**Verdict: mostly satisfied, but not complete.** The prompts and aidd's handling of an agent's own `blocked` park do what the task asked. The third part, where aidd rewrites an agent's `waiting_approval`, can hide a real question from the owner. Criterion 3 forbids that. Fix gap 1 before landing.\n\n## Boundary\n\n- **Reviewed:** commit `877f6828` alone (`e83b2381..877f6828`, 66 files, +959/-494), on `aidd/run-run_1798569616036_16dd3d00`. The working tree is clean.\n- **Left out:** `e83b2381`, `4032b52a` and older, which belong to other units of work.\n- **Contract:** `remediation-20261226-agent-parks-blocked-work-as-waiting-approval`, and criteria 1, 5 and 9 of `blocked-status-for-condition-parked-records`.\n\n## Acceptance criteria\n\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1. Texts tell the two parks apart | Met | Every listed text is changed, plus `prompts/todo.md` and `result-contract.ts`, which had the same fault. The remaining `waiting_approval` mentions aren't about blocked checks. |\n| 2. An agent's `blocked` park is recognized and made valid | Met | `recordVerificationSelfPark` writes `kind` and `waitsOn`, also when the agent gave no reason. |\n| 3. A decision stays `waiting_approval`; old parks aren't new | **Partly met** | Records that were already parked are handled correctly. Decisions are not always kept: see gap 1. |\n| 4. Listed tests | Met as listed | All four cases exist, but the decision examples miss the wordings in gap 1. |\n| 5. Source record corrected | Met | It has a new criterion 9 and a revision note. Its claim about decisions depends on gap 1. |\n| 6. Gates | Met, from records | See Validation. |\n\nThe new kind `blocked-work` passes validation, and the run-summary reader accepts the new causes.\n\n## Gaps\n\nThis run is read-only, so nothing was fixed.\n\n### 1. A real question can be filed as a blocked check (important, introduced here)\n\n`selfParkKind` in `cli/src/modes/coding/self-park.ts` changes `waiting_approval` to `blocked` when the agent's last message names a blocked check and matches none of the words in `asksForDecision`. That word list is too narrow. I ran the real function on in-memory records that the agent had set to `waiting_approval`. All of these became `blocked`:\n\n- \"The two criteria contradict each other, so the page could not be verified.\"\n- \"Browser verification was blocked. Tell me whether to keep the old route or drop it.\"\n- \"Live verification was blocked: the spec names two owners for this page and I need your call on which one wins.\"\n- \"I could not verify criterion 3: the spec asks to implement or remove the export, and it does not say which.\"\n- \"Browser verification is unavailable. Needs owner input: keep SSO or remove it.\"\n- \"I could not verify the page. Please confirm which layout you want.\"\n- A clear question (\"I need a decision: …?\") followed by a tool call and then \"Parked. Browser verification was blocked.\" Only the last message is read.\n\n**Effect:** the Dashboard row then says \"Someone runs the live verification the agent could not\". The agent's words appear only in the record's details, and an earlier message doesn't appear at all. Before this commit these records stayed `waiting_approval`. The code comment, `docs/CHANGELOG.md`, `docs/reference/feature-fields.md` and criterion 9 all say a question is never treated this way.\n\n**Suggested fix:**\n- Read all the agent's text from the iteration when looking for a question, not only the last message.\n- Add the missing signals: `contradict`, `conflict`, `whether`, `which`, `your call`, `owner`, `input`, `confirm`, `implement or remove`, `keep … or …`.\n- A word list will always miss something. When aidd changes the status, have `waitsOn` say that the agent had asked for approval and that its words should be read for a question.\n- Add the sentences above to the decision cases in `test/cli/self-park.test.ts`.\n\n### 2. This task's own record is parked by mistake (needs action, not caused by this diff)\n\nThe record reads `blocked`, `passes: false`, while the changelog calls it completed. aidd rejected the completion because the final report contained the phrase \"could not verify\". That sentence only described the new `--validate` rule. I confirmed that the detector matches it, and that the record counts as owing a live check because its spec contains the words \"live check\".\n\n- No live check is actually owed: the criteria cover texts, records and tests. Once gap 1 is fixed, complete the record with `aidd records change`.\n- The detector (`detectBlockedVerificationAdmission` in `verification.ts`) is older than this commit. A quoted phrase shouldn't count as an admission. That deserves its own remediation record, because any work on this subject will trigger it again.\n\n### 3. Smaller points\n\n- **Wrong cause in the summary:** a `waiting_approval` park that names neither a check nor a question is reported as \"a person has to decide\". The changed test in `test/cli/modes.test.ts` shows it: \"no component can be safely changed\" is work that couldn't be built. Keeping the status is right, but the summary claims more than is known.\n- **Field name shown to users:** the `blocked-work` sentence says \"in its own words in outputExcerpt\". The Dashboard shows that sentence but not the excerpt. \"See the record's details\" would be clearer.\n- **Glossary:** `frontend/content/docs/glossary.md:29` still says `blocked` is for a record \"a run parked\". The reference page now says \"a run or its agent\".\n- **`affectedFiles`:** the task's record omits `self-park.ts`, `test/cli/self-park.test.ts`, `prompts/todo.md`, `result-contract.ts`, `guardrails.ts`, the changed `shared/` files and `feature-fields.md`. It lists `test/cli/feature-claim.test.ts`, which didn't change.\n\n## Validation\n\n**Run in this review**\n- Ten focused test files through `bun run test`: 287 passed, 0 failed.\n- The park-sorting and detector probes above, without writing any file.\n\n**Confirmed from records, not rerun**\n- **Fast gate:** `.smokestack-result.json` shows a pass at the time of the commit. Its recorded head is `f10d5330` with uncommitted changes, an earlier version of this commit. The two differ only in `test/cli/self-park.test.ts`.\n- **Full `bun run test`:** the coding run's log shows a final run with 10,802 and 131 passed and none failed. An earlier run had two failures. The coding run reported one as its own test fixture, now fixed, and the other as an intermittent failure in `test-run-lock.test.ts`.\n\n**Not run:** the full `smoke:qc`, which workspace rules reserve for releases and gate-pipeline changes. I didn't open the panel; the Dashboard statements come from reading its code.\n\n## Next steps\n\n1. Fix gap 1 on this branch with the new test cases, then run the focused tests and `bun run smoke:qc:fast`.\n2. Correct the small wording points in the same change.\n3. Land the branch, complete the record, and file the detector's false match separately."}

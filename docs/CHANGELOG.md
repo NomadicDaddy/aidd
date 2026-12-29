@@ -38,9 +38,13 @@ All notable public aidd releases are documented here.
 
 - A record that an agent parks because it couldn't do a check, or couldn't build it, is now `blocked`, not `waiting_approval`. Until now the prompts told the agent to set `waiting_approval` for both, so a record that waited for a browser or a server stood on the Dashboard as if a person had to approve it. `waiting_approval` is now only for a decision.
     - In a coding run aidd writes what the record waits for, and the agent's own explanation, into its `blockingContext`. The new park kind `blocked-work` stands for a record that something other than a check stopped.
-    - When an agent parks a record itself, aidd keeps the status the agent set. A record left at `waiting_approval` keeps waiting for a person. The one exception is an agent that also claims the work is complete while saying its check never ran: that claim is rejected, and the record becomes `blocked`.
+    - When an agent parks a record itself, aidd keeps the status the agent set. A record left at `waiting_approval` keeps waiting for a person. That also holds when the agent claims the work is complete while saying its check never ran. The claim is rejected either way, and a record with any other status becomes `blocked`.
     - The run's summary says which it was: "live verification blocked", "something stopped the agent" or "left for a person to decide". Until now it always said the first.
     - A `--validate` run sets `blocked` for finished code that it couldn't check while running.
+
+- A run that quotes somebody's words is no longer stopped by them. aidd reads an agent's closing text for two things: that a check never ran, and a question to you. It took quoted sentences for the agent's own, so a finished run whose text quoted "could not verify" was parked as `blocked`, and a review that quoted a question as an example ended its session before the remaining steps. aidd now leaves out what stands in quotation marks, inline code, a code block or a Markdown block quote.
+    - The agent's own words beside a quotation still count, and an apostrophe or a quotation mark that is never closed hides nothing.
+    - When such a sentence stands in a report that the agent returns with its result, the record shows that line. Until now it showed the start of the raw result.
 
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.
 

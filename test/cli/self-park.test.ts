@@ -163,9 +163,64 @@ describe('a park the agent makes itself', () => {
 		expect(evaluation.verificationBlockedParked).toBe(true);
 		expect(await parkIssues(store)).toEqual([]);
 	});
+
+	// Morticia #125952: the admission used to be read first, and blocked written over the question.
+	test('to waiting_approval keeps its question beside a completed marker and an admission', async () => {
+		const store = await makeStore('marker-decision-admission');
+		await agentLeaves(store, { status: 'waiting_approval' });
+		const marker = { featureId: FEATURE_ID, passes: true, status: 'completed' };
+
+		const evaluation = await evaluateFeatureCompletion(
+			store,
+			iteration(
+				`Keep the old route or drop it? I could not verify the page.\n\nAIDD_RESULT: ${JSON.stringify(marker)}`,
+				'in_progress',
+				marker,
+			),
+		);
+
+		expect(evaluation.shouldComplete).toBe(false);
+		expect(evaluation.verificationBlockedParked).toBe(true);
+		expect(evaluation.selfParkCause).toBe('left for a person to decide');
+		expect(evaluation.completionMarkerIgnored).toContain('a record the agent parked');
+		const { blockingContext, passes, status } = await store.readFeature(FEATURE_ID);
+		expect(status).toBe('waiting_approval');
+		expect(passes).toBe(false);
+		expect(blockingContext).toMatchObject({
+			outputExcerpt: expect.stringContaining('Keep the old route or drop it?'),
+			reason: 'decision_needed_self_parked',
+		});
+		expect(blockingContext).not.toHaveProperty('kind');
+	});
 });
 
 describe('a record the agent did not park', () => {
+	test('still at waiting_approval keeps its question when a completed marker admits a gap', async () => {
+		const store = await makeStore('already-waiting-marker');
+		const blockingContext = {
+			commands: [],
+			outputExcerpt: 'Keep the old route or drop it?',
+			parkedAt: '2026-12-01T10:00:00.000Z',
+			reason: 'decision_needed_self_parked',
+		};
+		await agentLeaves(store, { blockingContext, status: 'waiting_approval' });
+
+		const evaluation = await evaluateFeatureCompletion(
+			store,
+			iteration('I could not verify the page.', 'waiting_approval', {
+				featureId: FEATURE_ID,
+				passes: true,
+				status: 'completed',
+			}),
+		);
+
+		expect(evaluation.shouldComplete).toBe(false);
+		expect(evaluation.completionMarkerIgnored).toBeDefined();
+		const feature: Feature = await store.readFeature(FEATURE_ID);
+		expect(feature.status).toBe('waiting_approval');
+		expect(feature.blockingContext).toEqual(blockingContext as Feature['blockingContext']);
+	});
+
 	test.each([
 		['blocked', 'blocked'],
 		['waiting_approval', 'waiting_approval'],

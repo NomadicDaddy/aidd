@@ -1,0 +1,16 @@
+A record that an agent parks for a check or build it can't do now becomes `blocked`. `waiting_approval` is left for decisions a person has to make. It's committed as 877f6828 on the run branch; nothing is pushed, and the records are updated.
+
+- **What agents are told:** all the prompts and launch texts you listed now make that distinction. `prompts/todo.md` and the result contract had the same fault without being on your list, so I fixed them too.
+- **Agent sets `blocked`:** aidd recognizes the park and writes the kind and what the record waits on, even if the agent gave no reason. A new kind, `blocked-work`, covers parks that name no check.
+- **Agent sets `waiting_approval`:** the record becomes `blocked` only if the agent's last words name a blocked check and ask nobody for a decision. This goes by wording, and in doubt it stays `waiting_approval`, so no question gets hidden.
+- **`--validate`:** "could not verify" is now `blocked`, because it waits for someone to run the check. The agent has to write the context itself there, since aidd only fills it in during coding runs.
+- **Run summary:** it now says whether a check was blocked, something else stopped the agent, or a person has to decide. Before, it always said "live verification blocked".
+- **Source record:** `blocked-status-for-condition-parked-records` has a correcting note and a new criterion 9.
+
+**Checks:** `bun run smoke:qc:fast` passed (10 of 10). `bun run test` passed on the committed code with 10,802 and 131 tests, 6 skipped and none failed. I didn't run the full `smoke:qc`, following your workspace rules.
+
+The first full test run had two failures. One was my new test's fixture location, now fixed. The other was in `test/scripts/test-run-lock.test.ts`, which this change doesn't touch; it passed five times alone and in the second full run, so it looks intermittent.
+
+Yahtzee!
+
+AIDD_RESULT: {"featureId":"remediation-20261226-agent-parks-blocked-work-as-waiting-approval","status":"completed","passes":true}

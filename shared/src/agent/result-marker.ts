@@ -71,7 +71,7 @@ interface ResultMarkerAnalysis {
  * {…}" — is the agent *talking about* the protocol, not invoking it, and must never be mistaken
  * for one: taken as a result it would overwrite the real payload with the example.
  */
-const markerLinePattern = new RegExp(`^[ \\t]*${resultMarker}`, 'gm');
+export const markerLinePattern = new RegExp(`^[ \\t]*${resultMarker}`, 'gm');
 
 function analyzeResultMarkers(text: string): ResultMarkerAnalysis {
 	let result: Record<string, unknown> | undefined;

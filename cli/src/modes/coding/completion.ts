@@ -73,28 +73,8 @@ export async function evaluateFeatureCompletion(
 	};
 
 	if (reportedCompletion && selectedFeatureId !== undefined) {
-		// "Could not verify" is "not done": a completed/passes:true claim whose own prose admits the
-		// feature's live verification was blocked or skipped is rejected and the feature parked as
-		// blocked, never counted as a completion.
-		const admission = detectBlockedVerificationAdmission(result.events);
-		if (
-			admission &&
-			(await recordOwesLiveVerification(store, selectedFeatureId, result.selectedWork))
-		) {
-			const parked = await parkBlockedVerificationFeature(
-				store,
-				selectedFeatureId,
-				admission,
-			);
-			const blocked = `completion claimed passes:true while live verification was reported blocked or skipped ("${admission.phrase}")`;
-			return {
-				...base,
-				completionMarkerIgnored: parked
-					? `${blocked}; feature parked as blocked`
-					: `${blocked}; ${vanishedFeatureNote(selectedFeatureId)} so it could not be parked`,
-				verificationBlockedParked: parked,
-			};
-		}
+		const rejected = await rejectUnverifiedClaim(store, result, selectedFeatureId);
+		if (rejected) return { ...base, ...rejected };
 		const feature = await readFeatureIfPresent(store, selectedFeatureId);
 		// The record this claim would be checked against is gone, so the claim is unverifiable —
 		// not false, but not to be taken on trust either. Ignoring the marker lets the iteration
@@ -167,6 +147,38 @@ export async function evaluateFeatureCompletion(
 	}
 
 	return base;
+}
+
+/**
+ * "Could not verify" is "not done": a completed/passes:true claim whose own prose admits the
+ * feature's live verification was blocked or skipped is rejected and the feature parked as blocked,
+ * never counted as a completion.
+ *
+ * Not where the record waits for a person's decision. The claim is false there too, but the record
+ * already says so, and blocked would file the question away as a check somebody still has to run.
+ */
+async function rejectUnverifiedClaim(
+	store: AiddStore,
+	result: AgentRunResult,
+	featureId: string,
+): Promise<
+	Pick<CompletionEvaluation, 'completionMarkerIgnored' | 'verificationBlockedParked'> | undefined
+> {
+	const admission = detectBlockedVerificationAdmission(result.events);
+	if (!admission) return undefined;
+	if (!(await recordOwesLiveVerification(store, featureId, result.selectedWork))) {
+		return undefined;
+	}
+	const feature = await readFeatureIfPresent(store, featureId);
+	if (feature?.status === 'waiting_approval') return undefined;
+	const parked = await parkBlockedVerificationFeature(store, featureId, admission);
+	const blocked = `completion claimed passes:true while live verification was reported blocked or skipped ("${admission.phrase}")`;
+	return {
+		completionMarkerIgnored: parked
+			? `${blocked}; feature parked as blocked`
+			: `${blocked}; ${vanishedFeatureNote(featureId)} so it could not be parked`,
+		verificationBlockedParked: parked,
+	};
 }
 
 /** Shared wording for the mid-iteration deletion case: a concurrent run against the same worktree

@@ -1,5 +1,7 @@
 import type { AgentEvent } from 'aidd-shared/backends/types';
 
+import { agentTexts } from './own-words.ts';
+
 export function eventTextForClassification(event: AgentEvent): string | undefined {
 	if (event.type === 'tool_result') {
 		return typeof event.result === 'string' ? event.result : JSON.stringify(event.result);
@@ -42,6 +44,7 @@ const userDecisionRequestPatterns = [
  * reason the blocked-verification detector is: a question mid-run is one the agent then answered
  * itself by doing the work, while a question with no tool work after it is where the turn actually
  * stopped. Deliberately narrow; a false positive parks a run that was merely being conversational.
+ * A question the agent only quotes, as a review does with an example, is none (own-words.ts).
  */
 export function asksUserDecisionInProse(events: AgentEvent[]): boolean {
 	let lastToolIndex = -1;
@@ -54,7 +57,9 @@ export function asksUserDecisionInProse(events: AgentEvent[]): boolean {
 	}
 	return events.slice(lastToolIndex + 1).some((event) => {
 		if (event.type !== 'assistant_text') return false;
-		return userDecisionRequestPatterns.some((pattern) => pattern.test(event.chunk));
+		return agentTexts(event.chunk).some(({ own }) =>
+			userDecisionRequestPatterns.some((pattern) => pattern.test(own)),
+		);
 	});
 }
 

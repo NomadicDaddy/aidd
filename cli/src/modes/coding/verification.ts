@@ -6,6 +6,8 @@ import type { AgentRunResult } from 'aidd-shared/orchestrator/result';
 import { parkWaitsOn } from 'aidd-shared/metadata/features';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 
+import { type AgentText, agentTexts } from '../../orchestrator/details/own-words.ts';
+
 export interface BlockedVerificationAdmission {
 	excerpt: string;
 	phrase: string;
@@ -100,6 +102,8 @@ function isDocumentationFile(file: string): boolean {
  * admission followed by further tool work is a mid-run status the agent then acted on (fixed
  * the blocker, ran the verification); parking on it would reject genuinely verified work.
  * An admission with no tool work after it is the agent's final word on what never happened.
+ *
+ * Words the agent quotes are no admission (own-words.ts); the excerpt keeps them.
  */
 export function detectBlockedVerificationAdmission(
 	events: AgentEvent[],
@@ -114,15 +118,21 @@ export function detectBlockedVerificationAdmission(
 	}
 	for (const event of events.slice(lastToolIndex + 1)) {
 		if (event.type !== 'assistant_text') continue;
-		for (const line of event.chunk.split('\n')) {
-			const match = admitsSkippedVerification(line);
-			if (match) {
-				return {
-					excerpt: line.trim().replace(/\s+/g, ' ').slice(0, 500),
-					phrase: match[0],
-				};
-			}
+		for (const text of agentTexts(event.chunk)) {
+			const admission = admissionIn(text);
+			if (admission) return admission;
 		}
+	}
+	return undefined;
+}
+
+function admissionIn({ own, written }: AgentText): BlockedVerificationAdmission | undefined {
+	const writtenLines = written.split('\n');
+	for (const [index, line] of own.split('\n').entries()) {
+		const match = admitsSkippedVerification(line);
+		if (!match) continue;
+		const excerpt = (writtenLines[index] ?? '').trim().replace(/\s+/g, ' ').slice(0, 500);
+		return { excerpt, phrase: match[0] };
 	}
 	return undefined;
 }

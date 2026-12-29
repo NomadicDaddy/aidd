@@ -147,7 +147,8 @@ trust the agent's claim alone**: the `AIDD_RESULT` marker must name the selected
 the same. If the marker claims completion but the metadata wasn't updated, the completion is
 ignored and the run continues. A completion claim whose own prose admits required live verification was
 blocked or skipped is likewise rejected, and the feature is parked as `blocked`
-rather than counted (`cli/src/modes/coding/completion.ts`). It then computes a work breakdown
+rather than counted (`cli/src/modes/coding/completion.ts`). A record at `waiting_approval` keeps that
+status, and words the agent only quotes admit nothing. It then computes a work breakdown
 (eligible, dependency-blocked, parked, incoherent-passing, remaining); when
 `eligible` is zero the run completes even if other features remain, since they're all blocked,
 awaiting approval, or deferred. A separate missing-marker recovery path can accept completed

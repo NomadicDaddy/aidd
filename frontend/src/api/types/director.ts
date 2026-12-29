@@ -99,6 +99,7 @@ export type DirectorAutoLaunchSkipCode =
 	| 'project_unavailable'
 	| 'rank_ineligible'
 	| 'recipe_backed'
+	| 'record_refused'
 	| 'risk_above_ceiling';
 
 /**

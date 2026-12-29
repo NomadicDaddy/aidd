@@ -7,6 +7,7 @@ import type { LaunchTargetValue } from '../../api/types/launchDefaults.ts';
 import { useAuditManager } from '../../hooks/useAudits.ts';
 import { useLaunchRun } from '../../hooks/useRuns.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
+import { readRecordRefusal } from '../../lib/recordRefusal.ts';
 import { nullableText } from './runsUtils.ts';
 
 // Launch-form state and submit flow, extracted from useRunsPage so the unified page
@@ -80,6 +81,8 @@ export function useRunLaunchForm(onLaunched: (run: RunRecord) => void) {
 		});
 		launch.mutate(request, {
 			onError(error) {
+				// The card says it beside the args that name the record.
+				if (readRecordRefusal(error)) return;
 				toast.error(error instanceof Error ? error.message : 'Run launch failed');
 			},
 			onSuccess(run) {
@@ -89,8 +92,21 @@ export function useRunLaunchForm(onLaunched: (run: RunRecord) => void) {
 		});
 	}
 
+	// It lasts while the form still holds what was refused.
+	const sent = launch.variables;
+	const refusedAsShown =
+		sent?.projectDir === projectDir &&
+		sent.mode === mode &&
+		(sent.extraArgs ?? '') === (nullableText(extraArgs) ?? '');
+
+	function chooseProjectDir(value: string): void {
+		setProjectDir(value);
+		if (value) setProjectError(false);
+	}
+
 	return {
 		auditName,
+		chooseProjectDir,
 		execTarget,
 		extraArgs,
 		launch,
@@ -100,6 +116,7 @@ export function useRunLaunchForm(onLaunched: (run: RunRecord) => void) {
 		primaryTarget,
 		projectDir,
 		projectError,
+		recordRefusal: refusedAsShown ? (readRecordRefusal(launch.error)?.message ?? null) : null,
 		secondaryTarget,
 		setAuditName,
 		setExecTarget,
@@ -107,8 +124,6 @@ export function useRunLaunchForm(onLaunched: (run: RunRecord) => void) {
 		setMode,
 		setOverseerTarget,
 		setPrimaryTarget,
-		setProjectDir,
-		setProjectError,
 		setSecondaryTarget,
 		submitLaunch,
 	};

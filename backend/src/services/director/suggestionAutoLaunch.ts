@@ -9,6 +9,7 @@ import type { ProjectFactsSource } from './suggestionAutoLaunchFacts.ts';
 import type { DirectorSuggestionLaunch } from './suggestionService.ts';
 
 import { webLogger } from '../../logger.ts';
+import { RecordRefusedError } from '../errors.ts';
 import { claimAutoLaunchDecision, finalizeAutoLaunchDecision } from './autoLaunchDecision.ts';
 import { broadcastCycle } from './cyclePersistence.ts';
 import {
@@ -228,6 +229,16 @@ async function considerAndLaunch(
 	return await launchEligible(deps, cycleId, candidates, eligible, skipped, progress);
 }
 
+// A lost claim means somebody launched or dismissed it in the seconds since the read, and a refused
+// record can't be built now. Both are guards working, not faults, so only the rest is a failure.
+function launchRefusal(candidate: AutoLaunchCandidate, err: unknown): DirectorAutoLaunchSkipped {
+	if (err instanceof SuggestionClaimLostError)
+		return refusalFor(candidate, 'claim_lost', 'It stopped being pending before it started.');
+	if (err instanceof RecordRefusedError)
+		return refusalFor(candidate, 'record_refused', err.message);
+	return refusalFor(candidate, 'launch_failed', `The launch failed: ${String(err)}`);
+}
+
 async function launchEligible(
 	deps: SuggestionAutoLaunchDeps,
 	cycleId: string,
@@ -277,22 +288,11 @@ async function launchEligible(
 				'Director auto-launched a suggestion',
 			);
 		} catch (err) {
-			// A lost claim means somebody launched or dismissed it in the seconds since the read.
-			// That is the concurrency guard working, not a fault, so it is recorded and not logged
-			// as one.
-			const lost = err instanceof SuggestionClaimLostError;
-			if (!lost) {
+			const refusal = launchRefusal(candidate, err);
+			if (refusal.code === 'launch_failed') {
 				webLogger.warn({ cycleId, err, suggestionId: candidate.id }, 'Auto-launch failed');
 			}
-			skipped.push(
-				lost
-					? refusalFor(
-							candidate,
-							'claim_lost',
-							'It stopped being pending before it started.',
-						)
-					: refusalFor(candidate, 'launch_failed', `The launch failed: ${String(err)}`),
-			);
+			skipped.push(refusal);
 		}
 	}
 	return { launched, skipped: reorderSkipped(skipped, candidates) };

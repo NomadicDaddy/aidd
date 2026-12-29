@@ -3,6 +3,12 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 
 import { type Feature, type FeatureQuery } from 'aidd-shared/metadata/features';
 import {
+	namedRecord,
+	recordRefusal,
+	roadmapGateDetail,
+	type RoadmapRead,
+} from 'aidd-shared/metadata/record-refusal';
+import {
 	evaluateRoadmapCodingGate,
 	type Roadmap,
 	type RoadmapCodingGate,
@@ -13,11 +19,12 @@ import { InvalidRoadmapError } from 'aidd-shared/metadata/store';
 export interface RoadmapScopedQuery {
 	gate: null | RoadmapCodingGate;
 	query: FeatureQuery;
+	roadmap: Roadmap;
 }
 
 export function featureQuery(plan: RunPlan): FeatureQuery {
 	const query: FeatureQuery = { filters: plan.scope.filters };
-	if (targetsAuditFinding(plan)) query.includeAudit = true;
+	if (targetsRecordOrFindings(plan)) query.includeAudit = true;
 	// The audit-findings sweep is an explicit opt-in that lifts the default category-Audit
 	// exclusion for this run only. An optional source narrows the sweep to one audit's
 	// findings by matching each feature's `auditSource`; ordering (severity → priority) is
@@ -41,20 +48,16 @@ export function featureQuery(plan: RunPlan): FeatureQuery {
 	return query;
 }
 
-function targetsAuditFinding(plan: RunPlan): boolean {
-	if (plan.scope.feature?.startsWith('audit-')) return true;
+// A run that names a record works that one, a finding too, whatever its directory is called.
+function targetsRecordOrFindings(plan: RunPlan): boolean {
+	if (explicitFeatureTarget(plan) !== undefined) return true;
 	return plan.scope.filters.some((filter) => {
 		return filter.field === 'id' && filter.value.startsWith('audit-');
 	});
 }
 
 export function explicitFeatureTarget(plan: RunPlan): string | undefined {
-	if (plan.scope.feature) return plan.scope.feature;
-	const idFilters = plan.scope.filters.filter((filter) => filter.field === 'id');
-	if (idFilters.length !== 1) return undefined;
-	const [filter] = idFilters;
-	if (!filter || filter.value.includes('*')) return undefined;
-	return filter.value;
+	return namedRecord(plan.scope);
 }
 
 // A project without roadmap.json is not "roadmap not applicable" — the coding
@@ -89,31 +92,15 @@ export async function roadmapScopedQuery(
 ): Promise<RoadmapScopedQuery> {
 	const roadmap = await readOrCreateRoadmap(context, allFeatures);
 	const gate = evaluateRoadmapCodingGate(roadmap, allFeatures);
-	if (gate.blocked || gate.activeMilestone === null) return { gate, query };
+	if (gate.blocked || gate.activeMilestone === null) return { gate, query, roadmap };
 	return {
 		gate,
 		query: {
 			...query,
 			milestoneFeatureDirectories: gate.allowedFeatureDirectories,
 		},
+		roadmap,
 	};
-}
-
-const roadmapGateDetailLimit = 10;
-
-// Names the offending feature directories (capped) so the operator can fix the mapping
-// without spelunking roadmap.json — the bare count gave them nothing to act on.
-export function roadmapGateDetail(gate: RoadmapCodingGate): string {
-	if (gate.blockReason === 'invalid_milestone_mapping') {
-		const names = gate.invalidMappings
-			.slice(0, roadmapGateDetailLimit)
-			.map((mapping) => `${mapping.featureDirectory}→'${mapping.milestone}'`);
-		const more = gate.invalidMappings.length > roadmapGateDetailLimit ? ', …' : '';
-		return `${gate.invalidMappings.length} feature(s) reference an unknown roadmap milestone (${names.join(', ')}${more})`;
-	}
-	const names = gate.unmappedFeatureDirectories.slice(0, roadmapGateDetailLimit);
-	const more = gate.unmappedFeatureDirectories.length > roadmapGateDetailLimit ? ', …' : '';
-	return `${gate.unmappedFeatureDirectories.length} feature(s) are missing roadmap milestone assignments (unmapped: ${names.join(', ')}${more})`;
 }
 
 export function roadmapNoWork(gate: RoadmapCodingGate): SelectedWork {
@@ -128,26 +115,62 @@ export function roadmapNoWork(gate: RoadmapCodingGate): SelectedWork {
 	};
 }
 
-export function invalidRoadmapNoWork(error: unknown): SelectedWork {
+function invalidRoadmapGate(error: unknown) {
 	const detail = roadmapErrorDetail(error);
 	return {
-		data: {
-			roadmapGate: {
-				activeMilestone: null,
-				allowedFeatureDirectories: [],
-				blocked: true,
-				blockReason: 'invalid_roadmap',
-				errorMessage: detail.message,
-				...(detail.filePath !== undefined ? { errorFilePath: detail.filePath } : {}),
-				...(detail.position !== undefined ? { errorPosition: detail.position } : {}),
-				...(detail.snippet !== undefined ? { errorSnippet: detail.snippet } : {}),
-			},
-			totalCandidates: 0,
-		},
-		description: `Roadmap gate blocked coding: roadmap.json is invalid (${detail.message})`,
+		activeMilestone: null,
+		allowedFeatureDirectories: [],
+		blocked: true,
+		blockReason: 'invalid_roadmap',
+		errorMessage: detail.message,
+		...(detail.filePath !== undefined ? { errorFilePath: detail.filePath } : {}),
+		...(detail.position !== undefined ? { errorPosition: detail.position } : {}),
+		...(detail.snippet !== undefined ? { errorSnippet: detail.snippet } : {}),
+	};
+}
+
+export function invalidRoadmapNoWork(error: unknown): SelectedWork {
+	const roadmapGate = invalidRoadmapGate(error);
+	return {
+		data: { roadmapGate, totalCandidates: 0 },
+		description: `Roadmap gate blocked coding: roadmap.json is invalid (${roadmapGate.errorMessage})`,
 		id: 'no-work',
 		kind: 'none',
 	};
+}
+
+/**
+ * The no-work answer for a run whose named record can't be built, with the sentence a launch of it
+ * is refused with. Only a roadmap reason carries the gate, which is what records the run as blocked.
+ */
+export function refusedRecordNoWork(
+	plan: RunPlan,
+	allFeatures: Feature[],
+	read: RoadmapRead,
+	gate: null | RoadmapCodingGate,
+): SelectedWork | undefined {
+	const target = explicitFeatureTarget(plan);
+	const refusal = target && recordRefusal(target, allFeatures, read);
+	if (!refusal) return undefined;
+	const byRoadmap = refusal.kind === 'roadmap' || refusal.kind === 'outside-milestone';
+	const roadmapGate = 'error' in read ? invalidRoadmapGate(read.error) : gate;
+	return {
+		data: {
+			recordRefusal: refusal.kind,
+			requestedFeature: refusal.record,
+			...(byRoadmap ? { roadmapGate } : {}),
+			totalCandidates: 0,
+		},
+		description: refusal.sentence,
+		id: 'no-work',
+		kind: 'none',
+	};
+}
+
+/** The sentence of {@link refusedRecordNoWork}, when that is why an iteration was skipped. */
+export function refusedRecordReason(work: SelectedWork | undefined): string | undefined {
+	const data = work?.data as { recordRefusal?: unknown } | undefined;
+	return data?.recordRefusal === undefined ? undefined : work?.description;
 }
 
 function roadmapErrorDetail(error: unknown): {
@@ -165,30 +188,6 @@ function roadmapErrorDetail(error: unknown): {
 		};
 	}
 	return { message: error instanceof Error ? error.message : String(error) };
-}
-
-export function featureTargetBlockedByRoadmap(
-	target: string | undefined,
-	allFeatures: Feature[],
-	gate: null | RoadmapCodingGate,
-): SelectedWork | undefined {
-	if (!target || !gate || gate.blocked || gate.activeMilestone === null) return undefined;
-	const feature = allFeatures.find(
-		(candidate) => candidate.id === target || candidate.directory === target,
-	);
-	if (!feature) return undefined;
-	const featureDirectory = feature.directory ?? feature.id;
-	if (gate.allowedFeatureDirectories.includes(featureDirectory)) return undefined;
-	return {
-		data: {
-			requestedFeature: featureDirectory,
-			roadmapGate: gate,
-			totalCandidates: 0,
-		},
-		description: `Roadmap gate blocked coding: ${featureDirectory} is outside active milestone '${gate.activeMilestone}'`,
-		id: 'no-work',
-		kind: 'none',
-	};
 }
 
 export function milestoneTargetBlockedByRoadmap(

@@ -11,22 +11,8 @@ import type {
 
 import { runsInProcess } from 'aidd-shared/backends/in-process';
 import { resolveRunRuntimeMetadata } from 'aidd-shared/plan/runtime-metadata';
+import { selectMode } from 'aidd-shared/plan/select-mode';
 import { isAbsolute, relative, resolve } from 'node:path';
-
-function selectMode(args: ParsedArgs): AiddMode {
-	if (args.directorMode) return 'director';
-	if (args.auditMode) return 'audit';
-	if (args.interviewMode) return 'interview';
-	if (args.todoMode) return 'todo';
-	if (args.validateMode || args.checkFeatures || args.checkArtifacts) return 'validate';
-	// A directive run executes its supplied prompt verbatim and must not auto-select
-	// or claim a feature from the backlog. This covers every custom-prompt surface —
-	// `--directive` (recipe skill steps), `--prompt`, and `--skill` (which
-	// app.ts compiles into customPrompt) — because compileDirective replaces the
-	// entire base prompt, so coding-mode feature selection has nothing to act on.
-	if (args.directiveMode || args.customPrompt !== undefined) return 'directive';
-	return 'coding';
-}
 
 function phaseForMode(mode: AiddMode, args: ParsedArgs): string {
 	if (args.customPrompt !== undefined) return 'directive';

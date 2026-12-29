@@ -13,7 +13,7 @@ import type { PipelineService } from '../pipelineService.ts';
 import type { SkillLaunchService } from '../skillLaunchService.ts';
 
 import { webLogger } from '../../logger.ts';
-import { ProjectBusyError } from '../errors.ts';
+import { ProjectBusyError, RecordRefusedError } from '../errors.ts';
 
 export interface ScheduledDispatchResult {
 	children: ScheduledExecutionChild[];
@@ -171,7 +171,7 @@ export class ScheduledTaskDispatcher {
 	): Promise<ScheduledDispatchResult> {
 		const children: ScheduledExecutionChild[] = [];
 		const errors: string[] = [];
-		const busy: string[] = [];
+		const leftAlone: string[] = [];
 		for (const { launchDir, recordedPath } of sites) {
 			try {
 				if (target.type === 'recipe') {
@@ -265,15 +265,17 @@ export class ScheduledTaskDispatcher {
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
 				const located = recordedPath === null ? message : `${recordedPath}: ${message}`;
-				// A project already busy with another session or run was left alone on purpose.
-				if (err instanceof ProjectBusyError) busy.push(located);
-				else errors.push(located);
+				// A project already busy with another session or run was left alone on purpose, and so
+				// was one whose named record can't be built now.
+				const onPurpose =
+					err instanceof ProjectBusyError || err instanceof RecordRefusedError;
+				(onPurpose ? leftAlone : errors).push(located);
 			}
 		}
-		// Nothing started and nothing failed: every site was busy, which is a skip, not a failure.
-		if (children.length === 0 && errors.length === 0 && busy.length > 0) {
-			return { children, errors, skipped: busy.join('; ') };
+		// Nothing started and nothing failed: every site was left alone, a skip and not a failure.
+		if (children.length === 0 && errors.length === 0 && leftAlone.length > 0) {
+			return { children, errors, skipped: leftAlone.join('; ') };
 		}
-		return { children, errors: [...errors, ...busy] };
+		return { children, errors: [...errors, ...leftAlone] };
 	}
 }

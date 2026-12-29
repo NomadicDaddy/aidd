@@ -1,7 +1,12 @@
 import { Elysia } from 'elysia';
 
 import { webLogger } from '../logger.ts';
-import { HttpError, ProviderRestingError, StalePreviewError } from '../services/errors.ts';
+import {
+	HttpError,
+	ProviderRestingError,
+	RecordRefusedError,
+	StalePreviewError,
+} from '../services/errors.ts';
 
 /**
  * The body for a refusal the app raised. A coded refusal carries its code beside the message, so a
@@ -11,6 +16,8 @@ import { HttpError, ProviderRestingError, StalePreviewError } from '../services/
  */
 function httpErrorBody(error: HttpError): Record<string, unknown> {
 	if (error instanceof ProviderRestingError) return { ...error.details, error: error.message };
+	if (error instanceof RecordRefusedError)
+		return { code: error.code, error: error.message, record: error.record };
 	if (error instanceof StalePreviewError) return { code: error.code, error: error.message };
 	return { error: error.message };
 }

@@ -922,15 +922,13 @@ describe('orchestrator work results', () => {
 					await readFile(join(store.metadataDir, 'iterations', '001.json'), 'utf8'),
 				) as {
 					summary: string;
-					selectedWork: { data: { incoherentPassing: string[] }; kind: string };
+					selectedWork: { data: { recordRefusal: string }; kind: string };
 				};
-				expect(structured.summary).toContain(id);
-				expect(structured.summary).toContain('passes=true with a non-completed status');
-				expect(structured.summary).not.toContain(
-					'No incomplete coding features are available',
+				expect(structured.summary).toBe(
+					`Record '${id}' is marked as passing while its status is '${status}', so no run builds it.`,
 				);
 				expect(structured.selectedWork.kind).toBe('none');
-				expect(structured.selectedWork.data.incoherentPassing).toEqual([id]);
+				expect(structured.selectedWork.data.recordRefusal).toBe('finished');
 			}
 		},
 		slowOrchestratorTestTimeoutMs,

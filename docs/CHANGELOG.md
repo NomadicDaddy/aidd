@@ -6,6 +6,12 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
+- A launch that names a record that can't be built now is refused at once, with the reason in one sentence. Until now the launch was accepted, a session, a run and often a worktree were made, and the run then ended with a count such as "1 feature(s) are dependency-blocked". The sentence says that the record doesn't exist, is finished, is parked and what it waits for, waits for other records (each with its status), or belongs to a later milestone than the active one.
+    - This holds for a single coding run and for a recipe whose coding step names a record. The launch form shows the sentence beside the record's field and keeps what you entered. A scheduled task or an automatic Director launch records it as the reason nothing started.
+    - `aidd --feature <id>` prints the same sentence and exits 0, as before for a run without work, but no longer writes a run summary for it.
+    - If the record is blocked between the launch and the start, the run still ends without a model call, and its summary is the sentence.
+    - A record can be named by its directory or by its id everywhere. `--feature` with an id that differed from the directory found nothing before.
+
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.
 
 ## [3.14.0] - 2026-12-27

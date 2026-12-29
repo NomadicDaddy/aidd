@@ -32,7 +32,7 @@ user config.
 ## Mode Selection
 
 `--web` and `--mcp` are handled at CLI dispatch (`cli/src/app.ts`) before plan resolution, so
-they are not modes. For everything else, `selectMode` (`cli/src/plan/resolve.ts`) picks one
+they are not modes. For everything else, `selectMode` (`shared/src/plan/select-mode.ts`) picks one
 `AiddMode` from the flags, in this precedence order:
 
 | Mode        | Trigger                                                  |
@@ -70,6 +70,11 @@ Coding-like modes read `.aidd/features/*/feature.json`, then apply:
   with `passes: true`; a dependency reference that matches no record blocks the feature
 - status gating, where `completed`, `passes: true`, `waiting_approval`, `blocked`,
   `awaiting_acceptance` and `deferred` records are skipped
+
+A run that names one record (`--feature`, or `--filter-by id` with a literal value) is checked before it
+writes anything. If the record can't be built now, `aidd` prints the reason in one sentence and exits
+`0`. The panel refuses such a launch with a 409 and the same sentence. The record can be named by its
+id or by its directory.
 
 Eligible candidates sort `in_progress` first, then by ascending `priority` (records without one
 sort last), then by feature directory. Audit findings are skipped in normal coding unless

@@ -134,6 +134,24 @@ export function summarizeFeatures(features: Feature[]): FeatureStats {
 	return stats;
 }
 
+/** What keeps selection from picking a record up, whatever milestone it is in. */
+export type SelectionBlock =
+	{ kind: 'finished' } | { kind: 'parked' } | { kind: 'waiting'; on: string[] };
+
+/**
+ * The one statement of when a record can't be selected. Selection filters on it, and a launch that
+ * names a record asks it (metadata/record-refusal.ts), so the two can't disagree.
+ */
+export function selectionBlock(
+	feature: Feature,
+	allFeatures: Feature[],
+): SelectionBlock | undefined {
+	if (feature.passes === true || feature.status === 'completed') return { kind: 'finished' };
+	if (isFeatureParked(feature) || isFeatureDeferred(feature)) return { kind: 'parked' };
+	const on = unsatisfiedDependencies(feature, allFeatures);
+	return on.length === 0 ? undefined : { kind: 'waiting', on };
+}
+
 /** Full selection ranking (in_progress first, then priority, then id) with every ineligible
  * feature filtered out. Exposed so lease-aware selection can walk past candidates leased by a
  * concurrent run instead of only ever seeing the single top pick. */
@@ -143,12 +161,8 @@ export function selectFeatureCandidates(
 ): Feature[] {
 	const allFeatures = options.allFeatures ?? features;
 	return features
-		.filter((feature) => feature.passes !== true)
-		.filter((feature) => feature.status !== 'completed')
-		.filter((feature) => !isFeatureParked(feature))
-		.filter((feature) => !isFeatureDeferred(feature))
 		.filter((feature) => options.includeAudit || !isAuditFinding(feature))
-		.filter((feature) => dependenciesAreSatisfied(feature, allFeatures))
+		.filter((feature) => selectionBlock(feature, allFeatures) === undefined)
 		.sort((a, b) => {
 			const statusRank = (value: Feature) => (value.status === 'in_progress' ? 0 : 1);
 			const priority = (value: Feature) => Number(value.priority ?? 999);

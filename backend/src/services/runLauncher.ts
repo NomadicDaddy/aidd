@@ -1,6 +1,6 @@
 import type { ResolvedTriumvirateConfig } from 'aidd-shared/config';
 
-import { parseArgs } from 'aidd-shared/args/parse';
+import { parseArgs, type ParsedArgs } from 'aidd-shared/args/parse';
 import { ArgsError } from 'aidd-shared/args/validate';
 import { type BackendName, requireBackendName } from 'aidd-shared/plan/types';
 import { access } from 'node:fs/promises';
@@ -22,6 +22,8 @@ export interface LaunchCommand {
 	 * `[...launcherPrefix, '--detached-spawn', payload]`.
 	 */
 	launcherPrefix: string[];
+	/** `args` as the CLI will read them. */
+	parsed: ParsedArgs;
 	projectName: string;
 }
 
@@ -205,8 +207,9 @@ export async function buildLaunchCommand(
 	}
 	// Use the child's actual parser before launchRun creates any row or transcript. Tokenizing
 	// alone accepts bare audit names, unknown flags and missing values that cannot launch.
+	let parsed: ParsedArgs;
 	try {
-		parseArgs(args.slice(2));
+		parsed = parseArgs(args.slice(2));
 	} catch (err) {
 		if (err instanceof ArgsError) throw new HttpError(err.message, 400);
 		throw err;
@@ -215,6 +218,7 @@ export async function buildLaunchCommand(
 		args,
 		entrypoint,
 		launcherPrefix,
+		parsed,
 		projectName: basename(input.projectDir),
 	};
 }

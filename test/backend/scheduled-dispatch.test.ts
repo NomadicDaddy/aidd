@@ -7,7 +7,7 @@ import type { DirectiveLaunchService } from '../../backend/src/services/directiv
 import type { PipelineService } from '../../backend/src/services/pipelineService.ts';
 import type { SkillLaunchService } from '../../backend/src/services/skillLaunchService.ts';
 
-import { ProjectBusyError } from '../../backend/src/services/errors.ts';
+import { ProjectBusyError, RecordRefusedError } from '../../backend/src/services/errors.ts';
 import { ScheduledTaskDispatcher } from '../../backend/src/services/scheduled/dispatch.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 
@@ -99,6 +99,28 @@ describe('scheduled target dispatch', () => {
 		expect(result.children).toEqual([]);
 		expect(result.errors).toEqual([]);
 		expect(result.skipped).toBe('D:/demo: demo already has an active pipeline session (ps_a)');
+	});
+
+	// A record that can't be built now is why nothing started, and the occurrence says so.
+	test('an occurrence whose recipe names a refused record is skipped with the reason', async () => {
+		const sentence = "Record 'export' is already completed.";
+		const pipeline = {
+			launchRecipe: async () => {
+				throw new RecordRefusedError(sentence, 'export');
+			},
+		} as unknown as PipelineService;
+		const result = await dispatcher({ pipeline }).dispatch({
+			executionId: 'execution',
+			launcher: TEST_LAUNCHER,
+			projectPaths: ['D:/demo'],
+			scope: 'all',
+			target: { applyChanges: true, recipeId: 'recipe', type: 'recipe' },
+			trigger: 'scheduled',
+		});
+
+		expect(result.children).toEqual([]);
+		expect(result.errors).toEqual([]);
+		expect(result.skipped).toBe(`D:/demo: ${sentence}`);
 	});
 
 	test('a busy project beside a started one is reported, and the rest still run', async () => {

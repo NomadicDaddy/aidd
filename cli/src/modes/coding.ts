@@ -3,6 +3,7 @@ import type { ModeContext, ModeHandler, ModeResult, SelectedWork } from 'aidd-sh
 import type { RunPlan } from 'aidd-shared/plan/types';
 
 import { buildFeatureNeighborhood, featureNodeId } from 'aidd-shared/metadata/features';
+import { roadmapGateDetail } from 'aidd-shared/metadata/record-refusal';
 import { parkedWorkMarker } from 'aidd-shared/runs/outcome';
 
 import { createPlanBackedMode } from './base.ts';
@@ -12,10 +13,10 @@ import { createSetupProgressTracker, processPhaseResult } from './coding/phase-r
 import {
 	explicitFeatureTarget,
 	featureQuery,
-	featureTargetBlockedByRoadmap,
 	invalidRoadmapNoWork,
 	milestoneTargetBlockedByRoadmap,
-	roadmapGateDetail,
+	refusedRecordNoWork,
+	refusedRecordReason,
 	roadmapNoWork,
 	roadmapScopedQuery,
 	type RoadmapScopedQuery,
@@ -91,6 +92,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 
 			const allFeatures = await context.store.listFeatures({ includeAudit: true });
 			const query = featureQuery(plan);
+			const refused = refusedRecordReason(result.selectedWork);
 			let scoped: RoadmapScopedQuery;
 			try {
 				scoped = await roadmapScopedQuery(context, query, allFeatures);
@@ -107,14 +109,17 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 						},
 					},
 					complete: true,
-					summary: `coding blocked because roadmap.json is invalid (${message})`,
+					summary:
+						refused ?? `coding blocked because roadmap.json is invalid (${message})`,
 				};
 			}
 			if (scoped.gate?.blocked) {
 				return {
 					artifacts: { roadmapGate: scoped.gate },
 					complete: true,
-					summary: `coding blocked by roadmap gate: ${scoped.gate.blockReason} — ${roadmapGateDetail(scoped.gate)}`,
+					summary:
+						refused ??
+						`coding blocked by roadmap gate: ${scoped.gate.blockReason} — ${roadmapGateDetail(scoped.gate)}`,
 				};
 			}
 			const features = await context.store.listFeatures(scoped.query);
@@ -206,17 +211,16 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 			try {
 				scoped = await roadmapScopedQuery(context, query, allFeatures);
 			} catch (err) {
-				return invalidRoadmapNoWork(err);
+				return (
+					refusedRecordNoWork(plan, allFeatures, { error: err }, null) ??
+					invalidRoadmapNoWork(err)
+				);
 			}
+			const refused = refusedRecordNoWork(plan, allFeatures, scoped, scoped.gate);
+			if (refused) return refused;
 			if (scoped.gate?.blocked) return roadmapNoWork(scoped.gate);
 			const roadmapMilestoneBlock = milestoneTargetBlockedByRoadmap(plan, scoped.gate);
 			if (roadmapMilestoneBlock) return roadmapMilestoneBlock;
-			const roadmapTargetBlock = featureTargetBlockedByRoadmap(
-				explicitFeatureTarget(plan),
-				allFeatures,
-				scoped.gate,
-			);
-			if (roadmapTargetBlock) return roadmapTargetBlock;
 			const features = await context.store.listFeatures(scoped.query);
 			const breakdown = featureWorkBreakdown(
 				features,

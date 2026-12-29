@@ -13,6 +13,7 @@ import type { DirectorSuggestionLaunch } from '../../backend/src/services/direct
 
 import { autoLaunchCycleSuggestions } from '../../backend/src/services/director/suggestionAutoLaunch.ts';
 import { SuggestionClaimLostError } from '../../backend/src/services/director/suggestionService.ts';
+import { RecordRefusedError } from '../../backend/src/services/errors.ts';
 
 /**
  * The bounded suggestion decision inside Director autopilot.
@@ -385,6 +386,21 @@ describe('losing a race to a person is an ordinary outcome, not a failure', () =
 		const outcome = await autoLaunchCycleSuggestions(deps, 'cycle_1');
 		expect(outcome?.launched).toEqual([]);
 		expect(outcome?.skipped.map((skip) => skip.code)).toEqual(['claim_lost']);
+	});
+
+	test('a pick whose record can’t be built records the sentence as its reason', async () => {
+		const sentence = "Record 'export' is already completed.";
+		const { deps } = harness({
+			launch: () => {
+				throw new RecordRefusedError(sentence, 'export');
+			},
+			pending: [candidate()],
+		});
+		const outcome = await autoLaunchCycleSuggestions(deps, 'cycle_1');
+		expect(outcome?.launched).toEqual([]);
+		expect(outcome?.skipped.map(({ code, reason }) => ({ code, reason }))).toEqual([
+			{ code: 'record_refused', reason: sentence },
+		]);
 	});
 
 	test('a launch that fails for any other reason leaves the cycle standing', async () => {

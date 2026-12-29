@@ -122,13 +122,11 @@ export function RunsPage() {
 					onLaunch={form.submitLaunch}
 					onLaunchTargetChange={form.setPrimaryTarget}
 					onModeChange={form.setMode}
-					onProjectDirChange={(value) => {
-						form.setProjectDir(value);
-						if (value) form.setProjectError(false);
-					}}
+					onProjectDirChange={form.chooseProjectDir}
 					projectDir={form.projectDir}
 					projectError={form.projectError}
 					projects={page.projectList}
+					recordRefusal={form.recordRefusal}
 					selectedLaunchProject={page.selectedLaunchProject}
 				/>
 				{form.mode === 'triumvirate' && (

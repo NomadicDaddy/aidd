@@ -12,7 +12,12 @@ import { useProjectNames } from '../../hooks/useProjects.ts';
 import { useRecipes } from '../../hooks/useRecipes.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
 import { autoParameters } from '../../lib/recipeParameters.ts';
-import { recipeLaunchBlocker, resolveRecipeLaunchProject } from './recipe-launch.ts';
+import { readRecordRefusal } from '../../lib/recordRefusal.ts';
+import {
+	recipeLaunchBlocker,
+	recipeRecordRefusal,
+	resolveRecipeLaunchProject,
+} from './recipe-launch.ts';
 import { RecipeLaunchForm } from './RecipeLaunchForm.tsx';
 
 export function RecipeLaunchPanel({
@@ -74,6 +79,8 @@ export function RecipeLaunchPanel({
 			{ hold, id: recipe.id, launchTarget, parameters, projectDir: targetProject.path },
 			{
 				onError: (error) => {
+					// The form says it beside the field that names the record.
+					if (readRecordRefusal(error)) return;
 					toast.error('Launch failed', {
 						description:
 							error instanceof Error ? error.message : 'Unknown launch error.',
@@ -160,6 +167,11 @@ export function RecipeLaunchPanel({
 					projectDir={targetProject?.path ?? ''}
 					projects={projectOptions}
 					recipe={recipe}
+					recordRefusal={recipeRecordRefusal(recipes.launchRecipe, {
+						id: recipe.id,
+						parameters,
+						projectDir: targetProject?.path ?? '',
+					})}
 					setParameters={setParameters}
 				/>
 			</Card>

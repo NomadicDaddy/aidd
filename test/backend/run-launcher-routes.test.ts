@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { WebContext } from '../../backend/src/context.ts';
@@ -9,6 +8,7 @@ import type { TelemetryService } from '../../backend/src/services/telemetryServi
 import { pipelineSessions, runs } from '../../backend/src/db/schema.ts';
 import { encodeProjectId } from '../../backend/src/paths.ts';
 import { createRunsRoutes } from '../../backend/src/routes/runs.ts';
+import { treeHash } from '../_helpers/record-refusals.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { createTestServer } from './_helpers/web-test-server.ts';
@@ -26,22 +26,6 @@ function post(path: string, body?: unknown): Request {
 			: { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
 		method: 'POST',
 	});
-}
-
-async function treeHash(dir: string): Promise<string> {
-	const hash = createHash('sha256');
-	const walk = async (current: string): Promise<void> => {
-		for (const entry of (await readdir(current, { withFileTypes: true })).sort((a, b) =>
-			a.name.localeCompare(b.name),
-		)) {
-			const full = join(current, entry.name);
-			hash.update(full);
-			if (entry.isDirectory()) await walk(full);
-			else hash.update(await readFile(full));
-		}
-	};
-	await walk(dir);
-	return hash.digest('hex');
 }
 
 describe('launch routes that name nobody', () => {

@@ -7,6 +7,7 @@ import { createFeatureLeaseService } from 'aidd-shared/metadata/feature-leases';
 import { runStopFilePath } from 'aidd-shared/metadata/paths';
 import { resolveMilestone, UnknownMilestoneError } from 'aidd-shared/metadata/roadmap';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
+import { orchestratorExitCodes } from 'aidd-shared/orchestrator/exit-codes';
 import { readAiddVersion, resolveAiddRunProvenance } from 'aidd-shared/run-provenance-resolve';
 import { leavesProjectAlone } from 'aidd-shared/runs/isolation';
 import { resolveRootDir } from 'aidd-shared/runtime';
@@ -37,10 +38,7 @@ import {
 	worktreeRequest,
 } from './orchestrator/run/worktree-run-setup.ts';
 import { resolveRunPlan } from './plan/resolve.ts';
-import {
-	checkExplicitCompletedFeature,
-	writeCompletedFeatureRunSummary,
-} from './preflight-completed.ts';
+import { settleNamedRecord } from './preflight-record.ts';
 import {
 	applyInitialPhaseDetection,
 	assertProjectForRun,
@@ -105,9 +103,15 @@ export async function run(argv: string[]): Promise<number> {
 			return 0;
 		}
 		const external = resolveExternalRunContext();
+		const store = new FileAiddStore(plan.projectDir);
+		// Before anything is named, taken or written, so a refused run leaves the project as it was.
+		const refusal = await settleNamedRecord(plan, store, external.runId !== undefined);
+		if (refusal !== undefined) {
+			console.log(refusal);
+			return orchestratorExitCodes.success;
+		}
 		const start = await beginRunCheckout(plan, leavesProjectAlone(args), external.runId);
 		checkout = start;
-		const store = new FileAiddStore(plan.projectDir);
 		// A validate run must not change the project's git state (BEH-006): rootDir installs the history
 		// guard, which staged .githooks and set core.hooksPath in a repo only being checked (2026-09-30).
 		await ensureMetadata(
@@ -115,14 +119,6 @@ export async function run(argv: string[]): Promise<number> {
 			plan.mode === 'validate' || plan.mode === 'audit' ? undefined : rootDir,
 			plan.writeAllowlist,
 		);
-		if (plan.mode === 'coding') {
-			const completedCheck = await checkExplicitCompletedFeature(plan, store);
-			if (completedCheck !== undefined) {
-				await writeCompletedFeatureRunSummary(store, plan, completedCheck, aiddProvenance);
-				console.log(completedCheck.message);
-				return 0;
-			}
-		}
 		await applyInitialPhaseDetection(plan);
 		if (plan.prompt.milestone && plan.scope.milestone) {
 			try {

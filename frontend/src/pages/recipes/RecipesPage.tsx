@@ -22,8 +22,13 @@ import { reportFailure } from '../../lib/failureToast.ts';
 import { filterRegister } from '../../lib/filterFields.ts';
 import { liveSearchParams } from '../../lib/liveSearchParams.ts';
 import { autoParameters } from '../../lib/recipeParameters.ts';
+import { readRecordRefusal } from '../../lib/recordRefusal.ts';
 import { usePrefsStore } from '../../stores/prefsStore.ts';
-import { recipeLaunchBlocker, resolveRecipeLaunchProject } from './recipe-launch.ts';
+import {
+	recipeLaunchBlocker,
+	recipeRecordRefusal,
+	resolveRecipeLaunchProject,
+} from './recipe-launch.ts';
 import { RecipeCard, RecipeTable } from './RecipeGrid.tsx';
 import { RecipeQuickLaunchPanel } from './RecipeQuickLaunchPanel.tsx';
 import { RecipesFilterToolbar } from './RecipesFilterToolbar.tsx';
@@ -103,6 +108,7 @@ export function RecipesPage() {
 				defaults[parameter.name] = parameter.defaultValue;
 		}
 		launchTriggerRef.current = trigger;
+		recipes.launchRecipe.reset();
 		setSelectedRecipe(recipe);
 		setLaunchTarget({});
 		setHold(false);
@@ -133,7 +139,10 @@ export function RecipesPage() {
 				projectDir: targetProject.path,
 			},
 			{
-				onError: reportFailure('Launching the recipe'),
+				onError: (error) => {
+					// The form says it beside the field that names the record.
+					if (!readRecordRefusal(error)) reportFailure('Launching the recipe')(error);
+				},
 				onSuccess: (session) => {
 					toast.success('Pipeline session started');
 					// Land in the unified Runs feed with the new session selected and expanded;
@@ -196,6 +205,11 @@ export function RecipesPage() {
 					projectDir={projectDir}
 					projects={projectOptions}
 					recipe={selectedRecipe}
+					recordRefusal={recipeRecordRefusal(recipes.launchRecipe, {
+						id: selectedRecipe.id,
+						parameters,
+						projectDir: targetProject?.path ?? '',
+					})}
 					setParameters={setParameters}
 					setProjectDir={setProjectDir}
 				/>

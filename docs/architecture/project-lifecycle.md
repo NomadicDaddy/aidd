@@ -121,6 +121,12 @@ gate (see §8) and, if blocked, returns a no-work result. `selectFeatureCandidat
   a parked status (`waiting_approval`, `blocked` or `awaiting_acceptance`), where
   `status === 'deferred'`, or whose dependencies aren't
   all satisfied. Audit findings are excluded unless `includeAudit` is set (see §7).
+
+    `selectionBlock` in the same file states this filter once. `recordRefusal`
+    (`shared/src/metadata/record-refusal.ts`) asks it, and the roadmap gate, about the one record a
+    run names. The run and recipe launches and the CLI refuse with its sentence before anything
+    starts, and `selectWork` ends a run with it when the record was blocked after the launch.
+
 - **Sort**: `in_progress` first (so started work resumes), then ascending numeric
   `priority` (default 999), then feature directory as a stable tiebreak.
 
@@ -150,15 +156,15 @@ committing the attributed work; see [Completion recovery](../reference/what-aidd
 
 ## 7. Audit and findings
 
-`selectMode` (`cli/src/plan/resolve.ts`) returns `audit` mode for `--audit` and `--audit-all`;
+`selectMode` (`shared/src/plan/select-mode.ts`) returns `audit` mode for `--audit` and `--audit-all`;
 no config setting selects it. Findings are stored as ordinary `feature.json` files whose IDs
 take the shape `audit-<type>-<digits>-<slug>` — one of the alternatives allowed by the general
 `FEATURE_ID_PATTERN` (`shared/src/metadata/features/types.ts`), which validates every feature
 ID, not just findings. `isAuditFinding` (`shared/src/metadata/features/query.ts`) treats a
 feature as a finding when it carries an `auditSource` field **or** its ID matches that prefix
 regex, and normal coding excludes them so they don't interrupt planned work. `featureQuery`
-(`cli/src/modes/coding/selection.ts`) sets `includeAudit` only when the run asks for findings: it
-targets one by ID (`--feature` or an `id` filter whose value starts with `audit-`), or it passes
+(`cli/src/modes/coding/selection.ts`) sets `includeAudit` only when the run names a record (`--feature` or a
+literal `id` filter, which may be a finding), filters on `audit-…` ids, or passes
 `--audit-findings [SOURCE]`, which also limits selection to findings and, given a source,
 to the findings whose `auditSource` matches it. Reports are written under
 `.aidd/audit-reports/`. See

@@ -11,9 +11,10 @@ import { HttpError } from '../errors.ts';
 import { heldBaseMisuse } from './heldBase.ts';
 import { type HoldCatalog, stepRefusal } from './heldStep.ts';
 import { configString, configStringRecord, substituteConfig } from './helpers.ts';
+import { shouldRunRecipeStep } from './recipeFrame.ts';
 import { maxRecipeDepth } from './types.ts';
 
-interface RecipeStep {
+export interface RecipeStep {
 	/** Its config as it would run, with the recipe's parameters filled in. */
 	config: Record<string, RecipeConfigValue>;
 	/** The step, with the recipes it is nested in. */
@@ -23,6 +24,8 @@ interface RecipeStep {
 	/** A session that holds leaves it out, by its own setting or that of a step it is nested in. */
 	skipped: boolean;
 	step: RecipeStepDefinition;
+	/** Its `when`, or that of a step it is nested in, doesn't hold, so it is recorded as skipped. */
+	unmet: boolean;
 }
 
 interface Frame {
@@ -32,11 +35,12 @@ interface Frame {
 	path: string;
 	recipe: RecipeDefinition;
 	skipped: boolean;
+	unmet: boolean;
 }
 
 async function nestedSteps(
 	frame: Frame,
-	{ config, label, onlyHeld, skipped }: RecipeStep,
+	{ config, label, onlyHeld, skipped, unmet }: RecipeStep,
 	catalog: HoldCatalog,
 ): Promise<RecipeStep[]> {
 	const name = configString(config, 'recipeName') ?? '';
@@ -50,7 +54,7 @@ async function nestedSteps(
 	const parameters = { ...defaults, ...passed };
 	const path = `${label} > `;
 	const depth = frame.depth + 1;
-	return allSteps({ depth, onlyHeld, parameters, path, recipe, skipped }, catalog);
+	return allSteps({ depth, onlyHeld, parameters, path, recipe, skipped, unmet }, catalog);
 }
 
 // Every step of the recipe, nested recipes included. One behind a `when` counts, since a refusal has
@@ -61,20 +65,29 @@ async function allSteps(frame: Frame, catalog: HoldCatalog): Promise<RecipeStep[
 		const config = substituteConfig(step.configJson, frame.parameters);
 		const skipped = frame.skipped || step.whenHeld === 'skip';
 		const onlyHeld = frame.onlyHeld || step.whenHeld === 'only';
-		const one = { config, label: `${frame.path}${step.name}`, onlyHeld, skipped, step };
+		const unmet = frame.unmet || !shouldRunRecipeStep(step, frame.parameters);
+		const label = `${frame.path}${step.name}`;
+		const one = { config, label, onlyHeld, skipped, step, unmet };
 		steps.push(one);
 		if (step.stepType === 'recipe-ref') steps.push(...(await nestedSteps(frame, one, catalog)));
 	}
 	return steps;
 }
 
-function stepsOf(
+/**
+ * Every step a recipe would reach, nested recipes included, each with its parameters filled in.
+ * @param recipe The recipe.
+ * @param parameters The session's resolved parameters.
+ * @param catalog Where nested recipes are looked up.
+ * @returns The steps in the order they run.
+ */
+export function stepsOf(
 	recipe: RecipeDefinition,
 	parameters: Record<string, string>,
 	catalog: HoldCatalog,
 ): Promise<RecipeStep[]> {
-	const frame = { depth: 0, onlyHeld: false, parameters, path: '', recipe, skipped: false };
-	return allSteps(frame, catalog);
+	const own = { onlyHeld: false, skipped: false, unmet: false };
+	return allSteps({ ...own, depth: 0, parameters, path: '', recipe }, catalog);
 }
 
 // A step that only a session with held work runs can't be what makes it hold.
@@ -124,6 +137,16 @@ export async function recipeHoldOption(
 	return { required: requiresHold(steps), ...(unavailable === undefined ? {} : { unavailable }) };
 }
 
+/** A recipe launch whose parameters are resolved and that has written nothing yet. */
+export interface RecipeLaunch {
+	catalog: HoldCatalog;
+	hold: boolean;
+	metadataOnly: boolean;
+	parameters: Record<string, string>;
+	projectDir: string;
+	recipe: RecipeDefinition;
+}
+
 /**
  * Whether a recipe launch holds its work for review: the person asked, or one of its steps requires
  * it. A launch that should hold but couldn't keep everything off main is refused, naming the step.
@@ -138,14 +161,7 @@ export async function recipeHoldOption(
  * @returns True when the session holds.
  * @throws {HttpError} When it can't be launched this way. Nothing has run.
  */
-export async function recipeHolds(launch: {
-	catalog: HoldCatalog;
-	hold: boolean;
-	metadataOnly: boolean;
-	parameters: Record<string, string>;
-	projectDir: string;
-	recipe: RecipeDefinition;
-}): Promise<boolean> {
+export async function recipeHolds(launch: RecipeLaunch): Promise<boolean> {
 	const { catalog, parameters, projectDir, recipe } = launch;
 	const steps = await stepsOf(recipe, parameters, catalog);
 	refuseMisusedBase(recipe, steps);

@@ -27,6 +27,20 @@ export class ProjectBusyError extends HttpError {
 	}
 }
 
+/**
+ * A launch refused because the record it names can't be built now. The body carries the record as
+ * it was named, so the launch form can show the sentence beside the field that holds it.
+ */
+export class RecordRefusedError extends HttpError {
+	readonly code = 'record_refused';
+	readonly record: string;
+	constructor(message: string, record: string) {
+		super(message, 409);
+		this.name = 'RecordRefusedError';
+		this.record = record;
+	}
+}
+
 export interface ProviderRestingDetails {
 	/** Where a relaunch can go instead: the first substitute not resting, if any. */
 	alternative: null | string;

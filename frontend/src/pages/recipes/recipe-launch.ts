@@ -5,6 +5,7 @@ import type {
 } from '../../api/types.ts';
 
 import { autoParameters } from '../../lib/recipeParameters.ts';
+import { readRecordRefusal } from '../../lib/recordRefusal.ts';
 
 /**
  * The one prerequisite every Launch button on the catalog shares.
@@ -43,6 +44,52 @@ export function recipeLaunchBlocker(
 	if (missing.length === 1)
 		return `Enter ${missing[0]?.name ?? 'the required parameter'} before starting this recipe.`;
 	return `Complete the required parameters (${missing.map((parameter) => parameter.name).join(', ')}) before starting this recipe.`;
+}
+
+/** Why the last launch was refused over its record, and the field that holds that record. */
+export interface RecipeRecordRefusal {
+	message: string;
+	/** The parameter that named the record, or null when the recipe itself names it. */
+	parameter: null | string;
+}
+
+interface RecipeLaunchAttempt {
+	id: string;
+	parameters?: Record<string, string>;
+	projectDir: string;
+}
+
+/**
+ * What the launch form says about a refused record. It lasts while the form still holds what was
+ * refused: another project, or another value in the record's field, is a new question.
+ * @param launch The launch mutation: its error and what it sent.
+ * @param launch.error What the server answered.
+ * @param launch.variables The launch that was refused.
+ * @param form What the form holds now.
+ * @returns The refusal to show, or null.
+ */
+export function recipeRecordRefusal(
+	launch: { error: unknown; variables: RecipeLaunchAttempt | undefined },
+	form: RecipeLaunchAttempt,
+): null | RecipeRecordRefusal {
+	const refusal = readRecordRefusal(launch.error);
+	const sent = launch.variables;
+	if (!refusal || sent?.id !== form.id || sent.projectDir !== form.projectDir) return null;
+	const parameter = parameterHolding(refusal.record, sent.parameters);
+	const changed = parameter !== null && form.parameters?.[parameter] !== refusal.record;
+	return changed ? null : { message: refusal.message, parameter };
+}
+
+function parameterHolding(record: string, parameters: Record<string, string> = {}): null | string {
+	return Object.keys(parameters).find((name) => parameters[name] === record) ?? null;
+}
+
+/** The refusal's message, when it belongs to this parameter's field. */
+export function refusalAt(
+	refusal: null | RecipeRecordRefusal | undefined,
+	parameter: string,
+): null | string {
+	return refusal?.parameter === parameter ? refusal.message : null;
 }
 
 /** Said beside Schedule while the person's own tick keeps it off. */

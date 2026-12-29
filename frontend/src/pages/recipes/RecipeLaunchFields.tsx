@@ -3,15 +3,17 @@ import type { RecipeDefinition } from '../../api/types.ts';
 import { FieldRow } from '../../components/ui/field.tsx';
 import { Input } from '../../components/ui/input.tsx';
 import { autoParameters } from '../../lib/recipeParameters.ts';
-import { isRequiredRecipeParameter } from './recipe-launch.ts';
+import { isRequiredRecipeParameter, type RecipeRecordRefusal, refusalAt } from './recipe-launch.ts';
 
 export function RecipeLaunchFields({
 	parameters,
 	recipe,
+	recordRefusal,
 	setParameters,
 }: {
 	parameters: Record<string, string>;
 	recipe: RecipeDefinition;
+	recordRefusal: null | RecipeRecordRefusal | undefined;
 	setParameters: (update: (current: Record<string, string>) => Record<string, string>) => void;
 }) {
 	const userParameters = recipe.parameters.filter(
@@ -43,6 +45,7 @@ export function RecipeLaunchFields({
 					: `${description}.`;
 				return (
 					<FieldRow
+						error={refusalAt(recordRefusal, parameter.name)}
 						hint={`${descriptionSentence}${required ? ' Required to start this recipe.' : ''}`}
 						key={parameter.name}
 						label={

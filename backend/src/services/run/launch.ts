@@ -33,6 +33,7 @@ import { launchesInWorktree, type RunHold } from './launchHold.ts';
 import { failLaunch, releaseRunSlot } from './launchReservation.ts';
 import { resolveLaunchRest, withoutLaunchTarget } from './launchRest.ts';
 import { guardPendingProjectStop } from './launchStopGuard.ts';
+import { refuseUnbuildableRun } from './namedRecord.ts';
 import { getRun } from './queries.ts';
 import { type RunTailWatcher } from './tailWatcher.ts';
 import { canonicalRunProjectName } from './types.ts';
@@ -179,6 +180,11 @@ export async function launchRun(
 			),
 		},
 	);
+	// A recipe's record was checked when the session started. One that is blocked since then is left to
+	// the step's own run, which ends without work and says why, rather than failing the step.
+	if (input.pipelineSessionId === undefined) {
+		await refuseUnbuildableRun(projectDir, command.parsed);
+	}
 	const aiddProvenance = await resolveAiddRunProvenance(ctx.rootDir);
 	const runId = createRunId();
 	const startedAt = Date.now();

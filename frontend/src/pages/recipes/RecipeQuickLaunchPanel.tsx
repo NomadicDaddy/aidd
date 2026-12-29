@@ -9,7 +9,11 @@ import { CardHeader } from '../../components/ui/card.tsx';
 import { Dialog, DialogPanel } from '../../components/ui/dialog.tsx';
 import { cn } from '../../lib/cn.ts';
 import { autoParameters } from '../../lib/recipeParameters.ts';
-import { type RecipeLaunchProject, resolveRecipeLaunchProject } from './recipe-launch.ts';
+import {
+	type RecipeLaunchProject,
+	type RecipeRecordRefusal,
+	resolveRecipeLaunchProject,
+} from './recipe-launch.ts';
 import { RecipeLaunchForm } from './RecipeLaunchForm.tsx';
 
 export function RecipeQuickLaunchPanel({
@@ -26,6 +30,7 @@ export function RecipeQuickLaunchPanel({
 	projectDir,
 	projects,
 	recipe,
+	recordRefusal,
 	setParameters,
 	setProjectDir,
 }: {
@@ -42,6 +47,7 @@ export function RecipeQuickLaunchPanel({
 	projectDir: string;
 	projects: RecipeLaunchProject[];
 	recipe: RecipeDefinition;
+	recordRefusal?: null | RecipeRecordRefusal | undefined;
 	setParameters: (update: (current: Record<string, string>) => Record<string, string>) => void;
 	setProjectDir: (projectDir: string) => void;
 }) {
@@ -95,6 +101,7 @@ export function RecipeQuickLaunchPanel({
 					projectDir={targetProject?.path ?? ''}
 					projects={projects}
 					recipe={recipe}
+					recordRefusal={recordRefusal}
 					setParameters={setParameters}
 				/>
 			</DialogPanel>

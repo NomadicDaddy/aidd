@@ -6,7 +6,7 @@ feature context determine the final prompt.
 ## Selection Order
 
 The CLI parser records flags, then `resolveRunPlan` (`cli/src/plan/resolve.ts`) selects the plan
-shape. `selectMode` takes the **first** matching branch, in this order:
+shape. `selectMode` (`shared/src/plan/select-mode.ts`) takes the **first** matching branch, in this order:
 
 | Trigger                                               | Mode        | Prompt behavior                                                                        |
 | ----------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------- |
@@ -52,10 +52,13 @@ Ineligible features are filtered out before ranking (`selectFeatureCandidates` i
 - Features with `passes: true` or `status: completed` are skipped.
 - `waiting_approval`, `blocked` and `awaiting_acceptance` features are skipped.
 - `deferred` features are skipped.
-- Audit-finding features are skipped unless the run targets one explicitly (`--feature audit-…`,
-  or `--filter-by id --filter audit-…`) or opts into the sweep with `--audit-findings [SOURCE]`.
+- Audit-finding features are skipped unless the run names one (`--feature …`, or
+  `--filter-by id --filter …`), filters on `audit-…` ids, or opts into the sweep with `--audit-findings [SOURCE]`.
 - A feature with unmet dependencies is skipped until every dependency is `status: completed` **and**
   `passes: true`.
+
+A run that names one record is told which of these rules skips it, or that the record is outside the
+active milestone or doesn't exist, before it starts (`shared/src/metadata/record-refusal.ts`).
 
 What survives is ranked `in_progress` first, then by ascending `priority`, then by directory or id.
 

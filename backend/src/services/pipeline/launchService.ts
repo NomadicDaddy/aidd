@@ -25,8 +25,8 @@ import { recordDataMovement } from '../dataMovementTrace.ts';
 import { ProjectBusyError } from '../errors.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
-import { recipeHolds } from './heldRecipe.ts';
 import { createPipelineSessionId, parseSessionParameters, resolveParameters } from './helpers.ts';
+import { checkRecipeLaunch } from './launchChecks.ts';
 import { normalizeLaunchTarget, resumedLaunch } from './launchTarget.ts';
 import { holdSessionApp } from './sessionApp.ts';
 import { PipelineSessionExecutor } from './sessionExecutor.ts';
@@ -102,7 +102,7 @@ export class LaunchService {
 				);
 			}
 		}
-		const hold = await recipeHolds({
+		const hold = await checkRecipeLaunch({
 			catalog: this.recipeService,
 			hold: input.hold === true,
 			metadataOnly,

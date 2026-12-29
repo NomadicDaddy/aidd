@@ -3,13 +3,14 @@ import { useId } from 'react';
 
 import type { RecipeDefinition } from '../../api/types.ts';
 import type { LaunchTargetValue } from '../../api/types/launchDefaults.ts';
-import type { RecipeLaunchProject } from './recipe-launch.ts';
+import type { RecipeLaunchProject, RecipeRecordRefusal } from './recipe-launch.ts';
 
 import { HoldForReviewField } from '../../components/shared/HoldForReviewField.tsx';
 import { LaunchTargetControl } from '../../components/shared/LaunchTargetControl.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { DialogBody, DialogFooter } from '../../components/ui/dialog.tsx';
 import { cn } from '../../lib/cn.ts';
+import { fieldErrorClass } from '../../lib/formStyles.ts';
 import { toneText } from '../../lib/tones.ts';
 import { RecipeLaunchFields } from './RecipeLaunchFields.tsx';
 import { RecipeProjectField } from './RecipeProjectField.tsx';
@@ -31,6 +32,8 @@ interface RecipeLaunchFormProps {
 	projectDir: string;
 	projects: RecipeLaunchProject[];
 	recipe: RecipeDefinition;
+	/** Why the last launch was refused over the record it names. */
+	recordRefusal?: null | RecipeRecordRefusal | undefined;
 	setParameters: (update: (current: Record<string, string>) => Record<string, string>) => void;
 }
 
@@ -53,6 +56,16 @@ function RecipeHoldField({ hold, onChange, recipe }: RecipeHoldFieldProps) {
  * breakpoint, readiness message, and action, so entering from a recipe row or its detail page
  * cannot silently change what is configured or how the operator backs out.
  */
+// A record the recipe's own steps name has no field to stand beside.
+function FieldlessRefusal({ refusal }: { refusal: null | RecipeRecordRefusal | undefined }) {
+	if (refusal?.parameter !== null) return null;
+	return (
+		<p className={fieldErrorClass} role="alert">
+			{refusal.message}
+		</p>
+	);
+}
+
 export function RecipeLaunchForm({
 	compact,
 	hold,
@@ -69,6 +82,7 @@ export function RecipeLaunchForm({
 	projectDir,
 	projects,
 	recipe,
+	recordRefusal,
 	setParameters,
 }: RecipeLaunchFormProps) {
 	const readinessId = useId();
@@ -83,9 +97,11 @@ export function RecipeLaunchForm({
 				<RecipeLaunchFields
 					parameters={parameters}
 					recipe={recipe}
+					recordRefusal={recordRefusal}
 					setParameters={setParameters}
 				/>
 			</div>
+			<FieldlessRefusal refusal={recordRefusal} />
 			<LaunchTargetControl
 				label="Launch target"
 				onChange={onLaunchTargetChange}

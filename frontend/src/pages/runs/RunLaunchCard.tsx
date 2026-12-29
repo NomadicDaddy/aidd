@@ -14,6 +14,40 @@ import { selectClass } from '../../lib/formStyles.ts';
 import { toneText } from '../../lib/tones.ts';
 import { AuditRunSelection } from './AuditRunSelection.tsx';
 
+function RecordRefusal({ message }: { message: null | string }) {
+	if (message === null) return null;
+	return (
+		<p className={`text-xs ${toneText.red}`} id="launch-record-refusal" role="alert">
+			{message}
+		</p>
+	);
+}
+
+function ExtraArgsField({
+	onChange,
+	refused,
+	value,
+}: {
+	onChange: (value: string) => void;
+	refused: boolean;
+	value: string;
+}) {
+	return (
+		<label className="flex max-w-[68ch] min-w-56 flex-1 flex-col gap-1 text-xs text-muted-foreground">
+			Additional CLI args
+			<Input
+				aria-describedby={refused ? 'launch-record-refusal' : undefined}
+				aria-invalid={refused || undefined}
+				aria-label="Additional CLI args"
+				className="w-full"
+				onChange={(event) => onChange(event.target.value)}
+				placeholder="Additional CLI args (e.g. --timeout 43200)"
+				value={value}
+			/>
+		</label>
+	);
+}
+
 export function RunLaunchCard({
 	auditName,
 	disabled,
@@ -29,6 +63,7 @@ export function RunLaunchCard({
 	projectDir,
 	projectError,
 	projects,
+	recordRefusal,
 	selectedLaunchProject,
 }: {
 	auditName: string;
@@ -45,6 +80,8 @@ export function RunLaunchCard({
 	projectDir: string;
 	projectError: boolean;
 	projects: { id: string; name: string; path: string }[];
+	/** Why the last launch was refused over the record its args name. */
+	recordRefusal: null | string;
 	selectedLaunchProject: { name: string; path: string } | undefined;
 }) {
 	return (
@@ -109,16 +146,11 @@ export function RunLaunchCard({
 				{mode === 'audit' && (
 					<AuditRunSelection onChange={onAuditNameChange} value={auditName} />
 				)}
-				<label className="flex max-w-[68ch] min-w-56 flex-1 flex-col gap-1 text-xs text-muted-foreground">
-					Additional CLI args
-					<Input
-						aria-label="Additional CLI args"
-						className="w-full"
-						onChange={(event) => onExtraArgsChange(event.target.value)}
-						placeholder="Additional CLI args (e.g. --timeout 43200)"
-						value={extraArgs}
-					/>
-				</label>
+				<ExtraArgsField
+					onChange={onExtraArgsChange}
+					refused={recordRefusal !== null}
+					value={extraArgs}
+				/>
 				<div className="flex flex-wrap items-center gap-3 sm:ml-auto">
 					{/* Triumvirate launches configure all four roles in the dedicated panel below. */}
 					{mode !== 'triumvirate' ? (
@@ -141,6 +173,7 @@ export function RunLaunchCard({
 					Select a project before launching
 				</p>
 			)}
+			<RecordRefusal message={recordRefusal} />
 			{selectedLaunchProject && (
 				// Only the resolved path: 'Selected: {name}' restated the value the select
 				// already displays, in a third teal that competed with the Launch button.

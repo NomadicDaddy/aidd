@@ -121,6 +121,10 @@ async function pipelineSessionsBody(db: WebDatabase): Promise<unknown> {
 	return { nextCursor: page.nextCursor, sessions: page.items };
 }
 
+async function waitingSessionsBody(db: WebDatabase): Promise<unknown> {
+	return { sessions: await new ReportBuilder(db).listWaitingSessions() };
+}
+
 function dashboardSummaryBody(): unknown {
 	const fleet = makeDashboardFleet();
 	return buildDashboardSummary(fleet, makeDashboardPortStatus(fleet));
@@ -146,6 +150,7 @@ export async function createInitialEndpointBuilders(): Promise<Map<string, Endpo
 		['/api/v1/director/profile', async () => ({ profile: await profileService.getProfile() })],
 		['/api/v1/director/suggestions', () => suggestionsBody(db)],
 		['/api/v1/pipeline-sessions', () => pipelineSessionsBody(db)],
+		['/api/v1/pipeline-sessions/waiting', () => waitingSessionsBody(db)],
 		['/api/v1/projects/dashboard-summary', async () => dashboardSummaryBody()],
 		['/api/v1/runs', () => runsBody(db, commands)],
 	]);

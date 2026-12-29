@@ -93,7 +93,14 @@ describe('the sentence for a session', () => {
 
 // Out of process, as the other card tests render: there is no DOM here, and `frontend/` is where
 // React and the router resolve.
-function render(): { card: string; crowded: string; empty: string; report: string; table: string } {
+function render(): {
+	card: string;
+	crowded: string;
+	empty: string;
+	full: string;
+	report: string;
+	table: string;
+} {
 	const script = `
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement as h } from 'react';
@@ -105,12 +112,15 @@ import { UnifiedExecutionTable } from './src/pages/runs/UnifiedExecutionTable.ts
 const sessions = ${JSON.stringify([held, running, waits, failed])};
 const render = (element) => renderToStaticMarkup(
 	h(QueryClientProvider, { client: new QueryClient() }, h(MemoryRouter, null, element)));
-const card = (list) => render(h(RecentSessionsCard, {
-	isError: false, isLoading: false, onRetry: () => {}, sessions: list }));
+const card = (list, waiting = []) => render(h(RecentSessionsCard, {
+	isError: false, isLoading: false, onRetry: () => {}, sessions: list, waiting }));
 const noop = () => {};
 console.log(JSON.stringify({
 	card: card(sessions),
-	crowded: card([...Array.from({ length: 7 }, (_, at) => ({ ...sessions[3], id: 'pipe_new_' + at })), ...sessions]),
+	crowded: card(
+		[...Array.from({ length: 7 }, (_, at) => ({ ...sessions[3], id: 'pipe_new_' + at })), sessions[2]],
+		[sessions[0], sessions[2]]),
+	full: card([sessions[3]], Array.from({ length: 6 }, (_, at) => ({ ...sessions[0], id: 'pipe_wait_' + at }))),
 	empty: card([sessions[1]]),
 	report: render(h(SessionSummaryCard, {
 		now: 5000, report: { recipeSteps: [], session: sessions[0], stepResults: [] } })),
@@ -159,10 +169,17 @@ describe('the pages that show a session', () => {
 		expect(pages.empty).toContain('No finished pipeline sessions yet.');
 	});
 
-	test('what waits for somebody stands first on the card, however much finished since', () => {
-		const order = [...pages.crowded.matchAll(/href="\/pipeline-sessions\/([^"]+)"/gu)].map(
-			(match) => match[1],
-		);
-		expect(order).toEqual([held.id, waits.id, 'pipe_new_0', 'pipe_new_1', 'pipe_new_2']);
+	test('the card lists all that waits first and once, then fills up to five', () => {
+		const order = (html: string) =>
+			[...html.matchAll(/href="\/pipeline-sessions\/([^"]+)"/gu)].map((match) => match[1]);
+		expect(order(pages.crowded)).toEqual([
+			held.id,
+			waits.id,
+			'pipe_new_0',
+			'pipe_new_1',
+			'pipe_new_2',
+		]);
+		expect(order(pages.full)).toHaveLength(6);
+		expect(order(pages.full)).not.toContain(failed.id);
 	});
 });

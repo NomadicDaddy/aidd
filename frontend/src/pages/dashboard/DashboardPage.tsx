@@ -9,10 +9,12 @@ import { useDashboardProjectSummary } from '../../hooks/useDashboardSummary.ts';
 import { useDirectorCycles, useFleetSummary, useSuggestions } from '../../hooks/useDirector.ts';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { useNow } from '../../hooks/useNow.ts';
-import { usePipelineSessions } from '../../hooks/usePipelineSessions.ts';
+import {
+	usePipelineSessions,
+	useWaitingPipelineSessions,
+} from '../../hooks/usePipelineSessions.ts';
 import { useRuns } from '../../hooks/useRuns.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
-import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
 import { percent } from '../../lib/formatters.ts';
 import { inFlightBreakdown, inFlightRuns } from '../../lib/runLiveness.ts';
 import { ActiveCycleBanner } from './ActiveCycleBanner.tsx';
@@ -30,6 +32,7 @@ import { FleetMaturityCard } from './FleetMaturityCard.tsx';
 import { ProjectHealthCard } from './ProjectHealthCard.tsx';
 import { projectsReading } from './projectsReading.ts';
 import { RecentSessionsCard } from './RecentSessionsCard.tsx';
+import { refreshDashboard } from './refreshDashboard.ts';
 import { SortableDashboardGrid } from './SortableDashboardGrid.tsx';
 import { WAITING_APPROVAL_MAX_ITEMS, WaitingApprovalCard } from './WaitingApprovalCard.tsx';
 
@@ -44,6 +47,7 @@ export function DashboardPage() {
 	const summary = useDashboardProjectSummary();
 	const runs = useRuns();
 	const { sessions } = usePipelineSessions();
+	const waitingSessions = useWaitingPipelineSessions();
 	const fleetQuery = useFleetSummary();
 	const suggestionsQuery = useSuggestions();
 	const cyclesQuery = useDirectorCycles();
@@ -79,34 +83,6 @@ export function DashboardPage() {
 		suggestionsQuery.data?.filter((suggestion) => suggestion.status === 'pending') ?? [];
 	const projectsForTile = projectsReading(projectList, fleetProjectCount, summary.isError);
 	const summaryLoading = summary.isLoading && !summary.data;
-
-	async function refreshDashboard(): Promise<boolean> {
-		traceDataMovement({
-			category: 'event',
-			layer: 'ui',
-			operation: 'dashboard.refresh',
-			source: 'DashboardPage',
-			summary: {
-				queries: [
-					'projects.dashboard-summary',
-					'runs',
-					'pipeline-sessions',
-					'director.fleet',
-					'suggestions',
-					'director-cycles',
-				],
-			},
-		});
-		const results = await Promise.allSettled([
-			queryClient.refetchQueries({ queryKey: ['projects'] }, { throwOnError: true }),
-			queryClient.refetchQueries({ queryKey: ['runs'] }, { throwOnError: true }),
-			queryClient.refetchQueries({ queryKey: ['pipeline-sessions'] }, { throwOnError: true }),
-			queryClient.refetchQueries({ queryKey: ['director', 'fleet'] }, { throwOnError: true }),
-			queryClient.refetchQueries({ queryKey: ['suggestions'] }, { throwOnError: true }),
-			queryClient.refetchQueries({ queryKey: ['director-cycles'] }, { throwOnError: true }),
-		]);
-		return results.every((result) => result.status === 'fulfilled');
-	}
 
 	const healthBand = fleet?.fleetAggregations.priorityHealth.band;
 
@@ -226,10 +202,14 @@ export function DashboardPage() {
 			label: 'Recent Sessions',
 			node: (
 				<RecentSessionsCard
-					isError={sessions.isError}
-					isLoading={sessions.isLoading}
-					onRetry={() => void sessions.refetch()}
+					isError={sessions.isError || waitingSessions.isError}
+					isLoading={sessions.isLoading || waitingSessions.isLoading}
+					onRetry={() => {
+						void sessions.refetch();
+						void waitingSessions.refetch();
+					}}
 					sessions={sessions.data?.pages.flatMap((page) => page.sessions) ?? []}
+					waiting={waitingSessions.data ?? []}
 				/>
 			),
 		},
@@ -257,11 +237,12 @@ export function DashboardPage() {
 						<DashboardLockToggle />
 						<DataFreshness
 							label="Dashboard data"
-							onRefresh={refreshDashboard}
+							onRefresh={() => refreshDashboard(queryClient)}
 							sources={[
 								{ label: 'Projects', query: summary },
 								{ label: 'Runs', query: runs },
 								{ label: 'Pipeline sessions', query: sessions },
+								{ label: 'Waiting sessions', query: waitingSessions },
 								{ label: 'Fleet summary', query: fleetQuery },
 								{ label: 'Suggestions', query: suggestionsQuery },
 								{ label: 'Director cycles', query: cyclesQuery },

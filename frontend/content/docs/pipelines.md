@@ -7,7 +7,7 @@ A **pipeline session** is the durable record of one **recipe** execution. Every 
 Status and timing
 : whether the session is queued, running, completed, stopped, or failed, and how long each part took. A session that completed some steps but failed others shows **completed with failures** (a partial success with a failed-step summary) rather than a bare failure.
 Outcome
-: what a finished session waits for, with one sentence that says why. **Ready for your look** means its work is built and kept on a branch of its own; **Waits for a decision** means a run parked its record, or stopped to ask a person; **Nothing to build** means its runs found no work; **Done** means nothing is left. The first two are amber. **Ready for your look** changes to **Done** when the held work lands, and **Waits for a decision** when the parked record no longer waits. A session that stopped to ask has no record to look at and keeps the word.
+: what a finished session waits for, with one sentence that says why. **Ready for your look** means its work is built and kept on a branch of its own; **Waits for a decision** means a run parked its record, or stopped to ask a person; **Nothing to build** means its runs found no work; **Done** means nothing is left. The first two are amber. **Ready for your look** changes to **Done** when the held work lands, and a parked record that no longer waits removes that reason: the session then reads **Ready for your look** if it still holds work, else **Done**. A session that stopped to ask has no record to look at and keeps the word.
 Step progress
 : pending and executed steps in recipe order, including hooks and nested recipe steps.
 Run results

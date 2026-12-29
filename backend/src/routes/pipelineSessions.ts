@@ -9,6 +9,9 @@ export function createPipelineSessionsRoutes(context: WebContext) {
 		.get('/active-count', async () => ({
 			count: await context.pipelineService.countActiveSessions(),
 		}))
+		.get('/waiting', async () => ({
+			sessions: await context.pipelineService.listWaitingSessions(),
+		}))
 		.get(
 			'/',
 			async ({ query }) => {

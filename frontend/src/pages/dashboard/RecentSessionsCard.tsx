@@ -19,16 +19,14 @@ import { touchTargetTextClass } from '../../lib/touchTarget.ts';
 
 const MAX_ITEMS = 5;
 
-function waitsForSomebody({ outcome }: PipelineSessionRecord): boolean {
-	return outcome?.kind === 'ready_for_review' || outcome?.kind === 'waits_for_decision';
-}
-
-// Every session that waits for somebody, then the newest others while there is room, so nothing that
-// waits falls off the card because five more sessions have finished since.
-function shownSessions(sessions: PipelineSessionRecord[]): PipelineSessionRecord[] {
-	const finished = sessions.filter((session) => session.outcome !== null);
-	const waiting = finished.filter(waitsForSomebody);
-	const others = finished.filter((session) => !waitsForSomebody(session));
+// Every session that waits for somebody, then the newest others while there is room. The waiting ones
+// come in a list of their own, so none falls off the card however many sessions finished since.
+function shownSessions(
+	waiting: PipelineSessionRecord[],
+	sessions: PipelineSessionRecord[],
+): PipelineSessionRecord[] {
+	const listed = new Set(waiting.map(({ id }) => id));
+	const others = sessions.filter(({ id, outcome }) => outcome !== null && !listed.has(id));
 	return [...waiting, ...others.slice(0, Math.max(0, MAX_ITEMS - waiting.length))];
 }
 
@@ -98,9 +96,10 @@ function NoSessions({ isError, isLoading, onRetry }: SessionsQuery) {
 /** Finished pipeline sessions, each with what it came to: those that wait for somebody first. */
 export function RecentSessionsCard({
 	sessions,
+	waiting,
 	...query
-}: { sessions: PipelineSessionRecord[] } & SessionsQuery) {
-	const shown = shownSessions(sessions);
+}: { sessions: PipelineSessionRecord[]; waiting: PipelineSessionRecord[] } & SessionsQuery) {
+	const shown = shownSessions(waiting, sessions);
 	return (
 		<Card variant="panel">
 			<CardHeader

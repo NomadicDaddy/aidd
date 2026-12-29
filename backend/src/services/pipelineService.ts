@@ -126,6 +126,10 @@ export class PipelineService {
 		return this.report.listSessions(options);
 	}
 
+	listWaitingSessions(): Promise<PipelineSessionRecord[]> {
+		return this.report.listWaitingSessions();
+	}
+
 	// Resume in-flight pipeline sessions across web restarts. Per-step CLI runs detach
 	// via launchRun + the cli heartbeat, so when web comes back up the orchestration
 	// loop is the only thing missing — we rebuild it from the persisted recipe + step

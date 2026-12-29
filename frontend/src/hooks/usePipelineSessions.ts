@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import {
 	getPipelineSessionReport,
 	listPipelineSessions,
+	listWaitingPipelineSessions,
 	type PipelineSessionsPage,
 	stopPipelineSession,
 } from '../api/pipelineSessions.ts';
@@ -25,6 +26,21 @@ export function usePipelineSessionReport(id: string | undefined) {
 		},
 		refetchIntervalInBackground: false,
 		retry: retryUnlessClientError,
+	});
+}
+
+// A landing or a decision on the command line sends no event, so the list is read again while
+// something waits.
+const WAITING_SESSIONS_POLL_MS = 60_000;
+
+/** Every session that waits for somebody, beside the paged list of all of them. */
+export function useWaitingPipelineSessions() {
+	return useQuery({
+		queryFn: listWaitingPipelineSessions,
+		queryKey: ['pipeline-sessions', 'waiting'],
+		refetchInterval: (query) =>
+			(query.state.data?.length ?? 0) > 0 ? WAITING_SESSIONS_POLL_MS : false,
+		refetchIntervalInBackground: false,
 	});
 }
 

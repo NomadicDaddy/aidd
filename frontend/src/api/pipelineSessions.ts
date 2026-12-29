@@ -33,6 +33,14 @@ export async function listPipelineSessions(
 	return apiGet<PipelineSessionsPage>(`/api/v1/pipeline-sessions${query ? `?${query}` : ''}`);
 }
 
+/** Every finished session that waits for somebody, newest first, whatever finished since. */
+export async function listWaitingPipelineSessions(): Promise<PipelineSessionRecord[]> {
+	const response = await apiGet<{ sessions: PipelineSessionRecord[] }>(
+		'/api/v1/pipeline-sessions/waiting',
+	);
+	return response.sessions;
+}
+
 /**
  * Stops a session. The first Stop lets its run end at its iteration boundary and answers
  * 'stopping' while it works; `force`, offered while stopping, kills the run tree.

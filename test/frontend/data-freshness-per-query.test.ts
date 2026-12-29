@@ -164,7 +164,11 @@ describe('per-query data freshness', () => {
 		expect(projects).toContain("label: 'Projects'");
 		expect(matrix).toContain("label: 'Project profiles'");
 		expect(matrix).toContain("label: 'Audit previews'");
-		expect(dashboard).toContain('Promise.allSettled');
+		expect(
+			await Bun.file(
+				resolve(FRONTEND_ROOT, 'src/pages/dashboard/refreshDashboard.ts'),
+			).text(),
+		).toContain('Promise.allSettled');
 		expect(matrix).toContain('Promise.allSettled');
 		expect(runsHook).toContain('Promise.allSettled');
 		expect(matrix).toContain('projects.refetch({ throwOnError: true })');

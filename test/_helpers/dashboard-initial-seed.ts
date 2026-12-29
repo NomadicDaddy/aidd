@@ -39,6 +39,8 @@ const SEED_VOLUMES = {
 	cycles: 25,
 	/** `usePipelineSessions()` sends no `limit`, so the route falls back to `DEFAULT_PAGE_LIMIT`. */
 	pipelineSessions: 60,
+	/** How many of those stopped to ask, more than a person would leave waiting. */
+	waitingSessions: 20,
 	/** `useRuns()` sends no `limit`, so the route falls back to `DEFAULT_PAGE_LIMIT` (50). */
 	runs: 60,
 	/** `DirectorSuggestionService.listSuggestions` reads `.limit(100)`. */
@@ -226,6 +228,9 @@ async function seedPipelineSessions(db: WebDatabase): Promise<void> {
 		});
 		await db.insert(runs).values({
 			...ended,
+			...(index < SEED_VOLUMES.waitingSessions
+				? { stopReason: 'blocked_needs_user_input' }
+				: {}),
 			backend: 'claude-code',
 			commandArgsJson: '[]',
 			id: runId,

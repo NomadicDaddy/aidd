@@ -21,6 +21,7 @@ import {
 	type PipelineProgressIndexes,
 } from './sessionIndexes.ts';
 import { loadSessionOutcomes } from './sessionOutcomes.ts';
+import { loadWaitingSessions } from './waitingSessions.ts';
 
 export class ReportBuilder {
 	private readonly db: WebDatabase;
@@ -93,6 +94,10 @@ export class ReportBuilder {
 			nextCursor:
 				hasNext && last ? encodeCursor({ id: last.id, startedAt: last.startedAt }) : null,
 		};
+	}
+
+	async listWaitingSessions(): Promise<PipelineSessionRecord[]> {
+		return (await this.toRecords(await loadWaitingSessions(this.db, Date.now()))).records;
 	}
 
 	async getReport(id: string): Promise<PipelineSessionReport | undefined> {

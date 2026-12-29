@@ -55,6 +55,7 @@ counts also poll at fixed intervals because their updates have no corresponding 
 | ------------------------------------------ | -------- | -------------------------------------------- |
 | `['runs', …]` lists                        | 15 s     | a run is `queued`/`running`                  |
 | `['pipeline-sessions','active-count']`     | 15 s     | the count is above zero                      |
+| `['pipeline-sessions','waiting']`          | 60 s     | a session waits for somebody                 |
 | `['pipeline-session-report', id]`          | 3 s      | the session is `queued`/`running`/`stopping` |
 | `['scheduled-tasks']`                      | 30 s     | always                                       |
 | `['scheduled-tasks', id, 'executions', n]` | 15 s     | always                                       |

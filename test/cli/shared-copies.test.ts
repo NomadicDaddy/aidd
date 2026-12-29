@@ -3,11 +3,9 @@ import { existsSync } from 'node:fs';
 import { appendFile, link, mkdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import {
-	EXCLUDE_BLOCK_START,
-	excludeStagedReferences,
-} from '../../cli/src/metadata/staged-reference-exclude.ts';
+import { excludeStagedReferences } from '../../cli/src/metadata/staged-reference-exclude.ts';
 import { repoLayout } from '../../cli/src/metadata/staged-reference-git.ts';
+import { EXCLUDE_BLOCK_START } from '../../shared/src/git/exclude-block.ts';
 import { git } from './_helpers/run-close-fixture.ts';
 import {
 	excludeText,

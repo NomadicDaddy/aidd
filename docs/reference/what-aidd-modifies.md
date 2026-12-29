@@ -194,6 +194,8 @@ Audit runs restrict those copies to `.aidd/`; other runs honor their write allow
   runs, the line goes and aidd removes its own unchanged copies at that path. If a run writes a file of
   its own there in its worktree, `git status` doesn't show it, but aidd looks for it before it removes
   the worktree: it saves the file on `refs/aidd/kept/<run id>`, or keeps the worktree and says why.
+  A plain `git add` of that file is refused as ignored, so the run's commits don't hold it. Take it
+  from the ref, for example with `git show refs/aidd/kept/<run id>:AGENTS.md`, or from the worktree.
 
 Deploy configuration (a `Dockerfile`, `wrangler.toml`, CI workflow, …) is never emitted
 autonomously. It comes only from the `deployment-readiness` skill — a code-changing

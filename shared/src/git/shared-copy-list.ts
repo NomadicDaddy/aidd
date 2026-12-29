@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { boundedGitProbe } from '../run-provenance-resolve.ts';
+import { pathsHiddenByBlock } from './exclude-block.ts';
 import { physical } from './owned-git-file.ts';
 
 // aidd's list of the shared files it copied into a repository's checkouts, kept beside info/exclude
@@ -78,18 +79,22 @@ async function gitText(dir: string, args: string[], timeoutMs: number): Promise<
 }
 
 /**
- * The untracked files in a run's worktree that only a shared copy's line hides from git. What the
+ * The untracked files in a run's worktree that only a line of aidd's block hides from git. What the
  * project's own .gitignore ignores is left out, as are `.aidd`, which the run's write-back owns, and
  * an unchanged copy aidd made in this very checkout.
  * @param dir - The worktree's root.
  * @param timeoutMs - The deadline for each git command.
  * @returns Their paths below the root, with `/`.
- * @throws {Error} When git or the list can't be read.
+ * @throws {Error} When git, the exclude file or the list can't be read.
  */
 export async function hiddenRunFiles(dir: string, timeoutMs: number): Promise<string[]> {
 	const where = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
 	const commonDir = (await gitText(dir, where, timeoutMs)).replace(/\r?\n$/u, '');
-	const { copies, lines } = await parseLedger(join(commonDir, 'info', SHARED_COPY_LIST));
+	const info = join(commonDir, 'info');
+	const { copies } = await parseLedger(join(info, SHARED_COPY_LIST));
+	// The block is what hides a file, so it is asked, not the list, which may be gone.
+	const exclude = join(info, 'exclude');
+	const lines = existsSync(exclude) ? pathsHiddenByBlock(await readFile(exclude, 'utf8')) : [];
 	if (lines.length === 0) return [];
 	// Only the project's own rules are read, so what is hidden by info/exclude is listed.
 	const list = ['ls-files', '--others', '-z', '--exclude-per-directory=.gitignore'];
@@ -108,6 +113,6 @@ export async function hiddenRunFiles(dir: string, timeoutMs: number): Promise<st
 	return untracked.filter((path) => {
 		const name = path.toLowerCase();
 		const named = hidden.some((line) => name === line || name.startsWith(`${line}/`));
-		return named && !path.startsWith('.aidd/') && !isOwnCopy(path);
+		return named && !isOwnCopy(path);
 	});
 }

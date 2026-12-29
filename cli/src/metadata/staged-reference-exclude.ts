@@ -1,3 +1,9 @@
+import {
+	EXCLUDE_BLOCK_END,
+	EXCLUDE_BLOCK_START,
+	excludePattern,
+	splitManagedBlock,
+} from 'aidd-shared/git/exclude-block';
 import { entryAt, ownRegularFile, pathIsInside, physical } from 'aidd-shared/git/owned-git-file';
 import { existsSync } from 'node:fs';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
@@ -11,19 +17,12 @@ import type { RepoLayout } from './staged-reference-git.ts';
 // every run worktree share one block. Each staging takes the union of the block's lines and its own
 // paths and never prunes, so two stagings (two worktrees, or `aidd stage` and a run) never remove
 // each other's lines; the set is bounded by what skills declare. Only a shared copy's line is ever
-// removed again, by name (shared-copies.ts). The read-modify-write is serialized by a lock file that a waiting writer never takes
-// over, and the new content is renamed into place so a crash can't leave half a block.
-
-export const EXCLUDE_BLOCK_START = '# >>> aidd staged skill references (managed; do not edit)';
-export const EXCLUDE_BLOCK_END = '# <<< aidd';
+// removed again, by name (shared-copies.ts). The read-modify-write is serialized by a lock file that
+// a waiting writer never takes over, and the new content is renamed into place so a crash can't leave
+// half a block.
 
 const LOCK_WAIT_MS = 5000;
 const LOCK_POLL_MS = 100;
-
-/** A repository path as an anchored ignore pattern, with git's pattern characters escaped. */
-export function excludePattern(repoPath: string): string {
-	return `/${repoPath.replace(/[\\*?[]/gu, (char) => `\\${char}`)}`;
-}
 
 /** The exclude file with its managed block holding its lines and `patterns`, without `removed`. */
 export function withManagedBlock(
@@ -39,18 +38,6 @@ export function withManagedBlock(
 		return outside.length === 0 ? '' : `${outside.join('\n')}\n`;
 	}
 	return `${[...outside, EXCLUDE_BLOCK_START, ...block, EXCLUDE_BLOCK_END].join('\n')}\n`;
-}
-
-/** The exclude file's lines split into the managed block's and everyone else's. */
-function splitManagedBlock(current: string): { held: string[]; outside: string[] } {
-	const lines = current === '' ? [] : current.replace(/\r?\n$/u, '').split(/\r?\n/u);
-	const start = lines.indexOf(EXCLUDE_BLOCK_START);
-	const end = start === -1 ? -1 : lines.indexOf(EXCLUDE_BLOCK_END, start + 1);
-	if (start === -1 || end === -1) return { held: [], outside: lines };
-	return {
-		held: lines.slice(start + 1, end),
-		outside: [...lines.slice(0, start), ...lines.slice(end + 1)],
-	};
 }
 
 /** Takes `lockFile`, waiting for its holder, and returns the call that gives it back. */

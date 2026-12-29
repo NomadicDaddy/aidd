@@ -5,14 +5,16 @@ import { join } from 'node:path';
 
 import { copySkillContracts } from '../../cli/src/metadata/scaffoldSkillContracts.ts';
 import {
-	EXCLUDE_BLOCK_END,
-	EXCLUDE_BLOCK_START,
-	excludePattern,
 	excludeStagedReferences,
 	withManagedBlock,
 } from '../../cli/src/metadata/staged-reference-exclude.ts';
 import { repoLayout } from '../../cli/src/metadata/staged-reference-git.ts';
 import { initGitAndProtectStaged } from '../../cli/src/metadata/scaffold.ts';
+import {
+	EXCLUDE_BLOCK_END,
+	EXCLUDE_BLOCK_START,
+	excludePattern,
+} from '../../shared/src/git/exclude-block.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { plan } from './_helpers/orchestrator-fixture.ts';
 import { git } from './_helpers/run-close-fixture.ts';

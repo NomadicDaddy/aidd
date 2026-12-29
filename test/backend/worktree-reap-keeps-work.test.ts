@@ -17,6 +17,11 @@ import {
 	KEPT_UNMERGED,
 } from '../../backend/src/services/run/worktreeReapChecks.ts';
 import { KEPT_UNPERSISTED } from '../../backend/src/services/run/worktreeReapEvidence.ts';
+import {
+	EXCLUDE_BLOCK_END,
+	EXCLUDE_BLOCK_START,
+	excludePattern,
+} from '../../shared/src/git/exclude-block.ts';
 import { SHARED_COPY_LIST } from '../../shared/src/git/shared-copy-list.ts';
 import { BRANCH, branchExists, deadRun, git, iterationFile } from './_helpers/dead-run-worktree.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
@@ -35,7 +40,8 @@ allowProcessStops();
 async function hideInRepository(project: string, path: string): Promise<void> {
 	const info = join(project, '.git', 'info');
 	await mkdir(info, { recursive: true });
-	await writeFile(join(info, 'exclude'), `/${path}\n`);
+	const block = [EXCLUDE_BLOCK_START, excludePattern(path), EXCLUDE_BLOCK_END];
+	await writeFile(join(info, 'exclude'), `${block.join('\n')}\n`);
 	const list = { copies: [], lines: [path] };
 	await writeFile(join(info, SHARED_COPY_LIST), JSON.stringify(list));
 }

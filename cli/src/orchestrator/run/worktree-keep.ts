@@ -6,8 +6,8 @@
 // commit W holds what was on disk on top of it, and `refs/aidd/kept/<runId>` names W. Metadata
 // under `.aidd/` is left out of both, since the run's write-back owns it. W's message carries
 // trailers naming the run, its branch and its records, so the ref can be found without any ledger
-// line (kept-work.ts). What is saved is read in worktree-snapshot.ts. Every step fails closed: a keep that can't be made faithfully keeps the
-// checkout.
+// line (kept-work.ts). What is saved is read in worktree-snapshot.ts. Every step fails closed: a
+// keep that can't be made faithfully keeps the checkout.
 
 import { gitTimed, type GitTimedResult } from './git-timed.ts';
 import {

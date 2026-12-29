@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { appendFile, writeFile } from 'node:fs/promises';
+import { appendFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { closeSession } from '../../cli/src/orchestrator/land/land-session.ts';
@@ -77,6 +77,18 @@ describe("a run's own file at a shared copy's path", () => {
 			kept: undefined,
 			kind: 'removed',
 		});
+	});
+
+	test("is kept on the ref when aidd's list is gone and only its lines are left", async () => {
+		const { project, worktree } = await runBesideACopy();
+		await putFile(worktree.dir, 'AGENTS.md', OWN);
+		await putFile(worktree.dir, 'rules/team[1].md', OWN);
+		await unlink(join(project, '.git', 'info', SHARED_COPY_LIST));
+
+		const teardown = await removeRunWorktree(project, worktree);
+
+		const paths = teardown.kept?.files.working.map((change) => change.path).sort();
+		expect(paths).toEqual(['AGENTS.md', 'rules/team[1].md']);
 	});
 
 	test("keeps the worktree when aidd's list can't be read", async () => {

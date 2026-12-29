@@ -2,6 +2,12 @@
 
 All notable public aidd releases are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.
+
 ## [3.14.0] - 2026-12-27
 
 ### Changed

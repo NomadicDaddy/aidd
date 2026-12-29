@@ -51,6 +51,11 @@ These tracked documents ship in each derived application and live at
 
 ### Phase 0: Version Discovery
 
+**Before the first change:** if the app holds delivered smokestack files that aren't committed yet,
+check them against `scripts/smokestack/smokestack.lock` (manifest, bytes and executable modes) and
+commit exactly those files by themselves. Leave any other uncommitted work as it is. If a file
+doesn't match the lock, stop and tell smokestack's lead; never edit a delivered file in the app.
+
 1. **Read source version** from `{app}/package.json` → `spernakit_version` field (e.g., `"2.4.0"`)
 2. **Read target version** from `<spernakit-root>/package.json` → `version` field, or from `--to` argument
 3. **Validate versions**:
@@ -350,7 +355,7 @@ For each status-D file reported by `git diff --name-status v{source}..v{target}`
       classify the conflict as resolved.
 
 4. **Delete with `rm`** and then **grep for imports/references** of the deleted file across `backend/src/`, `frontend/src/`, `scripts/`, and `shared/src/`. Remove orphaned imports.
-5. **Run `bun run smoke:qc`** after removals to catch any missed reference before moving on.
+5. **Run `bun run smoke:qc:fast`** after removals to catch any missed reference before moving on.
 
 ### Phase 7: File Updates
 
@@ -554,8 +559,8 @@ Do not restate the sync's rules from memory — the script is the definition, an
 ### Phase 10: Version Stamp and Verification
 
 1. **Update `spernakit_version`** in `{app}/package.json` to the target version
-2. **Run `bun run smoke:qc`** from the application root
-3. **Fix any failures**; iterate until the quality gate passes
+2. **Run `bun run smoke:qc:fast`** from the application root
+3. **Fix any failures**; iterate until the fast gate passes
 4. **Run a targeted crawl test** if UI-facing changes were made:
     ```bash
     bun scripts/crawltest.ts --page /settings
@@ -564,17 +569,21 @@ Do not restate the sync's rules from memory — the script is the definition, an
 5. **Run `bun run check:drift`** to verify no accidental drift was introduced during the upgrade. The report should show fewer or equal drifted files compared to the pre-upgrade baseline from Phase 0.
 6. **Clean up `UPGRADE-PLAN.md`**: delete the temporary plan, or move it to `docs/` when it should
    remain as a tracked record.
-7. **Commit** with `chore: sync spernakit template to v{target}` (or the short form
-   `sv{target}`).
-8. **Run the lost-lines audit against that commit**:
-   `bun run audit:lost-lines -- --app-dir <applications-root>/{app} --rev <upgrade-commit>`. A
-   non-zero result is blocking: restore each app-authored line or document the deliberate removal,
-   amend the commit, and rerun the audit. A green `smoke:qc` does not replace this check.
-9. **Run `bun run fleet-manifest:sync` from `<spernakit-root>` before the upgrade commit.** It
+7. **Run `bun run fleet-manifest:sync` from `<spernakit-root>` before the upgrade commit.** It
    restates the app's `spernakit.psd1` entry from `{app}/package.json` and runtime
    `config/<slug>.json`; do not edit the ignored manifest by hand. Include any tracked registry
    correction in the upgrade commit. For a dance, rerun the sync after each app is tagged, then
    require `bun run check:fleet-manifest` after all scoped apps are complete.
+8. **Commit** with `chore: sync spernakit template to v{target}` (or the short form
+   `sv{target}`).
+9. **Run the lost-lines audit against that commit**:
+   `bun run audit:lost-lines -- --app-dir <applications-root>/{app} --rev <upgrade-commit>`. A
+   non-zero result is blocking: restore each app-authored line or document the deliberate removal,
+   amend the commit, and rerun the audit. A green `smoke:qc` does not replace this check.
+10. **Run the whole gate, `bun run smoke:qc`, once on the exact commit that will be merged,** after
+    the audit has passed. An upgrade changes gate steps, so the fast gate isn't enough here. If it
+    fails, fix with the fast gate and focused checks, commit, then repeat steps 9 and 10 on the new
+    commit. This is no permission to push, tag or publish.
 
 ### Phase 10.5: Template Override Staleness Check
 
@@ -650,7 +659,8 @@ Recommended follow-up: aidd-local `spernakit-diff-sync` skill for {appname} and 
 
 ## Verification
 
-- smoke:qc: {PASS/FAIL}
+- smoke:qc:fast: {PASS/FAIL}
+- smoke:qc on the commit to merge: {commit, PASS/FAIL}
 - crawltest: {PASS/FAIL/SKIPPED}
 - lost-lines audit: {PASS/FAIL/PENDING COMMIT}
 ```
@@ -665,7 +675,8 @@ Recommended follow-up: aidd-local `spernakit-diff-sync` skill for {appname} and 
    changes collide, preserve the domain code, skip the overwrite, report the conflict, and continue
    independent changes
 6. **Version stamp before the final gate**: Update `spernakit_version` only after file, schema, and
-   feature sync, then run `smoke:qc` at version parity
+   feature sync, then verify at version parity: `smoke:qc:fast` while fixing, `smoke:qc` once on
+   the commit that will be merged
 7. **Changelog is the roadmap**: The template changelog drives the upgrade, not just the file diff
 
 ## Relationship to Other Commands
@@ -690,7 +701,7 @@ Three commands work together to keep derived apps and the template in sync:
 
 - This skill requires the Spernakit repository to have git tags for both source and target versions
 - Multi-version upgrades (e.g., 2.3.0 → 2.5.1) are applied as a single delta, not stepped; the changelog entries for all intermediate versions are reviewed
-- If `bun run smoke:qc` fails after stamping the template version, fix issues iteratively and rerun
+- If `bun run smoke:qc:fast` fails after stamping the template version, fix issues iteratively and rerun
   the gate; do not roll the stamp back to make parity checks skip
 - The three-way merge approach (Phase 7c) is critical; without the common ancestor, you can't distinguish "the app customized this" from "the app just hasn't been updated yet"
 - Branding substitutions are derived from the app's `config/*.json` (app name, slug) and `package.json` (name), not hardcoded

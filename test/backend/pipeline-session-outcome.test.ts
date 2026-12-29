@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, open, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import type { RecipeDefinition } from '../../backend/src/types.ts';
 import type { SessionOutcome } from '../../shared/src/pipeline/sessionOutcomeLabels.ts';
@@ -185,6 +185,22 @@ describe('the outcome of a session', () => {
 		});
 	});
 
+	test('is written although somebody has the file open, with nothing left beside it', async () => {
+		await withPipeline({}, undefined, async (h) => {
+			await seedSession(h);
+			const path = sessionMetricsFilePath(h.projectPath, SESSION_ID);
+			await dumpSessionMetrics(h.report, SESSION_ID, h.projectPath);
+			const reader = await open(path);
+			try {
+				await finish(h);
+				expect((await metrics(h)).outcome).toBe('done');
+				expect(await readdir(dirname(path))).toEqual(['metrics.json']);
+			} finally {
+				await reader.close();
+			}
+		});
+	});
+
 	test('is written by a stop with no execution to end the session', async () => {
 		await withPipeline({}, undefined, async (h) => {
 			await seedSession(h);
@@ -234,6 +250,9 @@ describe('the outcome of a session', () => {
 			await writeFile(join(records, 'add-login', 'feature.json'), '{"id": "add-lo');
 			expect(await kind()).toBe('waits_for_decision');
 			await removeTempTree(records);
+			expect(await kind()).toBe('waits_for_decision');
+			// Something is there, and it can't be listed.
+			await writeFile(records, 'no folder');
 			expect(await kind()).toBe('waits_for_decision');
 		});
 	});

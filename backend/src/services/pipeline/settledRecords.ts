@@ -2,7 +2,7 @@ import { isFeatureParked } from 'aidd-shared/metadata/features/statuses';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { readFeatureEntries } from 'aidd-shared/metadata/store/read-failures';
-import { access } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 
 import { webLogger } from '../../logger.ts';
 
@@ -12,8 +12,9 @@ type WaitingNames = ReadonlySet<string> | undefined;
 
 async function readWaitingNames(projectPath: string): Promise<WaitingNames> {
 	try {
-		// A folder that can't be listed reads as an empty one below, so it is looked at first.
-		await access(metadataPath(projectPath, 'features'));
+		// A folder that can't be listed reads as an empty one below, so it is listed here first, which
+		// fails for one that is missing and for one that is there and can't be read.
+		await readdir(metadataPath(projectPath, 'features'));
 		const store = new FileAiddStore(projectPath);
 		const { failures, features } = await readFeatureEntries(store.metadataDir, (directory) =>
 			store.readFeature(directory),

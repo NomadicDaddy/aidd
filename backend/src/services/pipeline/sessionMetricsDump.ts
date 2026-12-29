@@ -1,3 +1,4 @@
+import { writeFileAtomic } from 'aidd-shared/lib/atomicWrite';
 import { sessionPin } from 'aidd-shared/runs/held-session';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -112,7 +113,11 @@ export async function dumpSessionMetrics(
 			encoding: 'utf8',
 			flag: 'wx',
 		}).catch(() => undefined);
-		await writeFile(target, JSON.stringify(payload, null, '\t'), 'utf8');
+		// Swapped in whole, so a reader such as aidd-run-watch doesn't find it empty or half-written.
+		// Windows refuses the swap while a reader has the file open; written in place, the result is
+		// there at least.
+		const text = JSON.stringify(payload, null, '\t');
+		await writeFileAtomic(target, text).catch(() => writeFile(target, text, 'utf8'));
 	} catch {
 		// Best-effort instrumentation; never fail a session over its metrics dump.
 	}

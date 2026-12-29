@@ -42,9 +42,10 @@ describe('public copy discloses operational consequences', () => {
 			'h(SharedMetadataSection, { form: createBlankSettings(), setField: () => {} })',
 		);
 		expect(html).toContain('project root during fresh-project scaffolding');
-		expect(html).toContain('Matching files can be overwritten');
+		expect(html.split('aidd updates only its own unchanged copies')).toHaveLength(3);
+		expect(html.split('files Git tracks are left alone')).toHaveLength(3);
 		expect(html).toContain('project-relative target');
-		expect(html).toContain('write allowlists limit the permitted targets');
+		expect(html).toContain('Write allowlists limit the permitted targets');
 	});
 
 	test('Director permissions disclose direct shell access and Telegram scope', () => {

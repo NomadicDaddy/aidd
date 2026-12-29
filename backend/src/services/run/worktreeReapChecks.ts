@@ -4,6 +4,7 @@
  * passed, a folder that can't be read) is a reason to keep the worktree: deleting is the one step
  * here that can't be undone.
  */
+import { hiddenRunFiles } from 'aidd-shared/git/shared-copy-list';
 import { boundedGitProbe } from 'aidd-shared/run-provenance-resolve';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -85,7 +86,8 @@ export async function branchCheckedOut(
 }
 
 /**
- * Uncommitted or untracked files in the checkout. A checkout that is already gone has none.
+ * Uncommitted or untracked files in the checkout, also those a shared copy's line hides from git.
+ * A checkout that is already gone has none.
  * @param worktreePath - The run's worktree.
  * @param timeoutMs - The probe's deadline.
  * @returns Null when it is clean or gone, else why it is kept.
@@ -101,7 +103,10 @@ export async function uncommittedWork(
 		timeoutMs,
 	);
 	if (status.exitCode !== 0) return KEPT_UNCHECKED;
-	return status.stdout.trim() === '' ? null : KEPT_UNCOMMITTED;
+	if (status.stdout.trim() !== '') return KEPT_UNCOMMITTED;
+	const hidden = await hiddenRunFiles(worktreePath, timeoutMs).catch(() => undefined);
+	if (hidden === undefined) return KEPT_UNCHECKED;
+	return hidden.length === 0 ? null : KEPT_UNCOMMITTED;
 }
 
 /**

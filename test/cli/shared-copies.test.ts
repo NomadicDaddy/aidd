@@ -235,6 +235,42 @@ describe('a linked worktree', () => {
 		expect(await readText(linked, 'AGENTS.md')).toBe(RULES);
 	});
 
+	test("that was removed doesn't keep a line that hides a person's file", async () => {
+		const { linked, project, source } = await withWorktree();
+		await share(linked, { sharedFiles: [source] });
+		await git(project, ['worktree', 'remove', '--force', linked]);
+		await writeFile(join(project, 'AGENTS.md'), '# mine\n');
+		expect(await status(project)).toBe('');
+
+		await share(project, {});
+
+		expect(await status(project)).toBe('?? AGENTS.md');
+		expect(await readText(project, 'AGENTS.md')).toBe('# mine\n');
+		expect(await excludeText(project)).not.toContain(LINE);
+	});
+
+	test("with a copy doesn't hide a person's file elsewhere, configured or not", async () => {
+		for (const configured of [true, false]) {
+			const { linked, project, source } = await withWorktree();
+			await share(linked, { sharedFiles: [source] });
+			await writeFile(join(project, 'AGENTS.md'), '# mine\n');
+
+			await share(project, configured ? { sharedFiles: [source] } : {});
+
+			expect(await status(project)).toBe('?? AGENTS.md');
+			expect(await status(linked)).toBe('');
+			expect(existsSync(join(linked, 'AGENTS.md'))).toBe(false);
+		}
+	});
+
+	test('keeps its copy and the line while nothing of a person stands elsewhere', async () => {
+		const { linked, project, source } = await withWorktree();
+		await share(linked, { sharedFiles: [source] });
+		expect(await share(project, {})).toEqual([]);
+		expect(await readText(linked, 'AGENTS.md')).toBe(RULES);
+		expect(await status(linked)).toBe('');
+	});
+
 	test("aidd made for a run doesn't count as a person's checkout", async () => {
 		const { project, source } = await sharedFixture();
 		const run = join(project, '..', 'run');

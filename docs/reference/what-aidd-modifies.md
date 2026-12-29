@@ -191,7 +191,9 @@ Audit runs restrict those copies to `.aidd/`; other runs honor their write allow
   in a warning.
 - **Worktrees share one exclude file.** A line that hides a copy in one worktree hides that path in
   all of them. If you have a file of your own there in any worktree, other than those aidd makes for its
-  runs, the line goes and aidd removes its own unchanged copies at that path.
+  runs, the line goes and aidd removes its own unchanged copies at that path. If a run writes a file of
+  its own there in its worktree, `git status` doesn't show it, but aidd looks for it before it removes
+  the worktree: it saves the file on `refs/aidd/kept/<run id>`, or keeps the worktree and says why.
 
 Deploy configuration (a `Dockerfile`, `wrangler.toml`, CI workflow, …) is never emitted
 autonomously. It comes only from the `deployment-readiness` skill — a code-changing
@@ -668,8 +670,9 @@ script before the command the script waits for. There are two exceptions:
 
 - It does not provide an operating-system filesystem sandbox for native-agent or recipe shell
   commands. Configured roots and write allowlists do not replace host permissions.
-- Bundled starter files do not overwrite existing files during scaffolding. Configured shared
-  copies can, as described above.
+- It does not overwrite your files when it scaffolds a project or copies your shared files. Bundled
+  starter files are only added where they are missing, and a shared file replaces only aidd's own
+  unchanged copy, as described above.
 - It does not require manual approval for every commit. Agent instructions, completion recovery,
   the run metadata commit and a coding worktree's merge-back can produce commits during a run.
 - It does not send telemetry or usage analytics to us or a third party. Its usage telemetry stays

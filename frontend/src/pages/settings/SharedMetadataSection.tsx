@@ -45,7 +45,7 @@ export function SharedMetadataSection({
 				    field labels inside them. */}
 				<CardHeader
 					className="mb-0"
-					description="Copied by basename into the project root during fresh-project scaffolding. Matching files can be overwritten."
+					description="Copied by basename into the project root during fresh-project scaffolding. aidd updates only its own unchanged copies. Your own files and files Git tracks are left alone."
 					title="Shared Directories"
 				/>
 				{/* The card title already names the list; the label survives only for the
@@ -68,7 +68,7 @@ export function SharedMetadataSection({
 			<Card className="@container flex flex-col gap-2">
 				<CardHeader
 					className="mb-0"
-					description="Copied during scaffolding to a project-relative target, or the source filename at the project root. Existing files can be overwritten; write allowlists limit the permitted targets."
+					description="Copied during scaffolding to a project-relative target, or the source filename at the project root. aidd updates only its own unchanged copies. Your own files and files Git tracks are left alone. Write allowlists limit the permitted targets."
 					title="Shared Files"
 				/>
 				<div className="space-y-3">

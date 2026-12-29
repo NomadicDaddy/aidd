@@ -25,6 +25,7 @@ All notable public aidd releases are documented here.
     - aidd overwrites only a copy it made itself and nobody has changed since. Any other file at that path is neither overwritten nor hidden, a tracked one included. If it is untracked, the run names it in a warning.
     - **Copies from before this version count as yours,** because aidd has no record of making them. They are no longer updated, and each run warns about them, until you delete them once. The next run then copies the file again.
     - Where a rule such as `!AGENTS.md` shows the file to Git, or the exclude file can't be written, the file isn't copied, and the run says so.
+    - A file that a run writes itself at such a path isn't lost with the run's worktree. `git status` doesn't show it there, so aidd looks for it before it removes the worktree, and saves it on `refs/aidd/kept/<run id>` or keeps the worktree.
 
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.
 

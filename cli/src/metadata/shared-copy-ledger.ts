@@ -1,6 +1,11 @@
 import { entryAt, physical } from 'aidd-shared/git/owned-git-file';
+import {
+	type CopyLedger,
+	parseLedger,
+	sha256Of,
+	SHARED_COPY_LIST,
+} from 'aidd-shared/git/shared-copy-list';
 import { metadataPath } from 'aidd-shared/metadata/paths';
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -16,25 +21,9 @@ import { repoLayout } from './staged-reference-git.ts';
 // they share the block. A project that isn't in a repository keeps it in .aidd/, and the first run
 // after its `git init` takes it over.
 
-const LEDGER_NAME = 'aidd-shared-copies.json';
 const NO_REPOSITORY_LEDGER = 'shared-copies.json';
 
 const EMPTY_LEDGER = ledgerText({ copies: [], lines: [] });
-
-interface CopyEntry {
-	/** The physical root of the checkout that holds the copy. */
-	checkout: string;
-	/** Path below that root, with `/`. */
-	path: string;
-	/** Hashes of what aidd wrote; two only while a newer version is being written. */
-	sha256: string[];
-}
-
-export interface CopyLedger {
-	copies: CopyEntry[];
-	/** Paths whose line in the managed block was added for a shared copy. */
-	lines: string[];
-}
 
 /** The place a project's copies go to, and where aidd keeps what it knows about them. */
 export interface CopyGround {
@@ -63,7 +52,7 @@ export async function copyGround(projectDir: string): Promise<CopyGround> {
 		const lockFile = `${ledgerFile}.lock`;
 		return { checkout, layout, ledgerFile, lockFile, prefix: '', projectDir };
 	}
-	const ledgerFile = join(dirname(layout.excludeFile), LEDGER_NAME);
+	const ledgerFile = join(dirname(layout.excludeFile), SHARED_COPY_LIST);
 	const lockFile = excludeLockFile(layout);
 	return { checkout, layout, ledgerFile, lockFile, prefix: layout.prefix, projectDir };
 }
@@ -74,11 +63,15 @@ function insideRepository(directory: string): boolean {
 	return parent !== directory && insideRepository(parent);
 }
 
-/** The ledger, with what the project's .aidd/ held from before it had a repository. */
+/**
+ * The ledger, with what the project's .aidd/ held from before it had a repository, and without the
+ * copies in checkouts that are gone: they would keep a line that hides nothing of aidd's any more.
+ */
 export async function readLedger(ground: CopyGround): Promise<CopyLedger> {
 	if (ground.layout !== undefined) await checkOwnInfoFile(ground.layout, ground.ledgerFile);
 	const ledger = await parseLedger(ground.ledgerFile);
 	if (ground.layout === undefined) return ledger;
+	ledger.copies = ledger.copies.filter(({ checkout }) => entryAt(checkout) !== 'absent');
 	const earlier = await parseLedger(metadataPath(ground.projectDir, NO_REPOSITORY_LEDGER));
 	for (const { path, sha256 } of earlier.copies) {
 		const repoPath = `${ground.prefix}${path}`;
@@ -106,33 +99,6 @@ function ledgerText(ledger: CopyLedger): string {
 	return `${JSON.stringify(ledger, null, '\t')}\n`;
 }
 
-async function parseLedger(file: string): Promise<CopyLedger> {
-	if (!existsSync(file)) return { copies: [], lines: [] };
-	try {
-		const value: unknown = JSON.parse(await readFile(file, 'utf8'));
-		if (isLedger(value)) return value;
-	} catch (err) {
-		throw new Error(`${file} cannot be read as aidd's list of shared copies`, { cause: err });
-	}
-	throw new Error(`${file} is not aidd's list of shared copies`);
-}
-
-function isStrings(value: unknown): value is string[] {
-	return Array.isArray(value) && value.every((item) => typeof item === 'string');
-}
-
-function isLedger(value: unknown): value is CopyLedger {
-	if (typeof value !== 'object' || value === null) return false;
-	if (!('copies' in value) || !('lines' in value) || !isStrings(value.lines)) return false;
-	return Array.isArray(value.copies) && value.copies.every(isCopyEntry);
-}
-
-function isCopyEntry(value: unknown): value is CopyEntry {
-	if (typeof value !== 'object' || value === null) return false;
-	const { checkout, path, sha256 } = value as Record<string, unknown>;
-	return isStrings([checkout, path]) && isStrings(sha256);
-}
-
 export function hashesAt(ledger: CopyLedger, checkout: string, path: string): string[] {
 	const entry = ledger.copies.find((copy) => copy.checkout === checkout && copy.path === path);
 	return entry?.sha256 ?? [];
@@ -149,10 +115,6 @@ export function setHashes(
 		(copy) => copy.checkout !== checkout || copy.path !== path,
 	);
 	if (sha256.length > 0) ledger.copies.push({ checkout, path, sha256 });
-}
-
-export function sha256Of(bytes: Uint8Array): string {
-	return createHash('sha256').update(bytes).digest('hex');
 }
 
 /**

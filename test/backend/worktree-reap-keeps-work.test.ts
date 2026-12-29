@@ -17,6 +17,7 @@ import {
 	KEPT_UNMERGED,
 } from '../../backend/src/services/run/worktreeReapChecks.ts';
 import { KEPT_UNPERSISTED } from '../../backend/src/services/run/worktreeReapEvidence.ts';
+import { SHARED_COPY_LIST } from '../../shared/src/git/shared-copy-list.ts';
 import { BRANCH, branchExists, deadRun, git, iterationFile } from './_helpers/dead-run-worktree.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 import { pastDeadline } from '../_helpers/missed-deadline.ts';
@@ -29,6 +30,15 @@ allowProcessStops();
 // checks, losing unmerged commits and the only copy of its iteration logs
 // (audit-git-destructive-safety-1792505776). It now deletes only what it can account for, and
 // leaves git's own refusals in force when it deletes.
+
+/** Names `path` as a shared copy's in the repository, as a run's setup does. */
+async function hideInRepository(project: string, path: string): Promise<void> {
+	const info = join(project, '.git', 'info');
+	await mkdir(info, { recursive: true });
+	await writeFile(join(info, 'exclude'), `/${path}\n`);
+	const list = { copies: [], lines: [path] };
+	await writeFile(join(info, SHARED_COPY_LIST), JSON.stringify(list));
+}
 
 type Arrange = (project: string, worktree: string) => Promise<unknown> | unknown;
 
@@ -61,6 +71,22 @@ const kept: [string, string, Arrange][] = [
 		'an uncommitted file',
 		KEPT_UNCOMMITTED,
 		(_p, w) => writeFile(join(w, 'half-done.txt'), 'work\n'),
+	],
+	[
+		"a file a shared copy's line hides from git",
+		KEPT_UNCOMMITTED,
+		async (p, w) => {
+			await hideInRepository(p, 'AGENTS.md');
+			await writeFile(join(w, 'AGENTS.md'), '# the run wrote this\n');
+		},
+	],
+	[
+		'an uncommitted file it could not look for',
+		KEPT_UNCHECKED,
+		async (p) => {
+			await hideInRepository(p, 'AGENTS.md');
+			await writeFile(join(p, '.git', 'info', SHARED_COPY_LIST), 'not a list\n');
+		},
 	],
 	[
 		'an iteration log with no copy',

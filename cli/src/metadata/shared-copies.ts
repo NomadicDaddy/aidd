@@ -1,3 +1,4 @@
+import { sha256Of } from 'aidd-shared/git/shared-copy-list';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -10,7 +11,6 @@ import {
 	hashesAt,
 	readLedger,
 	setHashes,
-	sha256Of,
 	standingAt,
 	writeLedger,
 } from './shared-copy-ledger.ts';
@@ -84,15 +84,16 @@ async function placeUnderLock(
 	}
 }
 
-/** The wanted paths, plus this project's earlier copies and lines no copy accounts for any more. */
+/**
+ * The wanted paths, plus this project's earlier copies and every line: one that is there for another
+ * checkout's copy hides a person's file here as well.
+ */
 function pathsToSettle(
 	{ ground, ledger, wanted }: Placement,
 	allowsTarget: (relativeTarget: string) => boolean,
 ): string[] {
 	const here = ledger.copies.filter((copy) => copy.checkout === ground.checkout);
-	const held = new Set(ledger.copies.map((copy) => copy.path));
-	const orphans = ledger.lines.filter((path) => !held.has(path));
-	const earlier = [...here.map((copy) => copy.path), ...orphans].filter(
+	const earlier = [...here.map((copy) => copy.path), ...ledger.lines].filter(
 		(path) => path.startsWith(ground.prefix) && allowsTarget(path.slice(ground.prefix.length)),
 	);
 	return [...new Set([...wanted.keys(), ...earlier])];

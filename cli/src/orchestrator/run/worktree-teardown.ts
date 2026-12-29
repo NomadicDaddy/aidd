@@ -14,8 +14,9 @@ import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 import type { KeptWork } from './kept-work.ts';
 
 import { gitTimed, type GitTimedResult } from './git-timed.ts';
-import { keepRunWork, type Snapshot, snapshotCheckout } from './worktree-keep.ts';
+import { keepRunWork } from './worktree-keep.ts';
 import { listWorktrees } from './worktree-list.ts';
+import { type Snapshot, snapshotCheckout } from './worktree-snapshot.ts';
 
 /** What teardown did. `kept`: nothing was removed. `partial`: removal started and did not finish,
  * its reason saying what is left. Either may carry the run's kept work. */

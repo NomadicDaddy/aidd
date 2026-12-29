@@ -1,3 +1,5 @@
+import type { CopyLedger } from 'aidd-shared/git/shared-copy-list';
+
 import { physical } from 'aidd-shared/git/owned-git-file';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,7 +8,6 @@ import type { RepoLayout } from './staged-reference-git.ts';
 
 import {
 	type CopyGround,
-	type CopyLedger,
 	hashesAt,
 	setHashes,
 	standingAt,

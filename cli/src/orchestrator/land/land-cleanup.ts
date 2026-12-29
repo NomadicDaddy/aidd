@@ -7,10 +7,12 @@
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
+import { hiddenRunFiles } from 'aidd-shared/git/shared-copy-list';
 import { comparablePath } from 'aidd-shared/lib/comparablePath';
 import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
 import { existsSync } from 'node:fs';
 
+import { TEARDOWN_STEP_TIMEOUT_MS } from '../run/git-timed.ts';
 import { parseWorktreeList, type WorktreeEntry } from '../run/worktree-list.ts';
 import { holdLockReason, pruneCheckpointRefs } from '../run/worktree-removal.ts';
 import { changeGit, commitOf, probeGit, statusLines } from './land-git.ts';
@@ -34,7 +36,12 @@ function identityGap(entry: WorktreeEntry, pin: HeldRunPin): string | undefined 
 async function cleanGap(dir: string): Promise<string | undefined> {
 	const status = await statusLines(dir);
 	if (status === undefined) return 'its status could not be read';
-	return status.length > 0 ? `it has ${status.length} uncommitted change(s)` : undefined;
+	if (status.length > 0) return `it has ${status.length} uncommitted change(s)`;
+	const hidden = await hiddenRunFiles(dir, TEARDOWN_STEP_TIMEOUT_MS).catch(() => undefined);
+	if (hidden === undefined) return 'its hidden files could not be checked';
+	return hidden.length > 0
+		? `the run left ${hidden.join(', ')} there, which git status doesn't show`
+		: undefined;
 }
 
 /** Remove the run's worktree when it is provably its own; the line to report and whether it's gone. */

@@ -60,7 +60,7 @@ function setFields(args: RecordsArgs): RawRecord | undefined {
 
 async function readPatch(path: string | undefined): Promise<RawRecord | undefined> {
 	if (path === undefined) return undefined;
-	const value = parseJsonValue(await readFile(path, 'utf8'), `--patch ${path}`);
+	const value = parseJsonValue(await readInput(path), `--patch ${path}`);
 	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
 		throw new RecordsUsageError(`--patch ${path} must hold a JSON object`);
 	}
@@ -112,13 +112,19 @@ function closePlan(snapshot: ProjectSnapshot, args: RecordsArgs, now: Date): Rec
 	);
 }
 
+/** The text of a file the caller wrote. TextDecoder drops the byte-order mark some editors put first,
+ * which would hide criterion 1 of a spec and make JSON unreadable. */
+async function readInput(path: string): Promise<string> {
+	return new TextDecoder().decode(await readFile(path));
+}
+
 async function foldPlan(
 	snapshot: ProjectSnapshot,
 	args: RecordsArgs,
 	now: Date,
 ): Promise<RecordPlan> {
 	const replaces = foldReplacements(args);
-	const spec = await readFile(required(args, 'spec-file'), 'utf8');
+	const spec = await readInput(required(args, 'spec-file'));
 	const finding = required(args, 'finding');
 	const target = required(args, 'into');
 	return planFold(snapshot, { finding, replaces, spec, target }, now);
@@ -129,7 +135,7 @@ async function intakePlan(
 	args: RecordsArgs,
 	now: Date,
 ): Promise<RecordPlan> {
-	const record = await readFile(required(args, 'from'), 'utf8');
+	const record = await readInput(required(args, 'from'));
 	return planIntake(snapshot, { milestone: required(args, 'milestone'), record }, now);
 }
 

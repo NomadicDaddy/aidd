@@ -121,6 +121,14 @@ describe('aidd records fold keeps the owner criteria', () => {
 		expect(result.note).toEndWith('.aidd/findings-ledger.jsonl.');
 	});
 
+	test('a byte-order mark in front of criterion 1 is not part of the text', async () => {
+		const owner = '1. Verify the grid lists every note.';
+		const spec = `${owner}\n2. ${NEW}`;
+		const result = await folded(await foldOf(`\uFEFF${spec}`, [], owner));
+		expect(result.counts).toBe('criteria: 1 kept, 0 replaced, 1 added');
+		expect(result.spec).toBe(spec);
+	});
+
 	test('a renumbered and rewrapped text loses nothing', async () => {
 		const spec = [
 			'The grid is the',

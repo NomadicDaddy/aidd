@@ -33,6 +33,7 @@ All notable public aidd releases are documented here.
     - Renumbering, new line breaks and added criteria are fine. A criterion counts with its following lines and sub-points, so one that is reworded or loses a sub-point is missing.
     - `--replaces <number>` names a criterion you change or drop on purpose, by its old number, and can be given several times. `--replaces text` does the same for the text around the criteria, and `--replaces all` for the whole spec. The owner's fold note says what was replaced. A name that fits nothing that is missing is refused.
     - An owner without numbered criteria is compared as a whole.
+    - A file for `--spec-file`, `--from` or `--patch` may start with a byte-order mark, which some editors add. Before, it hid criterion 1 from the check and made JSON unreadable.
     - The check and `--apply` both print how many criteria are kept, replaced and added.
     - The `consolidate-features` skill explains this. When a fold is refused over missing text, it adds the text, or names what it changed on purpose with `--replaces` and gives the reason in its report.
 

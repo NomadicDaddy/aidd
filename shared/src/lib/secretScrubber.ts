@@ -255,7 +255,9 @@ export class StreamingSecretScrubber {
 		if (arriving.length > 0) {
 			const isCookie = arriving.some((match) => COOKIE_START.test(match[0]));
 			this.rest = isCookie ? COOKIE_REST : VALUE_REST;
-			return scrubSecrets(text);
+			// Another rule may end the secret earlier, so nothing after its start is sent.
+			const from = Math.min(...arriving.map((match) => match.index));
+			return scrubSecrets(text.slice(0, from)) + SECRET_REDACTED;
 		}
 		const jwtStart = text.search(UNFINISHED_JWT);
 		if (jwtStart === -1 || jwtStart >= cut) return undefined;

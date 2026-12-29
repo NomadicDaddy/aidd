@@ -81,6 +81,20 @@ describe('a secret after a header in quotes, cut before it is complete', () => {
 			'@host.test/a\\";y()"}\n',
 		],
 	};
+	test.each(Object.keys(AFTER))('%s, after more than a stream holds', (name) => {
+		const [first, second] = AFTER[name] ?? ['', ''];
+		const longer = first.replace(code, '+a.b(c)'.repeat(2400)) + second;
+		const thousands = Array.from(
+			{ length: Math.floor(longer.length / 1000) },
+			(_, n) => n * 1000,
+		);
+		for (const ends of [[longer.length - second.length], thousands]) {
+			const out = streamed(longer, ends);
+			expect(shown([value, long], out)).toEqual([]);
+			expect(out).toEndWith(second.slice(second.indexOf('y()')));
+		}
+	});
+
 	test.each(Object.keys(AFTER))('%s', (name) => {
 		const [first, second] = AFTER[name] ?? ['', ''];
 		const out = streamed(first + second, [first.length]);

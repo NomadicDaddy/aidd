@@ -133,6 +133,13 @@ mapping (`remove`). `aidd records --help` lists each operation's options.
   record left without a roadmap mapping or a mapping left without a record. Problems that were
   already there don't block it, with one exception: it refuses in a project with no
   `.aidd/roadmap.json`, because there every record lacks the one mapping it needs.
+- **A `fold` keeps the owner's spec.** The text of `--spec-file` replaces the owner's whole spec, so
+  the command refuses, with or without `--apply`, when a numbered criterion or a paragraph of the
+  old one is missing or worded differently, and names each. New numbers, new line breaks and added
+  criteria are fine. `--replaces <number>` (repeatable, by the old number) names a criterion
+  changed or dropped on purpose, `--replaces text` the text around the criteria, and
+  `--replaces all` the whole old spec. A spec without numbered criteria is compared as one text, so
+  only `--replaces all` fits it. The owner's fold note lists what was replaced.
 - **It archives first, then publishes all or none.** Every file it touches is copied to
   `.aidd/reports/records/<date>-<operation>-<id>/` with a manifest. If a write fails, or a written
   file can't be read back holding exactly the planned bytes, the files already written are

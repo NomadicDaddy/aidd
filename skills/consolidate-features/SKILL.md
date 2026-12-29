@@ -232,12 +232,12 @@ After successfully folding all specs:
    notes; the check below then prints a hash that includes that edit. In an aidd run use the run's
    staged bundle; outside one, `aidd records` with the same arguments:
    `bun .aidd/bin/aidd-records.js fold --project-dir . --finding <id> --into <base-id> --spec-file .aidd/reports/<merged-spec-file> --at <time>`.
-   The command refuses a spec that lacks a criterion or paragraph of the old one; add what it names. Only for something you reworded or dropped on purpose (Phase 3 step 3), add `--replaces <number>` with the criterion's old number, `--replaces text` for text around the criteria, or `--replaces all` for a spec without numbered criteria, and give the reason in the report. With criteria 3 and 7 reworded: `… --spec-file .aidd/reports/<merged-spec-file> --replaces 3 --replaces 7 --at <time>`.
+   The command refuses a spec that lacks a criterion or paragraph of the old one; add what it names. Only for something you reworded, extended or dropped on purpose (Phase 3 step 3), add `--replaces <number>` with the criterion's old number, `--replaces text` for text around the criteria, or `--replaces all` for a spec without numbered criteria, and give the reason in the report. With criterion 3 reworded and 7 extended: `… --spec-file .aidd/reports/<merged-spec-file> --replaces 3 --replaces 7 --at <time>`.
    Take `<time>` from `date -u +%Y-%m-%dT%H:%M:%SZ`. First run it without `--apply`, which
    checks the finding is completed, passing and unchanged and prints a `to apply, add:` line; then
    with `--apply`, those flags and the same `--at`. The command copies the finding's exact
    bytes for as long as the apply needs them, writes the base record and removes the folder and
-   roadmap mapping, all or none, and refuses any file changed since the check. If it refuses, keep the live finding and its references, stop that
+   roadmap mapping, all or none, and refuses any file changed since the check. If it refuses for any reason other than that spec comparison, keep the live finding and its references, stop that
    candidate, and report any provisional edits; do not overwrite another editor's changes to undo
    them or mark the fold complete. Never delete a finding's folder by hand. In a run the command
    accepts only this fold and the notes trim (Phase 5a), and only from the run that staged it.

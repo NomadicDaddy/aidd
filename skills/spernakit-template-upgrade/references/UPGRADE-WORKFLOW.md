@@ -556,6 +556,25 @@ Do not restate the sync's rules from memory — the script is the definition, an
 - whether `roadmap.json` changed, and the milestone rung used for any newly created roadmap entry
 - `roadmap:apply` result — a dry run reporting `updated: 0` immediately after a sync is the sharpest evidence the merge was correct
 
+### Phase 9b: Template Override Staleness Check
+
+If `.templateoverrides` exists, rerun
+`bun run check:override-deltas -- --target-version {target}` after the file merges. Its corrections
+change tracked files, so finish them before the version stamp and the commit in Phase 10:
+
+1. **For `DELETED` entries**: Confirm the intended one-sided state. A path the target still ships
+   must remain absent from the app; a path the target removed may remain in the app when the reason
+   explains that retention.
+2. **For `SKIP` and `KEEP` entries with deltas**: Account for each withheld target line, re-merge
+   applicable changes, and update the reason to say what the entry withholds at this version.
+3. **For `WITHHOLDING NOTHING` entries**: Remove the obsolete override so future drift is visible.
+4. **For `UNRESOLVED` entries**: Treat the non-zero result as a blocker; do not call the override
+   clean when the tool could not compare it.
+5. **For `Expired AHEAD override` failures and `says AHEAD but names no expiry` warnings**: settle
+   them as Phase 0 step 7 says. Neither may remain after the upgrade.
+
+Include the report and each override decision in the summary.
+
 ### Phase 10: Version Stamp and Verification
 
 1. **Update `spernakit_version`** in `{app}/package.json` to the target version
@@ -572,8 +591,10 @@ Do not restate the sync's rules from memory — the script is the definition, an
 7. **Run `bun run fleet-manifest:sync` from `<spernakit-root>` before the upgrade commit.** It
    restates the app's `spernakit.psd1` entry from `{app}/package.json` and runtime
    `config/<slug>.json`; do not edit the ignored manifest by hand. Include any tracked registry
-   correction in the upgrade commit. For a dance, rerun the sync after each app is tagged, then
-   require `bun run check:fleet-manifest` after all scoped apps are complete.
+   correction in the upgrade commit. Then run `bun run check:fleet-manifest`: this app's entry must
+   be clean; other apps' entries may be red and aren't part of this upgrade. For a dance, rerun the
+   sync after each app is tagged, then require `bun run check:fleet-manifest` after all scoped apps
+   are complete.
 8. **Commit** with `chore: sync spernakit template to v{target}` (or the short form
    `sv{target}`).
 9. **Run the lost-lines audit against that commit**:
@@ -583,25 +604,8 @@ Do not restate the sync's rules from memory — the script is the definition, an
 10. **Run the whole gate, `bun run smoke:qc`, once on the exact commit that will be merged,** after
     the audit has passed. An upgrade changes gate steps, so the fast gate isn't enough here. If it
     fails, fix with the fast gate and focused checks, commit, then repeat steps 9 and 10 on the new
-    commit. This is no permission to push, tag or publish.
-
-### Phase 10.5: Template Override Staleness Check
-
-If `.templateoverrides` exists, rerun
-`bun run check:override-deltas -- --target-version {target}` after the merge:
-
-1. **For `DELETED` entries**: Confirm the intended one-sided state. A path the target still ships
-   must remain absent from the app; a path the target removed may remain in the app when the reason
-   explains that retention.
-2. **For `SKIP` and `KEEP` entries with deltas**: Account for each withheld target line, re-merge
-   applicable changes, and update the reason to say what the entry withholds at this version.
-3. **For `WITHHOLDING NOTHING` entries**: Remove the obsolete override so future drift is visible.
-4. **For `UNRESOLVED` entries**: Treat the non-zero result as a blocker; do not call the override
-   clean when the tool could not compare it.
-5. **For `Expired AHEAD override` failures and `says AHEAD but names no expiry` warnings**: settle
-   them as Phase 0 step 7 says. Neither may remain after the upgrade.
-
-Include the report and each override decision in the summary.
+    commit. The same holds for any other tracked change after this step. This is no permission to
+    push, tag or publish.
 
 ### Phase 11: Summary Report
 

@@ -423,7 +423,8 @@ with `source` and optional `target`; a bare string, or an object without `target
 project root under the source file's name, so reaching `.aidd/` takes an explicit `target`. Both
 keys are read from the user-level config only (never from a project's `aidd.config.json`), and a `target`
 must stay inside the project root — absolute or `..`-traversing targets are skipped with a
-warning:
+warning. The copies stay out of `git status`, and a file of your own at the same path is left alone; see
+[What aidd Can Modify](what-aidd-modifies.md#your-projects-source-code):
 
 | Config path            | Type   | Default                     | Purpose                                                        |
 | ---------------------- | ------ | --------------------------- | -------------------------------------------------------------- |

@@ -7,6 +7,9 @@ import { isAbsolute, join } from 'node:path';
 // to `git add`. Each read reports its own exit status, because `git check-ignore` exits 1 for "none
 // ignored", which is an answer here, not a failure.
 
+const PATHS_PER_COMMAND = 100;
+const RUN_BRANCH = 'aidd/run-';
+
 export interface RepoLayout {
 	/** The repository's common git dir, absolute (shared by every worktree). */
 	commonDir: string;
@@ -63,10 +66,29 @@ export async function repoLayout(projectDir: string): Promise<RepoLayout | undef
 
 /** Which of these repository paths the index tracks. */
 export async function trackedPaths(root: string, paths: string[]): Promise<Set<string>> {
-	if (paths.length === 0) return new Set();
-	const read = await git(root, ['ls-files', '-z', '--', ...paths]);
-	if (read.code !== 0) throw new Error(`git ls-files failed (exit ${read.code}) in ${root}`);
-	return new Set(read.stdout.split('\0').filter(Boolean));
+	const tracked = new Set<string>();
+	// In batches, because a shared directory can name more files than one command line holds.
+	for (let index = 0; index < paths.length; index += PATHS_PER_COMMAND) {
+		const batch = paths.slice(index, index + PATHS_PER_COMMAND);
+		const read = await git(root, ['ls-files', '-z', '--', ...batch]);
+		if (read.code !== 0) throw new Error(`git ls-files failed (exit ${read.code}) in ${root}`);
+		for (const path of read.stdout.split('\0').filter(Boolean)) tracked.add(path);
+	}
+	return tracked;
+}
+
+/** The roots of the repository's checkouts, without the worktrees aidd made for its own runs. */
+export async function personCheckouts(root: string): Promise<string[]> {
+	const read = await git(root, ['worktree', 'list', '--porcelain', '-z']);
+	if (read.code !== 0) throw new Error(`git worktree list failed (exit ${read.code}) in ${root}`);
+	return read.stdout
+		.split('\0\0')
+		.map((entry) => entry.split('\0'))
+		.filter(
+			(lines) => !lines.some((line) => line.startsWith(`branch refs/heads/${RUN_BRANCH}`)),
+		)
+		.flatMap((lines) => lines.filter((line) => line.startsWith('worktree ')))
+		.map((line) => line.slice('worktree '.length));
 }
 
 /** Which of these tracked paths have an edit in the working tree or the index. */

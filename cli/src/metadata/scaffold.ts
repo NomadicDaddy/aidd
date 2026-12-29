@@ -4,7 +4,7 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { isPathAllowlisted } from 'aidd-shared/pipeline/writeAllowlist';
 import { cp, mkdir, readdir, readFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import type { StagedReferences } from './staged-references.ts';
 
@@ -17,11 +17,6 @@ import { protectInFinalRepository } from './staged-references.ts';
 
 export type { SkillContractDeps } from './scaffoldSkillContracts.ts';
 
-export interface SharedFileEntry {
-	source: string;
-	target?: string | undefined;
-}
-
 export interface ScaffoldOptions {
 	/** Imported-skill catalog root (`web.dataDir`); lets contract staging resolve imported skills, not just bundled ones. */
 	dataDir?: string;
@@ -31,8 +26,6 @@ export interface ScaffoldOptions {
 	 * not, because a placeholder makes a missing artifact look present.
 	 */
 	seedBlueprint?: boolean;
-	sharedDirs?: string[];
-	sharedFiles?: (SharedFileEntry | string)[];
 	skillContracts?: SkillContractDeps;
 	/** Spernakit install root (parent of the configured init script); resolves a skill's spernakit-references. */
 	spernakitRoot?: string;
@@ -40,7 +33,8 @@ export interface ScaffoldOptions {
 
 /**
  * The scaffold options a run derives from its config, shared by the run itself and `aidd stage`
- * so staging without a run copies exactly what a run would.
+ * so staging without a run fills .aidd/ with exactly what a run would. The configured shared dirs
+ * and files are not among them: only a run copies those, with copySharedInputs.
  */
 export function scaffoldOptionsFor(
 	config: ResolvedConfig,
@@ -51,8 +45,6 @@ export function scaffoldOptionsFor(
 	const initScript = config.web.spernakitInitScript;
 	return {
 		...(config.web.dataDir ? { dataDir: config.web.dataDir } : {}),
-		...(config.sharedDirs !== undefined ? { sharedDirs: config.sharedDirs } : {}),
-		...(config.sharedFiles !== undefined ? { sharedFiles: config.sharedFiles } : {}),
 		...(skillContracts !== undefined ? { skillContracts } : {}),
 		...(initScript ? { spernakitRoot: dirname(initScript) } : {}),
 	};
@@ -80,7 +72,7 @@ export async function scaffoldProjectAssets(
 ): Promise<StagedReferences | undefined> {
 	const projectDir = plan.projectDir;
 	const aiddDir = metadataPath(projectDir);
-	// The Bun/Node root contract (package.json, eslint.config.js, frontend/, shared AGENTS.md)
+	// The Bun/Node root contract (package.json, eslint.config.js, frontend/)
 	// belongs to the fresh lane only. Onboarding/coding/audit/role/directive runs — which can
 	// target an ingested foreign codebase (e.g. a Flask app with no package.json) — must never
 	// install root scaffold, or they contaminate that project's root. Only the initializer phase
@@ -106,8 +98,6 @@ export async function scaffoldProjectAssets(
 		options.dataDir,
 	);
 	await copySpecFile(plan, aiddDir);
-	await copySharedDirs(options.sharedDirs ?? [], projectDir, allowsTarget, isInitializer);
-	await copySharedFiles(options.sharedFiles ?? [], projectDir, allowsTarget);
 	return stagedReferences;
 }
 
@@ -160,83 +150,6 @@ async function filterReferenceAudits(auditsSource: string, files: string[]): Pro
 		if (/^type:\s*['"]?reference['"]?\s*$/m.test(body)) result.push(file);
 	}
 	return result;
-}
-
-async function copySharedDirs(
-	sharedDirs: string[],
-	projectDir: string,
-	allowsTarget: (relativeTarget: string) => boolean,
-	isInitializer: boolean,
-): Promise<void> {
-	// Shared dirs always land at the project root (join(projectDir, baseName)); they are part of
-	// the root contract and only the fresh lane installs them.
-	if (!isInitializer) return;
-	for (const dir of sharedDirs) {
-		const source = isAbsolute(dir) ? dir : resolve(dir);
-		if (!(await pathExists(source))) continue;
-		const baseName = source.split(/[\\/]/).filter(Boolean).pop();
-		if (!baseName) continue;
-		if (!allowsTarget(baseName)) continue;
-		try {
-			await cp(source, join(projectDir, baseName), {
-				dereference: true,
-				force: true,
-				recursive: true,
-			});
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			console.warn(`Warning: failed to copy shared dir ${source}: ${message}`);
-		}
-	}
-}
-
-async function copySharedFiles(
-	entries: (SharedFileEntry | string)[],
-	projectDir: string,
-	allowsTarget: (relativeTarget: string) => boolean,
-): Promise<void> {
-	for (const entry of entries) {
-		const source = isAbsolute(typeof entry === 'string' ? entry : entry.source)
-			? typeof entry === 'string'
-				? entry
-				: entry.source
-			: resolve(typeof entry === 'string' ? entry : entry.source);
-		if (!(await pathExists(source))) continue;
-		const fileName = source.split(/[\\/]/).filter(Boolean).pop();
-		if (!fileName) continue;
-		const targetRel = typeof entry === 'object' && entry.target ? entry.target : fileName;
-		if (!allowsTarget(targetRel)) continue;
-		const targetPath = join(projectDir, targetRel);
-		// Containment: a target is only ever a relative path resolving to a strict child of the
-		// project root. An absolute or `..`-traversing target would let a sharedFiles entry
-		// overwrite files outside the project.
-		if (isAbsolute(targetRel) || !isStrictChildPath(projectDir, targetPath)) {
-			console.warn(
-				`Warning: skipped shared file target outside the project root: ${targetRel}`,
-			);
-			continue;
-		}
-		// A shared file configured at a project's own root copies onto itself, which fs.cp rejects
-		// with ERR_FS_CP_EINVAL. Nothing is lost by skipping it — the file is already in place —
-		// and the warning it otherwise produces reads like a scaffold failure.
-		if (sameResolvedPath(source, targetPath)) continue;
-		await mkdir(join(targetPath, '..'), { recursive: true });
-		try {
-			await cp(source, targetPath, { dereference: true, force: true });
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			console.warn(`Warning: failed to copy shared file ${source}: ${message}`);
-		}
-	}
-}
-
-function isStrictChildPath(parentDir: string, childPath: string): boolean {
-	const parent = resolve(parentDir);
-	const child = resolve(childPath);
-	if (process.platform === 'win32') {
-		return child.toLowerCase().startsWith(`${parent.toLowerCase()}${sep}`);
-	}
-	return child.startsWith(`${parent}${sep}`);
 }
 
 function sameResolvedPath(left: string, right: string): boolean {

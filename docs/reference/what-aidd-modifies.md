@@ -166,11 +166,32 @@ application code unchanged. They can still write metadata, reports, and run reco
 
 **Fresh-project scaffolding** adds missing starter files such as `.editorconfig`, `.gitignore`,
 `.prettierrc`, `eslint.config.js`, `package.json`, and a `frontend/` skeleton. Those bundled starter
-files do not replace existing files. Operator-configured `sharedDirs` and `sharedFiles` are
-different: their copies can overwrite matching files. Shared directories land by basename at the
-fresh project's root, during initializer-phase runs only. Shared files are copied on every run
-except validation runs, to a project-relative target or the source filename at the root. Audit
-scaffolding restricts those copies to `.aidd/`; other runs honor their write allowlist when present.
+files do not replace existing files.
+
+**Copies of your shared files.** aidd also copies the `sharedDirs` and `sharedFiles` you configured,
+such as a workspace `AGENTS.md`. Shared directories land by basename at the fresh project's root,
+during initializer-phase runs only, without a `.git` folder inside them. Shared files are copied on
+every run except validation runs, to a project-relative target or the source filename at the root.
+Audit runs restrict those copies to `.aidd/`; other runs honor their write allowlist when present.
+`aidd stage` copies none of them.
+
+- **They don't show up as changes.** Before aidd writes a copy that Git neither tracks nor ignores, it
+  names that file in its block of the repository's `info/exclude`, for example `/AGENTS.md`. So
+  `git status` stays as it was and `git add --all` leaves the copy out. Each file of a shared
+  directory has its own line, so your other files in that folder stay visible.
+- **aidd writes only over its own copies.** It keeps the path and hash of each copy it made in
+  `aidd-shared-copies.json` beside the exclude file, or in `.aidd/shared-copies.json` when the project
+  isn't a Git repository. When the shared file changes, the next run updates its copy. A file aidd
+  has no entry for is yours, even with the same content, and so is a copy you have changed: aidd
+  neither overwrites nor hides it, and the run names it in a warning. That includes copies made
+  before aidd kept this list. Delete such a file if you want aidd to copy and update it again.
+- **Your project's rules win.** aidd never copies over a file Git tracks. Where a rule such as
+  `!AGENTS.md` shows the path to Git, the file isn't copied, and a copy aidd made earlier is removed.
+  When aidd can't write the exclude file, it goes on without the copies it can't hide. The run says so
+  in a warning.
+- **Worktrees share one exclude file.** A line that hides a copy in one worktree hides that path in
+  all of them. If you have a file of your own there in any worktree, other than those aidd makes for its
+  runs, the line goes and aidd removes its own unchanged copies at that path.
 
 Deploy configuration (a `Dockerfile`, `wrangler.toml`, CI workflow, …) is never emitted
 autonomously. It comes only from the `deployment-readiness` skill — a code-changing
@@ -231,6 +252,11 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
     A new hook or guard is put in place by a hard link, so on a volume without hard links (FAT,
     exFAT and some network shares) aidd installs no hooks and reports the install as incomplete.
 
+- **Exclude file:** aidd keeps a block of lines in the repository's `info/exclude`, between
+  `# >>> aidd staged skill references (managed; do not edit)` and `# <<< aidd`. It names the skill
+  references aidd stages under `.aidd/` and the copies of your shared files, one line for each file.
+  Lines outside the block are never changed. aidd changes the block under a lock file,
+  `info/exclude.aidd.lock`, which it removes afterwards.
 - **Template baseline:** aidd creates a `chore: import ... template baseline` commit after
   creating a project from a GitHub repository, whose history it replaces with a fresh one. The
   built-in Spernakit template and `web.templates` entries leave the new project's history to

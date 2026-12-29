@@ -46,9 +46,14 @@ async function isUnchangedCopy(source: string, target: string): Promise<boolean>
 }
 
 export async function copyFileWithRetry(source: string, target: string): Promise<void> {
+	await retryWhileLocked(() => cp(source, target, { dereference: true, force: true }));
+}
+
+/** Runs a write again, a few times, while another process holds the file. */
+export async function retryWhileLocked(write: () => Promise<void>): Promise<void> {
 	for (let attempt = 1; ; attempt += 1) {
 		try {
-			await cp(source, target, { dereference: true, force: true });
+			await write();
 			return;
 		} catch (err) {
 			if (attempt >= COPY_RETRY_ATTEMPTS || !isRetryableCopyError(err)) throw err;

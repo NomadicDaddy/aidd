@@ -24,6 +24,7 @@ import {
 	scaffoldOptionsFor,
 	scaffoldProjectAssets,
 } from './metadata/scaffold.ts';
+import { copySharedInputs } from './metadata/shared-inputs.ts';
 import { buildActiveRunCommandArgs } from './orchestrator/active-run-command.ts';
 import { resolveExternalRunContext } from './orchestrator/active-run-heartbeat-support.ts';
 import { CliActiveRunHeartbeat } from './orchestrator/active-run-heartbeat.ts';
@@ -147,16 +148,17 @@ export async function run(argv: string[]): Promise<number> {
 			}
 		}
 		// Validate / check-only runs (--check-features, --check-artifacts, --validate) only read
-		// records (BEH-006), so they skip scaffoldProjectAssets (which force-overwrites prompts,
-		// shared files and templates) and the git-init, staying safe on a live checkout.
+		// records (BEH-006), so they skip all of this and stay safe on a live checkout.
 		let stagedReferences: Awaited<ReturnType<typeof scaffoldProjectAssets>>;
 		if (plan.mode !== 'validate') {
+			const setupPlan = plan.mode === 'audit' ? { ...plan, writeAllowlist: ['.aidd'] } : plan;
 			stagedReferences = await scaffoldProjectAssets(
-				plan.mode === 'audit' ? { ...plan, writeAllowlist: ['.aidd'] } : plan,
+				setupPlan,
 				rootDir,
 				scaffoldOptionsFor(config, preparedSkill?.contracts),
 			);
 			stagedReferences = await initGitAndProtectStaged(plan, stagedReferences);
+			await copySharedInputs(setupPlan, config, stagedReferences);
 		}
 		await clearUnclaimedProjectStopFile(plan.projectDir, plan.stopPolicy.stopFile);
 		installStopSignalHandler(plan.stopPolicy.stopFile);

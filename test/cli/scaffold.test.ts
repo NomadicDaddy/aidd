@@ -3,6 +3,7 @@ import { mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { scaffoldProjectAssets } from '../../cli/src/metadata/scaffold.ts';
+import { copySharedInputs, type SharedInputs } from '../../cli/src/metadata/shared-inputs.ts';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
 import { testTempDir } from '../_helpers/temp.ts';
@@ -26,6 +27,15 @@ function scaffoldPlan(
 	} as RunPlan;
 	if (options.audit) plan.audit = options.audit;
 	return plan;
+}
+
+/** What a run's setup does with the configured shared dirs and files. */
+async function scaffoldAndShare(
+	plan: RunPlan,
+	aiddRoot: string,
+	inputs: SharedInputs,
+): Promise<void> {
+	await copySharedInputs(plan, inputs, await scaffoldProjectAssets(plan, aiddRoot));
 }
 
 function auditPlan(names: string[], runAll = false): RunPlan['audit'] {
@@ -100,7 +110,7 @@ describe('scaffoldProjectAssets', () => {
 
 		const plan = scaffoldPlan(projectDir);
 		plan.writeAllowlist = ['.aidd'];
-		await scaffoldProjectAssets(plan, aiddRoot, {
+		await scaffoldAndShare(plan, aiddRoot, {
 			sharedDirs: [join(aiddRoot, 'scaffolding', 'frontend')],
 			sharedFiles: [
 				sharedAgents,
@@ -142,7 +152,7 @@ describe('scaffoldProjectAssets', () => {
 		// An audit/role/coding run against a foreign codebase carries no writeAllowlist. The phase
 		// gate protects scaffold-owned root files, while explicitly configured shared files remain
 		// part of every execution lane.
-		await scaffoldProjectAssets(scaffoldPlan(projectDir, { phase: 'audit' }), aiddRoot, {
+		await scaffoldAndShare(scaffoldPlan(projectDir, { phase: 'audit' }), aiddRoot, {
 			sharedDirs: [join(aiddRoot, 'scaffolding', 'frontend')],
 			sharedFiles: [
 				sharedAgents,
@@ -178,7 +188,7 @@ describe('scaffoldProjectAssets', () => {
 		await writeFile(join(aiddRoot, 'scaffolding', '.aidd', 'CHANGELOG.md'), '# Changelog\n');
 		await writeFile(sharedAgents, '# Agents\n');
 
-		await scaffoldProjectAssets(scaffoldPlan(projectDir, { phase: 'initializer' }), aiddRoot, {
+		await scaffoldAndShare(scaffoldPlan(projectDir, { phase: 'initializer' }), aiddRoot, {
 			sharedDirs: [join(aiddRoot, 'scaffolding', 'frontend')],
 			sharedFiles: [sharedAgents],
 		});
@@ -203,7 +213,7 @@ describe('scaffoldProjectAssets', () => {
 		await writeFile(sharedNotes, '# Notes\n');
 		await writeFile(outsideVictim, 'untouched\n');
 
-		await scaffoldProjectAssets(scaffoldPlan(projectDir, { phase: 'audit' }), aiddRoot, {
+		await scaffoldAndShare(scaffoldPlan(projectDir, { phase: 'audit' }), aiddRoot, {
 			sharedFiles: [
 				{ source: sharedNotes, target: join('..', 'outside.md') },
 				{ source: sharedNotes, target: outsideVictim },
@@ -615,14 +625,14 @@ describe('scaffoldProjectAssets shared-file self-copy', () => {
 		};
 		try {
 			// projectDir === dirname(sharedAgents), so the target resolves to the source.
-			await scaffoldProjectAssets(scaffoldPlan(root, { phase: 'audit' }), aiddRoot, {
+			await scaffoldAndShare(scaffoldPlan(root, { phase: 'audit' }), aiddRoot, {
 				sharedFiles: [sharedAgents],
 			});
 		} finally {
 			console.warn = realWarn;
 		}
 
-		expect(warnings.filter((line) => line.includes('failed to copy shared file'))).toEqual([]);
+		expect(warnings.filter((line) => line.includes('shared file'))).toEqual([]);
 		expect(await readFile(sharedAgents, 'utf8')).toBe('# Agents\n');
 	});
 
@@ -635,7 +645,7 @@ describe('scaffoldProjectAssets shared-file self-copy', () => {
 		await mkdir(projectDir, { recursive: true });
 		await writeFile(sharedAgents, '# Agents\n');
 
-		await scaffoldProjectAssets(scaffoldPlan(projectDir, { phase: 'audit' }), aiddRoot, {
+		await scaffoldAndShare(scaffoldPlan(projectDir, { phase: 'audit' }), aiddRoot, {
 			sharedFiles: [sharedAgents],
 		});
 

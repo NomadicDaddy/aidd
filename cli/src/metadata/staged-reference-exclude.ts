@@ -5,12 +5,13 @@ import { dirname } from 'node:path';
 
 import type { RepoLayout } from './staged-reference-git.ts';
 
-// The managed block in a repository's own info/exclude that keeps the skill references aidd stages
-// out of `git add`, whatever the project's .gitignore says. info/exclude lives in the common git
-// dir, so the canonical checkout and every run worktree share one block. Each staging takes the
-// union of the block's lines and its own paths and never prunes, so two stagings (two worktrees, or
-// `aidd stage` and a run) never remove each other's lines; the set is bounded by what skills
-// declare. The read-modify-write is serialized by a lock file that a waiting writer never takes
+// The managed block in a repository's own info/exclude that keeps what aidd copies into a project (the
+// skill references it stages and the configured shared files) out of `git add`, whatever the
+// project's .gitignore says. info/exclude lives in the common git dir, so the canonical checkout and
+// every run worktree share one block. Each staging takes the union of the block's lines and its own
+// paths and never prunes, so two stagings (two worktrees, or `aidd stage` and a run) never remove
+// each other's lines; the set is bounded by what skills declare. Only a shared copy's line is ever
+// removed again, by name (shared-copies.ts). The read-modify-write is serialized by a lock file that a waiting writer never takes
 // over, and the new content is renamed into place so a crash can't leave half a block.
 
 export const EXCLUDE_BLOCK_START = '# >>> aidd staged skill references (managed; do not edit)';
@@ -24,11 +25,19 @@ export function excludePattern(repoPath: string): string {
 	return `/${repoPath.replace(/[\\*?[]/gu, (char) => `\\${char}`)}`;
 }
 
-/** The exclude file with its managed block holding the union of its lines and `patterns`. */
-export function withManagedBlock(current: string, patterns: string[]): string {
+/** The exclude file with its managed block holding its lines and `patterns`, without `removed`. */
+export function withManagedBlock(
+	current: string,
+	patterns: string[],
+	removed: string[] = [],
+): string {
 	const { held, outside } = splitManagedBlock(current);
-	const block = [...new Set([...held, ...patterns])].filter((line) => line.trim() !== '').sort();
-	if (block.length === 0) return current;
+	const kept = held.filter((line) => !removed.includes(line));
+	const block = [...new Set([...kept, ...patterns])].filter((line) => line.trim() !== '').sort();
+	if (block.length === 0) {
+		if (kept.length === held.length) return current;
+		return outside.length === 0 ? '' : `${outside.join('\n')}\n`;
+	}
 	return `${[...outside, EXCLUDE_BLOCK_START, ...block, EXCLUDE_BLOCK_END].join('\n')}\n`;
 }
 
@@ -44,7 +53,8 @@ function splitManagedBlock(current: string): { held: string[]; outside: string[]
 	};
 }
 
-async function acquireLock(lockFile: string): Promise<() => Promise<void>> {
+/** Takes `lockFile`, waiting for its holder, and returns the call that gives it back. */
+export async function acquireLock(lockFile: string): Promise<() => Promise<void>> {
 	const deadline = Date.now() + LOCK_WAIT_MS;
 	for (;;) {
 		try {
@@ -58,13 +68,18 @@ async function acquireLock(lockFile: string): Promise<() => Promise<void>> {
 			if (!exists) throw err;
 			if (Date.now() >= deadline) {
 				throw new Error(
-					`Another staging holds ${lockFile}; aidd waited ${LOCK_WAIT_MS / 1000}s and won't take it over. If no aidd process is staging, remove that file and start again.`,
+					`Another aidd process holds ${lockFile}; aidd waited ${LOCK_WAIT_MS / 1000}s and won't take it over. If no aidd process is starting a run or staging, remove that file and start again.`,
 					{ cause: err },
 				);
 			}
 			await Bun.sleep(LOCK_POLL_MS);
 		}
 	}
+}
+
+/** The lock every change to the repository's managed block is made under. */
+export function excludeLockFile(layout: RepoLayout): string {
+	return `${layout.excludeFile}.aidd.lock`;
 }
 
 /**
@@ -77,21 +92,32 @@ export async function excludeStagedReferences(
 	repoPaths: string[],
 ): Promise<void> {
 	if (repoPaths.length === 0) return;
-	await checkOwnExcludeFile(layout);
-	const release = await acquireLock(`${layout.excludeFile}.aidd.lock`);
+	await checkOwnInfoDir(layout);
+	const release = await acquireLock(excludeLockFile(layout));
 	try {
-		const current = existsSync(layout.excludeFile)
-			? await readFile(layout.excludeFile, 'utf8')
-			: '';
-		const next = withManagedBlock(current, repoPaths.map(excludePattern));
-		if (next !== current) await replaceFile(layout.excludeFile, next);
+		await editManagedBlock(layout, { add: repoPaths });
 	} finally {
 		await release();
 	}
 }
 
-/** The info folder and exclude file are the repository's own, checked before either is used. */
-async function checkOwnExcludeFile(layout: RepoLayout): Promise<void> {
+/** Adds and removes the lines of these repository paths. The caller holds the exclude lock. */
+export async function editManagedBlock(
+	layout: RepoLayout,
+	{ add = [], remove = [] }: { add?: string[]; remove?: string[] },
+): Promise<void> {
+	if (add.length === 0 && remove.length === 0) return;
+	await checkOwnInfoFile(layout, layout.excludeFile);
+	const current = existsSync(layout.excludeFile)
+		? await readFile(layout.excludeFile, 'utf8')
+		: '';
+	const next = withManagedBlock(current, add.map(excludePattern), remove.map(excludePattern));
+	if (next !== current) await replaceFile(layout.excludeFile, next);
+}
+
+/** The info folder is the repository's own, created when it is absent. Returns the physical path
+ * of the common git dir. */
+export async function checkOwnInfoDir(layout: RepoLayout): Promise<string> {
 	const realCommon = physical(layout.commonDir);
 	if (realCommon === null) throw new Error(`${layout.commonDir} cannot be resolved`);
 	const info = dirname(layout.excludeFile);
@@ -102,13 +128,18 @@ async function checkOwnExcludeFile(layout: RepoLayout): Promise<void> {
 	if (realInfo === null || !pathIsInside(realCommon, realInfo)) {
 		throw new Error(`${info} lies outside the repository's own git dir`);
 	}
-	if (!ownRegularFile(layout.excludeFile, realCommon)) {
-		throw new Error(`${layout.excludeFile} is not the repository's own regular file`);
+	return realCommon;
+}
+
+/** A file in the info folder is the repository's own, checked before it is read or written. */
+export async function checkOwnInfoFile(layout: RepoLayout, file: string): Promise<void> {
+	if (!ownRegularFile(file, await checkOwnInfoDir(layout))) {
+		throw new Error(`${file} is not the repository's own regular file`);
 	}
 }
 
 /** Write the new content beside the file and rename it over, so a crash can't leave half of it. */
-async function replaceFile(file: string, content: string): Promise<void> {
+export async function replaceFile(file: string, content: string): Promise<void> {
 	const temp = `${file}.aidd.${process.pid}.tmp`;
 	const handle = await open(temp, 'wx');
 	try {

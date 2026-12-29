@@ -23,7 +23,7 @@ describe('operational documentation contracts', () => {
 		expect(doc).toContain('recorded as written by the run');
 		expect(doc).toContain('normal Git hooks still apply');
 		expect(doc).toContain('not a host-level filesystem boundary');
-		expect(doc).toContain('copies can overwrite matching files');
+		expect(doc).toContain('aidd writes only over its own copies');
 		expect(doc).not.toContain('never auto-commits');
 		expect(doc).not.toContain('does not auto-commit');
 	});

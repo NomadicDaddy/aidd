@@ -84,16 +84,13 @@ export async function runStageCommand(
 		// creates the metadata directories and copies what a run would copy.
 		await ensureMetadata(plan.projectDir, undefined, plan.writeAllowlist);
 		// Staging fills .aidd/ only. A run also copies the configured shared dirs and files into the
-		// project root, the workspace AGENTS.md among them; staging must not, or a repository with
-		// a public remote is one careless commit away from publishing workspace rules.
-		// Nor does it seed blueprint placeholders, which would make missing artifacts look present.
-		const options = {
+		// project root, the workspace AGENTS.md among them (copySharedInputs); staging must not, so
+		// that it writes nothing there. Nor does it seed blueprint placeholders, which would make
+		// missing artifacts look present.
+		await scaffoldProjectAssets(plan, rootDir, {
 			...scaffoldOptionsFor(config, prepared?.contracts),
 			seedBlueprint: false,
-		};
-		delete options.sharedDirs;
-		delete options.sharedFiles;
-		await scaffoldProjectAssets(plan, rootDir, options);
+		});
 		const staged = await stagedEntries(plan.projectDir);
 		console.log(`Staged into ${metadataPath(plan.projectDir)}: ${staged.join(', ')}`);
 		return 0;

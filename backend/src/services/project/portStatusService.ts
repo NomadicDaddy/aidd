@@ -1,9 +1,9 @@
 import { defaultIgnoredFolders, type ResolvedWebConfig } from 'aidd-shared/config';
+import { gatherPorts } from 'aidd-shared/metadata/project-ports';
 import { resolve } from 'node:path';
 
 import { encodeProjectId } from '../../paths.ts';
 import { isPortListening } from '../portProbe.ts';
-import { gatherPorts } from '../projectMetadata.ts';
 import { chooseProjectRoot, createIgnoredDirectoryMatcher, scanRoot } from './discovery.ts';
 
 export interface PortStatusEntry {

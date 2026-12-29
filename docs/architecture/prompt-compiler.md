@@ -17,6 +17,9 @@ fragments are assembled.
 | `includeProjectContext`   | When not `false` (and `projectDir` is set), every mode except `director` loads a prior-context digest; prompt snapshots compile with it `false`. |
 | `includeRuntimeContext`   | When set, appends the plan variables as an `AIDD_V2_RUNTIME_CONTEXT` comment.                                                                    |
 | `appUrl` / `appUrlStatus` | Launcher-managed app address (and its probe result) for `<app-url>` substitution and the launch context.                                         |
+| `appUnavailableReason`    | Why the panel could not bring the app at `appUrl` up; stated when the address does not respond.                                                  |
+| `appStart`                | The declared command, port and fixture copy the agent may start, when no app is running.                                                         |
+| `appBlockedReason`        | Why no app can be verified against and none may be started.                                                                                      |
 | `carryoverNote`           | One-shot corrective note from the previous iteration, rendered into the launch context.                                                          |
 | `aiddMetadataUntracked`   | Tells the launch context that `.aidd/` is gitignored in this project.                                                                            |
 | `leasedFeatures`          | Feature records claimed by other live runs, supplied by the orchestrator and rendered as a do-not-touch list.                                    |
@@ -54,10 +57,10 @@ Sections are joined with a `\n\n---\n\n` separator. Empty fragments are skipped.
    ordinary directives as well as named skill runs. Audit-mode prompts additionally get an
    `AUDIT MODE ADJUSTMENT` section that overrides the blocked-state changelog-write flow for
    the read-only audit session.
-5. **`<app-url>` substitution** (`applyAppUrl`): replaces the placeholder when the launcher
-   supplied a live address; leaves it untouched otherwise.
-6. **Launch context** (`renderLaunchContext`): app URL status, metadata-tracking note, and any
-   carryover note, appended when present.
+5. **`<app-url>` substitution** (`applyAppUrl`): replaces the placeholder when the app's
+   address is known; leaves it untouched otherwise.
+6. **Launch context** (`renderLaunchContext`): how the app may be reached (reuse it, start the
+   declared one, or not at all), metadata-tracking note, and any carryover note, appended when present.
 7. **Leased features** (`renderLeasedFeatures`): the feature records other live runs have
    claimed, appended when `leasedFeatures` is non-empty. Renders nothing in the single-run
    case, which keeps it out of every prompt snapshot.

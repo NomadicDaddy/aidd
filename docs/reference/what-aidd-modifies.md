@@ -20,6 +20,7 @@ feature records, run history, and reports:
 | `.aidd/spec.md`                      | Your project spec (written once at onboarding, then yours to edit) |
 | `.aidd/features/<id>/feature.json`   | One file per tracked feature                                       |
 | `.aidd/roadmap.json`                 | Feature-to-milestone mapping                                       |
+| `.aidd/app.json`                     | How the project's app is started for live checks, if declared      |
 | `.aidd/CHANGELOG.md`                 | Per-change log aidd appends to                                     |
 | `.aidd/findings-ledger.jsonl`        | Append-only audit-finding lifecycle events                         |
 | `.aidd/runs.jsonl`                   | The run ledger: one line per run, with its pipeline session if any |
@@ -31,6 +32,7 @@ feature records, run history, and reports:
 | `.aidd/reports/consolidation-guard/` | Start bytes of findings a consolidate-features run broke, per run  |
 | `.aidd/audits/`, `.aidd/_common/`    | Audit definitions and templates copied in from aidd                |
 | `.aidd/.stop`                        | The stop signal (see [Stopping a run](#stopping-a-run))            |
+| `.aidd/runtime/app-data/`            | Copies of the declared fixture that a live check runs on           |
 | `.aidd/checkout-lease/`              | The checkout lease, only when the project is not a Git repository  |
 
 Metadata-only work is held to that boundary **mechanically**. The web pipeline's read-only steps,
@@ -81,7 +83,7 @@ never passed: the run summary says it was not checked.
 consolidate-features run uses for its folds and notes trims. It files a
 record with its roadmap mapping (`intake`), edits one (`change`), closes one after its merge
 (`close`), folds a completed finding into the record that owns it (`fold`), or removes one with its
-mapping (`remove`). `aidd records --help` lists each operation's options.
+mapping (`remove`). It also files the project's app declaration (`app`). `aidd records --help` lists each operation's options.
 
 - **It writes nothing unless you pass `--apply`.** Without it, it prints each file it would write
   with the file's sha256 before and after, and the check-features result for the project as the
@@ -566,13 +568,52 @@ environment aidd itself was started with, less aidd's own `AIDD_WEB_AUTH_TOKEN` 
   in the project's configuration isn't answering, so that the agent can check the UI. aidd stops
   that app when the last run or session using it ends, unless the panel restarted in between: then
   the app stays up. It never stops an app that was already running, or one you stopped or restarted
-  yourself in the meantime;
+  yourself in the meantime. An app the project declares is not started this way: see
+  [Declaring how an app is started](#declaring-how-an-app-is-started);
 - a template's init command;
 - the `git` commands aidd runs in the project, and therefore any Git hooks the project has.
 
 So a provider key you keep in the environment that starts aidd reaches those commands and
 anything they start. aidd does not copy keys from its config file into that environment: a key
 only in `~/.aidd/config.json` stays with aidd and its backend CLIs.
+
+### Declaring how an app is started
+
+A project can say in `.aidd/app.json` how its app is started, so that a run can check the UI when no
+app is running:
+
+```json
+{
+	"command": ["bun", "backend/server.ts", "--port", "4100"],
+	"dataArguments": ["--library", "{dataDir}"],
+	"fixture": "test/fixtures/library",
+	"port": 4100
+}
+```
+
+- `command` is run from the project's root. It must listen on loopback only, on `port`.
+- `dataArguments` point the command at a data folder; aidd puts its path in place of `{dataDir}`.
+- `fixture` is a folder of synthetic data, committed to the project.
+
+All four are required. File it with `aidd records app --project-dir <dir> --from <file>`, which
+checks it first.
+
+Before each iteration aidd checks whether the app answers at that port:
+
+- **It answers:** the agent uses it and starts nothing.
+- **It doesn't:** aidd copies the files Git tracks in `fixture` to a new folder under
+  `.aidd/runtime/app-data/`, and tells the agent that it may start this one command on that copy. The
+  agent has to stop it before the iteration ends. aidd stops what is left of it where it can, removes
+  the copy, and names the server in the iteration's record under `verificationServer`: command, port,
+  data folder and how it was stopped.
+- **The declaration is invalid, or its fixture is missing or not committed:** the agent is told to
+  start nothing, and a record that needs a live check is parked as `blocked`. The same holds for a
+  coding run in a project with neither a declaration nor a configured port.
+
+The panel's own start button runs `command` without `dataArguments`, so on the app's own data. A
+Spernakit app keeps its own start and stop scripts there. Without a declaration the button runs the
+`dev` script, but refuses one that serves only the frontend of an app that also has a `backend` or
+`server` folder.
 
 ## Native agent shell boundary
 

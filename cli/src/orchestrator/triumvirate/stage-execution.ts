@@ -55,6 +55,7 @@ export function runStageWithOptions(
 		role: stageInput.role,
 		stage: stageInput.stage,
 		work: options.work,
+		...(options.beforeReap ? { beforeReap: options.beforeReap } : {}),
 		...(completion !== undefined ? { completion } : {}),
 		...(options.iteration !== undefined ? { iteration: options.iteration } : {}),
 		...(options.onAgentEvent ? { onAgentEvent: options.onAgentEvent } : {}),
@@ -69,6 +70,7 @@ export async function runStage(input: StageRunInput): Promise<StageRunResult> {
 	const controller = new AbortController();
 	const events: AgentEvent[] = [];
 	const envelope = new BackendSafetyEnvelope({
+		beforeReap: input.beforeReap,
 		controller,
 		onLogLine: (line) => {
 			process.stdout.write(`${line}\n`);

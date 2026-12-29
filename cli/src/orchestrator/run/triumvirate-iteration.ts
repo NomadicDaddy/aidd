@@ -18,6 +18,7 @@ import {
 import { gitDirtyFileCount } from './git.ts';
 import { accumulateIterationEvidence, accumulateIterationMetrics } from './run-accumulator.ts';
 import { handleRateLimit, rateLimitEndSummary } from './run-gates.ts';
+import { settleVerificationServer } from './settle-verification-server.ts';
 import { hasStopRequested } from './stop-request.ts';
 import {
 	finishTriumvirateWallClockTimeout,
@@ -69,6 +70,7 @@ export async function runTriumvirateIterationStep(input: {
 
 	const triumvirate = await runTriumvirateIteration({
 		backendFactory: deps.backendFactory ?? createBackend,
+		beforeReap: async () => await acc.appVerifier?.beforeReap(),
 		compiledPrompt: compiled.text,
 		iteration,
 		plan,
@@ -83,6 +85,8 @@ export async function runTriumvirateIterationStep(input: {
 		...(gitHeadBefore !== undefined ? { gitHeadBefore } : {}),
 		...(deps.observer?.onAgentEvent ? { onAgentEvent: deps.observer.onAgentEvent } : {}),
 	});
+	const stageEvents = triumvirate.status === 'aborted' ? [] : triumvirate.result?.events;
+	await settleVerificationServer(acc, deps, stageEvents ?? []);
 	const metrics = triumvirate.metrics;
 	const triumvirateArtifacts = triumvirate.artifact;
 	if (triumvirate.status === 'executed') {
@@ -170,6 +174,7 @@ export async function runTriumvirateIterationStep(input: {
 			: {}),
 		selectedWork: work,
 		stopRequested: stopRequestedAfterStageFailure,
+		...(acc.appVerifier?.server ? { verificationServer: acc.appVerifier.server } : {}),
 		...triumvirate.artifact,
 	};
 	const guardResult: AgentRunResult = stageResult ?? {

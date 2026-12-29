@@ -25,6 +25,9 @@ is verified against the original. Both refuse a folder of that name that already
 check prints it.
 
 Operations:
+  app --from <declaration.json>
+      declare in .aidd/app.json how the project's app is started for live checks: its command,
+      port, data-folder arguments and committed fixture folder
   intake --from <record.json> --milestone <name>
       file a new record and its roadmap mapping together
   change --feature <id> [--set <field>=<json>]... [--unset <field>]... [--note <text>]...
@@ -49,6 +52,7 @@ Exit codes: 0 checked or applied, 1 refused or failed (the project is as it was)
 
 /** The value-taking flags each operation accepts; `*` marks a flag that may repeat. */
 const OPERATION_FLAGS: Record<RecordOperation, string[]> = {
+	app: ['from'],
 	change: ['feature', 'milestone', 'note*', 'patch', 'set*', 'unset*'],
 	close: [
 		'accepted-by',
@@ -65,6 +69,7 @@ const OPERATION_FLAGS: Record<RecordOperation, string[]> = {
 };
 
 const REQUIRED: Record<RecordOperation, string[]> = {
+	app: ['from'],
 	change: ['feature'],
 	close: ['commit', 'feature'],
 	fold: ['finding', 'into', 'spec-file'],

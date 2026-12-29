@@ -8,6 +8,7 @@ import type { OrchestratorProgressReporter } from '../progress.ts';
 import type { MoveFn, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { runBackendStreamLoop } from './backend-stream.ts';
+import { settleVerificationServer } from './settle-verification-server.ts';
 import { runTriumvirateIterationStep } from './triumvirate-iteration.ts';
 
 interface ExecuteIterationInput {
@@ -56,7 +57,9 @@ export async function executeIteration(
 	input: ExecuteIterationInput,
 ): Promise<ExecuteIterationOutcome> {
 	if (!input.plan.triumvirate) {
+		const { acc, deps } = input;
 		const streamResult = await runBackendStreamLoop({
+			beforeReap: async () => await acc.appVerifier?.beforeReap(),
 			compiled: input.compiled,
 			controller: input.controller,
 			deps: input.deps,
@@ -67,6 +70,7 @@ export async function executeIteration(
 			runStartedAtMs: input.runStartedAtMs,
 			work: input.work,
 		});
+		await settleVerificationServer(acc, deps, streamResult.events);
 		return {
 			kind: 'complete',
 			state: {

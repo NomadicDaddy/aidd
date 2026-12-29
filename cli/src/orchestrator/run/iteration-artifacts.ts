@@ -111,6 +111,7 @@ export function buildIterationStructured(input: {
 		selectedFeatures: featureScope.selectedFeatures,
 		unacceptedCompletedFeatures: featureScope.unacceptedCompletedFeatures,
 		...(unexpectedReadOnlyCommits.length > 0 ? { unexpectedReadOnlyCommits } : {}),
+		...(acc.appVerifier?.server ? { verificationServer: acc.appVerifier.server } : {}),
 		...(preExistingChanges.length > 0 ? { preExistingPathsChanged: preExistingChanges } : {}),
 		...(featureScope.completionMarkerIssue !== undefined
 			? { completionMarkerIssue: featureScope.completionMarkerIssue }

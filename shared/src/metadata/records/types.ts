@@ -3,7 +3,7 @@
 // memory as a list of whole-file changes, checked, and only then archived, staged and published.
 
 /** The operations the command offers. */
-export type RecordOperation = 'change' | 'close' | 'fold' | 'intake' | 'remove';
+export type RecordOperation = 'app' | 'change' | 'close' | 'fold' | 'intake' | 'remove';
 
 /** One file an operation writes. Paths run from the project's `.aidd` directory, with `/`. */
 export interface FileChange {

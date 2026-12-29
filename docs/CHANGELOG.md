@@ -4,6 +4,15 @@ All notable public aidd releases are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- A project can declare how its app is started, in `.aidd/app.json`: the command, its port, the arguments that point it at a data folder, and a committed folder of synthetic data. When no app is running, a run may then start exactly that command on a fresh copy of that data, check the UI, and stop it. Until now a run in such a project was told nothing about its app, so its agent either guessed a command from a README or parked the record.
+    - `aidd records app --project-dir <dir> --from <file>` checks and files the declaration.
+    - The iteration's record names the server under `verificationServer`: the command, port, data folder, and whether the agent or aidd stopped it.
+    - **Without a declaration and without a configured port, a run no longer starts a server for a live check.** It is told that live verification is blocked and why, and a record that needs one is parked as `blocked`. The same holds when the declared fixture is missing or not committed.
+    - The panel starts a declared app by its command instead of `bun run dev`. A `dev` script that serves only the frontend of an app with a `backend` or `server` folder is refused, with a message that asks for a declaration.
+    - A run started from a terminal now finds the app's configured port too, as one started from the panel already did.
+
 ### Changed
 
 - A launch that names a record that can't be built now is refused at once, with the reason in one sentence. Until now the launch was accepted, a session, a run and often a worktree were made, and the run then ended with a count such as "1 feature(s) are dependency-blocked". The sentence says that the record doesn't exist, is finished, is parked and what it waits for, waits for other records (each with its status), or belongs to a later milestone than the active one. A deferred record waits for its owner to take it up again. A roadmap that can't be read or doesn't fit the records is named as the reason too.

@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
-import { gatherPorts } from '../../backend/src/services/projectMetadata.ts';
+import { gatherPorts } from '../../shared/src/metadata/project-ports.ts';
 
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from './_helpers/remove-temp-tree.ts';

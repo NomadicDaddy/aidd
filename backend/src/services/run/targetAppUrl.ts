@@ -1,6 +1,5 @@
 import { isWildcardHostname } from 'aidd-shared';
-
-import { gatherPorts } from '../projectMetadata/versionHelpers.ts';
+import { projectAppUrl } from 'aidd-shared/metadata/app-address';
 
 /**
  * The URL of the aidd web panel for a dogfood run — the panel that launched the run is itself the
@@ -26,20 +25,12 @@ export function resolveDogfoodAppUrl(hostname: string, port: number): string {
  *
  * Without this the prompt tells the agent nothing about where the app lives, and the agent guesses
  * framework defaults — real runs burned their verification budget probing localhost:3000 and :5173
- * while the project's own config declared 3330. gatherPorts already resolves the target project's
- * configured frontend port (config/<slug>.json, config.json, or a broad config/*.json scan), so the
- * detection is reused rather than duplicated; this only turns it into an address.
- *
- * Returns null when no frontend port is declared, in which case the caller sends no launch context
- * at all — an absent hint is recoverable, a wrong one sends the agent to someone else's server.
+ * while the project's own config declared 3330. The project's `.aidd/app.json` decides, then the
+ * frontend port its configuration names; a run started from a terminal looks in the same places.
  *
  * @param projectDir Absolute path to the target project.
- * @returns The app's address, or null when the project declares no usable frontend port.
+ * @returns The app's address, or null when the project gives no usable one.
  */
 export async function resolveTargetAppUrl(projectDir: string): Promise<null | string> {
-	const ports = await gatherPorts(projectDir).catch(() => null);
-	const frontendPort = ports?.frontendPort;
-	if (typeof frontendPort !== 'number' || !Number.isInteger(frontendPort)) return null;
-	if (frontendPort <= 0 || frontendPort > 65535) return null;
-	return `http://localhost:${frontendPort}`;
+	return await projectAppUrl(projectDir);
 }

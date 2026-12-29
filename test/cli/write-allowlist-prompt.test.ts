@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'aidd-shared/args/index';
 import { defaultWebConfig, type ResolvedConfig } from 'aidd-shared/config';
 
+import { AppVerifier } from '../../cli/src/orchestrator/run/app-verification.ts';
 import { IterationPromptContext } from '../../cli/src/orchestrator/run/prompt-context.ts';
 import { resolveRunPlan } from '../../cli/src/plan/resolve.ts';
 import { testTempDir } from '../_helpers/temp.ts';
@@ -36,7 +37,13 @@ async function compileFor(extraArgs: string[]): Promise<string> {
 		parseArgs(['--project-dir', projectDir, '--cli', 'native', ...extraArgs]),
 		config,
 	);
-	const context = new IterationPromptContext(projectDir, rootDir, undefined, plan.writeAllowlist);
+	const context = new IterationPromptContext(
+		projectDir,
+		rootDir,
+		new AppVerifier({ mode: plan.mode, projectDir, repoDir: projectDir }),
+		undefined,
+		plan.writeAllowlist,
+	);
 	return (await context.compile(plan.prompt)).text;
 }
 

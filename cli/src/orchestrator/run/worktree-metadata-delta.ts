@@ -19,6 +19,10 @@ const volatileEntries = new Set([
 	STOP_FILE,
 ]);
 
+/** The copies of an app's fixture data a run verified against (app-data-copy.ts): disposable, so one
+ * that could not be removed must not reach the live project either. */
+const disposableFolder = 'runtime/app-data';
+
 /** The seed-time hashes a run's changes are judged against (WorktreeMetadataSession). */
 interface SeedHashes {
 	baseline: Map<string, string>;
@@ -63,6 +67,7 @@ export async function walkMetadataFiles(
 	for (const entry of entries) {
 		if (relative === '' && volatileEntries.has(entry.name)) continue;
 		const rel = relative === '' ? entry.name : `${relative}/${entry.name}`;
+		if (rel === disposableFolder) continue;
 		if (entry.isDirectory()) files.push(...(await walkMetadataFiles(root, strict, rel)));
 		else if (entry.isFile()) files.push(rel);
 	}

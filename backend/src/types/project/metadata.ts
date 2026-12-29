@@ -1,13 +1,9 @@
 import type { ProjectAssuranceProfile } from 'aidd-shared';
 import type { AiddExecutionMode, AiddTriumvirateRoles } from 'aidd-shared/execution-mode';
 import type { ProjectStack } from 'aidd-shared/metadata/project-stack';
+import type { ProjectPorts } from 'aidd-shared/metadata/runtime-ports';
 
 import type { MaturityBadgeDto } from '../maturity.ts';
-
-export interface ProjectPorts {
-	backendPort: null | number;
-	frontendPort: null | number;
-}
 
 export interface ProjectMilestoneSummary {
 	completed: number;

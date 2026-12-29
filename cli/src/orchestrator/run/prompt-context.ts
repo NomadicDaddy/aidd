@@ -1,13 +1,12 @@
 import type { AiddMode, PromptPlan, RunPlan } from 'aidd-shared/plan/types';
 
-import { probeAppUrl } from 'aidd-shared/lib/appUrlProbe';
-import { EXT_APP_UNAVAILABLE_ENV, EXT_APP_URL_ENV } from 'aidd-shared/metadata/active-runs';
 import { readActiveFeatureLeases } from 'aidd-shared/metadata/feature-leases';
 import { runRepoDir } from 'aidd-shared/plan/types';
 
 import type { LeasedFeatureNotice } from '../../prompts/compile/leased-features.ts';
 import type { CompiledPrompt } from '../../prompts/types.ts';
 import type { IterationDetails } from '../details/types.ts';
+import type { AppVerifier } from './app-verification.ts';
 
 import { compilePrompt } from '../../prompts/compile.ts';
 import { commitsNothing } from '../../prompts/compile/no-commit.ts';
@@ -86,18 +85,15 @@ export async function armBaselineNoteIfNeeded(
 	promptContext.setBaselineNote(baselineVerifiedNote(head));
 }
 
-// Owns the launch context the orchestrator threads into each iteration's prompt: the live app URL of
-// the launcher-managed instance (set by the web backend for dogfood runs, so the agent reuses the
-// running panel instead of starting its own server) and three one-shot notes — a carryover nudge
+// Owns the launch context the orchestrator threads into each iteration's prompt: how the
+// project's app may be reached (app-verification.ts) and three one-shot notes — a carryover nudge
 // raised after a flailing iteration, a wind-down warning set when the wall-clock budget is nearly
 // exhausted, and a baseline-verified skip for the pre-implementation gate. Each note applies only to
 // the next compile, then clears itself. They are separate fields because they are set at different
 // points in the loop; sharing a slot would let one silently clobber another.
 export class IterationPromptContext {
 	private aiddMetadataUntracked: boolean | undefined;
-	/** Why the panel could not bring the app up when it launched this run, if it tried and failed. */
-	private readonly appUnavailableOption: { appUnavailableReason?: string };
-	private readonly appUrl: string | undefined;
+	private readonly appVerifier: AppVerifier;
 	private baselineNote: string | undefined;
 	private carryoverNote: string | undefined;
 	private readonly projectDir: string;
@@ -109,17 +105,16 @@ export class IterationPromptContext {
 	constructor(
 		projectDir: string,
 		rootDir: string,
+		appVerifier: AppVerifier,
 		runId?: string,
 		writeAllowlist?: readonly string[],
 	) {
 		this.projectDir = projectDir;
 		this.rootDir = rootDir;
+		this.appVerifier = appVerifier;
 		this.runId = runId;
 		// Fixed for the run, so it is decided once here rather than on every compile.
 		this.writeAllowlistOption = writeAllowlist ? { writeAllowlist } : {};
-		this.appUrl = process.env[EXT_APP_URL_ENV];
-		const appUnavailableReason = process.env[EXT_APP_UNAVAILABLE_ENV];
-		this.appUnavailableOption = appUnavailableReason ? { appUnavailableReason } : {};
 	}
 
 	setBaselineNote(note: string | undefined): void {
@@ -156,9 +151,7 @@ export class IterationPromptContext {
 		this.carryoverNote = undefined;
 		this.windDownNote = undefined;
 		const carryoverNote = notes.length > 0 ? notes.join('\n\n') : undefined;
-		// Probed per iteration, not once per run: an app that was up at launch can be gone by
-		// iteration 5, and the whole point is that the prompt states the current truth.
-		const appUrlStatus = await probeAppUrl(this.appUrl);
+		const app = await this.appVerifier.prepare();
 		// Whether .aidd is gitignored does not change mid-run, so probe once and reuse.
 		this.aiddMetadataUntracked ??= (await aiddMetadataTracked(this.projectDir)) === false;
 		// Re-read per iteration, like the app probe: a concurrent run can start or finish between
@@ -168,8 +161,7 @@ export class IterationPromptContext {
 			projectDir: this.projectDir,
 			rootDir: this.rootDir,
 			...(this.aiddMetadataUntracked ? { aiddMetadataUntracked: true } : {}),
-			...(this.appUrl ? { appUrl: this.appUrl, appUrlStatus } : {}),
-			...this.appUnavailableOption,
+			...app,
 			...(carryoverNote ? { carryoverNote } : {}),
 			...(leasedFeatures.length > 0 ? { leasedFeatures } : {}),
 			...this.writeAllowlistOption,

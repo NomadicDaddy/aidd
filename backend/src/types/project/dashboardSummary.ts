@@ -1,3 +1,4 @@
+import type { ProjectPorts } from 'aidd-shared/metadata/runtime-ports';
 import type { ActivityExecutionIdentity } from 'aidd-shared/runs/activity';
 
 import type { DirectorHealthBand } from '../director.ts';
@@ -7,7 +8,6 @@ import type {
 	WebFeatureStatusType,
 	WebFeatureSummaryDto,
 } from './features.ts';
-import type { ProjectPorts } from './metadata.ts';
 
 /**
  * The Dashboard's own read model.

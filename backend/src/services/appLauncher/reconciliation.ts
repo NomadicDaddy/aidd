@@ -6,16 +6,8 @@ import { appLaunches } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { encodeProjectId } from '../../paths.ts';
 import { HttpError } from '../errors.ts';
-import {
-	type AppLaunchRecord,
-	type AppLaunchStatus,
-	type CommandArgs,
-	commandLabel,
-	hasPackageScript,
-	isPidAlive,
-	isSpernakitPackage,
-	readProjectPackage,
-} from './shared.ts';
+import { resolveLaunchCommands } from './launchCommands.ts';
+import { type AppLaunchRecord, type AppLaunchStatus, commandLabel, isPidAlive } from './shared.ts';
 import {
 	freshLiveSpernakitPidFile,
 	readSpernakitPids,
@@ -222,32 +214,6 @@ export async function reconcileOnBoot(deps: ReconciliationDeps): Promise<BootRes
 	return restarts;
 }
 
-export async function resolveLaunchCommands(projectPath: string): Promise<{
-	kind: 'generic' | 'spernakit';
-	start: CommandArgs;
-	stop: CommandArgs | null;
-}> {
-	const pkg = await readProjectPackage(projectPath);
-	if (pkg && isSpernakitPackage(pkg)) {
-		if (!hasPackageScript(pkg, 'start') || !hasPackageScript(pkg, 'stop')) {
-			throw new HttpError('Spernakit project is missing required start/stop scripts', 400);
-		}
-		return {
-			kind: 'spernakit' as const,
-			start: ['bun', 'run', 'start'] as const,
-			stop: ['bun', 'run', 'stop'] as const,
-		};
-	}
-	if (pkg && !hasPackageScript(pkg, 'dev')) {
-		throw new HttpError('Project is missing required dev script', 400);
-	}
-	return {
-		kind: 'generic' as const,
-		start: ['bun', 'run', 'dev'] as const,
-		stop: null,
-	};
-}
-
 export async function readRow(
 	deps: ReconciliationDeps,
 	projectPath: string,
@@ -271,7 +237,7 @@ export async function getStatus(
 		let kind: 'generic' | 'spernakit' = 'generic';
 		try {
 			const commands = await resolveLaunchCommands(projectPath);
-			command = commandLabel(commands.start);
+			command = commands.label;
 			kind = commands.kind;
 		} catch (err) {
 			if (!(err instanceof HttpError)) throw err;

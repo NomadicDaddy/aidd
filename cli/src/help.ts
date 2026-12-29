@@ -9,7 +9,7 @@ Subcommands:
   findings dismiss --project-dir DIR --feature ID --reason REASON [--note TEXT]
       dismiss a fingerprinted audit finding: one ledger event, then the feature dir is removed
       (reasons: already-handled, false-positive, not-worth-it, wrong-severity, other)
-  records intake|change|close|fold|remove --project-dir DIR [--apply] [--expect PATH=SHA256]...
+  records app|intake|change|close|fold|remove --project-dir DIR [--apply] [--expect PATH=SHA256]...
       change .aidd records through one audited command: check-only unless --apply, archived,
       validated, all files or none (aidd records --help lists each operation)
   stage --project-dir DIR [--skill ID]

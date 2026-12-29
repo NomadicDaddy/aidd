@@ -41,6 +41,8 @@ export interface BackendStreamLoopResult {
 
 /** Everything one backend iteration needs, named so two adjacent timestamps cannot be swapped. */
 export interface BackendStreamLoopInput {
+	/** See BackendSafetyOptions. */
+	beforeReap?: () => Promise<void>;
 	compiled: CompiledPrompt;
 	controller: AbortController;
 	deps: OrchestratorDeps;
@@ -63,6 +65,7 @@ export async function runBackendStreamLoop(
 	// Wall-clock deadline, flailing guard, and child-process reaper — the shared safety
 	// envelope both this loop and triumvirate stages run inside (see backend-safety.ts).
 	const envelope = new BackendSafetyEnvelope({
+		beforeReap: input.beforeReap,
 		controller,
 		onLogLine: (line) => emitRunLogLine(deps, line),
 		runStartedAtMs,

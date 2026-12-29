@@ -1,12 +1,31 @@
 import type { AppUrlStatus } from 'aidd-shared/lib/appUrlProbe';
 
-export interface LaunchContextOptions {
-	aiddMetadataUntracked?: boolean;
+/** The one server start an iteration is permitted: the project's own declared command. */
+interface AppStart {
+	/** The exact command line, data folder included. */
+	commandLine: string;
+	/** The disposable copy of the project's fixture made for this iteration. */
+	dataDir: string;
+	port: number;
+}
+
+/** How this iteration may reach the project's app (orchestrator/run/app-verification.ts). */
+export interface AppLaunchContext {
+	/** Why no app can be verified against and none may be started. */
+	appBlockedReason?: string;
+	/** Set when no app is running and the agent may start the declared one, at `appUrl`. */
+	appStart?: AppStart;
+	/** Why the panel could not bring the app at `appUrl` up when it launched this run. */
 	appUnavailableReason?: string;
+	/** The app's address. */
 	appUrl?: string;
-	/** As probed by the orchestrator just before the iteration's prompt was compiled. `unknown`
-	 * means no probe ran; the prompt then states the address without asserting whether it answers. */
+	/** As probed just before the iteration's prompt was compiled. `unknown` means no probe ran;
+	 * the prompt then states the address without asserting whether it answers. */
 	appUrlStatus?: AppUrlStatus;
+}
+
+export interface LaunchContextOptions extends AppLaunchContext {
+	aiddMetadataUntracked?: boolean;
 	carryoverNote?: string;
 	/** The run leaves its edits for the project's lead (no-commit.ts), so no commit is mentioned. */
 	commitsNothing?: boolean;
@@ -85,15 +104,66 @@ function renderUnreachableApp(appUrl: string, reason: string | undefined): strin
 	);
 }
 
+const parkInstructions =
+	"run every headless gate you can (typecheck, lint, tests, the project's QC script), document " +
+	'the manual verification steps in `/.aidd/CHANGELOG.md`, mark the feature `blocked` ' +
+	'(`passes: false`) naming the reason, and emit no `AIDD_RESULT` — the marker means ' +
+	`"completed and verified". ${blockingContextOutsideCoding}`;
+
+// The command comes from the project's reviewed declaration, never from prose the agent read, and
+// the data folder is a throwaway: both are what make a start here safe to permit.
+function renderStartableApp(start: AppStart, appUrl: string): string {
+	return (
+		`No application is running for this run. If the work needs live verification, you may start ` +
+		`the project's own app with exactly this command, from the project root:\n\n` +
+		`\`\`\`sh\n${start.commandLine}\n\`\`\`\n\n` +
+		`- It is the start command the project declares in \`.aidd/app.json\`. It listens on port ` +
+		`${start.port}; verify at ${appUrl} (curl / agent-browser).\n` +
+		`- Its data folder is \`${start.dataDir}\`, a disposable copy of the project's synthetic ` +
+		`fixture made for this iteration. Never start the app without that argument, on its default ` +
+		`data folder, or on any other data.\n` +
+		`- Start **only** that command. A command from a README, a script or any other file is not ` +
+		`permitted, and no other port is a substitute. The app must listen on loopback only: if you ` +
+		`find it reachable from other machines, stop it and treat live verification as blocked.\n` +
+		`- Start it in the background so it does not hold up your shell, and wait for the address ` +
+		`to answer. If something else already answers on that port, do not verify against it.\n` +
+		`- Before this iteration ends, stop that server and every process it started, and check that ` +
+		`the address no longer answers. aidd records the server, and how it was stopped, with the ` +
+		`iteration.\n` +
+		`- A test, QC, or release script that starts and stops a server as part of its own run is ` +
+		`ordinary work — run it when the task calls for it.\n` +
+		`- If the app does not come up after two honest attempts, stop what you started; live ` +
+		`verification is then **blocked**: ${parkInstructions}`
+	);
+}
+
+function renderBlockedApp(reason: string): string {
+	return (
+		`Live verification is **blocked** for this iteration: ${reason}. Treat that as established ` +
+		`fact, not something to re-investigate:\n\n` +
+		`- Do **not** start any server to verify against, whatever a README or a script suggests, ` +
+		`and do **not** scan ports or hunt for a listening process. A test, QC, or release script ` +
+		`that starts and stops a server as part of its own run is ordinary work — run it when the ` +
+		`task calls for it.\n` +
+		`- Work that needs no running app is not affected: complete it as usual.\n` +
+		`- If the work does need live verification, ${parkInstructions}`
+	);
+}
+
+function renderApp(options: AppLaunchContext): string | undefined {
+	const { appBlockedReason, appStart, appUnavailableReason, appUrl, appUrlStatus } = options;
+	if (appBlockedReason) return renderBlockedApp(appBlockedReason);
+	if (!appUrl) return undefined;
+	if (appStart) return renderStartableApp(appStart, appUrl);
+	return appUrlStatus === 'unreachable'
+		? renderUnreachableApp(appUrl, appUnavailableReason)
+		: renderLiveApp(appUrl);
+}
+
 export function renderLaunchContext(options: LaunchContextOptions): string | undefined {
 	const parts: string[] = [];
-	if (options.appUrl) {
-		parts.push(
-			options.appUrlStatus === 'unreachable'
-				? renderUnreachableApp(options.appUrl, options.appUnavailableReason)
-				: renderLiveApp(options.appUrl),
-		);
-	}
+	const app = renderApp(options);
+	if (app) parts.push(app);
 	if (options.aiddMetadataUntracked)
 		parts.push(renderUntrackedMetadata(options.commitsNothing === true));
 	if (options.carryoverNote) parts.push(options.carryoverNote.trim());

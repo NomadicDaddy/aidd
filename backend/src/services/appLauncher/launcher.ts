@@ -12,6 +12,7 @@ import { HttpError } from '../errors.ts';
 import { restartAfterBoot } from './bootRestart.ts';
 import { DescendantSampler } from './descendantSampler.ts';
 import { assertExitSettled, type DrainOutcome, LaunchedChildren } from './exitTracking.ts';
+import { type LaunchCommands, resolveLaunchCommands } from './launchCommands.ts';
 import {
 	lastMeaningfulLines,
 	runProjectCommand,
@@ -24,7 +25,6 @@ import {
 	readRow,
 	reconcileOnBoot,
 	type ReconciliationDeps,
-	resolveLaunchCommands,
 	toRecord,
 } from './reconciliation.ts';
 import {
@@ -129,7 +129,7 @@ export class AppLauncherService {
 		if (commands.kind === 'spernakit') {
 			return await this.startSpernakit(projectPath, commands.start);
 		}
-		return await this.startGeneric(projectPath, commands.start);
+		return await this.startGeneric(projectPath, commands);
 	}
 
 	/**
@@ -186,11 +186,11 @@ export class AppLauncherService {
 
 	private async startGeneric(
 		projectPath: string,
-		command: CommandArgs,
+		commands: LaunchCommands,
 	): Promise<AppLaunchRecord> {
 		let child: ReturnType<typeof Bun.spawn>;
 		try {
-			child = spawnCommand(command, projectPath);
+			child = spawnCommand(commands.start, projectPath);
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			throw new HttpError(`Failed to spawn app process: ${message}`, 500);
@@ -235,7 +235,7 @@ export class AppLauncherService {
 			}
 		});
 		this.descendants.start(projectPath, pid);
-		return await this.persistRunning(projectPath, commandLabel(command), pid, startedAt);
+		return await this.persistRunning(projectPath, commands.label, pid, startedAt);
 	}
 
 	private async startSpernakit(

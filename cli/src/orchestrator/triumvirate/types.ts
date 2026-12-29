@@ -62,6 +62,8 @@ export type TriumvirateRunResult =
 
 export interface TriumvirateRunOptions {
 	backendFactory: BackendFactory;
+	/** See BackendSafetyOptions; runs at the end of every stage. */
+	beforeReap?: () => Promise<void>;
 	compiledPrompt: string;
 	completionMarkerGraceMs?: number;
 	gitHeadBefore?: string;
@@ -127,6 +129,7 @@ export type OverseerDecision =
 
 export interface StageRunInput {
 	backend: CLIBackend;
+	beforeReap?: () => Promise<void>;
 	completion?: {
 		gitHeadBefore?: string;
 		graceMs: number;

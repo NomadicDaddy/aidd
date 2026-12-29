@@ -6,7 +6,7 @@ import {
 	hasPackageScript,
 	readProjectPackage,
 } from '../../backend/src/services/appLauncher/shared.ts';
-import { resolveLaunchCommands } from '../../backend/src/services/appLauncher/reconciliation.ts';
+import { resolveLaunchCommands } from '../../backend/src/services/appLauncher/launchCommands.ts';
 import type { AgentEvent, CLIBackend, PromptInput } from 'aidd-shared/backends/types';
 import type {
 	ResolvedConfig,

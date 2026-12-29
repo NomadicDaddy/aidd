@@ -1,12 +1,10 @@
-import type { ProjectStack } from 'aidd-shared/metadata/project-stack';
-
-import { projectPackageManifestPaths } from 'aidd-shared/metadata/project-stack';
-import { readProjectPackage } from 'aidd-shared/metadata/project-stack-evidence';
 import { dirname, join } from 'node:path';
 
-import type { ProjectPorts } from '../../types.ts';
+import type { ProjectStack } from './project-stack.ts';
 
-import { readTextOrNull } from '../fsHelpers.ts';
+import { readProjectPackage } from './project-stack-evidence.ts';
+import { projectPackageManifestPaths } from './project-stack.ts';
+import { readTextIfPresent } from './read-if-present.ts';
 
 const ENVIRONMENT_FILES = ['.env', '.env.development', '.env.local'] as const;
 const FRONTEND_COMMAND = /\b(?:astro|next|ng\s+serve|react-scripts|svelte-kit|vite)\b/i;
@@ -19,6 +17,11 @@ const BUN_DIRECT_ENTRY = /(?:^|[\\/])[^\\/]+\.(?:cjs|js|jsx|mjs|ts|tsx)$/i;
 const BUN_TARGET_OPTIONS = new Set(['--cwd', '--filter']);
 
 type PortRole = 'backend' | 'frontend';
+
+export interface ProjectPorts {
+	backendPort: null | number;
+	frontendPort: null | number;
+}
 
 interface PackageJson {
 	scripts?: Record<string, unknown>;
@@ -198,7 +201,7 @@ export async function gatherRuntimePorts(
 		}
 	}
 	for (const path of paths.filter((candidate) => !candidate.endsWith('package.json'))) {
-		const content = await readTextOrNull(path);
+		const content = await readTextIfPresent(path);
 		if (content === null) continue;
 		for (const line of content.split('\n')) {
 			const declaration = environmentPort(line);

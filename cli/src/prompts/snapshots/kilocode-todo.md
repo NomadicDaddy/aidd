@@ -45,6 +45,10 @@
 
 3. **ONLY IF no server is running: Start it with a non-blocking command**
 
+    **The run launch context comes first.** When it names an app, permits one exact start command, or
+    says live verification is blocked, do what it says: start nothing else to verify against, and
+    don't use the examples below in its place.
+
     **For Spernakit apps (preferred - purpose-built for agent use):**
 
     ```bash

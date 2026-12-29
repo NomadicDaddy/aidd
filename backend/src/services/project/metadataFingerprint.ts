@@ -1,5 +1,6 @@
 import { metadataPath } from 'aidd-shared/metadata/paths';
 import { projectPackageManifestPaths } from 'aidd-shared/metadata/project-stack';
+import { runtimePortDeclarationPaths } from 'aidd-shared/metadata/runtime-ports';
 import { computeArtifactCheck } from 'aidd-shared/metadata/store/artifacts';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -8,7 +9,6 @@ import {
 	ITERATION_SCAN_LIMIT,
 	iterationEntryNumber,
 } from '../projectMetadata/iterationParseHelpers.ts';
-import { runtimePortDeclarationPaths } from '../projectMetadata/runtimePortDiscovery.ts';
 
 export interface ProjectFingerprintOptions {
 	containingRoot?: string;

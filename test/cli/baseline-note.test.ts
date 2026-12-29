@@ -10,6 +10,7 @@ import type {
 	IterationDetails,
 } from '../../cli/src/orchestrator/details/types.ts';
 
+import { AppVerifier } from '../../cli/src/orchestrator/run/app-verification.ts';
 import {
 	armBaselineNoteIfNeeded,
 	IterationPromptContext,
@@ -22,6 +23,10 @@ import { testTempDir } from '../_helpers/temp.ts';
 // previous iteration of the same run already proved the tree green and nothing has moved since,
 // aidd waives that gate for one iteration — but only after verifying the claim against git, never
 // on the loop's say-so alone.
+
+/** An app verifier for a project that declares nothing. */
+const verifierFor = (projectDir: string): AppVerifier =>
+	new AppVerifier({ mode: 'coding', projectDir, repoDir: projectDir });
 
 class CapturingContext extends IterationPromptContext {
 	note: string | undefined;
@@ -53,7 +58,7 @@ async function arm(input: {
 	mode?: AiddMode;
 	previousVerified?: boolean;
 }): Promise<string | undefined> {
-	const context = new CapturingContext(input.dir, input.dir);
+	const context = new CapturingContext(input.dir, input.dir, verifierFor(input.dir));
 	await armBaselineNoteIfNeeded(
 		context,
 		makePlan(input.dir, input.mode ?? 'coding'),

@@ -8,6 +8,8 @@ import {
 import { ChildProcessReaper, type ReapDiagnostic } from 'aidd-shared/lib/childProcessReaper';
 
 export interface BackendSafetyOptions {
+	/** Runs at teardown, before the processes the agent left are stopped. */
+	beforeReap?: (() => Promise<void>) | undefined;
 	/** Controller whose signal feeds monitorBackend for this backend invocation. */
 	controller: AbortController;
 	/** Where flailing warn/trip lines go (the run log in the coding path, stdout in
@@ -118,6 +120,7 @@ export class BackendSafetyEnvelope {
 	async teardown(): Promise<string | undefined> {
 		if (this.timer !== undefined) clearTimeout(this.timer);
 		if (this.relay) this.options.runSignal?.removeEventListener('abort', this.relay);
+		await this.options.beforeReap?.();
 		const reapedPids = await this.reaper.reap();
 		if (reapedPids.length === 0) return undefined;
 		// Says when the final reading failed: only what was already known could be stopped then,

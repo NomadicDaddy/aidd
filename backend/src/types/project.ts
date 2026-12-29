@@ -36,7 +36,6 @@ export type {
 	ProjectLocalIterationDto,
 	ProjectLocalRunDto,
 	ProjectMetadataDto,
-	ProjectPorts,
 	ProjectRoadmapSummary,
 	ProjectSyncStateDto,
 	ProjectUsageDailyTokensDto,

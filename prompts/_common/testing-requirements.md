@@ -45,8 +45,13 @@ selected feature from your final response, so leave it out there. In any other r
 
 Use `"kind": "blocked-work"` when something other than a check stopped you.
 
-When the run launches against an already-running app, the run launch context names its live URL;
-reuse that instance and never start your own server to test against.
+The run launch context says how you may reach the app:
+
+- When it names a live app, reuse that instance and never start your own server to test against.
+  This reuse-only rule applies only then.
+- When it permits a start, run only the exact command it gives, on the disposable data folder it
+  names, and stop that server and every process it started before the iteration ends.
+- When it says live verification is blocked, start no server for it and park work that needs one.
 
 ### Available Testing Tools
 

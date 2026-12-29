@@ -72,7 +72,6 @@ export type {
 	ProjectLocalRunDto,
 	ProjectMetadataDto,
 	ProjectNamesResponseDto,
-	ProjectPorts,
 	ProjectProfileUpdateDto,
 	ProjectRecommendInputDto,
 	ProjectRecommendMode,

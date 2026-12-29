@@ -1,6 +1,7 @@
 import { executePlan, type ExecuteResult } from 'aidd-shared/metadata/records/execute';
 import { expectedFlags } from 'aidd-shared/metadata/records/guards';
 import { isNotesTrim } from 'aidd-shared/metadata/records/in-run';
+import { planApp } from 'aidd-shared/metadata/records/plan-app';
 import { planChange, planClose } from 'aidd-shared/metadata/records/plan-change';
 import { planIntake } from 'aidd-shared/metadata/records/plan-intake';
 import { planFold, planRemove } from 'aidd-shared/metadata/records/plan-remove';
@@ -141,6 +142,7 @@ async function intakePlan(
 
 /** The record an operation is about, which names its archive folder. */
 function subject(args: RecordsArgs): string {
+	if (args.operation === 'app') return 'app';
 	return flag(args, args.operation === 'fold' ? 'finding' : 'feature') ?? 'new-record';
 }
 
@@ -150,6 +152,8 @@ async function buildPlan(
 	now: Date,
 ): Promise<RecordPlan> {
 	switch (args.operation) {
+		case 'app':
+			return planApp(snapshot, await readInput(required(args, 'from')));
 		case 'change':
 			return changePlan(snapshot, args, now);
 		case 'close':

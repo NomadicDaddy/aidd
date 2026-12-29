@@ -2,6 +2,7 @@ import type { AppUrlStatus } from 'aidd-shared/lib/appUrlProbe';
 
 import { probeAppUrl } from 'aidd-shared/lib/appUrlProbe';
 import { comparablePath } from 'aidd-shared/lib/comparablePath';
+import { readAppDeclaration } from 'aidd-shared/metadata/app-declaration';
 
 import { webLogger } from '../../logger.ts';
 import { encodeProjectId } from '../../paths.ts';
@@ -76,13 +77,12 @@ function errorText(err: unknown): string {
 export class TargetAppLease {
 	private readonly deps: TargetAppLeaseDeps;
 	private readonly leases = new Map<string, ProjectLease>();
-	/** Per project, acquire, release and watchdog restarts run one at a time: two runs that find the
-	 * app down start it once, and nothing sees a restarted instance before its owner is decided. */
+	/** Per project, one acquire, release or watchdog restart at a time: two runs start an app once,
+	 * and a restarted instance has its owner before anything sees it. */
 	private readonly queue = new KeyedQueue();
 	private readonly holderProjects = new Map<string, string>();
-	/** The instance aidd owned when a project's last holder released it, so a watchdog restart of it
-	 * queued behind that release is still aidd's. Kept, one per project, since nothing says whether a
-	 * restart is pending; a stopped instance's pid and startedAt never match a later crash. */
+	/** The instance aidd owned at a project's last release, so a watchdog restart of it queued behind
+	 * that release is still aidd's. Kept: nothing says whether a restart is pending. */
 	private readonly retired = new Map<string, LaunchInstance>();
 	private reapTimer: null | ReturnType<typeof setInterval> = null;
 
@@ -174,6 +174,8 @@ export class TargetAppLease {
 			const who = lease.started ? 'aidd started it' : 'the launcher shows it running';
 			return { unavailableReason: `${who}, but ${lease.appUrl} does not answer` };
 		}
+		// A run starts a declared app itself, on a copy of its fixture; started here it uses real data.
+		if ((await readAppDeclaration(projectPath)).kind !== 'absent') return {};
 		return await this.start(projectPath, projectId, lease);
 	}
 
@@ -233,8 +235,7 @@ export class TargetAppLease {
 		});
 	}
 
-	// Stop only the instance aidd started. If the operator stopped it, or stopped and started it
-	// again, the launcher's record no longer names that instance and the app is theirs; the
+	// Stop only the instance aidd started. One the operator put in its place is theirs, and the
 	// launcher checks that under its own project lock, so a replacement cannot slip in between.
 	private async stopIfStillOurs(projectPath: string, started: LaunchInstance): Promise<void> {
 		try {
@@ -272,11 +273,10 @@ export class TargetAppLease {
 
 	private async waitUntilLive(appUrl: string): Promise<boolean> {
 		const deadline = Date.now() + (this.deps.readyTimeoutMs ?? READY_TIMEOUT_MS);
-		const poll = this.deps.readyPollMs ?? READY_POLL_MS;
 		for (;;) {
 			if ((await this.probe(appUrl)) === 'live') return true;
 			if (Date.now() >= deadline) return false;
-			await Bun.sleep(poll);
+			await Bun.sleep(this.deps.readyPollMs ?? READY_POLL_MS);
 		}
 	}
 

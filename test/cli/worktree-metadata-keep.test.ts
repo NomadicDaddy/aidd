@@ -86,6 +86,10 @@ describe('a run that ends without merging keeps its .aidd edits', () => {
 
 	test('keeps nothing when the run changed only volatile state', async () => {
 		const run = await discardedRun('volatile-only', false);
+		// The copy of the fixture a live check ran on is as disposable.
+		const appData = join(run.worktree.dir, '.aidd', 'runtime', 'app-data', 'copy');
+		await mkdir(appData, { recursive: true });
+		await writeFile(join(appData, 'note.md'), 'synthetic');
 
 		const finalization = await finalize(run);
 

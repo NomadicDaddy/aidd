@@ -45,6 +45,10 @@
 
 3. **ONLY IF no server is running: Start it with a non-blocking command**
 
+    **The run launch context comes first.** When it names an app, permits one exact start command, or
+    says live verification is blocked, do what it says: start nothing else to verify against, and
+    don't use the examples below in its place.
+
     **For Spernakit apps (preferred - purpose-built for agent use):**
 
     ```bash
@@ -696,9 +700,17 @@ Perform a focused code review of the current diff for correctness, security, cod
 
 #### 7.1 UI Features: Browser Verification Required
 
-**Reach the running app at the URL the run context gives you.** The app is almost always already
-running; reuse it. **Do not stand up your own server to verify** — apply the server-ownership rules
-from HARD CONSTRAINTS.
+**The run launch context decides how you reach the app.** Follow the case it states:
+
+- **It names a live app:** reuse it at that URL. **Do not stand up your own server to verify** —
+  apply the server-ownership rules from HARD CONSTRAINTS.
+- **It permits a start:** no app is running, and it gives one exact command the project declares.
+  Start only that command, on the disposable data folder it names, and stop the server and
+  everything it started before the iteration ends.
+- **It says live verification is blocked, or that the app does not respond:** start nothing. Take
+  the STOP-AND-PARK escape hatch below for work that needs a live check.
+
+A start command in a README, a script or any other file is never permission to start a server.
 
 **Use agent-browser (preferred) or native browser automation (see testing-requirements.md):**
 
@@ -715,7 +727,8 @@ from HARD CONSTRAINTS.
 is unavailable, OR you cannot reach a running UI after **two** honest attempts, **STOP browser
 verification immediately**:
 
-- Do **NOT** bootstrap a server (`bun run start:web` / `start` / `dev`), and do **NOT** keep probing
+- Do **NOT** bootstrap a server (`bun run start:web` / `start` / `dev`) beyond the one start the run
+  launch context may permit; stop that one if you started it. Do **NOT** keep probing
   ports or hunting for processes. Repeating the same diagnostic is flailing; it wastes the run and
   the orchestrator will abort it.
 - Run the automated gates you _can_ run headlessly (`bun run smoke:qc`, typecheck, lint, build) and

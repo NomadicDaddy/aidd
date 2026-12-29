@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { MoveFn, OrchestratorDeps, RunAccumulator } from './types.ts';
 
 import { createModeHandler } from '../../modes/factory.ts';
+import { AppVerifier } from './app-verification.ts';
 import { captureDirtySourceBaseline } from './dirty-baseline.ts';
 import { finalizePreRunCheck } from './pre-run-final-summary.ts';
 import { IterationPromptContext } from './prompt-context.ts';
@@ -87,6 +88,11 @@ export async function initializeOrchestratorRun(
 
 	const runStartedAtMs = runTimeOrigin(plan);
 	const acc = createRunAccumulator(deps.runId ?? randomUUID(), runStartedAtMs);
+	acc.appVerifier = new AppVerifier({
+		mode: plan.mode,
+		projectDir: plan.projectDir,
+		repoDir: runRepoDir(plan),
+	});
 	await captureDirtySourceBaseline(acc, runRepoDir(plan));
 	const encodingGuardExit = await handlePromptEncodingGuard(plan, deps, acc, move);
 	if (encodingGuardExit !== undefined) {
@@ -101,6 +107,7 @@ export async function initializeOrchestratorRun(
 		promptContext: new IterationPromptContext(
 			runRepoDir(plan),
 			deps.rootDir,
+			acc.appVerifier,
 			acc.runId,
 			plan.writeAllowlist,
 		),

@@ -5,6 +5,7 @@ import type { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import { readCliActiveRunRecords } from 'aidd-shared/metadata/active-runs';
 import { metadataPath } from 'aidd-shared/metadata/paths';
+import { gatherPorts } from 'aidd-shared/metadata/project-ports';
 import { readProjectAssuranceProfile } from 'aidd-shared/metadata/project-profile';
 import { join } from 'node:path';
 
@@ -25,16 +26,6 @@ export {
 	gatherRunLedgerMetadata,
 } from './projectMetadata/iterationLogHelpers.ts';
 
-import {
-	countNumberedListItems,
-	countScreenMapRoutes,
-	gatherAddedAt,
-	gatherPorts,
-	gatherRoadmap,
-	gatherSpecUpdatedAt,
-	gatherVersionInfo,
-} from './projectMetadata/versionHelpers.ts';
-export { gatherPorts };
 import { gatherArtifactCheckSummary } from './projectMetadata/artifactHelpers.ts';
 import {
 	excludeOrphanIterations,
@@ -43,6 +34,14 @@ import {
 	reconcileIterationLiveness,
 	syncStateFromLocalData,
 } from './projectMetadata/iterationLogHelpers.ts';
+import {
+	countNumberedListItems,
+	countScreenMapRoutes,
+	gatherAddedAt,
+	gatherRoadmap,
+	gatherSpecUpdatedAt,
+	gatherVersionInfo,
+} from './projectMetadata/versionHelpers.ts';
 
 export interface MaturityContext {
 	auditCatalogDir: string;

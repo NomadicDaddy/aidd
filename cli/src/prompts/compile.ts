@@ -1,4 +1,3 @@
-import type { AppUrlStatus } from 'aidd-shared/lib/appUrlProbe';
 import type { PromptPlan } from 'aidd-shared/plan/types';
 
 import { defaultWebConfig } from 'aidd-shared/config';
@@ -22,7 +21,7 @@ import { compileDirectorPrompt } from './compile/director.ts';
 import { applyFilters } from './compile/filters.ts';
 import { applyGuardrails } from './compile/guardrails.ts';
 import { compileInterviewPrompt } from './compile/interview.ts';
-import { renderLaunchContext } from './compile/launch-context.ts';
+import { type AppLaunchContext, renderLaunchContext } from './compile/launch-context.ts';
 import { type LeasedFeatureNotice, renderLeasedFeatures } from './compile/leased-features.ts';
 import { commitsNothing, withoutCommitOrder } from './compile/no-commit.ts';
 import { renderCodingPriorContext } from './compile/prior-context.ts';
@@ -30,20 +29,10 @@ import { compileResultContract } from './compile/result-contract.ts';
 import { readFragment, stringVariable } from './compile/shared.ts';
 import { renderWriteAllowlist } from './compile/write-allowlist.ts';
 
-export interface PromptCompilerOptions {
+export interface PromptCompilerOptions extends AppLaunchContext {
 	/** Set when this project gitignores `.aidd/`, so the launch context can say the metadata is
 	 * untracked instead of every iteration rediscovering it with throwaway git commands. */
 	aiddMetadataUntracked?: boolean;
-	/** Why the panel could not bring the app at `appUrl` up when it launched this run. Stated when
-	 * the address does not respond, so the agent knows aidd already tried. */
-	appUnavailableReason?: string;
-	/** Live URL of the launcher-managed app this run verifies against (e.g. the web panel that
-	 * launched a dogfood run). Appended to the prompt so the agent reuses it instead of starting
-	 * its own server. */
-	appUrl?: string;
-	/** Result of probing `appUrl` just before this iteration compiled. When it is unreachable the
-	 * launch context says so outright, so the agent parks instead of rediscovering it the hard way. */
-	appUrlStatus?: AppUrlStatus;
 	/** One-shot corrective note carried over from the previous iteration (e.g. a flailing nudge).
 	 * Appended verbatim so the agent sees feedback at the start of its next attempt. */
 	carryoverNote?: string;

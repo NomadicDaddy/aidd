@@ -19,6 +19,7 @@ import type { OrchestratorState } from '../state.ts';
 import type { BackendFactory } from '../triumvirate.ts';
 import type { extractTriumviratePlanningRecovery } from '../triumvirate/planning-recovery.ts';
 import type { RunAiSummarizer } from './ai-summary.ts';
+import type { AppVerifier } from './app-verification.ts';
 import type { GitCommitSummary } from './commit-types.ts';
 import type { ConsolidationGuardState } from './consolidation-guard.ts';
 import type { DoctorProber } from './doctor.ts';
@@ -149,6 +150,8 @@ export interface PreExistingPathWatch {
 }
 
 export interface RunAccumulator {
+	/** How this run reaches the project's app, and the server its agent started for that. */
+	appVerifier?: AppVerifier;
 	/** Findings per audit name from every audit iteration, written to the run ledger entry so the
 	 * scorer credits each audit in a batch with its own count rather than the batch total. */
 	auditFindings: Record<string, number>;
@@ -165,10 +168,8 @@ export interface RunAccumulator {
 	concurrentCommits?: GitCommitSummary[];
 	/** Present on a consolidate-features run only: its start snapshot and anything it broke. */
 	consolidationGuard?: ConsolidationGuardState;
-	/** Feature records this run deleted while another LIVE run held their lease. Recorded on the
-	 * accumulator rather than only as a carryover note because the offending run is usually a
-	 * single-iteration directive: it never compiles another prompt, so the note is never drained
-	 * and the run would otherwise finalize with no trace of the damage (writeRunSummary). */
+	/** Feature records this run deleted while another LIVE run held their lease. Not only a
+	 * carryover note: a single-iteration run compiles no further prompt to carry one. */
 	destroyedLeasedFeatures: { featureId: string; runId: string }[];
 	/** Dirty `.aidd` records present when the run started, by content. Run end commits the
 	 * records aidd wrote after the agent's last commit; a record whose content is unchanged since
@@ -182,9 +183,8 @@ export interface RunAccumulator {
 	filesCreated: Set<string>;
 	filesEdited: Set<string>;
 	forcedAttributionCommits: Set<string>;
-	/** Wall-clock duration of each completed iteration, in start order. The loop-top budget guard
-	 * takes their median as its estimate of what the next iteration will cost, so it can decline to
-	 * dispatch one that cannot finish before the deadline. */
+	/** Wall-clock duration of each completed iteration, in start order. Their median is the
+	 * loop-top budget guard's estimate of what the next iteration will cost. */
 	iterationDurationsMs: number[];
 	/** Raw exit code of the last backend iteration, before orchestrator classification.
 	 * Persisted to the ledger as backendExitCode so log/summary/ledger stay reconcilable. */

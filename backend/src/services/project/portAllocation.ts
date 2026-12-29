@@ -1,8 +1,8 @@
 import { defaultIgnoredFolders, type ResolvedWebConfig } from 'aidd-shared/config';
+import { gatherPorts } from 'aidd-shared/metadata/project-ports';
 import { resolve } from 'node:path';
 
 import { HttpError } from '../errors.ts';
-import { gatherPorts } from '../projectMetadata.ts';
 import { createIgnoredDirectoryMatcher, scanRoot } from './discovery.ts';
 
 export interface AllocatedPorts {

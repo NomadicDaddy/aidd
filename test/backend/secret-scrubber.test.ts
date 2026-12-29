@@ -125,6 +125,16 @@ describe('an Authorization header', () => {
 		],
 		['without quotes', `Authorization: ${token} next`, `${SECRET_REDACTED} next`],
 		['with no value', '["Authorization: ","next"]', '["Authorization: ","next"]'],
+		[
+			'in quotes, before an escaped line break',
+			String.raw`say "Authorization: ${token}\nX:1","n":1`,
+			String.raw`say "${SECRET_REDACTED}\nX:1","n":1`,
+		],
+		[
+			'without quotes, before an escaped line break',
+			String.raw`> Authorization: ${token}\r\n> Host: a`,
+			String.raw`> ${SECRET_REDACTED}\r\n> Host: a`,
+		],
 	])('%s keeps the text after it', (_name, text, clean) => {
 		expect(scrubSecrets(text)).toBe(clean);
 	});

@@ -16,11 +16,13 @@ const QUOTE = String.raw`\\{0,15}["']`;
 // belong to may still arrive. More than a quote can have are part of the value, or a stream would
 // hold them without limit.
 const LAST_BACKSLASHES = String.raw`(?<!\\)\\{1,15}$`;
-const QUOTED_VALUE = String.raw`(?:(?!(?<!\\)\1|${LAST_BACKSLASHES})\S)+`;
+// A line break written inside JSON ends a value too: a header never goes past its line.
+const LINE_BREAK = String.raw`(?<!\\)\\{1,15}[rn]`;
+const QUOTED_VALUE = String.raw`(?:(?!(?<!\\)\1|${LINE_BREAK}|${LAST_BACKSLASHES})\S)+`;
 // No quote opens the value here, so what follows a quote decides whether it closes the text around
 // it. A part such as `sig="..."` belongs to the value.
 const CLOSES = String.raw`(?:[\s,;:)}\]>|&\\"'\x60]|$)`;
-const OPEN_VALUE = String.raw`(?:=(${QUOTE})(?!${CLOSES})${QUOTED_VALUE}\1|(?!${QUOTE}${CLOSES}|${LAST_BACKSLASHES})\S)+`;
+const OPEN_VALUE = String.raw`(?:=(${QUOTE})(?!${CLOSES})${QUOTED_VALUE}\1|(?!${QUOTE}${CLOSES}|${LINE_BREAK}|${LAST_BACKSLASHES})\S)+`;
 
 // Every prefix rule is left-anchored on a word boundary. Without it a prefix matches mid-word and
 // eats real content: `sk-` alone redacted the tail of feature directories named

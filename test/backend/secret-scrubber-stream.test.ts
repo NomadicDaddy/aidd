@@ -109,6 +109,31 @@ describe('streaming an Authorization header keeps the text after its token', () 
 			secrets: [long],
 			tail: '\\",\\"n\\":1}","done":true}\n',
 		},
+		'a line break after the token': {
+			line: `{"h":"Authorization: Bearer ${value}\\nX:1","done":true}\n`,
+			secrets: [value],
+			tail: '\\nX:1","done":true}\n',
+		},
+		'a line break in a dump of a request': {
+			line: `{"o":"> Authorization: Bearer ${value}\\r\\n> Host: a","done":true}\n`,
+			secrets: [value],
+			tail: '\\r\\n> Host: a","done":true}\n',
+		},
+		'a line break before a body with quotes': {
+			line: `{"o":"Authorization: Bearer ${value}\\n{'id':42,'status':'failed'}","done":true}\n`,
+			secrets: [value],
+			tail: "\\n{'id':42,'status':'failed'}\",\"done\":true}\n",
+		},
+		'a line break in JSON inside a string': {
+			line: `{"o":"{\\"h\\":\\"Authorization: Bearer ${value}\\\\nX:1\\"}","done":true}\n`,
+			secrets: [value],
+			tail: '\\\\nX:1\\"}","done":true}\n',
+		},
+		'a line break after a long token without a scheme': {
+			line: `{"h":"Authorization: ${long}${long}${long}\\nX:1","done":true}\n`,
+			secrets: [long],
+			tail: '\\nX:1","done":true}\n',
+		},
 		'a token without a scheme': {
 			line: `{"h":"Authorization: ${value}","done":true}\n`,
 			secrets: [value],

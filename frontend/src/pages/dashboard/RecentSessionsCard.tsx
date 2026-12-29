@@ -93,13 +93,37 @@ function NoSessions({ isError, isLoading, onRetry }: SessionsQuery) {
 	);
 }
 
+// Without this line a card with finished rows would look as if nothing waited.
+function WaitingUnknown({ onRetry }: { onRetry: () => void }) {
+	return (
+		<div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-1 pb-2">
+			<p className={`text-sm ${toneText.amber}`} role="alert">
+				Couldn&apos;t load what waits for you.
+			</p>
+			<Button className="text-xs" onClick={onRetry} variant="secondary">
+				<RefreshCw className="h-3.5 w-3.5" />
+				Retry
+			</Button>
+		</div>
+	);
+}
+
+interface RecentSessionsCardProps extends SessionsQuery {
+	sessions: PipelineSessionRecord[];
+	waiting: PipelineSessionRecord[];
+	/** True when what waits could not be loaded and nothing earlier is known. */
+	waitingFailed: boolean;
+}
+
 /** Finished pipeline sessions, each with what it came to: those that wait for somebody first. */
 export function RecentSessionsCard({
 	sessions,
 	waiting,
+	waitingFailed,
 	...query
-}: { sessions: PipelineSessionRecord[]; waiting: PipelineSessionRecord[] } & SessionsQuery) {
-	const shown = shownSessions(waiting, sessions);
+}: RecentSessionsCardProps) {
+	// Nothing is listed until both lists are there, or the rows would jump when the waiting ones come.
+	const shown = query.isLoading ? [] : shownSessions(waiting, sessions);
 	return (
 		<Card variant="panel">
 			<CardHeader
@@ -117,6 +141,7 @@ export function RecentSessionsCard({
 				ariaLabel="Recent pipeline sessions"
 				className={`-mx-2 px-2 ${tableMeasureClass}`}
 				scrollerClassName="text-sm">
+				{waitingFailed ? <WaitingUnknown onRetry={query.onRetry} /> : null}
 				{shown.length > 0 ? (
 					<ul
 						aria-label="Recent pipeline session outcomes"

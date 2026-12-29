@@ -202,7 +202,7 @@ export function DashboardPage() {
 			label: 'Recent Sessions',
 			node: (
 				<RecentSessionsCard
-					isError={sessions.isError || waitingSessions.isError}
+					isError={sessions.isError}
 					isLoading={sessions.isLoading || waitingSessions.isLoading}
 					onRetry={() => {
 						void sessions.refetch();
@@ -210,6 +210,7 @@ export function DashboardPage() {
 					}}
 					sessions={sessions.data?.pages.flatMap((page) => page.sessions) ?? []}
 					waiting={waitingSessions.data ?? []}
+					waitingFailed={waitingSessions.isError && waitingSessions.data === undefined}
 				/>
 			),
 		},

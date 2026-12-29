@@ -124,6 +124,25 @@ describe('what a finished session came to', () => {
 		expect(outcome({ runs, status: 'stopped', steps: [failed] })?.kind).toBe('stopped');
 	});
 
+	test('a question asked too long ago is no reason to wait, and leaves the other reasons', () => {
+		const old = run('run_1', {
+			lapsed: true,
+			status: 'failed',
+			stopReason: 'blocked_needs_user_input',
+		});
+		const steps = [step(1, { errorMessage: 'needs a person', status: 'failed' })];
+		const kind = (extra: Partial<SessionOutcomeInput>) =>
+			outcome({ runs: [old], status: 'failed', steps, ...extra })?.kind;
+		expect(kind({})).toBe('done');
+		expect(kind({ held: HELD })).toBe('ready_for_review');
+		const parked = [old, run('run_2', { summary: PARKED })];
+		expect(outcome({ runs: parked, status: 'failed', steps })).toMatchObject({
+			kind: 'waits_for_decision',
+			reason: 'add-login is parked: live verification blocked.',
+		});
+		expect(kind({ runs: parked, settled: new Set(['add-login']) })).toBe('done');
+	});
+
 	test('a failure names the failed step', () => {
 		const failed = step(1, { errorMessage: 'It broke.\nMore.', status: 'failed' });
 		expect(outcome({ errorMessage: 'It broke.', status: 'failed', steps: [failed] })).toEqual({

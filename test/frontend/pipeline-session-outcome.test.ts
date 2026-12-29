@@ -98,6 +98,8 @@ function render(): {
 	crowded: string;
 	empty: string;
 	full: string;
+	loading: string;
+	unknown: string;
 	report: string;
 	table: string;
 } {
@@ -112,8 +114,9 @@ import { UnifiedExecutionTable } from './src/pages/runs/UnifiedExecutionTable.ts
 const sessions = ${JSON.stringify([held, running, waits, failed])};
 const render = (element) => renderToStaticMarkup(
 	h(QueryClientProvider, { client: new QueryClient() }, h(MemoryRouter, null, element)));
-const card = (list, waiting = []) => render(h(RecentSessionsCard, {
-	isError: false, isLoading: false, onRetry: () => {}, sessions: list, waiting }));
+const card = (list, waiting = [], extra = {}) => render(h(RecentSessionsCard, {
+	isError: false, isLoading: false, onRetry: () => {}, sessions: list, waiting,
+	waitingFailed: false, ...extra }));
 const noop = () => {};
 console.log(JSON.stringify({
 	card: card(sessions),
@@ -122,6 +125,8 @@ console.log(JSON.stringify({
 		[sessions[0], sessions[2]]),
 	full: card([sessions[3]], Array.from({ length: 6 }, (_, at) => ({ ...sessions[0], id: 'pipe_wait_' + at }))),
 	empty: card([sessions[1]]),
+	loading: card([sessions[3]], [], { isLoading: true }),
+	unknown: card([sessions[3]], [], { waitingFailed: true }),
 	report: render(h(SessionSummaryCard, {
 		now: 5000, report: { recipeSteps: [], session: sessions[0], stepResults: [] } })),
 	table: render(h(UnifiedExecutionTable, {
@@ -167,6 +172,15 @@ describe('the pages that show a session', () => {
 		}
 		expect(pages.card).not.toContain('pipe_null');
 		expect(pages.empty).toContain('No finished pipeline sessions yet.');
+	});
+
+	test('the card says when it does not know what waits, and lists nothing until it has loaded', () => {
+		expect(pages.unknown).toContain('Couldn&#x27;t load what waits for you.');
+		expect(pages.unknown).toContain('Retry');
+		expect(pages.unknown).toContain(failed.id);
+		expect(pages.card).not.toContain('load what waits for you');
+		expect(pages.loading).toContain('Loading pipeline sessions');
+		expect(pages.loading).not.toContain(failed.id);
 	});
 
 	test('the card lists all that waits first and once, then fills up to five', () => {

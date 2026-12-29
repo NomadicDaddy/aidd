@@ -95,6 +95,21 @@ describe('the sessions that wait for somebody', () => {
 		});
 	});
 
+	test('drop an old question when the record parked beside it is settled, not before', async () => {
+		await withPipeline(async (h) => {
+			await writeRecord(h, 'waiting_approval');
+			await ended(h, 'both', 30 * DAY, {
+				stopReason: 'blocked_needs_user_input',
+				summary: PARKED,
+			});
+			expect(await waitingIds(h)).toEqual(['both']);
+			await writeRecord(h, 'backlog');
+			expect(await waitingIds(h)).toEqual([]);
+			// Its own page still says that it asked: nothing shows that it was answered.
+			expect((await h.report.getSession('both'))?.outcome?.kind).toBe('waits_for_decision');
+		});
+	});
+
 	test('leave out one that still runs, was stopped or failed by itself', async () => {
 		const held = { worktreeBranch: 'aidd/run-1', worktreeMergeStatus: 'held' };
 		await withPipeline(async (h) => {

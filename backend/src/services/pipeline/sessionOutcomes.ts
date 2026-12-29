@@ -27,6 +27,7 @@ interface SessionRun {
 	id: string;
 	mergeStatus: null | string;
 	sessionId: null | string;
+	startedAt: number;
 	status: string;
 	stopReason: null | string;
 	summary: null | string;
@@ -39,6 +40,7 @@ function loadRuns(db: WebDatabase, ids: string[]): Promise<SessionRun[]> {
 			id: runs.id,
 			mergeStatus: runs.worktreeMergeStatus,
 			sessionId: runs.pipelineSessionId,
+			startedAt: runs.startedAt,
 			status: runs.status,
 			stopReason: runs.stopReason,
 			summary: runs.summary,
@@ -78,11 +80,14 @@ async function heldBranch(
  * decided since, reads as done.
  * @param db The web database.
  * @param sessions The sessions to answer for, with the status each ended with.
+ * @param askedSince A question a run asked before this time is no reason to wait. By default every
+ * question is one, since nothing shows whether it was answered.
  * @returns Outcomes by session id; a session that still runs is absent.
  */
 export async function loadSessionOutcomes(
 	db: WebDatabase,
 	sessions: readonly EndedSession[],
+	askedSince = 0,
 ): Promise<Map<string, SessionOutcome>> {
 	const outcomes = new Map<string, SessionOutcome>();
 	const ended = sessions.filter((session) => !isActiveSessionStatus(session.status));
@@ -105,7 +110,7 @@ export async function loadSessionOutcomes(
 		const outcome = deriveSessionOutcome({
 			errorMessage: session.errorMessage,
 			held: await heldBranch(own, () => pinsOf(session.projectPath)),
-			runs: own,
+			runs: own.map((run) => ({ ...run, lapsed: run.startedAt < askedSince })),
 			settled: await settledOf(session.projectPath, named),
 			status: session.status,
 			steps: steps.filter((step) => step.sessionId === session.id),

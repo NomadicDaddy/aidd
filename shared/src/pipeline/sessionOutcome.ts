@@ -10,6 +10,8 @@ import { stepFailedOnlyByStop } from './stepStop.ts';
 
 export interface OutcomeRun {
 	id: string;
+	/** True for a question asked too long ago to count as a reason to wait. */
+	lapsed?: boolean;
 	status: string;
 	stopReason: null | string;
 	summary: null | string;
@@ -103,8 +105,10 @@ function failedOnlyForAnswer({ deciding, runs }: Facts): boolean {
 	return failed.length > 0 && failed.every(({ runId }) => runId !== null && asked.has(runId));
 }
 
+const waitsForAnswer = (run: OutcomeRun): boolean => needsUser(run) && run.lapsed !== true;
+
 function decisionReason({ held, parked, runs, steps }: Facts): string {
-	const stops = runs.filter(needsUser).map((run) => {
+	const stops = runs.filter(waitsForAnswer).map((run) => {
 		const step = steps.find((candidate) => candidate.runId === run.id);
 		const name = step === undefined ? 'A run' : `Step "${step.stepName}"`;
 		return withCause(`${name} stopped for a person`, oneLine(run.summary));
@@ -168,7 +172,7 @@ function resolve(facts: Facts): Resolved {
 	const short =
 		status !== 'stopped' && failedOnlyForAnswer(facts) ? undefined : endedShort(facts);
 	if (short !== undefined) return short;
-	if (parked.length > 0 || runs.some(needsUser))
+	if (parked.length > 0 || runs.some(waitsForAnswer))
 		return { kind: 'waits_for_decision', reason: decisionReason(facts) };
 	if (held !== undefined) return { kind: 'ready_for_review', reason: HELD_REASON };
 	const idle = noWorkRun(facts);

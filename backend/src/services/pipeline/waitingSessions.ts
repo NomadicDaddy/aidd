@@ -24,6 +24,7 @@ export async function loadWaitingSessions(
 	db: WebDatabase,
 	now: number,
 ): Promise<PipelineSessionRow[]> {
+	const askedSince = now - ASKED_DAYS * DAY_MS;
 	// Only a run that held, parked or asked can leave its session waiting. What became of it since is
 	// for the outcome to say.
 	const candidates = db
@@ -37,7 +38,7 @@ export async function loadWaitingSessions(
 					like(runs.summary, `%${parkedWorkMarker}%`),
 					and(
 						eq(runs.stopReason, 'blocked_needs_user_input'),
-						gte(runs.startedAt, now - ASKED_DAYS * DAY_MS),
+						gte(runs.startedAt, askedSince),
 					),
 				),
 			),
@@ -52,7 +53,7 @@ export async function loadWaitingSessions(
 			),
 		)
 		.orderBy(desc(pipelineSessions.startedAt), desc(pipelineSessions.id));
-	const outcomes = await loadSessionOutcomes(db, rows);
+	const outcomes = await loadSessionOutcomes(db, rows, askedSince);
 	return rows.filter(({ id }) => {
 		const kind = outcomes.get(id)?.kind;
 		return kind === 'ready_for_review' || kind === 'waits_for_decision';

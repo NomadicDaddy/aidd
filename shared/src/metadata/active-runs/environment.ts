@@ -5,6 +5,9 @@ export const EXT_RUN_SOURCE_ENV = 'AIDD_EXT_RUN_SOURCE';
 // active-run record that the launcher stamped on the row. Without it the CLI would default to
 // 'operator' and an auto-chained or scheduled run would report itself as one somebody asked for.
 export const EXT_RUN_INITIATOR_ENV = 'AIDD_EXT_RUN_INITIATOR';
+// The pipeline session that started the run, so the run's own records name it. The CLI takes it out
+// of its environment as it reads it: a run started from inside this one belongs to no session.
+export const EXT_PIPELINE_SESSION_ID_ENV = 'AIDD_EXT_PIPELINE_SESSION_ID';
 export const EXT_LOG_PATH_ENV = 'AIDD_EXT_LOG_PATH';
 export const EXT_RUN_DRIVER_KIND_ENV = 'AIDD_EXT_RUN_DRIVER_KIND';
 export const EXT_RUN_DRIVER_ID_ENV = 'AIDD_EXT_RUN_DRIVER_ID';

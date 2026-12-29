@@ -3,18 +3,15 @@ import { Link } from 'react-router';
 import type { PipelineSessionRecord } from '../../api/types.ts';
 
 import { HeldWorkNote } from '../../components/shared/HeldWorkNote.tsx';
-import { Badge } from '../../components/ui/badge.tsx';
+import { SessionOutcomeBadge } from '../../components/shared/SessionOutcomeBadge.tsx';
 import { buttonClassName } from '../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
 import { usePipelineSessionReport } from '../../hooks/usePipelineSessions.ts';
 import { useRunRecord } from '../../hooks/useRuns.ts';
+import { cn } from '../../lib/cn.ts';
 import { pipelineProgressLabel } from '../../lib/pipelineProgress.ts';
-import {
-	isSessionActive,
-	sessionDisplayStatus,
-	sessionStatusLabel,
-	sessionStatusTone,
-} from '../../lib/pipelineSessionStatus.ts';
+import { sessionExplanation } from '../../lib/pipelineSessionOutcome.ts';
+import { isSessionActive } from '../../lib/pipelineSessionStatus.ts';
 import { toneText } from '../../lib/tones.ts';
 import { LiveConsolePanel } from './LiveConsolePanel.tsx';
 
@@ -43,6 +40,7 @@ export function PipelineConsoleSummary({ session }: { session: PipelineSessionRe
 	const streamRun = useRunRecord(streamRunId, streamRunId !== undefined);
 	const displayedSession = report.data?.session ?? session;
 	const active = isSessionActive(displayedSession.status);
+	const explanation = sessionExplanation(displayedSession);
 	return (
 		// Shares the runs-page console cell, so it needs the same height chain: the summary card
 		// stays auto-height and the console below it takes the rest.
@@ -58,9 +56,7 @@ export function PipelineConsoleSummary({ session }: { session: PipelineSessionRe
 					}
 					badge={
 						<>
-							<Badge tone={sessionStatusTone(sessionDisplayStatus(displayedSession))}>
-								{sessionStatusLabel(sessionDisplayStatus(displayedSession))}
-							</Badge>
+							<SessionOutcomeBadge session={displayedSession} />
 							<span className="text-xs text-muted-foreground">
 								{pipelineProgressLabel(displayedSession)}
 							</span>
@@ -69,8 +65,14 @@ export function PipelineConsoleSummary({ session }: { session: PipelineSessionRe
 					className="mb-0"
 					title={session.recipeName}
 				/>
-				{displayedSession.errorMessage && (
-					<p className={`text-sm ${toneText.red}`}>{displayedSession.errorMessage}</p>
+				{explanation && (
+					<p
+						className={cn(
+							'text-sm break-words',
+							explanation.failure && toneText[explanation.tone],
+						)}>
+						{explanation.text}
+					</p>
 				)}
 				{report.data?.held ? <HeldWorkNote held={report.data.held} /> : null}
 				{/* The console below is streaming only while the session is. On a finished session

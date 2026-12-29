@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
-import type { PipelineSessionStatus, RecipeDefinition } from '../../types.ts';
+import type { RecipeDefinition } from '../../types.ts';
 import type { BroadcastService } from './broadcastService.ts';
 import type { ReportBuilder } from './reportBuilder.ts';
 import type { SessionLifecycle } from './sessionLifecycle.ts';
@@ -12,7 +12,6 @@ import { pipelineSessions } from '../../db/schema.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { stringifyError } from './helpers.ts';
 import { resolveSessionTerminal } from './outcomeSummary.ts';
-import { dumpSessionMetrics } from './sessionMetricsDump.ts';
 import { failOpenStepRows } from './stepRowSweeps.ts';
 
 interface PipelineSessionExecutorInput {
@@ -38,7 +37,7 @@ export class PipelineSessionExecutor {
 			const result = await this.input.stepExecutor.executeRecipeSteps(recipe, context);
 			await this.finishResult(context, result);
 		} catch (err) {
-			await this.finalize(context, 'failed', Date.now(), stringifyError(err));
+			await this.fail(context, err);
 		} finally {
 			this.clearStopFlags(context.sessionId);
 		}
@@ -54,7 +53,7 @@ export class PipelineSessionExecutor {
 			const result = await this.resumedResult(recipe, context, resolution);
 			await this.finishResult(context, result);
 		} catch (err) {
-			await this.finalize(context, 'failed', Date.now(), stringifyError(err));
+			await this.fail(context, err);
 		} finally {
 			this.clearStopFlags(context.sessionId);
 		}
@@ -110,7 +109,12 @@ export class PipelineSessionExecutor {
 	): Promise<void> {
 		const completedAt = Date.now();
 		if (result.stopped || this.input.stopFlags.has(context.sessionId)) {
-			await this.finalize(context, 'stopped', completedAt, undefined);
+			await this.input.lifecycle.finishSession(
+				context.sessionId,
+				'stopped',
+				completedAt,
+				undefined,
+			);
 			return;
 		}
 		const report = await this.input.report.getReport(context.sessionId);
@@ -120,7 +124,12 @@ export class PipelineSessionExecutor {
 			report?.stepResults ?? [],
 		);
 		const ending = await this.input.lifecycle.holds.endingError(context);
-		await this.finalize(context, outcome.status, completedAt, ending ?? outcome.errorMessage);
+		await this.input.lifecycle.finishSession(
+			context.sessionId,
+			outcome.status,
+			completedAt,
+			ending ?? outcome.errorMessage,
+		);
 	}
 
 	private async markRunning(sessionId: string, operation: string): Promise<void> {
@@ -151,24 +160,9 @@ export class PipelineSessionExecutor {
 		this.input.broadcast.sessionStatus(sessionId, 'running');
 	}
 
-	private async finalize(
-		context: ExecutionContext,
-		status: Exclude<PipelineSessionStatus, 'stopping'>,
-		completedAt: number,
-		errorMessage: string | undefined,
-	): Promise<void> {
-		// Write the session-metrics dump BEFORE persisting the terminal status, so a consumer
-		// that observes a completed session always finds its dump on disk (the dump is best-
-		// effort and swallows its own errors, so this never blocks finishSession).
-		await dumpSessionMetrics(this.input.report, context.sessionId, context.projectDir, {
-			completedAt,
-			status,
-		});
-		await this.input.lifecycle.finishSession(
-			context.sessionId,
-			status,
-			completedAt,
-			errorMessage,
-		);
+	private async fail(context: ExecutionContext, err: unknown): Promise<void> {
+		const { sessionId } = context;
+		const message = stringifyError(err);
+		await this.input.lifecycle.finishSession(sessionId, 'failed', Date.now(), message);
 	}
 }

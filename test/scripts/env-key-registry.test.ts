@@ -59,6 +59,10 @@ const REGISTRY: Record<string, { category: Category; why: string }> = {
 		category: 'handoff',
 		why: 'log path passed to a CLI run the web launched',
 	},
+	AIDD_EXT_PIPELINE_SESSION_ID: {
+		category: 'handoff',
+		why: 'pipeline session passed from the web to the CLI run it started as a step',
+	},
 	AIDD_EXT_RUN_DRIVER_ID: {
 		category: 'handoff',
 		why: 'driver identity passed from a managed launcher to its CLI run',

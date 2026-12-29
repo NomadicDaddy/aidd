@@ -70,6 +70,7 @@ function report(
 			errorMessage: null,
 			executionIdentities: [],
 			id: 'pipeline-session',
+			outcome: null,
 			parametersJson: '{}',
 			ownStepFailures: 0,
 			parkedWorkRuns: 0,

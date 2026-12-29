@@ -1,6 +1,7 @@
 import { sha256Json } from 'aidd-shared/content-hash';
 import { launcherColumns } from 'aidd-shared/contracts/launcher';
 import { asRunInitiator } from 'aidd-shared/metadata/active-runs';
+import { createPipelineSessionId } from 'aidd-shared/pipeline/sessionId';
 import { isGitRepository } from 'aidd-shared/pipeline/writeAllowlist';
 import { basename } from 'node:path';
 
@@ -25,7 +26,7 @@ import { recordDataMovement } from '../dataMovementTrace.ts';
 import { ProjectBusyError } from '../errors.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
-import { createPipelineSessionId, parseSessionParameters, resolveParameters } from './helpers.ts';
+import { parseSessionParameters, resolveParameters } from './helpers.ts';
 import { checkRecipeLaunch } from './launchChecks.ts';
 import { normalizeLaunchTarget, resumedLaunch } from './launchTarget.ts';
 import { holdSessionApp } from './sessionApp.ts';
@@ -95,12 +96,10 @@ export class LaunchService {
 		// pipeline-level backstop (which needs git porcelain status) can enforce the
 		// .aidd/-only write boundary without git. Proceeding unguarded would violate
 		// the metadata-only promise silently.
-		if (metadataOnly) {
-			if (!(await isGitRepository(projectDir))) {
-				throw new Error(
-					`Metadata-only pipeline sessions require a git repository for write-boundary enforcement; ${projectDir} is not a git repository.`,
-				);
-			}
+		if (metadataOnly && !(await isGitRepository(projectDir))) {
+			throw new Error(
+				`Metadata-only pipeline sessions require a git repository for write-boundary enforcement; ${projectDir} is not a git repository.`,
+			);
 		}
 		const hold = await checkRecipeLaunch({
 			catalog: this.recipeService,

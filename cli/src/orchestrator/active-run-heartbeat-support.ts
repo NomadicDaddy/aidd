@@ -97,6 +97,7 @@ export async function appendFallbackRunSummary(record: CliActiveRunRecord): Prom
 		filesEdited: [],
 		mode: record.mode,
 		model: record.model,
+		...(record.pipelineSessionId ? { pipelineSessionId: record.pipelineSessionId } : {}),
 		provider: record.provider,
 		reasoningEffort: record.reasoningEffort,
 		runId: record.id,

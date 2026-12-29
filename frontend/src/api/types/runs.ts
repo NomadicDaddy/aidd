@@ -1,5 +1,6 @@
 import type { RunLauncher } from 'aidd-shared/contracts/launcher';
 import type { RunInitiator } from 'aidd-shared/metadata/active-runs/provenance';
+import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import type { AiddRunDriverKind } from 'aidd-shared/run-provenance';
 
 import type { HoldOption, PipelineHeldWork } from './holds.ts';
@@ -202,6 +203,10 @@ export interface PipelineSessionRecord {
 	errorMessage: null | string;
 	executionIdentities: PipelineExecutionIdentity[];
 	id: string;
+	/**
+	 * What the finished session came to, with the sentence that says so; null while it still runs.
+	 */
+	outcome: null | SessionOutcome;
 	/**
 	 * Steps that failed on their own: every failed step except one that failed only because this
 	 * session's stop ended it. A stopped session with any reads "Stopped with failures".

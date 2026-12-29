@@ -13,6 +13,7 @@ export const DASHBOARD_CARD_IDS = [
 	'feature-status',
 	'fleet-maturity',
 	'recent-activity',
+	'recent-sessions',
 	'project-health',
 ] as const;
 

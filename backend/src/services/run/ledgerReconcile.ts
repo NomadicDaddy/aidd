@@ -53,6 +53,8 @@ async function readLedgerRunIds(projectPath: string): Promise<Set<string>> {
 }
 
 export interface LedgerTerminalEntry {
+	/** How many commits the run left (absent when the ledger line doesn't say). */
+	commitsCreated?: number;
 	/** Feature ids the run marked complete (null when the ledger line carries no such field). */
 	completedFeatures: null | string[];
 	/** Findings the consolidation guard recorded as violated, from aidd's own field (absent: none). */
@@ -98,6 +100,7 @@ export async function readLedgerTerminalEntries(
 		// A JSON null or other non-object line has no fields to read.
 		if (typeof raw !== 'object' || raw === null) continue;
 		const parsed = raw as {
+			commitsCreated?: unknown;
 			completedFeatures?: unknown;
 			consolidationGuardViolations?: unknown;
 			durationMs?: unknown;
@@ -107,6 +110,7 @@ export async function readLedgerTerminalEntries(
 			selectedFeatures?: unknown;
 			stopReason?: unknown;
 			summary?: unknown;
+			totals?: unknown;
 		};
 		if (typeof parsed.runId !== 'string' || parsed.runId.length === 0) continue;
 		entries.set(parsed.runId, {
@@ -117,10 +121,19 @@ export async function readLedgerTerminalEntries(
 			selectedFeatures: stringArrayOrNull(parsed.selectedFeatures),
 			stopReason: typeof parsed.stopReason === 'string' ? parsed.stopReason : null,
 			summary: typeof parsed.summary === 'string' ? parsed.summary : null,
+			...commitCount(parsed.commitsCreated, parsed.totals),
 			...guardViolationCount(parsed.consolidationGuardViolations),
 		});
 	}
 	return entries;
+}
+
+// The list holds the commits attributed to the run and the total counts all it made, so the larger
+// one decides: a commit left out of the list is still one the run left.
+function commitCount(listed: unknown, totals: unknown): { commitsCreated?: number } {
+	if (!Array.isArray(listed)) return {};
+	const total = (totals as { commitsCreated?: unknown } | null | undefined)?.commitsCreated;
+	return { commitsCreated: Math.max(listed.length, typeof total === 'number' ? total : 0) };
 }
 
 // The CLI writes consolidationGuardViolations only when the guard found one, so it stays absent

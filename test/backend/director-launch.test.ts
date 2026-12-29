@@ -2109,6 +2109,7 @@ describe('DirectorService.launchSuggestion', () => {
 							executionIdentities: [],
 							id: 'pipe_recipe',
 							parametersJson: JSON.stringify(input.parameters),
+							outcome: null,
 							ownStepFailures: 0,
 							parkedWorkRuns: 0,
 							projectName: projectSlug,

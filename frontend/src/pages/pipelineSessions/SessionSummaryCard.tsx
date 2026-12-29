@@ -6,7 +6,7 @@ import {
 import type { PipelineSessionReport } from '../../api/types.ts';
 
 import { Metric } from '../../components/shared/Metric.tsx';
-import { ParkedWorkBadge } from '../../components/shared/ParkedWorkBadge.tsx';
+import { SessionOutcomeBadge } from '../../components/shared/SessionOutcomeBadge.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Tooltip } from '../../components/ui/tooltip.tsx';
 import { cn } from '../../lib/cn.ts';
@@ -15,11 +15,7 @@ import {
 	pipelineActiveStepLabel,
 	pipelineStepsCompletedLabel,
 } from '../../lib/pipelineProgress.ts';
-import {
-	sessionDisplayStatus,
-	sessionStatusLabel,
-	sessionStatusTone,
-} from '../../lib/pipelineSessionStatus.ts';
+import { sessionBadge, sessionExplanation } from '../../lib/pipelineSessionOutcome.ts';
 import { buildStepRows } from '../../lib/pipelineStepRows.ts';
 import { toneSolid, toneText } from '../../lib/tones.ts';
 import { proseMeasureClass } from '../../lib/typography.ts';
@@ -68,7 +64,9 @@ export function SessionSummaryCard({
 	const stepCount = buildStepRows(report).length;
 	const showProgress = stepCount > 1;
 	const metricCount = 3 + Number(skillIntents.length > 0) + Number(showProgress);
-	const hasFullStatus = report.session.errorMessage !== null;
+	const explanation = sessionExplanation(report.session);
+	// "4 steps finished." fits beside the other facts; every other sentence earns the full row.
+	const hasFullStatus = explanation !== null && report.session.outcome?.kind !== 'done';
 	const gridMetricCount = hasFullStatus ? metricCount - 1 : metricCount;
 	const progressLabel = pipelineStepsCompletedLabel(report.session);
 	// Skipped steps are finished too; leaving them out left an early-ended session's bar part-full.
@@ -81,7 +79,7 @@ export function SessionSummaryCard({
 	return (
 		<div className="@container">
 			{/* Status is first in source and visual order, but a badge by itself does not draw a
-			    report-wide panel. A real failure explanation earns the full row; otherwise status
+			    report-wide panel. A sentence worth reading earns the full row; otherwise status
 			    joins the facts it summarizes. The column count follows the number of facts so the wide
 			    layout has no orphan tile. */}
 			<div className={metricGridClass(gridMetricCount)}>
@@ -92,19 +90,17 @@ export function SessionSummaryCard({
 							'@min-[32rem]:col-span-2 @min-[45rem]:col-span-3 @min-[56rem]:col-span-full',
 					)}
 					detail={
-						report.session.errorMessage ? (
+						explanation ? (
 							// The surviving copy of the failure sentence, so it is the one that gets
 							// the reading measure. `block` because `proseMeasureClass` caps a width,
 							// and an inline span has none to cap.
 							<span
 								className={cn(
-									'block',
+									'block break-words',
 									proseMeasureClass,
-									report.session.status === 'completed_with_failures'
-										? toneText.amber
-										: toneText.red,
+									explanation.failure && toneText[explanation.tone],
 								)}>
-								{report.session.errorMessage}
+								{explanation.text}
 							</span>
 						) : undefined
 					}
@@ -112,10 +108,7 @@ export function SessionSummaryCard({
 					size="compact"
 					value={
 						<div className="flex flex-wrap items-center gap-1.5">
-							<Badge tone={sessionStatusTone(sessionDisplayStatus(report.session))}>
-								{sessionStatusLabel(sessionDisplayStatus(report.session))}
-							</Badge>
-							<ParkedWorkBadge parkedWorkRuns={report.session.parkedWorkRuns} />
+							<SessionOutcomeBadge session={report.session} />
 						</div>
 					}
 				/>
@@ -172,9 +165,7 @@ export function SessionSummaryCard({
 								<div
 									className={cn(
 										'h-full rounded-full',
-										toneSolid[
-											sessionStatusTone(sessionDisplayStatus(report.session))
-										],
+										toneSolid[sessionBadge(report.session).tone],
 									)}
 									style={{ width: `${progressPercent}%` }}
 								/>

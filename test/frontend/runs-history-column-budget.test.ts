@@ -13,6 +13,7 @@ const session: PipelineSessionRecord = {
 	errorMessage: null,
 	executionIdentities: [],
 	id: 'session-1',
+	outcome: null,
 	parametersJson: '{}',
 	ownStepFailures: 0,
 	parkedWorkRuns: 0,

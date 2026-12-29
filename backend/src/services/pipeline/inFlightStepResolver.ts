@@ -4,7 +4,7 @@ import type { HeldContext } from './sessionHold.ts';
 import type { SessionLifecycle } from './sessionLifecycle.ts';
 
 import { stringifyError } from './helpers.ts';
-import { noWorkSummary } from './noWork.ts';
+import { nothingBuilt, noWorkSummary } from './noWork.ts';
 import { settleFailure, stepRunError, stepRunStatus } from './sessionHold.ts';
 import { managedRunCrossedBoundary, WRITE_BOUNDARY } from './stepBoundary.ts';
 import { type ResumeLeafStep, type StepExecutionResult, stepStatusForRun } from './types.ts';
@@ -89,7 +89,7 @@ export async function resolveInFlightStep(
 		}
 		return {
 			errorMessage: failureNarrative,
-			...(noWork === undefined ? {} : { noWork: true }),
+			nothingBuilt: await nothingBuilt(run),
 			ok: ok || (step.onFailure ?? 'stop') === 'continue',
 			stopped: false,
 		};

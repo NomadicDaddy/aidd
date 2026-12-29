@@ -65,9 +65,10 @@ describe('runs and pipelines polish', () => {
 		expect(reason).toContain('line-clamp-2');
 		expect(reason).toContain('title={message}');
 		for (const file of [
-			'PipelineSessionRow.tsx',
 			'PipelineStepSubRows.tsx',
 			'PipelineStepTableRows.tsx',
+			// The session row's sentence: a failure goes through the component, anything else is muted.
+			'SessionOutcomeReason.tsx',
 		]) {
 			const source = await runs(file);
 			expect(source).toContain("import { FailureReason } from './FailureReason.tsx';");
@@ -77,6 +78,7 @@ describe('runs and pipelines polish', () => {
 			expect(source).not.toContain('toneText');
 			expect(source).not.toMatch(/red-\d/u);
 		}
+		expect(await runs('PipelineSessionRow.tsx')).not.toMatch(/toneText|red-\d/u);
 		// The class the three surfaces would share is absent, not merely unreferenced.
 		expect(await source('lib/runRowUtils.ts')).not.toContain('failureReasonClass');
 		// No single-line cap with the full text nowhere.

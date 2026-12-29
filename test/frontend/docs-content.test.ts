@@ -137,10 +137,10 @@ describe('docs content', () => {
 	test('named options use explicit definition blocks across the corpus', () => {
 		const expectedCounts = new Map([
 			['audits.md', 3],
-			['dashboard.md', 13],
+			['dashboard.md', 14],
 			['getting-started.md', 7],
 			['glossary.md', 27],
-			['pipelines.md', 4],
+			['pipelines.md', 5],
 			['projects.md', 20],
 			['recipes.md', 6],
 			['runs.md', 7],

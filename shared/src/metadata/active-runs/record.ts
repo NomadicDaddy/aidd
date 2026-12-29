@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 
+import { isPipelineSessionId } from '../../pipeline/sessionId.ts';
 import { type AiddMode, type BackendName, backendNames, modeNames } from '../../plan/types.ts';
 import {
 	type AiddRunDriver,
@@ -58,6 +59,8 @@ export interface CliActiveRunRecord extends AiddRunDriver, AiddRunProvenance {
 	pid: null | number;
 	/** The pid's process start time (see runProcessLiveness); null when unknown or not recorded. */
 	pidStartId: null | string;
+	/** The pipeline session the run is a step of; absent for a run outside one. */
+	pipelineSessionId?: string;
 	projectName: string;
 	projectPath: string;
 	provider: null | string;
@@ -105,6 +108,11 @@ function isStringOrNull(value: unknown): value is null | string {
 	return typeof value === 'string' || value === null;
 }
 
+// A value that isn't a session id is left out, as a driver this reader can't interpret is.
+function pipelineSessionField(id: unknown): { pipelineSessionId?: string } {
+	return isPipelineSessionId(id) ? { pipelineSessionId: id } : {};
+}
+
 export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | undefined {
 	if (!isObject(value)) return undefined;
 	const aiddProvenance = parseAiddRunProvenance(value);
@@ -146,30 +154,21 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		return undefined;
 	if (!isFiniteNumber(heartbeatAt)) return undefined;
 	if (typeof id !== 'string' || id.length === 0) return undefined;
-	if (!(logPath === undefined || logPath === null || typeof logPath === 'string'))
-		return undefined;
 	if (typeof mode !== 'string' || !modeNameSet.has(mode)) return undefined;
 	if (!isStringOrNull(model)) return undefined;
 	if (!(pid === null || isFiniteNumber(pid))) return undefined;
-	const pidStartId = value.pidStartId;
-	if (!(pidStartId === undefined || pidStartId === null || typeof pidStartId === 'string'))
-		return undefined;
 	if (typeof projectName !== 'string' || projectName.length === 0) return undefined;
 	if (typeof projectPath !== 'string' || projectPath.length === 0) return undefined;
-	const { recordsBundleSha256, worktreeMergeStatus } = value;
-	for (const optional of [provider, reasoningEffort, recordsBundleSha256, worktreeMergeStatus]) {
+	// Optional on every record: an absent value normalizes to null below.
+	const { pidStartId, recordsBundleSha256, worktreeMergeStatus } = value;
+	const strings = [aiSummary, logPath, pidStartId, provider, reasoningEffort, stopReason];
+	for (const optional of [...strings, recordsBundleSha256, worktreeMergeStatus]) {
 		if (!(optional === undefined || isStringOrNull(optional))) return undefined;
 	}
 	if (!isFiniteNumber(startedAt)) return undefined;
 	if (typeof state !== 'string' || state.length === 0) return undefined;
 	if (typeof stopFile !== 'string' || stopFile.length === 0) return undefined;
-	if (!(stopReason === undefined || stopReason === null || typeof stopReason === 'string'))
-		return undefined;
 	if (!isStringOrNull(summary)) return undefined;
-	// aiSummary is optional; absent values normalize to null below.
-	if (aiSummary !== undefined && aiSummary !== null && typeof aiSummary !== 'string') {
-		return undefined;
-	}
 	if (!(
 		commandArgs === undefined ||
 		commandArgs === null ||
@@ -209,6 +208,7 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		model,
 		pid,
 		pidStartId: pidStartId ?? null,
+		...pipelineSessionField(value.pipelineSessionId),
 		projectName,
 		projectPath,
 		provider: provider ?? null,
@@ -236,6 +236,7 @@ export function createCliActiveRunRecord(input: {
 	mode: AiddMode;
 	model: string | undefined;
 	pidStartId?: null | string;
+	pipelineSessionId?: string | undefined;
 	projectDir: string;
 	provider: string | undefined;
 	reasoningEffort: string;
@@ -277,6 +278,7 @@ export function createCliActiveRunRecord(input: {
 		outputTokens: null,
 		pid: typeof process.pid === 'number' ? process.pid : null,
 		pidStartId: input.pidStartId ?? null,
+		...pipelineSessionField(input.pipelineSessionId),
 		projectName: basename(input.projectDir),
 		projectPath: input.projectDir,
 		provider: input.provider ?? null,

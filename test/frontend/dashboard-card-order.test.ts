@@ -77,6 +77,7 @@ describe('normalizeCardOrder', () => {
 			'feature-status',
 			'fleet-maturity',
 			'recent-activity',
+			'recent-sessions',
 			'project-health',
 		]);
 	});
@@ -102,6 +103,7 @@ describe('normalizeCardOrder', () => {
 			'director-queue',
 			'fleet-maturity',
 			'recent-activity',
+			'recent-sessions',
 			'waiting-approval',
 		]);
 

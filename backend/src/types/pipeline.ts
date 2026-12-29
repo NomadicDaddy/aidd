@@ -1,3 +1,5 @@
+import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
+
 /**
  * 'stopping' is a session whose Stop was asked for while a run it owns was still working: the run
  * ends at its iteration boundary, and the session holds its place until then.
@@ -84,6 +86,11 @@ export interface PipelineSessionRecord {
 	errorMessage: null | string;
 	executionIdentities: PipelineExecutionIdentity[];
 	id: string;
+	/**
+	 * What the finished session came to, with the sentence that says so; null while it still runs.
+	 * Worked out on every read (sessionOutcomes.ts), never stored.
+	 */
+	outcome: null | SessionOutcome;
 	/**
 	 * Steps that failed on their own, at any depth: every failed step except one that failed only
 	 * because this session's stop ended it (aidd-shared/pipeline/stepStop). A stopped session with

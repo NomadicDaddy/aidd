@@ -11,7 +11,7 @@ import type { SessionLifecycle } from '../../backend/src/services/pipeline/sessi
 import type { ExecutionContext } from '../../backend/src/services/pipeline/types.ts';
 import type { RecipeConfigValue, RecipeDefinition } from '../../backend/src/types.ts';
 
-import { endsRecipeOnNoWork, noWorkSummary } from '../../backend/src/services/pipeline/noWork.ts';
+import { noWorkSummary, recipeEndReason } from '../../backend/src/services/pipeline/noWork.ts';
 import { SessionHolds } from '../../backend/src/services/pipeline/sessionHold.ts';
 import { StepExecutor } from '../../backend/src/services/pipeline/stepExecutor.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
@@ -181,12 +181,13 @@ describe('no-work detection', () => {
 			name: 'Run coding',
 			stepType: 'aidd-cli',
 		} as RecipeDefinition['steps'][number];
-		const noWork = { noWork: true, ok: true, stopped: false };
+		const nothingBuilt = 'found no eligible work';
+		const noWork = { nothingBuilt, ok: true, stopped: false };
 
-		expect(endsRecipeOnNoWork(step, noWork)).toBe(true);
-		expect(endsRecipeOnNoWork({ ...step, configJson: {} }, noWork)).toBe(false);
-		expect(endsRecipeOnNoWork(step, { ...noWork, noWork: false })).toBe(false);
-		expect(endsRecipeOnNoWork(step, { ...noWork, ok: false })).toBe(false);
+		expect(recipeEndReason(step, noWork)).toBe(nothingBuilt);
+		expect(recipeEndReason({ ...step, configJson: {} }, noWork)).toBeUndefined();
+		expect(recipeEndReason(step, { ok: true, stopped: false })).toBeUndefined();
+		expect(recipeEndReason(step, { ...noWork, ok: false })).toBeUndefined();
 	});
 });
 

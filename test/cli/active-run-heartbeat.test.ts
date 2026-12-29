@@ -556,6 +556,28 @@ describe('CLI active-run heartbeat', () => {
 		});
 	});
 
+	test('names the pipeline session from the first record to the crash ledger line', async () => {
+		const store = await makeStore('pipeline-session');
+		const runtimePlan = plan(store.projectDir);
+		runtimePlan.pipelineSessionId = 'pipe_1700000000000_0a1b2c3d';
+		const heartbeat = await CliActiveRunHeartbeat.start(runtimePlan);
+		if (!heartbeat) throw new Error('Heartbeat was not created');
+		const read = () => readCliActiveRunRecords(store.projectDir, { includeCompleted: true });
+		expect((await read())[0]?.pipelineSessionId).toBe(runtimePlan.pipelineSessionId);
+
+		await heartbeat.dispose();
+
+		expect((await read())[0]).toMatchObject({
+			pipelineSessionId: runtimePlan.pipelineSessionId,
+			state: 'failed',
+		});
+		const ledger = await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8');
+		expect(JSON.parse(ledger.trim())).toMatchObject({
+			fallbackSummary: true,
+			pipelineSessionId: runtimePlan.pipelineSessionId,
+		});
+	});
+
 	test('terminalizes unfinished marker as failed on dispose without stop request', async () => {
 		const store = await makeStore('dispose-failed');
 		const runtimePlan = plan(store.projectDir);
@@ -580,9 +602,11 @@ describe('CLI active-run heartbeat', () => {
 			stopReason: 'process_exit',
 			summary: 'run ended before final summary',
 		});
-		expect(await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8')).toContain(
-			'"fallbackSummary":true',
-		);
+		// A run outside a pipeline session says nothing of one.
+		expect(completedRecords[0]).not.toHaveProperty('pipelineSessionId');
+		const written = await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8');
+		expect(written).toContain('"fallbackSummary":true');
+		expect(written).not.toContain('pipelineSessionId');
 		const ledger = JSON.parse(
 			(await readFile(join(store.metadataDir, 'runs.jsonl'), 'utf8')).trim(),
 		) as {

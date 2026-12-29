@@ -971,6 +971,59 @@ describe('web run launcher', () => {
 		}
 	});
 
+	test('hands a pipeline step its session, and any other run none', async () => {
+		const workspace = await testTempDir('aidd-web-session-env-');
+		const rootDir = await makeLauncherRoot(
+			`const { writeFile } = await import('node:fs/promises');
+await writeFile(process.env.AIDD_EXT_LOG_PATH + '.env', String(process.env.AIDD_EXT_PIPELINE_SESSION_ID));
+${heartbeatTerminator()}`,
+		);
+		try {
+			const projectDir = await makeProject(workspace);
+			const { service, sqlite } = makeService({
+				allowedRoot: workspace,
+				dataDir: join(workspace, 'data'),
+				rootDir,
+			});
+			try {
+				const sessionSeenBy = async (step: { pipelineSessionId?: string }) => {
+					const run = await service.launchRun(
+						{ projectDir, ...step },
+						{ initiator: 'operator', launcher: TEST_LAUNCHER },
+					);
+					const ended = await waitFor(
+						() => service.getRun(run.id),
+						(value) => value.status === 'completed',
+					);
+					return await Bun.file(`${ended.logPath}.env`).text();
+				};
+				// First, because a run outside a session waits while a session is active in its project.
+				expect(await sessionSeenBy({})).toBe('undefined');
+
+				const id = 'pipe_1700000000000_0a1b2c3d';
+				const serviceInternals = service as unknown as { db: WebDatabase };
+				await serviceInternals.db.insert(schema.pipelineSessions).values({
+					id,
+					parametersJson: '{}',
+					projectName: 'sample-project',
+					projectPath: projectDir,
+					recipeId: 'code-complete',
+					recipeName: 'Code Complete',
+					startedAt: Date.now(),
+					status: 'running',
+					totalSteps: 1,
+				});
+				expect(await sessionSeenBy({ pipelineSessionId: id })).toBe(id);
+			} finally {
+				service.markDisposed();
+				sqlite.close();
+			}
+		} finally {
+			await removeTempTree(workspace);
+			await removeTempTree(rootDir);
+		}
+	});
+
 	test('a pending stop is scoped to the selected live run', async () => {
 		const workspace = await testTempDir('aidd-web-pending-stop-');
 		const dataDir = join(workspace, 'data');

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { PreRunCheckResult } from './run-gates.ts';
 import type { OrchestratorDeps } from './types.ts';
 
+import { pipelineSessionWarnings } from '../../run-session.ts';
 import { initialRunTotals, runRuntimeFields } from './types.ts';
 
 export async function finalizePreRunCheck(
@@ -15,6 +16,7 @@ export async function finalizePreRunCheck(
 ): Promise<void> {
 	const runId = deps.runId ?? randomUUID();
 	const endedAtMs = Date.now();
+	const summary = [result.summary, ...pipelineSessionWarnings(plan)].join('; ');
 	const totals = {
 		...initialRunTotals,
 		errors: result.exitCode === orchestratorExitCodes.success ? 0 : 1,
@@ -46,7 +48,7 @@ export async function finalizePreRunCheck(
 		selectedFeatures: [],
 		source: deps.source ?? 'cli',
 		stopReason: result.stopReason,
-		summary: result.summary,
+		summary,
 		toolBreakdown: {},
 		totals,
 	});
@@ -68,7 +70,7 @@ export async function finalizePreRunCheck(
 		scopeOverrun: false,
 		selectedFeatures: [],
 		stopReason: result.stopReason,
-		summary: result.summary,
+		summary,
 		totals,
 	});
 }

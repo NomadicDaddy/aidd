@@ -6,6 +6,7 @@ import {
 	EXT_APP_UNAVAILABLE_ENV,
 	EXT_APP_URL_ENV,
 	EXT_LOG_PATH_ENV,
+	EXT_PIPELINE_SESSION_ID_ENV,
 	EXT_RUN_DRIVER_ID_ENV,
 	EXT_RUN_DRIVER_KIND_ENV,
 	EXT_RUN_DRIVER_SHA256_ENV,
@@ -75,6 +76,7 @@ export function buildDetachedRunSpawnPlan(input: {
 	launcherPrefix: string[];
 	logPath: string;
 	payloadPath: null | string;
+	pipelineSessionId?: null | string;
 	platform?: NodeJS.Platform;
 	rootDir: string;
 	runId: string;
@@ -86,6 +88,9 @@ export function buildDetachedRunSpawnPlan(input: {
 		[EXT_RUN_ID_ENV]: input.runId,
 		[EXT_RUN_INITIATOR_ENV]: input.initiator,
 		[EXT_RUN_SOURCE_ENV]: input.source,
+		...(input.pipelineSessionId
+			? { [EXT_PIPELINE_SESSION_ID_ENV]: input.pipelineSessionId }
+			: {}),
 		...(input.driver?.driverKind ? { [EXT_RUN_DRIVER_KIND_ENV]: input.driver.driverKind } : {}),
 		...(input.driver?.driverId ? { [EXT_RUN_DRIVER_ID_ENV]: input.driver.driverId } : {}),
 		...(input.driver?.driverSha256

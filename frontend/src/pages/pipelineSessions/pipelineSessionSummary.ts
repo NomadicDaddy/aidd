@@ -1,6 +1,7 @@
 import type { PipelineSessionRecord } from '../../api/types.ts';
 
 import { pipelineSkippedSuffix } from '../../lib/pipelineProgress.ts';
+import { sessionBadge } from '../../lib/pipelineSessionOutcome.ts';
 import { sessionDisplayStatus, sessionStatusLabel } from '../../lib/pipelineSessionStatus.ts';
 
 export function pipelineSessionStepSummary(session: PipelineSessionRecord): string {
@@ -24,7 +25,7 @@ export function pipelineSessionStepSummary(session: PipelineSessionRecord): stri
 	}
 	if (completedSteps < session.totalSteps) {
 		const stepNoun = session.totalSteps === 1 ? 'step' : 'steps';
-		return `${sessionStatusLabel(sessionDisplayStatus(session))}: ${completedSteps} of ${session.totalSteps} ${stepNoun} completed${skipped}${parkedSuffix}`;
+		return `${sessionBadge(session).label}: ${completedSteps} of ${session.totalSteps} ${stepNoun} completed${skipped}${parkedSuffix}`;
 	}
 	if (session.totalSteps === 1) {
 		return `Step ${sessionStatusLabel(sessionDisplayStatus(session)).toLowerCase()}${parkedSuffix}`;

@@ -1,3 +1,4 @@
+import { parkedWorkNote } from 'aidd-shared/runs/parked-work';
 import { Database } from 'bun:sqlite';
 
 import type { WebDatabase } from '../../backend/src/db/client.ts';
@@ -8,6 +9,8 @@ import { migrateWebDatabase } from '../../backend/src/db/migrate.ts';
 import {
 	directorChatSessions,
 	directorCycles,
+	pipelineSessions,
+	pipelineStepResults,
 	runs,
 	suggestions,
 } from '../../backend/src/db/schema.ts';
@@ -34,6 +37,8 @@ const SEED_VOLUMES = {
 	chatSessions: 25,
 	/** `DirectorCycleService.listCycles` reads `.limit(20)`. */
 	cycles: 25,
+	/** `usePipelineSessions()` sends no `limit`, so the route falls back to `DEFAULT_PAGE_LIMIT`. */
+	pipelineSessions: 60,
 	/** `useRuns()` sends no `limit`, so the route falls back to `DEFAULT_PAGE_LIMIT` (50). */
 	runs: 60,
 	/** `DirectorSuggestionService.listSuggestions` reads `.limit(100)`. */
@@ -195,6 +200,59 @@ async function seedRuns(db: WebDatabase): Promise<void> {
 	}
 }
 
+// Sessions whose one step parked its record, so each carries the longest sentence an outcome has.
+async function seedPipelineSessions(db: WebDatabase): Promise<void> {
+	for (let index = 0; index < SEED_VOLUMES.pipelineSessions; index += 1) {
+		const suffix = `1788074814${String(index).padStart(3, '0')}`;
+		const sessionId = `pipe_${suffix}_0a1b2c3d`;
+		const runId = `run_${suffix}_session`;
+		const parked = `representative-feature-${String(index)}`;
+		// Older than the runs page's window, so these runs add nothing to that endpoint's body.
+		const startedAt = NOW - 172_800_000 - index * 60_000;
+		const ended = { completedAt: startedAt + 900_000, durationMs: 900_000, startedAt };
+		await db.insert(pipelineSessions).values({
+			...ended,
+			currentStepIndex: 1,
+			id: sessionId,
+			initiator: 'operator',
+			parametersJson: JSON.stringify({ projectDir: SEED_PROJECT_PATH }),
+			projectName: 'representative-project-00',
+			projectPath: SEED_PROJECT_PATH,
+			recipeId: 'code-complete',
+			recipeName: 'Code Complete',
+			recipeSha256: 'a'.repeat(64),
+			status: 'completed',
+			totalSteps: 1,
+		});
+		await db.insert(runs).values({
+			...ended,
+			backend: 'claude-code',
+			commandArgsJson: '[]',
+			id: runId,
+			logPath: `${ROOT}/data/run-logs/${runId}.log`,
+			mode: 'coding',
+			pipelineSessionId: sessionId,
+			projectName: 'representative-project-00',
+			projectPath: SEED_PROJECT_PATH,
+			source: 'web',
+			status: 'completed',
+			summary: `agent declared ${parked} parked: ${suggestionProse(index)}; 4 incomplete feature(s) remain; ${parkedWorkNote(parked)}`,
+		});
+		await db.insert(pipelineStepResults).values({
+			...ended,
+			displayOrder: 1,
+			id: `step_${suffix}`,
+			runId,
+			sequenceNumber: 1,
+			sessionId,
+			status: 'completed',
+			stepDefinitionId: 'coding',
+			stepName: 'Run coding',
+			stepType: 'aidd-cli',
+		});
+	}
+}
+
 /** An empty in-memory web DB with the real migration chain applied. */
 export function createDirectorDb(): ReturnType<typeof wrapWebDatabase> {
 	const sqlite = new Database(':memory:');
@@ -214,4 +272,5 @@ export async function seedDirectorTables(db: WebDatabase, profileId: string): Pr
 	await seedSuggestions(db, cycleIds);
 	await seedChatSessions(db, profileId);
 	await seedRuns(db);
+	await seedPipelineSessions(db);
 }

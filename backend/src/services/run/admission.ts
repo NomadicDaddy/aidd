@@ -134,6 +134,7 @@ async function spawnPromotedRun(
 			hostname: ctx.config.web.hostname,
 			initiator,
 			logPath,
+			pipelineSessionId: row.pipelineSessionId,
 			port: ctx.config.web.port,
 			projectDir: row.projectPath,
 			rootDir: ctx.rootDir,

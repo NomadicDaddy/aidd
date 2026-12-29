@@ -153,7 +153,7 @@ function stepResult(step: RecipeStepDefinition, dispatch: StepDispatchResult): S
 		agentMessage: dispatch.agentMessage,
 		...(boundaryFailed ? { boundaryFailed: true } : {}),
 		errorMessage: dispatch.errorMessage,
-		...(dispatch.ok && dispatch.noWork === true ? { noWork: true } : {}),
+		...(dispatch.ok ? { nothingBuilt: dispatch.nothingBuilt } : {}),
 		ok: dispatch.ok || (!boundaryFailed && (step.onFailure ?? 'stop') === 'continue'),
 		outputSummary: dispatch.outputSummary,
 		stopped: false,

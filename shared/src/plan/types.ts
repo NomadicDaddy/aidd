@@ -214,6 +214,10 @@ export interface RunPlan {
 	model?: string;
 	noWorkBackoffMs: number;
 	outputPolicy: OutputPolicy;
+	/** A pipeline session id was handed over that isn't one; the run summary warns about it. */
+	pipelineSessionDropped?: boolean;
+	/** The pipeline session this run is a step of; unset for any other run. */
+	pipelineSessionId?: string;
 	projectDir: string;
 	prompt: PromptPlan;
 	provider?: string;

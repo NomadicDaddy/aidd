@@ -43,6 +43,8 @@ function renderPipelineRow(): string {
 		errorMessage: null,
 		executionIdentities: [],
 		id: 'session-1',
+		outcome: { kind: 'done', parkedRecords: [], reason: 'Every step finished.' },
+		ownStepFailures: 0,
 		parametersJson: '{}',
 		projectName: 'Project One',
 		projectPath: 'd:/applications/project-one',
@@ -85,7 +87,7 @@ describe('Runs row consistency', () => {
 		expect(html).toContain('href="/pipeline-sessions/session-1"');
 		expect(html.match(/href="\/pipeline-sessions\/session-1"/g)).toHaveLength(1);
 		expect(html).toContain('>Pipeline</span>');
-		expect(html).toContain('>Completed</span>');
+		expect(html).toContain('>Done</span>');
 	});
 
 	test('the narrow date line keeps the project name a link to its project', async () => {

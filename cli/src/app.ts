@@ -49,6 +49,7 @@ import {
 } from './preflight.ts';
 import { applyProviderRest } from './provider-rest.ts';
 import { runDriverForPlan } from './run-driver.ts';
+import { claimPipelineSession } from './run-session.ts';
 import { prepareSkillRun } from './skill-run.ts';
 
 const rootDir = resolveRootDir(import.meta.url, 2);
@@ -90,6 +91,7 @@ export async function run(argv: string[]): Promise<number> {
 		if (rested.substitution !== undefined) plan.backendSubstitution = rested.substitution;
 		const runDriver = runDriverForPlan(plan, preparedSkill?.driver);
 		if (runDriver !== undefined) plan.driver = runDriver;
+		claimPipelineSession(plan);
 		const aiddProvenance = await resolveAiddRunProvenance(rootDir);
 		if (await handleStopSignal(args, config.projectDir, plan.stopPolicy.stopFile)) return 0;
 		if (plan.outputPolicy.extractStructured) {

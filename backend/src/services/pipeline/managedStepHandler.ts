@@ -11,7 +11,7 @@ import type { ExecutionContext, StepDispatchResult } from './types.ts';
 
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { configString, requestFromAiddCliStep } from './helpers.ts';
-import { noWorkSummary } from './noWork.ts';
+import { nothingBuilt, noWorkSummary } from './noWork.ts';
 import { consolidationGuardStopped, stoppedForPerson } from './personNeeded.ts';
 import { heldAsAsked, holdForNextRun, stepRunError, stepRunStatus } from './sessionHold.ts';
 import { managedRunCrossedBoundary } from './stepBoundary.ts';
@@ -179,7 +179,7 @@ export class ManagedStepHandler {
 			exitCode: completed.exitCode ?? undefined,
 			...(managedRunCrossedBoundary(completed) ? { boundaryFailed: true as const } : {}),
 			...(!held && stoppedForPerson(completed, guardStopped) ? { needsPerson: true } : {}),
-			...(noWork === undefined ? {} : { noWork: true }),
+			nothingBuilt: await nothingBuilt(completed),
 			ok,
 			outputSummary: noWork ?? (await this.runWaiter.outputForRun(run.id)),
 			runStatus: stepRunStatus(errorMessage, completed.status),

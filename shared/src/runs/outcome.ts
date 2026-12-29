@@ -82,7 +82,7 @@ export function hasWallClockTimeoutMarker(summary: null | string | undefined): b
 // this marker must not read as a clean success.
 export const uncommittedSourceMarker = 'uncommitted_source_files:';
 
-function hasUncommittedSourceMarker(summary: null | string | undefined): boolean {
+export function hasUncommittedSourceMarker(summary: null | string | undefined): boolean {
 	return (summary ?? '').includes(uncommittedSourceMarker);
 }
 

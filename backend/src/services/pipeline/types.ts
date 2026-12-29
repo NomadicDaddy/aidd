@@ -87,10 +87,10 @@ export interface StepDispatchResult {
 	 * not retry it or launch its auto-fix.
 	 */
 	needsPerson?: boolean | undefined;
+	/** Why the run left nothing for a later step, when it didn't (noWork.ts). */
+	nothingBuilt?: string | undefined;
 	/** The session's stop came before the shell command started, so it never ran. */
 	notStarted?: true | undefined;
-	/** The run completed without selecting anything to work on (`stopReason: no_work`). */
-	noWork?: boolean | undefined;
 	ok: boolean;
 	outputSummary?: string | undefined;
 	/**
@@ -106,7 +106,7 @@ export interface StepExecutionResult {
 	/** As on StepDispatchResult: a boundary failure, which no onFailure policy continues past. */
 	boundaryFailed?: true | undefined;
 	errorMessage?: string | undefined;
-	noWork?: boolean | undefined;
+	nothingBuilt?: string | undefined;
 	ok: boolean;
 	outputSummary?: string | undefined;
 	stopped: boolean;

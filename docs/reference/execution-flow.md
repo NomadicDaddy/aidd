@@ -128,6 +128,12 @@ web-launched process records, PID/lifecycle state, pipeline links, and run-log p
 page combines that live supervision data with project-local `.aidd/runs.jsonl` and iteration
 metadata where available.
 
+A run that a pipeline session started carries the session's id as `pipelineSessionId`, both in its
+`.aidd/active-runs/` record, from the first write, and in its `.aidd/runs.jsonl` line. It is the name
+of the session's folder under `.aidd/runtime/pipeline-sessions/`, so a reader can join a session's
+runs with its metrics. A run outside a session has no such field, and a run started from inside a
+session's run doesn't inherit it. Readers must accept entries with and without it.
+
 The `/director` page has separate persisted chat state. When the `directorChat` Direct AI surface
 is enabled and a tool-calling provider resolves, a bounded agent loop can inspect the fleet and
 launch supervised work. `director.chat.allowFileEdits` additionally enables project-scoped file

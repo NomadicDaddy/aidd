@@ -24,6 +24,8 @@ interface SpawnDetachedRunInput {
 	hostname: string;
 	initiator: RunInitiator;
 	logPath: string;
+	/** The pipeline session the run is a step of; null for any other run. */
+	pipelineSessionId: null | string;
 	port: number;
 	projectDir: string;
 	rootDir: string;
@@ -97,6 +99,7 @@ export async function spawnDetachedRun(input: SpawnDetachedRunInput): Promise<Sp
 		launcherPrefix: input.command.launcherPrefix,
 		logPath: input.logPath,
 		payloadPath,
+		pipelineSessionId: input.pipelineSessionId,
 		rootDir: input.rootDir,
 		runId: input.runId,
 		source: input.source,

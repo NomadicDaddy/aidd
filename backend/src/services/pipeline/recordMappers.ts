@@ -1,5 +1,4 @@
 import type {
-	PipelineActiveTopLevelStep,
 	PipelineExecutionIdentity,
 	PipelineSessionRecord,
 	PipelineSessionStatus,
@@ -52,10 +51,12 @@ export function sessionCounts(
 export function toSessionRecord(
 	row: PipelineSessionRow,
 	progress: SessionCounts,
-	executionIdentities: PipelineExecutionIdentity[] = [],
-	activeTopLevelStep: null | PipelineActiveTopLevelStep = null,
-	parkedWorkRuns = 0,
+	found: Pick<
+		PipelineSessionRecord,
+		'activeTopLevelStep' | 'executionIdentities' | 'outcome' | 'parkedWorkRuns'
+	>,
 ): PipelineSessionRecord {
+	const { activeTopLevelStep, executionIdentities, outcome, parkedWorkRuns } = found;
 	return {
 		activeTopLevelStep,
 		completedAt: row.completedAt,
@@ -65,6 +66,7 @@ export function toSessionRecord(
 		executionIdentities:
 			executionIdentities.length > 0 ? executionIdentities : sessionLaunchIdentities(row),
 		id: row.id,
+		outcome,
 		ownStepFailures: progress.ownFailures,
 		parametersJson: row.parametersJson,
 		parkedWorkRuns,

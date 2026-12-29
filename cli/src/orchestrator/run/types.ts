@@ -6,6 +6,7 @@ import type { ModeResult, SelectedWork } from 'aidd-shared/modes/types';
 import type { AgentRunResult, IterationMetrics, StopReason } from 'aidd-shared/orchestrator/result';
 import type { RunPlan } from 'aidd-shared/plan/types';
 import type { AiddRunDriver, AiddRunProvenance } from 'aidd-shared/run-provenance';
+import type { ParkedRecord } from 'aidd-shared/runs/parked-work';
 
 import { aiddExecutionModes } from 'aidd-shared/execution-mode';
 
@@ -188,6 +189,8 @@ export interface RunAccumulator {
 	/** Raw exit code of the last backend iteration, before orchestrator classification.
 	 * Persisted to the ledger as backendExitCode so log/summary/ledger stay reconcilable. */
 	lastBackendExitCode?: number;
+	/** Records parked by any iteration; the final summary alone names only the last one's. */
+	parkedRecords?: ParkedRecord[];
 	/** Corrective notes raised by the post-iteration guards, drained into the next iteration's
 	 * prompt alongside the flailing nudge. A guard that ends the iteration instead of the run
 	 * still has to tell the agent what went wrong, or the next iteration repeats it. */
@@ -242,6 +245,7 @@ export function runRuntimeFields(plan: RunPlan): Record<string, unknown> {
 		mode: plan.mode,
 		model: plan.model ?? null,
 		phase: plan.prompt.phase,
+		...(plan.pipelineSessionId ? { pipelineSessionId: plan.pipelineSessionId } : {}),
 		provider: plan.provider ?? null,
 		reasoningEffort: plan.reasoningEffort,
 		...(plan.triumvirate ? { triumvirateRoles: plan.triumvirate } : {}),

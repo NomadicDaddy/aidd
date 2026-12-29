@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { StepFailureKind } from '../../db/schema.ts';
-import type { PipelineSessionStatus, PipelineStepResultRecord, WebRunStatus } from '../../types.ts';
+import type { PipelineSessionStatus, PipelineStepResultRecord } from '../../types.ts';
 import type { TelemetryService } from '../telemetryService.ts';
 import type { BroadcastService } from './broadcastService.ts';
 import type { ReportBuilder } from './reportBuilder.ts';
@@ -12,17 +12,18 @@ import type { PipelineSessionRow, ResumeResolution } from './types.ts';
 import { pipelineSessions, pipelineStepResults } from '../../db/schema.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { closeEndedSessionHold } from '../run/sessionHoldClose.ts';
-import { TERMINAL_STATUSES } from '../run/types.ts';
 import { RunControlError, type RunService } from '../runService.ts';
 import { PROCESS_CLEANUP_TIMEOUT_MS } from './constants.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { PipelineProgressService } from './progressService.ts';
 import { HOLD_AT_SESSION_END, SessionHolds } from './sessionHold.ts';
+import { dumpSessionMetrics } from './sessionMetricsDump.ts';
 import {
 	deriveResumeResolution as deriveResumeResolutionFn,
 	type ReconcileResult,
 	reconcileStaleSessions as reconcileStaleSessionsFn,
 } from './sessionReconciler.ts';
+import { activeStepRunIds, anyRunWorks } from './sessionRuns.ts';
 import { killShellProcesses } from './shellStepKill.ts';
 import {
 	completeStepRow,
@@ -137,7 +138,7 @@ export class SessionLifecycle {
 		// is why the force flag is set first and kept until the execution finishes.
 		if (force) {
 			this.forceStopFlags.add(id);
-			for (const runId of await this.activeStepRunIds(id)) {
+			for (const runId of await activeStepRunIds(this.db, id)) {
 				await this.runService.killRun(runId).catch(() => undefined);
 			}
 		}
@@ -162,19 +163,6 @@ export class SessionLifecycle {
 		if (updated.length > 0) this.broadcast.sessionStatus(id, 'stopping');
 	}
 
-	private async activeStepRunIds(id: string): Promise<string[]> {
-		const rows = await this.db
-			.select({ runId: pipelineStepResults.runId })
-			.from(pipelineStepResults)
-			.where(
-				and(
-					eq(pipelineStepResults.sessionId, id),
-					inArray(pipelineStepResults.status, ['queued', 'running']),
-				),
-			);
-		return rows.flatMap((row) => (row.runId === null ? [] : [row.runId]));
-	}
-
 	// A force stop kills here too: with no execution in this process (one not yet re-attached after
 	// a restart, say) nothing else would escalate a graceful request to a kill.
 	// Nothing here waits on the runs either. When all have ended the session ends now; while one
@@ -183,13 +171,13 @@ export class SessionLifecycle {
 		id: string,
 		force: boolean,
 	): Promise<'stopped' | 'stopping'> {
-		const runIds = await this.activeStepRunIds(id);
+		const runIds = await activeStepRunIds(this.db, id);
 		for (const runId of runIds) {
 			const stop = force ? this.runService.killRun(runId) : this.runService.stopRun(runId);
 			await stop.catch(() => undefined);
 		}
 		await this.killShellSteps(id);
-		if (await this.anyRunWorks(runIds)) {
+		if (await anyRunWorks(this.runService, runIds)) {
 			if (force) this.forceStopFlags.add(id);
 			await this.markStopping(id);
 			return 'stopping';
@@ -209,11 +197,6 @@ export class SessionLifecycle {
 		return 'stopped';
 	}
 
-	private async anyRunWorks(runIds: string[]): Promise<boolean> {
-		const linked = await Promise.all(runIds.map((runId) => this.runService.getRun(runId)));
-		return linked.some((run) => run && !TERMINAL_STATUSES.has(run.status as WebRunStatus));
-	}
-
 	private async killShellSteps(id: string): Promise<void> {
 		await killShellProcesses(
 			[...(this.activeShellProcesses.get(id) ?? [])],
@@ -231,6 +214,13 @@ export class SessionLifecycle {
 		const session = await this.report.getSession(sessionId);
 		if (!session) return;
 		if (!isActiveSessionStatus(session.status)) return;
+		// Written before the terminal status is persisted, so a reader that sees a finished session
+		// always finds its last metrics on disk. It is best-effort and swallows its own errors.
+		await dumpSessionMetrics(this.report, sessionId, session.projectPath, {
+			completedAt,
+			errorMessage: errorMessage ?? null,
+			status,
+		});
 		const ended = await this.db
 			.update(pipelineSessions)
 			.set({
@@ -249,20 +239,26 @@ export class SessionLifecycle {
 			summary: { sessionId, status },
 			target: 'pipelineSessions',
 		});
-		if (status !== 'queued') {
-			// invocation_events.status has no 'completed_with_failures' member; a partial
-			// success is recorded as 'failed' for telemetry (the recipe did not complete
-			// cleanly) while the richer status lives on the session row.
-			await this.telemetryService.recordCompletionBySessionId(sessionId, {
-				completedAt,
-				durationMs: completedAt - session.startedAt,
-				errorMessage,
-				status: status === 'completed_with_failures' ? 'failed' : status,
-			});
-		}
+		const durationMs = completedAt - session.startedAt;
+		await this.recordTelemetry(sessionId, status, { completedAt, durationMs, errorMessage });
 		this.broadcast.sessionStatus(sessionId, status);
 		if (ended[0]?.hold === 'closing') await this.closeHold(sessionId, session.projectPath);
 		this.runService.requestRetentionSweep();
+	}
+
+	private async recordTelemetry(
+		sessionId: string,
+		status: Exclude<PipelineSessionStatus, 'stopping'>,
+		ended: { completedAt: number; durationMs: number; errorMessage: string | undefined },
+	): Promise<void> {
+		if (status === 'queued') return;
+		// invocation_events.status has no 'completed_with_failures' member; a partial
+		// success is recorded as 'failed' for telemetry (the recipe did not complete
+		// cleanly) while the richer status lives on the session row.
+		await this.telemetryService.recordCompletionBySessionId(sessionId, {
+			...ended,
+			status: status === 'completed_with_failures' ? 'failed' : status,
+		});
 	}
 
 	private async closeHold(id: string, projectPath: string): Promise<void> {

@@ -11,7 +11,7 @@ import { AutoFixRunner } from './autoFixRunner.ts';
 import { HookRunner } from './hookRunner.ts';
 import { resolveInFlightStep } from './inFlightStepResolver.ts';
 import { ManagedStepHandler } from './managedStepHandler.ts';
-import { endsRecipeOnNoWork } from './noWork.ts';
+import { recipeEndReason } from './noWork.ts';
 import { frameEnd, stepSkipReason } from './recipeFrame.ts';
 import { RecipeRefHandler } from './recipeRefHandler.ts';
 import { resumeRecipeRefStep } from './recipeRefResumer.ts';
@@ -190,16 +190,14 @@ export class StepExecutor {
 			}
 			const ended = await frameEnd(this.lifecycle.holds, step, context, result);
 			if (ended) return ended;
-			if (endsRecipeOnNoWork(step, result)) {
+			const why = recipeEndReason(step, result);
+			if (why !== undefined) {
 				return await skipRemainingSteps(
 					this.skipDeps(),
 					recipe,
 					context,
 					parentStepResultId,
-					{
-						name: step.name,
-						sequenceNumber,
-					},
+					{ name: step.name, sequenceNumber, why },
 				);
 			}
 		}
@@ -265,10 +263,12 @@ export class StepExecutor {
 		}
 		const ended = await frameEnd(this.lifecycle.holds, step, context, inFlightResult);
 		if (ended) return ended;
-		if (endsRecipeOnNoWork(step, inFlightResult)) {
+		const why = recipeEndReason(step, inFlightResult);
+		if (why !== undefined) {
 			return await skipRemainingSteps(this.skipDeps(), recipe, context, parentStepResultId, {
 				name: step.name,
 				sequenceNumber: inFlightStep.sequenceNumber,
+				why,
 			});
 		}
 		return await this.executeRecipeSteps(

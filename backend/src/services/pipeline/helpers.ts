@@ -6,10 +6,6 @@ import type { RecipeConfigValue, RecipeDefinition, RunLaunchRequest } from '../.
 
 import { managedStepTypes } from './types.ts';
 
-export function createPipelineSessionId(): string {
-	return `pipe_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
-}
-
 export function createPipelineStepResultId(): string {
 	return `step_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 }

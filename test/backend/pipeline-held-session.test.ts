@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test';
+import { eq } from 'drizzle-orm';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { runs } from '../../backend/src/db/schema.ts';
 import { closeSession } from '../../cli/src/orchestrator/land/land-session.ts';
 import { acquireCheckoutLease } from '../../shared/src/metadata/checkout-leases.ts';
 import { git } from '../cli/_helpers/held-run-fixture.ts';
 import { readRecord } from '../cli/_helpers/held-session-fixture.ts';
 import { land } from '../cli/_helpers/publishing-fixture.ts';
+import type { SessionOutcome } from '../../shared/src/pipeline/sessionOutcomeLabels.ts';
 import {
 	coding,
 	ended,
@@ -71,6 +74,15 @@ describe('a session that holds its work', () => {
 				runId: 'run_1',
 				worktree: pin.dir,
 			});
+			const waiting: SessionOutcome = {
+				kind: 'ready_for_review',
+				parkedRecords: [],
+				reason: `Work is held for review on ${pin.branch} at ${second.slice(0, 10)}.`,
+			};
+			expect(await metrics(h, session.id)).toMatchObject({
+				outcome: waiting.kind,
+				outcomeReason: waiting.reason,
+			});
 			for (const log of ['001.log', '002.log'])
 				expect(existsSync(join(h.projectDir, '.aidd/iterations', log))).toBe(true);
 
@@ -82,8 +94,11 @@ describe('a session that holds its work', () => {
 				branch: pin.branch,
 				command: landLine(h),
 			});
+			expect((await report())?.session.outcome).toEqual(waiting);
 			await land(landFixture(h, pin), second);
 			expect(await report()).not.toHaveProperty('held');
+			// The outcome is worked out from what stands now: nothing waits once the work has landed.
+			expect((await report())?.session.outcome?.kind).toBe('done');
 			expect(await mainHead(h)).toBe(second);
 			// Both records wait for a person, and name the head the session ended at.
 			for (const id of ['one', 'two'])
@@ -91,6 +106,30 @@ describe('a session that holds its work', () => {
 					blockingContext: { held: { head: second, runId: 'run_1' } },
 					status: 'blocked',
 				});
+		});
+	}, 60_000);
+
+	test('names both when it holds work and a run parked its record', async () => {
+		await withHeldPipeline(async (h) => {
+			const session = await h.launch(TWO_STEPS, true);
+			await launched(h, 1);
+			const head = await holdWork(h, 1, ONE);
+			await launched(h, 2);
+			const summary =
+				'coding parked two (live verification blocked); 0 incomplete feature(s) remain; parked_work: two was parked, not completed';
+			await h.db.update(runs).set({ summary }).where(eq(runs.id, 'run_2'));
+			await endRun(h, 'run_2', session.id, {
+				exitCode: 0,
+				status: 'completed',
+				worktreeMergeStatus: 'noop',
+			});
+			await ended(h, session.id, 'completed');
+			const { branch } = await pinOf(h);
+			expect(await metrics(h, session.id)).toMatchObject({
+				outcome: 'waits_for_decision',
+				outcomeReason: `two is parked: live verification blocked; work is held for review on ${branch} at ${head.slice(0, 10)}.`,
+				parkedRecords: ['two'],
+			});
 		});
 	}, 60_000);
 

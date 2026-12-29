@@ -22,7 +22,7 @@ feature records, run history, and reports:
 | `.aidd/roadmap.json`                 | Feature-to-milestone mapping                                       |
 | `.aidd/CHANGELOG.md`                 | Per-change log aidd appends to                                     |
 | `.aidd/findings-ledger.jsonl`        | Append-only audit-finding lifecycle events                         |
-| `.aidd/runs.jsonl`                   | The run ledger: one line per run                                   |
+| `.aidd/runs.jsonl`                   | The run ledger: one line per run, with its pipeline session if any |
 | `.aidd/landings.jsonl`               | One line per held run that `aidd land` landed                      |
 | `.aidd/iterations/*.log` / `*.json`  | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`           | Audit reports                                                      |

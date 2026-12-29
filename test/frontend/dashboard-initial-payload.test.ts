@@ -22,6 +22,7 @@ const EXPECTED_INITIAL_ENDPOINTS = [
 	'/api/v1/director/fleet',
 	'/api/v1/director/profile',
 	'/api/v1/director/suggestions',
+	'/api/v1/pipeline-sessions',
 	'/api/v1/projects/dashboard-summary',
 	'/api/v1/runs',
 ];

@@ -6,20 +6,14 @@ import { Link } from 'react-router';
 import type { PipelineSessionRecord } from '../../api/types.ts';
 
 import { DisclosureMarker } from '../../components/shared/DisclosureMarker.tsx';
-import { ParkedWorkBadge } from '../../components/shared/ParkedWorkBadge.tsx';
+import { SessionOutcomeBadge } from '../../components/shared/SessionOutcomeBadge.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Button, buttonClassName, IconButton } from '../../components/ui/button.tsx';
 import { cn } from '../../lib/cn.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
 import { formatActiveDuration, formatDate } from '../../lib/formatters.ts';
 import { pipelineProgressLabel } from '../../lib/pipelineProgress.ts';
-import {
-	isSessionActive,
-	sessionDisplayStatus,
-	sessionStatusLabel,
-	sessionStatusTone,
-	sessionStopUnavailableReason,
-} from '../../lib/pipelineSessionStatus.ts';
+import { isSessionActive, sessionStopUnavailableReason } from '../../lib/pipelineSessionStatus.ts';
 import {
 	containerHoverClass,
 	containerSelectableClass,
@@ -29,8 +23,8 @@ import {
 	wideOnlyColumnClass,
 } from '../../lib/runRowUtils.ts';
 import { ConsoleSelectionButton, NarrowRowMeta, ProjectDetailLink } from './ExecutionRowLinks.tsx';
-import { FailureReason } from './FailureReason.tsx';
 import { PipelineSessionIdentityBadges } from './PipelineSessionIdentityBadges.tsx';
+import { SessionOutcomeReason } from './SessionOutcomeReason.tsx';
 import { isMultiStepSession, isSkillSession } from './unifiedEntries.ts';
 
 interface PipelineSessionRowProps {
@@ -242,12 +236,9 @@ export function PipelineSessionRow(props: PipelineSessionRowProps) {
 			</td>
 			<td className="px-3 py-3">
 				<div className="flex flex-wrap items-center gap-1.5">
-					<Badge tone={sessionStatusTone(sessionDisplayStatus(session))}>
-						{sessionStatusLabel(sessionDisplayStatus(session))}
-					</Badge>
-					<ParkedWorkBadge parkedWorkRuns={session.parkedWorkRuns} />
+					<SessionOutcomeBadge session={session} />
 				</div>
-				{session.errorMessage && <FailureReason message={session.errorMessage} />}
+				<SessionOutcomeReason session={session} />
 				<StopRequestedAt session={session} />
 			</td>
 			<td className="px-3 py-3 whitespace-nowrap tabular-nums">
@@ -277,15 +268,12 @@ export function PipelineSessionMobileCard(props: PipelineSessionRowProps) {
 			<SessionTitle {...props} />
 			<SessionMeta projectRouteId={props.projectRouteId} session={session} />
 			<div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-				<Badge tone={sessionStatusTone(sessionDisplayStatus(session))}>
-					{sessionStatusLabel(sessionDisplayStatus(session))}
-				</Badge>
-				<ParkedWorkBadge parkedWorkRuns={session.parkedWorkRuns} />
+				<SessionOutcomeBadge session={session} />
 				<span className="tabular-nums">
 					{formatActiveDuration(session.durationMs, session.startedAt, now)}
 				</span>
 			</div>
-			{session.errorMessage && <FailureReason message={session.errorMessage} />}
+			<SessionOutcomeReason session={session} />
 			<StopRequestedAt session={session} />
 			<div className="mt-2">
 				<SessionActions

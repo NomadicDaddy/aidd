@@ -96,6 +96,7 @@ export class CliActiveRunHeartbeat {
 				logPath: options.logPath ?? null,
 				mode: plan.mode,
 				model: plan.model,
+				pipelineSessionId: plan.pipelineSessionId,
 				projectDir: plan.projectDir,
 				provider: plan.provider,
 				reasoningEffort: plan.reasoningEffort,

@@ -8,6 +8,7 @@ import { unattributedSourceMarker, uncommittedSourceMarker } from 'aidd-shared/r
 import { preExistingChangedMarker } from 'aidd-shared/runs/outcome-preexisting';
 
 import { cleanIterationLogs } from '../../metadata/log-cleaner.ts';
+import { pipelineSessionWarnings } from '../../run-session.ts';
 import { liveAuditWarnings } from './audit-worktree.ts';
 import { consolidationGuardLedgerFields } from './consolidation-guard-outcome.ts';
 import { classifyResidualDirtySourcePaths } from './dirty-source-attribution.ts';
@@ -24,7 +25,7 @@ import { reconcileRunMetadata } from './metadata-reconcile.ts';
 import { noCommitNotes, splitLeftDocuments } from './no-commit-contract.ts';
 import { preExistingChangeSummary } from './pre-existing-paths.ts';
 import { stampRunClose } from './run-close-stamp.ts';
-import { runEndGuardFindings } from './run-end-guard-findings.ts';
+import { earlierParkedParts, runEndGuardFindings } from './run-end-guard-findings.ts';
 import { checkRunGuards, settleRunGuardOutcomes } from './run-guards.ts';
 import { stagedReferenceLedgerFields } from './staged-reference-guard.ts';
 import { type OrchestratorDeps, type RunAccumulator, runRuntimeFields } from './types.ts';
@@ -89,7 +90,8 @@ export async function writeRunSummary(
 		plan.mode === 'audit' || plan.prompt.customDirectiveReadonly || guardStopped
 			? undefined
 			: await commitOwnedMetadata(runRepoDir(plan), acc.dirtyMetadataAtStart);
-	const runEndSummaryParts = [finalSummary, ...liveAuditWarnings(plan)];
+	const runEndSummaryParts = [finalSummary, ...earlierParkedParts(acc, finalSummary)];
+	runEndSummaryParts.push(...liveAuditWarnings(plan), ...pipelineSessionWarnings(plan));
 	if (reconcileNote !== null) runEndSummaryParts.push(reconcileNote);
 	if (runCloseNote !== undefined) runEndSummaryParts.push(runCloseNote);
 	for (const warning of deps.featureLeases?.warnings() ?? []) runEndSummaryParts.push(warning);

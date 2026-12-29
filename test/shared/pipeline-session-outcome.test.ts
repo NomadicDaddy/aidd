@@ -1,0 +1,252 @@
+import { describe, expect, test } from 'bun:test';
+
+import type { OutcomeStep } from '../../shared/src/pipeline/decidingSteps.ts';
+
+import {
+	createPipelineSessionId,
+	isPipelineSessionId,
+} from '../../shared/src/pipeline/sessionId.ts';
+import {
+	deriveSessionOutcome,
+	type OutcomeRun,
+	type SessionOutcomeInput,
+} from '../../shared/src/pipeline/sessionOutcome.ts';
+import { parkedRecords } from '../../shared/src/runs/parked-work.ts';
+
+const PARKED =
+	'coding parked add-login (live verification blocked); 3 incomplete feature(s) remain; parked_work: add-login was parked, not completed';
+const HELD = { branch: 'aidd/run-run_1', head: '0123456789abcdef' };
+
+function step(sequenceNumber: number, extra: Partial<OutcomeStep> = {}): OutcomeStep {
+	return {
+		attemptKind: 'ordinary',
+		depth: 0,
+		displayOrder: sequenceNumber,
+		errorMessage: null,
+		parentStepResultId: null,
+		phase: 'step',
+		runId: `run_${sequenceNumber}`,
+		sequenceNumber,
+		status: 'completed',
+		stepDefinitionId: `s${sequenceNumber}`,
+		stepName: ['Run coding', 'Review', 'Remediate'][sequenceNumber - 1] ?? 'Step',
+		stepType: 'aidd-cli',
+		...extra,
+	};
+}
+
+function run(id: string, extra: Partial<OutcomeRun> = {}): OutcomeRun {
+	return { id, status: 'completed', stopReason: 'completed', summary: 'Did it.', ...extra };
+}
+
+function outcome(input: Partial<SessionOutcomeInput> = {}) {
+	return deriveSessionOutcome({
+		errorMessage: null,
+		runs: [run('run_1')],
+		status: 'completed',
+		steps: [step(1), step(2, { runId: null })],
+		...input,
+	});
+}
+
+describe('what a finished session came to', () => {
+	test('done counts what finished and what was skipped', () => {
+		expect(outcome()).toEqual({ kind: 'done', parkedRecords: [], reason: '2 steps finished.' });
+		const skipped = [step(1), step(2, { runId: null, status: 'skipped' })];
+		expect(outcome({ steps: skipped })?.reason).toBe('1 step finished, 1 skipped.');
+	});
+
+	test('no_work gives the reason the run gave', () => {
+		const idle = run('run_1', { stopReason: 'no_work', summary: 'Two are blocked.' });
+		const steps = [step(1), step(2, { runId: null, status: 'skipped' })];
+		expect(outcome({ runs: [idle], steps })).toEqual({
+			kind: 'no_work',
+			parkedRecords: [],
+			reason: 'Two are blocked.',
+		});
+		// Another step did something, so the session did too.
+		expect(outcome({ runs: [idle, run('run_2')], steps: [step(1), step(2)] })?.kind).toBe(
+			'done',
+		);
+	});
+
+	test('ready_for_review names the branch and its short head', () => {
+		expect(outcome({ held: HELD })).toEqual({
+			kind: 'ready_for_review',
+			parkedRecords: [],
+			reason: 'Work is held for review on aidd/run-run_1 at 0123456789.',
+		});
+		expect(outcome({ held: { branch: 'aidd/run-run_1' } })?.reason).toBe(
+			'Work is held for review on aidd/run-run_1.',
+		);
+	});
+
+	test("waits_for_decision names the parked record and the run's reason", () => {
+		expect(outcome({ runs: [run('run_1', { summary: PARKED })] })).toEqual({
+			kind: 'waits_for_decision',
+			parkedRecords: ['add-login'],
+			reason: 'add-login is parked: live verification blocked.',
+		});
+	});
+
+	test('waits_for_decision covers a run that stopped for a person', () => {
+		const asked = run('run_1', {
+			stopReason: 'blocked_needs_user_input',
+			summary: 'Which key\nshould it use?',
+		});
+		expect(outcome({ runs: [asked] })).toMatchObject({
+			kind: 'waits_for_decision',
+			reason: 'Step "Run coding" stopped for a person: Which key should it use?',
+		});
+	});
+
+	test('a failure names the failed step', () => {
+		const failed = step(1, { errorMessage: 'It broke.\nMore.', status: 'failed' });
+		expect(outcome({ errorMessage: 'It broke.', status: 'failed', steps: [failed] })).toEqual({
+			kind: 'failed',
+			parkedRecords: [],
+			reason: 'Step "Run coding" failed: It broke.',
+		});
+		expect(outcome({ errorMessage: 'No recipe', status: 'failed', steps: [] })?.reason).toBe(
+			'The session failed: No recipe.',
+		);
+	});
+
+	test('a partial success starts with the text its error carries', () => {
+		const steps = [step(1), step(2, { errorMessage: 'exit 2', status: 'failed' })];
+		expect(outcome({ status: 'completed_with_failures', steps })).toMatchObject({
+			kind: 'completed_with_failures',
+			reason: '1 step failed after earlier steps succeeded: Review: exit 2.',
+		});
+	});
+
+	test('a retried or auto-fixed step counts as the attempt that decided it', () => {
+		const steps = [
+			step(1, { displayOrder: 1, errorMessage: 'first try', status: 'failed' }),
+			step(1, { attemptKind: 'auto-fix', displayOrder: 2 }),
+			step(1, { displayOrder: 3 }),
+		];
+		expect(outcome({ steps })?.reason).toBe('1 step finished.');
+	});
+
+	test('a stop says where, and any failure that was not the stop', () => {
+		const stopped = step(2, { status: 'stopped' });
+		expect(outcome({ status: 'stopped', steps: [step(1), stopped] })).toMatchObject({
+			kind: 'stopped',
+			reason: 'Stopped at step "Review".',
+		});
+		const failed = step(1, { errorMessage: 'exit 2', status: 'failed' });
+		expect(outcome({ status: 'stopped', steps: [failed, stopped] })?.reason).toBe(
+			'Stopped at step "Review". Step "Run coding" failed: exit 2.',
+		);
+	});
+
+	test('a session that is still going has none', () => {
+		for (const status of ['queued', 'running', 'stopping'])
+			expect(outcome({ status })).toBeUndefined();
+	});
+});
+
+describe('when two outcomes fit', () => {
+	const parked = [run('run_1', { summary: PARKED })];
+
+	test('parked and held: a decision comes first, and the sentence names both', () => {
+		expect(outcome({ held: HELD, runs: parked })).toEqual({
+			kind: 'waits_for_decision',
+			parkedRecords: ['add-login'],
+			reason: 'add-login is parked: live verification blocked; work is held for review on aidd/run-run_1 at 0123456789.',
+		});
+	});
+
+	test('a stop or a failure comes before the park, whose record is still listed', () => {
+		for (const status of ['stopped', 'failed', 'completed_with_failures'] as const) {
+			const both = outcome({ held: HELD, runs: parked, status });
+			expect(both?.kind).toBe(status);
+			expect(both?.parkedRecords).toEqual(['add-login']);
+		}
+	});
+
+	test('held work comes before a run that found none', () => {
+		const idle = [run('run_1', { stopReason: 'no_work' })];
+		expect(outcome({ held: HELD, runs: idle })?.kind).toBe('ready_for_review');
+	});
+});
+
+describe('the sentence', () => {
+	const secret = `sk-${'a1B2'.repeat(6)}`;
+
+	test('carries no secret, whichever part it came from', () => {
+		const failed = step(1, { errorMessage: `bad key ${secret}`, status: 'failed' });
+		const asked = run('run_1', { stopReason: 'blocked_needs_user_input', summary: secret });
+		const idle = run('run_1', { stopReason: 'no_work', summary: `used ${secret}` });
+		const reasons = [
+			outcome({ status: 'failed', steps: [failed] }),
+			outcome({ runs: [asked] }),
+			outcome({ runs: [idle], steps: [step(1)] }),
+			outcome({
+				runs: [run('run_1', { summary: PARKED.replace('live verification', secret) })],
+			}),
+		].map((found) => found?.reason ?? '');
+		for (const reason of reasons) {
+			expect(reason).toContain('[REDACTED]');
+			expect(reason).not.toContain(secret.slice(0, 12));
+		}
+	});
+
+	test('is cut after the secrets are gone, so none is left in half', () => {
+		const long = `${'x'.repeat(280)} ${secret}`;
+		const failed = step(1, { errorMessage: long, status: 'failed' });
+		const reason = outcome({ status: 'failed', steps: [failed] })?.reason ?? '';
+		expect(reason).not.toContain('sk-');
+		expect(reason.length).toBeLessThan(340);
+	});
+});
+
+describe('reading a parked record back from a run summary', () => {
+	test('knows every shape a run has written', () => {
+		const note = 'parked_work: a-b was parked, not completed';
+		const cases: [string, string][] = [
+			[
+				`coding declared a-b parked: waits for 3.2;4 incomplete feature(s) remain; ${note}`,
+				'waits for 3.2',
+			],
+			[
+				`coding parked a-b (live verification blocked); none left; ${note}`,
+				'live verification blocked',
+			],
+			[
+				`coding parked a-b as waiting_approval (needs a key); none left; ${note}`,
+				'needs a key',
+			],
+			[
+				`coding completion marker ignored: no app; feature parked as blocked; 2 incomplete feature(s) remain; ${note}`,
+				'no app; feature parked as blocked',
+			],
+			[note, 'the run gave no reason'],
+		];
+		for (const [summary, reason] of cases)
+			expect(parkedRecords(summary)).toEqual([{ id: 'a-b', reason }]);
+	});
+
+	test('reads every record a setup phase parked', () => {
+		const summary =
+			'onboarding parked on a decision (pick a database); parked_work: one, two awaits approval before the blueprint can continue';
+		expect(parkedRecords(summary)).toEqual([
+			{ id: 'one', reason: 'pick a database' },
+			{ id: 'two', reason: 'pick a database' },
+		]);
+	});
+
+	test('finds none where nothing was parked', () => {
+		for (const summary of [null, undefined, '', 'coding completed one; 2 remain'])
+			expect(parkedRecords(summary)).toEqual([]);
+	});
+});
+
+describe('a session id', () => {
+	test('is recognised by its shape', () => {
+		expect(isPipelineSessionId(createPipelineSessionId())).toBe(true);
+		for (const value of [undefined, 7, '', 'pipe_1', 'run_1_0a1b2c3d', 'pipe_1_0a1b2c3d/..'])
+			expect(isPipelineSessionId(value)).toBe(false);
+	});
+});

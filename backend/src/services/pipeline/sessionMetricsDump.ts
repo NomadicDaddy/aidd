@@ -1,4 +1,5 @@
 import { sessionPin } from 'aidd-shared/runs/held-session';
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
@@ -17,7 +18,25 @@ import {
 // refresh after each top-level step, where the live 'running' row is used as-is.
 export interface SessionMetricsTerminal {
 	completedAt: number;
+	errorMessage: null | string;
 	status: string;
+}
+
+// What the session came to, for whoever reports on it. Only the write that ends the session has it,
+// so a reader never takes a running session for a finished one.
+async function outcomeFields(
+	report: ReportBuilder,
+	sessionId: string,
+	terminal: SessionMetricsTerminal | undefined,
+): Promise<{ outcome?: string; outcomeReason?: string; parkedRecords?: string[] }> {
+	if (terminal === undefined) return {};
+	const outcome = await report.outcomeOnEnding(sessionId, terminal);
+	if (outcome === undefined) return {};
+	return {
+		outcome: outcome.kind,
+		outcomeReason: outcome.reason,
+		...(outcome.parkedRecords.length > 0 ? { parkedRecords: outcome.parkedRecords } : {}),
+	};
 }
 
 // The branch the session's work is held on, so a report can say what is waiting for review and where.
@@ -45,6 +64,8 @@ export async function dumpSessionMetrics(
 	terminal?: SessionMetricsTerminal,
 ): Promise<void> {
 	try {
+		// A project that was deleted or moved must not come back as a folder with only this in it.
+		if (!existsSync(projectDir)) return;
 		const built = await report.getReport(sessionId);
 		if (!built) return;
 		const completedAt = terminal?.completedAt ?? built.session.completedAt;
@@ -61,6 +82,7 @@ export async function dumpSessionMetrics(
 					: built.session.durationMs,
 			failedStepNames: outcome.failedStepNames,
 			...(await heldField(projectDir, sessionId)),
+			...(await outcomeFields(report, sessionId, terminal)),
 			producedArtifacts: outcome.producedArtifacts,
 			recipeId: built.session.recipeId,
 			recipeName: built.session.recipeName,

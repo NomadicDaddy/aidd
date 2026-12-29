@@ -39,6 +39,8 @@ Fleet Maturity
 : up to six projects, those with a gap first and then by name, with their evidence coverage (covered of applicable), first gap, and next artifact. The header counts projects by state: with gaps, complete, and unavailable. Its ring and coverage chip show the same figure as the project page, green only when every applicable item is fresh, as with Fully matured on the project. Coverage counts against each project's own profile, so it doesn't rank projects against each other.
 Recent Activity
 : recent runs and iterations across the fleet, with status, source, execution identity, duration, and a summary when recorded.
+Recent Sessions
+: the five newest finished pipeline sessions, each with what it came to and a sentence that says why. Amber means it waits for you: **Ready for your look** has work held on a branch, and **Waits for a decision** has a parked record or a run that stopped for a person.
 
 The card layout starts locked. Unlock it from the page header to reorder cards, switch a card between half and full width, or resize its height. Lock it again when you're finished. Your order and sizes are saved in this browser.
 
@@ -47,4 +49,4 @@ While a Director cycle is running, a banner shows its current stage, elapsed tim
 ## Tips
 
 - Use each card's header link to open the full Director, Projects, or Runs view. Feature Queue and Feature Status rows also link to the relevant project's Features tab.
-- Expand the freshness readout in the page header to check the Projects, Runs, fleet-summary, Suggestions, and Director-cycle sources separately. Refresh refetches all five sources without reloading the page.
+- Expand the freshness readout in the page header to check the Projects, Runs, pipeline-session, fleet-summary, Suggestions, and Director-cycle sources separately. Refresh refetches all six sources without reloading the page.

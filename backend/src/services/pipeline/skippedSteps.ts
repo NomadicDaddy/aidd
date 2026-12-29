@@ -1,4 +1,4 @@
-import { and, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { RecipeDefinition } from '../../types.ts';
@@ -6,7 +6,7 @@ import type { SessionLifecycle } from './sessionLifecycle.ts';
 import type { ExecutionContext, StepExecutionResult } from './types.ts';
 
 import { pipelineStepResults, runs } from '../../db/schema.ts';
-import { optsIntoNoWorkEnd } from './noWork.ts';
+import { type EndedStepRun, nothingBuilt, optsIntoNoWorkEnd } from './noWork.ts';
 
 export interface SkippedStepDeps {
 	afterTopLevelStep: ((sessionId: string, projectDir: string) => Promise<void>) | undefined;
@@ -17,6 +17,8 @@ export interface SkippedStepDeps {
 interface NoWorkStep {
 	name: string;
 	sequenceNumber: number;
+	/** What it came to, in words that follow its name (noWork.ts nothingBuilt). */
+	why: string;
 }
 
 // Writes a step that will not run as a row born `skipped`, so the session report still accounts
@@ -47,7 +49,7 @@ export async function recordSkippedStep(
 	}
 }
 
-// Ends a recipe after a step that found no work, recording every later step as skipped rather
+// Ends a recipe after a step that built nothing, recording every later step as skipped rather
 // than leaving it unrun, so the session terminalizes green with its whole shape in the report.
 // `fromSequenceNumber` lets a resumed session write only the skips a restart interrupted.
 export async function skipRemainingSteps(
@@ -69,7 +71,7 @@ export async function skipRemainingSteps(
 			sequenceNumber,
 			context,
 			parentStepResultId,
-			`Skipped: ${noWorkStep.name} found no eligible work`,
+			`Skipped: ${noWorkStep.name} ${noWorkStep.why}`,
 		);
 	}
 	return { ok: true, stopped: false };
@@ -103,25 +105,35 @@ export async function finishNoWorkEnd(
 	);
 }
 
-// A resumed recipe frame is told only where to restart, so it must rediscover whether an earlier
-// step already ended it. The durable record is the one the run itself wrote: the step row links a
-// run whose stop reason is `no_work`. Without this, a restart between that step finishing and the
-// last skip being written resumed at the next sequence and launched the review it was meant to
-// skip.
-async function persistedNoWorkStep(
+interface CompletedStepRun extends EndedStepRun {
+	attemptKind: null | string;
+	sequenceNumber: number;
+}
+
+// The frame's completed steps before a sequence number with the run each one waited on, last first.
+function completedStepRuns(
 	db: WebDatabase,
-	recipe: RecipeDefinition,
-	context: ExecutionContext,
+	sessionId: string,
 	parentStepResultId: string | undefined,
 	beforeSequenceNumber: number,
-): Promise<NoWorkStep | undefined> {
-	const rows = await db
-		.select({ sequenceNumber: pipelineStepResults.sequenceNumber })
+): Promise<CompletedStepRun[]> {
+	return db
+		.select({
+			attemptKind: pipelineStepResults.attemptKind,
+			filesChanged: runs.filesChanged,
+			id: runs.id,
+			projectPath: runs.projectPath,
+			sequenceNumber: pipelineStepResults.sequenceNumber,
+			status: runs.status,
+			stopReason: runs.stopReason,
+			summary: runs.summary,
+			worktreeMergeStatus: runs.worktreeMergeStatus,
+		})
 		.from(pipelineStepResults)
 		.innerJoin(runs, eq(runs.id, pipelineStepResults.runId))
 		.where(
 			and(
-				eq(pipelineStepResults.sessionId, context.sessionId),
+				eq(pipelineStepResults.sessionId, sessionId),
 				parentStepResultId === undefined
 					? isNull(pipelineStepResults.parentStepResultId)
 					: eq(pipelineStepResults.parentStepResultId, parentStepResultId),
@@ -129,13 +141,35 @@ async function persistedNoWorkStep(
 				eq(pipelineStepResults.status, 'completed'),
 				lt(pipelineStepResults.sequenceNumber, beforeSequenceNumber),
 				eq(runs.status, 'completed'),
-				eq(runs.stopReason, 'no_work'),
 			),
-		);
-	const sequences = rows.map((row) => row.sequenceNumber).sort((a, b) => b - a);
-	for (const sequenceNumber of sequences) {
+		)
+		.orderBy(desc(pipelineStepResults.sequenceNumber))
+		.execute();
+}
+
+// A resumed recipe frame is told only where to restart, so it must rediscover whether an earlier
+// step already ended it. The durable record is the one the run itself wrote: the step row links a
+// run that found no work, or that parked its record and changed nothing. Without this, a restart
+// between that step finishing and the last skip being written resumed at the next sequence and
+// launched the review it was meant to skip.
+async function persistedNoWorkStep(
+	db: WebDatabase,
+	recipe: RecipeDefinition,
+	context: ExecutionContext,
+	parentStepResultId: string | undefined,
+	beforeSequenceNumber: number,
+): Promise<NoWorkStep | undefined> {
+	const rows = await completedStepRuns(
+		db,
+		context.sessionId,
+		parentStepResultId,
+		beforeSequenceNumber,
+	);
+	for (const { attemptKind, sequenceNumber, ...run } of rows) {
 		const step = recipe.steps[sequenceNumber - 1];
-		if (step && optsIntoNoWorkEnd(step)) return { name: step.name, sequenceNumber };
+		if (attemptKind === 'auto-fix' || !step || !optsIntoNoWorkEnd(step)) continue;
+		const why = await nothingBuilt(run);
+		if (why !== undefined) return { name: step.name, sequenceNumber, why };
 	}
 	return undefined;
 }

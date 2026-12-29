@@ -4,6 +4,7 @@ import type { IterationMetrics } from 'aidd-shared/orchestrator/result';
 import type { RunPlan } from 'aidd-shared/plan/types';
 
 import { evaluateRunBudget } from 'aidd-shared/orchestrator/budget';
+import { parkedRecords } from 'aidd-shared/runs/parked-work';
 
 import type { GitCommitSummary } from './types.ts';
 
@@ -74,6 +75,8 @@ export function accumulateIterationEvidence(
 		...input.filesEdited,
 		...runEvidence({ events }).runRecordedPaths,
 	]);
+	const parked = parkedRecords(modeResult?.summary);
+	if (parked.length > 0) acc.parkedRecords = [...(acc.parkedRecords ?? []), ...parked];
 	const auditFindings = modeResult?.artifacts?.auditFindings;
 	if (typeof auditFindings !== 'object' || auditFindings === null) return;
 	for (const [auditName, count] of Object.entries(auditFindings)) {

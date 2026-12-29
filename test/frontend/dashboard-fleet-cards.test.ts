@@ -270,10 +270,11 @@ describe('fleet activity card', () => {
 });
 
 describe('the dashboard keeps the cards it already had', () => {
-	test('the two new ids join the existing seven', () => {
+	test('the three new ids join the existing seven', () => {
 		expect(cards.cardIds).toContain('fleet-maturity');
 		expect(cards.cardIds).toContain('recent-activity');
-		expect(cards.cardIds).toHaveLength(9);
+		expect(cards.cardIds).toContain('recent-sessions');
+		expect(cards.cardIds).toHaveLength(10);
 		for (const id of [
 			'active-runs',
 			'director-queue',
@@ -297,6 +298,7 @@ describe('the dashboard keeps the cards it already had', () => {
 			'director-queue',
 			'fleet-maturity',
 			'recent-activity',
+			'recent-sessions',
 			'waiting-approval',
 		]);
 	});

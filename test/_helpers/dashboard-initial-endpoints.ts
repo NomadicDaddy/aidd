@@ -9,6 +9,7 @@ import { DirectorFleetSummaryService } from '../../backend/src/services/director
 import { DirectorProfileService } from '../../backend/src/services/director/profileService.ts';
 import { DirectorSuggestionService } from '../../backend/src/services/director/suggestionService.ts';
 import { buildDirectorProjectPriority } from '../../backend/src/services/directorPriority.ts';
+import { ReportBuilder } from '../../backend/src/services/pipeline/reportBuilder.ts';
 import { buildDashboardSummary } from '../../backend/src/services/project/dashboardSummary.ts';
 import { listRunsPage } from '../../backend/src/services/run/historyQueries.ts';
 import {
@@ -114,6 +115,12 @@ async function runsBody(db: WebDatabase, commands: DbCommands): Promise<unknown>
 	return { nextCursor: page.nextCursor, runs: page.items };
 }
 
+async function pipelineSessionsBody(db: WebDatabase): Promise<unknown> {
+	// `usePipelineSessions()` sends no `limit` for its first page, so neither does this.
+	const page = await new ReportBuilder(db).listSessions();
+	return { nextCursor: page.nextCursor, sessions: page.items };
+}
+
 function dashboardSummaryBody(): unknown {
 	const fleet = makeDashboardFleet();
 	return buildDashboardSummary(fleet, makeDashboardPortStatus(fleet));
@@ -138,6 +145,7 @@ export async function createInitialEndpointBuilders(): Promise<Map<string, Endpo
 		['/api/v1/director/fleet', () => fleetBody(db)],
 		['/api/v1/director/profile', async () => ({ profile: await profileService.getProfile() })],
 		['/api/v1/director/suggestions', () => suggestionsBody(db)],
+		['/api/v1/pipeline-sessions', () => pipelineSessionsBody(db)],
 		['/api/v1/projects/dashboard-summary', async () => dashboardSummaryBody()],
 		['/api/v1/runs', () => runsBody(db, commands)],
 	]);

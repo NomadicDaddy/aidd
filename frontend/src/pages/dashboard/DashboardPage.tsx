@@ -9,6 +9,7 @@ import { useDashboardProjectSummary } from '../../hooks/useDashboardSummary.ts';
 import { useDirectorCycles, useFleetSummary, useSuggestions } from '../../hooks/useDirector.ts';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { useNow } from '../../hooks/useNow.ts';
+import { usePipelineSessions } from '../../hooks/usePipelineSessions.ts';
 import { useRuns } from '../../hooks/useRuns.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
@@ -28,6 +29,7 @@ import { FleetActivityCard } from './FleetActivityCard.tsx';
 import { FleetMaturityCard } from './FleetMaturityCard.tsx';
 import { ProjectHealthCard } from './ProjectHealthCard.tsx';
 import { projectsReading } from './projectsReading.ts';
+import { RecentSessionsCard } from './RecentSessionsCard.tsx';
 import { SortableDashboardGrid } from './SortableDashboardGrid.tsx';
 import { WAITING_APPROVAL_MAX_ITEMS, WaitingApprovalCard } from './WaitingApprovalCard.tsx';
 
@@ -41,6 +43,7 @@ export function DashboardPage() {
 	// useDashboardSummary.ts.
 	const summary = useDashboardProjectSummary();
 	const runs = useRuns();
+	const { sessions } = usePipelineSessions();
 	const fleetQuery = useFleetSummary();
 	const suggestionsQuery = useSuggestions();
 	const cyclesQuery = useDirectorCycles();
@@ -87,6 +90,7 @@ export function DashboardPage() {
 				queries: [
 					'projects.dashboard-summary',
 					'runs',
+					'pipeline-sessions',
 					'director.fleet',
 					'suggestions',
 					'director-cycles',
@@ -96,6 +100,7 @@ export function DashboardPage() {
 		const results = await Promise.allSettled([
 			queryClient.refetchQueries({ queryKey: ['projects'] }, { throwOnError: true }),
 			queryClient.refetchQueries({ queryKey: ['runs'] }, { throwOnError: true }),
+			queryClient.refetchQueries({ queryKey: ['pipeline-sessions'] }, { throwOnError: true }),
 			queryClient.refetchQueries({ queryKey: ['director', 'fleet'] }, { throwOnError: true }),
 			queryClient.refetchQueries({ queryKey: ['suggestions'] }, { throwOnError: true }),
 			queryClient.refetchQueries({ queryKey: ['director-cycles'] }, { throwOnError: true }),
@@ -217,6 +222,18 @@ export function DashboardPage() {
 			),
 		},
 		{
+			id: 'recent-sessions',
+			label: 'Recent Sessions',
+			node: (
+				<RecentSessionsCard
+					isError={sessions.isError}
+					isLoading={sessions.isLoading}
+					onRetry={() => void sessions.refetch()}
+					sessions={sessions.data?.pages.flatMap((page) => page.sessions) ?? []}
+				/>
+			),
+		},
+		{
 			id: 'project-health',
 			label: 'Project Health',
 			node: (
@@ -244,6 +261,7 @@ export function DashboardPage() {
 							sources={[
 								{ label: 'Projects', query: summary },
 								{ label: 'Runs', query: runs },
+								{ label: 'Pipeline sessions', query: sessions },
 								{ label: 'Fleet summary', query: fleetQuery },
 								{ label: 'Suggestions', query: suggestionsQuery },
 								{ label: 'Director cycles', query: cyclesQuery },

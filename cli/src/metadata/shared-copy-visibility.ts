@@ -1,5 +1,6 @@
 import type { CopyLedger } from 'aidd-shared/git/shared-copy-list';
 
+import { isInMetadataFolder } from 'aidd-shared/git/exclude-block';
 import { physical } from 'aidd-shared/git/owned-git-file';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -101,7 +102,11 @@ export async function settleBlock(placement: Placement): Promise<void> {
 	}
 	if (ground.layout === undefined) return;
 	const add = [...accepted].filter((path) => ledger.lines.includes(path));
-	const remove = ledger.lines.filter((path) => withdrawn.has(path));
+	// A line the list doesn't name, as after the list was lost, still hides a person's file. Below .aidd
+	// it may be a staged reference's, so it stays there.
+	const remove = [...withdrawn].filter(
+		(path) => ledger.lines.includes(path) || !isInMetadataFolder(path),
+	);
 	await writeLedger(ground, ledger);
 	try {
 		await editManagedBlock(ground.layout, { add, remove });
@@ -153,7 +158,7 @@ async function removeOwnCopies(
 	for (const copy of ledger.copies.filter((entry) => entry.path === path)) {
 		if (!everywhere && copy.checkout !== ground.checkout) continue;
 		if (standingAt(copy.checkout, path, copy.sha256).kind === 'own') {
-			// A folder that is no checkout any more has no status to keep clean, so its file stays.
+			// A folder that is no checkout anymore has no status to keep clean, so its file stays.
 			const tracked = await trackedPaths(copy.checkout, [path]).catch(() => undefined);
 			if (tracked?.has(path) === false) await unlink(join(copy.checkout, path));
 		}

@@ -191,7 +191,7 @@ Audit runs restrict those copies to `.aidd/`; other runs honor their write allow
   isn't a Git repository. When the shared file changes, the next run updates its copy. A file aidd
   has no entry for is yours, even with the same content, and so is a copy you have changed: aidd
   neither overwrites nor hides it, and the run names it in a warning. That includes copies made
-  before aidd kept this list. Delete such a file if you want aidd to copy and update it again.
+  before aidd kept this list, and the copies in a project folder you have renamed or moved since. Delete such a file if you want aidd to copy and update it again.
 - **Your project's rules win.** aidd never copies over a file Git tracks. Where a rule such as
   `!AGENTS.md` shows the path to Git, the file isn't copied, and a copy aidd made earlier is removed.
   When aidd can't write the exclude file, it goes on without the copies it can't hide. The run says so
@@ -267,7 +267,7 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   `# >>> aidd staged skill references (managed; do not edit)` and `# <<< aidd`. It names the skill
   references aidd stages under `.aidd/` and the copies of your shared files, one line for each file.
   Lines outside the block are never changed. aidd changes the block under a lock file,
-  `info/exclude.aidd.lock`, which it removes afterwards.
+  `info/exclude.aidd.lock`, which it removes afterward.
 - **Template baseline:** aidd creates a `chore: import ... template baseline` commit after
   creating a project from a GitHub repository, whose history it replaces with a fresh one. The
   built-in Spernakit template and `web.templates` entries leave the new project's history to

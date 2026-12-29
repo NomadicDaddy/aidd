@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { excludeStagedReferences } from '../../cli/src/metadata/staged-reference-exclude.ts';
 import { repoLayout } from '../../cli/src/metadata/staged-reference-git.ts';
 import { EXCLUDE_BLOCK_START } from '../../shared/src/git/exclude-block.ts';
+import { SHARED_COPY_LIST } from '../../shared/src/git/shared-copy-list.ts';
 import { git } from './_helpers/run-close-fixture.ts';
 import {
 	excludeText,
@@ -145,6 +146,22 @@ describe("a person's file at the path", () => {
 		expect(await status(project)).toBe('?? AGENTS.md/notes.txt');
 	});
 
+	test("is visible again on the next run, also when aidd's list was lost", async () => {
+		const { project, source } = await sharedFixture();
+		await share(project, { sharedFiles: [source] });
+		const layout = await repoLayout(project);
+		if (layout === undefined) throw new Error('no repository');
+		await excludeStagedReferences(layout, ['.aidd/skills/a.md']);
+		await unlink(join(project, '.git', 'info', SHARED_COPY_LIST));
+		await writeFile(join(project, 'AGENTS.md'), '# mine\n');
+
+		expect(await share(project, { sharedFiles: [source] })).toHaveLength(1);
+
+		expect(await status(project)).toBe('?? AGENTS.md');
+		expect(await readText(project, 'AGENTS.md')).toBe('# mine\n');
+		expect(await excludeText(project)).toContain('/.aidd/skills/a.md');
+	});
+
 	test('put there after a person deleted the copy counts as theirs', async () => {
 		const { project, source } = await sharedFixture();
 		await share(project, { sharedFiles: [source] });
@@ -223,7 +240,7 @@ describe('a linked worktree', () => {
 		expect(await status(project)).toBe('');
 	});
 
-	test("that is no checkout any more doesn't stop later runs", async () => {
+	test("that is no checkout anymore doesn't stop later runs", async () => {
 		const { linked, project, source } = await withWorktree();
 		await share(linked, { sharedFiles: [source] });
 		await unlink(join(linked, '.git'));

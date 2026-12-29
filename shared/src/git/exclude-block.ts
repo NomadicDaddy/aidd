@@ -31,12 +31,22 @@ export function splitManagedBlock(current: string): { held: string[]; outside: s
 }
 
 /**
- * The paths the managed block hides, without the skill references staged under an `.aidd` folder.
+ * Whether a path lies in an `.aidd` folder. The block's lines for such paths are mostly for the skill
+ * references aidd stages there, and only the list of shared copies says which one is a shared file's.
+ * @param path - A path with `/`.
+ * @returns True below an `.aidd` folder, the root's or a nested one.
+ */
+export function isInMetadataFolder(path: string): boolean {
+	return path.split('/').includes('.aidd');
+}
+
+/**
+ * The paths the managed block hides.
  * @param current - The exclude file's text.
  * @returns The paths below the repository's root, with `/`.
  */
 export function pathsHiddenByBlock(current: string): string[] {
 	return splitManagedBlock(current)
 		.held.map((line) => line.replace(/^\//u, '').replace(/\\([\\*?[])/gu, '$1'))
-		.filter((path) => path !== '' && !path.split('/').includes('.aidd'));
+		.filter((path) => path !== '');
 }

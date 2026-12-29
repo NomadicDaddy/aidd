@@ -58,6 +58,22 @@ describe("a run's own file at a shared copy's path", () => {
 		expect(await readText(project, 'AGENTS.md')).toBe(RULES);
 	});
 
+	test("is kept in a nested .aidd folder too, but not the run's own metadata", async () => {
+		const { project, source } = await sharedFixture({ '.gitignore': '/.aidd/\n' });
+		const nested = 'docs/.aidd/AGENTS.md';
+		await share(project, { sharedFiles: [{ source, target: nested }] });
+		const worktree = await createRunWorktree(project, 'r1', {
+			baseDir: join(project, '..', 'wt'),
+		});
+		if (worktree === null) throw new Error('the run worktree was not created');
+		await putFile(worktree.dir, nested, OWN);
+		await putFile(worktree.dir, '.aidd/notes.md', OWN);
+
+		const teardown = await removeRunWorktree(project, worktree);
+
+		expect(teardown.kept?.files.working.map((change) => change.path)).toEqual([nested]);
+	});
+
 	test('is not kept where the project itself ignores it', async () => {
 		const { project, worktree } = await runBesideACopy();
 		await commitFile(worktree.dir, '.gitignore', 'AGENTS.md\n');

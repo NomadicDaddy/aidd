@@ -65,7 +65,7 @@ function insideRepository(directory: string): boolean {
 
 /**
  * The ledger, with what the project's .aidd/ held from before it had a repository, and without the
- * copies in checkouts that are gone: they would keep a line that hides nothing of aidd's any more.
+ * copies in checkouts that are gone: they would keep a line that hides nothing of aidd's anymore.
  */
 export async function readLedger(ground: CopyGround): Promise<CopyLedger> {
 	if (ground.layout !== undefined) await checkOwnInfoFile(ground.layout, ground.ledgerFile);

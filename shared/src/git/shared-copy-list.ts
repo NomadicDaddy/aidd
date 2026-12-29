@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { boundedGitProbe } from '../run-provenance-resolve.ts';
-import { pathsHiddenByBlock } from './exclude-block.ts';
+import { isInMetadataFolder, pathsHiddenByBlock } from './exclude-block.ts';
 import { physical } from './owned-git-file.ts';
 
 // aidd's list of the shared files it copied into a repository's checkouts, kept beside info/exclude
@@ -91,10 +91,11 @@ export async function hiddenRunFiles(dir: string, timeoutMs: number): Promise<st
 	const where = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
 	const commonDir = (await gitText(dir, where, timeoutMs)).replace(/\r?\n$/u, '');
 	const info = join(commonDir, 'info');
-	const { copies } = await parseLedger(join(info, SHARED_COPY_LIST));
+	const { copies, lines: listed } = await parseLedger(join(info, SHARED_COPY_LIST));
 	// The block is what hides a file, so it is asked, not the list, which may be gone.
 	const exclude = join(info, 'exclude');
-	const lines = existsSync(exclude) ? pathsHiddenByBlock(await readFile(exclude, 'utf8')) : [];
+	const block = existsSync(exclude) ? pathsHiddenByBlock(await readFile(exclude, 'utf8')) : [];
+	const lines = block.filter((path) => !isInMetadataFolder(path) || listed.includes(path));
 	if (lines.length === 0) return [];
 	// Only the project's own rules are read, so what is hidden by info/exclude is listed.
 	const list = ['ls-files', '--others', '-z', '--exclude-per-directory=.gitignore'];
@@ -113,6 +114,6 @@ export async function hiddenRunFiles(dir: string, timeoutMs: number): Promise<st
 	return untracked.filter((path) => {
 		const name = path.toLowerCase();
 		const named = hidden.some((line) => name === line || name.startsWith(`${line}/`));
-		return named && !isOwnCopy(path);
+		return named && !name.startsWith('.aidd/') && !isOwnCopy(path);
 	});
 }

@@ -103,7 +103,7 @@ grep -l '"passes": false' .aidd/features/*/feature.json | wc -l
 
 6. **Make determination:**
     - **Feature IS complete (verified):** Code exists AND runtime verification passed → `passes: true`, `status: completed`
-    - **Feature IS complete (unverifiable):** Code exists but runtime verification not possible (no browser, no server, blocked dependency) → leave `passes: false`, set `status: blocked` with a `blockingContext` (it waits for someone to run the check, not for a decision — "could not verify" is never "passing")
+    - **Implementation found, runtime verification blocked:** Code exists but runtime verification not possible (no browser, no server, blocked dependency) → leave `passes: false`, set `status: blocked` with a `blockingContext` (it waits for someone to run the check, not for a decision — "could not verify" is never "passing")
     - **Feature IS incomplete:** One or more spec items are missing or broken → leave unchanged
     - **Ambiguous:** Cannot determine from code inspection alone AND cannot run verification → leave the feature entirely unchanged; log it in the validation summary with what a human should check
 

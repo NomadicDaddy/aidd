@@ -38,7 +38,7 @@ All notable public aidd releases are documented here.
 
 - A record that an agent parks because it couldn't do a check, or couldn't build it, is now `blocked`, not `waiting_approval`. Until now the prompts told the agent to set `waiting_approval` for both, so a record that waited for a browser or a server stood on the Dashboard as if a person had to approve it. `waiting_approval` is now only for a decision.
     - In a coding run aidd writes what the record waits for, and the agent's own explanation, into its `blockingContext`. The new park kind `blocked-work` stands for a record that something other than a check stopped.
-    - aidd never changes the status an agent chose. A record it left at `waiting_approval` keeps waiting for a person, so no question gets hidden.
+    - When an agent parks a record itself, aidd keeps the status the agent set. A record left at `waiting_approval` keeps waiting for a person, so no question gets hidden.
     - The run's summary says which it was: "live verification blocked", "something stopped the agent" or "left for a person to decide". Until now it always said the first.
     - A `--validate` run sets `blocked` for finished code that it couldn't check while running.
 

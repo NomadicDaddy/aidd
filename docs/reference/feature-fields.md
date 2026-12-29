@@ -91,8 +91,9 @@ one-time move. Until then a `waiting_approval` park of the `failed-gate` kind st
 `backlog` by itself.
 
 When an agent parks the record its coding run selected, aidd writes the `blockingContext` from the
-agent's last words. It never changes the status the agent chose. In any other mode the agent writes
-the context itself.
+agent's last words, and keeps the status the agent set. A completion claim that says its live check
+never ran is different: aidd rejects it and makes the record `blocked`. In any other mode the agent
+writes the context itself.
 
 An `awaiting_acceptance` record carries an `acceptanceContext`: `acceptor`, `owed` (the acceptance
 due, such as native acceptance in a named CLI, an installed-window check, a live update or a

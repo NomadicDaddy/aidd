@@ -49,13 +49,6 @@ function RecipeHoldField({ hold, onChange, recipe }: RecipeHoldFieldProps) {
 	return <HoldForReviewField checked={hold} onChange={onChange} option={recipe.holdOption} />;
 }
 
-/**
- * The shared operator form for both ways into recipe launch.
- *
- * The surrounding Card or Dialog owns the heading and width. This component owns every field,
- * breakpoint, readiness message, and action, so entering from a recipe row or its detail page
- * cannot silently change what is configured or how the operator backs out.
- */
 // A record the recipe's own steps name has no field to stand beside.
 function FieldlessRefusal({ refusal }: { refusal: null | RecipeRecordRefusal | undefined }) {
 	if (refusal?.parameter !== null) return null;
@@ -66,6 +59,13 @@ function FieldlessRefusal({ refusal }: { refusal: null | RecipeRecordRefusal | u
 	);
 }
 
+/**
+ * The shared operator form for both ways into recipe launch.
+ *
+ * The surrounding Card or Dialog owns the heading and width. This component owns every field,
+ * breakpoint, readiness message, and action, so entering from a recipe row or its detail page
+ * cannot silently change what is configured or how the operator backs out.
+ */
 export function RecipeLaunchForm({
 	compact,
 	hold,

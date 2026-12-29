@@ -77,6 +77,29 @@ describe('whether a named record can be built', () => {
 		expect(compared).toContain('backlog passes=false open=false');
 	});
 
+	test('a deferred record is refused as deferred, whichever milestone is active', () => {
+		const deferred = { directory: 'a', id: 'a', passes: false, status: 'deferred' };
+		const roadmap = {
+			features: { a: { milestone: 'v1.0' }, b: { milestone: 'v2.0' } },
+			milestones: { 'v1.0': { priority: 1 }, 'v2.0': { priority: 2 } },
+		};
+		const finished = { directory: 'b', id: 'b', passes: true, status: 'completed' };
+		const open = { ...finished, passes: false, status: 'backlog' };
+		for (const [other, active] of [
+			[finished, null],
+			[open, 'v2.0'],
+		] as const) {
+			const features = [deferred, other] as Feature[];
+			expect(evaluateRoadmapCodingGate(roadmap, features).activeMilestone).toBe(active);
+			expect(recordRefusal('a', features, { roadmap })).toEqual({
+				kind: 'parked',
+				record: 'a',
+				sentence:
+					"Record 'a' is parked with status 'deferred' and waits for: its owner to take it up again.",
+			});
+		}
+	});
+
 	test('a project without a roadmap is judged by the one its first run would write', async () => {
 		const projectDir = await testTempDir('aidd-record-refusal-roadmap-');
 		await seedRefusalProject(projectDir);

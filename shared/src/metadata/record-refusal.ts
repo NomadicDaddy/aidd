@@ -134,6 +134,11 @@ function refusedByRoadmap(kind: RecordRefusal['kind'], record: string, why: stri
 	return { kind, record, sentence: `Roadmap gate blocked coding: ${why}` };
 }
 
+// A finished record stays finished, and only its owner brings a deferred one back.
+function blockedInAnyMilestone(record: Feature, block: SelectionBlock | undefined): boolean {
+	return block?.kind === 'finished' || isFeatureDeferred(record);
+}
+
 /**
  * Whether a coding run could build this record now, by the rules selection itself filters on.
  * @param name The record's directory or id.
@@ -154,8 +159,9 @@ export function recordRefusal(
 	const directory = record.directory ?? record.id;
 	const block = selectionBlock(record, features);
 	// Work planned for a later milestone is parked until then, so the milestone is the reason to give.
-	const byRoadmap =
-		block?.kind === 'finished' ? undefined : roadmapRefusal(directory, features, read);
+	const byRoadmap = blockedInAnyMilestone(record, block)
+		? undefined
+		: roadmapRefusal(directory, features, read);
 	if (byRoadmap !== undefined || block === undefined) return byRoadmap;
 	const sentence = blockSentence(directory, record, block, features);
 	return { kind: block.kind, record: directory, sentence };

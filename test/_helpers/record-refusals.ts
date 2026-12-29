@@ -15,6 +15,8 @@ interface SeedRecord {
 const records: Record<string, SeedRecord> = {
 	buildable: {},
 	dangling: { dependencies: ['never-written'] },
+	// Deferred beyond the first milestone: its owner's decision is the reason, not the milestone.
+	deferred: { milestone: 'v2.0', status: 'deferred' },
 	finding: { auditSource: 'SECURITY', category: 'Audit' },
 	finished: { passes: true, status: 'completed' },
 	incoherent: { passes: true, status: 'in_progress' },
@@ -57,6 +59,12 @@ export const refusalCases = [
 		kind: 'parked',
 		sentence:
 			"Record 'parked' is parked with status 'waiting_approval' and waits for: the signing key.",
+	},
+	{
+		directory: 'deferred',
+		kind: 'parked',
+		sentence:
+			"Record 'deferred' is parked with status 'deferred' and waits for: its owner to take it up again.",
 	},
 	{
 		directory: 'dangling',

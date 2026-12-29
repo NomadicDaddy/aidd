@@ -149,6 +149,10 @@ describe('an Authorization header', () => {
 		['a quote that starts another', `"Authorization: "${token}"" next`],
 		['a quoted value that starts with a comma', `Authorization:",${token}" next`],
 		['a quote that never closes', `Authorization: "${token} next`],
+		['a quoted part of its own', `-H "Authorization: "'${token}' next`],
+		['a quoted part of its own, the other way', `-H 'Authorization: '"${token}" next`],
+		['a quoted part of its own in JSON', `-H \\"Authorization: \\"'${token}' next`],
+		['empty quotes before it', `Authorization:""${token} next`],
 	])('hides a value with %s', (_name, text) => {
 		const out = scrubSecrets(text);
 		expect(out).not.toContain(token);

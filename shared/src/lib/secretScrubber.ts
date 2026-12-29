@@ -42,6 +42,12 @@ const SECRET_RULES: readonly SecretRule[] = [
 		pattern: new RegExp(`(?<!["'])Authorization:\\s*(${QUOTE})${QUOTED_VALUE}`, 'g'),
 		replacement: `$1${SECRET_REDACTED}`,
 	},
+	// A shell joins quoted parts that touch, so in `"Authorization: "'<value>'` the quote after the name
+	// doesn't end the header.
+	{
+		pattern: new RegExp(`Authorization:\\s*${QUOTE}(${QUOTE})${QUOTED_VALUE}`, 'g'),
+		replacement: `$1${SECRET_REDACTED}`,
+	},
 	{
 		pattern: new RegExp(`Authorization:\\s*${OPEN_VALUE}`, 'g'),
 		replacement: SECRET_REDACTED,
@@ -168,6 +174,11 @@ const UNFINISHED_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
 
 /** What ends a value that is still arriving after its start was redacted. */
 const VALUE_REST = /^[^\s"'\\,;&]+/;
+/** An Authorization header's value goes on as it does in a whole line. */
+const HEADER_REST = new RegExp(`^(?:(?!${QUOTE}|${LINE_BREAK}|${LAST_BACKSLASHES})\\S)+`);
+const HEADER_START = /^(?:\\*["'])?Authorization:/;
+/** What a header's value stops before: a quote or a line break may still follow. */
+const HELD_BACKSLASHES = new RegExp(LAST_BACKSLASHES);
 /** A cookie header goes on to the end of its line, past every semicolon. */
 const COOKIE_REST = /^[^\r\n"\\]+/;
 const COOKIE_START = /^(?:Set-)?Cookie:/i;
@@ -176,15 +187,30 @@ const COOKIE_START = /^(?:Set-)?Cookie:/i;
  * Where text can be cut at or before `cut` without splitting a finished secret: one that reaches
  * `cut` stays held as a whole, and so does the character after it, because the rule for a password
  * in a URL needs its `@`. It isn't sent early instead, since what follows can belong to a second
- * secret, as in `Authorization: Bearer <token>`.
+ * secret, as in `Authorization: Bearer <token>`. Where one secret ends and the next begins, no `@`
+ * follows, so the cut can go there: a long run of secrets without a gap isn't held as a whole.
  */
 function cutBeforeSecrets(text: string, cut: number): number {
 	const matches = SECRET_RULES.flatMap((rule) => [...text.matchAll(rule.pattern)]);
 	let start = cut;
 	for (const match of matches.sort((x, y) => y.index - x.index)) {
-		if (match.index < start && match.index + match[0].length >= start) start = match.index;
+		const end = match.index + match[0].length;
+		if (match.index < start && (end > start || (end === start && start === cut))) {
+			start = match.index;
+		}
 	}
 	return start;
+}
+
+/** How the rest of a secret is recognized, from the matches that are still arriving. */
+function restOf(matches: string[]): RegExp {
+	if (matches.some((match) => COOKIE_START.test(match))) return COOKIE_REST;
+	return matches.some((match) => HEADER_START.test(match)) ? HEADER_REST : VALUE_REST;
+}
+
+/** Whether nothing has arrived yet that shows where the redacted value ends. */
+function isStillArriving(text: string, rest: RegExp): boolean {
+	return text === '' || (rest === HEADER_REST && HELD_BACKSLASHES.exec(text)?.index === 0);
 }
 
 /**
@@ -200,21 +226,18 @@ export class StreamingSecretScrubber {
 
 	/** Append streamed text; returns the scrubbed portion that is safe to emit now. */
 	write(chunk: string): string {
+		this.pending += chunk;
 		if (this.rest) {
-			chunk = chunk.replace(this.rest, '');
-			if (chunk.length === 0) return '';
+			this.pending = this.pending.replace(this.rest, '');
+			if (isStillArriving(this.pending, this.rest)) return '';
 			this.rest = undefined;
 		}
-		this.pending += chunk;
 		const tail = this.pending.slice(-STREAM_HOLD_MAX);
 		const match = DANGEROUS_SUFFIX.exec(tail);
 		const held = this.pending.length - (match ? tail.length - match.index : 0);
 		if (held <= 0) return '';
 		const redacted = this.redactOutgrown(held);
-		if (redacted !== undefined) {
-			this.pending = '';
-			return redacted;
-		}
+		if (redacted !== undefined) return redacted;
 		const cut = cutBeforeSecrets(this.pending, held);
 		if (cut === 0) return '';
 		const out = scrubSecrets(this.pending.slice(0, cut));
@@ -224,20 +247,25 @@ export class StreamingSecretScrubber {
 
 	/** The scrubbed text when a secret starts before `cut` and is still arriving, else undefined. */
 	private redactOutgrown(cut: number): string | undefined {
-		const arriving = SECRET_RULES.flatMap((rule) => [
-			...this.pending.matchAll(rule.pattern),
-		]).filter(
-			(match) => match.index < cut && match.index + match[0].length === this.pending.length,
-		);
+		const text = this.pending;
+		const headerEnd = HELD_BACKSLASHES.exec(text)?.index ?? text.length;
+		const arriving = SECRET_RULES.flatMap((rule) => [...text.matchAll(rule.pattern)])
+			.filter((match) => match.index < cut)
+			.map((match) => ({ end: match.index + match[0].length, secret: match[0] }))
+			.filter(
+				({ end, secret }) => end === (HEADER_START.test(secret) ? headerEnd : text.length),
+			)
+			.map(({ secret }) => secret);
 		if (arriving.length > 0) {
-			const isCookie = arriving.some((match) => COOKIE_START.test(match[0]));
-			this.rest = isCookie ? COOKIE_REST : VALUE_REST;
-			return scrubSecrets(this.pending);
+			this.rest = restOf(arriving);
+			this.pending = this.rest === HEADER_REST ? text.slice(headerEnd) : '';
+			return scrubSecrets(text.slice(0, text.length - this.pending.length));
 		}
-		const jwtStart = this.pending.search(UNFINISHED_JWT);
+		const jwtStart = text.search(UNFINISHED_JWT);
 		if (jwtStart === -1 || jwtStart >= cut) return undefined;
 		this.rest = VALUE_REST;
-		return scrubSecrets(this.pending.slice(0, jwtStart)) + SECRET_REDACTED;
+		this.pending = '';
+		return scrubSecrets(text.slice(0, jwtStart)) + SECRET_REDACTED;
 	}
 
 	/** Stream ended (or a complete line follows): scrub and release everything still held. */

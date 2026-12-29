@@ -69,6 +69,28 @@ describe.each(Object.keys(SECRETS))('streaming %s', (name) => {
 	});
 });
 
+// A stream holds 256 characters, however the text is cut. Held as a whole, these took seconds.
+describe('a stream does not hold', () => {
+	const LONG: Record<string, string> = {
+		'headers in quotes without a gap': '"Authorization: x'.repeat(4000),
+		'query keys without a gap': `https://example.test/a?key=v${'&key=v'.repeat(8000)}`,
+		'a value whose pieces end in a backslash': `Authorization: ${`${'x'.repeat(999)}\\`.repeat(60)}`,
+	};
+	test.each(Object.keys(LONG))('%s', (name) => {
+		const text = LONG[name] ?? '';
+		const scrubber = new StreamingSecretScrubber();
+		let read = 0;
+		let out = '';
+		for (; read < text.length; read += 1000)
+			out += scrubber.write(text.slice(read, read + 1000));
+		expect(out).not.toBe('');
+		// Each value in the 256 held characters can become the longer [REDACTED].
+		expect(scrubber.flush().length).toBeLessThan(1000);
+		expect(out).not.toContain('xxx');
+		expect(out).not.toContain('key=v');
+	});
+});
+
 // The rule for this header took everything up to the next space, so in JSON without spaces the text
 // after the token went with it. Splitting must not matter: the output is that of the whole line.
 describe('streaming an Authorization header keeps the text after its token', () => {
@@ -133,6 +155,11 @@ describe('streaming an Authorization header keeps the text after its token', () 
 			line: `{"h":"Authorization: ${long}${long}${long}\\nX:1","done":true}\n`,
 			secrets: [long],
 			tail: '\\nX:1","done":true}\n',
+		},
+		'a long token without a scheme with commas and backslashes': {
+			line: `{"h":"Authorization: ${long},${long}\\/${long};${long}","done":true}\n`,
+			secrets: [long],
+			tail: '","done":true}\n',
 		},
 		'a token without a scheme': {
 			line: `{"h":"Authorization: ${value}","done":true}\n`,

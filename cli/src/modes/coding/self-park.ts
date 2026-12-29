@@ -11,6 +11,7 @@ import {
 } from 'aidd-shared/metadata/features';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 
+import { agentTexts } from '../../orchestrator/details/own-words.ts';
 import { admitsSkippedVerification } from './verification.ts';
 
 /** The selected feature's status as of work selection, read from the Feature that coding mode's
@@ -24,14 +25,12 @@ export function featureStatusAtSelection(work: SelectedWork | undefined): string
 	return typeof status === 'string' ? status : undefined;
 }
 
-/** The agent's last word, used as the parked feature's blockingContext excerpt so the decision
- * queue shows its own explanation of what could not be done. Empty when it said nothing. */
+/** The agent's last word as it wrote it: its explanation of what could not be done. Empty when it
+ * said nothing. */
 function trailingAgentExplanation(events: AgentEvent[]): string {
 	for (let i = events.length - 1; i >= 0; i--) {
 		const event = events[i];
-		if (event?.type !== 'assistant_text') continue;
-		const text = event.chunk.trim().replace(/\s+/g, ' ');
-		if (text) return text;
+		if (event?.type === 'assistant_text' && event.chunk.trim()) return event.chunk;
 	}
 	return '';
 }
@@ -41,8 +40,17 @@ function trailingAgentExplanation(events: AgentEvent[]): string {
 const blockedCheck =
 	/\b(?:verification|browser check|live check|agent-browser)\b[^.;\n]{0,60}\b(?:blocked|unavailable|unreachable|impossible|not possible|not available|could not|cannot)\b/i;
 
+function onOneLine(text: string): string {
+	return text.trim().replace(/\s+/g, ' ');
+}
+
+/** Words the agent only quotes name no check. They are left out first, while the line breaks that
+ * mark a code block or a block quote still stand. */
 function statesBlockedCheck(explanation: string): boolean {
-	return blockedCheck.test(explanation) || admitsSkippedVerification(explanation) !== null;
+	return agentTexts(explanation).some(({ own }) => {
+		const words = onOneLine(own);
+		return blockedCheck.test(words) || admitsSkippedVerification(words) !== null;
+	});
 }
 
 const outputExcerptLimit = 500;
@@ -76,7 +84,7 @@ function selfParkContext(
 		...(kind === 'decision' ? {} : { kind, waitsOn: parkWaitsOn(kind) }),
 		outcomeStatus: reason,
 		outputExcerpt:
-			explanation.slice(0, outputExcerptLimit) ||
+			onOneLine(explanation).slice(0, outputExcerptLimit) ||
 			'Agent parked the feature without a stated reason.',
 		parkedAt,
 		reason,

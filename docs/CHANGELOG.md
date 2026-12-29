@@ -44,6 +44,7 @@ All notable public aidd releases are documented here.
 
 - A run that quotes somebody's words is no longer stopped by them. aidd reads an agent's closing text for two things: that a check never ran, and a question to you. It took quoted sentences for the agent's own, so a finished run whose text quoted "could not verify" was parked as `blocked`, and a review that quoted a question as an example ended its session before the remaining steps. aidd now leaves out what stands in quotation marks, inline code, a code block or a Markdown block quote.
     - The agent's own words beside a quotation still count, and an apostrophe or a quotation mark that is never closed hides nothing.
+    - The same goes for a record that an agent parks as `blocked`: a quoted sentence no longer makes it look as if a check is what it waits for.
     - When such a sentence stands in a report that the agent returns with its result, the record shows that line. Until now it showed the start of the raw result.
 
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.

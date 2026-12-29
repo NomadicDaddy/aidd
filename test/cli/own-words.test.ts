@@ -138,6 +138,29 @@ describe('words in the AIDD_RESULT payload', () => {
 	test('a placeholder body stays part of the prose', () => {
 		expect(asks(`AIDD_RESULT: { … }\n\n${QUESTION}`)).toBe(true);
 	});
+
+	test.each([
+		[
+			'a path whose backslashes are not escaped',
+			String.raw`See C:\users\new. ${ADMISSION} ${QUESTION}`,
+		],
+		['a path that escapes the closing mark', `${ADMISSION} ${QUESTION} See C:\\temp\\`],
+		['a line break', `${ADMISSION}\n${QUESTION}`],
+		['a marker on a line of its own', `${ADMISSION} ${QUESTION}\nAIDD_RESULT: {"a":1}\nEnd`],
+	])('count in a payload that is no valid JSON: %s', (_name, reason) => {
+		const text = `Done.\n\nAIDD_RESULT: {"directiveCompleted":false,"reason":"${reason}"}`;
+		expect(admits(text)).toBeDefined();
+		expect(asks(text)).toBe(true);
+	});
+
+	test('a broken payload leaves the text around it as it was', () => {
+		const quoted = `It read "${ADMISSION} ${QUESTION}" before.`;
+		const broken = String.raw`AIDD_RESULT: {"reason":"C:\users"}`;
+		const unclosed = 'AIDD_RESULT: {"reason":"cut';
+		const text = `${quoted}\n${broken}\n${quoted}\n${unclosed}\n${result(quoted)}`;
+		expect(admits(text)).toBeUndefined();
+		expect(asks(text)).toBe(false);
+	});
 });
 
 test('hidden words keep the length and the lines of the text', () => {

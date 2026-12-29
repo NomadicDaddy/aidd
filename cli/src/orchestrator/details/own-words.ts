@@ -25,29 +25,43 @@ const beforeAnOpeningMark = /[\s([{|=:,;/\\\-–—]/;
 /**
  * The texts of one agent message: its prose, and each string in its AIDD_RESULT payload. The payload
  * is read as JSON first. Its strings are the agent's words too, often a whole report, and the
- * quotation marks JSON puts around them quote nothing.
+ * quotation marks JSON puts around them quote nothing. A payload that is no valid JSON counts as
+ * written, with nothing left out: its marks can't be told from the agent's.
  *
  * @param message One assistant_text chunk.
  */
 export function agentTexts(message: string): AgentText[] {
-	const payloads: string[] = [];
+	const payloads: AgentText[] = [];
 	let prose = '';
 	let proseStart = 0;
 	for (const marker of message.matchAll(markerLinePattern)) {
 		const start = marker.index + marker[0].length;
 		const json = readResultJson(message, start);
-		if (json === undefined) continue;
-		const strings = stringsInJson(json);
-		if (strings === undefined) continue;
-		payloads.push(...strings);
+		const strings = json === undefined ? undefined : stringsInJson(json);
+		const payload = strings ? json : brokenPayload(message.slice(start), json);
+		if (payload === undefined) continue;
+		payloads.push(...(strings?.map(agentText) ?? [{ own: payload, written: payload }]));
 		prose += message.slice(proseStart, marker.index);
-		proseStart = message.indexOf(json, start) + json.length;
+		proseStart = message.indexOf(payload, start) + payload.length;
 	}
 	prose += message.slice(proseStart);
-	return [prose, ...payloads].map((written) => ({ own: withoutQuotedWords(written), written }));
+	return [agentText(prose), ...payloads];
 }
 
-/** Every string value, or undefined when it is no JSON: a placeholder body stays part of the prose. */
+function agentText(written: string): AgentText {
+	return { own: withoutQuotedWords(written), written };
+}
+
+/** A payload that is no valid JSON: a placeholder, an unescaped path, a text cut short. It ends
+ * where its braces balance, if they do, and at the next marker at the latest. */
+function brokenPayload(afterMarker: string, balanced: string | undefined): string | undefined {
+	const payload = balanced ?? afterMarker.trimStart();
+	if (!payload.startsWith('{')) return undefined;
+	const next = payload.search(markerLinePattern);
+	return next === -1 ? payload : payload.slice(0, next);
+}
+
+/** Every string value, or undefined when it is no valid JSON. */
 function stringsInJson(json: string): string[] | undefined {
 	const strings: string[] = [];
 	try {
@@ -68,8 +82,9 @@ function stringsInJson(json: string): string[] | undefined {
  * a line of the result is the same line of the text.
  *
  * In doubt words count as the agent's own, because a missed admission lets unverified work pass:
- * a mark that is never closed hides nothing, and no quotation runs past its paragraph, list item or
- * table row.
+ * a quotation mark that is never closed hides nothing, and no quotation runs past its paragraph,
+ * list item or table row. A stray backtick pairs with the next one, as it does in Markdown, so it
+ * hides the words up to a code span later in the same paragraph.
  *
  * @param text One message of the agent, as it was written.
  */

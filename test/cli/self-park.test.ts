@@ -108,6 +108,38 @@ describe('a park the agent makes itself', () => {
 		expect(await parkIssues(store)).toEqual([]);
 	});
 
+	test.each([
+		['a label', 'The vendor SDK is not published yet. The label "Verification skipped" stays.'],
+		[
+			'a block quote',
+			'The vendor SDK is not published yet. The issue says:\n\n> I could not verify the page.',
+		],
+	])('to blocked, for a build, names no check that it only quotes: %s', async (name, text) => {
+		const store = await makeStore(`blocked-quoted-${name.replace(' ', '-')}`);
+		await agentLeaves(store, { status: 'blocked' });
+
+		const evaluation = await evaluateFeatureCompletion(store, iteration(text, 'in_progress'));
+
+		expect(evaluation.selfParkCause).toBe('something stopped the agent');
+		const { blockingContext } = await store.readFeature(FEATURE_ID);
+		expect(blockingContext).toMatchObject({
+			kind: 'blocked-work',
+			outputExcerpt: text.replace(/\s+/g, ' '),
+		});
+	});
+
+	test('to blocked, for a check named beside a quotation and over two lines, names the check', async () => {
+		const store = await makeStore('blocked-check-beside-quotation');
+		await agentLeaves(store, { status: 'blocked' });
+
+		const evaluation = await evaluateFeatureCompletion(
+			store,
+			iteration('Live verification of the "Save" button\nwas blocked.', 'in_progress'),
+		);
+
+		expect(evaluation.selfParkCause).toBe('live verification blocked');
+	});
+
 	test('to blocked without a reason still says what it waits on', async () => {
 		const store = await makeStore('blocked-no-reason');
 		await agentLeaves(store, { status: 'blocked' });

@@ -424,13 +424,13 @@ Runs **before** that app's D1.
 
 1. Confirm the app's `spernakit_version` in `package.json` reads the target template version. The
    app's own `version` is left alone; it changes only at the app's own `cut-release`.
-2. Commit the upgrade, with the app's changelog entry under `## [Unreleased]`. **Scan the pending
+2. Run `bun run fleet-manifest:sync` from `<spernakit-root>` to refresh the app's gitignored mirror
+   from its `package.json`, defaults slug, and runtime `config/<slug>.json`.
+3. Commit the upgrade, with the app's changelog entry under `## [Unreleased]`. **Scan the pending
    change for sibling repository names first.** The two-tier leak guard reads a pattern file naming
    every private sibling repository, and a feature note or changelog line that names another app by
    slug blocks the commit. In the v3.43.3 dance this refused nine release commits in a row on one
    such note. Fix it at source and resync rather than discovering it once per app.
-3. Run `bun run fleet-manifest:sync` from `<spernakit-root>` to refresh the app's gitignored mirror
-   from its committed `package.json`, defaults slug, and runtime `config/<slug>.json`.
 4. Record the upgrade commit in `perApp[app].D3_committed`.
 
 Nothing is pushed or tagged here. An app's push, tag and release come from its own `cut-release`.

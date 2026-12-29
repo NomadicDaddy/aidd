@@ -221,7 +221,8 @@ Execute dependency changes first; everything else may depend on updated packages
     - Add new dependencies
     - Remove deleted dependencies
     - Preserve app-specific dependencies that don't exist in the template
-3. **Run `bun install`** from the app root to update the lockfile
+3. **Run `bun install`** from the app root, once the manifests, package scripts, lifecycle scripts and
+   dependency patches are in place. Nothing that needs a new package runs before it has finished.
 4. **Verify** `bun install` completes without errors
 
 Do NOT touch the app's own `version` field; only dependency versions and `scripts`/`engines` sections.
@@ -592,8 +593,8 @@ Include the report and each override decision in the summary.
 7. **Run `bun run fleet-manifest:sync` from `<spernakit-root>` before the upgrade commit.** It
    restates the app's `spernakit.psd1` entry from `{app}/package.json` and runtime
    `config/<slug>.json`; do not edit the ignored manifest by hand. Include any tracked registry
-   correction in the upgrade commit. Then run `bun run check:fleet-manifest`: this app's entry must
-   be clean; other apps' entries may be red and aren't part of this upgrade. For a dance, rerun the
+   correction in the upgrade commit. Then run `bun run check:fleet-manifest` there: this app's entry
+   must be clean; other apps' entries may be red and aren't part of this upgrade. For a dance, rerun the
    sync after each app is tagged, then require `bun run check:fleet-manifest` after all scoped apps
    are complete.
 8. **Commit** with `chore: sync spernakit template to v{target}` (or the short form

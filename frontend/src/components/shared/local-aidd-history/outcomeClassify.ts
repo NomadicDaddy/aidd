@@ -1,3 +1,4 @@
+import { isLaterMilestoneSentence } from 'aidd-shared/metadata/milestone-refusal';
 import {
 	classifyWebRun,
 	executionStatusPresentation,
@@ -87,6 +88,25 @@ function webStatusForLocalRun(reason: string, exitCode: null | number): WebRunOu
 	return (exitCode ?? 0) === 0 ? 'completed' : 'failed';
 }
 
+const roadmapGateTitle =
+	'The roadmap gate blocked work selection — feature directories are missing milestone assignments or reference invalid milestones. Fix .aidd/roadmap.json mappings.';
+const laterMilestoneTitle =
+	'The record the run named belongs to a later milestone than the open one. Finish the open milestone first, or move the record.';
+
+// Roadmap-gate blocks arrive as stopReason 'blocked' from current CLIs and as 'no_work' from pre-fix
+// history — the exact summary prefix is stable across both. Without this the historical ones rendered
+// as a neutral grey "No work" and the block went unnoticed.
+function roadmapBlock(
+	reason: string,
+	summary: null | string | undefined,
+): OutcomeClassification | undefined {
+	if (reason !== 'blocked' && reason !== 'no_work') return undefined;
+	const later = isLaterMilestoneSentence(summary);
+	if (!later && !(summary ?? '').includes('Roadmap gate blocked')) return undefined;
+	const title = later ? laterMilestoneTitle : roadmapGateTitle;
+	return { label: 'Blocked: roadmap', title, tone: 'red' };
+}
+
 export function classifyRun(run: ProjectLocalRun): OutcomeClassification {
 	const reason = run.stopReason ?? 'unknown';
 	if (run.scopeOverrun) {
@@ -96,20 +116,8 @@ export function classifyRun(run: ProjectLocalRun): OutcomeClassification {
 			tone: 'red',
 		};
 	}
-	// Roadmap-gate blocks arrive as stopReason 'blocked' from current CLIs and as 'no_work'
-	// from pre-fix history — the exact summary prefix is stable across both. Without this
-	// branch the historical ones rendered as a neutral grey "No work" and the block went
-	// unnoticed.
-	if (
-		(reason === 'blocked' || reason === 'no_work') &&
-		(run.summary ?? '').includes('Roadmap gate blocked')
-	) {
-		return {
-			label: 'Blocked: roadmap',
-			title: 'The roadmap gate blocked work selection — feature directories are missing milestone assignments or reference invalid milestones. Fix .aidd/roadmap.json mappings.',
-			tone: 'red',
-		};
-	}
+	const blocked = roadmapBlock(reason, run.summary);
+	if (blocked !== undefined) return blocked;
 	if (reason === 'unknown') {
 		return { label: 'Unknown', title: 'Stop reason was not recorded.', tone: 'neutral' };
 	}

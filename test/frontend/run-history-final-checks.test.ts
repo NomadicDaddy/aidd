@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ProjectLocalIteration, ProjectLocalRun } from '../../frontend/src/api/types.ts';
+import { laterMilestoneSentence } from 'aidd-shared/metadata/milestone-refusal';
 import { resolve } from 'node:path';
 import {
 	categorizeRun,
@@ -261,6 +262,15 @@ describe('run-level warning downgrade (ISS-003)', () => {
 			expect(outcome.tone).toBe('red');
 			expect(categorizeRun(run, [])).toBe('Blocked');
 		}
+		// A record of a later milestone is its own reason: its mapping isn't broken.
+		const later = classifyRun(
+			makeRun({
+				stopReason: 'blocked',
+				summary: laterMilestoneSentence('later', 'v2.0', 'v1.0'),
+			}),
+		);
+		expect(later.label).toBe('Blocked: roadmap');
+		expect(later.title).toContain('belongs to a later milestone');
 		// A plain empty-backlog no_work stays neutral.
 		const plain = classifyRun(
 			makeRun({ stopReason: 'no_work', summary: 'no incomplete feature work' }),

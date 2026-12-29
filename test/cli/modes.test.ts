@@ -819,7 +819,9 @@ describe('mode handlers', () => {
 		).selectWork({ projectDir, store });
 
 		expect(work.kind).toBe('none');
-		expect(work.description).toContain('outside active milestone');
+		expect(work.description).toBe(
+			"Record 'feature-v1' belongs to milestone v1, and MVP is still open.",
+		);
 	});
 
 	test('coding mode blocks explicit unmapped features', async () => {

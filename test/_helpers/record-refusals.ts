@@ -52,19 +52,19 @@ export const refusalCases = [
 		directory: 'incoherent',
 		kind: 'finished',
 		sentence:
-			"Record 'incoherent' is marked as passing while its status is 'in_progress', so no run builds it.",
+			"Record 'incoherent' is marked as passing but isn't completed (in progress), so no run builds it.",
 	},
 	{
 		directory: 'parked',
 		kind: 'parked',
 		sentence:
-			"Record 'parked' is parked with status 'waiting_approval' and waits for: the signing key.",
+			"Record 'parked' is parked (waiting for approval) and waits for: the signing key.",
 	},
 	{
 		directory: 'deferred',
 		kind: 'parked',
 		sentence:
-			"Record 'deferred' is parked with status 'deferred' and waits for: its owner to take it up again.",
+			"Record 'deferred' is parked (deferred) and waits for: its owner to take it up again.",
 	},
 	{
 		directory: 'dangling',
@@ -75,13 +75,12 @@ export const refusalCases = [
 		directory: 'two-open',
 		kind: 'waiting',
 		sentence:
-			"Record 'two-open' waits for 2 other records: 'buildable' (backlog), 'id-parked' (waiting_approval).",
+			"Record 'two-open' waits for 2 other records: 'buildable' (not started), 'id-parked' (waiting for approval).",
 	},
 	{
 		directory: 'later',
 		kind: 'outside-milestone',
-		sentence:
-			"Roadmap gate blocked coding: later is in milestone 'v2.0', outside active milestone 'v1.0'",
+		sentence: "Record 'later' belongs to milestone v2.0, and v1.0 is still open.",
 	},
 ] as const;
 

@@ -95,7 +95,7 @@ describe('whether a named record can be built', () => {
 				kind: 'parked',
 				record: 'a',
 				sentence:
-					"Record 'a' is parked with status 'deferred' and waits for: its owner to take it up again.",
+					"Record 'a' is parked (deferred) and waits for: its owner to take it up again.",
 			});
 		}
 	});

@@ -1,7 +1,9 @@
 import type { Feature } from './features.ts';
+import type { FeatureStatus } from './features/statuses.ts';
 import type { AiddStore } from './store.ts';
 
 import { isFeatureDeferred, selectionBlock, type SelectionBlock } from './features/query.ts';
+import { laterMilestoneSentence } from './milestone-refusal.ts';
 import { buildRoadmapFromFeatures } from './roadmap-build.ts';
 import {
 	evaluateRoadmapCodingGate,
@@ -49,9 +51,21 @@ export function findNamedRecord(name: string, features: Feature[]): Feature | un
 	);
 }
 
+// The states as a person reads them. A status outside the vocabulary is shown as it is stored.
+const statusWords: Readonly<Record<string, string>> = {
+	awaiting_acceptance: 'waiting for acceptance',
+	backlog: 'not started',
+	in_progress: 'in progress',
+	waiting_approval: 'waiting for approval',
+} satisfies Partial<Record<FeatureStatus, string>>;
+
+function statusInWords(status: string | undefined): string {
+	return status === undefined ? 'no status' : (statusWords[status] ?? status);
+}
+
 function finishedSentence(name: string, record: Feature): string {
 	if (record.status !== 'completed') {
-		return `Record '${name}' is marked as passing while its status is '${record.status ?? 'missing'}', so no run builds it.`;
+		return `Record '${name}' is marked as passing but isn't completed (${statusInWords(record.status)}), so no run builds it.`;
 	}
 	const open = record.passes === true ? '' : ", although it isn't marked as passing";
 	return `Record '${name}' is already completed${open}.`;
@@ -73,8 +87,8 @@ function parkedWaitsFor(record: Feature): string {
 function dependencyState(name: string, features: Feature[]): string {
 	const record = findNamedRecord(name, features);
 	if (record === undefined) return "doesn't exist";
-	const status = record.status ?? 'no status';
-	return record.status === 'completed' ? 'completed, but not passing' : status;
+	if (record.status === 'completed') return 'completed, but not passing';
+	return statusInWords(record.status);
 }
 
 function waitingSentence(name: string, on: string[], features: Feature[]): string {
@@ -93,7 +107,7 @@ function blockSentence(
 	if (block.kind === 'waiting') return waitingSentence(name, block.on, features);
 	// A recorded reason can span lines and end in its own full stop.
 	const waitsFor = parkedWaitsFor(record).replaceAll(/\s+/g, ' ').trim().replace(/\.$/u, '');
-	return `Record '${name}' is parked with status '${record.status ?? 'missing'}' and waits for: ${waitsFor}.`;
+	return `Record '${name}' is parked (${statusInWords(record.status)}) and waits for: ${waitsFor}.`;
 }
 
 const roadmapGateDetailLimit = 10;
@@ -120,18 +134,21 @@ function roadmapRefusal(
 ): RecordRefusal | undefined {
 	if ('error' in read) {
 		const message = read.error instanceof Error ? read.error.message : String(read.error);
-		return refusedByRoadmap('roadmap', name, `roadmap.json is invalid (${message})`);
+		return refusedByRoadmap(name, `roadmap.json is invalid (${message})`);
 	}
 	const gate = evaluateRoadmapCodingGate(read.roadmap, features);
-	if (gate.blocked) return refusedByRoadmap('roadmap', name, roadmapGateDetail(gate));
+	if (gate.blocked) return refusedByRoadmap(name, roadmapGateDetail(gate));
 	if (gate.allowedFeatureDirectories.includes(name)) return undefined;
 	const own = read.roadmap.features[name]?.milestone ?? 'none';
-	const why = `${name} is in milestone '${own}', outside active milestone '${gate.activeMilestone}'`;
-	return refusedByRoadmap('outside-milestone', name, why);
+	return {
+		kind: 'outside-milestone',
+		record: name,
+		sentence: laterMilestoneSentence(name, own, gate.activeMilestone ?? 'none'),
+	};
 }
 
-function refusedByRoadmap(kind: RecordRefusal['kind'], record: string, why: string): RecordRefusal {
-	return { kind, record, sentence: `Roadmap gate blocked coding: ${why}` };
+function refusedByRoadmap(record: string, why: string): RecordRefusal {
+	return { kind: 'roadmap', record, sentence: `Roadmap gate blocked coding: ${why}` };
 }
 
 // A finished record stays finished, and only its owner brings a deferred one back.

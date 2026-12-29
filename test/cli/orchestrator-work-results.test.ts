@@ -904,7 +904,10 @@ describe('orchestrator work results', () => {
 	test(
 		'names open passing records instead of reporting an empty backlog',
 		async () => {
-			for (const status of ['in_progress', 'waiting_approval'] as const) {
+			for (const [status, words] of [
+				['in_progress', 'in progress'],
+				['waiting_approval', 'waiting for approval'],
+			] as const) {
 				const store = await makeStore(`incoherent-${status}`);
 				const id = `feature-${status.replace('_', '-')}`;
 				await store.writeFeature({ id, passes: true, status });
@@ -925,7 +928,7 @@ describe('orchestrator work results', () => {
 					selectedWork: { data: { recordRefusal: string }; kind: string };
 				};
 				expect(structured.summary).toBe(
-					`Record '${id}' is marked as passing while its status is '${status}', so no run builds it.`,
+					`Record '${id}' is marked as passing but isn't completed (${words}), so no run builds it.`,
 				);
 				expect(structured.selectedWork.kind).toBe('none');
 				expect(structured.selectedWork.data.recordRefusal).toBe('finished');

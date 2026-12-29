@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { SECRET_REDACTED, StreamingSecretScrubber } from 'aidd-shared/lib/secretScrubber';
 
-// A stream holds back at most 256 characters. A finished secret that lay across that limit went out
-// in two pieces, and no rule recognized either. Every value is assembled while the test runs.
+// A stream holds back what can still become a secret, and at most 16,384 characters. A finished secret
+// that lay across that limit went out in two pieces, and no rule recognized either. Every value is assembled while the test runs.
 const value = 'Zq9Xw7Lp2T'.repeat(4);
 const long = 'Kd8Rv3Nc6J'.repeat(15);
 const base64 = (json: object): string => Buffer.from(JSON.stringify(json)).toString('base64url');
@@ -69,13 +69,66 @@ describe.each(Object.keys(SECRETS))('streaming %s', (name) => {
 	});
 });
 
-// A stream holds 256 characters, however the text is cut. Held as a whole, these took seconds.
+// The header ends at its quote, so what follows is held for itself while it is still arriving.
+describe('a secret after a header in quotes, cut before it is complete', () => {
+	const code = '+a.b(c)'.repeat(40);
+	const url = `https://user:${value}`;
+	const AFTER: Record<string, [string, string]> = {
+		'in plain quotes': [`x="Authorization: ${long}"${code}+"${url}`, '@host.test/a";y()\n'],
+		'in single quotes': [`x='Authorization: ${long}'${code}+'${url}`, "@host.test/a';y()\n"],
+		'in escaped quotes': [
+			`{"c":"x=\\"Authorization: ${long}\\"${code}+\\"${url}`,
+			'@host.test/a\\";y()"}\n',
+		],
+	};
+	test.each(Object.keys(AFTER))('%s', (name) => {
+		const [first, second] = AFTER[name] ?? ['', ''];
+		const out = streamed(first + second, [first.length]);
+		expect(shown([value, long], out)).toEqual([]);
+		expect(out).toContain(code);
+		expect(out).toEndWith(second);
+	});
+});
+
+// The space that ends the held text can stand inside a header, or after a word that leads to a value.
+describe('secrets close together, cut at every place', () => {
+	const other = 'Tn5Yb8Gs1K'.repeat(4);
+	const CLOSE: Record<string, string> = {
+		'a header in two quoted parts and another': `x "Authorization: "'${value}'&Authorization: ${other}\\\\`,
+		'a query key and an assignment': `x ?key=${value},token=${other}\\token=${long} y`,
+		'a password in a URL and a header': `x https://u:${value}@a.test/b"Authorization: "'${other}' y`,
+		'a flag and a key with spaces around its sign': `x --password ${value} token = "${other}" y`,
+		'a cookie and a header': `x token=${long}'Cookie: a=${value}; b="Authorization: ${other}" y`,
+	};
+	test.each(Object.keys(CLOSE))('%s', (name) => {
+		const text = CLOSE[name] ?? '';
+		const whole = streamed(text, []);
+		expect(shown([value, other, long], whole)).toEqual([]);
+		for (let at = 1; at < text.length; at += 1) expect(streamed(text, [at])).toBe(whole);
+	});
+});
+
+// A stream holds 16,384 characters, however the text is cut. Held as a whole, these took seconds.
 describe('a stream does not hold', () => {
 	const LONG: Record<string, string> = {
 		'headers in quotes without a gap': '"Authorization: x'.repeat(4000),
 		'query keys without a gap': `https://example.test/a?key=v${'&key=v'.repeat(8000)}`,
 		'a value whose pieces end in a backslash': `Authorization: ${`${'x'.repeat(999)}\\`.repeat(60)}`,
 	};
+	test.each(Object.keys(SECRETS))('%s, and shows no piece of it', (name) => {
+		const { parts, text } = SECRETS[name] ?? { parts: [], text: '' };
+		const line = `${'x'.repeat(20_000)}"${text}","z":"${'y'.repeat(20_000)}"\n`;
+		for (const size of [997, 4096, 16_384]) {
+			const ends = Array.from(
+				{ length: Math.floor(line.length / size) },
+				(_, n) => (n + 1) * size,
+			);
+			const out = streamed(line, ends);
+			expect(shown(parts, out)).toEqual([]);
+			expect(out).toEndWith(`","z":"${'y'.repeat(20_000)}"\n`);
+		}
+	});
+
 	test.each(Object.keys(LONG))('%s', (name) => {
 		const text = LONG[name] ?? '';
 		const scrubber = new StreamingSecretScrubber();
@@ -84,9 +137,8 @@ describe('a stream does not hold', () => {
 		for (; read < text.length; read += 1000)
 			out += scrubber.write(text.slice(read, read + 1000));
 		expect(out).not.toBe('');
-		// Each value in the 256 held characters can become the longer [REDACTED].
-		expect(scrubber.flush().length).toBeLessThan(1000);
-		expect(out).not.toContain('xxx');
+		// Each short value in the held characters can become the longer [REDACTED].
+		expect(scrubber.flush().length).toBeLessThan(45_000);
 		expect(out).not.toContain('key=v');
 	});
 });

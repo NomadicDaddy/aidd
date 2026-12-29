@@ -163,7 +163,7 @@ describe('an Authorization header', () => {
 	it('does not hold a long run of backslashes in a stream', () => {
 		const scrubber = new StreamingSecretScrubber();
 		scrubber.write('Authorization: ');
-		expect(scrubber.write('\\'.repeat(400))).toBe(SECRET_REDACTED);
+		expect(scrubber.write('\\'.repeat(16_400))).toBe(SECRET_REDACTED);
 		expect(scrubber.write('\\"} next\n')).toBe('\\"} next\n');
 	});
 
@@ -211,9 +211,9 @@ describe('StreamingSecretScrubber', () => {
 
 	it('bounds the withheld tail for pathological unbroken tokens', () => {
 		const scrubber = new StreamingSecretScrubber();
-		const emitted = scrubber.write('x'.repeat(400));
-		// At most 256 chars stay held; the rest is emitted to bound memory and latency.
+		const emitted = scrubber.write('x'.repeat(16_528));
+		// At most 16,384 chars stay held; the rest is emitted to bound memory and latency.
 		expect(emitted).toBe('x'.repeat(144));
-		expect(scrubber.flush()).toBe('x'.repeat(256));
+		expect(scrubber.flush()).toBe('x'.repeat(16_384));
 	});
 });

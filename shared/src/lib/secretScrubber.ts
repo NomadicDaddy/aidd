@@ -5,7 +5,8 @@ interface SecretRule {
 	readonly replacement: string;
 }
 
-const SECRET_KEY = String.raw`(?:[a-z][a-z0-9]*[_-])*(?:api[_-]?key|auth[_-]?token|bot[_-]?token|access[_-]?token|refresh[_-]?token|authorization|secret|token|password|passwd|pwd)`;
+const SECRET_NAME = String.raw`(?:api[_-]?key|auth[_-]?token|bot[_-]?token|access[_-]?token|refresh[_-]?token|authorization|secret|token|password|passwd|pwd)`;
+const SECRET_KEY = String.raw`(?:[a-z][a-z0-9]*[_-])*${SECRET_NAME}`;
 const SECRET_FIELD = new RegExp(`^${SECRET_KEY}$`, 'i');
 const ASSIGNMENT = String.raw`\b(${SECRET_KEY})(\\*["']?\s*[:=]\s*\\*["']?)([^\s"'\\,;&]+)`;
 
@@ -149,24 +150,21 @@ export function scrubSecretFields(value: unknown): unknown {
 	return value;
 }
 
-// Longest tail the streaming scrubber withholds while a match may still be forming across
-// chunk boundaries. A dangerous suffix longer than this is emitted anyway to bound memory and
-// console latency. A recognized secret crossing this limit is redacted and its remaining
-// token characters are discarded until the delimiter arrives.
-const STREAM_HOLD_MAX = 256;
+// The longest text a stream holds back. It only matters for text without a space, since anything else
+// goes out earlier. Beyond it a secret that is still arriving is redacted, and the rest of its value
+// is dropped until the character that ends it.
+const STREAM_HOLD_MAX = 16_384;
 
-// A suffix that could still grow into (part of) a SECRET_RULES match once more text arrives:
-// a trailing non-whitespace run (a possibly partial token), or a Bearer / Authorization / key-
-// value trigger whose value has not fully streamed yet. Everything before such a suffix is safe
-// to emit: every rule ends in a contiguous non-whitespace token, and the only whitespace a
-// match can contain sits between one of these triggers and its value. The key-value trigger
-// takes its leading dashes with it, or the `--` of a flag is emitted before its value arrives and
-// the flag rule can no longer see it; a cookie header is held to the end of its line. Keep in
-// lockstep with SECRET_RULES — a new rule shape needs a corresponding alternative here.
-const DANGEROUS_SUFFIX = new RegExp(
-	String.raw`(?:Bearer\s*\S*|(?:\\*["'])?Authorization:?\s*\S*|(?:Set-)?Cookie:?[^\r\n"\\]*|-{0,2}\b(?:${SECRET_KEY})(?:\\*["']?\s*[:=]?\s*\\*["']?\S*)?|\S+)$`,
-	'i',
-);
+// The end of a word after which a secret can follow a space: every rule matches one run of characters
+// without a space, except that spaces can stand between one of these and its value. A run of quotes
+// and signs alone counts too, for `token = "..."`. Keep in step with SECRET_RULES.
+const LEADS_TO_SECRET = new RegExp(`(?:^|Bearer|${SECRET_NAME})[\\\\"':=]*$`, 'i');
+/** Enough of a word's end for the test above. */
+const WORD_END_LENGTH = 64;
+/** A cookie header that hasn't ended: it goes on past spaces to the end of its line. */
+const OPEN_COOKIE = /(?:Set-)?Cookie:?[^\r\n"\\]*$/i;
+/** The backslashes a header's value stops before, since a quote may still follow them. */
+const QUOTE_ESCAPES_MAX = 15;
 
 // A JWT whose payload hasn't arrived far enough for its rule above. A header with a certificate in it
 // can outgrow STREAM_HOLD_MAX; once its start is out, no rule would recognize the rest.
@@ -174,11 +172,6 @@ const UNFINISHED_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
 
 /** What ends a value that is still arriving after its start was redacted. */
 const VALUE_REST = /^[^\s"'\\,;&]+/;
-/** An Authorization header's value goes on as it does in a whole line. */
-const HEADER_REST = new RegExp(`^(?:(?!${QUOTE}|${LINE_BREAK}|${LAST_BACKSLASHES})\\S)+`);
-const HEADER_START = /^(?:\\*["'])?Authorization:/;
-/** What a header's value stops before: a quote or a line break may still follow. */
-const HELD_BACKSLASHES = new RegExp(LAST_BACKSLASHES);
 /** A cookie header goes on to the end of its line, past every semicolon. */
 const COOKIE_REST = /^[^\r\n"\\]+/;
 const COOKIE_START = /^(?:Set-)?Cookie:/i;
@@ -202,15 +195,19 @@ function cutBeforeSecrets(text: string, cut: number): number {
 	return start;
 }
 
-/** How the rest of a secret is recognized, from the matches that are still arriving. */
-function restOf(matches: string[]): RegExp {
-	if (matches.some((match) => COOKIE_START.test(match))) return COOKIE_REST;
-	return matches.some((match) => HEADER_START.test(match)) ? HEADER_REST : VALUE_REST;
-}
-
-/** Whether nothing has arrived yet that shows where the redacted value ends. */
-function isStillArriving(text: string, rest: RegExp): boolean {
-	return text === '' || (rest === HEADER_REST && HELD_BACKSLASHES.exec(text)?.index === 0);
+/**
+ * Where the text to hold back starts: at the last word, and before it at every word that can lead to
+ * a secret in what follows. Whatever stands before that can be scrubbed by itself.
+ */
+function holdFrom(text: string): number {
+	const tail = text.slice(-STREAM_HOLD_MAX);
+	let start = OPEN_COOKIE.exec(tail)?.index ?? tail.length;
+	for (const word of [...tail.slice(0, start).matchAll(/\S+/g)].reverse()) {
+		const isTouching = word.index + word[0].length === start;
+		if (!isTouching && !LEADS_TO_SECRET.test(word[0].slice(-WORD_END_LENGTH))) break;
+		start = word.index;
+	}
+	return text.length - tail.length + start;
 }
 
 /**
@@ -226,18 +223,20 @@ export class StreamingSecretScrubber {
 
 	/** Append streamed text; returns the scrubbed portion that is safe to emit now. */
 	write(chunk: string): string {
-		this.pending += chunk;
 		if (this.rest) {
-			this.pending = this.pending.replace(this.rest, '');
-			if (isStillArriving(this.pending, this.rest)) return '';
+			chunk = chunk.replace(this.rest, '');
+			if (chunk.length === 0) return '';
 			this.rest = undefined;
 		}
-		const tail = this.pending.slice(-STREAM_HOLD_MAX);
-		const match = DANGEROUS_SUFFIX.exec(tail);
-		const held = this.pending.length - (match ? tail.length - match.index : 0);
+		this.pending += chunk;
+		const held = holdFrom(this.pending);
 		if (held <= 0) return '';
-		const redacted = this.redactOutgrown(held);
-		if (redacted !== undefined) return redacted;
+		const isOutgrown = held === this.pending.length - STREAM_HOLD_MAX;
+		const redacted = isOutgrown ? this.redactOutgrown(held) : undefined;
+		if (redacted !== undefined) {
+			this.pending = '';
+			return redacted;
+		}
 		const cut = cutBeforeSecrets(this.pending, held);
 		if (cut === 0) return '';
 		const out = scrubSecrets(this.pending.slice(0, cut));
@@ -245,26 +244,22 @@ export class StreamingSecretScrubber {
 		return out;
 	}
 
-	/** The scrubbed text when a secret starts before `cut` and is still arriving, else undefined. */
+	/** The scrubbed text when a secret longer than a stream holds is still arriving, else undefined. */
 	private redactOutgrown(cut: number): string | undefined {
 		const text = this.pending;
-		const headerEnd = HELD_BACKSLASHES.exec(text)?.index ?? text.length;
-		const arriving = SECRET_RULES.flatMap((rule) => [...text.matchAll(rule.pattern)])
-			.filter((match) => match.index < cut)
-			.map((match) => ({ end: match.index + match[0].length, secret: match[0] }))
-			.filter(
-				({ end, secret }) => end === (HEADER_START.test(secret) ? headerEnd : text.length),
-			)
-			.map(({ secret }) => secret);
+		const arriving = SECRET_RULES.flatMap((rule) => [...text.matchAll(rule.pattern)]).filter(
+			(match) =>
+				match.index < cut &&
+				match.index + match[0].length >= text.length - QUOTE_ESCAPES_MAX,
+		);
 		if (arriving.length > 0) {
-			this.rest = restOf(arriving);
-			this.pending = this.rest === HEADER_REST ? text.slice(headerEnd) : '';
-			return scrubSecrets(text.slice(0, text.length - this.pending.length));
+			const isCookie = arriving.some((match) => COOKIE_START.test(match[0]));
+			this.rest = isCookie ? COOKIE_REST : VALUE_REST;
+			return scrubSecrets(text);
 		}
 		const jwtStart = text.search(UNFINISHED_JWT);
 		if (jwtStart === -1 || jwtStart >= cut) return undefined;
 		this.rest = VALUE_REST;
-		this.pending = '';
 		return scrubSecrets(text.slice(0, jwtStart)) + SECRET_REDACTED;
 	}
 

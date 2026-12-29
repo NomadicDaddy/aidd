@@ -41,11 +41,6 @@ function trailingAgentExplanation(events: AgentEvent[]): string {
 const blockedCheck =
 	/\b(?:verification|browser check|live check|agent-browser)\b[^.;\n]{0,60}\b(?:blocked|unavailable|unreachable|impossible|not possible|not available|could not|cannot)\b/i;
 
-// Any of these means a person may have been asked something, and that is never filed away as a
-// condition: a check left waiting for a decision is a smaller fault than a hidden question.
-const asksForDecision =
-	/\?|\b(?:decisions?|decide[sd]?|approv\w+|choos\w+|choices?|questions?|clarif\w+|ambigu\w+|product owner|either)\b/i;
-
 function statesBlockedCheck(explanation: string): boolean {
 	return blockedCheck.test(explanation) || admitsSkippedVerification(explanation) !== null;
 }
@@ -60,15 +55,14 @@ const selfParkWords: Readonly<Record<SelfParkKind, { cause: string; reason: stri
 		reason: 'verification_blocked_self_parked',
 	},
 	'blocked-work': { cause: 'something stopped the agent', reason: 'work_blocked_self_parked' },
-	decision: { cause: 'a person has to decide', reason: 'decision_needed_self_parked' },
+	decision: { cause: 'left for a person to decide', reason: 'decision_needed_self_parked' },
 };
 
 function selfParkKind(status: string | undefined, explanation: string): SelfParkKind {
-	const checkBlocked = statesBlockedCheck(explanation);
-	if (status === 'waiting_approval' && (!checkBlocked || asksForDecision.test(explanation))) {
-		return 'decision';
-	}
-	return checkBlocked ? 'blocked-verification' : 'blocked-work';
+	// Never sorted by its words: a check left waiting for a decision is a smaller fault than a question
+	// filed away as a condition.
+	if (status === 'waiting_approval') return 'decision';
+	return statesBlockedCheck(explanation) ? 'blocked-verification' : 'blocked-work';
 }
 
 function selfParkContext(
@@ -112,10 +106,9 @@ function isAgentPark(feature: Feature, statusAtSelection: string | undefined): b
  * re-examined parked work would launder itself into a park. Requiring an actionable status at
  * selection also means a no-op iteration cannot qualify — it leaves the status untouched.
  *
- * The agent's prose never decides whether there was a park, only which one it was. A `blocked`
- * record stays blocked, and gets the kind and waitsOn its status requires. A `waiting_approval`
- * record stays so unless the agent's last word names a blocked check and asks nobody anything: a
- * check waits for someone to run it, not for a decision.
+ * The agent's prose never decides whether there was a park, and never changes the status it set. It
+ * only tells a blocked check from other blocked work, for the kind and waitsOn a `blocked` record
+ * requires.
  *
  * Records the blockingContext the decision queue reads. A fresh park always overwrites an older
  * one: keeping the previous context left the queue describing a stale blocker — a real run parked
@@ -147,7 +140,6 @@ export async function recordVerificationSelfPark(
 	await store.writeFeature({
 		...feature,
 		blockingContext: selfParkContext(kind, explanation, parkedAt),
-		status: kind === 'decision' ? 'waiting_approval' : 'blocked',
 		updatedAt: parkedAt,
 	});
 	return selfParkWords[kind].cause;

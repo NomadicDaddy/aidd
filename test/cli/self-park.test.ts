@@ -124,36 +124,21 @@ describe('a park the agent makes itself', () => {
 		expect(await parkIssues(store)).toEqual([]);
 	});
 
-	test('to waiting_approval for a blocked check becomes blocked', async () => {
-		const store = await makeStore('waiting-check');
-		await agentLeaves(store, { status: 'waiting_approval' });
-
-		await evaluateFeatureCompletion(
-			store,
-			iteration(
-				'I was unable to verify the page: agent-browser is unavailable.',
-				'in_progress',
-			),
-		);
-
-		const feature = await store.readFeature(FEATURE_ID);
-		expect(feature.status).toBe('blocked');
-		expect(feature.blockingContext).toMatchObject({ kind: 'blocked-verification' });
-	});
-
 	test.each([
 		'The spec says "implement or remove"; the product owner has to decide which.',
 		// A blocked check beside a question: the question must stay visible.
 		'Browser verification was blocked, and I need a decision: keep the old route or drop it.',
 		'Parked. The two criteria contradict each other.',
-	])('to waiting_approval for a decision stays waiting_approval: %s', async (text) => {
+		'Live verification was blocked: the spec names two owners, and I need your call on which one wins.',
+		'I was unable to verify the page: agent-browser is unavailable.',
+	])('to waiting_approval stays waiting_approval, whatever its words: %s', async (text) => {
 		const store = await makeStore(`decision-${Bun.hash(text)}`);
 		await agentLeaves(store, { status: 'waiting_approval' });
 
 		const evaluation = await evaluateFeatureCompletion(store, iteration(text, 'in_progress'));
 
 		expect(evaluation.verificationBlockedParked).toBe(true);
-		expect(evaluation.selfParkCause).toBe('a person has to decide');
+		expect(evaluation.selfParkCause).toBe('left for a person to decide');
 		const { blockingContext, status } = await store.readFeature(FEATURE_ID);
 		expect(status).toBe('waiting_approval');
 		expect(blockingContext).toMatchObject({ reason: 'decision_needed_self_parked' });

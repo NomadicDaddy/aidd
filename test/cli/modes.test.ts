@@ -1200,13 +1200,13 @@ describe('mode handlers', () => {
 		const feature = await store.readFeature('feature-live');
 		expect(result.artifacts?.verificationBlockedParked).toBe('feature-live');
 		expect(result.artifacts?.completedFeature).toBeNull();
-		expect(result.summary).toContain('parked feature-live (live verification blocked)');
+		expect(result.summary).toContain('parked feature-live (left for a person to decide)');
 		// The run still exits 0 with stopReason 'completed', so the summary marker is the only
 		// thing that stops the runs row — and any pipeline session built from it — reading green.
 		expect(result.summary).toContain(parkedWorkMarker);
-		// The agent set waiting_approval, but its last word names a check, not a decision.
-		expect(feature.status).toBe('blocked');
-		expect(feature.blockingContext?.reason).toBe('verification_blocked_self_parked');
+		// The agent chose the status, and its words don't change it.
+		expect(feature.status).toBe('waiting_approval');
+		expect(feature.blockingContext?.reason).toBe('decision_needed_self_parked');
 		expect(feature.blockingContext).toMatchObject({
 			outputExcerpt: expect.stringContaining('remains unavailable'),
 		});
@@ -1265,7 +1265,7 @@ describe('mode handlers', () => {
 		expect(feature.blockingContext?.parkedAt).not.toBe('2026-07-20T15:44:16.150Z');
 		// Parking the only eligible feature routes through the no-work branch, whose bare text
 		// ("no approved incomplete feature work") reads as if the run found nothing to do.
-		expect(result.summary).toContain('parked feature-live (a person has to decide)');
+		expect(result.summary).toContain('parked feature-live (left for a person to decide)');
 	});
 
 	// run_1784560908095_4a64746b: `--feature <id>` re-dispatched a feature the previous run had

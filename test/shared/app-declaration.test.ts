@@ -83,7 +83,8 @@ describe('the app declaration', () => {
 	);
 
 	test('refuses a program that needs quotes, and the word PowerShell keeps for itself', () => {
-		expect(problemOf(appDeclaration({ command: ['my app'] }))).toContain('command.0');
+		for (const program of ['my app', '-x.y', ':a'])
+			expect(problemOf(appDeclaration({ command: [program] }))).toContain('command.0');
 		expect(problemOf(appDeclaration({ command: ['bun', '--%'] }))).toContain('command.1');
 	});
 });

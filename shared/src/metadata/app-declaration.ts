@@ -13,7 +13,9 @@ export const APP_DECLARATION_FILE = 'app.json';
 const DATA_DIR = '{dataDir}';
 
 /** The program to run. PowerShell takes a quoted one for a text, so it must need no quotes. */
-const program = z.string().regex(/^[\w:./-]+$/u, 'is one program name or path, without spaces');
+const program = z
+	.string()
+	.regex(/^[\w./][\w:./-]*$/u, 'is one program name or path, without spaces');
 
 /** An argument both Bash and PowerShell read as written once it is in double quotes. */
 const argument = z

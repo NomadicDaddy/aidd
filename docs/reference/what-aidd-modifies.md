@@ -591,7 +591,8 @@ app is running:
 }
 ```
 
-- `command` is run from the project's root. Its first word is a program name or path without spaces. It must listen on loopback only, on `port`,
+- `command` is run from the project's root. The first element is a program name or path without
+  spaces. The app must listen on loopback only, on `port`,
   and it must run the code of the checkout it is started in, because a run checks its own edits. An
   app that runs from a built image needs a script that builds the image from the checkout and then
   starts it; `docker run` on an image built earlier shows the code of that build.
@@ -622,7 +623,8 @@ Before each iteration aidd checks whether the app answers at that port:
   coding run in a project with neither a declaration nor a configured port.
 
 Only a run that can owe a live check gets the start: a coding, todo, triumvirate or validate run. An
-audit or a directive run uses an app that answers, and otherwise hears nothing about it.
+audit or a directive run uses an app that answers. When a declared app isn't running, it hears nothing
+about it, unless the panel tried to start the app and couldn't.
 
 An app with a configured port but no declaration is started by the panel, for the runs it launches. A
 run launched from a terminal starts nothing: start the app yourself first, or its live check is

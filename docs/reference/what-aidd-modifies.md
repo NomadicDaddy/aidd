@@ -600,8 +600,8 @@ app is running:
 - `dataArguments` point the command at a data folder; aidd puts its path in place of `{dataDir}`.
 - `fixture` is a folder of synthetic data, committed to the project.
 
-All four are required. File it with `aidd records app --project-dir <dir> --from <file>`, which
-checks it first.
+All four are required. `aidd records app --project-dir <dir> --from <file>` checks it and prints what
+it would write; run it again with `--apply` and the `--expect` flags it printed to file it.
 
 Before each iteration aidd checks whether the app answers at that port:
 
@@ -611,12 +611,14 @@ Before each iteration aidd checks whether the app answers at that port:
   `.aidd/runtime/app-data/`, and tells the agent that it may start this one command on that copy. The
   agent has to stop it before the iteration ends. aidd stops what is left of it where it can, removes
   the copy, and names the server in the iteration's record under `verificationServer`: command, port,
-  data folder and `stopResult`. That is `stopped by the agent`, `stopped by aidd`, `still running`, or
+  data folder and `stopResult`. A copy that something still holds open is left for a later run to
+  remove. `stopResult` is `stopped by the agent`, `stopped by aidd`, `still running`, or
   `never seen answering` when the command ran but no server ever answered, so nothing was checked.
 - **Another run may start it now:** one run at a time may use the port, so the live check is blocked
   for this iteration. The claims are files under `.aidd/runtime/app-data/ports/`.
 - **The declaration is invalid, or its fixture is missing or not committed:** the agent is told to
-  start nothing, and a record that needs a live check is parked as `blocked`. The same holds for a
+  start nothing, and a record that needs a live check is parked as `blocked`. A configured port isn't
+  used in place of an invalid declaration; only aidd's own panel address still is. The same holds for a
   coding run in a project with neither a declaration nor a configured port.
 
 An app with a configured port but no declaration is started by the panel, for the runs it launches. A

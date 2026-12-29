@@ -14,6 +14,10 @@
 
 **The Solution:**
 
+**For a server to verify against, the run launch context comes first.** When it names an app, permits
+one exact start command, or says live verification is blocked, do what it says and skip the steps
+below: look for no other server or port, and start nothing else.
+
 1. **FIRST: Check if a dev server is already running** (and prefer the URL the run context gives you)
 
     ```bash
@@ -44,10 +48,6 @@
     - **DO NOT** kill and restart servers unnecessarily
 
 3. **ONLY IF no server is running: Start it with a non-blocking command**
-
-    **The run launch context comes first.** When it names an app, permits one exact start command, or
-    says live verification is blocked, do what it says: start nothing else to verify against, and
-    don't use the examples below in its place.
 
     **For Spernakit apps (preferred - purpose-built for agent use):**
 

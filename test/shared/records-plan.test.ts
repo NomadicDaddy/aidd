@@ -215,7 +215,7 @@ describe('aidd records: planning', () => {
 	test('fold gives the target the merged spec, a dated note and both files lists', async () => {
 		const snapshot = await readProjectSnapshot(await recordsProject());
 		const spec =
-			'1. Verify the grid lists every note.\n2. Verify a note opens.\n3. Verify a failed save names the note.';
+			'1. Verify the grid lists every note.\n2. Verify a note opens in the editor.\n3. Verify a failed save names the note.';
 		const plan = await planFold(
 			snapshot,
 			{ finding: FINDING, spec, target: 'notes-grid' },

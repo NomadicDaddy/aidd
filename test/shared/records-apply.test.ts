@@ -31,7 +31,7 @@ const fold = async (project: string): Promise<RecordPlan> =>
 		await readProjectSnapshot(project),
 		{
 			finding: FINDING,
-			spec: '1. Verify the grid.\n2. Verify a failed save names the note.',
+			spec: '1. Verify the grid lists every note.\n2. Verify a note opens in the editor.\n3. Verify a failed save names the note.',
 			target: 'notes-grid',
 		},
 		NOW,

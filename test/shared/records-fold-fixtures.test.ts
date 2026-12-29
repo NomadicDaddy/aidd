@@ -20,7 +20,7 @@ const FINDING_FILE = `features/${FINDING}/feature.json`;
 const ARCHIVE = 'reports/records/2026-12-07-fold-x';
 const FOLD = {
 	finding: FINDING,
-	spec: '1. Verify the grid.\n2. Verify a failed save names the note.',
+	spec: '1. Verify the grid lists every note.\n2. Verify a note opens in the editor.\n3. Verify a failed save names the note.',
 	target: 'notes-grid',
 };
 

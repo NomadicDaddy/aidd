@@ -204,8 +204,9 @@ listing. Require exit 0, `eligible: true` and `mode: verification`; never substi
 
 4. **Write the base feature's whole merged `spec` to a file under this run's `.aidd/reports/`,**
    not to the record. The Phase 4 fold writes it with `updatedAt`, the joined `affectedFiles` and
-   a fold note naming the folded record and its sha256. Do not change `id`,
-   `category`, `status`, `priority`, or other fields. Make a `title` or `description` correction
+   a fold note naming the folded record and its sha256. The file replaces the owner's spec, so it
+   is the owner's whole new spec: every existing criterion and paragraph, then the new criteria.
+   Do not change `id`, `category`, `status`, `priority`, or other fields. Make a `title` or `description` correction
    (above) and the Spernakit template-feature revision note (Phase 1) by hand before the fold's
    check, and name each one in the report.
 
@@ -231,6 +232,7 @@ After successfully folding all specs:
    notes; the check below then prints a hash that includes that edit. In an aidd run use the run's
    staged bundle; outside one, `aidd records` with the same arguments:
    `bun .aidd/bin/aidd-records.js fold --project-dir . --finding <id> --into <base-id> --spec-file .aidd/reports/<merged-spec-file> --at <time>`.
+   The command refuses a spec that lacks a criterion or paragraph of the old one; add what it names. Only for something you reworded or dropped on purpose (Phase 3 step 3), add `--replaces <number>` with the criterion's old number, `--replaces text` for text around the criteria, or `--replaces all` for a spec without numbered criteria, and give the reason in the report. With criteria 3 and 7 reworded: `… --spec-file .aidd/reports/<merged-spec-file> --replaces 3 --replaces 7 --at <time>`.
    Take `<time>` from `date -u +%Y-%m-%dT%H:%M:%SZ`. First run it without `--apply`, which
    checks the finding is completed, passing and unchanged and prints a `to apply, add:` line; then
    with `--apply`, those flags and the same `--at`. The command copies the finding's exact

@@ -28,6 +28,12 @@ All notable public aidd releases are documented here.
     - All worktrees of a repository share that exclude file. If you have a file of your own at such a path in one of your worktrees, aidd doesn't hide it: it copies nothing to that path and removes its own unchanged copies there.
     - A file that a run writes itself at such a path isn't lost with the run's worktree. `git status` doesn't show it there, so aidd looks for it before it removes the worktree, and saves it on `refs/aidd/kept/<run id>` or keeps the worktree. The run can't commit it with a plain `git add AGENTS.md`: Git refuses that as ignored.
 
+- `aidd records fold` refuses a new spec that drops something of the owner's. The text of `--spec-file` replaces the owner's whole spec, and until now only an empty one was refused: whoever passed only the new criteria deleted all the old ones, and the command reported success. That happened to two records in December, and both were restored. Now every numbered criterion of the old spec, and every paragraph around them, has to be in the new one, or the command names what is missing and writes nothing.
+    - Renumbering, new line breaks and added criteria are fine. A criterion counts with its following lines and sub-points, so one that is reworded or loses a sub-point is missing.
+    - `--replaces <number>` names a criterion you change or drop on purpose, by its old number, and can be given several times. `--replaces text` does the same for the text around the criteria, and `--replaces all` for the whole spec. The owner's fold note says what was replaced. A name that fits nothing that is missing is refused.
+    - An owner without numbered criteria is compared as a whole.
+    - The check and `--apply` both print how many criteria are kept, replaced and added.
+
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first.
 
 ## [3.14.0] - 2026-12-27

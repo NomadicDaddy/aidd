@@ -1,3 +1,4 @@
+import type { FoldReplacement } from 'aidd-shared/metadata/records/fold-spec';
 import type { RecordOperation } from 'aidd-shared/metadata/records/types';
 
 export const RECORDS_USAGE = `Usage: aidd records <operation> --project-dir <dir> [--apply] [--at <time>]
@@ -35,7 +36,11 @@ Operations:
       in or the reason nothing shipped when one is given; a record that waits for acceptance
       needs who accepted it and the evidence, and keeps both
   fold --finding <id> --into <id> --spec-file <file>
-      give the target the merged spec, then remove the completed finding and its mapping
+       [--replaces <number>|text|all]...
+      give the target the merged spec, then remove the completed finding and its mapping. The file
+      holds the target's whole new spec: a criterion or paragraph of the old one that is not in it
+      is refused, unless --replaces names it as changed or dropped on purpose, by its old number,
+      text (the text around the criteria) or all
   remove --feature <id>
       remove a record's folder and its roadmap mapping
 
@@ -54,7 +59,7 @@ const OPERATION_FLAGS: Record<RecordOperation, string[]> = {
 		'shipped-version',
 		'ships-nothing',
 	],
-	fold: ['finding', 'into', 'spec-file'],
+	fold: ['finding', 'into', 'replaces*', 'spec-file'],
 	intake: ['from', 'milestone'],
 	remove: ['feature'],
 };
@@ -168,6 +173,17 @@ export function parseRecordsArgs(argv: string[]): RecordsArgs {
 		throw new RecordsUsageError(`missing ${missing.map((name) => `--${name}`).join(', ')}`);
 	}
 	return args;
+}
+
+/** What each --replaces of a fold names. */
+export function foldReplacements(args: RecordsArgs): FoldReplacement[] {
+	return (args.flags.get('replaces') ?? []).map((value) => {
+		if (value === 'all' || value === 'text') return value;
+		if (/^\d+$/u.test(value)) return Number(value);
+		throw new RecordsUsageError(
+			`--replaces takes one criterion number, text or all, not ${value}`,
+		);
+	});
 }
 
 /** The single value of a flag, or undefined. */

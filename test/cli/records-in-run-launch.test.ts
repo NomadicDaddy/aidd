@@ -68,7 +68,7 @@ async function project(): Promise<string> {
 	await mkdir(join(dir, '.aidd', 'reports'), { recursive: true });
 	await writeFile(
 		join(dir, '.aidd', 'reports', 'fold-spec.txt'),
-		'1. Verify the grid.\n2. Verify a failed save names the note.',
+		'1. Verify the grid lists every note.\n2. Verify a note opens in the editor.\n3. Verify a failed save names the note.',
 	);
 	await writeFile(
 		join(dir, '.aidd', 'reports', 'notes-grid-notes.json'),

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { assessFoldSource } from './eligibility.ts';
+import { checkFoldedSpec, type FoldReplacement } from './fold-spec.ts';
 import { noteDate, recordChange, withNote } from './record-edit.ts';
 import { readRoadmapState, roadmapChange, roadmapEntry, withRoadmapEntry } from './roadmap-edit.ts';
 import {
@@ -48,7 +49,9 @@ export async function planRemove(snapshot: ProjectSnapshot, feature: string): Pr
 
 export interface FoldOptions {
 	finding: string;
-	/** The target's new spec: the caller's merge of the finding's requirements into it. */
+	/** What of the target's old spec the new one changes or drops on purpose. */
+	replaces?: FoldReplacement[];
+	/** The target's whole new spec: the old one with the finding's requirements merged into it. */
 	spec: string;
 	target: string;
 }
@@ -70,17 +73,20 @@ function foldedTarget(target: RawRecord, finding: RawRecord, input: FoldInput): 
 		spec: input.options.spec.trimEnd(),
 		updatedAt: input.now.toISOString(),
 	};
+	const replaced = input.replaced === null ? '' : ` ${input.replaced}`;
 	return withNote(
 		next,
 		`${noteDate(input.now)}: folded ${input.options.finding} ` +
 			`(sha256 ${input.sha256}); its record and roadmap mapping were removed. Its lasting ` +
-			`requirements are in this spec, and a finding's history in .aidd/findings-ledger.jsonl.`,
+			`requirements are in this spec, and a finding's history in .aidd/findings-ledger.jsonl.${replaced}`,
 	);
 }
 
 interface FoldInput {
 	now: Date;
 	options: FoldOptions;
+	/** The note's sentence on what was replaced on purpose, if anything was. */
+	replaced: null | string;
 	sha256: string;
 }
 
@@ -100,7 +106,8 @@ function requireEligible(snapshot: ProjectSnapshot, options: FoldOptions): strin
 
 /**
  * Plan `fold`: the finding's requirements land in the target (as the caller's merged spec), then
- * the finding's folder and roadmap mapping are removed. Only a completed, passing finding folds.
+ * the finding's folder and roadmap mapping are removed. Only a completed, passing finding folds,
+ * and only into a spec that keeps everything the target had, but for what `replaces` names.
  */
 export async function planFold(
 	snapshot: ProjectSnapshot,
@@ -110,12 +117,17 @@ export async function planFold(
 	const sha256 = requireEligible(snapshot, options);
 	const target = requireRecord(snapshot, options.target).value;
 	const finding = requireRecord(snapshot, options.finding).value;
-	const next = foldedTarget(target, finding, { now, options, sha256 });
+	const before = typeof target.spec === 'string' ? target.spec : '';
+	const spec = checkFoldedSpec(options.target, before, options.spec, options.replaces ?? []);
+	const next = foldedTarget(target, finding, { now, options, replaced: spec.note, sha256 });
 	const removal = await removalChanges(snapshot, options.finding);
 	return {
 		changes: [recordChange(snapshot, options.target, next), ...removal],
 		id: options.finding,
 		operation: 'fold',
-		summary: [`fold ${options.finding} into ${options.target}, then remove ${options.finding}`],
+		summary: [
+			`fold ${options.finding} into ${options.target}, then remove ${options.finding}`,
+			spec.summary,
+		],
 	};
 }

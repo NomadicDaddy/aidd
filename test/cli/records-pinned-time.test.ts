@@ -11,7 +11,7 @@ import { projectState, recordsProject } from '../_helpers/records-project.ts';
 
 const FINDING = 'remediation-20261201-say-what-failed';
 const SPEC =
-	'1. Verify the grid lists every note.\n2. Verify a note opens.\n3. Verify a failed save names the note.';
+	'1. Verify the grid lists every note.\n2. Verify a note opens in the editor.\n3. Verify a failed save names the note.';
 
 let spies: { mockRestore: () => void }[] = [];
 afterEach(() => {

@@ -26,6 +26,7 @@ import { resolve } from 'node:path';
 
 import {
 	flag,
+	foldReplacements,
 	parseRecordsArgs,
 	RECORDS_USAGE,
 	type RecordsArgs,
@@ -116,9 +117,11 @@ async function foldPlan(
 	args: RecordsArgs,
 	now: Date,
 ): Promise<RecordPlan> {
+	const replaces = foldReplacements(args);
 	const spec = await readFile(required(args, 'spec-file'), 'utf8');
 	const finding = required(args, 'finding');
-	return planFold(snapshot, { finding, spec, target: required(args, 'into') }, now);
+	const target = required(args, 'into');
+	return planFold(snapshot, { finding, replaces, spec, target }, now);
 }
 
 async function intakePlan(

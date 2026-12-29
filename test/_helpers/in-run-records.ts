@@ -98,7 +98,7 @@ export async function foldPlan(project: string): Promise<RecordPlan> {
 		await readProjectSnapshot(project),
 		{
 			finding: 'remediation-20261201-say-what-failed',
-			spec: '1. Verify the grid.\n2. Verify a failed save names the note.',
+			spec: '1. Verify the grid lists every note.\n2. Verify a note opens in the editor.\n3. Verify a failed save names the note.',
 			target: 'notes-grid',
 		},
 		NOW,

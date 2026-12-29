@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { runs } from '../../backend/src/db/schema.ts';
@@ -77,7 +78,7 @@ describe('a session that holds its work', () => {
 			const waiting: SessionOutcome = {
 				kind: 'ready_for_review',
 				parkedRecords: [],
-				reason: `Work is held for review on ${pin.branch} at ${second.slice(0, 10)}.`,
+				reason: 'Built, and kept apart until somebody has looked at it.',
 			};
 			expect(await metrics(h, session.id)).toMatchObject({
 				outcome: waiting.kind,
@@ -113,8 +114,11 @@ describe('a session that holds its work', () => {
 		await withHeldPipeline(async (h) => {
 			const session = await h.launch(TWO_STEPS, true);
 			await launched(h, 1);
-			const head = await holdWork(h, 1, ONE);
+			await holdWork(h, 1, ONE);
 			await launched(h, 2);
+			const parked = join(h.projectDir, '.aidd/features/two/feature.json');
+			const record = JSON.parse(await readFile(parked, 'utf8')) as object;
+			await writeFile(parked, JSON.stringify({ ...record, status: 'waiting_approval' }));
 			const summary =
 				'coding parked two (live verification blocked); 0 incomplete feature(s) remain; parked_work: two was parked, not completed';
 			await h.db.update(runs).set({ summary }).where(eq(runs.id, 'run_2'));
@@ -124,10 +128,10 @@ describe('a session that holds its work', () => {
 				worktreeMergeStatus: 'noop',
 			});
 			await ended(h, session.id, 'completed');
-			const { branch } = await pinOf(h);
 			expect(await metrics(h, session.id)).toMatchObject({
 				outcome: 'waits_for_decision',
-				outcomeReason: `two is parked: live verification blocked; work is held for review on ${branch} at ${head.slice(0, 10)}.`,
+				outcomeReason:
+					'two is parked: live verification blocked; the rest is built, and kept apart until somebody has looked at it.',
 				parkedRecords: ['two'],
 			});
 		});

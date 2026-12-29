@@ -70,6 +70,7 @@ describe('normalizeCardOrder', () => {
 	test('returns the full default order for empty input', () => {
 		expect(normalizeCardOrder([])).toEqual([
 			'waiting-approval',
+			'recent-sessions',
 			'director-queue',
 			'feature-queue',
 			'active-runs',
@@ -77,7 +78,6 @@ describe('normalizeCardOrder', () => {
 			'feature-status',
 			'fleet-maturity',
 			'recent-activity',
-			'recent-sessions',
 			'project-health',
 		]);
 	});
@@ -96,6 +96,7 @@ describe('normalizeCardOrder', () => {
 		// cards it predates are inserted at their default index.
 		expect(normalizeCardOrder(storedOrder)).toEqual([
 			'active-runs',
+			'recent-sessions',
 			'feature-summary',
 			'feature-queue',
 			'feature-status',
@@ -103,7 +104,6 @@ describe('normalizeCardOrder', () => {
 			'director-queue',
 			'fleet-maturity',
 			'recent-activity',
-			'recent-sessions',
 			'waiting-approval',
 		]);
 
@@ -133,7 +133,7 @@ describe('normalizeCardOrder', () => {
 		const withoutFeatureStatus = DASHBOARD_CARD_IDS.filter((id) => id !== 'feature-status');
 		const result = normalizeCardOrder(withoutFeatureStatus);
 		expect(result).toEqual([...DASHBOARD_CARD_IDS]);
-		expect(result.indexOf('feature-status')).toBe(5);
+		expect(result.indexOf('feature-status')).toBe(6);
 	});
 
 	test('preserves a full custom permutation', () => {

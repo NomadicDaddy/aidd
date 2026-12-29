@@ -291,6 +291,7 @@ describe('the dashboard keeps the cards it already had', () => {
 	test('a seven-card layout stored before these cards existed keeps its order and gains them', () => {
 		expect(cards.storedSevenCardOrder).toEqual([
 			'active-runs',
+			'recent-sessions',
 			'feature-summary',
 			'feature-queue',
 			'feature-status',
@@ -298,7 +299,6 @@ describe('the dashboard keeps the cards it already had', () => {
 			'director-queue',
 			'fleet-maturity',
 			'recent-activity',
-			'recent-sessions',
 			'waiting-approval',
 		]);
 	});

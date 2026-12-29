@@ -70,15 +70,12 @@ describe('what a finished session came to', () => {
 		);
 	});
 
-	test('ready_for_review names the branch and its short head', () => {
+	test('ready_for_review says so in plain words, with no branch or commit', () => {
 		expect(outcome({ held: HELD })).toEqual({
 			kind: 'ready_for_review',
 			parkedRecords: [],
-			reason: 'Work is held for review on aidd/run-run_1 at 0123456789.',
+			reason: 'Built, and kept apart until somebody has looked at it.',
 		});
-		expect(outcome({ held: { branch: 'aidd/run-run_1' } })?.reason).toBe(
-			'Work is held for review on aidd/run-run_1.',
-		);
 	});
 
 	test("waits_for_decision names the parked record and the run's reason", () => {
@@ -98,6 +95,33 @@ describe('what a finished session came to', () => {
 			kind: 'waits_for_decision',
 			reason: 'Step "Run coding" stopped for a person: Which key should it use?',
 		});
+	});
+
+	test('a parked record that was decided since is no longer waited for', () => {
+		const settled = new Set(['add-login']);
+		const runs = [run('run_1', { summary: PARKED })];
+		expect(outcome({ runs, settled })).toMatchObject({ kind: 'done', parkedRecords: [] });
+		expect(outcome({ held: HELD, runs, settled })?.kind).toBe('ready_for_review');
+		expect(outcome({ runs, settled: new Set(['other']) })?.kind).toBe('waits_for_decision');
+	});
+
+	test('a step that failed only because it needs an answer waits for it', () => {
+		const asked = run('run_2', {
+			status: 'failed',
+			stopReason: 'blocked_needs_user_input',
+			summary: 'Which key should it use?',
+		});
+		const failed = step(2, { errorMessage: 'needs a person', status: 'failed' });
+		const runs = [run('run_1'), asked];
+		for (const status of ['failed', 'completed_with_failures'])
+			expect(outcome({ runs, status, steps: [step(1), failed] })).toMatchObject({
+				kind: 'waits_for_decision',
+				reason: 'Step "Review" stopped for a person: Which key should it use?',
+			});
+		// Another step failed by itself, and somebody stopped it: both stay what they are.
+		const broke = step(1, { errorMessage: 'exit 2', status: 'failed' });
+		expect(outcome({ runs, status: 'failed', steps: [broke, failed] })?.kind).toBe('failed');
+		expect(outcome({ runs, status: 'stopped', steps: [failed] })?.kind).toBe('stopped');
 	});
 
 	test('a failure names the failed step', () => {
@@ -154,7 +178,7 @@ describe('when two outcomes fit', () => {
 		expect(outcome({ held: HELD, runs: parked })).toEqual({
 			kind: 'waits_for_decision',
 			parkedRecords: ['add-login'],
-			reason: 'add-login is parked: live verification blocked; work is held for review on aidd/run-run_1 at 0123456789.',
+			reason: 'add-login is parked: live verification blocked; the rest is built, and kept apart until somebody has looked at it.',
 		});
 	});
 

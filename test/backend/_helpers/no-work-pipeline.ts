@@ -140,7 +140,7 @@ export async function seedSession(
 export async function seedStepRow(
 	db: WebDatabase,
 	sequenceNumber: number,
-	status: 'completed' | 'skipped',
+	status: 'completed' | 'failed' | 'skipped',
 	runId: null | string,
 ): Promise<void> {
 	const step = RECIPE.steps[sequenceNumber - 1];

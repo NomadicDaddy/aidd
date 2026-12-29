@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { RecipeDefinition } from '../../backend/src/types.ts';
 import type { SessionOutcome } from '../../shared/src/pipeline/sessionOutcomeLabels.ts';
 
+import { pipelineStepResults } from '../../backend/src/db/schema.ts';
 import { dumpSessionMetrics } from '../../backend/src/services/pipeline/sessionMetricsDump.ts';
 import { sessionMetricsFilePath } from '../../backend/src/services/pipeline/sessionMetricsPath.ts';
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
@@ -42,7 +43,15 @@ async function writeLedger(projectDir: string, line: Ledger): Promise<void> {
 	await writeFile(join(projectDir, '.aidd', 'runs.jsonl'), `${lines.join('\n')}\n`);
 }
 
-// A project whose coding run ended this way, with this line in its run ledger.
+async function writeRecord(projectDir: string, status: string): Promise<void> {
+	const dir = join(projectDir, '.aidd', 'features', 'add-login');
+	await mkdir(dir, { recursive: true });
+	const record = { id: 'add-login', passes: status === 'completed', status, title: 'Add login' };
+	await writeFile(join(dir, 'feature.json'), JSON.stringify(record));
+}
+
+// A project whose coding run ended this way, with this line in its run ledger and the record it
+// parked still waiting.
 async function withPipeline(
 	coding: RunEnding,
 	ledger: Ledger | undefined,
@@ -50,6 +59,7 @@ async function withPipeline(
 ): Promise<void> {
 	const projectDir = await testTempDir('aidd-session-outcome-');
 	if (ledger !== undefined) await writeLedger(projectDir, ledger);
+	await writeRecord(projectDir, 'waiting_approval');
 	const h = noWorkPipeline(projectDir, coding);
 	try {
 		await use(h);
@@ -202,7 +212,45 @@ describe('the outcome of a session', () => {
 		});
 	});
 
-	test('names the held branch from the run when no pin can be read', async () => {
+	test('stops waiting once the parked record is decided or gone', async () => {
+		await withPipeline({}, undefined, async (h) => {
+			await seedSession(h, { completedAt: 5, status: 'completed' });
+			await insertRun(h.db, h.projectPath, 'run_1', PARKED);
+			await seedStepRow(h.db, 1, 'completed', 'run_1');
+			const kind = async () => (await h.report.getSession(SESSION_ID))?.outcome?.kind;
+			for (const status of ['blocked', 'waiting_approval', 'awaiting_acceptance']) {
+				await writeRecord(h.projectPath, status);
+				expect(await kind()).toBe('waits_for_decision');
+			}
+			for (const status of ['backlog', 'deferred', 'completed']) {
+				await writeRecord(h.projectPath, status);
+				expect(await kind()).toBe('done');
+			}
+			await removeTempTree(join(h.projectPath, '.aidd', 'features'));
+			expect(await kind()).toBe('done');
+		});
+	});
+
+	test('hides a key in a stored error, of the session and of a step', async () => {
+		await withPipeline({}, undefined, async (h) => {
+			const key = `sk-${'a1B2'.repeat(6)}`;
+			await seedSession(h, {
+				completedAt: 5,
+				errorMessage: `refused ${key}`,
+				status: 'failed',
+			});
+			await seedStepRow(h.db, 1, 'failed', null);
+			await h.db.update(pipelineStepResults).set({ errorMessage: `refused ${key}` });
+			const report = await h.report.getReport(SESSION_ID);
+			for (const shown of [
+				report?.session.errorMessage,
+				report?.stepResults[0]?.errorMessage,
+			])
+				expect(shown).toBe('refused [REDACTED]');
+		});
+	});
+
+	test('is ready for review from the run itself when no pin can be read', async () => {
 		await withPipeline({}, undefined, async (h) => {
 			await seedSession(h, { completedAt: 5, status: 'completed' });
 			await insertRun(h.db, h.projectPath, 'run_1', {
@@ -213,7 +261,7 @@ describe('the outcome of a session', () => {
 			// The project is no git repository, so its held pins can't be listed.
 			expect((await h.report.getSession(SESSION_ID))?.outcome).toMatchObject({
 				kind: 'ready_for_review',
-				reason: 'Work is held for review on aidd/run-run_1.',
+				reason: 'Built, and kept apart until somebody has looked at it.',
 			});
 		});
 	});

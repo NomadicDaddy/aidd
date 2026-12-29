@@ -19,6 +19,19 @@ import { touchTargetTextClass } from '../../lib/touchTarget.ts';
 
 const MAX_ITEMS = 5;
 
+function waitsForSomebody({ outcome }: PipelineSessionRecord): boolean {
+	return outcome?.kind === 'ready_for_review' || outcome?.kind === 'waits_for_decision';
+}
+
+// Every session that waits for somebody, then the newest others while there is room, so nothing that
+// waits falls off the card because five more sessions have finished since.
+function shownSessions(sessions: PipelineSessionRecord[]): PipelineSessionRecord[] {
+	const finished = sessions.filter((session) => session.outcome !== null);
+	const waiting = finished.filter(waitsForSomebody);
+	const others = finished.filter((session) => !waitsForSomebody(session));
+	return [...waiting, ...others.slice(0, Math.max(0, MAX_ITEMS - waiting.length))];
+}
+
 function SessionRow({ session }: { session: PipelineSessionRecord }) {
 	const explanation = sessionExplanation(session);
 	return (
@@ -35,7 +48,7 @@ function SessionRow({ session }: { session: PipelineSessionRecord }) {
 					<span className="truncate text-muted-foreground">{session.projectName}</span>
 				</div>
 				<span className="shrink-0 text-xs text-muted-foreground">
-					<RelativeAge value={session.completedAt ?? session.startedAt} />
+					<RelativeAge compact value={session.completedAt ?? session.startedAt} />
 				</span>
 			</div>
 			{explanation === null ? null : (
@@ -82,12 +95,12 @@ function NoSessions({ isError, isLoading, onRetry }: SessionsQuery) {
 	);
 }
 
-/** The latest finished pipeline sessions, each with what it came to. */
+/** Finished pipeline sessions, each with what it came to: those that wait for somebody first. */
 export function RecentSessionsCard({
 	sessions,
 	...query
 }: { sessions: PipelineSessionRecord[] } & SessionsQuery) {
-	const finished = sessions.filter((session) => session.outcome !== null).slice(0, MAX_ITEMS);
+	const shown = shownSessions(sessions);
 	return (
 		<Card variant="panel">
 			<CardHeader
@@ -97,7 +110,7 @@ export function RecentSessionsCard({
 						<ArrowRight className="h-3.5 w-3.5" />
 					</Link>
 				}
-				description="The newest finished pipeline sessions, and what each one waits for."
+				description="What waits for you first, then the newest finished pipeline sessions."
 				icon={<Workflow className={`h-4 w-4 ${toneText.teal}`} />}
 				title="Recent Sessions"
 			/>
@@ -105,11 +118,11 @@ export function RecentSessionsCard({
 				ariaLabel="Recent pipeline sessions"
 				className={`-mx-2 px-2 ${tableMeasureClass}`}
 				scrollerClassName="text-sm">
-				{finished.length > 0 ? (
+				{shown.length > 0 ? (
 					<ul
 						aria-label="Recent pipeline session outcomes"
 						className="divide-y divide-border">
-						{finished.map((session) => (
+						{shown.map((session) => (
 							<SessionRow key={session.id} session={session} />
 						))}
 					</ul>

@@ -1,3 +1,5 @@
+import { scrubSecrets } from 'aidd-shared/lib/secretScrubber';
+
 import type {
 	PipelineExecutionIdentity,
 	PipelineSessionRecord,
@@ -7,6 +9,11 @@ import type {
 	PipelineStepStatus,
 } from '../../types.ts';
 import type { PipelineSessionRow, PipelineStepResultRow } from './types.ts';
+
+// An error the panel threw itself is stored as it was thrown, and older rows can hold one, so a
+// secret is hidden where the row is read.
+const shownError = (message: null | string): null | string =>
+	message === null ? null : scrubSecrets(message);
 
 function sessionLaunchIdentities(row: PipelineSessionRow): PipelineExecutionIdentity[] {
 	const identity: PipelineExecutionIdentity = {
@@ -62,7 +69,7 @@ export function toSessionRecord(
 		completedAt: row.completedAt,
 		completedTopLevelSteps: progress.completed,
 		durationMs: row.durationMs,
-		errorMessage: row.errorMessage,
+		errorMessage: shownError(row.errorMessage),
 		executionIdentities:
 			executionIdentities.length > 0 ? executionIdentities : sessionLaunchIdentities(row),
 		id: row.id,
@@ -97,7 +104,7 @@ export function toStepResultRecord(
 		depth: row.depth,
 		displayOrder: row.displayOrder,
 		durationMs: row.durationMs,
-		errorMessage: row.errorMessage,
+		errorMessage: shownError(row.errorMessage),
 		executionIdentity,
 		exitCode: row.exitCode,
 		id: row.id,

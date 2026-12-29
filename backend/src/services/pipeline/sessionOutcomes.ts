@@ -6,6 +6,7 @@ import {
 } from 'aidd-shared/pipeline/sessionOutcome';
 import { type SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import { heldWorktrees } from 'aidd-shared/runs/held-session';
+import { parkedRecords } from 'aidd-shared/runs/parked-work';
 import { asc, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -14,6 +15,7 @@ import type { PipelineSessionRow } from './types.ts';
 import { pipelineStepResults, runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { isActiveSessionStatus } from './helpers.ts';
+import { settledRecordLookup } from './settledRecords.ts';
 
 type EndedSession = Pick<PipelineSessionRow, 'errorMessage' | 'id' | 'projectPath' | 'status'>;
 
@@ -71,8 +73,9 @@ async function heldBranch(
 }
 
 /**
- * What each finished session came to, worked out from its steps, its runs and its hold as they
- * stand now, so a session whose branch has landed since reads as done.
+ * What each finished session came to, worked out from its steps, its runs, its hold and the records
+ * its runs parked as they stand now, so a session whose branch has landed, or whose record was
+ * decided since, reads as done.
  * @param db The web database.
  * @param sessions The sessions to answer for, with the status each ended with.
  * @returns Outcomes by session id; a session that still runs is absent.
@@ -89,6 +92,7 @@ export async function loadSessionOutcomes(
 		db.select().from(pipelineStepResults).where(inArray(pipelineStepResults.sessionId, ids)),
 		loadRuns(db, ids),
 	]);
+	const settledOf = settledRecordLookup();
 	const pinsByProject = new Map<string, HeldPins>();
 	const pinsOf = (projectPath: string): HeldPins => {
 		const pins = pinsByProject.get(projectPath) ?? readPins(projectPath);
@@ -97,10 +101,12 @@ export async function loadSessionOutcomes(
 	};
 	for (const session of ended) {
 		const own = sessionRuns.filter((run) => run.sessionId === session.id);
+		const named = own.flatMap((run) => parkedRecords(run.summary)).map(({ id }) => id);
 		const outcome = deriveSessionOutcome({
 			errorMessage: session.errorMessage,
 			held: await heldBranch(own, () => pinsOf(session.projectPath)),
 			runs: own,
+			settled: await settledOf(session.projectPath, named),
 			status: session.status,
 			steps: steps.filter((step) => step.sessionId === session.id),
 		});

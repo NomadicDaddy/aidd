@@ -6,6 +6,7 @@ import { resilientLocalStorage } from './persistStorage.ts';
 
 export const DASHBOARD_CARD_IDS = [
 	'waiting-approval',
+	'recent-sessions',
 	'director-queue',
 	'feature-queue',
 	'active-runs',
@@ -13,7 +14,6 @@ export const DASHBOARD_CARD_IDS = [
 	'feature-status',
 	'fleet-maturity',
 	'recent-activity',
-	'recent-sessions',
 	'project-health',
 ] as const;
 

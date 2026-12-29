@@ -41,7 +41,7 @@ function session(
 	};
 }
 
-const held = session('ready_for_review', 'Work is held for review on aidd/run-1 at 0123456789.');
+const held = session('ready_for_review', 'Built, and kept apart until somebody has looked at it.');
 const waits = session('waits_for_decision', 'add-login is parked: no app.', { parkedWorkRuns: 1 });
 const failed = session('failed', 'Step "Review" failed: exit 2.', {
 	errorMessage: 'exit 2\nIts work was kept on aidd/run-1.',
@@ -93,7 +93,7 @@ describe('the sentence for a session', () => {
 
 // Out of process, as the other card tests render: there is no DOM here, and `frontend/` is where
 // React and the router resolve.
-function render(): { card: string; empty: string; report: string; table: string } {
+function render(): { card: string; crowded: string; empty: string; report: string; table: string } {
 	const script = `
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement as h } from 'react';
@@ -110,6 +110,7 @@ const card = (list) => render(h(RecentSessionsCard, {
 const noop = () => {};
 console.log(JSON.stringify({
 	card: card(sessions),
+	crowded: card([...Array.from({ length: 7 }, (_, at) => ({ ...sessions[3], id: 'pipe_new_' + at })), ...sessions]),
 	empty: card([sessions[1]]),
 	report: render(h(SessionSummaryCard, {
 		now: 5000, report: { recipeSteps: [], session: sessions[0], stepResults: [] } })),
@@ -136,7 +137,7 @@ describe('the pages that show a session', () => {
 
 	test('the Runs table shows the outcome and its sentence', () => {
 		expect(pages.table).toContain('Ready for your look');
-		expect(pages.table).toContain('Work is held for review on aidd/run-1 at 0123456789.');
+		expect(pages.table).toContain('Built, and kept apart until somebody has looked at it.');
 		expect(pages.table).toContain('Waits for a decision');
 		// "Waits for a decision" already says what the parked count would.
 		expect(pages.table).not.toContain('1 parked');
@@ -145,7 +146,7 @@ describe('the pages that show a session', () => {
 
 	test('the session page shows both, and draws no green bar over work that waits', () => {
 		expect(pages.report).toContain('Ready for your look');
-		expect(pages.report).toContain('Work is held for review on aidd/run-1 at 0123456789.');
+		expect(pages.report).toContain('Built, and kept apart until somebody has looked at it.');
 		expect(pages.report).not.toContain('emerald');
 	});
 
@@ -156,5 +157,12 @@ describe('the pages that show a session', () => {
 		}
 		expect(pages.card).not.toContain('pipe_null');
 		expect(pages.empty).toContain('No finished pipeline sessions yet.');
+	});
+
+	test('what waits for somebody stands first on the card, however much finished since', () => {
+		const order = [...pages.crowded.matchAll(/href="\/pipeline-sessions\/([^"]+)"/gu)].map(
+			(match) => match[1],
+		);
+		expect(order).toEqual([held.id, waits.id, 'pipe_new_0', 'pipe_new_1', 'pipe_new_2']);
 	});
 });

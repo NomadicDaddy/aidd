@@ -118,6 +118,8 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 							    row's existing second line; Project gains 1rem so a project name stops
 							    breaking mid-word, and the table's floor drops by the 5rem Name gained, so the
 							    table fits its card beside the console instead of scrolling Actions away.
+							    From 64rem of card on, Status takes 4rem back from Name, for the sentence
+							    under a finished session's badge (Jimmy #125681).
 							    Below 75rem of card, Project and Kind fold onto the name cell's date line
 							    (wideOnlyColumnClass). That is why the widths sit on the header cells rather
 							    than a colgroup: a hidden <th> drops its column, a <col> cannot be hidden. */}
@@ -142,7 +144,9 @@ export function UnifiedExecutionTable(props: UnifiedExecutionTableProps) {
 									<th className="w-60 px-3 py-3" scope="col">
 										Model
 									</th>
-									<th className="w-36 px-3 py-3" scope="col">
+									<th
+										className="w-36 px-3 py-3 @min-[64rem]/execution:w-52"
+										scope="col">
 										Status
 									</th>
 									<th className="w-22 px-3 py-3" scope="col">

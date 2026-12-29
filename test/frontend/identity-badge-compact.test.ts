@@ -180,7 +180,7 @@ describe('execution identity survives a narrow column', () => {
 		// <col> could not be hidden (remediation-20261115-runs-table-row-space, Phillip #52870).
 		expect(table).not.toContain('<colgroup>');
 		expect(table).toContain('<th className="w-60 px-3 py-3" scope="col">');
-		expect(table).toContain('<th className="w-36 px-3 py-3" scope="col">');
+		expect(table).toContain('className="w-36 px-3 py-3 @min-[64rem]/execution:w-52"');
 		expect(table).not.toContain('w-[23%]');
 		expect(table).not.toContain('w-[20%]');
 		expect(table).not.toContain('w-[17%]');

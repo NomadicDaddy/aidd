@@ -20,6 +20,8 @@ export interface SessionOutcomeInput {
 	/** The branch the session's work is held on. `head` is missing when it could not be read. */
 	held?: { branch: string; head?: string } | undefined;
 	runs: readonly OutcomeRun[];
+	/** Records a run parked that wait for nobody anymore: decided since, or gone. */
+	settled?: ReadonlySet<string> | undefined;
 	status: string;
 	steps: readonly OutcomeStep[];
 }
@@ -31,7 +33,7 @@ interface Facts extends SessionOutcomeInput {
 }
 
 const FRAGMENT_LIMIT = 300;
-const SHORT_COMMIT = 10;
+const HELD_REASON = 'Built, and kept apart until somebody has looked at it';
 const ENDED = new Set(['completed', 'completed_with_failures', 'failed', 'stopped']);
 
 function clip(text: string): string {
@@ -90,12 +92,15 @@ function partialReason({ deciding }: Facts): string {
 	return withCause(names, firstLine(failed.at(-1)?.errorMessage));
 }
 
-function heldAt({ branch, head }: NonNullable<SessionOutcomeInput['held']>): string {
-	return head === undefined ? branch : `${branch} at ${head.slice(0, SHORT_COMMIT)}`;
-}
-
 function needsUser(run: OutcomeRun): boolean {
 	return run.stopReason === 'blocked_needs_user_input';
+}
+
+// Whether every step that failed did so only because its run needs an answer from a person.
+function failedOnlyForAnswer({ deciding, runs }: Facts): boolean {
+	const asked = new Set(runs.filter(needsUser).map((run) => run.id));
+	const failed = deciding.filter((step) => step.status === 'failed');
+	return failed.length > 0 && failed.every(({ runId }) => runId !== null && asked.has(runId));
 }
 
 function decisionReason({ held, parked, runs, steps }: Facts): string {
@@ -108,7 +113,10 @@ function decisionReason({ held, parked, runs, steps }: Facts): string {
 		...parked.map(({ id, reason }) => `${id} is parked: ${oneLine(reason)}`),
 		...stops,
 	];
-	const work = held === undefined ? [] : [`work is held for review on ${heldAt(held)}`];
+	const work =
+		held === undefined
+			? []
+			: ['the rest is built, and kept apart until somebody has looked at it'];
 	return [...waits, ...work].join('; ');
 }
 
@@ -153,15 +161,16 @@ function endedShort(facts: Facts): Resolved | undefined {
 }
 
 // When several fit, the first of these wins: stopped, failed, completed_with_failures,
-// waits_for_decision, ready_for_review, no_work, done.
+// waits_for_decision, ready_for_review, no_work, done. A session whose only failure is a run that
+// needs an answer waits for that answer; it didn't fail.
 function resolve(facts: Facts): Resolved {
-	const { held, parked, runs } = facts;
-	const short = endedShort(facts);
+	const { held, parked, runs, status } = facts;
+	const short =
+		status !== 'stopped' && failedOnlyForAnswer(facts) ? undefined : endedShort(facts);
 	if (short !== undefined) return short;
 	if (parked.length > 0 || runs.some(needsUser))
 		return { kind: 'waits_for_decision', reason: decisionReason(facts) };
-	if (held !== undefined)
-		return { kind: 'ready_for_review', reason: `Work is held for review on ${heldAt(held)}` };
+	if (held !== undefined) return { kind: 'ready_for_review', reason: HELD_REASON };
 	const idle = noWorkRun(facts);
 	if (idle !== undefined)
 		return {
@@ -182,6 +191,7 @@ export function deriveSessionOutcome(input: SessionOutcomeInput): SessionOutcome
 		...new Map(
 			input.runs
 				.flatMap((run) => parkedRecords(run.summary))
+				.filter(({ id }) => input.settled?.has(id) !== true)
 				.map((record) => [record.id, record]),
 		).values(),
 	];

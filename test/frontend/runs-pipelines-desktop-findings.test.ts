@@ -34,7 +34,7 @@ describe('runs, pipelines, identity lab, and diary desktop findings', () => {
 		expect(table).toContain('<th className="py-3 pr-3 pl-4" scope="col">');
 		// Kind and Status hold one badge each, so 9rem; their extras wrap onto the row's second
 		// line (remediation-20261115-runs-table-row-space, Phillip #52870).
-		expect(table).toContain('<th className="w-36 px-3 py-3" scope="col">');
+		expect(table).toContain('className="w-36 px-3 py-3 @min-[64rem]/execution:w-52"');
 		expect(table).not.toContain('w-48');
 		expect(table).toContain('<th className="w-32 py-3 pr-4 pl-3" scope="col">');
 		expect(runRow).toContain('flex flex-wrap items-center gap-x-1.5 gap-y-1');

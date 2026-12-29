@@ -191,7 +191,8 @@ Audit runs restrict those copies to `.aidd/`; other runs honor their write allow
   isn't a Git repository. When the shared file changes, the next run updates its copy. A file aidd
   has no entry for is yours, even with the same content, and so is a copy you have changed: aidd
   neither overwrites nor hides it, and the run names it in a warning. That includes copies made
-  before aidd kept this list, and the copies in a project folder you have renamed or moved since. Delete such a file if you want aidd to copy and update it again.
+  before aidd kept this list, and the copies in a project folder you have renamed or moved since.
+  Delete such a file if you want aidd to copy and update it again.
 - **Your project's rules win.** aidd never copies over a file Git tracks. Where a rule such as
   `!AGENTS.md` shows the path to Git, the file isn't copied, and a copy aidd made earlier is removed.
   When aidd can't write the exclude file, it goes on without the copies it can't hide. The run says so
@@ -203,6 +204,11 @@ Audit runs restrict those copies to `.aidd/`; other runs honor their write allow
   the worktree: it saves the file on `refs/aidd/kept/<run id>`, or keeps the worktree and says why.
   A plain `git add` of that file is refused as ignored, so the run's commits don't hold it. Take it
   from the ref, for example with `git show refs/aidd/kept/<run id>:AGENTS.md`, or from the worktree.
+- **Keep `aidd-shared-copies.json` if you copy a shared file into a nested `.aidd` folder,** such as
+  `docs/.aidd/`. Without the list, aidd can't tell that file's line from one for a staged skill
+  reference. The line then stays, also over a file of your own, and a file a run wrote there can be
+  lost with its worktree. Everywhere else no file is lost with the list; aidd's own copies then
+  only count as yours.
 
 Deploy configuration (a `Dockerfile`, `wrangler.toml`, CI workflow, …) is never emitted
 autonomously. It comes only from the `deployment-readiness` skill — a code-changing

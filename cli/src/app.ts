@@ -1,7 +1,7 @@
 import { startMcpServer, startWebServer } from 'aidd-backend';
 import { ArgsError, parseArgs } from 'aidd-shared/args/index';
 import { createBackend } from 'aidd-shared/backends/factory';
-import { resolveConfig, type ResolvedConfig } from 'aidd-shared/config';
+import { resolveConfig } from 'aidd-shared/config';
 import { modeToSurface, setAiCallLogDir } from 'aidd-shared/lib/aiCallLog';
 import { createFeatureLeaseService } from 'aidd-shared/metadata/feature-leases';
 import { runStopFilePath } from 'aidd-shared/metadata/paths';
@@ -31,6 +31,7 @@ import { CliActiveRunHeartbeat } from './orchestrator/active-run-heartbeat.ts';
 import { installCrashFinalizer } from './orchestrator/crash-finalizer.ts';
 import { runOrchestrator } from './orchestrator/orchestrator.ts';
 import { createRunAiSummarizer } from './orchestrator/run/ai-summary.ts';
+import { configDeps } from './orchestrator/run/config-deps.ts';
 import { createMergeResolver } from './orchestrator/run/merge-resolver.ts';
 import {
 	prepareWorktreeRun,
@@ -238,7 +239,6 @@ export async function run(argv: string[]): Promise<number> {
 				plan.worktree && plan.mode !== 'audit'
 					? new FileAiddStore(plan.worktree.dir)
 					: store;
-			const scoringRoots = resolveScoringRoots(config);
 			const aiSummarizer = createRunAiSummarizer(config, rootDir);
 			const resolveConflict = createMergeResolver({
 				backend,
@@ -250,7 +250,7 @@ export async function run(argv: string[]): Promise<number> {
 				...(aiSummarizer ? { aiSummarizer } : {}),
 				backend,
 				...(stagedReferences ? { stagedReferences } : {}),
-				dataDir: config.web.dataDir,
+				...configDeps(config, plan.projectDir, rootDir),
 				...(featureLeases ? { featureLeases } : {}),
 				...(worktreeRun
 					? worktreeOrchestratorDeps(
@@ -265,7 +265,6 @@ export async function run(argv: string[]): Promise<number> {
 				source: externalSource ?? 'cli',
 				store: runStore,
 				...(heartbeat ? { observer: heartbeat.observer, runId: heartbeat.id } : {}),
-				...(scoringRoots.length > 0 ? { scoringRoots } : {}),
 			});
 			return code;
 		} catch (err) {
@@ -290,11 +289,4 @@ export async function run(argv: string[]): Promise<number> {
 		// Every return and throw; after a hard death the next contender clears the claim.
 		await checkout?.release();
 	}
-}
-
-function resolveScoringRoots(config: ResolvedConfig): string[] {
-	const roots = new Set<string>();
-	if (config.applicationsRoot) roots.add(config.applicationsRoot);
-	for (const root of config.web.allowedRoots) roots.add(root);
-	return [...roots];
 }

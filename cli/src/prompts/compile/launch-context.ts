@@ -22,6 +22,8 @@ export interface AppLaunchContext {
 	/** As probed just before the iteration's prompt was compiled. `unknown` means no probe ran;
 	 * the prompt then states the address without asserting whether it answers. */
 	appUrlStatus?: AppUrlStatus;
+	/** Set when no panel launched the run, so nobody but a person starts the app at `appUrl`. */
+	personStartsApp?: boolean;
 }
 
 export interface LaunchContextOptions extends AppLaunchContext {
@@ -80,7 +82,14 @@ function renderLiveApp(appUrl: string): string {
 // this iteration. State the failure up front and route straight to the park. When the panel that
 // launched the run tried to bring the app up and could not, its reason is stated too: the agent
 // then knows the start was already attempted, and why it failed.
-function renderUnreachableApp(appUrl: string, reason: string | undefined): string {
+// A run started from a terminal has no panel to start the app, so it says who has to.
+function renderUnreachableApp(options: AppLaunchContext, appUrl: string): string {
+	const reason = options.appUnavailableReason;
+	const starter = options.personStartsApp
+		? 'aidd does not start the app for a run launched from a terminal: the person who launches ' +
+			'it has to start the app first, so say that where you document the blocker. Starting ' +
+			"it is not this session's job"
+		: "Starting the app is aidd's job, not this session's";
 	const tried = reason
 		? ` When aidd launched this run it could not bring the app up: ${reason.trim()}.`
 		: '';
@@ -90,8 +99,7 @@ function renderUnreachableApp(appUrl: string, reason: string | undefined): strin
 		`is **blocked** for this iteration. Treat that as established fact, not something to ` +
 		`re-investigate:\n\n` +
 		`- Do **not** start, restart, or rebuild a server to revive it, and do **not** scan other ` +
-		`ports or hunt for a listening process. Starting the app is aidd's job, not this ` +
-		`session's, and no other port is a substitute. A test, QC, or release script that manages a server as part ` +
+		`ports or hunt for a listening process. ${starter}, and no other port is a substitute. A test, QC, or release script that manages a server as part ` +
 		`of its own run is not an attempt to revive this address — run it when the task calls ` +
 		`for it.\n` +
 		`- One confirming \`curl\` is the entire budget for re-checking. If it answers now, proceed ` +
@@ -151,12 +159,12 @@ function renderBlockedApp(reason: string): string {
 }
 
 function renderApp(options: AppLaunchContext): string | undefined {
-	const { appBlockedReason, appStart, appUnavailableReason, appUrl, appUrlStatus } = options;
+	const { appBlockedReason, appStart, appUrl, appUrlStatus } = options;
 	if (appBlockedReason) return renderBlockedApp(appBlockedReason);
 	if (!appUrl) return undefined;
 	if (appStart) return renderStartableApp(appStart, appUrl);
 	return appUrlStatus === 'unreachable'
-		? renderUnreachableApp(appUrl, appUnavailableReason)
+		? renderUnreachableApp(options, appUrl)
 		: renderLiveApp(appUrl);
 }
 

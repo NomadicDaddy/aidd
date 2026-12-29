@@ -39,12 +39,12 @@ const backgroundResultPattern = /\b(?:running|moved|started)\b[^\n]{0,40}\bbackg
 /** Shell tools the shared pattern doesn't know: Grok's, Cline's, and Claude Code's on Windows. */
 const otherShellToolPattern = /^(powershell|run_commands|run_terminal_command)$/i;
 
-function isShellTool(tool: string): boolean {
+export function isShellTool(tool: string): boolean {
 	return bashToolPattern.test(tool) || otherShellToolPattern.test(tool);
 }
 
 /** The call's command line; Cline passes a list of them. */
-function commandText(args: unknown): string {
+export function commandText(args: unknown): string {
 	const { commands } = record(args);
 	return (
 		commandFromArgs(args) ?? (Array.isArray(commands) ? commands.map(textOf).join('\n') : '')

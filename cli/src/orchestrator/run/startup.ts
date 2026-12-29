@@ -90,8 +90,10 @@ export async function initializeOrchestratorRun(
 	const acc = createRunAccumulator(deps.runId ?? randomUUID(), runStartedAtMs);
 	acc.appVerifier = new AppVerifier({
 		mode: plan.mode,
+		...(deps.panelUrl === undefined ? {} : { panelUrl: deps.panelUrl }),
 		projectDir: plan.projectDir,
 		repoDir: runRepoDir(plan),
+		runId: acc.runId,
 	});
 	await captureDirtySourceBaseline(acc, runRepoDir(plan));
 	const encodingGuardExit = await handlePromptEncodingGuard(plan, deps, acc, move);

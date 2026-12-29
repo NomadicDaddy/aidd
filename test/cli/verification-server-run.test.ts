@@ -8,7 +8,13 @@ import { join } from 'node:path';
 import type { VerificationServer } from '../../cli/src/orchestrator/run/app-verification.ts';
 
 import { runOrchestrator } from '../../cli/src/orchestrator/orchestrator.ts';
-import { appDeclaration, declaredAppProject, freePort } from '../_helpers/declared-app.ts';
+import {
+	appDeclaration,
+	declaredAppProject,
+	freePort,
+	ownRequest,
+	probedByAidd,
+} from '../_helpers/declared-app.ts';
 import { plan, rootDir } from './_helpers/orchestrator-fixture.ts';
 
 const names = [EXT_APP_URL_ENV, EXT_APP_UNAVAILABLE_ENV];
@@ -46,12 +52,13 @@ class VerifyingAgent implements CLIBackend {
 			windowsHide: true,
 		});
 		for (let attempt = 0; attempt < 100 && this.seen === ''; attempt++) {
-			this.seen = await fetch(this.url).then(
+			this.seen = await fetch(this.url, ownRequest).then(
 				(response) => response.text(),
 				() => '',
 			);
 			if (this.seen === '') await Bun.sleep(100);
 		}
+		await probedByAidd(this.url);
 		child.kill();
 		await child.exited;
 		yield { chunk: 'Checked the note in the running app.\n', type: 'assistant_text' };

@@ -4,10 +4,21 @@ import { join } from 'node:path';
 import { type AppDeclaration } from '../../shared/src/metadata/app-declaration.ts';
 import { testTempDir } from './temp.ts';
 
-/** A server that answers with a note from its data folder, on loopback. */
+/** Marks a request as the test's own, so the server can tell aidd's probe from it. */
+export const ownRequest = { headers: { 'x-test': '1' } };
+
+/**
+ * A server that answers with a note from its data folder, on loopback, and at `/probes` with how many
+ * requests for the note were not the test's own.
+ */
 const SERVER = `const flag = (name) => process.argv[process.argv.indexOf(name) + 1];
+let probes = 0;
 Bun.serve({
-	fetch: async () => new Response(await Bun.file(flag('--library') + '/note.md').text()),
+	fetch: async (request) => {
+		if (request.url.endsWith('/probes')) return new Response(String(probes));
+		if (!request.headers.has('x-test')) probes++;
+		return new Response(await Bun.file(flag('--library') + '/note.md').text());
+	},
 	hostname: '127.0.0.1',
 	port: Number(flag('--port')),
 });
@@ -19,6 +30,19 @@ export function freePort(): number {
 	const port = server.port ?? 0;
 	server.stop(true);
 	return port;
+}
+
+/** Wait until aidd has seen the server at `url` answer. */
+export async function probedByAidd(url: string): Promise<void> {
+	for (let attempt = 0; attempt < 100; attempt++) {
+		if ((await (await fetch(`${url}/probes`)).text()) !== '0') {
+			// The probe was counted before its answer reached aidd.
+			await Bun.sleep(300);
+			return;
+		}
+		await Bun.sleep(100);
+	}
+	throw new Error(`aidd never probed ${url}`);
 }
 
 export function appDeclaration(overrides: Partial<AppDeclaration> = {}): AppDeclaration {

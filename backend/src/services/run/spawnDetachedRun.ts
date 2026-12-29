@@ -3,6 +3,7 @@ import type { CliActiveRunSource, RunInitiator } from 'aidd-shared/metadata/acti
 import type { AiddRunDriver } from 'aidd-shared/run-provenance';
 
 import { resolveExecutable } from 'aidd-shared/lib/executables';
+import { panelAppUrl } from 'aidd-shared/metadata/app-address';
 import { closeSync, openSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { join } from 'node:path';
 import type { TargetAppLease } from '../appLauncher/targetAppLease.ts';
 
 import { buildDetachedRunSpawnPlan } from './detachedSpawnPlan.ts';
-import { resolveDogfoodAppUrl, resolveTargetAppUrl } from './targetAppUrl.ts';
+import { resolveTargetAppUrl } from './targetAppUrl.ts';
 
 interface DetachedLaunchCommand {
 	args: string[];
@@ -78,7 +79,7 @@ export async function spawnDetachedRun(input: SpawnDetachedRunInput): Promise<Sp
 	const isDogfoodRun = normalizedPath(input.projectDir) === normalizedPath(input.rootDir);
 	const appUrl =
 		isDogfoodRun && input.source === 'web'
-			? resolveDogfoodAppUrl(input.hostname, input.port)
+			? panelAppUrl(input.hostname, input.port)
 			: await resolveTargetAppUrl(input.projectDir);
 	// Another project's app is brought up for the run if it is down, and the reason handed over if
 	// it cannot be. Never for a dogfood run: the panel doing the launching is that app.

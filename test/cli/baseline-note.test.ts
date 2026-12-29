@@ -26,7 +26,7 @@ import { testTempDir } from '../_helpers/temp.ts';
 
 /** An app verifier for a project that declares nothing. */
 const verifierFor = (projectDir: string): AppVerifier =>
-	new AppVerifier({ mode: 'coding', projectDir, repoDir: projectDir });
+	new AppVerifier({ mode: 'coding', projectDir, repoDir: projectDir, runId: 'run-1' });
 
 class CapturingContext extends IterationPromptContext {
 	note: string | undefined;

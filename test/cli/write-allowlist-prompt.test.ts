@@ -40,7 +40,7 @@ async function compileFor(extraArgs: string[]): Promise<string> {
 	const context = new IterationPromptContext(
 		projectDir,
 		rootDir,
-		new AppVerifier({ mode: plan.mode, projectDir, repoDir: projectDir }),
+		new AppVerifier({ mode: plan.mode, projectDir, repoDir: projectDir, runId: 'run-1' }),
 		undefined,
 		plan.writeAllowlist,
 	);

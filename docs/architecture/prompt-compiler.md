@@ -18,6 +18,7 @@ fragments are assembled.
 | `includeRuntimeContext`   | When set, appends the plan variables as an `AIDD_V2_RUNTIME_CONTEXT` comment.                                                                    |
 | `appUrl` / `appUrlStatus` | Launcher-managed app address (and its probe result) for `<app-url>` substitution and the launch context.                                         |
 | `appUnavailableReason`    | Why the panel could not bring the app at `appUrl` up; stated when the address does not respond.                                                  |
+| `personStartsApp`         | No panel launched the run, so a person has to start the app at `appUrl`.                                                                         |
 | `appStart`                | The declared command, port and fixture copy the agent may start, when no app is running.                                                         |
 | `appBlockedReason`        | Why no app can be verified against and none may be started.                                                                                      |
 | `carryoverNote`           | One-shot corrective note from the previous iteration, rendered into the launch context.                                                          |

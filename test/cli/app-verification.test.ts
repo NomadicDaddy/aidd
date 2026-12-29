@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { AgentEvent } from 'aidd-shared/backends/types';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, utimes } from 'node:fs/promises';
+import { mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { AppVerifier } from '../../cli/src/orchestrator/run/app-verification.ts';
 import { EXT_APP_UNAVAILABLE_ENV, EXT_APP_URL_ENV } from '../../shared/src/metadata/active-runs.ts';
-import { appDeclaration, declaredAppProject, freePort } from '../_helpers/declared-app.ts';
+import {
+	appDeclaration,
+	declaredAppProject,
+	freePort,
+	ownRequest,
+	probedByAidd,
+} from '../_helpers/declared-app.ts';
 
 // The run that launched this suite may itself carry these.
 const names = [EXT_APP_URL_ENV, EXT_APP_UNAVAILABLE_ENV];
@@ -23,11 +29,14 @@ afterEach(async () => {
 	}
 });
 
-const verifier = (projectDir: string, mode: 'coding' | 'directive' = 'coding'): AppVerifier =>
-	new AppVerifier({ mode, projectDir, repoDir: projectDir });
+const verifier = (
+	projectDir: string,
+	mode: 'coding' | 'directive' = 'coding',
+	runId = 'run-1',
+): AppVerifier => new AppVerifier({ mode, projectDir, repoDir: projectDir, runId });
 
-const ran = (command: string): AgentEvent =>
-	({ args: { command }, id: '1', tool: 'Bash', type: 'tool_call' }) as unknown as AgentEvent;
+const ran = (command: string, tool = 'Bash'): AgentEvent =>
+	({ args: { command }, id: '1', tool, type: 'tool_call' }) as unknown as AgentEvent;
 
 /** Start the app as an agent would, from the offered command line. */
 async function start(projectDir: string, commandLine: string, url: string) {
@@ -45,7 +54,7 @@ async function start(projectDir: string, commandLine: string, url: string) {
 	};
 	servers.push(server);
 	for (let attempt = 0; attempt < 100; attempt++) {
-		const text = await fetch(url).then(
+		const text = await fetch(url, ownRequest).then(
 			(response) => response.text(),
 			() => null,
 		);
@@ -79,9 +88,77 @@ describe('AppVerifier.prepare', () => {
 	});
 
 	test('reuses a live app at the declared address', async () => {
-		const { appStart, appUrl, projectDir } = await offered();
-		await start(projectDir, appStart.commandLine, appUrl);
-		expect(await verifier(projectDir).prepare()).toEqual({ appUrl, appUrlStatus: 'live' });
+		const port = freePort();
+		const projectDir = await declaredAppProject(appDeclaration({ port }));
+		const appUrl = `http://127.0.0.1:${port}`;
+		const command = `bun server.ts --port ${port} --library fixtures/library`;
+		await start(projectDir, command, appUrl);
+		expect(await verifier(projectDir).prepare()).toMatchObject({
+			appUrl,
+			appUrlStatus: 'live',
+		});
+	});
+
+	test("never takes another run's server for the project's app, even once that run ended", async () => {
+		const { app, appStart, appUrl, projectDir } = await offered();
+		const other = verifier(projectDir, 'coding', 'run-2');
+		const server = await start(projectDir, appStart.commandLine, appUrl);
+		expect((await other.prepare()).appBlockedReason).toContain('another run, run-1,');
+		await app.beforeReap();
+		await app.settle([ran(appStart.commandLine)]);
+		expect((await other.prepare()).appBlockedReason).toContain('another run, run-1,');
+		await server.stop();
+	});
+
+	test('one run at a time may start the app on its port', async () => {
+		const { app, projectDir } = await offered();
+		const other = verifier(projectDir, 'coding', 'run-2');
+		expect((await other.prepare()).appBlockedReason).toContain(
+			'another run, run-1, may start it',
+		);
+		await app.settle([]);
+		expect((await other.prepare()).appStart).toBeDefined();
+	});
+
+	test('drops the claim of a run that is gone once the port is quiet', async () => {
+		const { app, port, projectDir } = await offered();
+		await app.settle([]);
+		const claims = join(projectDir, '.aidd', 'runtime', 'app-data', 'ports', String(port));
+		const gone = Bun.spawn(['bun', '--version'], { stdout: 'ignore', windowsHide: true });
+		await gone.exited;
+		await writeFile(
+			join(claims, 'gone.json'),
+			JSON.stringify({ pid: gone.pid, runId: 'run-0', startId: 'none' }),
+		);
+		expect((await app.prepare()).appStart).toBeDefined();
+		expect(existsSync(join(claims, 'gone.json'))).toBe(false);
+	});
+
+	test('a failed fixture copy gives the port back', async () => {
+		const projectDir = await declaredAppProject(
+			appDeclaration({ fixture: 'gone', port: freePort() }),
+		);
+		for (const runId of ['run-1', 'run-2']) {
+			const context = await verifier(projectDir, 'coding', runId).prepare();
+			expect(context.appBlockedReason).toContain('`gone` is missing');
+		}
+	});
+
+	test("finds aidd's own panel for a run no panel launched, and says a person starts it", async () => {
+		const projectDir = await declaredAppProject(null);
+		const panelUrl = `http://127.0.0.1:${freePort()}`;
+		const app = new AppVerifier({
+			mode: 'coding',
+			panelUrl,
+			projectDir,
+			repoDir: projectDir,
+			runId: 'run-1',
+		});
+		expect(await app.prepare()).toEqual({
+			appUrl: panelUrl,
+			appUrlStatus: 'unreachable',
+			personStartsApp: true,
+		});
 	});
 
 	test('is blocked with no address and no declaration, only where a live check can be owed', async () => {
@@ -139,6 +216,7 @@ describe('AppVerifier.settle', () => {
 		const { app, appStart, appUrl, port, projectDir } = await offered();
 		const server = await start(projectDir, appStart.commandLine, appUrl);
 		expect(server.text).toBe('synthetic note');
+		await probedByAidd(appUrl);
 		await server.stop();
 		await app.beforeReap();
 		const command = `${appStart.commandLine} &`;
@@ -151,6 +229,20 @@ describe('AppVerifier.settle', () => {
 			stopResult: 'stopped by the agent',
 		});
 		expect(existsSync(appStart.dataDir)).toBe(false);
+	});
+
+	test('does not claim a server that never came up', async () => {
+		const { app, appStart } = await offered();
+		await app.beforeReap();
+		const command = `echo "${appStart.commandLine}" > plan.txt`;
+		expect(await app.settle([ran(command)])).toContain('never seen answering');
+		expect(app.server).toMatchObject({ command, stopResult: 'never seen answering' });
+	});
+
+	test.each(['PowerShell', 'run_terminal_command'])('sees a start through %s', async (tool) => {
+		const { app, appStart } = await offered();
+		await app.settle([ran(appStart.commandLine, tool)]);
+		expect(app.server?.command).toBe(appStart.commandLine);
 	});
 
 	test('says when aidd had to stop it', async () => {

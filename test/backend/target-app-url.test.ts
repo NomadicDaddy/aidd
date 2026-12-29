@@ -2,10 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import {
-	resolveDogfoodAppUrl,
-	resolveTargetAppUrl,
-} from '../../backend/src/services/run/targetAppUrl.ts';
+import { resolveTargetAppUrl } from '../../backend/src/services/run/targetAppUrl.ts';
+import { panelAppUrl } from '../../shared/src/metadata/app-address.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // Fixtures under testTempRoot are swept as one tree by the preload at the next suite start, so
@@ -51,16 +49,16 @@ describe('resolveTargetAppUrl', () => {
 	});
 });
 
-describe('resolveDogfoodAppUrl', () => {
+describe('panelAppUrl', () => {
 	// The failure this exists to prevent: agent-browser opening `http://0.0.0.0:3210` and dying with
 	// net::ERR_ADDRESS_INVALID, so the UI feature parks for manual verification for no reason.
 	test('resolves a wildcard bind host to a reachable loopback address', () => {
-		expect(resolveDogfoodAppUrl('0.0.0.0', 3210)).toBe('http://127.0.0.1:3210');
-		expect(resolveDogfoodAppUrl('::', 3210)).toBe('http://127.0.0.1:3210');
+		expect(panelAppUrl('0.0.0.0', 3210)).toBe('http://127.0.0.1:3210');
+		expect(panelAppUrl('::', 3210)).toBe('http://127.0.0.1:3210');
 	});
 
 	test('preserves an already-connectable host', () => {
-		expect(resolveDogfoodAppUrl('127.0.0.1', 3210)).toBe('http://127.0.0.1:3210');
-		expect(resolveDogfoodAppUrl('localhost', 8080)).toBe('http://localhost:8080');
+		expect(panelAppUrl('127.0.0.1', 3210)).toBe('http://127.0.0.1:3210');
+		expect(panelAppUrl('localhost', 8080)).toBe('http://localhost:8080');
 	});
 });

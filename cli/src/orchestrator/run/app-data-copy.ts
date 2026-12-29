@@ -9,10 +9,26 @@ import { dirname, join, resolve } from 'node:path';
 /** A copy older than this belongs to no run that is still going. */
 const STALE_COPY_MS = 24 * 60 * 60 * 1000;
 
+/** The folder beside the copies that holds the runs' claims on an app's port (app-port-claim.ts). */
+export const PORT_CLAIMS = 'ports';
+
+/** The folder a checkout's fixture copies and port claims are kept in. */
+export function appDataRoot(dir: string): string {
+	return metadataPath(dir, 'runtime', 'app-data');
+}
+
+/** Make that folder, and keep it out of git in a project that tracks its metadata. */
+export async function makeAppDataRoot(dir: string): Promise<string> {
+	const root = appDataRoot(dir);
+	await mkdir(root, { recursive: true });
+	await writeFile(join(root, '.gitignore'), '*\n');
+	return root;
+}
+
 /** Remove the copies earlier runs could not. */
 async function sweepStaleCopies(root: string): Promise<void> {
 	for (const entry of await readdir(root, { withFileTypes: true })) {
-		if (!entry.isDirectory()) continue;
+		if (!entry.isDirectory() || entry.name === PORT_CLAIMS) continue;
 		const copy = join(root, entry.name);
 		const info = await stat(copy).catch(() => null);
 		if (info && Date.now() - info.mtimeMs > STALE_COPY_MS) await removeAppData(copy);
@@ -41,10 +57,7 @@ export async function copyFixture(repoDir: string, declaration: AppDeclaration):
 		}
 	}
 
-	const root = metadataPath(repoDir, 'runtime', 'app-data');
-	await mkdir(root, { recursive: true });
-	// The copies stay out of git in a project that tracks its metadata.
-	await writeFile(join(root, '.gitignore'), '*\n');
+	const root = await makeAppDataRoot(repoDir);
 	await sweepStaleCopies(root);
 	const copy = join(root, randomUUID().slice(0, 13));
 	for (const file of files) {

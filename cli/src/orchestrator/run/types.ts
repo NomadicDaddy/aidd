@@ -21,6 +21,7 @@ import type { extractTriumviratePlanningRecovery } from '../triumvirate/planning
 import type { RunAiSummarizer } from './ai-summary.ts';
 import type { AppVerifier } from './app-verification.ts';
 import type { GitCommitSummary } from './commit-types.ts';
+import type { ConfigDeps } from './config-deps.ts';
 import type { ConsolidationGuardState } from './consolidation-guard.ts';
 import type { DoctorProber } from './doctor.ts';
 import type { FeatureCompletionSnapshot } from './feature-completion-snapshot.ts';
@@ -31,14 +32,12 @@ import type { FinalizeWorktree } from './worktree-evidence.ts';
 
 export type { GitCommitSummary } from './commit-types.ts';
 
-export interface OrchestratorDeps {
+export interface OrchestratorDeps extends ConfigDeps {
 	aiddProvenance?: AiddRunProvenance;
 	aiSummarizer?: RunAiSummarizer;
 	backend: CLIBackend;
 	backendFactory?: BackendFactory;
 	completionMarkerGraceMs?: number;
-	/** aidd's data directory, where a rate limit with a reported reset rests its backend. */
-	dataDir?: string;
 	/** Test seam for the preflight doctor's spawn probes. */
 	doctorProber?: DoctorProber;
 	/** Cross-run feature lease coordinator, injected by the CLI entrypoint for coding runs.
@@ -64,7 +63,6 @@ export interface OrchestratorDeps {
 	onState?: (state: OrchestratorState) => void;
 	rootDir: string;
 	runId?: string;
-	scoringRoots?: readonly string[];
 	source?: CliActiveRunSource;
 	/** The paths staging guards: the run's commits must not touch them (staged-reference-guard.ts). */
 	stagedReferences?: Pick<StagedReferences, 'guarded'>;

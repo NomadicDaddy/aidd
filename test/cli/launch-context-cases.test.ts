@@ -46,6 +46,16 @@ describe('how the run launch context says the app may be reached', () => {
 		expect(context).not.toContain('you may start');
 	});
 
+	test('an unreachable app says who starts it: the panel, or the person at the terminal', async () => {
+		const down = { appUrl, appUrlStatus: 'unreachable' } as const;
+		const panel = await compiled(down);
+		expect(panel.context).toContain("Starting the app is aidd's job");
+		const terminal = await compiled({ ...down, personStartsApp: true });
+		expect(terminal.context).toContain('has to start the app first');
+		expect(terminal.context).toContain('Do **not** start, restart, or rebuild a server');
+		expect(terminal.context).not.toContain("aidd's job");
+	});
+
 	test('a declared app may be started, by that command on that copy only', async () => {
 		const { context, text } = await compiled({ appStart: start, appUrl });
 		expect(context).toContain('No application is running for this run');

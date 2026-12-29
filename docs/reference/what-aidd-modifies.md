@@ -591,7 +591,10 @@ app is running:
 }
 ```
 
-- `command` is run from the project's root. It must listen on loopback only, on `port`.
+- `command` is run from the project's root. It must listen on loopback only, on `port`,
+  and it must run the code of the checkout it is started in, because a run checks its own edits. An
+  app that runs from a built image needs a script that builds the image from the checkout and then
+  starts it; `docker run` on an image built earlier shows the code of that build.
 - `dataArguments` point the command at a data folder; aidd puts its path in place of `{dataDir}`.
 - `fixture` is a folder of synthetic data, committed to the project.
 
@@ -600,15 +603,23 @@ checks it first.
 
 Before each iteration aidd checks whether the app answers at that port:
 
-- **It answers:** the agent uses it and starts nothing.
+- **It answers:** the agent uses it and starts nothing. If a run started that server, it is not the
+  project's app but that run's code and data, so the live check is blocked until somebody stops it.
 - **It doesn't:** aidd copies the files Git tracks in `fixture` to a new folder under
   `.aidd/runtime/app-data/`, and tells the agent that it may start this one command on that copy. The
   agent has to stop it before the iteration ends. aidd stops what is left of it where it can, removes
   the copy, and names the server in the iteration's record under `verificationServer`: command, port,
-  data folder and how it was stopped.
+  data folder and `stopResult`. That is `stopped by the agent`, `stopped by aidd`, `still running`, or
+  `never seen answering` when the command ran but no server ever answered, so nothing was checked.
+- **Another run may start it now:** one run at a time may use the port, so the live check is blocked
+  for this iteration. The claims are files under `.aidd/runtime/app-data/ports/`.
 - **The declaration is invalid, or its fixture is missing or not committed:** the agent is told to
   start nothing, and a record that needs a live check is parked as `blocked`. The same holds for a
   coding run in a project with neither a declaration nor a configured port.
+
+An app with a configured port but no declaration is started by the panel, for the runs it launches. A
+run launched from a terminal starts nothing: start the app yourself first, or its live check is
+blocked. The same goes for the panel when the project is aidd itself.
 
 The panel's own start button runs `command` without `dataArguments`, so on the app's own data. A
 Spernakit app keeps its own start and stop scripts there. Without a declaration the button runs the

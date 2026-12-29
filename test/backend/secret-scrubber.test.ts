@@ -90,6 +90,75 @@ describe('scrubSecrets', () => {
 	});
 });
 
+// A header's value ends at the quote that closes it. A quote inside the value doesn't end it, or the
+// rest of the value would be shown.
+describe('an Authorization header', () => {
+	const token = 'Zq9Xw7Lp2T'.repeat(3);
+
+	it.each([
+		['in double quotes', `-H "Authorization: ${token}" -v`, `-H "${SECRET_REDACTED}" -v`],
+		['in single quotes', `-H 'Authorization: ${token}'.`, `-H '${SECRET_REDACTED}'.`],
+		[
+			'in quotes with a Bearer token',
+			`["Authorization: Bearer ${token}",1]`,
+			`["${SECRET_REDACTED}",1]`,
+		],
+		[
+			'in escaped quotes',
+			String.raw`say \"Authorization: ${token}\",\"n\":1`,
+			String.raw`say \"${SECRET_REDACTED}\",\"n\":1`,
+		],
+		[
+			'in quotes escaped twice',
+			String.raw`say \\\"Authorization: ${token}\\\",\\\"n\\\":1`,
+			String.raw`say \\\"${SECRET_REDACTED}\\\",\\\"n\\\":1`,
+		],
+		[
+			'with its value in quotes',
+			`{Authorization:"${token}",n:1}`,
+			`{"${SECRET_REDACTED}",n:1}`,
+		],
+		[
+			'later in a quoted string',
+			`"Host: a Authorization: ${token}","n":1`,
+			`"Host: a ${SECRET_REDACTED}","n":1`,
+		],
+		['without quotes', `Authorization: ${token} next`, `${SECRET_REDACTED} next`],
+		['with no value', '["Authorization: ","next"]', '["Authorization: ","next"]'],
+	])('%s keeps the text after it', (_name, text, clean) => {
+		expect(scrubSecrets(text)).toBe(clean);
+	});
+
+	it.each([
+		['another kind of quote', `"Authorization: a'${token}" next`],
+		['a quote in an unquoted value', `Authorization: a"${token} next`],
+		['named parts', `Authorization: id="a",sig="${token}" next`],
+		['named parts in escaped quotes', `"Authorization: id=\\"a\\",sig=\\"${token}\\"" next`],
+		['named parts in JSON', `"x Authorization: id=\\"a\\",sig=\\"${token}\\"" next`],
+		['an escaped slash', `"Authorization: a\\/${token}" next`],
+		['a quote that starts another', `"Authorization: "${token}"" next`],
+		['a quoted value that starts with a comma', `Authorization:",${token}" next`],
+		['a quote that never closes', `Authorization: "${token} next`],
+	])('hides a value with %s', (_name, text) => {
+		const out = scrubSecrets(text);
+		expect(out).not.toContain(token);
+		expect(out).toContain(SECRET_REDACTED);
+		expect(out).toEndWith(' next');
+	});
+
+	it('does not hold a long run of backslashes in a stream', () => {
+		const scrubber = new StreamingSecretScrubber();
+		scrubber.write('Authorization: ');
+		expect(scrubber.write('\\'.repeat(400))).toBe(SECRET_REDACTED);
+		expect(scrubber.write('\\"} next\n')).toBe('\\"} next\n');
+	});
+
+	it('keeps the line break after a line of JSON', () => {
+		const line = JSON.stringify({ h: `Authorization: Bearer ${token}` });
+		expect(scrubSecrets(`${line}\n`)).toBe(`{"h":"${SECRET_REDACTED}"}\n`);
+	});
+});
+
 // Streamed chunks can split a secret so that no half matches any rule on its own; the
 // stateful scrubber must still redact it. Each test asserts on the concatenated emissions —
 // exactly what ends up in the run-log file.

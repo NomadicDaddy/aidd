@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { StreamingSecretScrubber } from 'aidd-shared/lib/secretScrubber';
+import { SECRET_REDACTED, StreamingSecretScrubber } from 'aidd-shared/lib/secretScrubber';
 
 // A stream holds back at most 256 characters. A finished secret that lay across that limit went out
 // in two pieces, and no rule recognized either. Every value is assembled while the test runs.
@@ -65,6 +65,69 @@ describe.each(Object.keys(SECRETS))('streaming %s', (name) => {
 			const out = streamed(full, ends);
 			expect(shown(parts, out)).toEqual([]);
 			expect(out).toEndWith('the next line\n');
+		}
+	});
+});
+
+// The rule for this header took everything up to the next space, so in JSON without spaces the text
+// after the token went with it. Splitting must not matter: the output is that of the whole line.
+describe('streaming an Authorization header keeps the text after its token', () => {
+	const slashes = 'a+b/c'.repeat(8);
+	const LINES: Record<string, { line: string; secrets: string[]; tail: string }> = {
+		'a bearer token': {
+			line: `{"h":"Authorization: Bearer ${value}","done":true}\n`,
+			secrets: [value],
+			tail: '","done":true}\n',
+		},
+		'a bearer token in base64': {
+			line: `{"h":"Authorization: Bearer ${slashes}==","done":true}\n`,
+			secrets: [slashes],
+			tail: '","done":true}\n',
+		},
+		'a bearer token in long JSON': {
+			line: `{"a":"${'x'.repeat(300)}","h":"Authorization: Bearer ${slashes}","z":"${'y'.repeat(400)}"}\n`,
+			secrets: [slashes],
+			tail: `","z":"${'y'.repeat(400)}"}\n`,
+		},
+		'a header after other text': {
+			line: `{"h":"Host:a;Authorization: Bearer ${value}","done":true}\n`,
+			secrets: [value],
+			tail: '","done":true}\n',
+		},
+		'a header in JSON inside a string': {
+			line: `{"o":"{\\"h\\":\\"Authorization: Bearer ${value}\\",\\"n\\":1}","done":true}\n`,
+			secrets: [value],
+			tail: '\\",\\"n\\":1}","done":true}\n',
+		},
+		'a long bearer token': {
+			line: `{"h":"Authorization: Bearer ${long}${long}${long}","done":true}\n`,
+			secrets: [long],
+			tail: '","done":true}\n',
+		},
+		'a long token without a scheme in JSON inside a string': {
+			line: `{"o":"{\\"h\\":\\"Authorization: ${long}${long}\\",\\"n\\":1}","done":true}\n`,
+			secrets: [long],
+			tail: '\\",\\"n\\":1}","done":true}\n',
+		},
+		'a token without a scheme': {
+			line: `{"h":"Authorization: ${value}","done":true}\n`,
+			secrets: [value],
+			tail: '","done":true}\n',
+		},
+	};
+
+	test.each(Object.keys(LINES))('%s', (name) => {
+		const { line, secrets, tail } = LINES[name] ?? { line: '', secrets: [], tail: '' };
+		const whole = streamed(line, []);
+		expect(whole).toEndWith(`${SECRET_REDACTED}${tail}`);
+		const splits = Array.from({ length: line.length - 1 }, (_, at) => [at + 1]);
+		const chunks = [1, 2, 3, 7, 100, 256, 257].map((size) =>
+			Array.from({ length: Math.floor((line.length - 1) / size) }, (_, n) => (n + 1) * size),
+		);
+		for (const ends of [...splits, ...chunks]) {
+			const out = streamed(line, ends);
+			expect(shown(secrets, out)).toEqual([]);
+			expect(out).toBe(whole);
 		}
 	});
 });

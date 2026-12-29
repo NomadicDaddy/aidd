@@ -61,6 +61,12 @@ All notable public aidd releases are documented here.
 
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first. `bun install` runs once the manifests, scripts and dependency patches are all in place.
 
+### Fixed
+
+- When aidd hides the token of an `Authorization` header, the text after it stays in the log. In a line of JSON without spaces, everything up to the next space went missing with the token, such as `","done":true}`. The hidden value now ends at the quote that closes it, also when the quotes are escaped, whole or in a stream (record hidden-tokens-keep-the-text-after-them).
+    - A `Bearer` token that contains `+`, `/`, `~` or `=` is now hidden to its end everywhere. Until now part of one could be shown in a run's live log and transcript, when the line around it was long and had no spaces.
+    - A line of JSON in which something was hidden keeps its line break, so the next line no longer runs into it.
+
 ## [3.14.0] - 2026-12-27
 
 ### Changed

@@ -9,6 +9,19 @@ const SECRET_KEY = String.raw`(?:[a-z][a-z0-9]*[_-])*(?:api[_-]?key|auth[_-]?tok
 const SECRET_FIELD = new RegExp(`^${SECRET_KEY}$`, 'i');
 const ASSIGNMENT = String.raw`\b(${SECRET_KEY})(\\*["']?\s*[:=]\s*\\*["']?)([^\s"'\\,;&]+)`;
 
+// The value of an Authorization header ends at the quote that closes it, so the text after it stays.
+// A quote written inside JSON has backslashes before it, and only one with as many closes it.
+const QUOTE = String.raw`\\{0,15}["']`;
+// A few backslashes at the end of the text are left out of a value: in a stream, the quote they
+// belong to may still arrive. More than a quote can have are part of the value, or a stream would
+// hold them without limit.
+const LAST_BACKSLASHES = String.raw`(?<!\\)\\{1,15}$`;
+const QUOTED_VALUE = String.raw`(?:(?!(?<!\\)\1|${LAST_BACKSLASHES})\S)+`;
+// No quote opens the value here, so what follows a quote decides whether it closes the text around
+// it. A part such as `sig="..."` belongs to the value.
+const CLOSES = String.raw`(?:[\s,;:)}\]>|&\\"'\x60]|$)`;
+const OPEN_VALUE = String.raw`(?:=(${QUOTE})(?!${CLOSES})${QUOTED_VALUE}\1|(?!${QUOTE}${CLOSES}|${LAST_BACKSLASHES})\S)+`;
+
 // Every prefix rule is left-anchored on a word boundary. Without it a prefix matches mid-word and
 // eats real content: `sk-` alone redacted the tail of feature directories named
 // `...-mask-sensitive-paths-...` (`ma|sk-sensitive-paths...`) in 100+ archived iteration logs.
@@ -16,8 +29,21 @@ const ASSIGNMENT = String.raw`\b(${SECRET_KEY})(\\*["']?\s*[:=]\s*\\*["']?)([^\s
 // so the boundary costs no coverage.
 const SECRET_RULES: readonly SecretRule[] = [
 	{ pattern: /\bsk-[A-Za-z0-9_-]{16,}/g, replacement: SECRET_REDACTED },
-	{ pattern: /Bearer\s+[A-Za-z0-9._-]+/g, replacement: SECRET_REDACTED },
-	{ pattern: /Authorization:\s*\S+/g, replacement: SECRET_REDACTED },
+	{ pattern: /Bearer\s+[A-Za-z0-9._~+/=-]+/g, replacement: SECRET_REDACTED },
+	// A header in quotes, then a value in quotes, then any other. The opening quote is part of the
+	// match, so a stream doesn't send it before the value it belongs to.
+	{
+		pattern: new RegExp(`(${QUOTE})Authorization:\\s*${QUOTED_VALUE}`, 'g'),
+		replacement: `$1${SECRET_REDACTED}`,
+	},
+	{
+		pattern: new RegExp(`(?<!["'])Authorization:\\s*(${QUOTE})${QUOTED_VALUE}`, 'g'),
+		replacement: `$1${SECRET_REDACTED}`,
+	},
+	{
+		pattern: new RegExp(`Authorization:\\s*${OPEN_VALUE}`, 'g'),
+		replacement: SECRET_REDACTED,
+	},
 	{ pattern: /\bAKIA[0-9A-Z]{16}/g, replacement: SECRET_REDACTED },
 	{ pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}/g, replacement: SECRET_REDACTED },
 	{ pattern: /\bgh[pousr]_[A-Za-z0-9]{20,}/g, replacement: SECRET_REDACTED },
@@ -85,9 +111,10 @@ export function scrubSecrets(value: string): string {
 		try {
 			const parsed: unknown = JSON.parse(value);
 			const cleaned = scrubSecretFields(parsed);
-			return JSON.stringify(cleaned) === JSON.stringify(parsed)
-				? value
-				: JSON.stringify(cleaned);
+			const json = JSON.stringify(cleaned);
+			if (json === JSON.stringify(parsed)) return value;
+			// The line break after a line of JSON isn't part of the JSON.
+			return value.replace(value.trim(), () => json);
 		} catch {
 			// Narration and partial JSON still need the text rules below.
 		}
@@ -129,7 +156,7 @@ const STREAM_HOLD_MAX = 256;
 // the flag rule can no longer see it; a cookie header is held to the end of its line. Keep in
 // lockstep with SECRET_RULES — a new rule shape needs a corresponding alternative here.
 const DANGEROUS_SUFFIX = new RegExp(
-	String.raw`(?:Bearer\s*\S*|Authorization:?\s*\S*|(?:Set-)?Cookie:?[^\r\n"\\]*|-{0,2}\b(?:${SECRET_KEY})(?:\\*["']?\s*[:=]?\s*\\*["']?\S*)?|\S+)$`,
+	String.raw`(?:Bearer\s*\S*|(?:\\*["'])?Authorization:?\s*\S*|(?:Set-)?Cookie:?[^\r\n"\\]*|-{0,2}\b(?:${SECRET_KEY})(?:\\*["']?\s*[:=]?\s*\\*["']?\S*)?|\S+)$`,
 	'i',
 );
 

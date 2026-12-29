@@ -5,8 +5,8 @@ import type { Feature, FeatureParkKind } from './types.ts';
 // selects it, each for its own reason (blocked-status-for-condition-parked-records,
 // awaiting-acceptance-status):
 // - 'waiting_approval': a person decides, and only for planned work beyond the MVP milestone born
-//   parked, or the agent's STOP-AND-PARK question.
-// - 'blocked': a run parked it on a named condition, and its blockingContext says what clears it.
+//   parked, or a question the agent could not answer itself.
+// - 'blocked': a run or its agent parked it on a named condition, and its blockingContext says what clears it.
 // - 'awaiting_acceptance': the work is done, reviewed and on main, and waits only on a named
 //   person's acceptance, after which it moves to 'completed' carrying that acceptance.
 // 'deferred' is recorded scope the owner has set aside: kept, never selected, not waiting on
@@ -112,6 +112,8 @@ export function assertAcceptanceKept(
 const PARK_WAITS_ON: Readonly<Record<FeatureParkKind, string>> = {
 	'blocked-verification':
 		'Someone runs the live verification the agent could not, then completes the record or returns it to backlog.',
+	'blocked-work':
+		'Someone removes what stopped the agent, in its own words in outputExcerpt, then returns the record to backlog, revises it or drops it.',
 	'failed-gate':
 		'A coding run that ends with the gate green and this work committed; the record then returns to backlog by itself.',
 	flailing:

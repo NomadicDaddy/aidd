@@ -17,7 +17,7 @@ export function flailingNudgeNote(): string {
 		'listening.\n' +
 		'- If you cannot verify the UI via `agent-browser`/`curl` after one more honest attempt, run the ' +
 		'headless gates (`bun run smoke:qc`, typecheck, lint), document the manual ' +
-		'verification steps in `/.aidd/CHANGELOG.md`, mark the feature `waiting_approval` (`passes: false`), ' +
+		'verification steps in `/.aidd/CHANGELOG.md`, mark the feature `blocked` (`passes: false`), ' +
 		'and say plainly that the live verification was blocked. Do **not** emit `AIDD_RESULT` for this ' +
 		'park — the completed marker means "completed and verified", and aidd records the park from the ' +
 		'feature status plus your stated blocker.\n' +

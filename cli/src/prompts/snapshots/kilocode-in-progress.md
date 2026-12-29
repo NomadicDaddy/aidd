@@ -633,7 +633,7 @@ The previous session may have introduced bugs. Always verify before adding new c
 
 1. **First attempt:** Fix the specific error, retry
 2. **Second attempt:** Change approach entirely (not a variation of the same fix), retry
-3. **Third attempt:** Abort the selected feature, park it as `waiting_approval`, document the
+3. **Third attempt:** Abort the selected feature, park it as `blocked`, document the
    blocker in CHANGELOG.md, and end the iteration
 
 **CRITICAL: "Change approach entirely" means a fundamentally different strategy.**
@@ -642,7 +642,7 @@ Adding more null checks after null checks failed is NOT a different approach. If
 **Cross-iteration awareness:** Read `CHANGELOG.md` and recent `git log` at the start of each
 session. If the previous session documented a blocker or repeated failure on the same error, do
 NOT retry the same approach. Either investigate the root cause from a completely different angle
-or mark the selected feature as `waiting_approval`, report the blocker, and end the iteration.
+or mark the selected feature as `blocked`, report the blocker, and end the iteration.
 
 **Never:**
 
@@ -790,15 +790,16 @@ verification immediately**:
   confirm they pass. Feature-contract validation is not yours to run: aidd validates every feature
   record itself when the run ends and reports what it found.
 - Document in `/.aidd/CHANGELOG.md` exactly what a human should verify in the browser, then mark the
-  feature `"status": "waiting_approval"` with `"passes": false` (not `"completed"`), and say plainly
-  in your final response that the live verification was blocked. Do **not** emit `AIDD_RESULT` for
-  this park: the completed marker means "completed and verified". aidd reads
-  the park from the feature's on-disk status together with your stated blocker, and records it as a
-  correct outcome. A parked feature awaiting a human glance is a correct outcome; an endless
-  server-hunt is not.
+  feature `"status": "blocked"` with `"passes": false` (not `"completed"`), and say plainly
+  in your final response that the live verification was blocked and why. Do **not** emit
+  `AIDD_RESULT` for this park: the completed marker means "completed and verified". aidd reads the
+  park from the feature's on-disk status, writes the `blockingContext` a `blocked` record needs from
+  your final response (leave that field to aidd), and records the park as a correct outcome.
+  `waiting_approval` is not for this: it is only for a decision a person has to make. A parked
+  feature awaiting a human glance is a correct outcome; an endless server-hunt is not.
 
 **The other park: a record whose own spec holds its status.** If the selected record's spec says it
-must stay in a status until an external condition is met, do not move it to `waiting_approval`. Leave
+must stay in a status until an external condition is met, do not move it to `blocked` or `waiting_approval`. Leave
 it in the status the spec requires with `passes: false`. Make no commit, then end with this marker,
 the only non-completed one there is:
 `AIDD_RESULT: {"featureId":"<id>","status":"parked","reason":"<the condition it is waiting on>"}`.
@@ -820,7 +821,7 @@ feature whose acceptance criteria designate runtime/live verification (drive the
 browser, hit the endpoint, render the page): if that verification cannot be performed — environment
 wedged, server won't boot, browser unavailable — treat "could not verify" as "not done", never as
 "done with a caveat". Run the headless gates you can, document exactly what a human should verify in
-`/.aidd/CHANGELOG.md`, set `"status": "waiting_approval"` with `"passes": false`, and report the
+`/.aidd/CHANGELOG.md`, set `"status": "blocked"` with `"passes": false`, and report the
 blocker. Do not mark the feature `passes: true` on unit tests plus stated intent: unit-test-only
 evidence does not satisfy an acceptance criterion that requires driving the runtime surface.
 
@@ -849,7 +850,7 @@ exempt.
 - Skip browser verification because "the API works"
 - Mark features as passing without testing
 - Mark a feature `passes: true` when its designated live verification was blocked or skipped — park
-  it as `waiting_approval` with the blockage documented instead
+  it as `blocked` with the blockage documented instead
 - Substitute unit tests on helper functions for a criterion that requires driving the runtime
   surface
 - Assume UI works because TypeScript compiles
@@ -882,6 +883,7 @@ The rule is scoped by **whose** feature file you are editing. The feature you cl
 "status": "backlog" →  "status": "in_progress" →  "status": "completed"
 "status": "backlog" →  "status": "waiting_approval"    (blocked on human decision — e.g., spec has "implement or remove" fork)
 "status": "in_progress" →  "status": "waiting_approval"    (discovered during implementation that a decision is needed)
+"status": "in_progress" →  "status": "blocked"    (a check you cannot run, or a feature you cannot build; no decision needed)
 "notes": append a resolution note describing how you resolved it
 ```
 
@@ -965,17 +967,17 @@ blockers park.
   (does not apply inside the spernakit template repo itself, where those features are locally owned)
 - Combine or consolidate tests
 - Reorder tests
-- Invent new status values (only use: `backlog`, `in_progress`, `completed`, `waiting_approval`)
+- Invent new status values (only use: `backlog`, `in_progress`, `completed`, `blocked`, `waiting_approval`)
 - Set or clear `"status": "deferred"`, or work on a deferred feature. It marks scope the owner has set aside; aidd restores any record you move into or out of it
-- Pick up features with `"status": "waiting_approval"`: they are blocked on a human decision
+- Pick up features with `"status": "waiting_approval"` or `"status": "blocked"`: they wait for a human decision or for a named condition
 - Set `"passes": true` on features you cannot or choose not to implement
 - Skip, cancel, or declare the selected feature "out of scope": it must be implemented, set to
-  `waiting_approval`, or parked with the `parked` marker when its own spec holds it
+  `blocked` or `waiting_approval`, or parked with the `parked` marker when its own spec holds it
 - Set `"passes": true` without moving status to `"completed"`
 
 **If a feature cannot be implemented** (missing models, architectural conflicts, invalid spec):
 
-1. Set `"status": "waiting_approval"` and leave `"passes": false`
+1. Set `"status": "blocked"` and leave `"passes": false`; if a person has to choose how to go on, it is a product decision (below) instead
 2. Document the blocker in `CHANGELOG.md` with the feature name and specific reason
 3. Report the blocker and end the iteration; the user will resolve it between runs
 
@@ -1177,7 +1179,7 @@ no-work report.**
 
 ### Iteration Management
 
-- **ABORT CRITERIA:** After 3 failed attempts on the selected feature, stop and park it: set its feature.json to its true status (`in_progress` or `waiting_approval`, `passes: false`), record what blocked you in `/.aidd/CHANGELOG.md`, and report the blocker in your response instead of emitting AIDD_RESULT. Do NOT pick up a different feature — the scope guard forbids completing unassigned work.
+- **ABORT CRITERIA:** After 3 failed attempts on the selected feature, stop and park it: set its feature.json to its true status (`in_progress`, `blocked`, or `waiting_approval` if a person has to decide; `passes: false`), record what blocked you in `/.aidd/CHANGELOG.md`, and report the blocker in your response instead of emitting AIDD_RESULT. Do NOT pick up a different feature — the scope guard forbids completing unassigned work.
 - **QUALITY OVER QUANTITY:** One complete feature > multiple half-done
 - **NO RUSHING:** Take time to write clean, testable code
 
@@ -1201,7 +1203,7 @@ AIDD_RESULT: {"featureId":"<selected-feature-id>","status":"completed","passes":
 
 Only emit this marker after validation succeeds. Do not emit it for partial work, blocked work, or unverified changes. The feature id must exactly match the selected feature directory/id.
 
-Live-verification gate: when the selected feature's acceptance criteria call for runtime or live verification (drive the flow in the browser, hit the endpoint, render the page), "could not verify" means NOT done. If that verification is blocked or impossible — environment wedged, server unreachable, browser unavailable — do not report status completed with passes true; unit tests plus stated intent do not satisfy a criterion that requires driving the runtime surface. Instead set the feature to "waiting_approval" with "passes": false, record the blockage and the exact manual verification steps in /.aidd/CHANGELOG.md as the decision context, and report the blocker. aidd rejects a completed/passes:true result whose own response admits its live verification was blocked or skipped, and parks the feature as blocked.
+Live-verification gate: when the selected feature's acceptance criteria call for runtime or live verification (drive the flow in the browser, hit the endpoint, render the page), "could not verify" means NOT done. If that verification is blocked or impossible — environment wedged, server unreachable, browser unavailable — do not report status completed with passes true; unit tests plus stated intent do not satisfy a criterion that requires driving the runtime surface. Instead set the feature to "blocked" with "passes": false, record the blockage and the exact manual verification steps in /.aidd/CHANGELOG.md, and report the blocker. Use "waiting_approval" only when a person has to decide something. aidd rejects a completed/passes:true result whose own response admits its live verification was blocked or skipped, and parks the feature as blocked.
 
 Scope guard: complete only the selected feature for this iteration. Do not pick up, implement, mark complete, or commit another incomplete feature in the same run, even if you notice adjacent backlog items while working. If another feature must be handled first, report the blocker instead of completing extra feature metadata.
 

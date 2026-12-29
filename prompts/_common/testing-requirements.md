@@ -26,7 +26,25 @@ installing a NEW test harness where none exists is banned.
 
 **If `agent-browser` is unavailable in this environment, do not improvise a server hunt.** Verify with
 the headless gates you _can_ run (`bun run smoke:qc`, typecheck, lint, build), document the manual
-browser steps in `/.aidd/CHANGELOG.md`, and mark the feature `waiting_approval`.
+browser steps in `/.aidd/CHANGELOG.md`, and mark the feature `blocked` (`passes: false`).
+`waiting_approval` is only for a decision a person has to make.
+
+A `blocked` record is valid only with a `blockingContext`. In a coding run aidd writes it for the
+selected feature from your final response, so leave it out there. In any other run, write it yourself:
+
+```json
+"blockingContext": {
+	"commands": [],
+	"kind": "blocked-verification",
+	"outputExcerpt": "<what you tried and what happened>",
+	"parkedAt": "<the current time from the system clock, ISO 8601>",
+	"reason": "<why the check could not run>",
+	"waitsOn": "<who or what clears it, in one sentence>"
+}
+```
+
+Use `"kind": "blocked-work"` when something other than a check stopped you.
+
 When the run launches against an already-running app, the run launch context names its live URL;
 reuse that instance and never start your own server to test against.
 

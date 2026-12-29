@@ -10,10 +10,8 @@ import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 
 import { evaluateFeatureCompletion } from '../../cli/src/modes/coding/completion.ts';
-import {
-	parkBlockedVerificationFeature,
-	recordVerificationSelfPark,
-} from '../../cli/src/modes/coding/verification.ts';
+import { recordVerificationSelfPark } from '../../cli/src/modes/coding/self-park.ts';
+import { parkBlockedVerificationFeature } from '../../cli/src/modes/coding/verification.ts';
 import {
 	applySimulatedFeatureCompletion,
 	parkCompletionsPendingCommit,
@@ -139,9 +137,9 @@ describe('feature record deleted mid-iteration', () => {
 				phrase: 'could not verify',
 			}),
 		).toBe(false);
-		expect(await recordVerificationSelfPark(store, FEATURE_ID, 'in_progress', 'blocked')).toBe(
-			false,
-		);
+		expect(
+			await recordVerificationSelfPark(store, FEATURE_ID, 'in_progress', []),
+		).toBeUndefined();
 		await parkCompletionsPendingCommit({
 			blockingContext: {
 				commands: [],

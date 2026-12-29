@@ -55,15 +55,15 @@ features to clean slugs.
 
 Current valid statuses are:
 
-| Status                | Meaning                                                                                                                                    |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `backlog`             | Approved work that an agent may select.                                                                                                    |
-| `in_progress`         | Work already started; selected before normal backlog items.                                                                                |
-| `completed`           | Implemented and verified; should have `passes: true`.                                                                                      |
-| `waiting_approval`    | Waits on a person's decision: planned work beyond the MVP milestone, born parked, or an agent's own STOP-AND-PARK question.                |
-| `blocked`             | A run parked it on a named condition. Its `blockingContext` names the kind and, in `waitsOn`, who or what clears it. See below.            |
-| `awaiting_acceptance` | Done, reviewed and on main, and waiting only on a named person's acceptance. Its `acceptanceContext` says who and what is owed. See below. |
-| `deferred`            | Recorded scope the owner has set aside. See below.                                                                                         |
+| Status                | Meaning                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backlog`             | Approved work that an agent may select.                                                                                                      |
+| `in_progress`         | Work already started; selected before normal backlog items.                                                                                  |
+| `completed`           | Implemented and verified; should have `passes: true`.                                                                                        |
+| `waiting_approval`    | Waits on a person's decision: planned work beyond the MVP milestone, born parked, or a question an agent could not answer itself.            |
+| `blocked`             | A run or its agent parked it on a named condition. Its `blockingContext` names the kind and, in `waitsOn`, who or what clears it. See below. |
+| `awaiting_acceptance` | Done, reviewed and on main, and waiting only on a named person's acceptance. Its `acceptanceContext` says who and what is owed. See below.   |
+| `deferred`            | Recorded scope the owner has set aside. See below.                                                                                           |
 
 No run selects a `waiting_approval`, `blocked` or `awaiting_acceptance` record. All three count as
 open work and hold their milestone open, and each has its own count.
@@ -73,7 +73,10 @@ validation and every store write refuse one without them. The kinds are:
 
 - `failed-gate`: a completion a red gate kept from committing. It returns to `backlog` by itself
   once a later coding run ends green with its work committed.
-- `blocked-verification`: a claimed completion whose live verification never ran.
+- `blocked-verification`: a live verification that never ran, admitted in a completion claim or stated
+  by the agent that parked the record itself.
+- `blocked-work`: the agent parked the record because something stopped it, and named no check. Its
+  own words are in `outputExcerpt`.
 - `flailing`: a run stopped after repeated non-productive iterations.
 - `verification-recovery`: a completion whose active verification timed out.
 - `held-for-review`: the run's commits are held on a branch for review. It waits for `aidd land`
@@ -86,6 +89,11 @@ route answers 409 for the other two parked statuses. A record a run parked befor
 may still be `waiting_approval` with a park kind, or none, and stays valid until its project's
 one-time move. Until then a `waiting_approval` park of the `failed-gate` kind still returns to
 `backlog` by itself.
+
+When an agent parks the record its coding run selected, aidd writes the `blockingContext` from the
+agent's last words. A record moved to `blocked` stays `blocked`. One moved to `waiting_approval`
+stays there, unless those words name a check that couldn't be done and ask nobody for a decision;
+then it becomes `blocked`. In any other mode the agent writes the context itself.
 
 An `awaiting_acceptance` record carries an `acceptanceContext`: `acceptor`, `owed` (the acceptance
 due, such as native acceptance in a named CLI, an installed-window check, a live update or a

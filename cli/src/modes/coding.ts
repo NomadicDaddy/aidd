@@ -86,6 +86,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 				completionOutcome,
 				declaredPark,
 				selectedFeatureId,
+				selfParkCause,
 				shouldComplete,
 				verificationBlockedParked,
 			} = await evaluateFeatureCompletion(context.store, result);
@@ -153,6 +154,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 					summary: `coding declared ${String(selectedFeatureId)} parked: ${parkReasonForSummary(result.structuredResult?.reason)};${breakdown.remaining} incomplete feature(s) remain; ${parkedWorkMarker} ${String(selectedFeatureId)} was parked, not completed`,
 				};
 			}
+			const parkCause = selfParkCause ?? 'live verification blocked';
 			// The run exits 0 with stopReason 'completed' even though the feature it selected is not
 			// done, so the summary is the only place the parking survives into the runs table. The
 			// prose already says it; classifyWebRun needs a token it can match, or a pipeline
@@ -176,7 +178,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 					// do" — hiding that this run did the parking. Lead with what the run did.
 					summary:
 						verificationBlockedParked && selectedFeatureId !== undefined
-							? `coding parked ${selectedFeatureId} (live verification blocked); ${noWork}${parkedNote}`
+							? `coding parked ${selectedFeatureId} (${parkCause}); ${noWork}${parkedNote}`
 							: noWork,
 				};
 			}
@@ -192,7 +194,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 					: completionMarkerIgnored
 						? `coding completion marker ignored: ${completionMarkerIgnored}; ${breakdown.remaining} incomplete feature(s) remain${parkedNote}`
 						: verificationBlockedParked
-							? `coding parked ${selectedFeatureId} (live verification blocked); ${breakdown.remaining} incomplete feature(s) remain${parkedNote}`
+							? `coding parked ${selectedFeatureId} (${parkCause}); ${breakdown.remaining} incomplete feature(s) remain${parkedNote}`
 							: `coding finished with exit code ${result.exitCode}; ${breakdown.remaining} incomplete feature(s) remain`,
 			};
 		},

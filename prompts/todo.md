@@ -174,11 +174,11 @@ The previous session may have introduced bugs. Always verify before modifying co
 **CRITICAL: "Change approach entirely" means a fundamentally different strategy.**
 Adding more null checks after null checks failed is NOT a different approach. If filters didn't work, investigate WHY the data is null; don't add more filters. If the same symptom persists after two fixes, the root cause is elsewhere. Look at build tooling, compilation, data flow, or framework behavior, not just the symptom location.
 
-**Cross-iteration awareness:** Read `CHANGELOG.md` and recent `git log` at the start of each session. If the previous session documented a blocker or repeated failure on the same error, do NOT retry the same approach. Either investigate the root cause from a completely different angle or mark the feature as `waiting_approval` and move on.
+**Cross-iteration awareness:** Read `CHANGELOG.md` and recent `git log` at the start of each session. If the previous session documented a blocker or repeated failure on the same error, do NOT retry the same approach. Either investigate the root cause from a completely different angle or mark the feature as `blocked`, with the `blockingContext` described in `/.aidd/_common/testing-requirements.md`, and move on.
 
 **Never:**
 
-- Pick up features with `"status": "waiting_approval"`: they are blocked on a human decision, not available for agent work
+- Pick up features with `"status": "waiting_approval"` or `"status": "blocked"`: they wait for a human decision or for a named condition, not available for agent work
 - Get stuck in infinite error loops (same fix, same result, repeated)
 - Ignore errors hoping they resolve
 - Proceed with broken builds

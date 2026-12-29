@@ -92,7 +92,7 @@ describe('prompt compiler', () => {
 		const launchContext = compiled.text.slice(compiled.text.indexOf('## Run launch context'));
 		expect(launchContext).toContain('did **not** respond');
 		expect(launchContext).toContain('One confirming `curl` is the entire budget');
-		expect(launchContext).toContain('waiting_approval');
+		expect(launchContext).toContain('`blocked` (`passes: false`)');
 		expect(launchContext).not.toContain('Do **not** probe other ports');
 	});
 

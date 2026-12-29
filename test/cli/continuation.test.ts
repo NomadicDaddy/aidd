@@ -273,7 +273,8 @@ describe('flailingNudgeNote', () => {
 		const { flailingNudgeNote } =
 			await import('../../cli/src/orchestrator/run/carryover-notes.ts');
 		const note = flailingNudgeNote();
-		expect(note).toContain('waiting_approval');
+		expect(note).toContain('mark the feature `blocked`');
+		expect(note).not.toContain('waiting_approval');
 		expect(note).toContain('live verification was blocked');
 		expect(note).toContain('Do **not** emit `AIDD_RESULT`');
 		expect(note).not.toMatch(/and emit `AIDD_RESULT`/);

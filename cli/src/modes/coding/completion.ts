@@ -4,14 +4,12 @@ import type { AgentRunResult } from 'aidd-shared/orchestrator/result';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
 import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
+import { featureStatusAtSelection, recordVerificationSelfPark } from './self-park.ts';
 import {
 	detectBlockedVerificationAdmission,
-	featureStatusAtSelection,
 	isDeclaredPark,
 	parkBlockedVerificationFeature,
 	recordOwesLiveVerification,
-	recordVerificationSelfPark,
-	trailingAgentExplanation,
 } from './verification.ts';
 
 export type CompletionOutcome =
@@ -24,10 +22,12 @@ export interface CompletionEvaluation {
 	/** The agent declared a park with a reason, on a record whose spec holds it, and made no commit. */
 	declaredPark: boolean;
 	selectedFeatureId: string | undefined;
+	/** Why the agent parked the record itself, as the run summary says it. */
+	selfParkCause: string | undefined;
 	shouldComplete: boolean;
-	/** The selected feature ended the iteration parked because its live verification was blocked:
-	 * either rejected from a false completion claim (as blocked), or parked by the agent itself (as
-	 * waiting_approval). Either way the iteration produced a correct outcome, not nothing. */
+	/** The selected feature ended the iteration parked: rejected from a false completion claim (as
+	 * blocked), or parked by the agent itself (as blocked, or as waiting_approval for a decision).
+	 * Either way the iteration produced a correct outcome, not nothing. */
 	verificationBlockedParked: boolean;
 }
 
@@ -35,8 +35,8 @@ export interface CompletionEvaluation {
  * Decide what an iteration's AIDD_RESULT marker (or its absence) actually means for the selected
  * feature: an honored completion, a rejected claim, a verification-blocked park, or none of those.
  *
- * A blocked-verification park has no marker shape, so it is recognized from the agent's prose plus
- * the feature's on-disk state. A park the record's own spec requires is declared with a parked
+ * A park the agent makes itself has no marker shape, so it is recognized from the feature's on-disk
+ * state, and its prose says why. A park the record's own spec requires is declared with a parked
  * marker, because state alone cannot tell it from an agent that did nothing.
  */
 export async function evaluateFeatureCompletion(
@@ -67,6 +67,7 @@ export async function evaluateFeatureCompletion(
 		completionOutcome: undefined,
 		declaredPark: false,
 		selectedFeatureId,
+		selfParkCause: undefined,
 		shouldComplete: false,
 		verificationBlockedParked: false,
 	};
@@ -105,10 +106,22 @@ export async function evaluateFeatureCompletion(
 			};
 		}
 		if (feature.status !== 'completed' || feature.passes !== true) {
+			// The marker says completed and the record says parked: the record wins, and it still needs
+			// the context its status requires.
+			const selfParkCause = await recordVerificationSelfPark(
+				store,
+				selectedFeatureId,
+				featureStatusAtSelection(result.selectedWork),
+				result.events,
+			);
 			return {
 				...base,
 				completionMarkerIgnored:
-					'selected feature metadata was not updated before AIDD_RESULT',
+					selfParkCause === undefined
+						? 'selected feature metadata was not updated before AIDD_RESULT'
+						: `completion claimed for a record the agent parked (${selfParkCause})`,
+				selfParkCause,
+				verificationBlockedParked: selfParkCause !== undefined,
 			};
 		}
 		return {
@@ -135,22 +148,21 @@ export async function evaluateFeatureCompletion(
 
 	if (selectedFeatureId !== undefined) {
 		// No completion was claimed. If this iteration moved the selected feature into
-		// waiting_approval, the agent invoked the STOP-AND-PARK hatch — a correct outcome, not the
-		// "backend produced nothing" case missing_aidd_result exists to catch.
-		const statusAtSelection = featureStatusAtSelection(result.selectedWork);
-		const explanation = trailingAgentExplanation(result.events);
-		const verificationBlockedParked = await recordVerificationSelfPark(
+		// blocked or waiting_approval, the agent parked it — a correct outcome, not the "backend
+		// produced nothing" case missing_aidd_result exists to catch.
+		const selfParkCause = await recordVerificationSelfPark(
 			store,
 			selectedFeatureId,
-			statusAtSelection,
-			explanation,
+			featureStatusAtSelection(result.selectedWork),
+			result.events,
 		);
 		return {
 			...base,
 			declaredPark:
-				!verificationBlockedParked &&
+				selfParkCause === undefined &&
 				(await isDeclaredPark(store, selectedFeatureId, result)),
-			verificationBlockedParked,
+			selfParkCause,
+			verificationBlockedParked: selfParkCause !== undefined,
 		};
 	}
 

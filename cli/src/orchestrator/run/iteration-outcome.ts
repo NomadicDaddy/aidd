@@ -79,8 +79,8 @@ export async function classifyIterationOutcome(input: {
 	// AIDD_RESULT, so .aidd writes alone never stand in for a marker there — and the warning
 	// must not claim to have checked for artifacts it never looked at.
 	const aiddFallbackApplies = work.kind === 'generic' && plan.mode !== 'directive';
-	// Coding mode confirmed the agent invoked the STOP-AND-PARK hatch: it reported blocked live
-	// verification and parked the selected feature as waiting_approval rather than claiming a
+	// Coding mode confirmed that the agent parked the selected feature, as blocked for a check or
+	// build it could not do or as waiting_approval for a decision, rather than claiming a
 	// completion it could not stand behind. The prompt's own result contract tells it not to emit
 	// AIDD_RESULT for blocked work, so the absent marker is compliance, not a missing result —
 	// exempt it the way a settled audit exempts an audit iteration.

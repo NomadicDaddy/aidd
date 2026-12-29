@@ -26,6 +26,11 @@ function renderUntrackedMetadata(commitsNothing: boolean): string {
 	);
 }
 
+// These blocks go to every mode, and only a coding run has a selected feature whose park aidd completes.
+const blockingContextOutsideCoding =
+	'Outside a coding run, also write its `blockingContext` as ' +
+	'`/.aidd/_common/testing-requirements.md` describes.';
+
 // Deliberately project-agnostic: this block is sent for any project whose app address is known, not
 // just the aidd panel, so it must not name aidd's own scripts. The address itself is the point —
 // without it agents fall back to framework defaults (localhost:3000, :5173) and burn the run probing
@@ -47,7 +52,7 @@ function renderLiveApp(appUrl: string): string {
 		`of its own run is ordinary work — run it when the task calls for it. ` +
 		`If \`agent-browser\` is unavailable or you cannot reach the app after two honest attempts, ` +
 		`run the headless gates you can (typecheck, lint, tests, the project's QC script) and mark ` +
-		`the feature \`waiting_approval\` with the manual verification steps documented.`
+		`the feature \`blocked\` with the manual verification steps documented. ${blockingContextOutsideCoding}`
 	);
 }
 
@@ -75,8 +80,8 @@ function renderUnreachableApp(appUrl: string, reason: string | undefined): strin
 		`- Prefer work that does not need live UI verification. If the selected feature does need ` +
 		`it, run every headless gate you can (typecheck, lint, tests, the project's QC script), ` +
 		`document the manual verification steps in \`/.aidd/CHANGELOG.md\`, mark the feature ` +
-		`\`waiting_approval\` (\`passes: false\`) naming the unreachable app as the blocker, and emit ` +
-		`no \`AIDD_RESULT\` — the marker means "completed and verified".`
+		`\`blocked\` (\`passes: false\`) naming the unreachable app as the blocker, and emit ` +
+		`no \`AIDD_RESULT\` — the marker means "completed and verified". ${blockingContextOutsideCoding}`
 	);
 }
 

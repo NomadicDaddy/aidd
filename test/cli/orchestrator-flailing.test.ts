@@ -64,7 +64,7 @@ describe('flailing nudge at the orchestration level', () => {
 		});
 
 		expect(backend.calls).toBe(2);
-		expect(backend.inputs[1]?.text).toContain('waiting_approval');
+		expect(backend.inputs[1]?.text).toContain('stopped for flailing');
 		expect(exitCode).toBe(orchestratorExitCodes.success);
 		expect((await lastLedgerEntry(store.metadataDir)).stopReason).toBe('completed');
 	});

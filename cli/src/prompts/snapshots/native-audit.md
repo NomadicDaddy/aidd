@@ -339,7 +339,7 @@ skills or recipes.
 
 ### AUDIT MODE ADJUSTMENT (overrides the blocked-state flow above)
 
-This is a read-only audit session with no selected feature. Where the constraints above say to document a blocker in `/.aidd/CHANGELOG.md` or set a feature to `"status": "waiting_approval"`, do neither — audit mode never writes `/.aidd/` files or git. If the audit is genuinely blocked, for example because a check it requires must test an app address that does not respond, end with the could-not-run `AIDD_RESULT` the result contract below describes (`"auditStatus":"unavailable"` with an `unavailableReason` naming the check and why). aidd records the reason, does not retry the audit in this run, goes on to the next audit and leaves this one stale. Never end a blocked audit without `AIDD_RESULT`: aidd reads that as an audit that produced nothing, and retries it.
+This is a read-only audit session with no selected feature. Where the constraints above say to document a blocker in `/.aidd/CHANGELOG.md` or set a feature to `"status": "waiting_approval"`, or a text below says to mark one `blocked`, do none of it — audit mode never writes `/.aidd/` files or git. If the audit is genuinely blocked, for example because a check it requires must test an app address that does not respond, end with the could-not-run `AIDD_RESULT` the result contract below describes (`"auditStatus":"unavailable"` with an `unavailableReason` naming the check and why). aidd records the reason, does not retry the audit in this run, goes on to the next audit and leaves this one stale. Never end a blocked audit without `AIDD_RESULT`: aidd reads that as an audit that produced nothing, and retries it.
 
 ---
 
@@ -377,7 +377,7 @@ You are running in **Native**, a custom coding agent powered by z.ai (GLM models
 - Browser automation
 - Todo list management
 
-Because browser automation is not available, verify work via `curl` plus the headless gates (typecheck, lint, tests, the project's QC script). For features that require live UI verification, mark the feature `waiting_approval` with the manual verification steps documented.
+Because browser automation is not available, verify work via `curl` plus the headless gates (typecheck, lint, tests, the project's QC script). For features that require live UI verification, mark the feature `blocked` with the manual verification steps documented; outside a coding run, also write its `blockingContext` as `/.aidd/_common/testing-requirements.md` describes.
 
 ### Workspace boundary
 

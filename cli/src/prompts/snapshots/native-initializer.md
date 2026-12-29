@@ -371,7 +371,7 @@ You are running in **Native**, a custom coding agent powered by z.ai (GLM models
 - Browser automation
 - Todo list management
 
-Because browser automation is not available, verify work via `curl` plus the headless gates (typecheck, lint, tests, the project's QC script). For features that require live UI verification, mark the feature `waiting_approval` with the manual verification steps documented.
+Because browser automation is not available, verify work via `curl` plus the headless gates (typecheck, lint, tests, the project's QC script). For features that require live UI verification, mark the feature `blocked` with the manual verification steps documented; outside a coding run, also write its `blockingContext` as `/.aidd/_common/testing-requirements.md` describes.
 
 ### Workspace boundary
 

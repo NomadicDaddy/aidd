@@ -9,15 +9,18 @@ import { z } from 'zod/v4';
  * clears it, in the context's `waitsOn` sentence:
  * - `failed-gate`: a completion a red gate kept from committing. It returns to backlog by itself
  *   once a coding run ends green with its work committed (gate-park-return.ts).
- * - `blocked-verification`: a claimed completion whose live verification never ran.
+ * - `blocked-verification`: a live verification that never ran, admitted in a completion claim or
+ *   stated by the agent that parked the record itself.
+ * - `blocked-work`: the agent parked the record because something stopped it, and named no check.
  * - `flailing`: a run that stopped after repeated non-productive iterations.
  * - `verification-recovery`: a completion whose active verification timed out.
- * The last three wait for a person, who returns the record to backlog, revises it or drops it.
+ * All but the first wait for a person, who returns the record to backlog, revises it or drops it.
  * Records parked before these statuses existed may carry no kind and stay `waiting_approval` until
  * their project's one-time move.
  */
 export const FEATURE_PARK_KINDS = [
 	'blocked-verification',
+	'blocked-work',
 	'failed-gate',
 	'flailing',
 	'verification-recovery',

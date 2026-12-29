@@ -35,7 +35,7 @@ export const defaultFlailingConfig: FlailingDetectorConfig = {
 
 // How many consecutive flailing iterations to tolerate before stopping the run. The first trip only
 // nudges (the next iteration is recompiled with a corrective note); a second consecutive trip parks
-// the feature as waiting_approval and ends the run, rather than looping the nudge forever.
+// the feature as blocked and ends the run, rather than looping the nudge forever.
 export const maxFlailIterations = 2;
 
 // How many nudges a single run may spend. The nudge iteration is deliberately not charged against

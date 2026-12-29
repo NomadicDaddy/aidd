@@ -521,7 +521,7 @@ grep -l '"passes": false' .aidd/features/*/feature.json | wc -l
 
 6. **Make determination:**
     - **Feature IS complete (verified):** Code exists AND runtime verification passed → `passes: true`, `status: completed`
-    - **Feature IS complete (unverifiable):** Code exists but runtime verification not possible (no browser, no server, blocked dependency) → leave `passes: false`, set `status: waiting_approval` (parked for human review — "could not verify" is never "passing")
+    - **Feature IS complete (unverifiable):** Code exists but runtime verification not possible (no browser, no server, blocked dependency) → leave `passes: false`, set `status: blocked` with a `blockingContext` (it waits for someone to run the check, not for a decision — "could not verify" is never "passing")
     - **Feature IS incomplete:** One or more spec items are missing or broken → leave unchanged
     - **Ambiguous:** Cannot determine from code inspection alone AND cannot run verification → leave the feature entirely unchanged; log it in the validation summary with what a human should check
 
@@ -548,12 +548,13 @@ grep -l '"passes": false' .aidd/features/*/feature.json | wc -l
 
 1. Update the feature.json file:
     - Leave `passes` as `false` (unverified work is never marked passing)
-    - Set `status` to `"waiting_approval"`
+    - Set `status` to `"blocked"`
+    - Write the `blockingContext` described in `/.aidd/_common/testing-requirements.md`; aidd does not write it for you in this mode, and a `blocked` record without it is invalid
 
 2. Document in CHANGELOG.md:
 
 ```markdown
-#### Awaiting Human Validation (passes: false, status: waiting_approval)
+#### Awaiting Human Validation (passes: false, status: blocked)
 
 - Feature: [feature description] - Code found in [file paths]
     - Reason: [why runtime verification was not possible]
@@ -667,7 +668,7 @@ todos_stale_removed=[count removed as stale]
 
 - Feature: [description] - Evidence: [code + runtime verification]
 
-#### Features Awaiting Human Validation (passes: false, status: waiting_approval)
+#### Features Awaiting Human Validation (passes: false, status: blocked)
 
 - Feature: [description] - Code found in [files], runtime verification not possible
     - Suggested manual test: [what to check]
@@ -803,7 +804,7 @@ See .aidd/CHANGELOG.md for detailed report.
 
 **If code evidence exists but runtime verification is not possible:**
 
-1. Leave `passes: false` and set `status: "waiting_approval"`; the human will confirm or reject
+1. Leave `passes: false` and set `status: "blocked"` with its `blockingContext`; whoever runs the check completes the record or returns it to backlog
 2. Document what was found and why verification wasn't possible
 3. Provide specific guidance on what a human should test to confirm
 4. Move forward - don't block on unverifiable items
@@ -818,7 +819,7 @@ See .aidd/CHANGELOG.md for detailed report.
 **Prefer (in order):**
 
 1. Runtime verification (quality gates + browser automation): strongest evidence, mark as `completed` with `passes: true`
-2. Code inspection with clear evidence: if runtime not possible, mark as `waiting_approval` with `passes: false`
+2. Code inspection with clear evidence: if runtime not possible, mark as `blocked` with `passes: false`
 3. Ambiguous code evidence: leave unchanged; record detailed notes for human review
 4. No evidence found: leave as incomplete
 

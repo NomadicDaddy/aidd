@@ -12,6 +12,8 @@ const HIDDEN = '#';
 
 const listMarkers = '\\s*(?:(?:[-*+]|\\d+[.)])\\s+)*';
 const blockQuoteLine = new RegExp(`^${listMarkers}>`);
+// A note of the agent's own in the form of a block quote: > [!WARNING], > **Note:** or > **Note**:
+const ownNoteOpening = new RegExp(`^${listMarkers}>\\s*(?:\\[!|\\*\\*[^*\\n]+(?::\\*\\*|\\*\\*:))`);
 const fenceOpening = new RegExp(`^${listMarkers}(\`{3,}(?!.*\`)|~{3,})`);
 // Where a quotation can't run on from the line before: a blank or hidden line, a list item, a
 // heading or a table row.
@@ -83,8 +85,9 @@ function stringsInJson(json: string): string[] | undefined {
  *
  * In doubt words count as the agent's own, because a missed admission lets unverified work pass:
  * a quotation mark that is never closed hides nothing, and no quotation runs past its paragraph,
- * list item or table row. A stray backtick pairs with the next one, as it does in Markdown, so it
- * hides the words up to a code span later in the same paragraph.
+ * list item or table row. A block quote that opens as a note, with [!WARNING] or a bold label, is the
+ * agent's own. A stray mark can still pair with a later one in the same paragraph, a backtick with a
+ * code span or a quotation mark with an inch sign, and hide the words between them.
  *
  * @param text One message of the agent, as it was written.
  */
@@ -107,8 +110,17 @@ function hideQuotedLines(lines: readonly string[]): string[] {
 	let hiddenThrough = -1;
 	return lines.map((line, index) => {
 		if (index > hiddenThrough) hiddenThrough = fenceEnd(lines, index) ?? hiddenThrough;
-		return index <= hiddenThrough || blockQuoteLine.test(line) ? hidden(line) : line;
+		return index <= hiddenThrough || inQuotedBlock(lines, index) ? hidden(line) : line;
 	});
+}
+
+/** Whether the line stands in a block quote that doesn't open as the agent's own note. */
+function inQuotedBlock(lines: readonly string[], index: number): boolean {
+	const isQuoted = (at: number): boolean => blockQuoteLine.test(lines[at] ?? '');
+	if (!isQuoted(index)) return false;
+	let first = index;
+	while (isQuoted(first - 1)) first--;
+	return !ownNoteOpening.test(lines[first] ?? '');
 }
 
 /** The line that closes the fence opened at `start`; none when no fence opens there or it stays open. */

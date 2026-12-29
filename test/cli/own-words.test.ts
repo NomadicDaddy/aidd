@@ -60,6 +60,8 @@ describe('quoted words are not the agent’s own', () => {
 		['a fence in a list item', `- \`\`\`text\n  ${both}\n  \`\`\``],
 		['a block quote', `The user wrote:\n\n> ${ADMISSION}\n> ${QUESTION}`],
 		['a block quote in a list item', `- > ${both}`],
+		['a block quote with a label further down', `> He wrote:\n> **Note:** ${both}`],
+		['a block quote after a note', `> **Note:** none.\n\nHe wrote:\n\n> ${both}`],
 	])('%s', (_name, text) => {
 		expect(admits(text)).toBeUndefined();
 		expect(asks(text)).toBe(false);
@@ -68,6 +70,9 @@ describe('quoted words are not the agent’s own', () => {
 
 describe('the agent’s own words count', () => {
 	test.each([
+		['as an alert', `> [!WARNING]\n> ${ADMISSION} ${QUESTION}`],
+		['as a note', `> **Note:** ${ADMISSION}\n> ${QUESTION}`],
+		['as a note, colon outside', `- > **Open question**: ${ADMISSION} ${QUESTION}`],
 		['after a quotation', `The "Save" button: ${ADMISSION} ${QUESTION}`],
 		['before a quotation', `${ADMISSION} ${QUESTION} See "Save".`],
 		['between two quotations', `On "Home" ${ADMISSION} ${QUESTION} See “Save”.`],

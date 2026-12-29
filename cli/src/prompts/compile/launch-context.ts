@@ -153,7 +153,9 @@ function renderBlockedApp(reason: string): string {
 		`and do **not** scan ports or hunt for a listening process. A test, QC, or release script ` +
 		`that starts and stops a server as part of its own run is ordinary work — run it when the ` +
 		`task calls for it.\n` +
-		`- Work that needs no running app is not affected: complete it as usual.\n` +
+		`- Work that needs no running app is not affected: complete it as usual, and don't mention ` +
+		`live verification in your final response. aidd reads "live verification is blocked" there ` +
+		`as a check you still owe, and parks the record.\n` +
 		`- If the work does need live verification, ${parkInstructions}`
 	);
 }

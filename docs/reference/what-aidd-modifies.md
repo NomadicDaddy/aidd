@@ -595,6 +595,8 @@ app is running:
   and it must run the code of the checkout it is started in, because a run checks its own edits. An
   app that runs from a built image needs a script that builds the image from the checkout and then
   starts it; `docker run` on an image built earlier shows the code of that build.
+- `port` is best one of its own, not the port you use the app on every day: whatever answers there is
+  used for the check, and a check writes to it.
 - `dataArguments` point the command at a data folder; aidd puts its path in place of `{dataDir}`.
 - `fixture` is a folder of synthetic data, committed to the project.
 

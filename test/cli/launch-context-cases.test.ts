@@ -74,6 +74,7 @@ describe('how the run launch context says the app may be reached', () => {
 		expect(context).toContain(
 			'Live verification is **blocked** for this iteration: its fixture',
 		);
+		expect(context).toContain("don't mention live verification in your final response");
 		expect(context).toContain('Do **not** start any server');
 		expect(context).toContain('`blocked` (`passes: false`)');
 		expect(context).toContain('emit no `AIDD_RESULT`');

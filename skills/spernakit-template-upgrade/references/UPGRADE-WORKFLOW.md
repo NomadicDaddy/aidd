@@ -52,9 +52,10 @@ These tracked documents ship in each derived application and live at
 ### Phase 0: Version Discovery
 
 **Before the first change:** if the app holds delivered smokestack files that aren't committed yet,
-check them against `scripts/smokestack/smokestack.lock` (manifest, bytes and executable modes) and
-commit exactly those files by themselves. Leave any other uncommitted work as it is. If a file
-doesn't match the lock, stop and tell smokestack's lead; never edit a delivered file in the app.
+check them against `scripts/smokestack/smokestack.lock` with `bun run check:shared-core` (manifest,
+bytes and executable modes) and commit exactly those files by themselves. Leave any other
+uncommitted work as it is. If a file doesn't match the lock, stop and tell the Smokestack owner;
+never edit a delivered file in the app.
 
 1. **Read source version** from `{app}/package.json` → `spernakit_version` field (e.g., `"2.4.0"`)
 2. **Read target version** from `<spernakit-root>/package.json` → `version` field, or from `--to` argument

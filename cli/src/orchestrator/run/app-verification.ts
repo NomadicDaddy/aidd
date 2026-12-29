@@ -72,7 +72,7 @@ function startCommand(events: readonly AgentEvent[], offer: Offer): null | strin
 
 /**
  * Decides, before each iteration, how its agent may reach the project's app: reuse the one that
- * answers, start the declared command on a copy of the declared fixture, or not at all. Afterwards
+ * answers, start the declared command on a copy of the declared fixture, or not at all. Afterward
  * it says what became of a server the agent started.
  */
 export class AppVerifier {
@@ -121,13 +121,20 @@ export class AppVerifier {
 
 	/** Neither a known address nor a usable declaration; `problem` is what an invalid one gets wrong. */
 	private noAddress(problem: string | undefined): AppLaunchContext {
-		if (!verifyingModes.has(this.options.mode)) return {};
-		return {
-			appBlockedReason:
-				problem === undefined
-					? "aidd has no address for this project's app, and the project does not declare how to start it in `.aidd/app.json`"
-					: `the project's app declaration, \`.aidd/app.json\`, is not valid: ${problem}`,
-		};
+		return this.blocked(
+			problem === undefined
+				? "aidd has no address for this project's app, and the project does not declare how to start it in `.aidd/app.json`"
+				: `the project's app declaration, \`.aidd/app.json\`, is not valid: ${problem}`,
+		);
+	}
+
+	/** Said only to a run that can owe a live check. */
+	private blocked(appBlockedReason: string): AppLaunchContext {
+		return this.owesLiveChecks() ? { appBlockedReason } : {};
+	}
+
+	private owesLiveChecks(): boolean {
+		return verifyingModes.has(this.options.mode);
 	}
 
 	private async knownApp(appUrl: string): Promise<AppLaunchContext> {
@@ -150,20 +157,22 @@ export class AppVerifier {
 		if (known.appUrlStatus === 'live') {
 			const starter = await portClaimedBy(claimant);
 			if (starter === undefined) return known;
-			return {
-				appBlockedReason: `the server that answers at ${appUrl} is not the project's own app: ${starter} was permitted to start it for its own checks, on its own code and data. The address can be used again once that server is stopped`,
-			};
+			return this.blocked(
+				`the server that answers at ${appUrl} is not the project's own app: ${starter} was permitted to start it for its own checks, on its own code and data. The address can be used again once that server is stopped`,
+			);
 		}
 		if (known.appUnavailableReason) return known;
+		// An offer holds the port, so a run that owes no live check must not take it from one that does.
+		if (!this.owesLiveChecks()) return {};
 		try {
 			const dataDir = await this.prepareStart(declaration);
 			this.offer = { dataDir, declaration, watch: new AnswerWatch(appUrl) };
 			const commandLine = declaredCommandLine(declaration, dataDir);
 			return { appStart: { commandLine, dataDir, port: declaration.port }, appUrl };
 		} catch (err) {
-			return {
-				appBlockedReason: `the project declares its app in \`.aidd/app.json\`, but it can't be started for this iteration: ${errorText(err)}`,
-			};
+			return this.blocked(
+				`the project declares its app in \`.aidd/app.json\`, but it can't be started for this iteration: ${errorText(err)}`,
+			);
 		}
 	}
 

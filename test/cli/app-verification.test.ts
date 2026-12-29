@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { AgentEvent } from 'aidd-shared/backends/types';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { AppVerifier } from '../../cli/src/orchestrator/run/app-verification.ts';
@@ -167,6 +167,30 @@ describe('AppVerifier.prepare', () => {
 		expect(appBlockedReason).toContain('does not declare how to start it');
 		expect(rest).toEqual({});
 		expect(await verifier(projectDir, 'directive').prepare()).toEqual({});
+	});
+
+	test('is neither offered to a run that owes no live check, nor its port taken by one', async () => {
+		const projectDir = await declaredAppProject(appDeclaration({ port: freePort() }));
+		expect(await verifier(projectDir, 'directive', 'run-2').prepare()).toEqual({});
+		expect((await verifier(projectDir).prepare()).appStart).toBeDefined();
+		expect(await verifier(projectDir, 'directive', 'run-2').prepare()).toEqual({});
+	});
+
+	test('is blocked when a folder of the fixture leads out of it', async () => {
+		const projectDir = await declaredAppProject(appDeclaration({ port: freePort() }));
+		const library = join(projectDir, 'fixtures', 'library');
+		await mkdir(join(library, 'sub'));
+		await writeFile(join(library, 'sub', 'a.md'), 'synthetic');
+		Bun.spawnSync(['git', '-C', projectDir, 'add', 'fixtures/library/sub'], {
+			windowsHide: true,
+		});
+		await rm(join(library, 'sub'), { recursive: true });
+		await mkdir(join(projectDir, 'real'));
+		await writeFile(join(projectDir, 'real', 'a.md'), 'real');
+		await symlink(join(projectDir, 'real'), join(library, 'sub'), 'junction');
+		expect((await verifier(projectDir).prepare()).appBlockedReason).toContain(
+			'`fixtures/library/sub/a.md` is not inside the fixture folder',
+		);
 	});
 
 	test('is blocked, naming why, when the fixture is missing or not committed', async () => {

@@ -12,11 +12,15 @@ export const APP_DECLARATION_FILE = 'app.json';
 /** Stands for the data folder in `dataArguments`. */
 const DATA_DIR = '{dataDir}';
 
+/** The program to run. PowerShell takes a quoted one for a text, so it must need no quotes. */
+const program = z.string().regex(/^[\w:./-]+$/u, 'is one program name or path, without spaces');
+
 /** An argument both Bash and PowerShell read as written once it is in double quotes. */
 const argument = z
 	.string()
 	.min(1)
-	.regex(/^[^"`$\\\p{Cc}]+$/u, 'may not hold a quote, backtick, $, backslash or line break');
+	.regex(/^[^"`$\\\p{Cc}]+$/u, 'may not hold a quote, backtick, $, backslash or line break')
+	.refine((arg) => arg !== '--%', 'is a word PowerShell keeps for itself');
 
 const projectFolder = z
 	.string()
@@ -29,7 +33,7 @@ const projectFolder = z
 
 const appDeclarationSchema = z.strictObject({
 	/** The start command and its arguments, run from the project root. It listens on loopback. */
-	command: z.tuple([argument], argument),
+	command: z.tuple([program], argument),
 	/** The arguments that point the command at a data folder, `{dataDir}` where its path goes. */
 	dataArguments: z
 		.array(argument)
@@ -98,8 +102,9 @@ export async function fixtureFolder(
 	return (await stat(folder)).isDirectory() ? folder : null;
 }
 
+/** Bare only where both shells read it as one word: PowerShell splits `-x.y`, `-a:b` and `a,b`. */
 function quoted(arg: string): string {
-	return /^[\w@%+=:,./-]+$/u.test(arg) ? arg : `"${arg}"`;
+	return /^(?:-{0,2}[\w-]+|[\w./][\w:./-]*)$/u.test(arg) ? arg : `"${arg}"`;
 }
 
 /** The whole command line that starts the app on `dataDir`, for Bash and PowerShell alike. */

@@ -591,7 +591,7 @@ app is running:
 }
 ```
 
-- `command` is run from the project's root. It must listen on loopback only, on `port`,
+- `command` is run from the project's root. Its first word is a program name or path without spaces. It must listen on loopback only, on `port`,
   and it must run the code of the checkout it is started in, because a run checks its own edits. An
   app that runs from a built image needs a script that builds the image from the checkout and then
   starts it; `docker run` on an image built earlier shows the code of that build.
@@ -620,6 +620,9 @@ Before each iteration aidd checks whether the app answers at that port:
   start nothing, and a record that needs a live check is parked as `blocked`. A configured port isn't
   used in place of an invalid declaration; only aidd's own panel address still is. The same holds for a
   coding run in a project with neither a declaration nor a configured port.
+
+Only a run that can owe a live check gets the start: a coding, todo, triumvirate or validate run. An
+audit or a directive run uses an app that answers, and otherwise hears nothing about it.
 
 An app with a configured port but no declaration is started by the panel, for the runs it launches. A
 run launched from a terminal starts nothing: start the app yourself first, or its live check is

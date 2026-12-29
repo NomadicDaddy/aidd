@@ -71,6 +71,21 @@ describe('the app declaration', () => {
 			'bun "a&b" x.ts --library "D:/my data/copy"',
 		);
 	});
+
+	test.each(['-Dfoo.bar=1', '-x.y', '-a:b', '@args', 'a,b', '--port=1'])(
+		'quotes %j, which PowerShell would read differently',
+		(argument) => {
+			const declaration = appDeclaration({ command: ['bun', argument] });
+			expect(declaredCommandLine(declaration, 'D:/copy')).toBe(
+				`bun "${argument}" --library D:/copy`,
+			);
+		},
+	);
+
+	test('refuses a program that needs quotes, and the word PowerShell keeps for itself', () => {
+		expect(problemOf(appDeclaration({ command: ['my app'] }))).toContain('command.0');
+		expect(problemOf(appDeclaration({ command: ['bun', '--%'] }))).toContain('command.1');
+	});
 });
 
 describe('the address of an app', () => {

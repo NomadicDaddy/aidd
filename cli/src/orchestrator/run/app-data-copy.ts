@@ -1,3 +1,4 @@
+import { pathIsInside, physical } from 'aidd-shared/git/owned-git-file';
 import { gitOutput } from 'aidd-shared/lib/gitOutput';
 import { removeTempTree } from 'aidd-shared/lib/remove-temp-tree';
 import { type AppDeclaration, fixtureFolder } from 'aidd-shared/metadata/app-declaration';
@@ -36,6 +37,30 @@ async function sweepStaleCopies(root: string): Promise<void> {
 }
 
 /**
+ * The files git tracks in the declared fixture, from the checkout's root.
+ * @throws Error saying why they can't be used.
+ */
+async function fixtureFiles(repoDir: string, declaration: AppDeclaration): Promise<string[]> {
+	const { fixture } = declaration;
+	const folder = await fixtureFolder(repoDir, declaration);
+	if (folder === null) throw new Error(`its fixture folder \`${fixture}\` is missing`);
+	const listed = await gitOutput(repoDir, ['ls-files', '-z', '--', `:(literal)${fixture}`]);
+	const files = (listed ?? '').split('\0').filter((path) => path.startsWith(`${fixture}/`));
+	if (files.length === 0) throw new Error(`its fixture folder \`${fixture}\` is not committed`);
+	for (const file of files) await assertOwnFile(repoDir, folder, file);
+	return files;
+}
+
+/** Refuse a link, and a file below a link that leads out of the fixture. */
+async function assertOwnFile(repoDir: string, folder: string, file: string): Promise<void> {
+	const path = join(repoDir, file);
+	if (!(await lstat(path)).isFile()) throw new Error(`\`${file}\` is not a regular file`);
+	if (!pathIsInside(folder, physical(path) ?? repoDir)) {
+		throw new Error(`\`${file}\` is not inside the fixture folder`);
+	}
+}
+
+/**
  * Copy the declared fixture into a fresh folder of the run's own checkout. Only files git tracks
  * are copied: an ignored or untracked file beside them may be somebody's real data.
  * @param repoDir The checkout the run works in.
@@ -45,18 +70,7 @@ async function sweepStaleCopies(root: string): Promise<void> {
  */
 export async function copyFixture(repoDir: string, declaration: AppDeclaration): Promise<string> {
 	const { fixture } = declaration;
-	if ((await fixtureFolder(repoDir, declaration)) === null) {
-		throw new Error(`its fixture folder \`${fixture}\` is missing`);
-	}
-	const listed = await gitOutput(repoDir, ['ls-files', '-z', '--', `:(literal)${fixture}`]);
-	const files = (listed ?? '').split('\0').filter((path) => path.startsWith(`${fixture}/`));
-	if (files.length === 0) throw new Error(`its fixture folder \`${fixture}\` is not committed`);
-	for (const file of files) {
-		if (!(await lstat(join(repoDir, file))).isFile()) {
-			throw new Error(`\`${file}\` is not a regular file`);
-		}
-	}
-
+	const files = await fixtureFiles(repoDir, declaration);
 	const root = await makeAppDataRoot(repoDir);
 	await sweepStaleCopies(root);
 	const copy = join(root, randomUUID().slice(0, 13));

@@ -74,11 +74,19 @@ describe('a recipe launch', () => {
 		expect(await launch([nested({ when })])).toBe(false);
 		expect(await launch([step(names, { whenHeld: 'only' })])).toBe(false);
 		const skipped = step(names, { whenHeld: 'skip' });
-		expect(await launch([step({}), skipped], 'finished', true)).toBe(true);
-		await expect(launch([step({}), skipped])).rejects.toThrow(REFUSED);
+		expect(await launch([skipped, step({})], 'finished', true)).toBe(true);
+		await expect(launch([skipped, step({})])).rejects.toThrow(REFUSED);
+		await expect(launch([step({}, { when }), step(names)])).rejects.toThrow(REFUSED);
 	});
 
-	test('asks only about the first record named, as later answers depend on that step', async () => {
+	test('leaves a record to its own run when a step before it could file or change it', async () => {
+		expect(await launch([step({ prompt: 'File the record.' }), step(names)])).toBe(false);
+		expect(await launch([step({}), nested()], 'missing')).toBe(false);
+		const shell = step({ command: 'echo' }, { stepType: 'shell' });
+		expect(await launch([shell, step(names)])).toBe(false);
+	});
+
+	test('asks only about the first step, as later answers depend on it', async () => {
 		const steps = [step({ feature: 'buildable' }), step({ feature: 'two-open' })];
 		expect(await launch(steps)).toBe(false);
 		await expect(launch([...steps].reverse())).rejects.toThrow("'two-open' waits for 2 other");

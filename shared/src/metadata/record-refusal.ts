@@ -105,7 +105,7 @@ function blockSentence(
 ): string {
 	if (block.kind === 'finished') return finishedSentence(name, record);
 	if (block.kind === 'waiting') return waitingSentence(name, block.on, features);
-	// A recorded reason can span lines and end in its own full stop.
+	// A recorded reason can span lines and end in its own period.
 	const waitsFor = parkedWaitsFor(record).replaceAll(/\s+/g, ' ').trim().replace(/\.$/u, '');
 	return `Record '${name}' is parked (${statusInWords(record.status)}) and waits for: ${waitsFor}.`;
 }

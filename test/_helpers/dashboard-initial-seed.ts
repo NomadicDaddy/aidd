@@ -39,8 +39,8 @@ const SEED_VOLUMES = {
 	cycles: 25,
 	/** `usePipelineSessions()` sends no `limit`, so the route falls back to `DEFAULT_PAGE_LIMIT`. */
 	pipelineSessions: 60,
-	/** How many of those stopped to ask, more than a person would leave waiting. */
-	waitingSessions: 20,
+	/** How many of those parked a record that still waits, more than a person would leave waiting. */
+	waitingSessions: 10,
 	/** `useRuns()` sends no `limit`, so the route falls back to `DEFAULT_PAGE_LIMIT` (50). */
 	runs: 60,
 	/** `DirectorSuggestionService.listSuggestions` reads `.limit(100)`. */
@@ -202,13 +202,17 @@ async function seedRuns(db: WebDatabase): Promise<void> {
 	}
 }
 
-// Sessions whose one step parked its record, so each carries the longest sentence an outcome has.
+// Sessions that carry the longest sentence an outcome has: the first parked their record, which still
+// waits because the project can't be reached, and the others failed.
 async function seedPipelineSessions(db: WebDatabase): Promise<void> {
 	for (let index = 0; index < SEED_VOLUMES.pipelineSessions; index += 1) {
 		const suffix = `1788074814${String(index).padStart(3, '0')}`;
 		const sessionId = `pipe_${suffix}_0a1b2c3d`;
 		const runId = `run_${suffix}_session`;
 		const parked = `representative-feature-${String(index)}`;
+		const waits = index < SEED_VOLUMES.waitingSessions;
+		const status = waits ? 'completed' : 'failed';
+		const errorMessage = waits ? null : suggestionProse(index);
 		// Older than the runs page's window, so these runs add nothing to that endpoint's body.
 		const startedAt = NOW - 172_800_000 - index * 60_000;
 		const ended = { completedAt: startedAt + 900_000, durationMs: 900_000, startedAt };
@@ -222,15 +226,13 @@ async function seedPipelineSessions(db: WebDatabase): Promise<void> {
 			projectPath: SEED_PROJECT_PATH,
 			recipeId: 'code-complete',
 			recipeName: 'Code Complete',
+			errorMessage,
 			recipeSha256: 'a'.repeat(64),
-			status: 'completed',
+			status,
 			totalSteps: 1,
 		});
 		await db.insert(runs).values({
 			...ended,
-			...(index < SEED_VOLUMES.waitingSessions
-				? { stopReason: 'blocked_needs_user_input' }
-				: {}),
 			backend: 'claude-code',
 			commandArgsJson: '[]',
 			id: runId,
@@ -241,7 +243,9 @@ async function seedPipelineSessions(db: WebDatabase): Promise<void> {
 			projectPath: SEED_PROJECT_PATH,
 			source: 'web',
 			status: 'completed',
-			summary: `agent declared ${parked} parked: ${suggestionProse(index)}; 4 incomplete feature(s) remain; ${parkedWorkNote(parked)}`,
+			summary: waits
+				? `agent declared ${parked} parked: ${suggestionProse(index)}; 4 incomplete feature(s) remain; ${parkedWorkNote(parked)}`
+				: suggestionProse(index),
 		});
 		await db.insert(pipelineStepResults).values({
 			...ended,
@@ -249,8 +253,9 @@ async function seedPipelineSessions(db: WebDatabase): Promise<void> {
 			id: `step_${suffix}`,
 			runId,
 			sequenceNumber: 1,
+			errorMessage,
 			sessionId,
-			status: 'completed',
+			status,
 			stepDefinitionId: 'coding',
 			stepName: 'Run coding',
 			stepType: 'aidd-cli',

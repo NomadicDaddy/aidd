@@ -1,9 +1,6 @@
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
-import {
-	deriveSessionOutcome,
-	type SessionOutcomeInput,
-} from 'aidd-shared/pipeline/sessionOutcome';
+import { deriveSessionOutcome } from 'aidd-shared/pipeline/sessionOutcome';
 import { type SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import { heldWorktrees } from 'aidd-shared/runs/held-session';
 import { parkedRecords } from 'aidd-shared/runs/parked-work';
@@ -23,7 +20,6 @@ type EndedSession = Pick<PipelineSessionRow, 'errorMessage' | 'id' | 'projectPat
 type HeldPins = Promise<HeldRunPin[] | undefined>;
 
 interface SessionRun {
-	branch: null | string;
 	id: string;
 	mergeStatus: null | string;
 	sessionId: null | string;
@@ -36,7 +32,6 @@ interface SessionRun {
 function loadRuns(db: WebDatabase, ids: string[]): Promise<SessionRun[]> {
 	return db
 		.select({
-			branch: runs.worktreeBranch,
 			id: runs.id,
 			mergeStatus: runs.worktreeMergeStatus,
 			sessionId: runs.pipelineSessionId,
@@ -60,18 +55,12 @@ async function readPins(projectPath: string): HeldPins {
 	}
 }
 
-// The branch the session's work still waits on. The pin goes when the work lands, and this with it.
-// With no pins to read, the runs' own rows still say where the work was put, though not its head.
-async function heldBranch(
-	own: SessionRun[],
-	pins: () => HeldPins,
-): Promise<SessionOutcomeInput['held']> {
-	const held = own.filter((run) => run.mergeStatus === 'held');
-	if (held.length === 0) return undefined;
+// Whether the session's work still waits on a branch. The pin goes when the work lands, and this with
+// it. With no pins to read, the runs' own rows still say that the work was held.
+async function stillHeld(own: SessionRun[], pins: () => HeldPins): Promise<boolean> {
+	if (!own.some((run) => run.mergeStatus === 'held')) return false;
 	const read = await pins();
-	if (read !== undefined) return read.find(({ runId }) => own.some((run) => run.id === runId));
-	const branch = held.at(-1)?.branch;
-	return branch ? { branch } : undefined;
+	return read === undefined || read.some(({ runId }) => own.some((run) => run.id === runId));
 }
 
 /**
@@ -109,7 +98,7 @@ export async function loadSessionOutcomes(
 		const named = own.flatMap((run) => parkedRecords(run.summary)).map(({ id }) => id);
 		const outcome = deriveSessionOutcome({
 			errorMessage: session.errorMessage,
-			held: await heldBranch(own, () => pinsOf(session.projectPath)),
+			held: await stillHeld(own, () => pinsOf(session.projectPath)),
 			runs: own.map((run) => ({ ...run, lapsed: run.startedAt < askedSince })),
 			settled: await settledOf(session.projectPath, named),
 			status: session.status,

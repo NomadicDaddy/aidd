@@ -212,7 +212,7 @@ describe('the outcome of a session', () => {
 		});
 	});
 
-	test('stops waiting once the parked record is decided or gone', async () => {
+	test('stops waiting once the parked record is decided or gone, not when it cannot be read', async () => {
 		await withPipeline({}, undefined, async (h) => {
 			await seedSession(h, { completedAt: 5, status: 'completed' });
 			await insertRun(h.db, h.projectPath, 'run_1', PARKED);
@@ -226,8 +226,15 @@ describe('the outcome of a session', () => {
 				await writeRecord(h.projectPath, status);
 				expect(await kind()).toBe('done');
 			}
-			await removeTempTree(join(h.projectPath, '.aidd', 'features'));
+			const records = join(h.projectPath, '.aidd', 'features');
+			await removeTempTree(join(records, 'add-login'));
 			expect(await kind()).toBe('done');
+			// Damaged or out of reach is not decided.
+			await writeRecord(h.projectPath, 'waiting_approval');
+			await writeFile(join(records, 'add-login', 'feature.json'), '{"id": "add-lo');
+			expect(await kind()).toBe('waits_for_decision');
+			await removeTempTree(records);
+			expect(await kind()).toBe('waits_for_decision');
 		});
 	});
 

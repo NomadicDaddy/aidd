@@ -19,8 +19,8 @@ export interface OutcomeRun {
 
 export interface SessionOutcomeInput {
 	errorMessage: null | string;
-	/** The branch the session's work is held on. `head` is missing when it could not be read. */
-	held?: { branch: string; head?: string } | undefined;
+	/** Whether the session's work is held on a branch and hasn't landed. */
+	held?: boolean;
 	runs: readonly OutcomeRun[];
 	/** Records a run parked that wait for nobody anymore: decided since, or gone. */
 	settled?: ReadonlySet<string> | undefined;
@@ -118,9 +118,7 @@ function decisionReason({ held, parked, runs, steps }: Facts): string {
 		...stops,
 	];
 	const work =
-		held === undefined
-			? []
-			: ['the rest is built, and kept apart until somebody has looked at it'];
+		held === true ? ['the rest is built, and kept apart until somebody has looked at it'] : [];
 	return [...waits, ...work].join('; ');
 }
 
@@ -174,7 +172,7 @@ function resolve(facts: Facts): Resolved {
 	if (short !== undefined) return short;
 	if (parked.length > 0 || runs.some(waitsForAnswer))
 		return { kind: 'waits_for_decision', reason: decisionReason(facts) };
-	if (held !== undefined) return { kind: 'ready_for_review', reason: HELD_REASON };
+	if (held === true) return { kind: 'ready_for_review', reason: HELD_REASON };
 	const idle = noWorkRun(facts);
 	if (idle !== undefined)
 		return {

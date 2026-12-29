@@ -15,7 +15,6 @@ import { parkedRecords } from '../../shared/src/runs/parked-work.ts';
 
 const PARKED =
 	'coding parked add-login (live verification blocked); 3 incomplete feature(s) remain; parked_work: add-login was parked, not completed';
-const HELD = { branch: 'aidd/run-run_1', head: '0123456789abcdef' };
 
 function step(sequenceNumber: number, extra: Partial<OutcomeStep> = {}): OutcomeStep {
 	return {
@@ -71,7 +70,7 @@ describe('what a finished session came to', () => {
 	});
 
 	test('ready_for_review says so in plain words, with no branch or commit', () => {
-		expect(outcome({ held: HELD })).toEqual({
+		expect(outcome({ held: true })).toEqual({
 			kind: 'ready_for_review',
 			parkedRecords: [],
 			reason: 'Built, and kept apart until somebody has looked at it.',
@@ -101,7 +100,7 @@ describe('what a finished session came to', () => {
 		const settled = new Set(['add-login']);
 		const runs = [run('run_1', { summary: PARKED })];
 		expect(outcome({ runs, settled })).toMatchObject({ kind: 'done', parkedRecords: [] });
-		expect(outcome({ held: HELD, runs, settled })?.kind).toBe('ready_for_review');
+		expect(outcome({ held: true, runs, settled })?.kind).toBe('ready_for_review');
 		expect(outcome({ runs, settled: new Set(['other']) })?.kind).toBe('waits_for_decision');
 	});
 
@@ -134,7 +133,7 @@ describe('what a finished session came to', () => {
 		const kind = (extra: Partial<SessionOutcomeInput>) =>
 			outcome({ runs: [old], status: 'failed', steps, ...extra })?.kind;
 		expect(kind({})).toBe('done');
-		expect(kind({ held: HELD })).toBe('ready_for_review');
+		expect(kind({ held: true })).toBe('ready_for_review');
 		const parked = [old, run('run_2', { summary: PARKED })];
 		expect(outcome({ runs: parked, status: 'failed', steps })).toMatchObject({
 			kind: 'waits_for_decision',
@@ -194,7 +193,7 @@ describe('when two outcomes fit', () => {
 	const parked = [run('run_1', { summary: PARKED })];
 
 	test('parked and held: a decision comes first, and the sentence names both', () => {
-		expect(outcome({ held: HELD, runs: parked })).toEqual({
+		expect(outcome({ held: true, runs: parked })).toEqual({
 			kind: 'waits_for_decision',
 			parkedRecords: ['add-login'],
 			reason: 'add-login is parked: live verification blocked; the rest is built, and kept apart until somebody has looked at it.',
@@ -203,7 +202,7 @@ describe('when two outcomes fit', () => {
 
 	test('a stop or a failure comes before the park, whose record is still listed', () => {
 		for (const status of ['stopped', 'failed', 'completed_with_failures'] as const) {
-			const both = outcome({ held: HELD, runs: parked, status });
+			const both = outcome({ held: true, runs: parked, status });
 			expect(both?.kind).toBe(status);
 			expect(both?.parkedRecords).toEqual(['add-login']);
 		}
@@ -211,7 +210,7 @@ describe('when two outcomes fit', () => {
 
 	test('held work comes before a run that found none', () => {
 		const idle = [run('run_1', { stopReason: 'no_work' })];
-		expect(outcome({ held: HELD, runs: idle })?.kind).toBe('ready_for_review');
+		expect(outcome({ held: true, runs: idle })?.kind).toBe('ready_for_review');
 	});
 });
 
@@ -287,7 +286,7 @@ describe('reading a parked record back from a run summary', () => {
 });
 
 describe('a session id', () => {
-	test('is recognised by its shape', () => {
+	test('is recognized by its shape', () => {
 		expect(isPipelineSessionId(createPipelineSessionId())).toBe(true);
 		for (const value of [undefined, 7, '', 'pipe_1', 'run_1_0a1b2c3d', 'pipe_1_0a1b2c3d/..'])
 			expect(isPipelineSessionId(value)).toBe(false);

@@ -66,7 +66,7 @@ All notable public aidd releases are documented here.
 
 - When aidd hides the token of an `Authorization` header, the text after it stays in the log. In a line of JSON without spaces, everything up to the next space went missing with the token, such as `","done":true}`. The hidden value now ends at the quote that closes it, also when the quotes are escaped, or at a line break written as `\n` or `\r\n`, whole or in a stream (record hidden-tokens-keep-the-text-after-them).
     - A `Bearer` token that contains `+`, `/`, `~` or `=` is now hidden to its end. Until now part of one could be shown in a run's live log and transcript, when the line around it was long and had no spaces.
-    - Several values close together are now hidden in the live log and the transcript just as in the whole text, wherever the text is split. Until now, one of them could be shown when a piece ended inside it. The live log shows a word once the space after it has arrived; text without any space waits for up to 16,384 characters instead of 256.
+    - Credentials that stand close together are masked more reliably when log output arrives in pieces. The live log may hold up to 16,384 characters without a space, up from 256.
     - A line of JSON in which something was hidden keeps its line break, so the next line no longer runs into it.
     - **Some authorization credentials can still be readable in run logs and transcripts,** as in earlier versions, for example after a scheme other than `Bearer` or with the header in lower case. Record remediation-20261229-credentials-shown-beside-their-scheme covers further schemes and spellings.
 

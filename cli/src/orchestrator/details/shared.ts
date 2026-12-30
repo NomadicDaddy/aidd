@@ -28,13 +28,16 @@ const userDecisionRequestPatterns = [
 	// agent signs off *after* finishing, and matching it parked completed work as blocked.
 	/\b(?:let me know|tell me) which\b/i,
 	/\bwhich (?:option|approach|one) (?:would you|do you) (?:prefer|want)\b/i,
-	/\bwaiting (?:on|for) (?:your|a human) (?:decision|input|choice|confirmation)\b/i,
+	// Not "lists it as waiting for your decision", which reports on something else.
+	/(?<!\bas )\bwaiting (?:on|for) (?:your|a human) (?:decision|input|choice|confirmation)\b/i,
 	/\bneed(?:s)? (?:your|a human) (?:decision|input|confirmation|approval) (?:to|before)\b/i,
 	// A skill that gates its writes ends by naming the phrase that unblocks it: "Phase 5 requires
 	// approval before writing. Reply `apply everything` to approve…". Neither form matched the
 	// patterns above, and the run reported `completed` with nothing written.
-	/\brequires? approval before\b/i,
-	/\breply\b[^.\n]{0,80}\bto (?:approve|confirm|proceed|continue)\b/i,
+	// In an app about mail a reply is also a thing that people approve. So what waits has to be the
+	// agent's own work, and `reply` has to stand where an instruction begins.
+	/\brequires? approval before (?:(?:apply|chang|committ|continu|edit|mak|proceed|writ)ing|(?:any|the) (?:change|edit|file)s?|I)\b/i,
+	/(?:^|[.!?:;,]\s|\b(?:and|or|please|then)\s)[ \t*_>-]*reply\b[^.\n]{0,80}\bto (?:approve|confirm|proceed|continue)\b/im,
 ];
 
 /**

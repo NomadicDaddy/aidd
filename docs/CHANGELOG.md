@@ -57,6 +57,7 @@ All notable public aidd releases are documented here.
 
 - A run that quotes somebody's words is no longer stopped by them. aidd reads an agent's closing text for two things: that a check never ran, and a question to you. It took quoted sentences for the agent's own, so a finished run whose text quoted "could not verify" was parked as `blocked`, and a review that quoted a question as an example ended its session before the remaining steps. aidd now leaves out what stands in quotation marks, inline code, a code block or a Markdown block quote.
     - The agent's own words beside a quotation still count, and so does its own note in the form of a block quote, such as `> [!WARNING]` or `> **Note:**`. An apostrophe or a quotation mark that is never closed hides nothing.
+    - Sentences about replies and approvals are no longer taken for a question to you either, such as "that leaves the reply impossible to approve" in an app for mail, or "the log lists it as waiting for your decision". Each had ended a session before its last steps. "Reply `yes` to approve" still counts.
     - The same goes for a record that an agent parks as `blocked`: a quoted sentence no longer makes it look as if a check is what it waits for.
     - When a report that the agent returns with its result really says that a required check did not run, the `blockingContext` shows that line. Until now it showed the start of the raw result.
 

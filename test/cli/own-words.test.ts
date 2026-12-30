@@ -108,6 +108,32 @@ describe('the agent’s own words count', () => {
 		expect(asks('Nothing is written yet. Reply "go" to continue.')).toBe(true);
 	});
 
+	// Two sessions ended before their last steps over sentences like the first two, on 2026-12-29 and 30.
+	test.each([
+		'Changing only the count would leave the reply impossible to approve, because one is missing.',
+		'The log still lists the record as waiting for your decision, although it is completed.',
+		'A held reply needs two votes to approve.',
+		'Every reply requires approval before it is sent.',
+		'The page shows the reply and asks a director to confirm.',
+	])('a sentence about replies and approvals is no question: %s', (text) => {
+		expect(asks(`# Review\n\n- ${text}\n\nNothing was changed.`)).toBe(false);
+	});
+
+	test.each([
+		'Reply yes to approve.',
+		'Nothing is written yet. Please reply with a number to continue.',
+		'- Reply `go` to proceed',
+		'**Reply `go` to confirm.**',
+		'The plan is ready: reply APPROVE to continue.',
+		'Check the list, then reply "go" to continue.',
+		'I am still waiting for your decision.',
+		'Phase 5 requires approval before writing.',
+		'This step requires approval before I change anything.',
+		'The plan requires approval before the files are changed.',
+	])('a request to the person stays one: %s', (text) => {
+		expect(asks(`The report is above.\n\n${text}`)).toBe(true);
+	});
+
 	test('the excerpt shows the line as written, quotations included', () => {
 		const line = '- **Page:** the "Save" button is `disabled`; I could not verify the rest.';
 		expect(admits(`Done.\n\n> I could not verify it.\n\n${line}\nBye.`)).toEqual({

@@ -23,16 +23,17 @@ const TITLE_CASE = 'Authorization';
 const NAME_START = /(?:[^a-z0-9]|\\[nrt]|^)$/i;
 const QUOTE_BEFORE = new RegExp(`(?<!\\\\)${QUOTE}$`);
 
-const SPACES = /\s*/y;
-const SPACES_IN_LINE = /[^\S\r\n]*/y;
+// A tab written as `\t`, as in JSON, is a space too.
+const SPACES = /(?:\s|\\{1,15}t)*/y;
+const SPACES_IN_LINE = /(?:[^\S\r\n]|\\{1,15}t)*/y;
 
 /** Schemes after which the next word is the credential, whatever it looks like. */
 const KNOWN_SCHEME =
-	/^[^a-z0-9]*(?:apikey|aws4-hmac-sha256|basic|bearer|digest|negotiate|ntlm|token)$/i;
+	/^[^a-z0-9]*(?:apikey|aws4-hmac-sha256|basic|bearer|digest|negotiate|ntlm|token)(?:\\{1,15}t)*$/i;
 /** As the rule for a Bearer token has it, which also takes a token on the next line. */
-const BEARER = /Bearer\s*$/;
+const BEARER = /Bearer(?:\s|\\{1,15}t)*$/;
 /** A word that can be a scheme aidd doesn't know. A longer one is a credential itself. */
-const SCHEME = /^[^a-z0-9]*[a-z][\w.-]{0,31}$/i;
+const SCHEME = /^[^a-z0-9]*[a-z][\w.-]{0,31}(?:\\{1,15}t)*$/i;
 /** A named part such as `username="a"`. The equals signs that end a base64 value aren't one. */
 const NAMED_PART = new RegExp(
 	String.raw`[a-z][\w.*-]{0,63}=(?!=*(?:\s|\\{1,15}[nr]|$|(${QUOTE})(?!\1)(?:${CLOSER}|$)))`,

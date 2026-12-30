@@ -115,6 +115,12 @@ describe('the agent’s own words count', () => {
 		'A held reply needs two votes to approve.',
 		'Every reply requires approval before it is sent.',
 		'The page shows the reply and asks a director to confirm.',
+		'- Reply drafts go back to the writer to continue editing.',
+		'Reply 102 still needs two votes to approve.',
+		'The draft is locked. Reply versions need a second vote to proceed.',
+		'It checks the office, and reply votes are counted again to confirm the release.',
+		'Every policy change requires approval before the change takes effect.',
+		'A release requires approval before the files are sent.',
 	])('a sentence about replies and approvals is no question: %s', (text) => {
 		expect(asks(`# Review\n\n- ${text}\n\nNothing was changed.`)).toBe(false);
 	});
@@ -126,10 +132,24 @@ describe('the agent’s own words count', () => {
 		'**Reply `go` to confirm.**',
 		'The plan is ready: reply APPROVE to continue.',
 		'Check the list, then reply "go" to continue.',
+		'**Nothing has been written yet.** Reply `apply everything` to approve.',
+		'**Next step:** reply `apply` to proceed.',
+		'## Reply `apply everything` to approve',
+		'1) Reply 1 to approve the plan',
+		'→ Reply `yes` to approve',
+		'Nothing is written yet — reply `apply` to approve.',
+		'(Reply `yes` to approve.)',
+		'You can reply `apply everything` to approve.',
+		'Just reply yes to proceed.',
+		'When you are ready reply `go` to continue.',
 		'I am still waiting for your decision.',
+		'I have marked the record as waiting for your decision.',
 		'Phase 5 requires approval before writing.',
 		'This step requires approval before I change anything.',
 		'The plan requires approval before the files are changed.',
+		'This plan requires approval before implementation.',
+		'Phase 3 requires approval before any writes.',
+		'This requires approval before we continue.',
 	])('a request to the person stays one: %s', (text) => {
 		expect(asks(`The report is above.\n\n${text}`)).toBe(true);
 	});

@@ -101,6 +101,23 @@ export function finalCheckStatusFromOutput(text: string): FinalCheckStatus | und
 	return outputVerdict(text);
 }
 
+const namedFailurePattern = /\bscript "[^"]+" exited with code (?!0\b)\d|\[FAIL\]\s/i;
+
+// How each check names its own failure. The full gate has none: its output names the step that
+// failed inside it, and a missed gate failure costs more than a wrong one.
+const ownFailurePatterns: Partial<Record<keyof FinalCheckSummary, RegExp>> = {
+	build: /(?:\bscript "|\[FAIL\]\s+)build|\bbuild failed\b|\berror during build\b/i,
+	format: /(?:\bscript "|\[FAIL\]\s+)format|\bcode style issues\b|^\[error\] /im,
+	typecheck: /(?:\bscript "|\[FAIL\]\s+)type-?check|\berror TS\d/i,
+};
+
+/** Whether a failed shell line blames another step only: `typecheck; test` whose test failed says
+ * nothing about the type check. A failure that names no step belongs to the check. */
+export function failureNamesAnotherStep(check: keyof FinalCheckSummary, text: string): boolean {
+	const own = ownFailurePatterns[check];
+	return own !== undefined && namedFailurePattern.test(text) && !own.test(text);
+}
+
 export function commandMatchesErrorType(command: string, type: IterationErrorType): boolean {
 	if (type === 'typescript') return /\b(?:typecheck|type-check|tsc)\b/i.test(command);
 	if (type === 'lint') return /\b(?:lint|eslint|biome)\b/i.test(command);

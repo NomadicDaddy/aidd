@@ -102,3 +102,68 @@ describe('a final check reads the gate, not the wrapper', () => {
 		expect(details.summary.finalChecks).toEqual({ smokeQc: 'passed' });
 	});
 });
+
+type ShellLine = [command: string, result: string, exitCode?: number];
+
+function checksOf(...lines: ShellLine[]): unknown {
+	const events = lines.flatMap(([command, result, exitCode]): AgentEvent[] => [
+		{ args: { command }, tool: 'bash', type: 'tool_call' },
+		{
+			result,
+			tool: 'bash',
+			type: 'tool_result',
+			...(exitCode === undefined ? {} : { exitCode }),
+		},
+	]);
+	return extractIterationDetails(events, orchestratorExitCodes.success).summary.finalChecks;
+}
+
+// keep.md's run_1798612378458 (iteration 280) read "check failed" for the type check and the
+// format, although both were green: a test later in the same shell line had failed.
+describe('a failure in a shell line is charged to the step it names', () => {
+	const otherFailed = 'error: script "test" exited with code 1';
+
+	test.each([
+		['bun run typecheck; bun run test', otherFailed],
+		[
+			'bun run typecheck && bun run lint',
+			'Exit code 1\nerror: script "lint" exited with code 1',
+		],
+		['bunx prettier --write src; bun check.ts', '[FAIL] inbox-1200: column 3 too high'],
+		['bun run build && bun run test', `Exit code 1\n389-${otherFailed}`],
+	])('%s says nothing about its check', (command, result) => {
+		expect(checksOf([command, result])).toEqual({});
+	});
+
+	test.each([
+		['typecheck', 'bun run typecheck', 'error: script "typecheck" exited with code 2'],
+		['typecheck', 'bunx tsc', 'a.ts(1,2): error TS2322: no'],
+		['typecheck', 'bun run typecheck', '[FAIL] Typecheck (exit code 1)'],
+		['format', 'bunx prettier --check src', '[warn] Code style issues found in 2 files.'],
+		['format', 'bunx prettier --write src', '[error] src/a.ts: SyntaxError: no'],
+		['build', 'bun run build', 'error: script "build:frontend" exited with code 1'],
+	])('%s stays failed when %s failed as well', (check, command, own) => {
+		expect(checksOf([`${command}; bun run test`, `${own}\n${otherFailed}`])).toEqual({
+			[check]: 'failed',
+		});
+	});
+
+	test('a failure that names nothing belongs to the check', () => {
+		expect(checksOf(['bun run typecheck; tail log', 'exit: 1'])).toEqual({
+			typecheck: 'failed',
+		});
+		expect(checksOf(['bun run format', 'Exit code 1', 1])).toEqual({ format: 'failed' });
+	});
+
+	test('it takes back an earlier pass, and leaves an earlier failure', () => {
+		const line: ShellLine = ['bun run typecheck; bun run test', otherFailed];
+		expect(checksOf(['bun run typecheck', '', 0], line)).toEqual({});
+		expect(checksOf(['bun run typecheck', '', 2], line)).toEqual({ typecheck: 'failed' });
+	});
+
+	test('the full gate stays failed whatever step its output names', () => {
+		expect(checksOf(['bun run smoke:qc; tail log', otherFailed])).toEqual({
+			smokeQc: 'failed',
+		});
+	});
+});

@@ -10,7 +10,7 @@ import {
 	writeToolPattern,
 } from 'aidd-shared/orchestrator/details/tool-args';
 
-import type { FinalCheckSummary, IterationError } from './types.ts';
+import type { FinalCheckStatus, FinalCheckSummary, IterationError } from './types.ts';
 
 import {
 	classifyErrorText,
@@ -19,6 +19,7 @@ import {
 	commandMatchesErrorType,
 	commandOutputFailed,
 	commandStatusKnown,
+	failureNamesAnotherStep,
 	finalCheckStatusFromOutput,
 	isProviderExitFallbackMeta,
 	providerErrorText,
@@ -92,23 +93,32 @@ export function recordToolCall(acc: EventAccumulator, event: ToolCallEvent): voi
 	acc.pendingCommand = command;
 }
 
-// A result that answers a final-check command records that check's status. A non-zero exit code is
-// a failure. A zero one is the shell line's, not necessarily the gate's (`gate; echo; tail` exits
-// with the tail's status), so the output's own verdict comes first and the zero decides only when
-// the output gives none (Morticia and Roger on deeper's Director run, iteration 038).
+// A non-zero exit code is a failure. A zero one is the shell line's, not necessarily the gate's
+// (`gate; echo; tail` exits with the tail's status), so the output's own verdict comes first and
+// the zero decides only when the output gives none (Morticia and Roger on deeper's Director run,
+// iteration 038).
+function shellLineStatus(text: string, exitCode: number | undefined): FinalCheckStatus | undefined {
+	if (exitCode !== undefined && exitCode !== 0) return 'failed';
+	return finalCheckStatusFromOutput(text) ?? (exitCode === 0 ? 'passed' : undefined);
+}
+
+// A result that answers a final-check command records that check's status.
 function recordFinalCheck(
 	acc: EventAccumulator,
 	command: string,
 	text: string,
 	exitCode: number | undefined,
 ): void {
-	const check = classifyFinalCheckCommand(command);
-	const status =
-		exitCode !== undefined && exitCode !== 0
-			? 'failed'
-			: (finalCheckStatusFromOutput(text) ?? (exitCode === 0 ? 'passed' : undefined));
-	if (check !== undefined && status !== undefined) acc.finalChecks[check] = status;
 	acc.pendingCommand = undefined;
+	const check = classifyFinalCheckCommand(command);
+	const status = shellLineStatus(text, exitCode);
+	if (check === undefined || status === undefined) return;
+	if (status === 'passed' || !failureNamesAnotherStep(check, text)) {
+		acc.finalChecks[check] = status;
+	} else if (acc.finalChecks[check] === 'passed') {
+		// The check may have run and passed, or not run at all, so an earlier pass no longer holds.
+		delete acc.finalChecks[check];
+	}
 }
 
 // Failed by its exit code, or, with no exit code, by output that reads as a failure or by a

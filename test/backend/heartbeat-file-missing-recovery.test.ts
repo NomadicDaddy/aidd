@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { readFileSync, writeFileSync } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { mkdir, rm } from 'node:fs/promises';
 
 import type { HeartbeatWatcherContext } from '../../backend/src/services/run/heartbeatWatcherTypes.ts';
@@ -136,6 +137,32 @@ describe('a heartbeat file that is there but cannot be read', () => {
 		await Bun.write(run.file, '{"id":');
 		await sweepOrphanedRuns(run.queries, new Map());
 		expect(await run.outcome()).toEqual(REMOVED);
+	});
+});
+
+describe('a heartbeat file that one look misses', () => {
+	async function endedRunMissedOnce() {
+		const pid = await endedPid();
+		const run = await runRow({ hadHeartbeat: true, pid });
+		await writeEnd(run.projectPath, pid);
+		const missed = spyOn(fsPromises, 'readFile').mockRejectedValueOnce(
+			Object.assign(new Error('no such file'), { code: 'ENOENT' }),
+		);
+		cleanups.push(() => missed.mockRestore());
+		return { missed, run };
+	}
+
+	test('does not let the orphan sweep book the run', async () => {
+		const { missed, run } = await endedRunMissedOnce();
+		expect(await sweepOrphanedRuns(run.queries, new Map())).toEqual([]);
+		expect(missed).toHaveBeenCalledTimes(2);
+		expect((await run.outcome()).status).toBe('running');
+	});
+
+	test('does not hide the real end from startup', async () => {
+		const { run } = await endedRunMissedOnce();
+		await reconcileStaleRuns(run.queries);
+		expect(await run.outcome()).toEqual({ status: 'completed', stopReason: 'done' });
 	});
 });
 

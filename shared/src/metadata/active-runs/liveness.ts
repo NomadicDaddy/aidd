@@ -12,7 +12,8 @@ import { readProcessEntry } from '../../lib/processTable.ts';
  *   the platform reports none. Callers keep their previous, conservative behaviour for this.
  *
  * Reading a start time on Windows scans the process table, so callers consult this only for the
- * rare case it decides: a stale heartbeat whose pid still answers.
+ * rare cases it decides: a heartbeat that is stale, or whose file is missing, while its pid still
+ * answers.
  */
 export type RunProcessLiveness = 'alive' | 'dead' | 'unknown';
 

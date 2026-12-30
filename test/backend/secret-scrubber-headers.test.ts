@@ -55,6 +55,24 @@ describe('a header whose value starts after a line break', () => {
 	});
 });
 
+describe('a header whose quotes do not pair up', () => {
+	const UNPAIRED: Record<string, [string, string]> = {
+		'one before the name stays open': [`'Authorization:"id="a",${value} tail`, `'"${R}`],
+		'one opens before the value': [`x Authorization: Bearer k=v&"${value} tail`, `x ${R}`],
+		'and close later': [`x Authorization: Bearer k=v&"${value}" next`, `x ${R}" next`],
+	};
+	test.each(Object.keys(UNPAIRED))('%s', (name) => {
+		const [text, clean] = UNPAIRED[name] ?? ['', 'missing'];
+		expectEverywhere(text, clean);
+	});
+	test('a value on the next line after named parts that end in Bearer is hidden', () => {
+		const line = `Authorization: Basic k=v&Bearer \n${value} tail\n`;
+		expect(scrubSecrets(line)).toBe(`${R} tail\n`);
+		for (let at = 1; at < line.length; at += 1)
+			expect(streamed(line, [at])).toBe(`${R} tail\n`);
+	});
+});
+
 describe('the credential after a scheme', () => {
 	const schemes = ['Basic', 'Bearer', 'Token', 'ApiKey', 'Negotiate', 'NTLM', 'AWS4-HMAC-SHA256'];
 	const cases = [...schemes, 'Digest', 'Custom-Scheme'].flatMap((scheme) => [

@@ -18,6 +18,7 @@ const HEADER_NAME = /authorization/gi;
 /** The exact spelling counts inside a longer word too, as in `proxyAuthorization`. */
 const TITLE_CASE = 'Authorization';
 const NAME_START = /(?:[^a-z0-9]|\\[nrt]|^)$/i;
+const QUOTES = new RegExp(QUOTE, 'g');
 const QUOTE_BEFORE = new RegExp(`(?<!\\\\)${QUOTE}$`);
 
 const SPACES = /\s*/y;
@@ -27,7 +28,7 @@ const SPACES_IN_LINE = /[^\S\r\n]*/y;
 const KNOWN_SCHEME =
 	/^[^a-z0-9]*(?:apikey|aws4-hmac-sha256|basic|bearer|digest|negotiate|ntlm|token)$/i;
 /** As the rule for a Bearer token has it, which also takes a token on the next line. */
-const BEARER = /Bearer$/;
+const BEARER = /Bearer\s*$/;
 /** A word that can be a scheme aidd doesn't know. A longer one is a credential itself. */
 const SCHEME = /^[^a-z0-9]*[a-z][\w.-]{0,31}$/i;
 /** A named part such as `username="a"`. The equals signs that end a base64 value aren't one. */
@@ -60,6 +61,8 @@ interface Credential {
 	/** The last word that was read. */
 	word: string;
 }
+
+type Rest = Pick<CredentialSpan, 'end' | 'isOpen' | 'lead'>;
 
 /** What stands between a header's name and its value. */
 interface Gap {
@@ -204,6 +207,47 @@ function leadFor({ inner, isParts, open }: Credential): string {
 	return `${open}${TITLE_CASE}: ${isParts ? 'Digest ' : ''}${part}`;
 }
 
+/** The first quote before the value that is still open when the value's own quote closes. */
+function outerQuote(before: string): string {
+	let open: string[] = [];
+	for (const [quote] of before.matchAll(QUOTES)) {
+		const at = open.lastIndexOf(quote);
+		open = at === -1 ? [...open, quote] : open.slice(0, at);
+	}
+	return open.length > 1 ? (open[0] ?? '') : '';
+}
+
+/** Where the text goes on after a value whose quotes don't pair up, and the quote still open. */
+function findUnpaired(
+	text: string,
+	before: string,
+	{ end, open, stop }: Credential,
+): { after: number; outer: string } | undefined {
+	const quote = stop === 'quote' ? quoteAt(text, end) : '';
+	const after = end + quote.length;
+	const outer = outerQuote(before);
+	const isUnpaired = outer !== '' || (!open && !closesAt(text, after));
+	return quote && isUnpaired ? { after, outer } : undefined;
+}
+
+/**
+ * Find where the hidden text ends. Where the quotes don't pair up, nothing shows where the value
+ * ends, so it goes on to the quote that is still open or to the end of the line.
+ */
+function readRest(text: string, before: string, value: Credential): Rest {
+	const { end, stop } = value;
+	const read = { end, isOpen: stop === 'end', lead: leadFor(value) };
+	const unpaired = findUnpaired(text, before, value);
+	if (!unpaired) return read;
+	const { after, outer } = unpaired;
+	const rest = readValue(text, after, outer, 'line');
+	const isOpen = rest.stop === 'end';
+	if (rest.end === after && !isOpen) return read;
+	const inner = outer.endsWith('"') ? "'" : '"';
+	const lead = outer ? `${inner}x${inner},x/` : 'x=x"x/';
+	return { end: rest.end, isOpen, lead: `${outer}${TITLE_CASE}: ${lead}` };
+}
+
 /** Read the header whose name ends at `nameEnd`, or return undefined when it has no value. */
 function readHeader(text: string, start: number, nameEnd: number): CredentialSpan | undefined {
 	const { length } = text;
@@ -219,7 +263,8 @@ function readHeader(text: string, start: number, nameEnd: number): CredentialSpa
 	if (!word) return isOpen ? { ...waiting, start } : undefined;
 	if (part.joint === ',' && !isEntryHidden(word, value, hasSign)) return undefined;
 	const shown = shownBefore(text, start, name, gap);
-	return { end: value.end, from: part.at, isOpen, lead: leadFor(value), shown, start };
+	const rest = readRest(text, text.slice(start, part.at), value);
+	return { ...rest, from: part.at, shown, start };
 }
 
 /** The quote before a header's name, or undefined when the name only ends a longer word. */

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	scrubSecretFields,
 	scrubSecrets,
 	SECRET_REDACTED,
 	StreamingSecretScrubber,
@@ -71,6 +72,37 @@ describe('a header whose quotes do not pair up', () => {
 		for (let at = 1; at < line.length; at += 1)
 			expect(streamed(line, [at])).toBe(`${R} tail\n`);
 	});
+});
+
+test.each([
+	'D:\\apps\\src\\',
+	'D:\\',
+	'\\',
+	'"',
+	"'",
+	'\\"',
+	`${'\\'.repeat(17)}"`,
+	`Basic ${'\\'.repeat(33)}n`,
+	'say "x',
+])('an entry %j after one that names the header never fails', (entry) => {
+	const list = scrubSecretFields(['rg', 'Authorization', entry, 'src']) as string[];
+	expect(list).toHaveLength(4);
+	expect(list[3]).toBe('src');
+	const line = JSON.stringify({ args: ['rg', 'Authorization', entry], level: 'info' });
+	expect(JSON.parse(scrubSecrets(line))).toMatchObject({ level: 'info' });
+});
+
+test.each(['password = ', 'token : ', 'my-secret = '])(
+	'the value of %j after a scheme is hidden, not only the name',
+	(name) => {
+		const clean = `x authorization: ${R} ${name}${R} tail`;
+		expectEverywhere(`x authorization: Basic ${name}${value} tail`, clean);
+	},
+);
+
+test("an apostrophe in curl's address doesn't reach the next command", () => {
+	const text = "curl https://a.test/what's-new\ndocker run -u 1000:1000 image\n";
+	expect(scrubSecrets(text)).toBe(text);
 });
 
 describe('the credential after a scheme', () => {

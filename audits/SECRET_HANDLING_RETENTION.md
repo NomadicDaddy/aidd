@@ -1,7 +1,7 @@
 ---
 title: 'Secret Handling, Log Redaction, and Retention Audit'
-last_updated: '2026-12-26'
-version: '1.6'
+last_updated: '2026-12-29'
+version: '1.7'
 category: 'Security'
 priority: 'Critical'
 estimated_time: '2-4 hours'
@@ -74,7 +74,7 @@ This audit applies **fleet-wide to any project that handles secrets and writes l
 
 | Concern                              | Symbol and file                                                                                                                                                                                                |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scrub patterns                       | `SECRET_RULES`, `scrubSecrets`, `scrubSecretFields`, `StreamingSecretScrubber` in `shared/src/lib/secretScrubber.ts` (`backend/src/services/secretScrubber.ts` re-exports `scrubSecrets` only)                 |
+| Scrub patterns                       | `SECRET_RULES` in `shared/src/lib/secretRules.ts`; `scrubSecrets`, `scrubSecretFields`, `StreamingSecretScrubber` in `secretScrubber.ts` there (`backend/src/services/secretScrubber.ts` re-exports the first) |
 | Pre-broadcast WebSocket scrub        | `WebSocketHub.broadcast` in `backend/src/webSocketHub.ts`                                                                                                                                                      |
 | Backend structured logger            | `webLogger` in `backend/src/logger.ts`                                                                                                                                                                         |
 | AI-call log writer                   | `AiCallLogEntry`, `logAiCallSync`, `rotateSync` in `shared/src/lib/aiCallLog.ts`; the call site in `shared/src/agent/client/openai.ts`                                                                         |
@@ -98,7 +98,7 @@ This audit applies **fleet-wide to any project that handles secrets and writes l
 
 ```bash
 # Enumerate the scrub rules actually defined
-grep -n "pattern:" shared/src/lib/secretScrubber.ts
+grep -n "pattern:" shared/src/lib/secretRules.ts
 
 # Every call of the scrubber (must include the WebSocket hub, the logger, the run log, the run history)
 grep -rn "scrubSecrets\|scrubSecretFields\|StreamingSecretScrubber" backend/src/ shared/src/ cli/src/ --include="*.ts"

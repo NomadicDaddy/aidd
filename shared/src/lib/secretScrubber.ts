@@ -71,10 +71,20 @@ function scrubEntry(entry: unknown, index: number, list: unknown[]): unknown {
 	const pair = `${name}${JSON.stringify(entry)}]`;
 	const span = findAuthorizationHeaders(pair).find(({ end }) => end > name.length);
 	if (!span || span.start >= name.length) return scrubSecrets(entry);
-	const kept = pair.slice(name.length + 1, Math.max(span.from, name.length + 1));
-	return scrubSecrets(
-		JSON.parse(`"${kept}${SECRET_REDACTED}${pair.slice(span.end, -1)}`) as string,
-	);
+	return hideInEntry(pair, name.length + 1, span);
+}
+
+/** Hide a credential in the last entry of a written list, and return that entry. */
+function hideInEntry(pair: string, start: number, { end, from }: CredentialSpan): string {
+	// The value can't go past its entry, even where a backslash at its end hides the closing quote.
+	const rest = pair.slice(Math.min(end, pair.length - 2), -1);
+	const entry = `"${pair.slice(start, Math.max(from, start))}${SECRET_REDACTED}${rest}`;
+	try {
+		return scrubSecrets(JSON.parse(entry) as string);
+	} catch {
+		// The cut split an escape. A log call must never fail over that, so the whole entry goes.
+		return SECRET_REDACTED;
+	}
 }
 
 /** Redact credential fields at every depth without mutating the source payload. */

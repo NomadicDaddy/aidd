@@ -18,7 +18,7 @@ export interface CredentialSpan {
 	start: number;
 }
 
-interface Reading {
+export interface Reading {
 	end: number;
 	/** The quote of a named part that is still open. */
 	inner: string;
@@ -30,6 +30,7 @@ const ESCAPES_MAX = 15;
 export const QUOTE = String.raw`\\{0,${ESCAPES_MAX}}["']`;
 /** Where a word can start: also after a line break or a tab written as `\n`, `\r` or `\t`. */
 export const WORD_START = String.raw`(?:(?<![\w-])|(?<=\\[nrt]))`;
+const QUOTES = new RegExp(QUOTE, 'g');
 const QUOTE_AT = new RegExp(QUOTE, 'y');
 const STOPS = /[\s\\"']/g;
 const NAMED = /=\s{0,8}$/;
@@ -60,6 +61,16 @@ export function readQuotes(text: string, at: number, open: string): { at: number
 		at += quote.length;
 	}
 	return { at, open };
+}
+
+/** The first quote before the value that is still open when the value's own quote closes. */
+export function outerQuote(before: string): string {
+	let open: string[] = [];
+	for (const [quote] of before.matchAll(QUOTES)) {
+		const at = open.lastIndexOf(quote);
+		open = at === -1 ? [...open, quote] : open.slice(0, at);
+	}
+	return open.length > 1 ? (open[0] ?? '') : '';
 }
 
 interface Token {

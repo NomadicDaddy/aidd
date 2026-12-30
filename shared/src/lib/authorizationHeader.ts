@@ -3,11 +3,14 @@ import {
 	closesAt,
 	type CredentialSpan,
 	endsAt,
+	outerQuote,
 	QUOTE,
 	quoteAt,
+	type Reading,
 	readQuotes,
 	readValue,
 } from './quotedText.ts';
+import { SECRET_FIELD } from './secretRules.ts';
 
 // An `Authorization` header in running text, in any letter case and also as the end of a longer name
 // such as `Proxy-Authorization`. One description covers a header line, JSON, a shell command and
@@ -18,7 +21,6 @@ const HEADER_NAME = /authorization/gi;
 /** The exact spelling counts inside a longer word too, as in `proxyAuthorization`. */
 const TITLE_CASE = 'Authorization';
 const NAME_START = /(?:[^a-z0-9]|\\[nrt]|^)$/i;
-const QUOTES = new RegExp(QUOTE, 'g');
 const QUOTE_BEFORE = new RegExp(`(?<!\\\\)${QUOTE}$`);
 
 const SPACES = /\s*/y;
@@ -57,7 +59,7 @@ interface Credential {
 	/** The credential is a list of named parts and goes on to the end of the header. */
 	isParts: boolean;
 	open: string;
-	stop: ReturnType<typeof readValue>['stop'];
+	stop: Reading['stop'];
 	/** The last word that was read. */
 	word: string;
 }
@@ -135,19 +137,33 @@ function isCredential(scheme: string, word: string, joint: string): boolean {
 	return joint !== ',' && (BEARER.test(scheme) || KNOWN_SCHEME.test(scheme));
 }
 
+/** Where a word stops: at a sign too, if it's a name such as in `password = x`. */
+function stopAfter(text: string, word: string, { end, stop }: Reading): 'sign' | Reading['stop'] {
+	if (stop === 'end' || !SECRET_FIELD.test(word)) return stop;
+	const at = skip(SPACES, text, end);
+	if (at === text.length) return 'end';
+	return /[:=]/.test(text.charAt(at)) ? 'sign' : stop;
+}
+
+/** The rule for a Bearer token finds one after any word, so `Basic Bearer <token>` goes on. */
+function endUnlessBearer(credential: Credential): Credential {
+	return BEARER.test(credential.word) ? credential : { ...credential, stop: 'quote' };
+}
+
 /** Read the word after a scheme, and take it into the credential if it belongs there. */
 function readNext(text: string, credential: Credential, next: Part): Credential {
 	const { at, open } = next;
 	const isParts = isNamedPart(text, at);
 	const value = readValue(text, at, open, isParts ? 'parts' : 'word');
 	const word = text.slice(at, value.end);
+	const stop = stopAfter(text, word, value);
+	// The rule for `name = value` hides the value, so the name has to stay for it.
+	if (stop === 'sign') return { ...credential, stop: 'quote' };
 	const isTaken = isParts || isCredential(credential.word, word, next.joint);
 	const taken = isTaken ? { ...value, hasScheme: true, isParts, open, word } : credential;
 	// The text can end before it shows whether this word belongs to the credential.
-	if (value.stop === 'end') return { ...taken, stop: 'end' };
-	// The rule for a Bearer token finds one after any word, so `Basic Bearer <token>` goes on.
-	const goesOn = isTaken && BEARER.test(word);
-	return goesOn ? taken : { ...taken, stop: 'quote' };
+	if (stop === 'end') return { ...taken, stop };
+	return isTaken ? endUnlessBearer(taken) : { ...credential, stop: 'quote' };
 }
 
 /** Whether another word can follow. After `Bearer` it can stand on the next line. */
@@ -205,16 +221,6 @@ function shownBefore(text: string, start: number, name: number, { from, part }: 
 function leadFor({ inner, isParts, open }: Credential): string {
 	const part = inner || isParts ? `x=${inner}x/` : 'x/';
 	return `${open}${TITLE_CASE}: ${isParts ? 'Digest ' : ''}${part}`;
-}
-
-/** The first quote before the value that is still open when the value's own quote closes. */
-function outerQuote(before: string): string {
-	let open: string[] = [];
-	for (const [quote] of before.matchAll(QUOTES)) {
-		const at = open.lastIndexOf(quote);
-		open = at === -1 ? [...open, quote] : open.slice(0, at);
-	}
-	return open.length > 1 ? (open[0] ?? '') : '';
 }
 
 /** Where the text goes on after a value whose quotes don't pair up, and the quote still open. */

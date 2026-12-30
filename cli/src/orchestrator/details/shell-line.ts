@@ -7,9 +7,10 @@ const markPattern = /\uE000(\d+)\uE001/g;
 const shellPattern =
 	/^(?:\S*[/\\])?(?:bash|cmd|powershell|pwsh|sh|zsh)(?:\.exe)?\s(?:[^\uE000]*\s)?(?:-(?:Command|l?c)|\/c)\s+\uE000(\d+)\uE001/i;
 const heredocPattern = /<<-?\s*(['"]?)(\w+)\1/;
-// What may stand before the program: `(`, `!`, `if`, `CI=1`, `out=$(`, `$out =`, `time`, `timeout 300`.
+// What may stand before the program: `(`, `!`, `if`, `CI=1`, `out=$(`, `$out =`, `time`, `timeout 300`,
+// `xargs`.
 const leadPattern =
-	/^\s*(?:[({!]\s*|(?:command|do|else|env|exec|if|nohup|then|time|until|while)\s+|\w+=\$\(\s*|\w+=\S*\s+|\$\w+\s*=\s*|timeout\s+(?:(?:-\S+|[\d.]+[smhd]?)\s+)*)*/;
+	/^\s*(?:[({!]\s*|(?:command|do|else|env|exec|if|nohup|then|time|until|while)\s+|\w+=\$\(\s*|\w+=\S*\s+|\$\w+\s*=\s*|(?:timeout|xargs)\s+(?:(?:-\S+|[\d.]+[smhd]?)\s+)*)*/;
 
 function withoutHeredocBodies(line: string): string {
 	const kept: string[] = [];

@@ -112,8 +112,15 @@ const ownFailurePatterns: Partial<Record<keyof FinalCheckSummary, RegExp>> = {
 };
 
 /** Whether a failed shell line blames another step only: `typecheck; test` whose test failed says
- * nothing about the type check. A failure that names no step belongs to the check. */
-export function failureNamesAnotherStep(check: keyof FinalCheckSummary, text: string): boolean {
+ * nothing about the type check. A failure that names no step belongs to the check, and so does
+ * every failure of a line that runs nothing else. */
+export function failureNamesAnotherStep(
+	check: keyof FinalCheckSummary,
+	command: string,
+	text: string,
+): boolean {
+	const withoutRedirects = command.replace(/\d?>&\d/g, '').trim();
+	if (!/[;&|\n]/.test(withoutRedirects)) return false;
 	const own = ownFailurePatterns[check];
 	return own !== undefined && namedFailurePattern.test(text) && !own.test(text);
 }

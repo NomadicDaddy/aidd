@@ -113,7 +113,7 @@ function recordFinalCheck(
 	const check = classifyFinalCheckCommand(command);
 	const status = shellLineStatus(text, exitCode);
 	if (check === undefined || status === undefined) return;
-	if (status === 'passed' || !failureNamesAnotherStep(check, text)) {
+	if (status === 'passed' || !failureNamesAnotherStep(check, command, text)) {
 		acc.finalChecks[check] = status;
 	} else if (acc.finalChecks[check] === 'passed') {
 		// The check may have run and passed, or not run at all, so an earlier pass no longer holds.

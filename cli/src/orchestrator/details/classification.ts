@@ -1,5 +1,7 @@
 import type { FinalCheckStatus, FinalCheckSummary, IterationErrorType } from './types.ts';
 
+import { commandsThatRun, runsSeveralCommands } from './shell-line.ts';
+
 export function classifyErrorText(text: string): IterationErrorType | undefined {
 	if (commandOutputPassed(text)) return undefined;
 	if (
@@ -81,17 +83,18 @@ export function commandStatusKnown(text: string): boolean {
 	return commandOutputPassed(text) || commandOutputFailed(text);
 }
 
+/** The check a shell line runs. A line that only mentions a type check, build or format, in a search
+ * or in a file it writes, runs none. The full gate counts wherever it is named. */
 export function classifyFinalCheckCommand(command: string): keyof FinalCheckSummary | undefined {
 	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+smoke:qc\b/i.test(command)) return 'smokeQc';
-	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+typecheck\b|\btsc\b/i.test(command)) {
+	const run = commandsThatRun(command);
+	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+typecheck\b|\btsc\b/i.test(run)) {
 		return 'typecheck';
 	}
-	if (
-		/\b(?:bun|npm|pnpm|yarn)\s+run\s+(?:build|build:frontend)\b|\bvite build\b/i.test(command)
-	) {
+	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+(?:build|build:frontend)\b|\bvite build\b/i.test(run)) {
 		return 'build';
 	}
-	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+format\b|\bprettier\b/i.test(command)) {
+	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+format\b|\bprettier\b/i.test(run)) {
 		return 'format';
 	}
 	return undefined;
@@ -110,21 +113,6 @@ const ownFailurePatterns: Partial<Record<keyof FinalCheckSummary, RegExp>> = {
 	format: /(?:\bscript "|\[FAIL\]\s+)format|\bcode style issues\b|^\[error\] /im,
 	typecheck: /(?:\bscript "|\[FAIL\]\s+)type-?check|\berror TS\d/i,
 };
-
-// Codex hands over the whole line as one quoted argument of its shell.
-const shellWrapperPattern = /^[^'\n]{0,200}?\s-(?:Command|l?c)\s+(['"])([\s\S]*)\1\s*$/i;
-
-// No second command starts in quoted text, with a redirect (`2>&1`, `&> log`), with a continued
-// line, or with what ends the line. A step into a folder before the check and a pipe that only
-// shortens its output belong to the check.
-function runsSeveralCommands(command: string): boolean {
-	const line = shellWrapperPattern.exec(command)?.[2] ?? command;
-	const bare = line
-		.replace(/'[^'\n]*'|"[^"\n]*"|\d?>&\d|&>|\\\n/g, ' ')
-		.replace(/^\s*(?:cd|Set-Location)\s[^;&|\n]*(?:&&|;)/i, '')
-		.replace(/\|\s*(?:tail|head|Select-Object)\b[^;&|\n]*/gi, '');
-	return /[;&|\n]\s*[^;&|\s]/.test(bare);
-}
 
 /** Whether a failed shell line blames another step only: `typecheck; test` whose test failed says
  * nothing about the type check. A failure that names no step belongs to the check, and so does

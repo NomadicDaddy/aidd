@@ -194,6 +194,34 @@ describe('a failure in a shell line is charged to the step it names', () => {
 		).toEqual({ typecheck: 'failed' });
 	});
 
+	// Roger #127015: looking into the log of a failed build is no new build.
+	test.each([
+		'rg "vite build" build.log',
+		'grep -n "bun run build" build.log | head -5',
+		'cat build.log; git log --grep="vite build"',
+		'grep build:frontend package.json; rg -n vite build.log; sed -n 1,5p vite build',
+		"cat > notes.md <<'EOF'\nThen run\nbun run build\nEOF",
+		`pwsh -Command 'Select-String "vite build" build.log'`,
+	])('a command that only mentions the check leaves its failure: %j', (command) => {
+		const failed: ShellLine = ['bun run build', 'Exit code 1\nerror during build'];
+		expect(checksOf(failed, [command, 'vite build --mode production'])).toEqual({
+			build: 'failed',
+		});
+	});
+
+	test.each([
+		'bun run build',
+		'cd frontend && bun run build | tail -5',
+		'CI=1 timeout 300 bun run build; git status',
+		'(bun run build)',
+		"cat > a.ts <<'EOF'\nx\nEOF\nbun run build",
+		`bash -lc "bun run build && git status"`,
+		`"C:\\WINDOWS\\system32\\cmd.exe" /c 'bun run build'`,
+	])('the check run once more takes it back: %j', (command) => {
+		const failed: ShellLine = ['bun run build', 'Exit code 1\nerror during build'];
+		expect(checksOf(failed, [command, 'built in 3.1s'])).toEqual({});
+	});
+
 	test('a full gate without a verdict leaves its earlier failure', () => {
 		expect(
 			checksOf(['bun run smoke:qc', 'Exit code 1'], ['bun run smoke:qc > qc.log &', '']),

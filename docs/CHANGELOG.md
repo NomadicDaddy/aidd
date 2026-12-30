@@ -68,7 +68,13 @@ All notable public aidd releases are documented here.
     - A `Bearer` token that contains `+`, `/`, `~` or `=` is now hidden to its end. Until now part of one could be shown in a run's live log and transcript, when the line around it was long and had no spaces.
     - Credentials that stand close together are masked more reliably when log output arrives in pieces. The live log may hold up to 16,384 characters without a space, up from 256.
     - A line of JSON in which something was hidden keeps its line break, so the next line no longer runs into it.
-    - **Some authorization credentials can still be readable in run logs and transcripts,** as in earlier versions, for example after a scheme other than `Bearer` or with the header in lower case. Record remediation-20261229-credentials-shown-beside-their-scheme covers further schemes and spellings.
+
+- aidd now hides the credential in an `Authorization` or `Proxy-Authorization` header after any of the usual schemes, in any letter case, in run logs, transcripts and the live console. Until now only `Bearer` in exactly that spelling was covered: `Authorization: Basic <value>` and `authorization: bearer <value>` left the value readable. Every earlier version has this gap, so look through such files before you share them (record remediation-20261229-credentials-shown-beside-their-scheme).
+    - The schemes are Basic, Bearer, Digest, Token, ApiKey, Negotiate, NTLM and AWS4-HMAC-SHA256. After a scheme aidd doesn't know, the next word is hidden when it looks like a credential. When named parts such as `response="..."` follow the scheme, everything to the end of the header is hidden.
+    - A value in the next quoted part is hidden too: in a shell command, in a list of arguments and in code such as `setHeader("Authorization", "Basic <value>")`.
+    - The password in `curl -u name:<password>` is hidden, also with `--user`, `-U` and `--proxy-user`. The name stays readable.
+    - A key right after a line break written as `\n`, such as `\ntoken=<value>`, is hidden.
+    - An ordinary sentence such as `Authorization: Basic auth is not supported` can lose the scheme and the word after it.
 
 ## [3.14.0] - 2026-12-27
 

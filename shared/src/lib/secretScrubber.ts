@@ -1,119 +1,46 @@
-export const SECRET_REDACTED = '[REDACTED]';
+import { findAuthorizationHeaders } from './authorizationHeader.ts';
+import { scanCurl } from './curlUser.ts';
+import { type CredentialSpan, WORD_START } from './quotedText.ts';
+import { SECRET_FIELD, SECRET_NAME, SECRET_REDACTED, SECRET_RULES } from './secretRules.ts';
 
-interface SecretRule {
-	readonly pattern: RegExp;
-	readonly replacement: string;
+export { SECRET_REDACTED };
+
+/** Enough of an entry's end for a header's name and a scheme. */
+const HEADER_END_LENGTH = 64;
+
+/**
+ * The credentials no rule can describe: in an Authorization header, and in the user given to
+ * curl. An open one at the end can still be arriving.
+ */
+function findCredentials(text: string): CredentialSpan[] {
+	const spans = [...findAuthorizationHeaders(text), ...scanCurl(text).spans];
+	let end = 0;
+	return spans
+		.sort((x, y) => x.start - y.start)
+		.filter((span) => {
+			const isApart = span.start >= end;
+			if (isApart) ({ end } = span);
+			return isApart;
+		});
 }
 
-const SECRET_NAME = String.raw`(?:api[_-]?key|auth[_-]?token|bot[_-]?token|access[_-]?token|refresh[_-]?token|authorization|secret|token|password|passwd|pwd)`;
-const SECRET_KEY = String.raw`(?:[a-z][a-z0-9]*[_-])*${SECRET_NAME}`;
-const SECRET_FIELD = new RegExp(`^${SECRET_KEY}$`, 'i');
-const ASSIGNMENT = String.raw`\b(${SECRET_KEY})(\\*["']?\s*[:=]\s*\\*["']?)([^\s"'\\,;&]+)`;
-
-// The value of an Authorization header ends at the quote that closes it, so the text after it stays.
-// A quote written inside JSON has backslashes before it, and only one with as many closes it.
-const QUOTE = String.raw`\\{0,15}["']`;
-// A few backslashes at the end of the text are left out of a value: in a stream, the quote they
-// belong to may still arrive. More than a quote can have are part of the value, or a stream would
-// hold them without limit.
-const LAST_BACKSLASHES = String.raw`(?<!\\)\\{1,15}$`;
-// A line break written inside JSON ends a value too: a header never goes past its line.
-const LINE_BREAK = String.raw`(?<!\\)\\{1,15}[rn]`;
-const QUOTED_VALUE = String.raw`(?:(?!(?<!\\)\1|${LINE_BREAK}|${LAST_BACKSLASHES})\S)+`;
-// No quote opens the value here, so what follows a quote decides whether it closes the text around
-// it. A part such as `sig="..."` belongs to the value.
-const CLOSES = String.raw`(?:[\s,;:)}\]>|&\\"'\x60]|$)`;
-const OPEN_VALUE = String.raw`(?:=(${QUOTE})(?!${CLOSES})${QUOTED_VALUE}\1|(?!${QUOTE}${CLOSES}|${LINE_BREAK}|${LAST_BACKSLASHES})\S)+`;
-
-// Every prefix rule is left-anchored on a word boundary. Without it a prefix matches mid-word and
-// eats real content: `sk-` alone redacted the tail of feature directories named
-// `...-mask-sensitive-paths-...` (`ma|sk-sensitive-paths...`) in 100+ archived iteration logs.
-// A genuine credential is always preceded by a non-word character — `=`, `:`, a quote, or space —
-// so the boundary costs no coverage.
-const SECRET_RULES: readonly SecretRule[] = [
-	{ pattern: /\bsk-[A-Za-z0-9_-]{16,}/g, replacement: SECRET_REDACTED },
-	{ pattern: /Bearer\s+[A-Za-z0-9._~+/=-]+/g, replacement: SECRET_REDACTED },
-	// A header in quotes, then a value in quotes, then any other. The opening quote is part of the
-	// match, so a stream doesn't send it before the value it belongs to.
-	{
-		pattern: new RegExp(`(${QUOTE})Authorization:\\s*${QUOTED_VALUE}`, 'g'),
-		replacement: `$1${SECRET_REDACTED}`,
-	},
-	{
-		pattern: new RegExp(`(?<!["'])Authorization:\\s*(${QUOTE})${QUOTED_VALUE}`, 'g'),
-		replacement: `$1${SECRET_REDACTED}`,
-	},
-	// A shell joins quoted parts that touch, so in `"Authorization: "'<value>'` the quote after the name
-	// doesn't end the header.
-	{
-		pattern: new RegExp(`Authorization:\\s*${QUOTE}(${QUOTE})${QUOTED_VALUE}`, 'g'),
-		replacement: `$1${SECRET_REDACTED}`,
-	},
-	{
-		pattern: new RegExp(`Authorization:\\s*${OPEN_VALUE}`, 'g'),
-		replacement: SECRET_REDACTED,
-	},
-	{ pattern: /\bAKIA[0-9A-Z]{16}/g, replacement: SECRET_REDACTED },
-	{ pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}/g, replacement: SECRET_REDACTED },
-	{ pattern: /\bgh[pousr]_[A-Za-z0-9]{20,}/g, replacement: SECRET_REDACTED },
-	{ pattern: /\bAIza[A-Za-z0-9_-]{20,}/g, replacement: SECRET_REDACTED },
-	{ pattern: /\bxai-[A-Za-z0-9_-]{20,}/g, replacement: SECRET_REDACTED },
-	// Slack: bot, user, app-level and rotating tokens.
-	{ pattern: /\b(?:xox[a-z]|xapp)-[A-Za-z0-9-]{10,}/g, replacement: SECRET_REDACTED },
-	// GitLab: personal, deploy, runner, CI job, trigger and the other `gl...-` tokens. The newer
-	// ones carry two more parts after dots.
-	{
-		pattern:
-			/\bgl(?:agent|cbt|dt|ffct|ft|imt|oas|pat|ptt|rt|rtr|soat|wt)-[\w-]{20,}(?:\.[\w-]+)*/g,
-		replacement: SECRET_REDACTED,
-	},
-	{ pattern: /\bnpm_[A-Za-z0-9]{30,}/g, replacement: SECRET_REDACTED },
-	// Google OAuth: access token, refresh token and client secret.
-	{
-		pattern: /\b(?:ya29\.[\w.-]{20,}|1\/\/0[\w-]{30,}|GOCSPX-[\w-]{20,})/g,
-		replacement: SECRET_REDACTED,
-	},
-	// A JWT: header and payload are both base64 of JSON, which starts with `eyJ`. The signature is
-	// optional, so a token still arriving in a stream is recognized before it is complete.
-	// The lookbehind allows one start per run of characters, which keeps long input fast.
-	{ pattern: /(?<![\w-])eyJ[\w-]{8,}\.eyJ[\w-]{8,}(?:\.[\w-]*)?/g, replacement: SECRET_REDACTED },
-	// The password in a URL's userinfo, any scheme: `scheme://user:<password>@host`. The scheme,
-	// the user and the host stay readable. A password cannot contain `/`, which is what keeps a
-	// port (`://host:8080/a@b`) from matching; a `git@host:path` remote has no `://` at all. Two
-	// database passwords sat in retained run transcripts for a week because this rule was missing.
-	{
-		pattern: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@"'\\]+:)[^\s@"'\\/]+(?=@)/gi,
-		replacement: `$1${SECRET_REDACTED}`,
-	},
-	// A bare `key` query parameter. The assignment rule below already covers `token=`,
-	// `api_key=` and `access_token=`; `key` alone is too common a word to add to it.
-	{ pattern: /([?&]key=)[^\s&#"'\\]+/gi, replacement: `$1${SECRET_REDACTED}` },
-	// A flag whose value follows a space: `--api-key <value>`. The flag name must be a secret key
-	// in full, so `--max-tokens 100` and `--token-budget 5000` are left alone.
-	{
-		pattern: new RegExp(
-			String.raw`(--${SECRET_KEY})(?![\w-])(\s+)[^\s"'\\,;&-][^\s"'\\,;&]*`,
-			'gi',
-		),
-		replacement: `$1$2${SECRET_REDACTED}`,
-	},
-	// A cookie header carries its session in the rest of the line. Stopping at a quote or a
-	// backslash keeps the match inside a JSON string, so a transcript line stays parseable.
-	{
-		pattern: /\b((?:Set-)?Cookie:\s*)[^\r\n"\\]+/gi,
-		replacement: `$1${SECRET_REDACTED}`,
-	},
-	{
-		pattern: /\bapi\.telegram\.org\/bot[^\s/"'\\]+/gi,
-		replacement: `api.telegram.org/bot${SECRET_REDACTED}`,
-	},
-	{
-		pattern: new RegExp(ASSIGNMENT, 'gi'),
-		replacement: `$1$2${SECRET_REDACTED}`,
-	},
-];
+/** Put the mark in the place of each credential that was found. */
+function hideCredentials(text: string, credentials: readonly CredentialSpan[]): string {
+	let out = '';
+	let at = 0;
+	for (const { end, from, shown, start } of credentials) {
+		if (from === end) continue;
+		out += text.slice(at, start) + shown + SECRET_REDACTED;
+		at = end;
+	}
+	return out + text.slice(at);
+}
 
 export function scrubSecrets(value: string): string {
+	return scrubText(value, findCredentials);
+}
+
+function scrubText(value: string, find: (text: string) => readonly CredentialSpan[]): string {
 	// Decode complete JSON envelopes before inspecting their values. This also unwraps JSON
 	// serialized inside tool output without damaging quotes or escaped credential characters.
 	if (/^\s*[{[]/.test(value)) {
@@ -128,17 +55,32 @@ export function scrubSecrets(value: string): string {
 			// Narration and partial JSON still need the text rules below.
 		}
 	}
-	let scrubbed = value;
+	let scrubbed = hideCredentials(value, find(value));
 	for (const rule of SECRET_RULES) {
 		scrubbed = scrubbed.replace(rule.pattern, rule.replacement);
 	}
 	return scrubbed;
 }
 
+/** An entry of a list can be the value of a header the entry before it names, as in `-H`. */
+function scrubEntry(entry: unknown, index: number, list: unknown[]): unknown {
+	const before: unknown = list[index - 1];
+	if (typeof entry !== 'string' || typeof before !== 'string') return scrubSecretFields(entry);
+	if (!/authorization/i.test(before.slice(-HEADER_END_LENGTH))) return scrubSecrets(entry);
+	const name = `${JSON.stringify(before)},`;
+	const pair = `${name}${JSON.stringify(entry)}]`;
+	const span = findAuthorizationHeaders(pair).find(({ end }) => end > name.length);
+	if (!span || span.start >= name.length) return scrubSecrets(entry);
+	const kept = pair.slice(name.length + 1, Math.max(span.from, name.length + 1));
+	return scrubSecrets(
+		JSON.parse(`"${kept}${SECRET_REDACTED}${pair.slice(span.end, -1)}`) as string,
+	);
+}
+
 /** Redact credential fields at every depth without mutating the source payload. */
 export function scrubSecretFields(value: unknown): unknown {
 	if (typeof value === 'string') return scrubSecrets(value);
-	if (Array.isArray(value)) return value.map(scrubSecretFields);
+	if (Array.isArray(value)) return value.map(scrubEntry);
 	if (value !== null && typeof value === 'object') {
 		return Object.fromEntries(
 			Object.entries(value).map(([key, entry]: [string, unknown]) => [
@@ -163,18 +105,31 @@ const LEADS_TO_SECRET = new RegExp(`(?:^|Bearer|${SECRET_NAME})[\\\\"':=]*$`, 'i
 const WORD_END_LENGTH = 64;
 /** A cookie header that hasn't ended: it goes on past spaces to the end of its line. */
 const OPEN_COOKIE = /(?:Set-)?Cookie:?[^\r\n"\\]*$/i;
-/** The backslashes a header's value stops before, since a quote may still follow them. */
-const QUOTE_ESCAPES_MAX = 15;
 
 // A JWT whose payload hasn't arrived far enough for its rule above. A header with a certificate in it
 // can outgrow STREAM_HOLD_MAX; once its start is out, no rule would recognize the rest.
-const UNFINISHED_JWT = /(?<![\w-])eyJ[\w-]{8,}(?:\.[\w-]*)?$/;
+const UNFINISHED_JWT = new RegExp(String.raw`${WORD_START}eyJ[\w-]{8,}(?:\.[\w-]*)?$`);
 
 /** What ends a value that is still arriving after its start was redacted. */
 const VALUE_REST = /^[^\s"'\\,;&]+/;
 /** A cookie header goes on to the end of its line, past every semicolon. */
 const COOKIE_REST = /^[^\r\n"\\]+/;
 const COOKIE_START = /^(?:Set-)?Cookie:/i;
+
+interface Place {
+	end: number;
+	start: number;
+}
+
+/** What the rules match in a text. */
+function findMatches(text: string): Place[] {
+	return SECRET_RULES.flatMap(({ pattern }) =>
+		[...text.matchAll(pattern)].map(({ 0: match, index }) => ({
+			end: index + match.length,
+			start: index,
+		})),
+	);
+}
 
 /**
  * Where text can be cut at or before `cut` without splitting a finished secret: one that reaches
@@ -183,16 +138,12 @@ const COOKIE_START = /^(?:Set-)?Cookie:/i;
  * secret, as in `Authorization: Bearer <token>`. Where one secret ends and the next begins, no `@`
  * follows, so the cut can go there: a long run of secrets without a gap isn't held as a whole.
  */
-function cutBeforeSecrets(text: string, cut: number): number {
-	const matches = SECRET_RULES.flatMap((rule) => [...text.matchAll(rule.pattern)]);
-	let start = cut;
-	for (const match of matches.sort((x, y) => y.index - x.index)) {
-		const end = match.index + match[0].length;
-		if (match.index < start && (end > start || (end === start && start === cut))) {
-			start = match.index;
-		}
+function cutBeforeSecrets(secrets: readonly Place[], cut: number): number {
+	let from = cut;
+	for (const { end, start } of [...secrets].sort((x, y) => y.start - x.start)) {
+		if (start < from && (end > from || (end === from && from === cut))) from = start;
 	}
-	return start;
+	return from;
 }
 
 /**
@@ -218,59 +169,88 @@ function holdFrom(text: string): number {
  */
 export class StreamingSecretScrubber {
 	private pending = '';
+	/** What a reader has to know of the text already sent: a command or a credential that goes on. */
+	private lead = '';
 	/** Set while the rest of a redacted secret is still arriving: the characters that belong to it. */
 	private rest: RegExp | undefined;
 
 	/** Append streamed text; returns the scrubbed portion that is safe to emit now. */
 	write(chunk: string): string {
-		if (this.rest) {
-			chunk = chunk.replace(this.rest, '');
-			if (chunk.length === 0) return '';
-			this.rest = undefined;
-		}
-		this.pending += chunk;
-		const held = holdFrom(this.pending);
-		if (held <= 0) return '';
-		const isOutgrown = held === this.pending.length - STREAM_HOLD_MAX;
-		const redacted = isOutgrown ? this.redactOutgrown(held) : undefined;
-		if (redacted !== undefined) {
-			this.pending = '';
-			return redacted;
-		}
-		const cut = cutBeforeSecrets(this.pending, held);
-		if (cut === 0) return '';
-		const out = scrubSecrets(this.pending.slice(0, cut));
-		this.pending = this.pending.slice(cut);
-		return out;
+		const arrived = this.rest ? chunk.replace(this.rest, '') : chunk;
+		if (arrived.length === 0) return '';
+		this.rest = undefined;
+		this.pending += arrived;
+		const text = this.lead + this.pending;
+		const credentials = findCredentials(text);
+		const open = credentials.find(({ isOpen }) => isOpen);
+		const limit = text.length - STREAM_HOLD_MAX;
+		if (open && open.start < limit && open.end > open.from)
+			return this.sendUpTo(text, open.start, credentials, open);
+		const start = open ? Math.max(open.start, limit) : text.length;
+		return this.sendFinished(text, Math.min(holdFrom(text), start), credentials);
 	}
 
-	/** The scrubbed text when a secret longer than a stream holds is still arriving, else undefined. */
-	private redactOutgrown(cut: number): string | undefined {
-		const text = this.pending;
-		const arriving = SECRET_RULES.flatMap((rule) => [...text.matchAll(rule.pattern)]).filter(
-			(match) =>
-				match.index < cut &&
-				match.index + match[0].length >= text.length - QUOTE_ESCAPES_MAX,
-		);
+	/** Send what stands before `held`, except for a secret that reaches it. */
+	private sendFinished(
+		text: string,
+		held: number,
+		credentials: readonly CredentialSpan[],
+	): string {
+		if (held <= this.lead.length) return '';
+		const matches = findMatches(text);
+		const isOutgrown = held === text.length - STREAM_HOLD_MAX;
+		const from = isOutgrown ? this.findOutgrown(text, held, matches) : undefined;
+		if (from !== undefined) {
+			const out = this.sendUpTo(text, from, credentials) + SECRET_REDACTED;
+			this.pending = '';
+			return out;
+		}
+		const cut = cutBeforeSecrets([...matches, ...credentials], held);
+		return cut <= this.lead.length ? '' : this.sendUpTo(text, cut, credentials);
+	}
+
+	/** Send what stands before `cut`, and the mark for a credential that goes on after it. */
+	private sendUpTo(
+		text: string,
+		cut: number,
+		credentials: readonly CredentialSpan[],
+		credential?: CredentialSpan,
+	): string {
+		const before = text.slice(0, cut);
+		// Found in the whole text, since what follows a credential can decide where it ends.
+		const found = credentials.filter(({ end }) => end <= cut);
+		const out =
+			scrubText(before, () => found) + (credential ? credential.shown + SECRET_REDACTED : '');
+		const sent = scrubSecrets(this.lead);
+		this.pending = text.slice(credential?.end ?? cut);
+		this.lead = scanCurl(before).lead + (credential?.lead ?? '');
+		return out.slice(sent.length);
+	}
+
+	/** Where a secret longer than a stream holds starts, if one is arriving. Its rest is dropped. */
+	private findOutgrown(text: string, cut: number, matches: Place[]): number | undefined {
+		const arriving = matches.filter(({ end, start }) => start < cut && end === text.length);
 		if (arriving.length > 0) {
-			const isCookie = arriving.some((match) => COOKIE_START.test(match[0]));
+			const isCookie = arriving.some(({ start }) =>
+				COOKIE_START.test(text.slice(start, start + WORD_END_LENGTH)),
+			);
 			this.rest = isCookie ? COOKIE_REST : VALUE_REST;
 			// Another rule may end the secret earlier, so nothing after its start is sent.
-			const from = Math.min(...arriving.map((match) => match.index));
-			return scrubSecrets(text.slice(0, from)) + SECRET_REDACTED;
+			return Math.min(...arriving.map(({ start }) => start));
 		}
 		const jwtStart = text.search(UNFINISHED_JWT);
 		if (jwtStart === -1 || jwtStart >= cut) return undefined;
 		this.rest = VALUE_REST;
-		return scrubSecrets(text.slice(0, jwtStart)) + SECRET_REDACTED;
+		return jwtStart;
 	}
 
 	/** Stream ended (or a complete line follows): scrub and release everything still held. */
 	flush(): string {
 		this.rest = undefined;
-		if (this.pending.length === 0) return '';
-		const out = scrubSecrets(this.pending);
+		const sent = scrubSecrets(this.lead);
+		const out = scrubSecrets(this.lead + this.pending).slice(sent.length);
 		this.pending = '';
+		this.lead = '';
 		return out;
 	}
 }

@@ -111,6 +111,17 @@ const ownFailurePatterns: Partial<Record<keyof FinalCheckSummary, RegExp>> = {
 	typecheck: /(?:\bscript "|\[FAIL\]\s+)type-?check|\berror TS\d/i,
 };
 
+// Codex hands over the whole line as one quoted argument of its shell.
+const shellWrapperPattern = /^[^'\n]*?\s-(?:Command|l?c)\s+(['"])([\s\S]*)\1\s*$/i;
+
+// No second command starts in quoted text, with a redirect (`2>&1`, `&> log`), with a continued
+// line, or with what ends the line.
+function runsSeveralCommands(command: string): boolean {
+	const line = shellWrapperPattern.exec(command)?.[2] ?? command;
+	const bare = line.replace(/'[^'\n]*'|"[^"\n]*"|\d?>&\d|&>|\\\n/g, ' ');
+	return /[;&|\n]\s*[^;&|\s]/.test(bare);
+}
+
 /** Whether a failed shell line blames another step only: `typecheck; test` whose test failed says
  * nothing about the type check. A failure that names no step belongs to the check, and so does
  * every failure of a line that runs nothing else. */
@@ -119,9 +130,7 @@ export function failureNamesAnotherStep(
 	command: string,
 	text: string,
 ): boolean {
-	// A redirect (`2>&1`, `&> log`) starts no second command, and neither does what ends the line.
-	const withoutRedirects = command.replace(/\d?>&\d|&>/g, '');
-	if (!/[;&|\n]\s*[^;&|\s]/.test(withoutRedirects)) return false;
+	if (!runsSeveralCommands(command)) return false;
 	const own = ownFailurePatterns[check];
 	return own !== undefined && namedFailurePattern.test(text) && !own.test(text);
 }

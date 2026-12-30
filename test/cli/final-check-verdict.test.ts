@@ -131,6 +131,11 @@ describe('a failure in a shell line is charged to the step it names', () => {
 		],
 		['bunx prettier --write src; bun check.ts', '[FAIL] inbox-1200: column 3 too high'],
 		['bun run build && bun run test', `Exit code 1\n389-${otherFailed}`],
+		[
+			`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'bun run typecheck && bun run test'`,
+			`Exit code 1\n${otherFailed}`,
+		],
+		[`bash -lc "bun run typecheck && bun run test"`, otherFailed],
 	])('%s says nothing about its check', (command, result) => {
 		expect(checksOf([command, result])).toEqual({});
 	});
@@ -162,6 +167,9 @@ describe('a failure in a shell line is charged to the step it names', () => {
 		'npm run typecheck;',
 		'npm run typecheck ;\n',
 		'npm run typecheck &',
+		'npm run typecheck -- --project "a & b; c"',
+		"npm run typecheck -- --project 'a|b'",
+		'npm run typecheck \\\n  --silent',
 	])('a check alone in its line owns every failure there: %j', (command) => {
 		expect(checksOf([command, '[FAIL] types: 3 errors', 2])).toEqual({ typecheck: 'failed' });
 	});

@@ -92,6 +92,13 @@ test.each([
 	expect(JSON.parse(scrubSecrets(line))).toMatchObject({ level: 'info' });
 });
 
+test('whatever stands between Bearer and its value in a list, nothing stays readable', () => {
+	for (const gap of [' ', '\t', ' \t ', '\t\t', ' \n ', ' Bearer ']) {
+		const list = scrubSecretFields(['-H', 'Authorization:', `Bearer${gap}${value}`]);
+		expect(list).toEqual(['-H', 'Authorization:', R]);
+	}
+});
+
 test.each(['password = ', 'token : ', 'my-secret = '])(
 	'the value of %j after a scheme is hidden, not only the name',
 	(name) => {

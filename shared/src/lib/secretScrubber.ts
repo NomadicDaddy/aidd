@@ -66,12 +66,15 @@ function scrubText(value: string, find: (text: string) => readonly CredentialSpa
 function scrubEntry(entry: unknown, index: number, list: unknown[]): unknown {
 	const before: unknown = list[index - 1];
 	if (typeof entry !== 'string' || typeof before !== 'string') return scrubSecretFields(entry);
-	if (!/authorization/i.test(before.slice(-HEADER_END_LENGTH))) return scrubSecrets(entry);
+	const scrubbed = scrubSecrets(entry);
+	if (!/authorization/i.test(before.slice(-HEADER_END_LENGTH))) return scrubbed;
 	const name = `${JSON.stringify(before)},`;
 	const pair = `${name}${JSON.stringify(entry)}]`;
 	const span = findAuthorizationHeaders(pair).find(({ end }) => end > name.length);
-	if (!span || span.start >= name.length) return scrubSecrets(entry);
-	return hideInEntry(pair, name.length + 1, span);
+	if (!span || span.start >= name.length) return scrubbed;
+	// The entry is the header's value, and a rule finds a credential in it too: all of it goes, since
+	// the two can disagree on where the value ends.
+	return scrubbed === entry ? hideInEntry(pair, name.length + 1, span) : SECRET_REDACTED;
 }
 
 /** Hide a credential in the last entry of a written list, and return that entry. */

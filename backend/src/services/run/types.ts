@@ -36,6 +36,13 @@ export const ADMISSION_INTERVAL_MS = 30_000;
 // died unexpectedly."
 export const RECONCILED_EXIT_CODE = -1;
 
+// How a run is booked that wrote heartbeats and whose file and process are both gone. The watcher
+// and the orphan sweep can each find it first, so both use this.
+export const REMOVED_HEARTBEAT = {
+	errorMessage: 'Heartbeat file removed while run still active; reconciled to failed.',
+	stopReason: 'heartbeat_removed',
+} as const;
+
 // Stop's note on a running row whose live pid couldn't be confirmed as the run. It only means
 // something while the row is running: every terminal transition clears it, so a finished row never
 // tells the operator to Kill it (Roger #46522).

@@ -11,6 +11,14 @@ import { join } from 'node:path';
 
 import { webLogger } from '../../logger.ts';
 import { persistRunLiveness, stopTail } from './heartbeatLiveness.ts';
+import {
+	isHeartbeatFileGone,
+	isRunClosed,
+	logHeartbeatNeverReturned,
+	logHeartbeatReturned,
+	missingFileVerdict,
+	type MissingHeartbeat,
+} from './heartbeatMissing.ts';
 import { markStale, reconcileRemovedRow, terminalize } from './heartbeatTransitions.ts';
 
 // Mirror liveness to the run row at most this often per run (always on first sight or state
@@ -38,7 +46,8 @@ export class HeartbeatWatcher {
 	private readonly ctx: HeartbeatWatcherContext;
 	private readonly projectPath: string;
 	private readonly dir: string;
-	private readonly lastSeenState = new Map<string, string>();
+	private readonly lastRecords = new Map<string, CliActiveRunRecord>();
+	private readonly missing = new Map<string, MissingHeartbeat>();
 	private readonly lastPersistedHeartbeatAt = new Map<string, number>();
 	private readonly fallbackTimer: ReturnType<typeof setInterval>;
 	private readonly sweepTimer: ReturnType<typeof setInterval>;
@@ -126,6 +135,8 @@ export class HeartbeatWatcher {
 
 	private async scan(): Promise<void> {
 		if (this.stopped) return;
+		// Taken before the listing: a run another scan meets in the meantime isn't missing from it.
+		const trackedIds = [...this.lastRecords.keys()];
 		let entries: string[];
 		try {
 			entries = await readdir(this.dir);
@@ -145,11 +156,9 @@ export class HeartbeatWatcher {
 			if (!record) continue;
 			await this.handleRecord(record);
 		}
-		// Heartbeat files that previously existed but are now gone — emit a deletion path.
-		for (const id of [...this.lastSeenState.keys()]) {
-			if (seenIds.has(id)) continue;
-			this.lastSeenState.delete(id);
-			await this.handleHeartbeatRemoved(id);
+		for (const id of trackedIds) {
+			const record = this.lastRecords.get(id);
+			if (record && !seenIds.has(id)) await this.handleHeartbeatMissing(record);
 		}
 	}
 
@@ -177,8 +186,13 @@ export class HeartbeatWatcher {
 	}
 
 	private async handleRecord(record: CliActiveRunRecord): Promise<void> {
-		const previous = this.lastSeenState.get(record.id);
-		this.lastSeenState.set(record.id, record.state);
+		const previous = this.lastRecords.get(record.id)?.state;
+		this.lastRecords.set(record.id, record);
+		const missing = this.missing.get(record.id);
+		if (missing) {
+			this.missing.delete(record.id);
+			logHeartbeatReturned(record.id, missing);
+		}
 		if (TERMINAL_HEARTBEAT_STATES.has(record.state)) {
 			this.lastPersistedHeartbeatAt.delete(record.id);
 			await terminalize(this.ctx, record);
@@ -241,15 +255,42 @@ export class HeartbeatWatcher {
 		}
 	}
 
-	// A heartbeat file vanished while we still track its id. In the normal terminal flow the row
-	// was already driven to a terminal status (by our own terminalize, by ingest, or by boot
-	// reconciliation) before the file was removed, so reconcileDeadRun no-ops via its
-	// already-terminal guard. The case this closes is a file removed out from under a row still
-	// marked `running` — the CLI writes heartbeats atomically (tmp + rename), so the file never
-	// momentarily disappears during a normal update; an absence means the run is genuinely gone.
-	private async handleHeartbeatRemoved(runId: string): Promise<void> {
-		this.lastPersistedHeartbeatAt.delete(runId);
-		await reconcileRemovedRow(this.ctx, runId);
-		await stopTail(this.ctx, runId);
+	// A listing came back without the file of a run we track. After a normal end the row is already
+	// terminal and only the tracking goes. Otherwise the absence proves nothing: the CLI replaces the
+	// file atomically, yet a listing has missed one whose run was working (2026-12-29). The run is
+	// given up only when its process is gone, and after one more look, since it may have written its
+	// end after the listing. A run that is kept is judged again by every scan.
+	private async handleHeartbeatMissing(record: CliActiveRunRecord): Promise<void> {
+		const { id } = record;
+		const missing = this.missing.get(id) ?? { seenAlive: false, since: Date.now() };
+		this.missing.set(id, missing);
+		if (await this.isKeptWithoutFile(record, missing)) return;
+		// Another scan met the file again, or finished this, while this one was looking.
+		if (this.missing.get(id) !== missing) return;
+		this.missing.delete(id);
+		this.lastRecords.delete(id);
+		this.lastPersistedHeartbeatAt.delete(id);
+		logHeartbeatNeverReturned(id, missing);
+		await reconcileRemovedRow(this.ctx, id);
+		await stopTail(this.ctx, id);
+	}
+
+	private async isKeptWithoutFile(
+		record: CliActiveRunRecord,
+		missing: MissingHeartbeat,
+	): Promise<boolean> {
+		if (await isRunClosed(this.ctx, record)) return false;
+		if (TERMINAL_HEARTBEAT_STATES.has(record.state)) {
+			// The run's end was read but couldn't be booked before the file went.
+			await terminalize(this.ctx, record);
+			return true;
+		}
+		const verdict = await missingFileVerdict(record, missing.since);
+		if (verdict === 'alive') missing.seenAlive = true;
+		if (verdict !== 'dead') return true;
+		if (await isHeartbeatFileGone(join(this.dir, `${record.id}.json`))) return false;
+		const back = await this.readRecord(record.id);
+		if (back) await this.handleRecord(back);
+		return true;
 	}
 }

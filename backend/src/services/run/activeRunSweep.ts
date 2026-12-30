@@ -11,7 +11,12 @@ import { webLogger } from '../../logger.ts';
 import { readHeartbeatRecord, type SweptRunInfo } from './activeRunHeartbeatFile.ts';
 import { reapDeadRunWorktree } from './deadRunWorktree.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
-import { NON_TERMINAL_RUN_STATUSES, RECONCILED_EXIT_CODE } from './types.ts';
+import { NON_TERMINAL_RUN_STATUSES, RECONCILED_EXIT_CODE, REMOVED_HEARTBEAT } from './types.ts';
+
+const NEVER_STARTED = {
+	errorMessage: 'Run process exited before writing a heartbeat; reconciled to failed.',
+	stopReason: 'process_exit',
+} as const;
 
 export type MissingHeartbeatVerdict = 'alive' | 'dead' | 'starting' | 'unknown';
 
@@ -73,15 +78,19 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 	for (const run of activeRuns) {
 		// A heartbeat file means the CLI registered itself; HeartbeatWatcher owns every
 		// transition from there (resume, terminalize, stale-fail). Never second-guess it.
+		// The verdict comes first, so that a run which wrote its end and then exited is still found.
+		const verdict = missingHeartbeatVerdict(run, now);
 		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		if (heartbeat) continue;
-		const verdict = missingHeartbeatVerdict(run, now);
 		if (verdict === 'starting') continue;
+		// A run that has written heartbeats lost its file on the way. HeartbeatWatcher logs that, and
+		// the reason has to say so: a run booked as never seen can be hidden from the history.
+		const hadHeartbeat = run.heartbeatAt !== null;
 		if (verdict !== 'dead') {
-			reportLiveWithoutHeartbeat(run.id, verdict);
+			if (!hadHeartbeat) reportLiveWithoutHeartbeat(run.id, verdict);
 			continue;
 		}
-		const errorMessage = 'Run process exited before writing a heartbeat; reconciled to failed.';
+		const { errorMessage, stopReason } = hadHeartbeat ? REMOVED_HEARTBEAT : NEVER_STARTED;
 		let outcome: HeartbeatWriteOutcome;
 		try {
 			outcome = await withSqliteRetry(
@@ -91,7 +100,7 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 						errorMessage,
 						exitCode: RECONCILED_EXIT_CODE,
 						runId: run.id,
-						stopReason: 'process_exit',
+						stopReason,
 					}),
 				{ label: 'run.sweepOrphaned.deadPid' },
 			);
@@ -113,7 +122,7 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 				error: savedError,
 				exitCode: RECONCILED_EXIT_CODE,
 				status: 'failed',
-				stopReason: 'process_exit',
+				stopReason,
 			},
 			runId: run.id,
 			type: 'run_status',
@@ -129,7 +138,7 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 	if (swept.length > 0) {
 		webLogger.warn(
 			{ count: swept.length },
-			'Swept orphaned runs whose process died before heartbeat to failed',
+			'Swept orphaned runs without a heartbeat file or a process to failed',
 		);
 	}
 	return swept;

@@ -18,7 +18,7 @@ import { asContinuationReason, resolveHeartbeatContinuationValue } from './conti
 import { stopTail } from './heartbeatLiveness.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
 import { prepareStaleRunRecovery, replayStaleRunArtifacts } from './staleAuditRecovery.ts';
-import { RECONCILED_EXIT_CODE, TELEMETRY_RUN_SOURCES } from './types.ts';
+import { RECONCILED_EXIT_CODE, REMOVED_HEARTBEAT, TELEMETRY_RUN_SOURCES } from './types.ts';
 
 // Sync the linked invocation_events row to the now-terminal `runs` row. The terminal write to
 // `runs` has already committed by every caller, so this copies the authoritative facts (status,
@@ -221,7 +221,7 @@ export async function reconcileRemovedRow(
 	runId: string,
 ): Promise<void> {
 	const completedAt = Date.now();
-	const errorMessage = 'Heartbeat file removed while run still active; reconciled to failed.';
+	const errorMessage = REMOVED_HEARTBEAT.errorMessage;
 	let outcome: HeartbeatWriteOutcome;
 	try {
 		outcome = await withSqliteRetry(
@@ -231,7 +231,7 @@ export async function reconcileRemovedRow(
 					errorMessage,
 					exitCode: RECONCILED_EXIT_CODE,
 					runId,
-					stopReason: 'heartbeat_removed',
+					stopReason: REMOVED_HEARTBEAT.stopReason,
 				}),
 			{ label: 'heartbeat.handleRemoved' },
 		);
@@ -245,7 +245,7 @@ export async function reconcileRemovedRow(
 			error: errorMessage,
 			exitCode: RECONCILED_EXIT_CODE,
 			status: 'failed',
-			stopReason: 'heartbeat_removed',
+			stopReason: REMOVED_HEARTBEAT.stopReason,
 		},
 		runId,
 		type: 'run_status',

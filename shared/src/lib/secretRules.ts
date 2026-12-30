@@ -13,8 +13,8 @@ const SECRET_KEY = String.raw`(?:[a-z][a-z0-9]*[_-])*${SECRET_NAME}`;
 // `a-a-a-...` is read once and not again from each of its parts.
 const SECRET_KEY_END = String.raw`(?:[a-z][a-z0-9]*[_-]){0,8}${SECRET_NAME}`;
 export const SECRET_FIELD = new RegExp(`^${SECRET_KEY}$`, 'i');
-/** The value of `authorization` can be more than one word, so authorizationHeader.ts reads it. */
-const ASSIGNMENT = String.raw`\b(${SECRET_KEY_END})(?<!authorization)(\\*["']?\s*[:=]\s*\\*["']?)([^\s"'\\,;&]+)`;
+/** Also a net for an `authorization` in which authorizationHeader.ts found no value. */
+const ASSIGNMENT = String.raw`\b(${SECRET_KEY_END})(\\*["']?\s*[:=]\s*\\*["']?)([^\s"'\\,;&]+)`;
 
 // Every prefix rule is left-anchored on a word boundary. Without it a prefix matches mid-word and
 // eats real content: `sk-` alone redacted the tail of feature directories named

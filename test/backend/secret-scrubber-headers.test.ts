@@ -37,6 +37,24 @@ function expectEverywhere(text: string, clean: string): void {
 	for (const size of [1, 2, 3, 7]) expect(streamed(line, pieces(line, size))).toBe(expected);
 }
 
+// These were hidden before one reader took over the header, so they have to stay hidden.
+describe('a header whose value starts after a line break', () => {
+	const BREAKS: Record<string, string> = {
+		'a written one after the name': `Authorization:\\n${value}`,
+		'a written one after a name in lower case': `x authorization=\\n${value}`,
+		'a real one after Bearer': `Authorization: Bearer\n${value}`,
+		'a real one after Bearer, in lower case before it': `authorization=Bearer\n${value}`,
+	};
+	test.each(Object.keys(BREAKS))('%s', (name) => {
+		const line = `${BREAKS[name] ?? ''} tail\nthe next line\n`;
+		const whole = scrubSecrets(line);
+		expect(whole).not.toContain(value.slice(0, 12));
+		expect(whole).toEndWith(' tail\nthe next line\n');
+		for (let at = 1; at < line.length; at += 1) expect(streamed(line, [at])).toBe(whole);
+		for (const size of [1, 2, 3, 7]) expect(streamed(line, pieces(line, size))).toBe(whole);
+	});
+});
+
 describe('the credential after a scheme', () => {
 	const schemes = ['Basic', 'Bearer', 'Token', 'ApiKey', 'Negotiate', 'NTLM', 'AWS4-HMAC-SHA256'];
 	const cases = [...schemes, 'Digest', 'Custom-Scheme'].flatMap((scheme) => [

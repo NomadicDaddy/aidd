@@ -147,12 +147,17 @@ function readNext(text: string, credential: Credential, next: Part): Credential 
 	return goesOn ? taken : { ...taken, stop: 'quote' };
 }
 
+/** Whether another word can follow. After `Bearer` it can stand on the next line. */
+function goesOnAfter({ stop, word }: Credential): boolean {
+	return stop === 'space' || (stop === 'line' && BEARER.test(word));
+}
+
 /** Read the word at `part`, and what belongs to it when it is a scheme. */
 function readCredential(text: string, { at, open }: Part): Credential {
 	const first = readValue(text, at, open, 'word');
 	const word = text.slice(at, first.end);
 	let credential: Credential = { ...first, hasScheme: false, isParts: false, open, word };
-	while (credential.stop === 'space') {
+	while (goesOnAfter(credential)) {
 		const next = readAfterScheme(text, credential);
 		if (!next) break;
 		if (next.isOpen) return { ...credential, stop: 'end' };

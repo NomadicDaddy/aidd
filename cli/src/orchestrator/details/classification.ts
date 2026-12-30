@@ -87,7 +87,7 @@ const scriptRunner = String.raw`(?:bun|npm|pnpm|yarn)\s+run\s+`;
 // The script itself or a part of it, such as `build:frontend`.
 const scriptEnd = String.raw`(?=[\s):]|$)`;
 // A tool by its name or path, by itself or through bunx, npx, bun, node or a package manager.
-const toolRunner = String.raw`(?:(?:bunx|npx|bun(?:\s+x)?|node|yarn|pnpm(?:\s+exec)?)\s+(?:-\S+\s+)*)?(?:\S*[/\\])?`;
+const toolRunner = String.raw`(?:(?:bunx|npx|bun(?:\s+x)?|node|yarn|pnpm(?:\s+exec)?)(?:\.(?:cmd|exe))?\s+(?:-\S+\s+)*)?(?:\S*[/\\])?`;
 const toolEnd = String.raw`(?:@\S+|\.(?:cmd|exe|js|cjs|mjs))?(?=[\s)]|$)`;
 const checkPatterns: readonly [keyof FinalCheckSummary, RegExp][] = [
 	[

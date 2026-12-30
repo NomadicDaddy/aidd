@@ -1,9 +1,15 @@
-// Codex hands over the whole line as one quoted argument of its shell.
-const shellWrapperPattern = /^[^'\n]{0,200}?\s(?:-(?:Command|l?c)|\/c)\s+(['"])([\s\S]*)\1\s*$/i;
+// One quoted word, also of several quoted pieces ('it'\''s'), or a comment.
+const quotedPattern = /(?:'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\['"])+|(?<=^|\s)#[^\n]*/gm;
+const quotedPiecePattern = /'([^']*)'|"((?:\\[\s\S]|[^"\\])*)"|\\(['"])/g;
+// A quoted word while the line is split: its number between two characters no command holds.
+const markPattern = /\uE000(\d+)\uE001/g;
+// A shell that is handed a line to run, as Codex does with every command.
+const shellPattern =
+	/^(?:\S*[/\\])?(?:bash|cmd|powershell|pwsh|sh|zsh)(?:\.exe)?\s(?:[^\uE000]*\s)?(?:-(?:Command|l?c)|\/c)\s+\uE000(\d+)\uE001/i;
 const heredocPattern = /<<-?\s*(['"]?)(\w+)\1/;
-// What may stand before the program: `(`, `!`, `if`, `CI=1`, `out=$(`, `time`, `timeout 300`.
+// What may stand before the program: `(`, `!`, `if`, `CI=1`, `out=$(`, `$out =`, `time`, `timeout 300`.
 const leadPattern =
-	/^\s*(?:[({!]\s*|(?:command|do|else|env|exec|if|nohup|then|time|until|while)\s+|\w+=\$\(\s*|\w+=\S*\s+|timeout\s+(?:(?:-\S+|[\d.]+[smhd]?)\s+)*)*/;
+	/^\s*(?:[({!]\s*|(?:command|do|else|env|exec|if|nohup|then|time|until|while)\s+|\w+=\$\(\s*|\w+=\S*\s+|\$\w+\s*=\s*|timeout\s+(?:(?:-\S+|[\d.]+[smhd]?)\s+)*)*/;
 
 function withoutHeredocBodies(line: string): string {
 	const kept: string[] = [];
@@ -19,18 +25,46 @@ function withoutHeredocBodies(line: string): string {
 	return kept.join('\n');
 }
 
+function unquoted(word: string): string {
+	return word.replace(
+		quotedPiecePattern,
+		(_piece, single?: string, double?: string, escaped?: string) =>
+			single ?? double?.replace(/\\(["\\$`])/g, '$1') ?? escaped ?? '',
+	);
+}
+
+// A quoted plain word, such as "build", counts as if it had no quotes. Any other is only text.
+function plainWord(text: string): string {
+	return /^[\w:.@/\\-]+$/.test(text) ? text : ' ';
+}
+
 /**
- * The commands a shell line runs, each from its program on, without what only looks like one: the
- * text of a heredoc, a redirect (`2>&1`, `&> log`), a continued line and quoted text. A quoted
- * plain word, such as `"build"` or a path, keeps its place without the quotes.
+ * The commands a shell line runs, each from its program on, without what only looks like one:
+ * quoted text, a comment, the text of a heredoc, a redirect (`2>&1`, `&> log`) and a continued
+ * line. A line handed over to a shell, as in `bash -c "…"`, is read the same way.
  */
 export function shellCommands(command: string): string[] {
-	const line = shellWrapperPattern.exec(command)?.[2] ?? command;
-	return withoutHeredocBodies(line)
-		.replace(/(['"])([\w:.@/\\-]+)\1/g, '$2')
-		.replace(/'[^'\n]*'|"[^"\n]*"|\d?>&\d|&>|\\\n/g, ' ')
+	const quoted: string[] = [];
+	const marked = withoutHeredocBodies(command).replace(quotedPattern, (word) => {
+		if (word.startsWith('#')) return ' ';
+		quoted.push(unquoted(word));
+		return `\uE000${quoted.length - 1}\uE001`;
+	});
+	const textOf = (index: string): string => quoted[Number(index)] ?? '';
+	return marked
+		.replace(/\d?>&\d|&>|\\\n/g, ' ')
 		.split(/[;&|\n]+/)
-		.map((part) => part.replace(leadPattern, ''))
+		.flatMap((part) => {
+			// The program may be a quoted path with spaces, so only its file name is kept.
+			const run = part
+				.replace(leadPattern, '')
+				.replace(/^\uE000(\d+)\uE001/, (_mark, index: string) =>
+					plainWord(textOf(index).replace(/^.*[/\\]/, '')),
+				);
+			const handedOver = shellPattern.exec(run)?.[1];
+			if (handedOver !== undefined) return shellCommands(textOf(handedOver));
+			return [run.replace(markPattern, (_mark, index: string) => plainWord(textOf(index)))];
+		})
 		.filter((part) => part.trim() !== '');
 }
 

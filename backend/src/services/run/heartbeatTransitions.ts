@@ -216,10 +216,16 @@ export async function markStale(
 	ctx.onRunTerminal?.();
 }
 
+/**
+ * Books a run as failed whose heartbeat file and process are both gone.
+ * @param ctx - The watcher's context.
+ * @param runId - The run.
+ * @returns False when the row couldn't be written, so that the caller tries again.
+ */
 export async function reconcileRemovedRow(
 	ctx: HeartbeatWatcherContext,
 	runId: string,
-): Promise<void> {
+): Promise<boolean> {
 	const completedAt = Date.now();
 	const errorMessage = REMOVED_HEARTBEAT.errorMessage;
 	let outcome: HeartbeatWriteOutcome;
@@ -237,9 +243,9 @@ export async function reconcileRemovedRow(
 		);
 	} catch (err) {
 		webLogger.warn({ err, runId }, 'Failed to reconcile removed-heartbeat run');
-		return;
+		return false;
 	}
-	if (outcome.kind !== 'updated') return;
+	if (outcome.kind !== 'updated') return true;
 	ctx.hub.broadcast({
 		payload: {
 			error: errorMessage,
@@ -255,4 +261,5 @@ export async function reconcileRemovedRow(
 		ctx.onProjectChanged?.(outcome.existing.projectPath);
 	}
 	ctx.onRunTerminal?.();
+	return true;
 }

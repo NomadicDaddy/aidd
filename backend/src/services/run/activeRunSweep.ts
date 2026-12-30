@@ -80,6 +80,7 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 		// transition from there (resume, terminalize, stale-fail). Never second-guess it.
 		// The verdict comes first, so that a run which wrote its end and then exited is still found.
 		const verdict = missingHeartbeatVerdict(run, now);
+		// One that can't be read now is still there, and the next sweep looks again.
 		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		if (heartbeat) continue;
 		if (verdict === 'starting') continue;

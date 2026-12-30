@@ -23,11 +23,14 @@ import { reapAndLogRunLeases } from './leaseReap.ts';
 import {
 	NON_TERMINAL_RUN_STATUSES,
 	RECONCILED_EXIT_CODE,
+	REMOVED_HEARTBEAT,
 	withoutUnconfirmedPidNote,
 } from './types.ts';
 
-const MISSING_HEARTBEAT_ERROR =
-	'Run was active during web startup and cannot be resumed; reconciled to failed.';
+const NEVER_SEEN = {
+	errorMessage: 'Run was active during web startup and cannot be resumed; reconciled to failed.',
+	stopReason: 'heartbeat_missing',
+} as const;
 const STALE_HEARTBEAT_ERROR = 'Heartbeat stale at web startup; process presumed dead.';
 
 function commandArgsJson(commandArgs: null | string[] | undefined): null | string {
@@ -49,8 +52,15 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 	let resumedCount = 0;
 	let terminalizedCount = 0;
 	for (const run of staleRuns) {
+		// The verdict comes first, so that a run which wrote its end and then exited is still found.
+		const verdict = missingHeartbeatVerdict(run, now);
 		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		const isAuditMode = run.mode === 'audit';
+		if (heartbeat === 'unreadable') {
+			// The file is there and may hold the run's end; the project's watcher reads it again.
+			resumable.push({ projectPath: run.projectPath, runId: run.id });
+			continue;
+		}
 		if (!heartbeat) {
 			// A detached child between spawn and its first heartbeat looks exactly like this. Failing
 			// it here marked the row failed and reaped its worktree while the child ran on, so its
@@ -58,12 +68,16 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 			// as the in-session sweep decides: only a recorded pid that is gone (ESRCH) fails the row.
 			// Past the window, a live or null pid is left running and shown as "No heartbeat since
 			// start" (design revisions 6 and 7).
-			const verdict = missingHeartbeatVerdict(run, now);
-			if (verdict === 'starting') continue;
+			const hadHeartbeat = run.heartbeatAt !== null;
 			if (verdict !== 'dead') {
-				reportLiveWithoutHeartbeat(run.id, verdict);
+				// A run that has written heartbeats lost its file on the way. Its project is watched, so
+				// that the run and its log are followed again as soon as the file is back.
+				if (hadHeartbeat) resumable.push({ projectPath: run.projectPath, runId: run.id });
+				if (verdict !== 'starting') reportLiveWithoutHeartbeat(run.id, verdict);
 				continue;
 			}
+			// A run booked as never seen can be hidden from the history, so the reason has to be right.
+			const { errorMessage, stopReason } = hadHeartbeat ? REMOVED_HEARTBEAT : NEVER_SEEN;
 			await withSqliteRetry(
 				() =>
 					ctx.db
@@ -71,24 +85,24 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 						.set({
 							completedAt: now,
 							durationMs: run.startedAt ? now - run.startedAt : null,
-							errorMessage: MISSING_HEARTBEAT_ERROR,
+							errorMessage,
 							exitCode: RECONCILED_EXIT_CODE,
 							status: 'failed',
-							stopReason: 'heartbeat_missing',
+							stopReason,
 						})
 						.where(eq(runs.id, run.id)),
 				{ label: 'run.reconcileStale.missingHeartbeat' },
 			);
 			// Run died with the web offline and never cleaned up its worktree — reap it, unless it
 			// holds work that would be lost.
-			const missingError = await reapDeadRunWorktree(ctx, run, MISSING_HEARTBEAT_ERROR);
+			const missingError = await reapDeadRunWorktree(ctx, run, errorMessage);
 			if (isAuditMode) ctx.onProjectChanged?.(run.projectPath);
 			ctx.hub.broadcast({
 				payload: {
 					error: missingError,
 					exitCode: RECONCILED_EXIT_CODE,
 					status: 'failed',
-					stopReason: 'heartbeat_missing',
+					stopReason,
 				},
 				runId: run.id,
 				type: 'run_status',

@@ -8,11 +8,11 @@ import type { RunRecord } from '../../types.ts';
 import { RECONCILED_EXIT_CODE } from './types.ts';
 
 // Stop reasons a supervisor stamps when it never observed the run's process alive: boot
-// reconciliation found no heartbeat file at all ('heartbeat_missing'), or the orphan sweep found a
-// row whose process exited before writing one ('process_exit'). Only these — plus a null reason,
-// whose provenance is unknown — may be corroborated against the ledger. Every other sentinel-coded
+// reconciliation found a row that never had a heartbeat ('heartbeat_missing'), or the orphan sweep
+// found one whose process exited before writing any ('process_exit'). Only these, or a null reason
+// (its provenance is unknown), may be corroborated against the ledger. Every other sentinel-coded
 // row proves the opposite: 'heartbeat_stale'/'heartbeat_removed' are reachable only after the
-// watcher read a real on-disk heartbeat, and 'killed'/'stop_requested' only after an operator acted
+// panel read a real on-disk heartbeat, and 'killed'/'stop_requested' only after an operator acted
 // on a live row. Those runs die mid-flight precisely because something killed them, so the missing
 // ledger line is the expected consequence of the death, not evidence the run was synthetic.
 const UNOBSERVED_STOP_REASONS: ReadonlySet<string> = new Set(['heartbeat_missing', 'process_exit']);

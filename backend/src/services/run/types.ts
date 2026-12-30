@@ -36,8 +36,8 @@ export const ADMISSION_INTERVAL_MS = 30_000;
 // died unexpectedly."
 export const RECONCILED_EXIT_CODE = -1;
 
-// How a run is booked that wrote heartbeats and whose file and process are both gone. The watcher
-// and the orphan sweep can each find it first, so both use this.
+// How a run is booked that wrote heartbeats and whose file and process are both gone. The watcher,
+// the orphan sweep and startup reconciliation can each find it first, so all three use this.
 export const REMOVED_HEARTBEAT = {
 	errorMessage: 'Heartbeat file removed while run still active; reconciled to failed.',
 	stopReason: 'heartbeat_removed',

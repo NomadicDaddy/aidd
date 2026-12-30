@@ -19,12 +19,26 @@ export interface SweptRunInfo {
 	source: string;
 }
 
+/**
+ * Reads a run's heartbeat file for the paths that judge a run without a watcher. A read that fails
+ * for any reason but ENOENT proves nothing: the file is there and may hold the run's real end, so
+ * the run is left for a later look. Content that is no record stays so, since the file is only ever
+ * replaced whole, and counts as no file.
+ * @param projectPath - The run's project.
+ * @param runId - The run.
+ * @returns The record, `unreadable` when the file can't be read now, or undefined without one.
+ */
 export async function readHeartbeatRecord(
 	projectPath: string,
 	runId: string,
-): Promise<CliActiveRunRecord | undefined> {
+): Promise<'unreadable' | CliActiveRunRecord | undefined> {
+	let raw: string;
 	try {
-		const raw = await readFile(activeRunFilePath(projectPath, runId), 'utf8');
+		raw = await readFile(activeRunFilePath(projectPath, runId), 'utf8');
+	} catch (err) {
+		return (err as NodeJS.ErrnoException).code === 'ENOENT' ? undefined : 'unreadable';
+	}
+	try {
 		return JSON.parse(raw) as CliActiveRunRecord;
 	} catch {
 		return undefined;

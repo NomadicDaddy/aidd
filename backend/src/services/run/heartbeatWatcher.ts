@@ -267,11 +267,13 @@ export class HeartbeatWatcher {
 		if (await this.isKeptWithoutFile(record, missing)) return;
 		// Another scan met the file again, or finished this, while this one was looking.
 		if (this.missing.get(id) !== missing) return;
+		// Tracked until the row is written: nothing else can end a run without a recorded pid.
+		if (!(await reconcileRemovedRow(this.ctx, id))) return;
+		if (this.missing.get(id) !== missing) return;
 		this.missing.delete(id);
 		this.lastRecords.delete(id);
 		this.lastPersistedHeartbeatAt.delete(id);
 		logHeartbeatNeverReturned(id, missing);
-		await reconcileRemovedRow(this.ctx, id);
 		await stopTail(this.ctx, id);
 	}
 

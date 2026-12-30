@@ -1,6 +1,6 @@
 import type { FinalCheckStatus, FinalCheckSummary, IterationErrorType } from './types.ts';
 
-import { commandsThatRun, runsSeveralCommands } from './shell-line.ts';
+import { runsSeveralCommands, shellCommands } from './shell-line.ts';
 
 export function classifyErrorText(text: string): IterationErrorType | undefined {
 	if (commandOutputPassed(text)) return undefined;
@@ -83,21 +83,36 @@ export function commandStatusKnown(text: string): boolean {
 	return commandOutputPassed(text) || commandOutputFailed(text);
 }
 
-/** The check a shell line runs. A line that only mentions a type check, build or format, in a search
- * or in a file it writes, runs none. The full gate counts wherever it is named. */
+const scriptRunner = String.raw`(?:bun|npm|pnpm|yarn)\s+run\s+`;
+// The script itself or a part of it, such as `build:frontend`.
+const scriptEnd = String.raw`(?=[\s):]|$)`;
+// A tool by its name or path, by itself or through bunx, npx, bun, node or a package manager.
+const toolRunner = String.raw`(?:(?:bunx|npx|bun(?:\s+x)?|node|yarn|pnpm(?:\s+exec)?)\s+(?:-\S+\s+)*)?(?:\S*[/\\])?`;
+const toolEnd = String.raw`(?:@\S+|\.(?:cmd|exe|js|cjs|mjs))?(?=[\s)]|$)`;
+const checkPatterns: readonly [keyof FinalCheckSummary, RegExp][] = [
+	[
+		'typecheck',
+		new RegExp(`^(?:${scriptRunner}typecheck${scriptEnd}|${toolRunner}tsc${toolEnd})`, 'i'),
+	],
+	[
+		'build',
+		new RegExp(
+			`^(?:${scriptRunner}build${scriptEnd}|${toolRunner}vite${toolEnd}\\s+build\\b)`,
+			'i',
+		),
+	],
+	[
+		'format',
+		new RegExp(`^(?:${scriptRunner}format${scriptEnd}|${toolRunner}prettier${toolEnd})`, 'i'),
+	],
+];
+
+/** The check a shell line runs, by the program and the script each of its commands names. A line
+ * that only mentions a check runs none. The full gate counts wherever it is named. */
 export function classifyFinalCheckCommand(command: string): keyof FinalCheckSummary | undefined {
 	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+smoke:qc\b/i.test(command)) return 'smokeQc';
-	const run = commandsThatRun(command);
-	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+typecheck\b|\btsc\b/i.test(run)) {
-		return 'typecheck';
-	}
-	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+(?:build|build:frontend)\b|\bvite build\b/i.test(run)) {
-		return 'build';
-	}
-	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+format\b|\bprettier\b/i.test(run)) {
-		return 'format';
-	}
-	return undefined;
+	const commands = shellCommands(command);
+	return checkPatterns.find(([, pattern]) => commands.some((part) => pattern.test(part)))?.[0];
 }
 
 export function finalCheckStatusFromOutput(text: string): FinalCheckStatus | undefined {

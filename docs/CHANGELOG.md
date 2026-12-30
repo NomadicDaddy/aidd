@@ -130,7 +130,7 @@ All notable public aidd releases are documented here.
     - The password in `curl -u name:<password>` is hidden, also with `--user`, `-U` and `--proxy-user`. The name stays readable.
     - A key right after a line break written as `\n`, such as `\ntoken=<value>`, is hidden.
     - An ordinary sentence such as `Authorization: Basic auth is not supported` can lose the scheme and the word after it.
-    - Where the quotes around such a header don't pair up, the rest of the line can be hidden too.
+    - Where the quotes around such a header don't pair up, or an empty pair stands before its value, the rest of the line can be hidden too.
     - **aidd can't recognize every way to write a credential.** A header whose name and value stand in separate fields stays readable, for example `{"name":"Authorization","value":"Basic <value>"}` in a HAR file, and so does `"Authorization" => "Basic <value>"`.
 
 ### Known issues

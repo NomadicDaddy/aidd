@@ -73,6 +73,17 @@ export function outerQuote(before: string): string {
 	return open.length > 1 ? (open[0] ?? '') : '';
 }
 
+const EMPTY_PAIR = new RegExp(String.raw`(?<!\\)(${QUOTE})\1`);
+
+/**
+ * Whether the quotes around a value don't tell where it ends. That is so after an empty pair, and
+ * for a value that stands in no quote when the one that ends it stands inside it too.
+ */
+export function isUnclear(before: string, inside: string, open: string, quote: string): boolean {
+	if (EMPTY_PAIR.test(before)) return true;
+	return !open && (inside.match(QUOTES)?.includes(quote) ?? false);
+}
+
 interface Token {
 	/** Where the text after it starts. */
 	after: number;
@@ -111,12 +122,13 @@ interface Place {
 	/** Whether `name=` stands before the quote. */
 	isPart: boolean;
 	open: string;
-	until: 'line' | 'parts' | 'word';
+	until: 'line' | 'parts' | 'rest' | 'word';
 }
 
 /** What a quote does: open or close a named part, end the value, or belong to it. */
 function quoteRole(text: string, { after, at, kind }: Token, place: Place): Role {
 	if (kind !== 'quote') return kind;
+	if (place.until === 'rest') return 'text';
 	const quote = text.slice(at, after);
 	if (place.inner) return quote === place.inner ? 'closes' : 'text';
 	if (!place.open) return freeQuoteRole(text, after, place);
@@ -150,8 +162,8 @@ function isEnd(role: Token['kind'], until: Place['until']): role is Reading['sto
  * Read a value from `from` on.
  * @param open The quote the value stands in, or an empty string. Without one, what follows a quote
  * decides whether it closes the text around the value.
- * @param until `word` ends at a space, `line` goes past spaces, and `parts` also past the quotes of
- * named parts such as `response="..."`.
+ * @param until `word` ends at a space, `line` goes past spaces, `parts` also past the quotes of
+ * named parts such as `response="..."`, and `rest` past every quote to the end of the line.
  */
 export function readValue(
 	text: string,

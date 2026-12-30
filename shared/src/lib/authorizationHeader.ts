@@ -1,9 +1,9 @@
+import { type Credential, readRest, TITLE_CASE } from './authorizationRest.ts';
 import {
 	CLOSER,
 	closesAt,
 	type CredentialSpan,
 	endsAt,
-	outerQuote,
 	QUOTE,
 	quoteAt,
 	type Reading,
@@ -18,13 +18,13 @@ import { SECRET_FIELD } from './secretRules.ts';
 // equals sign, and one comma or plus with a quote on both sides.
 
 const HEADER_NAME = /authorization/gi;
-/** The exact spelling counts inside a longer word too, as in `proxyAuthorization`. */
-const TITLE_CASE = 'Authorization';
 const NAME_START = /(?:[^a-z0-9]|\\[nrt]|^)$/i;
 const QUOTE_BEFORE = new RegExp(`(?<!\\\\)${QUOTE}$`);
 
 // A tab written as `\t`, as in JSON, is a space too.
 const SPACES = /(?:\s|\\{1,15}t)*/y;
+/** After `Bearer` a line break can stand too, also a written one. */
+const SPACES_AND_BREAKS = /(?:\s|\\{1,15}[nrt])*/y;
 const SPACES_IN_LINE = /(?:[^\S\r\n]|\\{1,15}t)*/y;
 
 /** Schemes after which the next word is the credential, whatever it looks like. */
@@ -39,6 +39,7 @@ const NAMED_PART = new RegExp(
 	String.raw`[a-z][\w.*-]{0,63}=(?!=*(?:\s|\\{1,15}[nr]|$|(${QUOTE})(?!\1)(?:${CLOSER}|$)))`,
 	'iy',
 );
+const KEY_COLON = new RegExp(String.raw`(:\s{0,8})(${QUOTE})\s{0,8}[:=]`, 'y');
 const WORD_MAX = 1024;
 /** The name of another header, in a list of them. */
 const HEADER_LIKE = /^[a-z]+(?:-[a-z]+)+$/i;
@@ -50,22 +51,6 @@ interface Part {
 	joint: string;
 	open: string;
 }
-
-interface Credential {
-	end: number;
-	/** More than one word is hidden: a scheme and what follows it. */
-	hasScheme: boolean;
-	/** The quote of a named part that is still open. */
-	inner: string;
-	/** The credential is a list of named parts and goes on to the end of the header. */
-	isParts: boolean;
-	open: string;
-	stop: Reading['stop'];
-	/** The last word that was read. */
-	word: string;
-}
-
-type Rest = Pick<CredentialSpan, 'end' | 'isOpen' | 'lead'>;
 
 /** What stands between a header's name and its value. */
 interface Gap {
@@ -126,7 +111,7 @@ function startsValue(text: string, part: Part, before: number): boolean {
 function readAfterScheme(text: string, { end, open, word }: Credential): Part | undefined {
 	const isBearer = BEARER.test(word);
 	if (!isBearer && !KNOWN_SCHEME.test(word) && !SCHEME.test(word)) return undefined;
-	const gap = skip(isBearer ? SPACES : SPACES_IN_LINE, text, end);
+	const gap = skip(isBearer ? SPACES_AND_BREAKS : SPACES_IN_LINE, text, end);
 	const next = readJoint(text, gap, open, false);
 	return next.isOpen || startsValue(text, next, gap) ? next : undefined;
 }
@@ -169,7 +154,7 @@ function readNext(text: string, credential: Credential, next: Part): Credential 
 
 /** Whether another word can follow. After `Bearer` it can stand on the next line. */
 function goesOnAfter({ stop, word }: Credential): boolean {
-	return stop === 'space' || (stop === 'line' && BEARER.test(word));
+	return stop === 'space' || (/^(?:break|line)$/.test(stop) && BEARER.test(word));
 }
 
 /** Read the word at `part`, and what belongs to it when it is a scheme. */
@@ -186,9 +171,15 @@ function readCredential(text: string, { at, open }: Part): Credential {
 	return credential;
 }
 
-/** Go past the quotes and the bracket after a name, as in `headers["Authorization"]`. */
+/**
+ * Go past the quotes and the bracket after a name, as in `headers["Authorization"]`. The quotes of
+ * a key can hold a colon too, as in `"Authorization:": "..."`.
+ */
 function readNameEnd(text: string, nameEnd: number, opener: string): { at: number; open: string } {
-	const { at, open } = readQuotes(text, nameEnd, opener);
+	KEY_COLON.lastIndex = nameEnd;
+	const [, colon = '', quote] = KEY_COLON.exec(text) ?? [];
+	const keyEnd = quote === opener ? nameEnd + colon.length : nameEnd;
+	const { at, open } = readQuotes(text, keyEnd, opener);
 	return { at: at > nameEnd && text[at] === ']' ? at + 1 : at, open };
 }
 
@@ -218,43 +209,6 @@ function shownBefore(text: string, start: number, name: number, { from, part }: 
 	return text.slice(start, name) + text.slice(from, part.at);
 }
 
-/** The shortest header that leaves a reader inside the same value. */
-function leadFor({ inner, isParts, open }: Credential): string {
-	const part = inner || isParts ? `x=${inner}x/` : 'x/';
-	return `${open}${TITLE_CASE}: ${isParts ? 'Digest ' : ''}${part}`;
-}
-
-/** Where the text goes on after a value whose quotes don't pair up, and the quote still open. */
-function findUnpaired(
-	text: string,
-	before: string,
-	{ end, open, stop }: Credential,
-): { after: number; outer: string } | undefined {
-	const quote = stop === 'quote' ? quoteAt(text, end) : '';
-	const after = end + quote.length;
-	const outer = outerQuote(before);
-	const isUnpaired = outer !== '' || (!open && !closesAt(text, after));
-	return quote && isUnpaired ? { after, outer } : undefined;
-}
-
-/**
- * Find where the hidden text ends. Where the quotes don't pair up, nothing shows where the value
- * ends, so it goes on to the quote that is still open or to the end of the line.
- */
-function readRest(text: string, before: string, value: Credential): Rest {
-	const { end, stop } = value;
-	const read = { end, isOpen: stop === 'end', lead: leadFor(value) };
-	const unpaired = findUnpaired(text, before, value);
-	if (!unpaired) return read;
-	const { after, outer } = unpaired;
-	const rest = readValue(text, after, outer, 'line');
-	const isOpen = rest.stop === 'end';
-	if (rest.end === after && !isOpen) return read;
-	const inner = outer.endsWith('"') ? "'" : '"';
-	const lead = outer ? `${inner}x${inner},x/` : 'x=x"x/';
-	return { end: rest.end, isOpen, lead: `${outer}${TITLE_CASE}: ${lead}` };
-}
-
 /** Read the header whose name ends at `nameEnd`, or return undefined when it has no value. */
 function readHeader(text: string, start: number, nameEnd: number): CredentialSpan | undefined {
 	const { length } = text;
@@ -270,7 +224,7 @@ function readHeader(text: string, start: number, nameEnd: number): CredentialSpa
 	if (!word) return isOpen ? { ...waiting, start } : undefined;
 	if (part.joint === ',' && !isEntryHidden(word, value, hasSign)) return undefined;
 	const shown = shownBefore(text, start, name, gap);
-	const rest = readRest(text, text.slice(start, part.at), value);
+	const rest = readRest(text, start, part.at, value);
 	return { ...rest, from: part.at, shown, start };
 }
 

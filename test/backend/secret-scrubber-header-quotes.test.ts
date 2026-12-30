@@ -29,6 +29,8 @@ test.each([
 	['a word between two empty pairs', `Authorization: ""Bearer''<T>' more`],
 	['a pair that closed before a word', `\\"Authorization:\\"/''<T>`],
 	['a key with a colon inside its quotes', '{\\"Authorization:\\":\\"<T>\\",\\"n\\":1}'],
+	['a quoted name and a quoted scheme around an equals sign', `-H "Authorization:"="Bearer""<T>`],
+	['the same in single quotes', `x 'Authorization: '='Basic''<T>' next`],
 	['a key with a colon and a space', '\\"Authorization: \\":\'<T>'],
 ])('hides a value with %s, whole and in pieces', (_name, shape) => {
 	const text = `${shape.replace('<T>', TOKEN)}\nthe next line\n`;

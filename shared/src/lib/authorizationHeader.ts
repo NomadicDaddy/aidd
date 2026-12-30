@@ -39,7 +39,7 @@ const NAMED_PART = new RegExp(
 	String.raw`[a-z][\w.*-]{0,63}=(?!=*(?:\s|\\{1,15}[nr]|$|(${QUOTE})(?!\1)(?:${CLOSER}|$)))`,
 	'iy',
 );
-const KEY_COLON = new RegExp(String.raw`(:\s{0,8})(${QUOTE})\s{0,8}[:=]`, 'y');
+const KEY_COLON = new RegExp(String.raw`(:\s{0,8})(${QUOTE})\s{0,8}:`, 'y');
 const WORD_MAX = 1024;
 /** The name of another header, in a list of them. */
 const HEADER_LIKE = /^[a-z]+(?:-[a-z]+)+$/i;

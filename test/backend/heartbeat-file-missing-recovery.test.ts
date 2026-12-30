@@ -112,10 +112,10 @@ describe('a heartbeat file that is there but cannot be read', () => {
 	test('keeps the orphan sweep from booking the run, until the file is gone', async () => {
 		const run = await runRow({ hadHeartbeat: true, pid: await endedPid() });
 		await run.makeUnreadable();
-		expect(await sweepOrphanedRuns(run.queries)).toEqual([]);
+		expect(await sweepOrphanedRuns(run.queries, new Map())).toEqual([]);
 		expect((await run.outcome()).status).toBe('running');
 		await rm(run.file, { recursive: true });
-		await sweepOrphanedRuns(run.queries);
+		await sweepOrphanedRuns(run.queries, new Map());
 		expect(await run.outcome()).toEqual(REMOVED);
 	});
 
@@ -134,7 +134,7 @@ describe('a heartbeat file that is there but cannot be read', () => {
 	test('does not count content that is no record, which would keep a dead run for good', async () => {
 		const run = await runRow({ hadHeartbeat: true, pid: await endedPid() });
 		await Bun.write(run.file, '{"id":');
-		await sweepOrphanedRuns(run.queries);
+		await sweepOrphanedRuns(run.queries, new Map());
 		expect(await run.outcome()).toEqual(REMOVED);
 	});
 });

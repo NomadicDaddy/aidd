@@ -3,6 +3,7 @@ import { CLI_ACTIVE_RUN_STALE_MS } from 'aidd-shared/metadata/active-runs';
 import { inArray } from 'drizzle-orm';
 
 import type { HeartbeatWriteOutcome } from '../../db/commands.ts';
+import type { HeartbeatWatcher } from './heartbeatWatcher.ts';
 import type { QueriesContext } from './queryContracts.ts';
 
 import { withSqliteRetry } from '../../db/retry.ts';
@@ -62,13 +63,20 @@ export function reportLiveWithoutHeartbeat(runId: string, verdict: MissingHeartb
 	);
 }
 
-// Periodic in-session sweep that closes the one gap boot reconciliation and the file-driven
-// HeartbeatWatcher both leave open: a run whose supervising process dies *before* it ever writes
-// a heartbeat file. Such a row is invisible to HeartbeatWatcher (no file to observe) and stays
-// 'running' until the next web restart. pid-liveness is the discriminator — a missing heartbeat
-// with a still-alive pid is a run mid-startup (heartbeat imminent) and is left untouched; only a
-// missing heartbeat with a dead/absent pid confirms the process is gone.
-export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunInfo[]> {
+/**
+ * Periodic in-session sweep for active rows without a heartbeat file. Above all it ends a run whose
+ * process died before it ever wrote one: HeartbeatWatcher can't see such a run, so its row would
+ * stay 'running' until the next web restart. It can also be the first to meet a run that lost its
+ * file later. Only a recorded pid that is gone ends a run here (missingHeartbeatVerdict).
+ * @param ctx - The run service's context.
+ * @param watchers - The live heartbeat watchers. A run whose end one of them has read is left to it:
+ *   its write failed, and ending the run here would replace the real result.
+ * @returns The runs this ended.
+ */
+export async function sweepOrphanedRuns(
+	ctx: QueriesContext,
+	watchers: ReadonlyMap<string, Pick<HeartbeatWatcher, 'holdsEnd'>>,
+): Promise<SweptRunInfo[]> {
 	const now = Date.now();
 	const activeRuns = await ctx.db
 		.select()
@@ -83,6 +91,7 @@ export async function sweepOrphanedRuns(ctx: QueriesContext): Promise<SweptRunIn
 		// One that can't be read now is still there, and the next sweep looks again.
 		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		if (heartbeat) continue;
+		if ([...watchers.values()].some((watcher) => watcher.holdsEnd(run.id))) continue;
 		if (verdict === 'starting') continue;
 		// A run that has written heartbeats lost its file on the way. HeartbeatWatcher logs that, and
 		// the reason has to say so: a run booked as never seen can be hidden from the history.

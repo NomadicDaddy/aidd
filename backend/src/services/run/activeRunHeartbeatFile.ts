@@ -1,5 +1,9 @@
-import { activeRunFilePath, type CliActiveRunRecord } from 'aidd-shared/metadata/active-runs';
-import { readFile } from 'node:fs/promises';
+import {
+	activeRunFilePath,
+	CLI_ACTIVE_RUN_STALE_MS,
+	type CliActiveRunRecord,
+} from 'aidd-shared/metadata/active-runs';
+import { readFile, rm, stat } from 'node:fs/promises';
 
 import type { WebRunStatus } from '../../types.ts';
 
@@ -50,4 +54,20 @@ export function terminalStatusFromHeartbeat(record: CliActiveRunRecord): WebRunS
 	if (record.state === 'stopped') return 'stopped';
 	if (record.state === 'waiting_approval') return 'waiting_approval';
 	return 'failed';
+}
+
+/**
+ * Removes the temporary file of a heartbeat whose writer crashed. The CLI writes
+ * <id>.json.<pid>.<ts>.tmp and renames it, so a crash between the two leaves it behind for good.
+ * One inside the stale window may be a rename in flight and stays.
+ * @param tmpPath - The temporary file.
+ */
+export async function removeStaleHeartbeatTmp(tmpPath: string): Promise<void> {
+	try {
+		const stats = await stat(tmpPath);
+		if (Date.now() - stats.mtimeMs <= CLI_ACTIVE_RUN_STALE_MS) return;
+		await rm(tmpPath, { force: true });
+	} catch {
+		// Raced with the rename or another sweep: nothing to clean up.
+	}
 }

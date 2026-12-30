@@ -6,10 +6,11 @@ import {
 	runProcessLiveness,
 } from 'aidd-shared/metadata/active-runs';
 import { type FSWatcher, watch } from 'node:fs';
-import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { webLogger } from '../../logger.ts';
+import { removeStaleHeartbeatTmp } from './activeRunHeartbeatFile.ts';
 import { persistRunLiveness, stopTail } from './heartbeatLiveness.ts';
 import {
 	isHeartbeatFileGone,
@@ -90,6 +91,17 @@ export class HeartbeatWatcher {
 		this.watcher = null;
 	}
 
+	/**
+	 * Whether this has read the run's end. Until that is booked, nobody else may end the run: the
+	 * file can be gone by then, and the end is known only here.
+	 * @param runId - The run.
+	 * @returns True when the last record read of the run is its end.
+	 */
+	holdsEnd(runId: string): boolean {
+		const state = this.lastRecords.get(runId)?.state;
+		return state !== undefined && TERMINAL_HEARTBEAT_STATES.has(state);
+	}
+
 	private installFsWatch(): void {
 		try {
 			this.watcher = watch(this.dir, { persistent: false }, () => this.scheduleScan());
@@ -146,7 +158,7 @@ export class HeartbeatWatcher {
 		const seenIds = new Set<string>();
 		for (const entry of entries) {
 			if (entry.endsWith('.tmp')) {
-				await this.cleanupStaleTmp(entry);
+				await removeStaleHeartbeatTmp(join(this.dir, entry));
 				continue;
 			}
 			if (!entry.endsWith('.json')) continue;
@@ -159,20 +171,6 @@ export class HeartbeatWatcher {
 		for (const id of trackedIds) {
 			const record = this.lastRecords.get(id);
 			if (record && !seenIds.has(id)) await this.handleHeartbeatMissing(record);
-		}
-	}
-
-	// The CLI writes heartbeats atomically (write <id>.json.<pid>.<ts>.tmp, then rename). A crash
-	// between the two strands the .tmp; the rename target is never observed, so it is pure litter.
-	// Remove any that has outlived the stale window — recent ones may be a rename in flight.
-	private async cleanupStaleTmp(entry: string): Promise<void> {
-		const tmpPath = join(this.dir, entry);
-		try {
-			const stats = await stat(tmpPath);
-			if (Date.now() - stats.mtimeMs <= CLI_ACTIVE_RUN_STALE_MS) return;
-			await rm(tmpPath, { force: true });
-		} catch {
-			// Raced with the rename or another sweep — nothing to clean up.
 		}
 	}
 

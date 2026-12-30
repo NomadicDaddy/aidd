@@ -157,7 +157,10 @@ export class RunService extends RunQueryService {
 	// Periodic orphan sweep (see activeRunSweep.ts); returns the count reconciled. Each swept run
 	// gets the same terminal side effects the heartbeat paths run (tail stop, telemetry close).
 	async sweepOrphanedRuns(): Promise<number> {
-		const swept = await sweepOrphanedRunsInternal(this.queriesContext());
+		const swept = await sweepOrphanedRunsInternal(
+			this.queriesContext(),
+			this.heartbeatWatchers,
+		);
 		for (const info of swept) {
 			await applySweptRunSideEffects(
 				{ tailWatchers: this.tailWatchers, telemetryService: this.telemetryService },

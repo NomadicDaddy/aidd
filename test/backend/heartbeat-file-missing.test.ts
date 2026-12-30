@@ -97,6 +97,11 @@ async function watchedRun(options: { pid?: null; pidStartId?: string } = {}) {
 		record,
 		removeFile: () => rm(file),
 		row,
+		sweep: () =>
+			sweepOrphanedRuns(
+				ctx as unknown as QueriesContext,
+				new Map([[fixture.projectPath, watcher]]),
+			),
 		// The timers and the folder's change events call this same method.
 		scan: () => (watcher as unknown as { scan: () => Promise<void> }).scan(),
 	};
@@ -245,12 +250,40 @@ describe('a missing heartbeat file whose process is gone', () => {
 		expect((await run.outcome()).status).toBe('completed');
 	});
 
+	test('the orphan sweep leaves an end that was read but not yet written to the watcher', async () => {
+		const run = await watchedRun();
+		const terminalizeRun = spyOn(run.ctx.commands, 'terminalizeRun').mockRejectedValue(
+			new Error('disk I/O error'),
+		);
+		await run.endProcess();
+		await writeCliActiveRunRecord({
+			...run.record,
+			completedAt: Date.now(),
+			exitCode: 0,
+			state: 'completed',
+			stopReason: 'done',
+		});
+		await run.scan();
+		await run.removeFile();
+		// The database works again, and the sweep comes before the watcher's next scan.
+		terminalizeRun.mockRestore();
+		expect(await run.sweep()).toEqual([]);
+		expect((await run.row()).status).toBe('running');
+		await run.scan();
+		await until(async () => (await run.row()).status !== 'running');
+		expect(await run.outcome()).toEqual({
+			errorMessage: null,
+			status: 'completed',
+			stopReason: 'done',
+		});
+	});
+
 	test('the orphan sweep gives the same reason when it is first', async () => {
 		const run = await watchedRun();
 		await run.removeFile();
 		await run.scan();
 		await run.endProcess();
-		await sweepOrphanedRuns(run.ctx as unknown as QueriesContext);
+		await run.sweep();
 		expect(await run.outcome()).toEqual(REMOVED);
 	});
 });

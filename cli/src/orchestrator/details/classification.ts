@@ -119,8 +119,9 @@ export function failureNamesAnotherStep(
 	command: string,
 	text: string,
 ): boolean {
-	const withoutRedirects = command.replace(/\d?>&\d/g, '').trim();
-	if (!/[;&|\n]/.test(withoutRedirects)) return false;
+	// A redirect (`2>&1`, `&> log`) starts no second command, and neither does what ends the line.
+	const withoutRedirects = command.replace(/\d?>&\d|&>/g, '');
+	if (!/[;&|\n]\s*[^;&|\s]/.test(withoutRedirects)) return false;
 	const own = ownFailurePatterns[check];
 	return own !== undefined && namedFailurePattern.test(text) && !own.test(text);
 }

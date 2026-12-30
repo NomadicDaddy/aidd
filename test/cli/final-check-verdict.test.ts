@@ -155,10 +155,15 @@ describe('a failure in a shell line is charged to the step it names', () => {
 		expect(checksOf(['bun run format', 'Exit code 1', 1])).toEqual({ format: 'failed' });
 	});
 
-	test('a check alone in its line owns every failure there', () => {
-		expect(checksOf(['npm run typecheck 2>&1', '[FAIL] types: 3 errors', 2])).toEqual({
-			typecheck: 'failed',
-		});
+	test.each([
+		'npm run typecheck',
+		'npm run typecheck 2>&1',
+		'npm run typecheck &> types.log',
+		'npm run typecheck;',
+		'npm run typecheck ;\n',
+		'npm run typecheck &',
+	])('a check alone in its line owns every failure there: %j', (command) => {
+		expect(checksOf([command, '[FAIL] types: 3 errors', 2])).toEqual({ typecheck: 'failed' });
 	});
 
 	test('it takes back an earlier pass, and leaves an earlier failure', () => {

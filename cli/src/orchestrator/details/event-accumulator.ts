@@ -24,6 +24,7 @@ import {
 	isProviderExitFallbackMeta,
 	providerErrorText,
 	requestIdFromProviderText,
+	showsNoOwnFailure,
 } from './classification.ts';
 import { eventTextForClassification } from './shared.ts';
 
@@ -102,6 +103,14 @@ function shellLineStatus(text: string, exitCode: number | undefined): FinalCheck
 	return finalCheckStatusFromOutput(text) ?? (exitCode === 0 ? 'passed' : undefined);
 }
 
+function takeBack(
+	acc: EventAccumulator,
+	check: keyof FinalCheckSummary,
+	earlier: FinalCheckStatus,
+): void {
+	if (acc.finalChecks[check] === earlier) delete acc.finalChecks[check];
+}
+
 // A result that answers a final-check command records that check's status.
 function recordFinalCheck(
 	acc: EventAccumulator,
@@ -111,13 +120,17 @@ function recordFinalCheck(
 ): void {
 	acc.pendingCommand = undefined;
 	const check = classifyFinalCheckCommand(command);
+	if (check === undefined) return;
 	const status = shellLineStatus(text, exitCode);
-	if (check === undefined || status === undefined) return;
-	if (status === 'passed' || !failureNamesAnotherStep(check, command, text)) {
+	if (status === undefined) {
+		// Claude Code sends no exit code for a command that worked, so this may be the green run
+		// after a repair. It proves no pass, but the earlier failure no longer holds.
+		if (showsNoOwnFailure(check, text)) takeBack(acc, check, 'failed');
+	} else if (status === 'passed' || !failureNamesAnotherStep(check, command, text)) {
 		acc.finalChecks[check] = status;
-	} else if (acc.finalChecks[check] === 'passed') {
+	} else {
 		// The check may have run and passed, or not run at all, so an earlier pass no longer holds.
-		delete acc.finalChecks[check];
+		takeBack(acc, check, 'passed');
 	}
 }
 

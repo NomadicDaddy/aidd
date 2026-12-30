@@ -112,13 +112,17 @@ const ownFailurePatterns: Partial<Record<keyof FinalCheckSummary, RegExp>> = {
 };
 
 // Codex hands over the whole line as one quoted argument of its shell.
-const shellWrapperPattern = /^[^'\n]*?\s-(?:Command|l?c)\s+(['"])([\s\S]*)\1\s*$/i;
+const shellWrapperPattern = /^[^'\n]{0,200}?\s-(?:Command|l?c)\s+(['"])([\s\S]*)\1\s*$/i;
 
 // No second command starts in quoted text, with a redirect (`2>&1`, `&> log`), with a continued
-// line, or with what ends the line.
+// line, or with what ends the line. A step into a folder before the check and a pipe that only
+// shortens its output belong to the check.
 function runsSeveralCommands(command: string): boolean {
 	const line = shellWrapperPattern.exec(command)?.[2] ?? command;
-	const bare = line.replace(/'[^'\n]*'|"[^"\n]*"|\d?>&\d|&>|\\\n/g, ' ');
+	const bare = line
+		.replace(/'[^'\n]*'|"[^"\n]*"|\d?>&\d|&>|\\\n/g, ' ')
+		.replace(/^\s*(?:cd|Set-Location)\s[^;&|\n]*(?:&&|;)/i, '')
+		.replace(/\|\s*(?:tail|head|Select-Object)\b[^;&|\n]*/gi, '');
 	return /[;&|\n]\s*[^;&|\s]/.test(bare);
 }
 
@@ -131,8 +135,13 @@ export function failureNamesAnotherStep(
 	text: string,
 ): boolean {
 	if (!runsSeveralCommands(command)) return false;
+	return namedFailurePattern.test(text) && showsNoOwnFailure(check, text);
+}
+
+/** Whether the output holds no failure of the check's own. Never true of the full gate. */
+export function showsNoOwnFailure(check: keyof FinalCheckSummary, text: string): boolean {
 	const own = ownFailurePatterns[check];
-	return own !== undefined && namedFailurePattern.test(text) && !own.test(text);
+	return own !== undefined && !own.test(text);
 }
 
 export function commandMatchesErrorType(command: string, type: IterationErrorType): boolean {

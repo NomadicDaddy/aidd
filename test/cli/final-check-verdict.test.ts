@@ -170,6 +170,9 @@ describe('a failure in a shell line is charged to the step it names', () => {
 		'npm run typecheck -- --project "a & b; c"',
 		"npm run typecheck -- --project 'a|b'",
 		'npm run typecheck \\\n  --silent',
+		'npm run typecheck 2>&1 | tail -20',
+		'cd frontend && npm run typecheck',
+		`pwsh -Command 'Set-Location frontend; npm run typecheck | Select-Object -Last 20'`,
 	])('a check alone in its line owns every failure there: %j', (command) => {
 		expect(checksOf([command, '[FAIL] types: 3 errors', 2])).toEqual({ typecheck: 'failed' });
 	});
@@ -178,6 +181,23 @@ describe('a failure in a shell line is charged to the step it names', () => {
 		const line: ShellLine = ['bun run typecheck; bun run test', otherFailed];
 		expect(checksOf(['bun run typecheck', '', 0], line)).toEqual({});
 		expect(checksOf(['bun run typecheck', '', 2], line)).toEqual({ typecheck: 'failed' });
+	});
+
+	// keep.md's iterations 286 and 292: a type error was repaired, and the green type check after it
+	// printed no verdict, as Claude Code sends no exit code for a command that worked.
+	test('a later run of the check without a failure takes back an earlier failure', () => {
+		const failed: ShellLine = ['bun run typecheck', 'a.ts(1,2): error TS2322: no\nExit code 2'];
+		expect(checksOf(failed, ['bun run typecheck; git status', '$ tsc --noEmit'])).toEqual({});
+		expect(checksOf(failed, ['git status', 'clean'])).toEqual({ typecheck: 'failed' });
+		expect(
+			checksOf(failed, ['bun run typecheck | head -40', 'a.ts(1,2): error TS2322: no']),
+		).toEqual({ typecheck: 'failed' });
+	});
+
+	test('a full gate without a verdict leaves its earlier failure', () => {
+		expect(
+			checksOf(['bun run smoke:qc', 'Exit code 1'], ['bun run smoke:qc > qc.log &', '']),
+		).toEqual({ smokeQc: 'failed' });
 	});
 
 	test('the full gate stays failed whatever step its output names', () => {

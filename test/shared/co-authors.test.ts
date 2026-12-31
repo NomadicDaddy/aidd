@@ -14,6 +14,7 @@ describe('a line that credits an AI', () => {
 		['Cursor', 'Cursor <cursoragent@cursor.com>'],
 		['Devin', 'Devin AI <158243242+devin-ai-integration[bot]@users.noreply.github.com>'],
 		['Gemini', 'gemini-code-assist[bot] <a@example.com>'],
+		['Gemini', 'Assist <1+gemini-code-assist[bot]@users.noreply.github.com>'],
 		['Gemini', 'Gemini CLI <a@example.com>'],
 	])('names %s in: %s', (ai, credit) => {
 		expect(creditedAi(`Co-authored-by: ${credit}`)).toBe(ai);
@@ -39,6 +40,8 @@ describe('a line that credits an AI', () => {
 		'Co-Authored-By: Devin Booker <devin@example.com>',
 		'Co-Authored-By: Gemini Ganesan <g@example.com>',
 		'Co-Authored-By: A Person <person@openai.com>',
+		'Co-Authored-By: Release Engineering <gemini-cli-maintainer@example.com>',
+		'Co-Authored-By: Release Engineering <gemini-code-assist[bot]@example.com>',
 		'Written with Claude',
 		'The rule: Co-Authored-By: Claude is refused',
 	])('is not seen in: %s', (line) => {

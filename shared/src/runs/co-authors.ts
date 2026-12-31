@@ -22,7 +22,7 @@ const ADDRESSES: readonly [ai: string, address: RegExp][] = [
 	['Copilot', /[<+]copilot@users\.noreply\.github\.com>/iu],
 	['Cursor', /<cursoragent@cursor\.com>/iu],
 	['Devin', /[<+]devin-ai-integration\[bot\]@users\.noreply\.github\.com>/iu],
-	['Gemini', /[<+]gemini-(?:cli|code-assist)[^@>]*@/iu],
+	['Gemini', /[<+]gemini-code-assist\[bot\]@users\.noreply\.github\.com>/iu],
 ];
 
 // Tested against the name alone. Claude counts alone or before a product or model name: "Claude

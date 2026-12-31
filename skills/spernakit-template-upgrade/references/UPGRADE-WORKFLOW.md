@@ -606,10 +606,13 @@ Include the report and each override decision in the summary.
 10. **Run the app's own tests that read a file the upgrade changed,** also when the test itself didn't
     change. These are the tests and their helpers (fixtures, cases) that the template doesn't have or
     that differ from it. The template's unchanged tests have passed there; these haven't, and the fast
-    gate doesn't run them. Look for the names of the changed files in them, because a test often starts
-    a script by its path instead of importing it. If a check of the app demands behavior that the
-    template has changed on purpose, take the template's version and remove its line in `.templateoverrides`.
-    A test that needs the owner's word (a real database, for example) waits for it.
+    gate may not run them.
+    - **Find them** by searching them for the names of the changed files, then trace the rest: the
+      tests that use a helper you found, and those that start a changed script by its path.
+    - **If one demands behavior that the template has changed on purpose,** update the expectation in the
+      app's test. Take the template's version of a file, and remove its line in `.templateoverrides`,
+      only after the review of Phase 9b has shown that the override is obsolete.
+    - **A test that needs the owner's word** (a real database, for example) waits for it.
 11. **Run the whole gate, `bun run smoke:qc`, once on the exact commit that will be merged,** after
     the audit and these tests have passed. An upgrade changes gate steps, so the fast gate isn't enough
     here. If it fails, fix with the fast gate and focused checks, commit, then repeat steps 9 to 11 on

@@ -13,7 +13,12 @@ export type BashResolution = { error: string } | { path: string };
 // Only the single override variable is read — never the full process env (the env-spread
 // gate enforces allowlisted child environments; this resolver spawns nothing itself).
 const defaultDeps: BashResolverDeps = {
-	env: { AIDD_BASH: process.env.AIDD_BASH },
+	env: {
+		// Read when bash is first resolved, not when this module loads.
+		get AIDD_BASH() {
+			return process.env.AIDD_BASH;
+		},
+	},
 	existsSync,
 	platform: process.platform,
 	which: (command) => Bun.which(command),

@@ -110,7 +110,7 @@ describe('the step that lists what to look at', () => {
 		const result = await answer(answered({ directiveCompleted: true, lookList: LIST }));
 		expect(result).toEqual({
 			complete: true,
-			summary: `what to look at is saved to .aidd/reports/look/${HOLD}/${held.head}.json`,
+			summary: `what to look at is saved to .aidd/reports/evidence/runs/${HOLD}/look/${held.head}.json`,
 		});
 		const look = await saved();
 		expect(look).toMatchObject({

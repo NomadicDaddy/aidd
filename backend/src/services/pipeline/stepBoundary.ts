@@ -188,6 +188,7 @@ export function withBoundaryError(
 		...dispatch,
 		boundaryFailed: true,
 		errorMessage: dispatchError ? `${dispatchError}; ${boundaryError}` : boundaryError,
+		leftOut: undefined,
 		ok: false,
 	};
 }

@@ -16,6 +16,7 @@ describe('a line that credits an AI', () => {
 		['Gemini', 'gemini-code-assist[bot] <a@example.com>'],
 		['Gemini', 'Assist <1+gemini-code-assist[bot]@users.noreply.github.com>'],
 		['Gemini', 'Gemini CLI <a@example.com>'],
+		['Gemini', 'Gemini <a@example.com>'],
 	])('names %s in: %s', (ai, credit) => {
 		expect(creditedAi(`Co-authored-by: ${credit}`)).toBe(ai);
 	});

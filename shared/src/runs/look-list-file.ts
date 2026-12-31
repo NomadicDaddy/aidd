@@ -1,5 +1,6 @@
 // Where the look list of held work is kept: one file for the held run and the exact commit it was
-// made for, beside the project's other reports. Work that moved on has another file or none, so a
+// made for, in the run's own evidence folder, which a cleanup of old reports keeps: held work may wait
+// longer than a report is kept. Work that moved on has another file or none, so a
 // list is never taken for one of another version.
 
 import { mkdir } from 'node:fs/promises';
@@ -32,7 +33,7 @@ export function lookListPath(
 	projectDir: string,
 	{ head, runId }: Pick<HeldRunPin, 'head' | 'runId'>,
 ): string {
-	return metadataPath(projectDir, 'reports', 'look', runId, `${head}.json`);
+	return metadataPath(projectDir, 'reports', 'evidence', 'runs', runId, 'look', `${head}.json`);
 }
 
 /** Save what the step came to, in place of what an earlier try left for the same version. */

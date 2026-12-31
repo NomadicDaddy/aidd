@@ -102,6 +102,7 @@ function settledJournal(
 	const kept = [...keep].map(([path, sha256]) => ({ at, path, sha256 }));
 	const settled = [...(journal.pin.settled ?? []), ...kept];
 	return {
+		...journal,
 		files: journal.files.map((file) => {
 			const now = keep.get(file.path);
 			return now === undefined ? file : { after: now, before: now, path: file.path };

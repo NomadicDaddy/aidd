@@ -73,13 +73,12 @@ function entries(roadmap: Fields): Fields {
 	return (roadmap['features'] ?? {}) as Fields;
 }
 
-/** The fields of each record's roadmap entry that changed. A record that came or went is told by its
- * own file. */
+/** The fields of each record's roadmap entry that changed, came or went. */
 function entryChanges(before: Fields, after: Fields): Map<string, FieldChange[]> {
 	const [was, is] = [entries(before), entries(after)];
 	const changes = new Map<string, FieldChange[]>();
-	for (const id of Object.keys(is).filter((key) => key in was)) {
-		const fields = fieldChanges(was[id] as Fields, is[id] as Fields, []);
+	for (const id of new Set([...Object.keys(was), ...Object.keys(is)])) {
+		const fields = fieldChanges((was[id] ?? {}) as Fields, (is[id] ?? {}) as Fields, []);
 		if (fields.length > 0) changes.set(id, fields);
 	}
 	return changes;
@@ -100,6 +99,14 @@ function ownChanges(
 	return fieldChanges(before, after, completed ? COMPLETION : STAMPS);
 }
 
+function recordOf(
+	texts: RecordTexts,
+	id: string,
+): { after: Fields | undefined; before: Fields | undefined } {
+	const text = texts[`features/${id}/feature.json`];
+	return { after: parsed(text?.after), before: parsed(text?.before) };
+}
+
 /** What is known of the records beside their kept texts. */
 interface KnownRecords {
 	/** The records the held work completed; what completing them set is left out. */
@@ -109,10 +116,10 @@ interface KnownRecords {
 
 function changeOf(texts: RecordTexts, id: string, { held, titles }: KnownRecords): RecordChange {
 	const title = titles.get(id) ?? id;
-	const text = texts[`features/${id}/feature.json`];
-	// Only its place in the roadmap changed.
-	if (text === undefined) return { fields: [], kind: 'changed', record: id, title };
-	const [before, after] = [parsed(text.before), parsed(text.after)];
+	const { after, before } = recordOf(texts, id);
+	// Untouched, or added and removed again: only its place in the roadmap can have changed.
+	if (before === undefined && after === undefined)
+		return { fields: [], kind: 'changed', record: id, title };
 	return {
 		fields: ownChanges(before, after, held.has(id)),
 		kind: kindOf(before, after),
@@ -134,6 +141,8 @@ export function recordChanges(texts: RecordTexts, known: KnownRecords): RecordCh
 	const filed = Object.keys(texts).flatMap((path) => recordId(path) ?? []);
 	const changes = [...new Set([...filed, ...moved.keys()])].sort().map((id): RecordChange => {
 		const change = changeOf(texts, id, known);
+		// A new or removed record comes and goes with its place in the roadmap.
+		if (change.kind !== 'changed') return change;
 		return { ...change, fields: [...change.fields, ...(moved.get(id) ?? [])] };
 	});
 	const plan = fieldChanges(before, after, ['features']);

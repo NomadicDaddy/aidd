@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
+import { readRecordTexts } from '../../shared/src/runs/held-record-texts.ts';
 import { orchestratorExitCodes } from '../../shared/src/orchestrator/result.ts';
 import { commitFile, git } from './_helpers/held-run-fixture.ts';
 import {
@@ -177,6 +178,20 @@ describe('a step that does not add to the hold', () => {
 		});
 		expect(result.withheldReason).toContain(reason);
 		await expectUntouched(state);
+	});
+
+	test('a step that publishes nothing leaves the kept record texts as they were', async () => {
+		const { dir, projectDir, step } = await joined({ mode: 'directive' });
+		const path = recordPath('two');
+		const texts = await readRecordTexts(projectDir, HOLD);
+		await put(dir, path, record('two', 'completed'));
+		// Someone else's edit lands once the journal is written, before the first record is.
+		const seam = (at: string): void => {
+			if (at === 'journal') writeFileSync(aidd(projectDir, path), record('two', 'deferred'));
+		};
+		const result = await step.finish(0, { seam });
+		expect(result.metadataConflict).toEqual([path]);
+		expect(await readRecordTexts(projectDir, HOLD)).toEqual(texts);
 	});
 
 	test('a commit to a path an earlier step guarded is refused, though this step guards none', async () => {

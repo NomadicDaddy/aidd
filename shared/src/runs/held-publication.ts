@@ -32,6 +32,7 @@ import {
 	writeWhole,
 } from './held-pin-file.ts';
 import { type HeldRunPin, parseHeldPin } from './held-pin.ts';
+import { type RecordTexts, textOf, writeRecordTexts } from './held-record-texts.ts';
 
 /** One canonical `.aidd` file a publication changes. `before` and `after` are a sha256 or
  * `absent`; `content` is the new bytes in base64, missing when there is nothing to write. */
@@ -45,6 +46,8 @@ export interface PublicationFile {
 export interface PublicationJournal {
 	files: PublicationFile[];
 	pin: HeldRunPin;
+	/** The run's record texts, this publication's included; missing when it changes no record. */
+	records?: RecordTexts;
 }
 
 /** A file rolling forward stopped on: its state now is neither the journal's before nor after. */
@@ -87,12 +90,17 @@ function hasItsContent({ after, before, content }: PublicationFile): boolean {
 	return sha256OrAbsent(Buffer.from(content, 'base64')) === after;
 }
 
+function recordTextsOf({ records }: Record<string, unknown>): Pick<PublicationJournal, 'records'> {
+	return records === undefined ? {} : { records: records as RecordTexts };
+}
+
 function parsePublication(value: unknown): PublicationJournal | undefined {
 	if (typeof value !== 'object' || value === null) return undefined;
 	const { files, pin: rawPin } = value as Record<string, unknown>;
 	const pin = parseHeldPin(rawPin);
 	if (pin?.publication === undefined || !Array.isArray(files)) return undefined;
-	return files.every(isPublicationFile) ? { files, pin } : undefined;
+	if (!files.every(isPublicationFile)) return undefined;
+	return { files, pin, ...recordTextsOf(value as Record<string, unknown>) };
 }
 
 /** The run's publication journal, or undefined when there is none. Throws when one exists but is
@@ -121,13 +129,19 @@ export async function writePublication(
 	);
 }
 
-/** Journal a new publication of `files` and `pin`. Nothing else is written yet. */
+/** Journal a new publication of `files`, `pin` and the run's record texts. Nothing else is written
+ * yet. */
 export async function startPublication(
 	projectDir: string,
 	pin: HeldRunPin,
 	files: PublicationFile[],
+	records?: RecordTexts,
 ): Promise<PublicationJournal> {
-	const journal = { files, pin: { ...pin, publication: crypto.randomUUID() } };
+	const journal: PublicationJournal = {
+		files,
+		pin: { ...pin, publication: crypto.randomUUID() },
+		...(records === undefined ? {} : { records }),
+	};
 	await writePublication(projectDir, journal);
 	return journal;
 }
@@ -181,6 +195,27 @@ async function writeFileForward(projectDir: string, file: PublicationFile): Prom
 	await writeWhole(target, Buffer.from(file.content, 'base64'));
 }
 
+// Settled by a person: the file stays in the state they chose, a removal included.
+function isKept({ after, before, content }: PublicationFile): boolean {
+	return content === undefined && after === before;
+}
+
+// A record a person kept as it was has their text, not the run's.
+async function publishRecordTexts(
+	projectDir: string,
+	{ files, pin, records }: PublicationJournal,
+): Promise<void> {
+	if (records === undefined) return;
+	const texts = { ...records };
+	for (const { path } of files.filter(isKept)) {
+		const text = texts[path];
+		if (text === undefined) continue;
+		const kept = await readOptional(metadataPath(projectDir, path));
+		texts[path] = { ...text, after: textOf(kept) };
+	}
+	await writeRecordTexts(projectDir, pin.runId, texts);
+}
+
 // A crash while a file was written leaves its temp file. Rewriting the file reuses it; a file a
 // person kept instead would leave it behind, to be seeded into later worktrees.
 async function removeTemps(projectDir: string, { files }: PublicationJournal): Promise<void> {
@@ -203,8 +238,8 @@ async function dropFinishedJournal(projectDir: string, runId: string): Promise<v
 }
 
 /**
- * Roll a publication forward: write each file still at its "before" hash, move the pin, remove the
- * journal.
+ * Roll a publication forward: write each file still at its "before" hash, then the record texts, move
+ * the pin, remove the journal.
  * @returns The files it stopped on, and how many it had written by then. When any file is already
  * someone else's at the start, it writes nothing.
  */
@@ -233,6 +268,7 @@ async function rollForward(
 		seam?.('file');
 	}
 	await removeTemps(projectDir, journal);
+	await publishRecordTexts(projectDir, journal);
 	await writeHeldPinFile(projectDir, journal.pin);
 	seam?.('pin');
 	await dropFinishedJournal(projectDir, journal.pin.runId);

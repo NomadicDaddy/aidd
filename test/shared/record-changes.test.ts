@@ -2,7 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { keepRecordTexts, readRecordTexts } from '../../shared/src/runs/held-record-texts.ts';
+import {
+	readRecordTexts,
+	recordTextsWith,
+	writeRecordTexts,
+} from '../../shared/src/runs/held-record-texts.ts';
 import { recordChanges } from '../../shared/src/runs/record-changes.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
@@ -74,7 +78,7 @@ describe('what held work changed in the records', () => {
 	test('tells a move to another milestone, and a change to the milestones', () => {
 		const before = { features: { a: { milestone: 'v1.0' } }, milestones: { 'v1.0': {} } };
 		const after = {
-			features: { a: { milestone: 'v1.1' }, b: { milestone: 'v1.1' } },
+			features: { a: { milestone: 'v1.1' } },
 			milestones: { 'v1.0': {}, 'v1.1': {} },
 		};
 		const known = { ...NONE, titles: new Map([['a', 'Copy']]) };
@@ -96,7 +100,47 @@ describe('what held work changed in the records', () => {
 	});
 });
 
+describe('a record whose own file stays as it was', () => {
+	const entry = { features: { a: { milestone: 'v1.0' } } };
+	const roadmap = (before: object, after: object) => ({
+		'roadmap.json': changed({ ...before }, { ...after }),
+	});
+
+	test('is told when it was given a place in the roadmap, or lost it', () => {
+		const field = 'milestone';
+		expect(recordChanges(roadmap({ features: {} }, entry), NONE)).toEqual([
+			{
+				fields: [{ after: 'v1.0', before: '', field }],
+				kind: 'changed',
+				record: 'a',
+				title: 'a',
+			},
+		]);
+		expect(recordChanges(roadmap(entry, { features: {} }), NONE)[0]?.fields).toEqual([
+			{ after: '', before: 'v1.0', field },
+		]);
+	});
+
+	test('is not told when it was added and removed again', () => {
+		expect(recordChanges({ [pathOf('a')]: changed() }, NONE)).toEqual([]);
+	});
+
+	test('comes with its place when it is new', () => {
+		const texts = {
+			...roadmap({ features: {} }, entry),
+			[pathOf('a')]: changed(undefined, { title: 'Later' }),
+		};
+		expect(recordChanges(texts, NONE)).toEqual([
+			{ fields: [], kind: 'new', record: 'a', title: 'Later' },
+		]);
+	});
+});
+
 describe('the kept texts', () => {
+	const keep = async (dir: string, files: Parameters<typeof recordTextsWith>[2]) => {
+		const texts = await recordTextsWith(dir, RUN, files);
+		if (texts !== undefined) await writeRecordTexts(dir, RUN, texts);
+	};
 	const file = (path: string, before: null | string, after: null | string) => ({
 		canonical: before === null ? null : Buffer.from(before),
 		content: after === null ? null : Buffer.from(after),
@@ -106,12 +150,12 @@ describe('the kept texts', () => {
 	test('keep the first text from before and the last from after', async () => {
 		const dir = await testTempDir('record-texts');
 		expect(await readRecordTexts(dir, RUN)).toEqual({});
-		await keepRecordTexts(dir, RUN, [
+		await keep(dir, [
 			file(pathOf('a'), 'first', 'second'),
 			file(pathOf('b'), null, 'new'),
 			file('project.md', 'x', 'y'),
 		]);
-		await keepRecordTexts(dir, RUN, [
+		await keep(dir, [
 			file(pathOf('a'), 'parked', 'third'),
 			file(pathOf('b'), 'new', null),
 			file('roadmap.json', '{}', '{ }'),
@@ -125,10 +169,10 @@ describe('the kept texts', () => {
 
 	test('are not started anew when they cannot be read', async () => {
 		const dir = await testTempDir('record-texts');
-		await keepRecordTexts(dir, RUN, [file(pathOf('a'), 'first', 'second')]);
+		await keep(dir, [file(pathOf('a'), 'first', 'second')]);
 		const kept = join(dir, '.aidd/reports/evidence/runs', RUN, 'look/records.json');
 		await writeFile(kept, '{');
-		const again = keepRecordTexts(dir, RUN, [file(pathOf('a'), 'parked', 'third')]);
+		const again = keep(dir, [file(pathOf('a'), 'parked', 'third')]);
 		await expect(again).rejects.toThrow();
 	});
 });

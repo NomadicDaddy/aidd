@@ -16,6 +16,7 @@ import {
 	recoverPublication,
 	startPublication,
 } from '../../shared/src/runs/held-publication.ts';
+import { readRecordTexts } from '../../shared/src/runs/held-record-texts.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { commitFile, git } from './_helpers/held-run-fixture.ts';
 import {
@@ -148,6 +149,35 @@ test('settling removes the temp file a crash left beside a kept record', async (
 	const report = await settleHold({ expectHead: pin.head, keep, projectDir, runId: pin.runId });
 	expect(report.ok).toBe(true);
 	expect(existsSync(temp)).toBe(false);
+});
+
+describe('the record texts of a publication cut short', () => {
+	const before = '{"id":"one","status":"in_progress"}\n';
+
+	test('are kept once it is finished, as the run left them', async () => {
+		const fixture = await publishing('texts-finished');
+		const { projectDir } = fixture;
+		await fixture.publish(dieAt('file'));
+		expect(await readRecordTexts(projectDir, 'texts-finished')).toEqual({});
+		expect(await recoverPublication(projectDir, 'texts-finished')).toBeUndefined();
+		expect(await readRecordTexts(projectDir, 'texts-finished')).toEqual({
+			[RECORD]: { after: '{"id":"one","status":"completed","passes":true}\n', before },
+		});
+	});
+
+	test('hold what a person kept in place of the run’s', async () => {
+		const fixture = await publishing('texts-kept');
+		const { pin, projectDir } = fixture;
+		await fixture.publish(dieAt('journal'));
+		const mine = '{"id":"one","status":"deferred"}\n';
+		await put(projectDir, RECORD, mine);
+		const keep = new Map([[RECORD, sha256(mine)]]);
+		const settled = { expectHead: pin.head, keep, projectDir, runId: pin.runId };
+		expect((await settleHold(settled)).ok).toBe(true);
+		expect(await readRecordTexts(projectDir, pin.runId)).toEqual({
+			[RECORD]: { after: mine, before },
+		});
+	});
 });
 
 describe('a hold recovery published, once it landed', () => {

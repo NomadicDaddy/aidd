@@ -107,19 +107,21 @@ function failedOnlyForAnswer({ deciding, runs }: Facts): boolean {
 
 const waitsForAnswer = (run: OutcomeRun): boolean => needsUser(run) && run.lapsed !== true;
 
+// A question stands as the run put it: the badge beside it already says that a person is asked. Beside
+// a parked record, the sentence also names the work of the others.
 function decisionReason({ held, parked, runs, steps }: Facts): string {
 	const stops = runs.filter(waitsForAnswer).map((run) => {
 		const step = steps.find((candidate) => candidate.runId === run.id);
 		const name = step === undefined ? 'A run' : `Step "${step.stepName}"`;
-		return withCause(`${name} stopped for a person`, oneLine(run.summary));
+		return oneLine(run.summary) || `${name} stopped for a person`;
 	});
 	const waits = [
 		...parked.map(({ id, reason }) => `${id} is parked: ${oneLine(reason)}`),
 		...stops,
 	];
-	const work =
-		held === true ? ['the rest is built, and kept apart until somebody has looked at it'] : [];
-	return [...waits, ...work].join('; ');
+	if (held === true && parked.length > 0)
+		waits.push('The rest is built, and kept apart until somebody has looked at it');
+	return waits.map(sentence).join(' ');
 }
 
 // The run that found nothing, when no step of the session did anything else.

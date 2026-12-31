@@ -22,6 +22,7 @@ import { usePipelineSessionReport, usePipelineSessions } from '../../hooks/usePi
 import { useSessionLook } from '../../hooks/useSessionLook.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { formatDate } from '../../lib/formatters.ts';
+import { versionKey } from '../../lib/lookAnswers.ts';
 import { lookState } from '../../lib/lookState.ts';
 import { isSessionActive, sessionStopOutcomeMessage } from '../../lib/pipelineSessionStatus.ts';
 import { buildStepRows } from '../../lib/pipelineStepRows.ts';
@@ -218,7 +219,7 @@ function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 	if (look !== null)
 		return (
 			<SessionLookView
-				key={look.head}
+				key={versionKey(session.id, look.head)}
 				look={look}
 				projectName={session.projectName}
 				sessionId={session.id}

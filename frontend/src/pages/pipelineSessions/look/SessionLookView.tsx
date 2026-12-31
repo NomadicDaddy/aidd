@@ -24,7 +24,11 @@ function AfterLanding({
 	if (items.length === 0) return null;
 	return (
 		<EdgeCard label="after-landing-heading" tone="neutral">
-			<CardHeader className="mb-2" id="after-landing-heading" title="After it lands" />
+			<CardHeader
+				className="mb-2"
+				id="after-landing-heading"
+				title={onDone === undefined ? 'After it lands' : 'Still to do'}
+			/>
 			<ul className="max-w-[75ch] space-y-3 text-sm leading-6">
 				{items.map(({ otherwise, todo }) => (
 					<li key={todo}>
@@ -57,8 +61,7 @@ function Notes({
 				<LookNote
 					title={`Done. This work is part of ${projectName} on this computer.`}
 					tone="emerald">
-					It landed {formatDate(landedAt)}. It isn’t published; that is a question of its
-					own.
+					It landed {formatDate(landedAt)}. Publishing it is a question of its own.
 				</LookNote>
 			)}
 			{note === undefined ? null : (
@@ -121,7 +124,9 @@ export function SessionLookView(props: SessionLookViewProps) {
 				/>
 			) : null}
 			{landed ? null : <AfterLanding look={look} />}
-			{command === null ? null : <HeldWorkNote held={{ branch, command }} />}
+			{command === null || !state.landable ? null : (
+				<HeldWorkNote held={{ branch, command }} />
+			)}
 			<LookFolds look={look} source={{ head, sessionId }}>
 				{children}
 			</LookFolds>

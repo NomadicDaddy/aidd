@@ -131,7 +131,7 @@ describe('a session that holds its work', () => {
 			expect(await metrics(h, session.id)).toMatchObject({
 				outcome: 'waits_for_decision',
 				outcomeReason:
-					'two is parked: live verification blocked; the rest is built, and kept apart until somebody has looked at it.',
+					'two is parked: live verification blocked. The rest is built, and kept apart until somebody has looked at it.',
 				parkedRecords: ['two'],
 			});
 		});

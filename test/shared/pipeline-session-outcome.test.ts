@@ -92,8 +92,13 @@ describe('what a finished session came to', () => {
 		});
 		expect(outcome({ runs: [asked] })).toMatchObject({
 			kind: 'waits_for_decision',
-			reason: 'Step "Run coding" stopped for a person: Which key should it use?',
+			reason: 'Which key should it use?',
 		});
+		// Held work beside a question doesn't change the question; a run that asked nothing is named.
+		expect(outcome({ held: true, runs: [asked] })?.reason).toBe('Which key should it use?');
+		expect(outcome({ runs: [{ ...asked, summary: null }] })?.reason).toBe(
+			'Step "Run coding" stopped for a person.',
+		);
 	});
 
 	test('a parked record that was decided since is no longer waited for', () => {
@@ -115,7 +120,7 @@ describe('what a finished session came to', () => {
 		for (const status of ['failed', 'completed_with_failures'])
 			expect(outcome({ runs, status, steps: [step(1), failed] })).toMatchObject({
 				kind: 'waits_for_decision',
-				reason: 'Step "Review" stopped for a person: Which key should it use?',
+				reason: 'Which key should it use?',
 			});
 		// Another step failed by itself, and somebody stopped it: both stay what they are.
 		const broke = step(1, { errorMessage: 'exit 2', status: 'failed' });
@@ -196,7 +201,7 @@ describe('when two outcomes fit', () => {
 		expect(outcome({ held: true, runs: parked })).toEqual({
 			kind: 'waits_for_decision',
 			parkedRecords: ['add-login'],
-			reason: 'add-login is parked: live verification blocked; the rest is built, and kept apart until somebody has looked at it.',
+			reason: 'add-login is parked: live verification blocked. The rest is built, and kept apart until somebody has looked at it.',
 		});
 	});
 

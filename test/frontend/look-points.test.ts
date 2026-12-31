@@ -4,10 +4,12 @@ import type { PipelineSessionLook } from '../../frontend/src/api/types.ts';
 
 import { changedPart } from '../../frontend/src/lib/changedPart.ts';
 import {
+	isAnswered,
 	keepAnswers,
 	NO_ANSWERS,
 	progressLine,
 	readAnswers,
+	versionKey,
 	withText,
 	withVerdict,
 } from '../../frontend/src/lib/lookAnswers.ts';
@@ -116,7 +118,12 @@ describe('the answers', () => {
 		const wrong = withText(withVerdict(good, 'a', 'wrong', ''), 'a', 'Too small');
 		expect(wrong.points['a']).toEqual({ text: 'Too small', verdict: 'wrong' });
 		expect(withVerdict(wrong, 'a', 'good', '').points['a']?.text).toBe('Too small');
-		expect(withVerdict(wrong, 'a', 'wrong', '').points).toEqual({});
+		const back = withVerdict(wrong, 'a', 'wrong', '');
+		expect(back.points['a']).toEqual({ text: 'Too small', verdict: null });
+		expect(isAnswered(back, 'a')).toBe(false);
+		expect(withVerdict(back, 'a', 'wrong', 'Other').points['a']?.text).toBe('Too small');
+		const fine = withVerdict(NO_ANSWERS, 'a', 'good', 'It fails.');
+		expect(withVerdict(fine, 'a', 'wrong', 'It fails.').points['a']?.text).toBe('It fails.');
 		expect(withVerdict(NO_ANSWERS, 'a', 'wrong', 'It fails.').points['a']?.text).toBe(
 			'It fails.',
 		);
@@ -124,6 +131,8 @@ describe('the answers', () => {
 
 	test('say how far one has come', () => {
 		const ids = ['a', 'b'];
+		const taken = withVerdict(withVerdict(NO_ANSWERS, 'a', 'good', ''), 'a', 'good', '');
+		expect(progressLine(taken, ids)).toBe('2 of 2 left to look at');
 		expect(progressLine(NO_ANSWERS, ids)).toBe('2 of 2 left to look at');
 		const empty = withVerdict(NO_ANSWERS, 'a', 'wrong', '');
 		expect(progressLine(empty, ids)).toBe('Write what is wrong');
@@ -162,6 +171,18 @@ describe('the answers', () => {
 			expect(readAnswers('t', 'v1')).toEqual(NO_ANSWERS);
 		});
 
+		// Two sessions can stand at one commit. The page starts anew for each, or the answers of the
+		// first would show in the second and be saved there.
+		test('start anew on the page of another session at the same commit', async () => {
+			expect(versionKey('s', 'v1')).not.toBe(versionKey('t', 'v1'));
+			const page = await Bun.file(
+				'frontend/src/pages/pipelineSessions/PipelineSessionReportPage.tsx',
+			).text();
+			expect(page).toMatch(
+				/<SessionLookView\s+key=\{versionKey\(session\.id, look\.head\)\}/u,
+			);
+		});
+
 		test('are none when they can’t be read, and say when they aren’t kept', () => {
 			for (const text of [
 				'{ torn',
@@ -177,16 +198,16 @@ describe('the answers', () => {
 });
 
 describe('where the work stands', () => {
-	const session = (kind: string, reason = 'Why.') =>
+	const session = (kind: string, reason = 'Why.', done = 1) =>
 		({
-			completedTopLevelSteps: 1,
+			completedTopLevelSteps: done,
 			outcome: { kind, parkedRecords: [], reason },
 			totalSteps: 4,
 		}) as unknown as Session;
 
 	test('a question comes before the look, and a stop is said with what is done', () => {
 		const at = (kind: string, landedAt: null | string = null) =>
-			lookState({ landedAt }, session(kind));
+			lookState(look(null, { landedAt }), session(kind));
 		expect(at('ready_for_review')).toMatchObject({ asks: true, label: 'Ready for your look' });
 		expect(at('waits_for_decision')).toMatchObject({
 			asks: false,
@@ -199,6 +220,26 @@ describe('where the work stands', () => {
 			expect(state.note?.text).toStartWith('Why. 1 of 4 steps are done.');
 		}
 		expect(at('stopped', '2026-12-31')).toMatchObject({ asks: false, label: 'Landed' });
+	});
+
+	test('steps are counted only when some are missing', () => {
+		expect(lookState(look(null), session('stopped', 'Stopped.', 4)).note?.text).toBe(
+			'The run stopped. What was built until then is below.',
+		);
+	});
+
+	test('no landing is named while a question waits or changes are unsaved', () => {
+		const met = [criterion('a', 'met')];
+		const [ready, asked] = [session('ready_for_review'), session('waits_for_decision')];
+		expect(lookState(look(met), ready)).toMatchObject({ asks: true, landable: true });
+		expect(lookState(look(met), asked).landable).toBe(false);
+		expect(lookState(look(met, { unsaved: ['a.ts'] }), ready)).toMatchObject({
+			asks: false,
+			label: 'Stopped halfway',
+			landable: false,
+		});
+		const open = look([criterion('a', 'person')], { unsaved: ['a.ts'] });
+		expect(lookState(open, ready)).toMatchObject({ asks: true, landable: false });
 	});
 });
 

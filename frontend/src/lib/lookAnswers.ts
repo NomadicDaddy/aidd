@@ -1,9 +1,13 @@
 // A person's answers to the points of one version of held work. They stay in this browser: nothing
 // is sent, and another version of the work starts without them.
 
+export type Verdict = 'good' | 'wrong';
+
 export interface PointAnswer {
+	/** Kept through every change of the verdict, so a second press never loses what was typed. */
 	text: string;
-	verdict: 'good' | 'wrong';
+	/** Null once it was taken back: the point is open again. */
+	verdict: null | Verdict;
 }
 
 export interface LookAnswers {
@@ -16,7 +20,8 @@ export interface LookAnswers {
 
 export const NO_ANSWERS: LookAnswers = { afterLandingDone: false, extra: [], points: {} };
 
-function keyOf(sessionId: string, head: string): string {
+/** Names one version of one session's work. Two sessions can stand at the same commit. */
+export function versionKey(sessionId: string, head: string): string {
 	return `aidd-look:${sessionId}:${head}`;
 }
 
@@ -26,7 +31,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPointAnswer(value: unknown): value is PointAnswer {
 	if (!isRecord(value) || typeof value['text'] !== 'string') return false;
-	return value['verdict'] === 'good' || value['verdict'] === 'wrong';
+	return [null, 'good', 'wrong'].some((verdict) => verdict === value['verdict']);
 }
 
 function isLookAnswers(value: unknown): value is LookAnswers {
@@ -42,7 +47,9 @@ function isLookAnswers(value: unknown): value is LookAnswers {
 /** The answers this browser keeps for this version; none when it has none it can read. */
 export function readAnswers(sessionId: string, head: string): LookAnswers {
 	try {
-		const kept: unknown = JSON.parse(localStorage.getItem(keyOf(sessionId, head)) ?? 'null');
+		const kept: unknown = JSON.parse(
+			localStorage.getItem(versionKey(sessionId, head)) ?? 'null',
+		);
 		return isLookAnswers(kept) ? kept : NO_ANSWERS;
 	} catch {
 		return NO_ANSWERS;
@@ -52,7 +59,7 @@ export function readAnswers(sessionId: string, head: string): LookAnswers {
 /** Keep the answers in this browser. False when its storage is full or blocked. */
 export function keepAnswers(sessionId: string, head: string, answers: LookAnswers): boolean {
 	try {
-		localStorage.setItem(keyOf(sessionId, head), JSON.stringify(answers));
+		localStorage.setItem(versionKey(sessionId, head), JSON.stringify(answers));
 		return true;
 	} catch {
 		return false;
@@ -63,13 +70,13 @@ export function keepAnswers(sessionId: string, head: string, answers: LookAnswer
 export function withVerdict(
 	answers: LookAnswers,
 	id: string,
-	verdict: 'good' | 'wrong',
+	verdict: Verdict,
 	prefill: string,
 ): LookAnswers {
-	const { [id]: before, ...others } = answers.points;
-	if (before?.verdict === verdict) return { ...answers, points: others };
-	const text = before?.text ?? (verdict === 'wrong' ? prefill : '');
-	return { ...answers, points: { ...others, [id]: { text, verdict } } };
+	const { text: typed = '', verdict: before } = answers.points[id] ?? {};
+	const next = before === verdict ? null : verdict;
+	const text = next === 'wrong' && typed === '' ? prefill : typed;
+	return { ...answers, points: { ...answers.points, [id]: { text, verdict: next } } };
 }
 
 export function withText(answers: LookAnswers, id: string, text: string): LookAnswers {
@@ -80,9 +87,16 @@ function plural(count: number, one: string): string {
 	return `${count} ${count === 1 ? one : `${one}s`}`;
 }
 
+/** Whether a point has a verdict. */
+export function isAnswered({ points }: LookAnswers, id: string): boolean {
+	return (points[id]?.verdict ?? null) !== null;
+}
+
 /** The line that says how far the person has come. */
 export function progressLine(answers: LookAnswers, ids: readonly string[]): string {
-	const given = ids.flatMap((id) => answers.points[id] ?? []);
+	const given = ids
+		.filter((id) => isAnswered(answers, id))
+		.flatMap((id) => answers.points[id] ?? []);
 	const wrong = given.filter(({ verdict }) => verdict === 'wrong');
 	if (wrong.some(({ text }) => text.trim() === '')) return 'Write what is wrong';
 	const written = wrong.length + answers.extra.filter((text) => text.trim() !== '').length;

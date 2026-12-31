@@ -6,7 +6,14 @@ import { Button } from '../../../components/ui/button.tsx';
 import { CardHeader } from '../../../components/ui/card.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { textareaClass } from '../../../lib/formStyles.ts';
-import { type LookAnswers, progressLine, withText, withVerdict } from '../../../lib/lookAnswers.ts';
+import {
+	isAnswered,
+	type LookAnswers,
+	progressLine,
+	type Verdict,
+	withText,
+	withVerdict,
+} from '../../../lib/lookAnswers.ts';
 import {
 	changeReasons,
 	type LookPoint,
@@ -83,6 +90,11 @@ function introOf({ list }: PipelineSessionLook, points: readonly LookPoint[]): s
 	return `The review found ${met === 1 ? 'the one point' : `all ${met} points`} met.`;
 }
 
+/** What a fault's text starts with: what is wrong, and why. */
+function prefillOf({ fault, text, title }: LookPoint): string {
+	return fault ? `${title.replace(/\.$/u, '')}: ${text}` : '';
+}
+
 function Progress({
 	answers,
 	kept,
@@ -104,8 +116,16 @@ function Progress({
 
 /** What a person judges in held work, with their answers. */
 export function LookPoints({ answers, kept, look, onChange, sessionId }: LookPointsProps) {
-	const [all, setAll] = useState(false);
 	const points = lookPoints(look);
+	// Once every point that stands here is answered, the others come by themselves.
+	const firstAnswered = (now: LookAnswers): boolean =>
+		points.slice(0, SHOWN_POINTS).every(({ id }) => isAnswered(now, id));
+	const [all, setAll] = useState(() => firstAnswered(answers));
+	const judge = (point: LookPoint, verdict: Verdict): void => {
+		const next = withVerdict(answers, point.id, verdict, prefillOf(point));
+		if (firstAnswered(next)) setAll(true);
+		onChange(next);
+	};
 	const shown = all ? points : points.slice(0, SHOWN_POINTS);
 	const why = changeReasons(look);
 	const source = { head: look.head, sessionId };
@@ -122,16 +142,7 @@ export function LookPoints({ answers, kept, look, onChange, sessionId }: LookPoi
 					answer={answers.points[point.id]}
 					key={point.id}
 					onText={(text) => onChange(withText(answers, point.id, text))}
-					onVerdict={(verdict) =>
-						onChange(
-							withVerdict(
-								answers,
-								point.id,
-								verdict,
-								point.fault ? `${point.title.replace(/\.$/u, '')}.` : '',
-							),
-						)
-					}
+					onVerdict={(verdict) => judge(point, verdict)}
 					point={point}
 					source={source}
 					why={why}

@@ -33,9 +33,9 @@ The page of a session that holds its work starts with the points a person has to
 - **What only you can judge** follows, each with its question and its pictures. When the run changed other tasks, their old and new texts are one point.
 - **What you can see** comes last: up to four things that are met and have a picture.
 
-Say **Good**, or say that something is wrong and write what. Press the same answer again to take it back. **Add another point** is for anything that isn't in the list. Your answers stay in this browser, for exactly this version of the work, and aren't sent anywhere.
+Say **Good**, or **Something is wrong** and write what. A fault asks **Fine as it is** or **Has to be fixed** instead. Press the same answer again to take it back; what you wrote is kept. **Add another point** is for anything that isn't in the list. Your answers stay in this browser, for exactly this version of the work, and aren't sent anywhere.
 
-Everything else is in folds: what was built, what the review says, the tests, the changes to the task list, and the session's full report under **Technical details**. When the review left no list, the page asks one question: does it do what you asked? If the run waits for a decision, the page shows that and asks for no judgment yet. Once the work has landed, the page says so, with anything that is left to do.
+Everything else is in folds: what was built, what the review says, the tests, the changes to the task list, and the session's full report under **Technical details**. When the review left no list, the page asks one question: does it do what you asked? If the run waits for a decision, the page shows the question and asks for no judgment yet. While a question waits, or while the copy holds changes that weren't saved, it names no command to land the work. Once the work has landed, the page says so, with anything that is left to do.
 
 ## Starting a session
 

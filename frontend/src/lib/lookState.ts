@@ -1,11 +1,15 @@
 import type { PipelineSessionLook, PipelineSessionRecord } from '../api/types.ts';
 import type { Tone } from './tones.ts';
 
+import { lookPoints } from './lookPoints.ts';
+
 /** Where a session's work stands for the person who looks at it. */
 export interface LookState {
 	/** False when there is nothing to judge: it has landed, or a question comes first. */
 	asks: boolean;
 	label: string;
+	/** False while a question waits, or while the copy holds changes that landing would leave out. */
+	landable: boolean;
 	/** What happened, when the work isn't simply ready. */
 	note?: { text: string; title: string };
 	tone: Tone;
@@ -13,33 +17,43 @@ export interface LookState {
 
 const ENDED_SHORT = new Set(['completed_with_failures', 'failed', 'stopped']);
 
-function stepsDone({ completedTopLevelSteps, totalSteps }: PipelineSessionRecord): string {
-	return `${completedTopLevelSteps} of ${totalSteps} ${totalSteps === 1 ? 'step is' : 'steps are'} done.`;
+function endedShort({
+	completedTopLevelSteps: done,
+	outcome,
+	totalSteps: total,
+}: PipelineSessionRecord): LookState['note'] {
+	if (outcome === null || !ENDED_SHORT.has(outcome.kind)) return undefined;
+	const reason = outcome.reason.replace(/^Stopped/u, 'The run stopped');
+	const count = done < total ? ` ${done} of ${total} steps are done.` : '';
+	return {
+		text: `${reason}${count} What was built until then is below.`,
+		title: 'This work isn’t finished.',
+	};
 }
 
 /** Landed, waiting for an answer, stopped halfway, or ready. */
-export function lookState(
-	{ landedAt }: Pick<PipelineSessionLook, 'landedAt'>,
-	session: PipelineSessionRecord,
-): LookState {
-	if (landedAt !== null) return { asks: false, label: 'Landed', tone: 'emerald' };
+export function lookState(look: PipelineSessionLook, session: PipelineSessionRecord): LookState {
+	if (look.landedAt !== null)
+		return { asks: false, label: 'Landed', landable: false, tone: 'emerald' };
 	const { outcome } = session;
 	if (outcome?.kind === 'waits_for_decision')
 		return {
 			asks: false,
 			label: 'Needs your answer',
+			landable: false,
 			note: { text: outcome.reason, title: 'A question comes before the look.' },
 			tone: 'amber',
 		};
-	if (outcome !== null && ENDED_SHORT.has(outcome.kind))
+	const note = endedShort(session);
+	const saved = look.unsaved.length === 0;
+	if (note !== undefined || !saved)
 		return {
-			asks: true,
+			// Work that isn't finished is never "nothing here needs your eyes".
+			asks: lookPoints(look).length > 0,
 			label: 'Stopped halfway',
-			note: {
-				text: `${outcome.reason} ${stepsDone(session)} What was built until then is below.`,
-				title: 'This work isn’t finished.',
-			},
+			landable: saved,
+			...(note === undefined ? {} : { note }),
 			tone: 'amber',
 		};
-	return { asks: true, label: 'Ready for your look', tone: 'amber' };
+	return { asks: true, label: 'Ready for your look', landable: true, tone: 'amber' };
 }

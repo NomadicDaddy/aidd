@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 
-import type { PointAnswer } from '../../../lib/lookAnswers.ts';
+import type { PointAnswer, Verdict } from '../../../lib/lookAnswers.ts';
 import type { LookPoint } from '../../../lib/lookPoints.ts';
 import type { Tone } from '../../../lib/tones.ts';
 
@@ -23,7 +23,7 @@ function toneOf(point: LookPoint): Tone {
 interface PointCardProps {
 	answer: PointAnswer | undefined;
 	onText: (text: string) => void;
-	onVerdict: (verdict: PointAnswer['verdict']) => void;
+	onVerdict: (verdict: Verdict) => void;
 	point: LookPoint;
 	source: LookSource;
 	why: ReadonlyMap<string, string>;
@@ -71,9 +71,9 @@ function Answer({
 } & Pick<PointCardProps, 'answer' | 'onText' | 'onVerdict'>) {
 	const [pressed, setPressed] = useState(false);
 	const words = fault
-		? { good: 'Fine as it is', wrong: 'Send it back' }
+		? { good: 'Fine as it is', wrong: 'Has to be fixed' }
 		: { good: 'Good', wrong: 'Something is wrong' };
-	const press = (verdict: PointAnswer['verdict']): void => {
+	const press = (verdict: Verdict): void => {
 		setPressed(true);
 		onVerdict(verdict);
 	};

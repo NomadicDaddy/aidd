@@ -59,7 +59,7 @@ export type {
 } from './types/director.ts';
 export type { FleetSummary } from './types/fleet.ts';
 export type { HoldOption, PipelineHeldWork, RunHeldWork } from './types/holds.ts';
-export type { PipelineSessionLook, SessionEvidence } from './types/looks.ts';
+export type { PipelineSessionLook, SessionEvidence, SessionLanding } from './types/looks.ts';
 export type {
 	MaturityArtifact,
 	MaturityAuditEntry,

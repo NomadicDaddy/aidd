@@ -3,11 +3,13 @@ import { stopChildTree } from 'aidd-shared/lib/processStop';
 import type { WebDatabase } from '../db/client.ts';
 import type { DbCommands } from '../db/commands.ts';
 import type {
+	LandSessionRequest,
 	PipelineSessionLook,
 	PipelineSessionRecord,
 	PipelineSessionReport,
 	PipelineSessionStatus,
 	SessionEvidence,
+	SessionLanding,
 } from '../types.ts';
 import type { WebSocketHub } from '../webSocketHub.ts';
 import type { TargetAppLease } from './appLauncher/targetAppLease.ts';
@@ -108,6 +110,14 @@ export class PipelineService {
 
 	getLook(id: string): Promise<null | PipelineSessionLook | undefined> {
 		return this.report.getLook(id);
+	}
+
+	landWork(
+		id: string,
+		request: LandSessionRequest,
+		rootDir: string,
+	): Promise<SessionLanding | undefined> {
+		return this.report.landWork(id, request, rootDir);
 	}
 
 	getEvidence(id: string, path: string): Promise<SessionEvidence | undefined> {

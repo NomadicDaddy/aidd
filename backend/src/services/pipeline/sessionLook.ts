@@ -1,19 +1,14 @@
 // What a person looks at once a session's work is held, and after it has landed: the list its last
 // step left for exactly this version, the tasks it completed, and what git says of the held copy.
 
+import type { Feature } from 'aidd-shared/metadata/features';
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
-import { gitOutput } from 'aidd-shared/lib/gitOutput';
-import { type Feature, heldForReview } from 'aidd-shared/metadata/features';
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { aiCoAuthors } from 'aidd-shared/runs/co-authors';
-import { sourceChanges } from 'aidd-shared/runs/held-branch';
-import { readLandings } from 'aidd-shared/runs/held-runs';
-import { heldWorktrees } from 'aidd-shared/runs/held-session';
 import { landCommand } from 'aidd-shared/runs/land-command';
 import { evidenceFileProblem, namedFiles } from 'aidd-shared/runs/look-list-check';
 import { readLook, type SavedLook } from 'aidd-shared/runs/look-list-file';
-import { eq } from 'drizzle-orm';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -21,49 +16,20 @@ import type { WebDatabase } from '../../db/client.ts';
 import type { PipelineSessionLook, SessionEvidence } from '../../types.ts';
 import type { PipelineSessionRow } from './types.ts';
 
-import { runs } from '../../db/schema.ts';
 import { HttpError } from '../errors.ts';
 import { imageMediaTypeForPath } from '../project/codeViewImages.ts';
 import { scrubSecrets } from '../secretScrubber.ts';
-import { isActiveSessionStatus } from './helpers.ts';
+import { landingStand, parkedBy } from './sessionLanding.ts';
+import { sessionWork, type SessionWork, unsavedFiles } from './sessionWork.ts';
 
 const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
 /** Of a longer log, the end is shown: that's where the result stands. */
 const MAX_LOG_CHARS = 200_000;
 
-interface SessionWork {
-	landedAt: null | string;
-	pin: HeldRunPin;
-}
-
-// The landing is read first: a landed hold's pin may still be there until its cleanup is done.
-async function sessionWork(
-	db: WebDatabase,
-	{ hold, id, projectPath, status }: PipelineSessionRow,
-): Promise<SessionWork | undefined> {
-	if (hold === null || isActiveSessionStatus(status)) return undefined;
-	const own = await db.select({ id: runs.id }).from(runs).where(eq(runs.pipelineSessionId, id));
-	const ids = new Set(own.map((run) => run.id));
-	const landing = (await readLandings(projectPath)).find(({ runId }) => ids.has(runId));
-	if (landing?.pin !== undefined) return { landedAt: landing.at, pin: landing.pin };
-	const pin = (await heldWorktrees(projectPath)).find(({ runId }) => ids.has(runId));
-	return pin === undefined ? undefined : { landedAt: null, pin };
-}
-
 function completedBy(work: SessionWork, look: SavedLook | undefined): (one: Feature) => boolean {
 	const listed = new Set(look?.list?.criteria.map(({ record }) => record));
-	return (feature) =>
-		listed.has(feature.directory ?? feature.id) ||
-		heldForReview(feature)?.held.runId === work.pin.runId;
-}
-
-// Files the last run left uncommitted. Landed work has no copy left, and one that can't be read has
-// nothing to name. A page only reads: git must not refresh the copy's index, which would lock it.
-async function unsavedFiles({ landedAt, pin }: SessionWork): Promise<string[]> {
-	if (landedAt !== null) return [];
-	const args = ['--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=normal'];
-	const status = await gitOutput(pin.dir, args);
-	return status === undefined ? [] : sourceChanges(status).map((line) => line.slice(3));
+	const parked = parkedBy(work.pin);
+	return (feature) => listed.has(feature.directory ?? feature.id) || parked(feature);
 }
 
 type Listed = Pick<
@@ -103,6 +69,7 @@ export async function sessionLook(
 	const features = await new FileAiddStore(projectPath).listFeatures({ includeAudit: true });
 	return {
 		...(await listed(projectPath, pin, look)),
+		...(await landingStand(projectPath, work, features)),
 		branch: pin.branch,
 		command: landedAt === null ? landCommand(projectPath, pin.runId) : null,
 		dir: pin.dir,
@@ -115,14 +82,16 @@ export async function sessionLook(
 				id: directory ?? id,
 				title,
 			})),
-		unsaved: await unsavedFiles(work),
+		unsaved: (await unsavedFiles(work)) ?? [],
 	};
 }
 
 async function readEvidence(path: string, real: string): Promise<SessionEvidence> {
 	const mediaType = imageMediaTypeForPath(path);
 	if (mediaType === null) {
-		const text = scrubSecrets(await readFile(real, 'utf8'));
+		const raw = await readFile(real, 'utf8');
+		if (raw.includes('\0')) throw new HttpError(`${path} is not a text file`, 415);
+		const text = scrubSecrets(raw);
 		return {
 			content: text.slice(-MAX_LOG_CHARS),
 			kind: 'text',

@@ -157,8 +157,8 @@ export function LookPictures({ pictures, source, title }: LookPicturesProps) {
 /** The end of a saved log, as plain text. */
 export function LookLog({ path, source }: { path: string; source: LookSource }) {
 	const { data, isError } = useSessionEvidence({ ...source, path });
-	if (isError) return <p>This log can’t be shown.</p>;
-	if (data === undefined) return <p>Loading the log…</p>;
+	if (data === undefined && !isError) return <p>Loading the log…</p>;
+	if (data?.kind !== 'text') return <p>This log can’t be shown as text.</p>;
 	return (
 		<>
 			{data.truncated ? <p>Only the end of this log is shown.</p> : null}

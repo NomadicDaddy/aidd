@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 
 import type { PipelineSessionRecord } from '../../api/types.ts';
 
-import { HeldWorkNote } from '../../components/shared/HeldWorkNote.tsx';
+import { LookAtItLink } from '../../components/shared/LookAtItLink.tsx';
 import { SessionOutcomeBadge } from '../../components/shared/SessionOutcomeBadge.tsx';
 import { buttonClassName } from '../../components/ui/button.tsx';
 import { Card, CardHeader } from '../../components/ui/card.tsx';
@@ -10,7 +10,7 @@ import { usePipelineSessionReport } from '../../hooks/usePipelineSessions.ts';
 import { useRunRecord } from '../../hooks/useRuns.ts';
 import { cn } from '../../lib/cn.ts';
 import { pipelineProgressLabel } from '../../lib/pipelineProgress.ts';
-import { sessionExplanation } from '../../lib/pipelineSessionOutcome.ts';
+import { sessionExplanation, sessionTitle } from '../../lib/pipelineSessionOutcome.ts';
 import { isSessionActive } from '../../lib/pipelineSessionStatus.ts';
 import { toneText } from '../../lib/tones.ts';
 import { LiveConsolePanel } from './LiveConsolePanel.tsx';
@@ -63,7 +63,7 @@ export function PipelineConsoleSummary({ session }: { session: PipelineSessionRe
 						</>
 					}
 					className="mb-0"
-					title={session.recipeName}
+					title={sessionTitle(displayedSession)}
 				/>
 				{explanation && (
 					<p
@@ -74,7 +74,7 @@ export function PipelineConsoleSummary({ session }: { session: PipelineSessionRe
 						{explanation.text}
 					</p>
 				)}
-				{report.data?.held ? <HeldWorkNote held={report.data.held} /> : null}
+				<LookAtItLink session={displayedSession} />
 				{/* The console below is streaming only while the session is. On a finished session
 				    this line still read 'Streaming step 1' — the present progressive asserting live
 				    output over a transcript that stopped moving hours ago. */}

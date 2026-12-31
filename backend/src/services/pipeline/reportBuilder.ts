@@ -4,16 +4,19 @@ import { and, asc, count, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm'
 
 import type { WebDatabase } from '../../db/client.ts';
 import type {
+	LandSessionRequest,
 	PipelineSessionLook,
 	PipelineSessionRecord,
 	PipelineSessionReport,
 	SessionEvidence,
+	SessionLanding,
 } from '../../types.ts';
 import type { RecipeService } from '../recipeService.ts';
 import type { PipelineSessionRow } from './types.ts';
 
 import { pipelineSessions, pipelineStepResults, runs } from '../../db/schema.ts';
 import { clampLimit, type CursorPage, decodeCursor, encodeCursor } from '../pagination.ts';
+import { loadHeldTasks } from './heldTasks.ts';
 import { sessionHeldWork } from './heldWork.ts';
 import { activeSessionStatuses } from './helpers.ts';
 import { loadOwnStepFailures } from './ownStepFailures.ts';
@@ -25,6 +28,7 @@ import {
 	type PipelineIdentityIndexes,
 	type PipelineProgressIndexes,
 } from './sessionIndexes.ts';
+import { landSessionWork } from './sessionLanding.ts';
 import { sessionEvidence, sessionLook } from './sessionLook.ts';
 import { loadSessionOutcomes } from './sessionOutcomes.ts';
 import { loadWaitingSessions } from './waitingSessions.ts';
@@ -107,6 +111,24 @@ export class ReportBuilder {
 	}
 
 	/**
+	 * Land a session's held work as its page showed it, and close its task.
+	 * @param id The session.
+	 * @param request The version and the destination the page showed.
+	 * @param rootDir aidd's own checkout.
+	 * @returns What became of it, or undefined for a session that isn't there.
+	 */
+	async landWork(
+		id: string,
+		request: LandSessionRequest,
+		rootDir: string,
+	): Promise<SessionLanding | undefined> {
+		const session = await this.findSessionRow(id);
+		if (session === undefined) return undefined;
+		const outcome = (await loadSessionOutcomes(this.db, [session])).get(id) ?? null;
+		return landSessionWork({ db: this.db, outcome, request, rootDir, session });
+	}
+
+	/**
 	 * What there is to look at in a session's held or landed work.
 	 * @param id The session.
 	 * @returns Undefined for a session that isn't there, null for one with nothing to look at.
@@ -155,16 +177,18 @@ export class ReportBuilder {
 		known?: PipelineProgressIndexes,
 	): Promise<{ identities: PipelineIdentityIndexes; records: PipelineSessionRecord[] }> {
 		const ids = rows.map((row) => row.id);
-		const [identities, progress, ownFailures, outcomes] = await Promise.all([
+		const [identities, progress, ownFailures, outcomes, heldTasks] = await Promise.all([
 			this.loadIdentityIndexes(ids),
 			known ?? this.loadTopLevelStepProgress(ids),
 			loadOwnStepFailures(this.db, rows),
 			loadSessionOutcomes(this.db, rows),
+			loadHeldTasks(this.db, rows),
 		]);
 		const records = rows.map((row) =>
 			toSessionRecord(row, sessionCounts(progress, ownFailures, row.id), {
 				activeTopLevelStep: progress.activeBySessionId.get(row.id) ?? null,
 				executionIdentities: identities.bySessionId.get(row.id) ?? [],
+				heldTask: heldTasks.get(row.id) ?? null,
 				outcome: outcomes.get(row.id) ?? null,
 				parkedWorkRuns: identities.parkedWorkBySessionId.get(row.id) ?? 0,
 			}),

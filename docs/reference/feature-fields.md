@@ -79,8 +79,9 @@ validation and every store write refuse one without them. The kinds are:
   own words are in `outputExcerpt`.
 - `flailing`: a run stopped after repeated non-productive iterations.
 - `verification-recovery`: a completion whose active verification timed out.
-- `held-for-review`: the run's commits are held on a branch for review. It waits for `aidd land`
-  of that branch, then `aidd records change` completes it.
+- `held-for-review`: the run's commits are held on a branch for review. "Land it"
+  on the session's page lands that branch and completes the record. By hand it takes `aidd land`,
+  then `aidd land --complete`.
 
 A person returns a blocked record to `backlog`, revises it or drops it. From the Features tab or the
 Dashboard queue a blocked record can be returned to `backlog`, which removes its park, or deferred;

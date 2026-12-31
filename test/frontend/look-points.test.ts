@@ -15,50 +15,9 @@ import {
 } from '../../frontend/src/lib/lookAnswers.ts';
 import { lookPoints, reviewCounts } from '../../frontend/src/lib/lookPoints.ts';
 import { lookState } from '../../frontend/src/lib/lookState.ts';
+import { criterion, look } from './_helpers/look.ts';
 
-type List = NonNullable<PipelineSessionLook['list']>;
-type Criterion = List['criteria'][number];
 type Session = Parameters<typeof lookState>[1];
-
-function criterion(title: string, result: Criterion['result'], pictures: string[] = []): Criterion {
-	return {
-		number: 1,
-		pictures,
-		question: result === 'person' ? `${title}?` : undefined,
-		reason: result === 'not-met' ? `${title} fails.` : undefined,
-		record: 'one',
-		result,
-		title,
-	};
-}
-
-function look(criteria: Criterion[] | null, extra: Partial<PipelineSessionLook> = {}) {
-	const list: List = {
-		afterLanding: [],
-		answers: [],
-		built: ['It'],
-		criteria: criteria ?? [],
-		findings: [],
-		recordNotes: [],
-		tests: [],
-		verdict: 'Fine.',
-	};
-	return {
-		aiCoAuthors: [],
-		branch: 'aidd/run-1',
-		command: 'aidd land',
-		dir: 'D:/copy',
-		head: 'abc',
-		landedAt: null,
-		list: criteria === null ? null : list,
-		madeAt: null,
-		problems: [],
-		recordChanges: [],
-		records: [],
-		unsaved: [],
-		...extra,
-	} satisfies PipelineSessionLook;
-}
 
 const titles = (of: PipelineSessionLook): string[] => lookPoints(of).map(({ title }) => title);
 
@@ -176,7 +135,7 @@ describe('the answers', () => {
 		test('start anew on the page of another session at the same commit', async () => {
 			expect(versionKey('s', 'v1')).not.toBe(versionKey('t', 'v1'));
 			const page = await Bun.file(
-				'frontend/src/pages/pipelineSessions/PipelineSessionReportPage.tsx',
+				'frontend/src/pages/pipelineSessions/SessionBody.tsx',
 			).text();
 			expect(page).toMatch(
 				/<SessionLookView\s+key=\{versionKey\(session\.id, look\.head\)\}/u,

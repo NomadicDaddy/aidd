@@ -48,7 +48,7 @@ describe('card headings and collection labels express their distinct roles', () 
 
 	test('every pipeline step title keeps a readable visual rank and semantic depth', () => {
 		const rows = source('pages/pipelineSessions/StepRows.tsx');
-		const page = source('pages/pipelineSessions/PipelineSessionReportPage.tsx');
+		const page = source('pages/pipelineSessions/SessionBody.tsx');
 
 		expect(rows).toContain('level="section"');
 		// The depth ladder belongs to headingLevel, which is semantics. Visual hierarchy also comes

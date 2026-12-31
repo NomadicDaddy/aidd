@@ -18,6 +18,7 @@ function session(overrides: Partial<PipelineSessionRecord> = {}): PipelineSessio
 		durationMs: 1_000,
 		errorMessage: null,
 		executionIdentities: [],
+		heldTask: null,
 		id: 'pipeline-session',
 		outcome: null,
 		parametersJson: '{}',

@@ -129,5 +129,5 @@ export function parkWaitsOn(kind: FeatureParkKind): string {
 
 /** The waitsOn sentence for a record held for review on a pinned branch. */
 export function heldWaitsOn(branch: string): string {
-	return `\`aidd land\` of branch ${branch} after its review, then \`aidd records change\` to complete the record.`;
+	return `"Land it" on its session's page, or \`aidd land\` of branch ${branch} after its review, then \`aidd land --complete\`.`;
 }

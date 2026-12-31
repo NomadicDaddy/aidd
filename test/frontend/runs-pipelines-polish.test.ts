@@ -271,7 +271,7 @@ describe('runs and pipelines polish', () => {
 
 	test('keeps single-step timing at the report level instead of repeating it in the step', async () => {
 		const summary = await pipeline('SessionSummaryCard.tsx');
-		const page = await pipeline('PipelineSessionReportPage.tsx');
+		const page = await pipeline('SessionBody.tsx');
 		const rows = await pipeline('StepRows.tsx');
 
 		expect(summary).toContain('const showProgress = stepCount > 1;');

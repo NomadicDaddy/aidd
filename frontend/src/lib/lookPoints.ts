@@ -68,6 +68,19 @@ function coAuthorPoints(credited: PipelineSessionLook['aiCoAuthors']): LookPoint
 	}));
 }
 
+const FIXED_TITLES: Record<string, string> = {
+	'other-tasks': 'The changes to other tasks.',
+	'whole-work': 'Does it do what you asked?',
+};
+
+/** What a point was called, from its id alone: the version it stood in is gone. */
+export function titleOfPoint(id: string): string {
+	const [kind, ...rest] = id.split(':');
+	if (kind === 'criterion') return rest.slice(2).join(':');
+	if (kind === 'co-author') return `A commit names ${rest.join(':')} as its co-author.`;
+	return FIXED_TITLES[id] ?? rest.join(':');
+}
+
 /** The changes to tasks that were there before; new tasks are told in their fold. */
 export function otherTaskChanges({ recordChanges }: PipelineSessionLook): RecordChange[] {
 	return recordChanges.filter(({ kind }) => kind !== 'new');

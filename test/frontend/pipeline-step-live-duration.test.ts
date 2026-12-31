@@ -52,6 +52,7 @@ describe('pipeline step duration stays live while a step runs', () => {
 			'pipelineSessions',
 			'PipelineSessionReportPage.tsx',
 		);
+		const body = await readSource('pages', 'pipelineSessions', 'SessionBody.tsx');
 		expect(table).toContain('useNow');
 		// One `stepSubRows` helper wired to the ticking clock, rendered at both the table and the
 		// mobile-list surface — so the two can no longer drift apart the way two literal copies of
@@ -64,6 +65,7 @@ describe('pipeline step duration stays live while a step runs', () => {
 		// table, so it takes the same clock through its own element.
 		expect(table).toMatch(/<PipelineStepTableRows[\s\S]*?now=\{now\}/);
 		expect(report).toContain('useNow');
-		expect(report).toContain('<StepsCard now={now}');
+		expect(report).toMatch(/<SessionBody [^>]*now=\{now\}/u);
+		expect(body).toContain('<StepsCard now={now}');
 	});
 });

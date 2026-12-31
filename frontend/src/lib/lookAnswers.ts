@@ -56,6 +56,30 @@ export function readAnswers(sessionId: string, head: string): LookAnswers {
 	}
 }
 
+/** What this browser still keeps of the person's answers to other versions of the same work. */
+export function earlierAnswers(
+	sessionId: string,
+	head: string,
+): { extra: string[]; points: ({ id: string } & PointAnswer)[] } {
+	const prefix = versionKey(sessionId, '');
+	const versions: LookAnswers[] = [];
+	try {
+		for (const key of Object.keys(localStorage)) {
+			if (key.startsWith(prefix) && key !== versionKey(sessionId, head))
+				versions.push(readAnswers(sessionId, key.slice(prefix.length)));
+		}
+	} catch {
+		// A browser that refuses its storage kept nothing.
+	}
+	return {
+		extra: versions.flatMap(({ extra }) => extra).filter((text) => text.trim() !== ''),
+		points: versions
+			.flatMap(({ points }) => Object.entries(points))
+			.map(([id, answer]) => ({ id, ...answer }))
+			.filter(({ text, verdict }) => verdict !== null || text.trim() !== ''),
+	};
+}
+
 /** Keep the answers in this browser. False when its storage is full or blocked. */
 export function keepAnswers(sessionId: string, head: string, answers: LookAnswers): boolean {
 	try {

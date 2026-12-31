@@ -13,7 +13,7 @@ import { RelativeAge } from '../../components/shared/RelativeAge.tsx';
 import { SessionOutcomeBadge } from '../../components/shared/SessionOutcomeBadge.tsx';
 import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { Card, CardHeader, cardHeaderLinkClass } from '../../components/ui/card.tsx';
-import { sessionExplanation } from '../../lib/pipelineSessionOutcome.ts';
+import { sessionExplanation, sessionTitle } from '../../lib/pipelineSessionOutcome.ts';
 import { tableMeasureClass } from '../../lib/tableStyles.ts';
 import { toneText } from '../../lib/tones.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
@@ -40,9 +40,9 @@ function SessionRow({ session }: { session: PipelineSessionRecord }) {
 					<SessionOutcomeBadge session={session} />
 					<Link
 						className={`truncate font-medium text-foreground hover:text-accent ${touchTargetTextClass}`}
-						title={session.recipeName}
+						title={sessionTitle(session)}
 						to={`/pipeline-sessions/${session.id}`}>
-						{session.recipeName}
+						{sessionTitle(session)}
 					</Link>
 					<span className="truncate text-muted-foreground">{session.projectName}</span>
 				</div>

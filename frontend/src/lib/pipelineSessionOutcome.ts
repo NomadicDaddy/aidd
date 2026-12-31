@@ -10,8 +10,29 @@ import { sessionDisplayStatus } from './pipelineSessionStatus.ts';
 
 type SessionFields = Pick<
 	PipelineSessionRecord,
-	'errorMessage' | 'outcome' | 'ownStepFailures' | 'status'
+	'errorMessage' | 'heldTask' | 'outcome' | 'ownStepFailures' | 'status'
 >;
+
+/** What a list calls a session: the task whose work it holds, or its recipe. */
+export function sessionTitle({
+	heldTask,
+	recipeName,
+}: Pick<PipelineSessionRecord, 'heldTask' | 'recipeName'>): string {
+	return heldTask?.title ?? recipeName;
+}
+
+const STOPPED_HALFWAY: WebRunOutcome = {
+	label: 'Stopped halfway',
+	title: 'The session ended before it was finished, and holds what it had built on a branch.',
+	tone: 'amber',
+};
+
+// A session that failed or stopped, or still runs. Held work of a stopped one waits for a person.
+function unfinishedBadge(session: SessionFields): WebRunOutcome {
+	return session.outcome !== null && session.heldTask !== null
+		? STOPPED_HALFWAY
+		: executionStatusPresentation[sessionDisplayStatus(session)];
+}
 
 /** A session's badge: the words of its outcome, or its status while it runs, failed or stopped. */
 export function sessionBadge(session: SessionFields): WebRunOutcome {
@@ -23,7 +44,7 @@ export function sessionBadge(session: SessionFields): WebRunOutcome {
 		case 'waits_for_decision':
 			return sessionOutcomePresentation[kind];
 		default:
-			return executionStatusPresentation[sessionDisplayStatus(session)];
+			return unfinishedBadge(session);
 	}
 }
 

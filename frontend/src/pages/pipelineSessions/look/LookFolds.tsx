@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import type { PipelineSessionLook } from '../../../api/types.ts';
 
+import { HeldWorkNote } from '../../../components/shared/HeldWorkNote.tsx';
 import { CardHeader } from '../../../components/ui/card.tsx';
 import { changeReasons, otherTaskChanges, reviewCounts } from '../../../lib/lookPoints.ts';
 import { sectionCaptionClass } from '../../../lib/typography.ts';
@@ -161,11 +162,14 @@ function VersionFacts({ look }: { look: PipelineSessionLook }) {
 /** Everything one can read but doesn't have to, today's page last. */
 export function LookFolds({
 	children,
+	command,
 	look,
 	source,
 }: {
 	/** The session's own report: its summary and steps. */
 	children: ReactNode;
+	/** The command that lands it by hand; null when it can't land. */
+	command: null | string;
 	look: PipelineSessionLook;
 	source: LookSource;
 }) {
@@ -177,6 +181,9 @@ export function LookFolds({
 				<TaskList look={look} />
 				<LookFold note="Branch, commit, folder, steps and logs" title="Technical details">
 					<VersionFacts look={look} />
+					{command === null ? null : (
+						<HeldWorkNote held={{ branch: look.branch, command }} />
+					)}
 					{children}
 				</LookFold>
 			</div>

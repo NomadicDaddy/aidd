@@ -8,14 +8,17 @@ import { FailureReason } from './FailureReason.tsx';
 export function SessionOutcomeReason({ session }: { session: PipelineSessionRecord }) {
 	const explanation = sessionExplanation(session);
 	if (explanation === null) return null;
-	if (explanation.failure) return <FailureReason message={explanation.text} />;
 	return (
 		<>
-			<p
-				className="mt-1 line-clamp-2 text-xs break-words text-muted-foreground"
-				title={explanation.text}>
-				{explanation.text}
-			</p>
+			{explanation.failure ? (
+				<FailureReason message={explanation.text} />
+			) : (
+				<p
+					className="mt-1 line-clamp-2 text-xs break-words text-muted-foreground"
+					title={explanation.text}>
+					{explanation.text}
+				</p>
+			)}
 			<LookAtItLink session={session} />
 		</>
 	);

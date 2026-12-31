@@ -4,6 +4,7 @@ import type {
 	PipelineSessionReport,
 	PipelineSessionStatus,
 	SessionEvidence,
+	SessionLanding,
 } from './types.ts';
 
 import { apiGet, apiSend } from './client.ts';
@@ -39,6 +40,23 @@ export async function getSessionEvidence(id: string, path: string): Promise<Sess
 		`/api/v1/pipeline-sessions/${id}/evidence?path=${encodeURIComponent(path)}`,
 	);
 	return response.evidence;
+}
+
+/**
+ * Lands exactly the version the page shows, where the page says it would land, and closes its task.
+ * For work that has landed, only the closing is left.
+ */
+export async function landPipelineSession(input: {
+	id: string;
+	look: Pick<PipelineSessionLook, 'destination' | 'head'>;
+}): Promise<SessionLanding> {
+	const { destination, head } = input.look;
+	const response = await apiSend<{ landing: SessionLanding }>(
+		`/api/v1/pipeline-sessions/${input.id}/land`,
+		'POST',
+		{ destination, head },
+	);
+	return response.landing;
 }
 
 export async function listPipelineSessions(

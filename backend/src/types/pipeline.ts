@@ -1,4 +1,5 @@
 import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
+import type { LandRefusal } from 'aidd-shared/runs/land-report';
 import type { LookList } from 'aidd-shared/runs/look-list';
 import type { AiCoAuthor, RecordChange } from 'aidd-shared/runs/look-types';
 
@@ -80,6 +81,12 @@ export interface RecipeDefinition {
 	system?: boolean;
 }
 
+/** Held work of an ended session that nobody has landed, for a list. */
+export interface SessionHeldTask {
+	/** The title of the task it completed; null when it completed none or several. */
+	title: null | string;
+}
+
 export interface PipelineSessionRecord {
 	activeTopLevelStep: null | PipelineActiveTopLevelStep;
 	completedAt: null | number;
@@ -87,6 +94,8 @@ export interface PipelineSessionRecord {
 	durationMs: null | number;
 	errorMessage: null | string;
 	executionIdentities: PipelineExecutionIdentity[];
+	/** Null when the session holds no work, or once it has landed. */
+	heldTask: null | SessionHeldTask;
 	id: string;
 	/**
 	 * What the finished session came to, with the sentence that says so; null while it still runs.
@@ -167,8 +176,32 @@ export interface PipelineHeldWork {
 	command: string;
 }
 
+/** Where held work stands towards the project it would land in. */
+export interface LandingStand {
+	/** The project has moved on: its version isn't part of the held one anymore. */
+	behind: boolean;
+	/** Another run works in the project. */
+	busy: boolean;
+	/** The checked-out branch and its commit; null when no branch is checked out, or once landed. */
+	destination: { ref: string; tip: string } | null;
+	/** The work has landed, and its task is still open. */
+	taskOpen: boolean;
+}
+
+/** What the page showed when "Land it" was pressed. */
+export type LandSessionRequest = { head: string } & Pick<LandingStand, 'destination'>;
+
+/** What became of "Land it". */
+export interface SessionLanding {
+	/** aidd's own words for a refusal, or for why the task is still open. */
+	detail: string;
+	landed: boolean;
+	refusal: 'failed' | 'question' | 'unsaved' | LandRefusal | null;
+	taskOpen: boolean;
+}
+
 /** What a person looks at in a session's held work, and after it has landed. */
-export interface PipelineSessionLook {
+export interface PipelineSessionLook extends LandingStand {
 	/** The held commits that name an AI as co-author; null when git could not read them. */
 	aiCoAuthors: AiCoAuthor[] | null;
 	branch: string;

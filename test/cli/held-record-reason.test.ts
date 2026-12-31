@@ -26,6 +26,7 @@ describe("a held record's reason", () => {
 	test('a lone held run says how to land it', () => {
 		const reason = heldRecord(record, pin, at).blockingContext?.reason;
 		expect(reason).toContain('land it with aidd land');
+		expect(reason).toContain('complete it with aidd land --complete');
 	});
 
 	test("a session's held step names no land command and points to the session report", () => {

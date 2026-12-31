@@ -21,16 +21,10 @@ import { usePipelineSessionReport, usePipelineSessions } from '../../hooks/usePi
 import { useSessionLook } from '../../hooks/useSessionLook.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { formatDate } from '../../lib/formatters.ts';
-import { versionKey } from '../../lib/lookAnswers.ts';
 import { lookState } from '../../lib/lookState.ts';
 import { isSessionActive, sessionStopOutcomeMessage } from '../../lib/pipelineSessionStatus.ts';
-import { buildStepRows } from '../../lib/pipelineStepRows.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
-import { sectionCaptionClass } from '../../lib/typography.ts';
-import { SessionLookView } from './look/SessionLookView.tsx';
-import { pipelineSessionStepSummary } from './pipelineSessionSummary.ts';
-import { SessionSummaryCard } from './SessionSummaryCard.tsx';
-import { ExecutedStepRow, PendingStepRow } from './StepRows.tsx';
+import { SessionBody } from './SessionBody.tsx';
 
 const PAGE_RAIL = pageRailByContentType.reading;
 
@@ -199,99 +193,5 @@ function StateLine({ look, report }: { look: PipelineSessionLook; report: Pipeli
 			<Badge tone={tone}>{label}</Badge>
 			{completedAt === null ? null : <span>Finished {formatDate(completedAt)}</span>}
 		</span>
-	);
-}
-
-interface SessionBodyProps {
-	lookQuery: ReturnType<typeof useSessionLook>;
-	now: number;
-	report: PipelineSessionReport;
-}
-
-/**
- * What a person looks at in the session's work, or the plain report when it held none. When the look
- * can't be loaded, no command to land is named: a question or unsaved changes may stand against it.
- */
-function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
-	const { data: look = null, error, isLoading, refetch } = lookQuery;
-	if (isLoading) return <LoadingState message="Loading what there is to look at…" />;
-	const { session } = report;
-	const summary = <SessionSummaryCard now={now} report={report} />;
-	const steps = <StepsCard now={now} report={report} />;
-	if (look !== null)
-		return (
-			<SessionLookView
-				key={versionKey(session.id, look.head)}
-				look={look}
-				projectName={session.projectName}
-				sessionId={session.id}
-				state={lookState(look, session)}>
-				{summary}
-				{steps}
-			</SessionLookView>
-		);
-	return (
-		<>
-			{error === null ? null : (
-				<ErrorState
-					error={error}
-					message="Could not load what there is to look at."
-					onRetry={() => void refetch()}
-				/>
-			)}
-			{summary}
-			{steps}
-		</>
-	);
-}
-
-function StepsCard({ now, report }: { now: number; report: PipelineSessionReport }) {
-	const rows = buildStepRows(report);
-	const singleStep = rows.length === 1;
-	return (
-		<section aria-labelledby="execution-heading" className="flex flex-col gap-3">
-			{singleStep ? (
-				<h2 className="sr-only" id="execution-heading">
-					Execution
-				</h2>
-			) : (
-				<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-					<h2 className={sectionCaptionClass} id="execution-heading">
-						Steps
-					</h2>
-					<p className="text-sm text-muted-foreground">
-						{pipelineSessionStepSummary(report.session)}
-					</p>
-				</div>
-			)}
-			<div>
-				{rows.map((row) =>
-					row.kind === 'executed' ? (
-						<ExecutedStepRow
-							attemptLabel={row.attemptLabel}
-							badgeStatus={row.badgeStatus}
-							failureReason={row.failureReason}
-							key={`exec-${row.result.id}`}
-							now={now}
-							parentStepName={row.parentStepName}
-							sessionErrorMessage={report.session.errorMessage}
-							step={row.result}
-							suppressName={
-								singleStep && row.result.stepName === report.session.recipeName
-							}
-							suppressTiming={singleStep}
-							totalSteps={report.session.totalSteps}
-						/>
-					) : (
-						<PendingStepRow
-							key={`pending-${row.sequenceNumber}`}
-							sequenceNumber={row.sequenceNumber}
-							step={row.step}
-							totalSteps={report.session.totalSteps}
-						/>
-					),
-				)}
-			</div>
-		</section>
 	);
 }

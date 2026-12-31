@@ -5,6 +5,7 @@ import type { WebDatabase } from '../../db/client.ts';
 import type { PipelineSessionRow } from './types.ts';
 
 import { pipelineSessions, runs } from '../../db/schema.ts';
+import { loadHeldTasks } from './heldTasks.ts';
 import { activeSessionStatuses } from './helpers.ts';
 import { loadSessionOutcomes } from './sessionOutcomes.ts';
 
@@ -13,20 +14,9 @@ import { loadSessionOutcomes } from './sessionOutcomes.ts';
 const ASKED_DAYS = 14;
 const DAY_MS = 86_400_000;
 
-/**
- * Every finished session that waits for somebody, newest first, however many finished since: its
- * work is held, it parked a record that still waits, or it stopped to ask a person lately.
- * @param db The web database.
- * @param now The current time in milliseconds.
- * @returns The session rows.
- */
-export async function loadWaitingSessions(
-	db: WebDatabase,
-	now: number,
-): Promise<PipelineSessionRow[]> {
-	const askedSince = now - ASKED_DAYS * DAY_MS;
-	// Only a run that held, parked or asked can leave its session waiting. What became of it since is
-	// for the outcome to say.
+// Only a run that held, parked or asked can leave its session waiting. What became of it since is for
+// the outcome to say.
+function finishedCandidates(db: WebDatabase, askedSince: number): Promise<PipelineSessionRow[]> {
 	const candidates = db
 		.select({ id: runs.pipelineSessionId })
 		.from(runs)
@@ -43,7 +33,7 @@ export async function loadWaitingSessions(
 				),
 			),
 		);
-	const rows = await db
+	return db
 		.select()
 		.from(pipelineSessions)
 		.where(
@@ -53,8 +43,28 @@ export async function loadWaitingSessions(
 			),
 		)
 		.orderBy(desc(pipelineSessions.startedAt), desc(pipelineSessions.id));
-	const outcomes = await loadSessionOutcomes(db, rows, askedSince);
+}
+
+/**
+ * Every finished session that waits for somebody, newest first, however many finished since: its
+ * work is held, it parked a record that still waits, or it stopped to ask a person lately.
+ * @param db The web database.
+ * @param now The current time in milliseconds.
+ * @returns The session rows.
+ */
+export async function loadWaitingSessions(
+	db: WebDatabase,
+	now: number,
+): Promise<PipelineSessionRow[]> {
+	const askedSince = now - ASKED_DAYS * DAY_MS;
+	const rows = await finishedCandidates(db, askedSince);
+	const [outcomes, heldTasks] = await Promise.all([
+		loadSessionOutcomes(db, rows, askedSince),
+		loadHeldTasks(db, rows),
+	]);
 	return rows.filter(({ id }) => {
+		// A run that stopped halfway leaves held work that waits just as well.
+		if (heldTasks.has(id)) return true;
 		const kind = outcomes.get(id)?.kind;
 		return kind === 'ready_for_review' || kind === 'waits_for_decision';
 	});

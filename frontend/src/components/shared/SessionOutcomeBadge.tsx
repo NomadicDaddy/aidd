@@ -6,7 +6,7 @@ import { ParkedWorkBadge } from './ParkedWorkBadge.tsx';
 
 /**
  * What a session came to, in words: its outcome once it has one, its status until then. The parked
- * count stays beside every other badge; "Waits for a decision" already says it.
+ * count stays beside every other badge; "Needs your answer" already says it.
  * @param props.session The session to badge.
  */
 export function SessionOutcomeBadge({ session }: { session: PipelineSessionRecord }) {

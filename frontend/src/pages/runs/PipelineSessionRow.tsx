@@ -13,6 +13,7 @@ import { cn } from '../../lib/cn.ts';
 import { traceDataMovement } from '../../lib/dataMovementTrace.ts';
 import { formatActiveDuration, formatDate } from '../../lib/formatters.ts';
 import { pipelineProgressLabel } from '../../lib/pipelineProgress.ts';
+import { sessionTitle } from '../../lib/pipelineSessionOutcome.ts';
 import { isSessionActive, sessionStopUnavailableReason } from '../../lib/pipelineSessionStatus.ts';
 import {
 	containerHoverClass,
@@ -45,7 +46,7 @@ function SessionActions({
 	session,
 	showLifecycleControls,
 }: Pick<PipelineSessionRowProps, 'onStop' | 'session' | 'showLifecycleControls'>) {
-	const sessionContext = `${session.recipeName} (${session.projectName})`;
+	const sessionContext = `${sessionTitle(session)} (${session.projectName})`;
 	const stopBlockedReason = sessionStopUnavailableReason(session.status);
 	// The first Stop lets the run reach its iteration boundary; while it does, the same control is
 	// the explicit force stop that kills the run tree.
@@ -104,6 +105,7 @@ function SessionTitle({
 }: Pick<PipelineSessionRowProps, 'expanded' | 'onSelect' | 'onToggle' | 'selected' | 'session'>) {
 	// Single-step pipelines don't nest: no chevron, no step chip — the row stands alone.
 	const multiStep = isMultiStepSession(session);
+	const title = sessionTitle(session);
 	return (
 		<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
 			{/* The leading slot and the name are one group that cannot wrap internally: as separate
@@ -116,7 +118,7 @@ function SessionTitle({
 					{multiStep ? (
 						<Button
 							aria-expanded={expanded}
-							aria-label={`${expanded ? 'Collapse' : 'Expand'} steps for ${session.recipeName}`}
+							aria-label={`${expanded ? 'Collapse' : 'Expand'} steps for ${title}`}
 							className="px-1"
 							onClick={() => onToggle(session.id)}
 							size="compact"
@@ -129,10 +131,10 @@ function SessionTitle({
 				</span>
 				<ConsoleSelectionButton
 					className="truncate"
-					label={`Show ${session.recipeName} pipeline in Live Console`}
+					label={`Show ${title} pipeline in Live Console`}
 					onSelect={() => selectSession(onSelect, session)}
 					selected={selected}>
-					<span title={session.recipeName}>{session.recipeName}</span>
+					<span title={title}>{title}</span>
 				</ConsoleSelectionButton>
 			</div>
 			{multiStep && (

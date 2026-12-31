@@ -37,7 +37,7 @@ export const sessionOutcomePresentation: Readonly<
 		tone: 'amber',
 	},
 	waits_for_decision: {
-		label: 'Waits for a decision',
+		label: 'Needs your answer',
 		title: 'The session stopped at something only a person can decide.',
 		tone: 'amber',
 	},

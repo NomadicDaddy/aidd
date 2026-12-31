@@ -202,6 +202,8 @@ export interface PipelineSessionRecord {
 	durationMs: null | number;
 	errorMessage: null | string;
 	executionIdentities: PipelineExecutionIdentity[];
+	/** Held work nobody has landed, with the title of its one task; null when there is none. */
+	heldTask: { title: null | string } | null;
 	id: string;
 	/**
 	 * What the finished session came to, with the sentence that says so; null while it still runs.

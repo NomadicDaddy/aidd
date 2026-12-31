@@ -31,6 +31,16 @@ function endedShort({
 	};
 }
 
+function readyState({ behind, busy, destination }: PipelineSessionLook): LookState {
+	const stuck = behind || busy || destination === null;
+	return {
+		asks: true,
+		label: stuck ? 'Can’t land yet' : 'Ready for your look',
+		landable: true,
+		tone: 'amber',
+	};
+}
+
 /** Landed, waiting for an answer, stopped halfway, or ready. */
 export function lookState(look: PipelineSessionLook, session: PipelineSessionRecord): LookState {
 	if (look.landedAt !== null)
@@ -55,5 +65,5 @@ export function lookState(look: PipelineSessionLook, session: PipelineSessionRec
 			...(note === undefined ? {} : { note }),
 			tone: 'amber',
 		};
-	return { asks: true, label: 'Ready for your look', landable: true, tone: 'amber' };
+	return readyState(look);
 }

@@ -6,6 +6,8 @@ import { retryUnlessClientError } from '../api/retry.ts';
 // poll-justified: work landed on the command line sends no event, so a page that still waits for
 // it reads again.
 const WAITING_LOOK_POLL_MS = 60_000;
+/** "Land it" comes back by itself soon after the other run has ended. */
+const BUSY_LOOK_POLL_MS = 10_000;
 
 /** What there is to look at in an ended session's work; null when it held nothing. */
 export function useSessionLook(id: string | undefined, enabled: boolean) {
@@ -13,8 +15,11 @@ export function useSessionLook(id: string | undefined, enabled: boolean) {
 		enabled: enabled && id !== undefined,
 		queryFn: () => getPipelineSessionLook(id ?? ''),
 		queryKey: ['pipeline-session-look', id],
-		refetchInterval: (query) =>
-			query.state.data?.landedAt === null ? WAITING_LOOK_POLL_MS : false,
+		refetchInterval: (query) => {
+			const look = query.state.data;
+			if (look?.landedAt !== null) return false;
+			return look.busy ? BUSY_LOOK_POLL_MS : WAITING_LOOK_POLL_MS;
+		},
 		refetchIntervalInBackground: false,
 		retry: retryUnlessClientError,
 	});

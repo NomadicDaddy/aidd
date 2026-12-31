@@ -5,10 +5,11 @@ import { eq } from 'drizzle-orm';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import type { PipelineSessionRow } from '../../../backend/src/services/pipeline/types.ts';
 import type { RecipeStepDefinition } from '../../../backend/src/types.ts';
 import type { HeldRunPin } from '../../../shared/src/runs/held-pin.ts';
 
-import { runs as runsTable } from '../../../backend/src/db/schema.ts';
+import { pipelineSessions, runs as runsTable } from '../../../backend/src/db/schema.ts';
 import { canonicalProjectPath } from '../../../backend/src/paths.ts';
 import { readHeldPinFile } from '../../../shared/src/runs/held-pin-file.ts';
 import { commitFile, initProject } from '../../cli/_helpers/held-run-fixture.ts';
@@ -139,4 +140,20 @@ export function landLine(h: HeldPipeline): string {
 
 export function landFixture(h: HeldPipeline, pin: HeldRunPin) {
 	return { pin, projectDir: h.projectDir, root: dirname(h.projectDir) };
+}
+
+/** A session's row as it stands. */
+export async function rowOf(h: HeldPipeline, id: string): Promise<PipelineSessionRow> {
+	const [row] = await h.db.select().from(pipelineSessions).where(eq(pipelineSessions.id, id));
+	if (row === undefined) throw new Error(`no session ${id}`);
+	return row;
+}
+
+/** An ended session whose one step holds a commit and completed record `one`. */
+export async function heldSession(h: HeldPipeline): Promise<PipelineSessionRow> {
+	const session = await h.launch({ id: 'x', name: 'X', steps: [coding('first')] }, true);
+	await launched(h, 1);
+	await holdWork(h, 1, { file: 'first.txt', record: 'one' });
+	await ended(h, session.id, 'completed');
+	return rowOf(h, session.id);
 }

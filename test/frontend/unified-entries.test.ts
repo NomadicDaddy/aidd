@@ -71,6 +71,7 @@ function makeSession(overrides: Partial<PipelineSessionRecord> = {}): PipelineSe
 		durationMs: null,
 		errorMessage: null,
 		executionIdentities: [],
+		heldTask: null,
 		id: 'sess_1',
 		outcome: null,
 		parametersJson: '{}',

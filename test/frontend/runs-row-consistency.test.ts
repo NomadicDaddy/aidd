@@ -42,6 +42,7 @@ function renderPipelineRow(): string {
 		durationMs: 1_000,
 		errorMessage: null,
 		executionIdentities: [],
+		heldTask: null,
 		id: 'session-1',
 		outcome: { kind: 'done', parkedRecords: [], reason: 'Every step finished.' },
 		ownStepFailures: 0,

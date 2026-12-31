@@ -9,7 +9,6 @@ import { textareaClass } from '../../../lib/formStyles.ts';
 import {
 	isAnswered,
 	type LookAnswers,
-	progressLine,
 	type Verdict,
 	withText,
 	withVerdict,
@@ -24,8 +23,6 @@ import { PointCard } from './PointCard.tsx';
 
 interface LookPointsProps {
 	answers: LookAnswers;
-	/** False when this browser's storage refuses them. */
-	kept: boolean;
 	look: PipelineSessionLook;
 	onChange: (answers: LookAnswers) => void;
 	sessionId: string;
@@ -95,27 +92,8 @@ function prefillOf({ fault, text, title }: LookPoint): string {
 	return fault ? `${title.replace(/\.$/u, '')}: ${text}` : '';
 }
 
-function Progress({
-	answers,
-	kept,
-	points,
-}: { points: readonly LookPoint[] } & Pick<LookPointsProps, 'answers' | 'kept'>) {
-	if (points.length === 0 && answers.extra.length === 0) return null;
-	const ids = points.map(({ id }) => id);
-	return (
-		<p className="text-sm" role="status">
-			<span className="font-semibold text-foreground">{progressLine(answers, ids)}</span>
-			<span className="block text-muted-foreground">
-				{kept
-					? 'Saved in this browser'
-					: 'This browser can’t save your answers. They are lost when you close the page.'}
-			</span>
-		</p>
-	);
-}
-
 /** What a person judges in held work, with their answers. */
-export function LookPoints({ answers, kept, look, onChange, sessionId }: LookPointsProps) {
+export function LookPoints({ answers, look, onChange, sessionId }: LookPointsProps) {
 	const points = lookPoints(look);
 	// Once every point that stands here is answered, the others come by themselves.
 	const firstAnswered = (now: LookAnswers): boolean =>
@@ -158,7 +136,6 @@ export function LookPoints({ answers, kept, look, onChange, sessionId }: LookPoi
 				</Button>
 			) : null}
 			<ExtraPoints answers={answers} onChange={onChange} />
-			<Progress answers={answers} kept={kept} points={points} />
 		</section>
 	);
 }

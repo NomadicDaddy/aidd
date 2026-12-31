@@ -40,7 +40,7 @@ The live console streams output when the run has a readable log. That includes w
 
 ## Pipelines in the feed
 
-Recipe and skill launches appear as **Pipeline** or **Skill** rows alongside runs. Expand a multi-step pipeline to see its steps; a step that spawned a run can stream into the live console, and the **Report** link opens the session's full step-by-step report. A finished session's badge says what it waits for, such as **Ready for your look** or **Waits for a decision**, with the reason below it. **Look at it** opens what you have to judge. Runs that belong to a pipeline are shown inside their session rather than as separate top-level rows.
+Recipe and skill launches appear as **Pipeline** or **Skill** rows alongside runs. Expand a multi-step pipeline to see its steps; a step that spawned a run can stream into the live console, and the **Report** link opens the session's full step-by-step report. A finished session's badge says what it waits for, such as **Ready for your look** or **Needs your answer**, with the reason below it. **Stopped halfway** means it failed or was stopped, and what it had built is kept. **Look at it** opens what you have to judge. A session that holds the work of one task goes by that task's title. Runs that belong to a pipeline are shown inside their session rather than as separate top-level rows.
 
 ## Reviewing a result
 

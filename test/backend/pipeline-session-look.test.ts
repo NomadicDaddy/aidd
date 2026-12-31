@@ -1,13 +1,9 @@
 import type { SavedLook } from '../../shared/src/runs/look-list-file.ts';
 
-import { eq } from 'drizzle-orm';
 import { readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
-import type { PipelineSessionRow } from '../../backend/src/services/pipeline/types.ts';
-
-import { pipelineSessions } from '../../backend/src/db/schema.ts';
 import { sessionEvidence, sessionLook } from '../../backend/src/services/pipeline/sessionLook.ts';
 import { gitOutput } from '../../shared/src/lib/gitOutput.ts';
 import { landCommand } from '../../shared/src/runs/land-command.ts';
@@ -15,12 +11,9 @@ import { lookListPath, writeLook } from '../../shared/src/runs/look-list-file.ts
 import { parseLookList } from '../../shared/src/runs/look-list.ts';
 import { land, put } from '../cli/_helpers/publishing-fixture.ts';
 import {
-	coding,
-	ended,
 	type HeldPipeline,
-	holdWork,
+	heldSession,
 	landFixture,
-	launched,
 	pinOf,
 	withHeldPipeline,
 } from './_helpers/held-pipeline.ts';
@@ -38,20 +31,6 @@ const LIST = {
 	tests: [{ log: LOG, name: 'All tests', result: '3 passed' }],
 	verdict: 'It works.',
 };
-
-async function rowOf(h: HeldPipeline, id: string): Promise<PipelineSessionRow> {
-	const [row] = await h.db.select().from(pipelineSessions).where(eq(pipelineSessions.id, id));
-	if (row === undefined) throw new Error(`no session ${id}`);
-	return row;
-}
-
-async function heldSession(h: HeldPipeline): Promise<PipelineSessionRow> {
-	const session = await h.launch({ id: 'x', name: 'X', steps: [coding('first')] }, true);
-	await launched(h, 1);
-	await holdWork(h, 1, { file: 'first.txt', record: 'one' });
-	await ended(h, session.id, 'completed');
-	return rowOf(h, session.id);
-}
 
 async function saveList(h: HeldPipeline, list: unknown = LIST): Promise<void> {
 	const { base, head, runId } = await pinOf(h);
@@ -79,8 +58,11 @@ describe('the page of a session', () => {
 			const read = parseLookList(LIST);
 			expect(await sessionLook(h.db, row)).toEqual({
 				aiCoAuthors: [],
+				behind: false,
 				branch: pin.branch,
+				busy: false,
 				command: landCommand(row.projectPath, 'run_1'),
+				destination: { ref: 'refs/heads/main', tip: pin.base },
 				dir: pin.dir,
 				head: pin.head,
 				landedAt: null,
@@ -89,6 +71,7 @@ describe('the page of a session', () => {
 				problems: [],
 				recordChanges: [],
 				records: [{ description: '', id: 'one', title: 'one' }],
+				taskOpen: false,
 				unsaved: ['half.txt'],
 			});
 		});
@@ -181,7 +164,7 @@ describe('a file of the list', () => {
 		});
 	}, 60_000);
 
-	test('is refused when the list doesn’t name it, or it is gone', async () => {
+	test('is refused when the list doesn’t name it, when it is gone, and as a log that isn’t text', async () => {
 		await withHeldPipeline(async (h) => {
 			const row = await heldSession(h);
 			const gone = '.aidd/reports/evidence/one/gone.log';
@@ -195,6 +178,8 @@ describe('a file of the list', () => {
 			expect(await refused('.aidd/reports/evidence/one/other.log')).toBe(404);
 			expect(await refused('.aidd/project.json')).toBe(404);
 			expect(await refused(gone)).toBe(404);
+			await put(h.projectDir, 'reports/evidence/one/gone.log', 'PK\0\0');
+			expect(await refused(gone)).toBe(415);
 			expect(await refused(PICTURE)).toBeString();
 		});
 	}, 60_000);

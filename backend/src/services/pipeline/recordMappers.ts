@@ -60,10 +60,10 @@ export function toSessionRecord(
 	progress: SessionCounts,
 	found: Pick<
 		PipelineSessionRecord,
-		'activeTopLevelStep' | 'executionIdentities' | 'outcome' | 'parkedWorkRuns'
+		'activeTopLevelStep' | 'executionIdentities' | 'heldTask' | 'outcome' | 'parkedWorkRuns'
 	>,
 ): PipelineSessionRecord {
-	const { activeTopLevelStep, executionIdentities, outcome, parkedWorkRuns } = found;
+	const { activeTopLevelStep, executionIdentities, heldTask, outcome, parkedWorkRuns } = found;
 	return {
 		activeTopLevelStep,
 		completedAt: row.completedAt,
@@ -72,6 +72,7 @@ export function toSessionRecord(
 		errorMessage: shownError(row.errorMessage),
 		executionIdentities:
 			executionIdentities.length > 0 ? executionIdentities : sessionLaunchIdentities(row),
+		heldTask,
 		id: row.id,
 		outcome,
 		ownStepFailures: progress.ownFailures,

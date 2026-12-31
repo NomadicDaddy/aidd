@@ -1,8 +1,8 @@
 // The held write-back rule (Alice #102050): a held run's feature-record changes reach the canonical
 // store as a merged run's do, except that a record the run moved to `completed` is written back as
 // `blocked`, parked `held-for-review` with the branch pin. Its code hasn't reached main, so nothing
-// may read it as landed, and no run selects a `blocked` record, so nobody re-picks it. A person
-// completes it after `aidd land`, through `aidd records change`.
+// may read it as landed, and no run selects a `blocked` record, so nobody re-picks it. "Land it"
+// on the session's page completes it, and so does `aidd land --complete` after a landing by hand.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
@@ -32,8 +32,8 @@ function parseRecord(content: Buffer | null): Feature | undefined {
 function parkReason(pin: HeldRunPin): string {
 	const held = `held for review on ${pin.branch} at ${pin.head}`;
 	if (pin.session === undefined)
-		return `${held}; land it with aidd land, then complete it with aidd records change`;
-	return `${held} by pipeline session ${pin.session}; once the session ends, land it with the command its report gives, then complete it with aidd records change`;
+		return `${held}; land it with aidd land, then complete it with aidd land --complete`;
+	return `${held} by pipeline session ${pin.session}; once the session ends, land it on the session's page, which completes it too, or with the command its report gives`;
 }
 
 /** The record a held run completed, parked for review: never completed, passing or shipped. */

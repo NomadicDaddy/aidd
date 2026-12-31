@@ -2,12 +2,16 @@ import type { ReactNode } from 'react';
 
 import type { PipelineSessionLook } from '../../../api/types.ts';
 import type { LookState } from '../../../lib/lookState.ts';
+import type { Landing } from './LandBar.tsx';
 
-import { HeldWorkNote } from '../../../components/shared/HeldWorkNote.tsx';
 import { Button } from '../../../components/ui/button.tsx';
 import { CardHeader } from '../../../components/ui/card.tsx';
 import { useLookAnswers } from '../../../hooks/useLookAnswers.ts';
 import { formatDate } from '../../../lib/formatters.ts';
+import { landingObstacle } from '../../../lib/landing.ts';
+import { lookPoints } from '../../../lib/lookPoints.ts';
+import { EarlierAnswers } from './EarlierAnswers.tsx';
+import { LandBar } from './LandBar.tsx';
 import { LookFolds } from './LookFolds.tsx';
 import { EdgeCard, LookNote } from './LookNote.tsx';
 import { LookPoints } from './LookPoints.tsx';
@@ -48,22 +52,56 @@ function AfterLanding({
 	);
 }
 
-function Notes({
-	look: { landedAt, unsaved },
+/** Landed, and whether its task was closed with it. */
+function LandedNote({
+	landing,
+	look,
 	projectName,
-	state: { note },
-}: Pick<SessionLookViewProps, 'look' | 'projectName' | 'state'>) {
+}: Pick<SessionLookViewProps, 'landing' | 'look' | 'projectName'>) {
+	const { landedAt, taskOpen } = look;
+	if (landedAt === null) return null;
+	if (!taskOpen)
+		return (
+			<LookNote
+				title={`Done. This work is part of ${projectName} on this computer.`}
+				tone="emerald">
+				It landed {formatDate(landedAt)}. Publishing it is a question of its own.
+			</LookNote>
+		);
+	const { failed, land, pending, result } = landing;
+	const why = failed ? 'aidd didn’t answer.' : result?.detail;
+	return (
+		<LookNote
+			title={`The work is part of ${projectName}, but its task is still open.`}
+			tone="amber">
+			<p className="break-words whitespace-pre-line" role="status">
+				{why ? `Closing the task didn’t work: ${why}` : 'Nobody has closed the task yet.'}
+			</p>
+			<Button
+				className="mt-3"
+				disabled={pending}
+				onClick={() => land(look)}
+				size="touch"
+				variant="secondary">
+				{why ? 'Try again' : 'Close the task'}
+			</Button>
+		</LookNote>
+	);
+}
+
+function Notes({
+	landing,
+	look,
+	projectName,
+	state: { asks, note },
+}: Pick<SessionLookViewProps, 'landing' | 'look' | 'projectName' | 'state'>) {
+	const { unsaved } = look;
+	const obstacle = asks ? landingObstacle(look, projectName) : undefined;
 	const files =
 		unsaved.length === 1 ? 'one changed file is' : `${unsaved.length} changed files are`;
 	return (
 		<>
-			{landedAt === null ? null : (
-				<LookNote
-					title={`Done. This work is part of ${projectName} on this computer.`}
-					tone="emerald">
-					It landed {formatDate(landedAt)}. Publishing it is a question of its own.
-				</LookNote>
-			)}
+			<LandedNote landing={landing} look={look} projectName={projectName} />
 			{note === undefined ? null : (
 				<LookNote title={note.title} tone="amber">
 					{note.text}
@@ -75,6 +113,11 @@ function Notes({
 					the folder and the files.
 				</LookNote>
 			) : null}
+			{obstacle === undefined ? null : (
+				<LookNote title={obstacle.title} tone="amber">
+					{obstacle.text}
+				</LookNote>
+			)}
 		</>
 	);
 }
@@ -94,6 +137,7 @@ function About({ records }: Pick<PipelineSessionLook, 'records'>) {
 interface SessionLookViewProps {
 	/** The session's own report, shown in the last fold. */
 	children: ReactNode;
+	landing: Landing;
 	look: PipelineSessionLook;
 	projectName: string;
 	sessionId: string;
@@ -102,34 +146,39 @@ interface SessionLookViewProps {
 
 /** What to look at in a session's work, then everything else about it in folds. */
 export function SessionLookView(props: SessionLookViewProps) {
-	const { children, look, sessionId, state } = props;
+	const { children, landing, look, projectName, sessionId, state } = props;
 	const { answers, change, kept } = useLookAnswers(sessionId, look.head);
-	const { branch, command, head, landedAt, records } = look;
+	const { command, head, landedAt, records } = look;
 	const landed = landedAt !== null;
 	const done = () => change({ ...answers, afterLandingDone: true });
 	return (
-		<>
+		// The bar at the bottom never covers the field or button one is in.
+		<div className="space-y-5 [&_button]:scroll-mb-36 [&_textarea]:scroll-mb-36">
 			<About records={records} />
 			<Notes {...props} />
+			{landed ? null : <EarlierAnswers head={head} sessionId={sessionId} />}
 			{landed && !answers.afterLandingDone ? (
 				<AfterLanding look={look} onDone={done} />
 			) : null}
 			{state.asks ? (
-				<LookPoints
-					answers={answers}
-					kept={kept}
-					look={look}
-					onChange={change}
-					sessionId={sessionId}
-				/>
+				<LookPoints answers={answers} look={look} onChange={change} sessionId={sessionId} />
 			) : null}
 			{landed ? null : <AfterLanding look={look} />}
-			{command === null || !state.landable ? null : (
-				<HeldWorkNote held={{ branch, command }} />
-			)}
-			<LookFolds look={look} source={{ head, sessionId }}>
+			<LookFolds
+				command={state.landable ? command : null}
+				look={look}
+				source={{ head, sessionId }}>
 				{children}
 			</LookFolds>
-		</>
+			<LandBar
+				answers={answers}
+				kept={kept}
+				landing={landing}
+				look={look}
+				points={lookPoints(look)}
+				projectName={projectName}
+				state={state}
+			/>
+		</div>
 	);
 }

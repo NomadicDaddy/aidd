@@ -1,13 +1,29 @@
+import type { LandRefusal } from 'aidd-shared/runs/land-report';
 import type { LookList } from 'aidd-shared/runs/look-list';
 import type { AiCoAuthor, RecordChange } from 'aidd-shared/runs/look-types';
+
+/** What became of "Land it". */
+export interface SessionLanding {
+	/** aidd's own words for a refusal, or for why the task is still open. */
+	detail: string;
+	landed: boolean;
+	refusal: 'failed' | 'question' | 'unsaved' | LandRefusal | null;
+	taskOpen: boolean;
+}
 
 /** What a person looks at in a session's held work, and after it has landed. */
 export interface PipelineSessionLook {
 	/** Null when git could not read the commits. */
 	aiCoAuthors: AiCoAuthor[] | null;
+	/** The project has moved on: its version isn't part of this one anymore. */
+	behind: boolean;
 	branch: string;
+	/** Another run works in the project. */
+	busy: boolean;
 	/** Null once the work has landed. */
 	command: null | string;
+	/** Where it would land; null when no branch is checked out there, or once it has landed. */
+	destination: { ref: string; tip: string } | null;
 	dir: string;
 	head: string;
 	landedAt: null | string;
@@ -19,6 +35,8 @@ export interface PipelineSessionLook {
 	recordChanges: RecordChange[];
 	/** The tasks the work completed. */
 	records: { description: string; id: string; title: string }[];
+	/** The work has landed, and its task is still open. */
+	taskOpen: boolean;
 	/** Files the last run left uncommitted in the held copy. */
 	unsaved: string[];
 }

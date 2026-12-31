@@ -69,6 +69,7 @@ function report(
 			durationMs: null,
 			errorMessage: null,
 			executionIdentities: [],
+			heldTask: null,
 			id: 'pipeline-session',
 			outcome: null,
 			parametersJson: '{}',
@@ -213,20 +214,17 @@ describe('pipeline step tree order', () => {
 	});
 
 	test('all three UI surfaces consume the shared corrected row model', async () => {
-		const [desktopRows, mobileRows, reportPage, rowModel] = await Promise.all([
+		const [desktopRows, mobileRows, sessionBody, rowModel] = await Promise.all([
 			readFile(join(FRONTEND_SRC, 'pages', 'runs', 'PipelineStepTableRows.tsx'), 'utf8'),
 			readFile(join(FRONTEND_SRC, 'pages', 'runs', 'PipelineStepSubRows.tsx'), 'utf8'),
-			readFile(
-				join(FRONTEND_SRC, 'pages', 'pipelineSessions', 'PipelineSessionReportPage.tsx'),
-				'utf8',
-			),
+			readFile(join(FRONTEND_SRC, 'pages', 'pipelineSessions', 'SessionBody.tsx'), 'utf8'),
 			readFile(join(FRONTEND_SRC, 'pages', 'runs', 'pipelineStepSubRowModel.ts'), 'utf8'),
 		]);
 
 		expect(rowModel).toContain('const rows = buildStepRows(report.data)');
 		expect(desktopRows).toContain('usePipelineStepSubRows(sessionId)');
 		expect(mobileRows).toContain('usePipelineStepSubRows(sessionId)');
-		expect(reportPage).toContain('const rows = buildStepRows(report);');
-		expect(reportPage).toContain('{rows.map((row) =>');
+		expect(sessionBody).toContain('const rows = buildStepRows(report);');
+		expect(sessionBody).toContain('{rows.map((row) =>');
 	});
 });

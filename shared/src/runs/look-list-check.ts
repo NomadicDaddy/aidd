@@ -85,6 +85,17 @@ function noteProblems(list: LookList, { changed }: LookScope): string[] {
 	];
 }
 
+// A person's answer finds its point by the finding's title, and a log stands under its test's name.
+function repeatProblems({ findings, tests }: LookList): string[] {
+	const repeated = (names: string[]): string[] => gaps(names, names).twice;
+	return [
+		...repeated(findings.map(({ title }) => title)).map(
+			(title) => `two findings are called "${title}"`,
+		),
+		...repeated(tests.map(({ name }) => name)).map((name) => `two tests are called "${name}"`),
+	];
+}
+
 /** Every picture and log a list names, once. */
 export function namedFiles(list: LookList): string[] {
 	const named = [
@@ -141,6 +152,7 @@ export async function lookListProblems(list: LookList, scope: LookScope): Promis
 		...criteriaProblems(list, scope),
 		...pointProblems(list, scope),
 		...noteProblems(list, scope),
+		...repeatProblems(list),
 		...files.filter((problem) => problem !== undefined),
 	];
 }

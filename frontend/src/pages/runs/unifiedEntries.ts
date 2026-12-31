@@ -137,7 +137,7 @@ export function entryMatchesFilters(entry: UnifiedEntry, filters: UnifiedEntryFi
 	const haystack =
 		entry.kind === 'run'
 			? `${entry.run.id} ${entry.run.projectName} ${entry.run.projectPath} ${entry.run.mode} ${entry.run.status} ${entry.run.source} ${presentRunRecordInitiator(entry.run).label}`
-			: `${entry.session.id} ${entry.session.projectName} ${entry.session.projectPath} ${entry.session.recipeName} ${entry.session.status} ${isSkillSession(entry.session) ? 'skill' : 'pipeline'}`;
+			: `${entry.session.id} ${entry.session.projectName} ${entry.session.projectPath} ${entry.session.recipeName} ${entry.session.heldTask?.title ?? ''} ${entry.session.status} ${isSkillSession(entry.session) ? 'skill' : 'pipeline'}`;
 	return haystack.toLowerCase().includes(filters.query.toLowerCase());
 }
 

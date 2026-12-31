@@ -80,6 +80,10 @@ const exemptions: { file: string; why: string }[] = [
 	// exactly, and hand-rolling it meant the step id rendered in a different place and face than the
 	// same id does on every other surface. It uses CardHeader now, so it is scanned like the rest.
 	{ file: 'settings/ExecutionIdentityBadgeLabPage.tsx', why: 'per-example label in a grid' },
+	{
+		file: 'pipelineSessions/look/LandDialog.tsx',
+		why: 'dialog title, wired to aria-labelledby',
+	},
 	{ file: 'skills/SkillImportDialog.tsx', why: 'dialog title, wired to aria-labelledby' },
 	{ file: 'dashboard/DirectorQueueCard.tsx', why: 'per-suggestion row title inside a list' },
 	{

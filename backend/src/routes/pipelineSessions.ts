@@ -4,6 +4,8 @@ import type { WebContext } from '../context.ts';
 
 import { HttpError } from '../services/errors.ts';
 
+const COMMIT = '^[0-9a-f]{40}([0-9a-f]{24})?$';
+
 export function createPipelineSessionsRoutes(context: WebContext) {
 	return new Elysia({ prefix: '/api/v1/pipeline-sessions' })
 		.get('/active-count', async () => ({
@@ -57,6 +59,33 @@ export function createPipelineSessionsRoutes(context: WebContext) {
 				return { evidence };
 			},
 			{ params: t.Object({ id: t.String() }), query: t.Object({ path: t.String() }) },
+		)
+		.post(
+			'/:id/land',
+			// Behind the same guards as launching a run. A refusal is an answer: the page has words for
+			// each, and shows the work as it is now.
+			async ({ body, params }) => {
+				const landing = await context.pipelineService.landWork(
+					params.id,
+					body,
+					context.rootDir,
+				);
+				if (landing === undefined)
+					throw new HttpError(`Pipeline session not found: ${params.id}`, 404);
+				return { landing };
+			},
+			{
+				body: t.Object({
+					destination: t.Nullable(
+						t.Object({
+							ref: t.String({ pattern: '^refs/heads/' }),
+							tip: t.String({ pattern: COMMIT }),
+						}),
+					),
+					head: t.String({ pattern: COMMIT }),
+				}),
+				params: t.Object({ id: t.String() }),
+			},
 		)
 		.post(
 			'/:id/stop',

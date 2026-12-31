@@ -23,6 +23,7 @@ function makeSession(overrides: Partial<PipelineSessionRecord> = {}): PipelineSe
 		durationMs: null,
 		errorMessage: null,
 		executionIdentities: [],
+		heldTask: null,
 		id: 'pipe_live',
 		outcome: null,
 		parametersJson: '{}',
@@ -138,11 +139,11 @@ describe('pipeline live progress coherence', () => {
 		);
 		expect(listHook).not.toContain('refetchInterval');
 
-		const [row, consoleSummary, sessionSummary, reportPage, stepSummary] = await Promise.all([
+		const [row, consoleSummary, sessionSummary, sessionBody, stepSummary] = await Promise.all([
 			frontendSource('pages/runs/PipelineSessionRow.tsx'),
 			frontendSource('pages/runs/PipelineConsoleSummary.tsx'),
 			frontendSource('pages/pipelineSessions/SessionSummaryCard.tsx'),
-			frontendSource('pages/pipelineSessions/PipelineSessionReportPage.tsx'),
+			frontendSource('pages/pipelineSessions/SessionBody.tsx'),
 			frontendSource('pages/pipelineSessions/pipelineSessionSummary.ts'),
 		]);
 		expect(row).toContain('pipelineProgressLabel(session)');
@@ -150,16 +151,16 @@ describe('pipeline live progress coherence', () => {
 		expect(sessionSummary).toContain('completedTopLevelSteps');
 		expect(sessionSummary).toContain('pipelineActiveStepLabel(report.session)');
 		expect(sessionSummary).toContain('pipelineStepsCompletedLabel(report.session)');
-		// The solid tone follows the badge ("Waits for a decision" amber, never green),
+		// The solid tone follows the badge ("Needs your answer" amber, never green),
 		// whatever line breaks the formatter puts inside the index expression.
 		expect(sessionSummary.replaceAll(/\s+/gu, '')).toContain(
 			'toneSolid[sessionBadge(report.session).tone]',
 		);
 		expect(sessionSummary).not.toContain('className="h-full rounded-full bg-accent"');
-		expect(reportPage).toContain('pipelineSessionStepSummary(report.session)');
+		expect(sessionBody).toContain('pipelineSessionStepSummary(report.session)');
 		expect(stepSummary).toContain('session.activeTopLevelStep');
 		expect(stepSummary).toContain('session.completedTopLevelSteps');
-		for (const source of [row, consoleSummary, sessionSummary, reportPage, stepSummary]) {
+		for (const source of [row, consoleSummary, sessionSummary, sessionBody, stepSummary]) {
 			expect(source).not.toContain('currentStepIndex');
 		}
 	});

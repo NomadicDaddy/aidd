@@ -22,6 +22,7 @@ function session(
 		durationMs: 1_000,
 		errorMessage: null,
 		executionIdentities: [],
+		heldTask: null,
 		id: `pipe_${kind}`,
 		outcome: kind === null ? null : { kind, parkedRecords: [], reason },
 		ownStepFailures: 0,
@@ -41,7 +42,9 @@ function session(
 	};
 }
 
-const held = session('ready_for_review', 'Built, and kept apart until somebody has looked at it.');
+const held = session('ready_for_review', 'Built, and kept apart until somebody has looked at it.', {
+	heldTask: { title: 'Sort the list' },
+});
 const waits = session('waits_for_decision', 'add-login is parked: no app.', { parkedWorkRuns: 1 });
 const failed = session('failed', 'Step "Review" failed: exit 2.', {
 	errorMessage: 'exit 2\nIts work was kept on aidd/run-1.',
@@ -57,7 +60,14 @@ describe('the words for a session', () => {
 		};
 		// Whatever waits for a person is amber.
 		expect(badge(held)).toEqual(['Ready for your look', 'amber']);
-		expect(badge(waits)).toEqual(['Waits for a decision', 'amber']);
+		// What a stopped or failed session had built waits as well, until it has landed.
+		for (const kind of ['stopped', 'failed', 'completed_with_failures'] as const) {
+			const status = kind;
+			const left = session(kind, 'Why.', { heldTask: { title: null }, status });
+			expect(badge(left)).toEqual(['Stopped halfway', 'amber']);
+			expect(badge({ ...left, heldTask: null })[0]).not.toBe('Stopped halfway');
+		}
+		expect(badge(waits)).toEqual(['Needs your answer', 'amber']);
 		expect(badge(session('no_work', 'None.'))).toEqual(['Nothing to build', 'neutral']);
 		expect(badge(session('done', '4 steps finished.'))).toEqual(['Done', 'emerald']);
 	});
@@ -75,7 +85,7 @@ describe('the words for a session', () => {
 	});
 
 	test('head the step count of a session that ended early', () => {
-		expect(pipelineSessionStepSummary(waits)).toStartWith('Waits for a decision: 1 of 4 steps');
+		expect(pipelineSessionStepSummary(waits)).toStartWith('Needs your answer: 1 of 4 steps');
 	});
 });
 
@@ -153,8 +163,8 @@ describe('the pages that show a session', () => {
 	test('the Runs table shows the outcome and its sentence', () => {
 		expect(pages.table).toContain('Ready for your look');
 		expect(pages.table).toContain('Built, and kept apart until somebody has looked at it.');
-		expect(pages.table).toContain('Waits for a decision');
-		// "Waits for a decision" already says what the parked count would.
+		expect(pages.table).toContain('Needs your answer');
+		// "Needs your answer" already says what the parked count would.
 		expect(pages.table).not.toContain('1 parked');
 		expect(pages.table).toContain('Its work was kept on aidd/run-1.');
 	});
@@ -163,6 +173,14 @@ describe('the pages that show a session', () => {
 		expect(pages.report).toContain('Ready for your look');
 		expect(pages.report).toContain('Built, and kept apart until somebody has looked at it.');
 		expect(pages.report).not.toContain('emerald');
+	});
+
+	test('held work goes by its task, any other session by its recipe', () => {
+		for (const page of [pages.table, pages.card]) {
+			expect(page).toContain('Look at it: Sort the list (');
+			expect(page).toMatch(/title="Sort the list"/u);
+			expect(page).toMatch(/title="Coding"/u);
+		}
 	});
 
 	test('only held work says "Look at it", on the Runs page and the Dashboard', () => {

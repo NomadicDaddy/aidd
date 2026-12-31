@@ -12,6 +12,7 @@ const session: PipelineSessionRecord = {
 	durationMs: 1_000,
 	errorMessage: null,
 	executionIdentities: [],
+	heldTask: null,
 	id: 'session-1',
 	outcome: null,
 	parametersJson: '{}',

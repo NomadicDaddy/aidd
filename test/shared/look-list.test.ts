@@ -132,6 +132,16 @@ describe('what a look list has to cover', () => {
 		]);
 	});
 
+	test('names a finding or a test that is there twice', async () => {
+		const [finding] = FULL.findings;
+		const [run] = FULL.tests;
+		const twice = { ...FULL, findings: [finding, finding], tests: [run, run] };
+		expect(await problemsOf(twice)).toEqual([
+			'two findings are called "Long names"',
+			'two tests are called "All tests"',
+		]);
+	});
+
 	test('is the records in the order given, none split up', async () => {
 		const other = { id: 'move-files', spec: '1. It moves.\n2. It stays.' };
 		const [first, second] = FULL.criteria;

@@ -13,6 +13,8 @@ export type {
 	MaturityWaiverDto,
 } from './types/maturity.ts';
 export type {
+	LandingStand,
+	LandSessionRequest,
 	PipelineActiveTopLevelStep,
 	PipelineExecutionIdentity,
 	PipelineHeldWork,
@@ -33,6 +35,8 @@ export type {
 	RecipeStepType,
 	RunHeldWork,
 	SessionEvidence,
+	SessionHeldTask,
+	SessionLanding,
 } from './types/pipeline.ts';
 export type {
 	ProjectReportEntryDto,

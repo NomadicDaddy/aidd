@@ -40,7 +40,7 @@ Fleet Maturity
 Recent Activity
 : recent runs and iterations across the fleet, with status, source, execution identity, duration, and a summary when recorded.
 Recent Sessions
-: finished pipeline sessions, each with what it came to and a sentence that says why. All that wait for you stand first, however old. When they are fewer than five, the newest others fill the rows up to five. **Ready for your look** has built work that is kept apart until it lands; **Look at it** opens what to judge. **Waits for a decision** has a run that parked its record or stopped to ask a person. Once the work has landed and no parked record waits anymore, the session counts as one of the others. A question it stopped to ask keeps it among the first for 14 days.
+: finished pipeline sessions, each with what it came to and a sentence that says why. All that wait for you stand first, however old. When they are fewer than five, the newest others fill the rows up to five. **Ready for your look** has built work that is kept apart until it lands; **Look at it** opens what to judge. **Stopped halfway** has work from a run that failed or was stopped. A session that holds work goes by the title of its task. **Needs your answer** has a run that parked its record or stopped to ask a person. Once the work has landed and no parked record waits anymore, the session counts as one of the others. A question it stopped to ask keeps it among the first for 14 days.
 
 The card layout starts locked. Unlock it from the page header to reorder cards, switch a card between half and full width, or resize its height. Lock it again when you're finished. Your order and sizes are saved in this browser.
 

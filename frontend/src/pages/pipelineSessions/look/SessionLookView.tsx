@@ -1,0 +1,130 @@
+import type { ReactNode } from 'react';
+
+import type { PipelineSessionLook } from '../../../api/types.ts';
+import type { LookState } from '../../../lib/lookState.ts';
+
+import { HeldWorkNote } from '../../../components/shared/HeldWorkNote.tsx';
+import { Button } from '../../../components/ui/button.tsx';
+import { CardHeader } from '../../../components/ui/card.tsx';
+import { useLookAnswers } from '../../../hooks/useLookAnswers.ts';
+import { formatDate } from '../../../lib/formatters.ts';
+import { LookFolds } from './LookFolds.tsx';
+import { EdgeCard, LookNote } from './LookNote.tsx';
+import { LookPoints } from './LookPoints.tsx';
+
+function AfterLanding({
+	look: { list },
+	onDone,
+}: {
+	look: PipelineSessionLook;
+	/** Offered once the work has landed. */
+	onDone?: () => void;
+}) {
+	const items = list?.afterLanding ?? [];
+	if (items.length === 0) return null;
+	return (
+		<EdgeCard label="after-landing-heading" tone="neutral">
+			<CardHeader className="mb-2" id="after-landing-heading" title="After it lands" />
+			<ul className="max-w-[75ch] space-y-3 text-sm leading-6">
+				{items.map(({ otherwise, todo }) => (
+					<li key={todo}>
+						<p className="break-words text-foreground">{todo}</p>
+						<p className="break-words text-muted-foreground">
+							If nobody does it: {otherwise}
+						</p>
+					</li>
+				))}
+			</ul>
+			{onDone === undefined ? null : (
+				<Button className="mt-3" onClick={onDone} size="touch" variant="secondary">
+					Done
+				</Button>
+			)}
+		</EdgeCard>
+	);
+}
+
+function Notes({
+	look: { landedAt, unsaved },
+	projectName,
+	state: { note },
+}: Pick<SessionLookViewProps, 'look' | 'projectName' | 'state'>) {
+	const files =
+		unsaved.length === 1 ? 'one changed file is' : `${unsaved.length} changed files are`;
+	return (
+		<>
+			{landedAt === null ? null : (
+				<LookNote
+					title={`Done. This work is part of ${projectName} on this computer.`}
+					tone="emerald">
+					It landed {formatDate(landedAt)}. It isn’t published; that is a question of its
+					own.
+				</LookNote>
+			)}
+			{note === undefined ? null : (
+				<LookNote title={note.title} tone="amber">
+					{note.text}
+				</LookNote>
+			)}
+			{unsaved.length > 0 ? (
+				<LookNote title="The run stopped before its last changes were saved." tone="amber">
+					Nothing is lost: {files} still in the separate copy. “Technical details” names
+					the folder and the files.
+				</LookNote>
+			) : null}
+		</>
+	);
+}
+
+function About({ records }: Pick<PipelineSessionLook, 'records'>) {
+	const texts = records.map(({ description }) => description).filter((text) => text !== '');
+	if (texts.length === 0) return null;
+	return (
+		<div className="max-w-[75ch] space-y-2 text-sm leading-6 break-words">
+			{texts.map((text) => (
+				<p key={text}>{text}</p>
+			))}
+		</div>
+	);
+}
+
+interface SessionLookViewProps {
+	/** The session's own report, shown in the last fold. */
+	children: ReactNode;
+	look: PipelineSessionLook;
+	projectName: string;
+	sessionId: string;
+	state: LookState;
+}
+
+/** What to look at in a session's work, then everything else about it in folds. */
+export function SessionLookView(props: SessionLookViewProps) {
+	const { children, look, sessionId, state } = props;
+	const { answers, change, kept } = useLookAnswers(sessionId, look.head);
+	const { branch, command, head, landedAt, records } = look;
+	const landed = landedAt !== null;
+	const done = () => change({ ...answers, afterLandingDone: true });
+	return (
+		<>
+			<About records={records} />
+			<Notes {...props} />
+			{landed && !answers.afterLandingDone ? (
+				<AfterLanding look={look} onDone={done} />
+			) : null}
+			{state.asks ? (
+				<LookPoints
+					answers={answers}
+					kept={kept}
+					look={look}
+					onChange={change}
+					sessionId={sessionId}
+				/>
+			) : null}
+			{landed ? null : <AfterLanding look={look} />}
+			{command === null ? null : <HeldWorkNote held={{ branch, command }} />}
+			<LookFolds look={look} source={{ head, sessionId }}>
+				{children}
+			</LookFolds>
+		</>
+	);
+}

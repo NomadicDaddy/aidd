@@ -1,4 +1,6 @@
 import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
+import type { LookList } from 'aidd-shared/runs/look-list';
+import type { AiCoAuthor, RecordChange } from 'aidd-shared/runs/look-types';
 
 /**
  * 'stopping' is a session whose Stop was asked for while a run it owns was still working: the run
@@ -163,6 +165,37 @@ export interface PipelineHeldWork {
 	branch: string;
 	/** The `aidd land` command for it. */
 	command: string;
+}
+
+/** What a person looks at in a session's held work, and after it has landed. */
+export interface PipelineSessionLook {
+	/** The held commits that name an AI as co-author; null when git could not read them. */
+	aiCoAuthors: AiCoAuthor[] | null;
+	branch: string;
+	/** The `aidd land` command; null once the work has landed. */
+	command: null | string;
+	/** The folder of the held copy. */
+	dir: string;
+	head: string;
+	landedAt: null | string;
+	/** The list for exactly this version, or null when the last step left none that can be shown. */
+	list: LookList | null;
+	madeAt: null | string;
+	/** Why there is no list. */
+	problems: string[];
+	recordChanges: RecordChange[];
+	/** The tasks the work completed. */
+	records: { description: string; id: string; title: string }[];
+	/** Files the last run left uncommitted in the held copy. */
+	unsaved: string[];
+}
+
+/** A picture (as a data URL) or a log that a session's list names. */
+export interface SessionEvidence {
+	content: string;
+	kind: 'picture' | 'text';
+	/** Only the end of a long log is there. */
+	truncated: boolean;
 }
 
 /** Where a finished run's work waits on a held branch, as its details show it. */

@@ -8,7 +8,7 @@ import { languageForPath } from '../git/repoLanguages.ts';
 
 const maxImageFileBytes = 12 * 1024 * 1024;
 
-function imageMediaTypeForPath(path: string): null | string {
+export function imageMediaTypeForPath(path: string): null | string {
 	switch (extname(path).toLowerCase()) {
 		case '.avif':
 			return 'image/avif';

@@ -165,6 +165,15 @@ describe('the pages that show a session', () => {
 		expect(pages.report).not.toContain('emerald');
 	});
 
+	test('only held work says "Look at it", on the Runs page and the Dashboard', () => {
+		for (const page of [pages.table, pages.card]) {
+			const links = [...page.matchAll(/aria-label="Look at it: [^"]*"[^>]*href="([^"]*)"/gu)];
+			expect(new Set(links.map((link) => link[1]))).toEqual(
+				new Set([`/pipeline-sessions/${held.id}`]),
+			);
+		}
+	});
+
 	test('the Dashboard card lists the finished sessions, each with a link', () => {
 		for (const { id, outcome } of [held, waits, failed]) {
 			expect(pages.card).toContain(`href="/pipeline-sessions/${id}"`);
@@ -184,8 +193,11 @@ describe('the pages that show a session', () => {
 	});
 
 	test('the card lists all that waits first and once, then fills up to five', () => {
+		// The title of each row; one that waits for a look has a second link, "Look at it".
 		const order = (html: string) =>
-			[...html.matchAll(/href="\/pipeline-sessions\/([^"]+)"/gu)].map((match) => match[1]);
+			[...html.matchAll(/title="[^"]*" href="\/pipeline-sessions\/([^"]+)"/gu)].map(
+				(match) => match[1],
+			);
 		expect(order(pages.crowded)).toEqual([
 			held.id,
 			waits.id,

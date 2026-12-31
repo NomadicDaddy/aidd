@@ -125,6 +125,28 @@ describe('a record whose own file stays as it was', () => {
 		expect(recordChanges({ [pathOf('a')]: changed() }, NONE)).toEqual([]);
 	});
 
+	test('names a field once when the roadmap repeats it', () => {
+		const texts = {
+			...roadmap({ features: { a: {} } }, { features: { a: { dependencies: ['b'] } } }),
+			[pathOf('a')]: changed({ title: 'A' }, { dependencies: ['b'], title: 'A' }),
+		};
+		expect(recordChanges(texts, NONE)[0]?.fields.map(({ field }) => field)).toEqual([
+			'dependencies',
+		]);
+	});
+
+	test('is compared as a whole when it is not JSON', () => {
+		const texts = { [pathOf('a')]: { after: '{"title":"A"}', before: '{ torn' } };
+		expect(recordChanges(texts, NONE)[0]).toMatchObject({
+			fields: [
+				{ after: 'A', before: '', field: 'title' },
+				{ after: '', before: '{ torn', field: 'whole file' },
+			],
+			kind: 'changed',
+			title: 'A',
+		});
+	});
+
 	test('comes with its place when it is new', () => {
 		const texts = {
 			...roadmap({ features: {} }, entry),

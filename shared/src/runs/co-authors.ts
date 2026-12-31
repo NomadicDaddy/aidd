@@ -3,15 +3,9 @@
 // project without that hook still learns of it before the work lands. The others are known only by
 // the names and addresses their tools write, so that a person called Devin stays a person.
 
-import { gitOutput } from '../lib/gitOutput.ts';
+import type { AiCoAuthor } from './look-types.ts';
 
-/** A commit that credits an AI, with the line that does. */
-export interface AiCoAuthor {
-	ai: string;
-	commit: string;
-	line: string;
-	subject: string;
-}
+import { gitOutput } from '../lib/gitOutput.ts';
 
 const CO_AUTHOR = /^[ \t]*co-authored-by[ \t]*:[ \t"']*(.*)$/iu;
 

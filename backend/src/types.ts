@@ -16,6 +16,7 @@ export type {
 	PipelineActiveTopLevelStep,
 	PipelineExecutionIdentity,
 	PipelineHeldWork,
+	PipelineSessionLook,
 	PipelineSessionRecord,
 	PipelineSessionReport,
 	PipelineSessionStatus,
@@ -31,6 +32,7 @@ export type {
 	RecipeStepOnFailure,
 	RecipeStepType,
 	RunHeldWork,
+	SessionEvidence,
 } from './types/pipeline.ts';
 export type {
 	ProjectReportEntryDto,

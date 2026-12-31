@@ -12,6 +12,7 @@ const CALL = /\blandCommand\(/gu;
 // Each file's calls, with why each may name the command while a session can still be running.
 const CHECKED: Record<string, string[]> = {
 	'backend/src/services/pipeline/heldWork.ts': ['only once the session is no longer active'],
+	'backend/src/services/pipeline/sessionLook.ts': ['only once the session is no longer active'],
 	'backend/src/services/run/runHeld.ts': ['only for a run outside a session'],
 	'cli/src/orchestrator/run/finalization-outcome.ts': ['only for a run outside a session'],
 	'cli/src/orchestrator/run/hold-finalize.ts': [

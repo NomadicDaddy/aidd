@@ -38,6 +38,26 @@ export function createPipelineSessionsRoutes(context: WebContext) {
 			},
 			{ params: t.Object({ id: t.String() }) },
 		)
+		.get(
+			'/:id/look',
+			async ({ params }) => {
+				const look = await context.pipelineService.getLook(params.id);
+				if (look === undefined)
+					throw new HttpError(`Pipeline session not found: ${params.id}`, 404);
+				return { look };
+			},
+			{ params: t.Object({ id: t.String() }) },
+		)
+		.get(
+			'/:id/evidence',
+			async ({ params, query }) => {
+				const evidence = await context.pipelineService.getEvidence(params.id, query.path);
+				if (evidence === undefined)
+					throw new HttpError(`Pipeline session not found: ${params.id}`, 404);
+				return { evidence };
+			},
+			{ params: t.Object({ id: t.String() }), query: t.Object({ path: t.String() }) },
+		)
 		.post(
 			'/:id/stop',
 			// The first Stop lets the session's runs end at their iteration boundary and answers

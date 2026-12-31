@@ -10,7 +10,7 @@ import { disabledTooltipLabel } from './tooltipLabel.ts';
 const Tooltip = lazy(() => import('./tooltip.tsx').then((module) => ({ default: module.Tooltip })));
 
 type ButtonVariant = 'danger' | 'ghost' | 'primary' | 'secondary';
-export type ButtonSize = 'compact' | 'default' | 'icon' | 'toolbar';
+export type ButtonSize = 'compact' | 'default' | 'icon' | 'toolbar' | 'touch';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 	children: ReactNode;
@@ -85,6 +85,8 @@ const sizes: Record<ButtonSize, string> = {
 	default: 'min-h-11 gap-2 px-3 text-sm max-sm:min-w-11 sm:h-9 sm:min-h-0',
 	icon: 'h-11 w-11 shrink-0 px-0 sm:h-9 sm:w-9',
 	toolbar: 'min-h-11 gap-2 px-3 text-sm max-sm:min-w-11 sm:h-10 sm:min-h-0',
+	/** 44px at every width, for the few buttons a whole page is about. */
+	touch: 'min-h-11 min-w-11 gap-2 px-4 text-sm',
 };
 
 /* A blocked action still carries its variant identity. A single replacement skin made primary and

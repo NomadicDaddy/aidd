@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 
-import type { PipelineSessionReport } from '../../api/types.ts';
+import type { PipelineSessionLook, PipelineSessionReport } from '../../api/types.ts';
 
 import { ApiError } from '../../api/client.ts';
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog.tsx';
@@ -13,16 +13,21 @@ import { HeldWorkNote } from '../../components/shared/HeldWorkNote.tsx';
 import { LoadingState } from '../../components/shared/LoadingState.tsx';
 import { PageHeader } from '../../components/shared/PageHeader.tsx';
 import { PageRail } from '../../components/shared/PageRail.tsx';
+import { Badge } from '../../components/ui/badge.tsx';
 import { Button, buttonClassName } from '../../components/ui/button.tsx';
 import { Card } from '../../components/ui/card.tsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.ts';
 import { useNow } from '../../hooks/useNow.ts';
 import { usePipelineSessionReport, usePipelineSessions } from '../../hooks/usePipelineSessions.ts';
+import { useSessionLook } from '../../hooks/useSessionLook.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
+import { formatDate } from '../../lib/formatters.ts';
+import { lookState } from '../../lib/lookState.ts';
 import { isSessionActive, sessionStopOutcomeMessage } from '../../lib/pipelineSessionStatus.ts';
 import { buildStepRows } from '../../lib/pipelineStepRows.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
 import { sectionCaptionClass } from '../../lib/typography.ts';
+import { SessionLookView } from './look/SessionLookView.tsx';
 import { pipelineSessionStepSummary } from './pipelineSessionSummary.ts';
 import { SessionSummaryCard } from './SessionSummaryCard.tsx';
 import { ExecutedStepRow, PendingStepRow } from './StepRows.tsx';
@@ -38,6 +43,8 @@ export function PipelineSessionReportPage() {
 	const stopPending = pipelineSessions.stopSession.isPending;
 	const sessionStatus = report?.session.status;
 	const canStop = sessionStatus !== undefined && isSessionActive(sessionStatus);
+	const lookQuery = useSessionLook(id, sessionStatus !== undefined && !canStop);
+	const look = lookQuery.data ?? null;
 	// While stopping, the second Stop is the explicit force stop that kills the run tree.
 	const force = sessionStatus === 'stopping';
 	const now = useNow(canStop);
@@ -128,11 +135,13 @@ export function PipelineSessionReportPage() {
 								{' '}
 								· {report.session.projectName}
 							</span>
+							{look === null ? null : <StateLine look={look} report={report} />}
 						</>
 					) : undefined
 				}
 				helpSlug="pipelines"
 				title={
+					taskTitle(look) ??
 					report?.session.recipeName ??
 					(reportQuery.isLoading ? 'Loading…' : 'Pipeline session')
 				}
@@ -155,15 +164,7 @@ export function PipelineSessionReportPage() {
 				</>
 			)}
 
-			{report && (
-				<>
-					<SessionSummaryCard now={now} report={report} />
-
-					{report.held ? <HeldWorkNote held={report.held} /> : null}
-
-					<StepsCard now={now} report={report} />
-				</>
-			)}
+			{report && <SessionBody lookQuery={lookQuery} now={now} report={report} />}
 
 			<ConfirmDialog
 				confirmLabel={force ? 'Force stop session' : 'Stop session'}
@@ -182,6 +183,63 @@ export function PipelineSessionReportPage() {
 				title={force ? 'Force stop pipeline session?' : 'Stop pipeline session?'}
 			/>
 		</PageRail>
+	);
+}
+
+/** The task's own title, when the work completed exactly one. */
+function taskTitle(look: null | PipelineSessionLook): string | undefined {
+	return look?.records.length === 1 ? look.records[0]?.title : undefined;
+}
+
+function StateLine({ look, report }: { look: PipelineSessionLook; report: PipelineSessionReport }) {
+	const { label, tone } = lookState(look, report.session);
+	const { completedAt } = report.session;
+	return (
+		<span className="mt-2 flex flex-wrap items-center gap-2">
+			<Badge tone={tone}>{label}</Badge>
+			{completedAt === null ? null : <span>Finished {formatDate(completedAt)}</span>}
+		</span>
+	);
+}
+
+interface SessionBodyProps {
+	lookQuery: ReturnType<typeof useSessionLook>;
+	now: number;
+	report: PipelineSessionReport;
+}
+
+/** What a person looks at in the session's work, or the plain report when it held none. */
+function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
+	const { data: look = null, error, isLoading, refetch } = lookQuery;
+	if (isLoading) return <LoadingState message="Loading what there is to look at…" />;
+	const { held, session } = report;
+	const summary = <SessionSummaryCard now={now} report={report} />;
+	const steps = <StepsCard now={now} report={report} />;
+	if (look !== null)
+		return (
+			<SessionLookView
+				key={look.head}
+				look={look}
+				projectName={session.projectName}
+				sessionId={session.id}
+				state={lookState(look, session)}>
+				{summary}
+				{steps}
+			</SessionLookView>
+		);
+	return (
+		<>
+			{error === null ? null : (
+				<ErrorState
+					error={error}
+					message="Could not load what there is to look at."
+					onRetry={() => void refetch()}
+				/>
+			)}
+			{summary}
+			{held ? <HeldWorkNote held={held} /> : null}
+			{steps}
+		</>
 	);
 }
 

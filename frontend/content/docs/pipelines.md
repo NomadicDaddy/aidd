@@ -23,7 +23,19 @@ Errors
 
 ## Holding the work for review
 
-Check **Hold for review** when you launch a recipe or a Director suggestion to keep its commits off the checked-out branch. Every step works on one separate branch, and the session ends with that branch waiting for someone to land it with `aidd land`. A failed step ends the session and leaves the earlier commits on the branch. Until you land it, the session's report shows the branch and the command to run. Some recipes can't be launched this way: those with shell, audit, interview or triumvirate steps or with hooks, and those that publish the work or change other projects. The checkbox is off for them and says which step is the reason.
+Check **Hold for review** when you launch a recipe or a Director suggestion to keep its commits off the checked-out branch. Every step works on one separate branch, and the session ends with that branch waiting for someone to land it with `aidd land`. A failed step ends the session and leaves the earlier commits on the branch. Until you land it, the session's page shows what to look at, and the command that lands it. Some recipes can't be launched this way: those with shell, audit, interview or triumvirate steps or with hooks, and those that publish the work or change other projects. The checkbox is off for them and says which step is the reason.
+
+## Looking at held work
+
+The page of a session that holds its work starts with the points a person has to judge:
+
+- **What is wrong** comes first: criteria the review calls not met, findings it left open, and a commit that names an AI as its co-author.
+- **What only you can judge** follows, each with its question and its pictures. When the run changed other tasks, their old and new texts are one point.
+- **What you can see** comes last: up to four things that are met and have a picture.
+
+Say **Good**, or say that something is wrong and write what. Press the same answer again to take it back. **Add another point** is for anything that isn't in the list. Your answers stay in this browser, for exactly this version of the work, and aren't sent anywhere.
+
+Everything else is in folds: what was built, what the review says, the tests, the changes to the task list, and the session's full report under **Technical details**. When the review left no list, the page asks one question: does it do what you asked? If the run waits for a decision, the page shows that and asks for no judgment yet. Once the work has landed, the page says so, with anything that is left to do.
 
 ## Starting a session
 

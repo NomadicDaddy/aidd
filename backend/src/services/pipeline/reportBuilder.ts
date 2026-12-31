@@ -3,7 +3,12 @@ import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import { and, asc, count, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
-import type { PipelineSessionRecord, PipelineSessionReport } from '../../types.ts';
+import type {
+	PipelineSessionLook,
+	PipelineSessionRecord,
+	PipelineSessionReport,
+	SessionEvidence,
+} from '../../types.ts';
 import type { RecipeService } from '../recipeService.ts';
 import type { PipelineSessionRow } from './types.ts';
 
@@ -20,6 +25,7 @@ import {
 	type PipelineIdentityIndexes,
 	type PipelineProgressIndexes,
 } from './sessionIndexes.ts';
+import { sessionEvidence, sessionLook } from './sessionLook.ts';
 import { loadSessionOutcomes } from './sessionOutcomes.ts';
 import { loadWaitingSessions } from './waitingSessions.ts';
 
@@ -98,6 +104,21 @@ export class ReportBuilder {
 
 	async listWaitingSessions(): Promise<PipelineSessionRecord[]> {
 		return (await this.toRecords(await loadWaitingSessions(this.db, Date.now()))).records;
+	}
+
+	/**
+	 * What there is to look at in a session's held or landed work.
+	 * @param id The session.
+	 * @returns Undefined for a session that isn't there, null for one with nothing to look at.
+	 */
+	async getLook(id: string): Promise<null | PipelineSessionLook | undefined> {
+		const row = await this.findSessionRow(id);
+		return row && sessionLook(this.db, row);
+	}
+
+	async getEvidence(id: string, path: string): Promise<SessionEvidence | undefined> {
+		const row = await this.findSessionRow(id);
+		return row && sessionEvidence(this.db, row, path);
 	}
 
 	async getReport(id: string): Promise<PipelineSessionReport | undefined> {

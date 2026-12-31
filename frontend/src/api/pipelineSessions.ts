@@ -1,7 +1,9 @@
 import type {
+	PipelineSessionLook,
 	PipelineSessionRecord,
 	PipelineSessionReport,
 	PipelineSessionStatus,
+	SessionEvidence,
 } from './types.ts';
 
 import { apiGet, apiSend } from './client.ts';
@@ -21,6 +23,22 @@ export async function getPipelineSessionReport(id: string): Promise<PipelineSess
 		`/api/v1/pipeline-sessions/${id}/report`,
 	);
 	return response.report;
+}
+
+/** What a person looks at in the session's held or landed work; null when it held nothing. */
+export async function getPipelineSessionLook(id: string): Promise<null | PipelineSessionLook> {
+	const response = await apiGet<{ look: null | PipelineSessionLook }>(
+		`/api/v1/pipeline-sessions/${id}/look`,
+	);
+	return response.look;
+}
+
+/** A picture or log the session's list names. */
+export async function getSessionEvidence(id: string, path: string): Promise<SessionEvidence> {
+	const response = await apiGet<{ evidence: SessionEvidence }>(
+		`/api/v1/pipeline-sessions/${id}/evidence?path=${encodeURIComponent(path)}`,
+	);
+	return response.evidence;
 }
 
 export async function listPipelineSessions(

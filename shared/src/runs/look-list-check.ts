@@ -85,7 +85,8 @@ function noteProblems(list: LookList, { changed }: LookScope): string[] {
 	];
 }
 
-function namedFiles(list: LookList): string[] {
+/** Every picture and log a list names, once. */
+export function namedFiles(list: LookList): string[] {
 	const named = [
 		...list.criteria.flatMap(({ pictures }) => pictures),
 		...list.findings.flatMap(({ pictures }) => pictures),

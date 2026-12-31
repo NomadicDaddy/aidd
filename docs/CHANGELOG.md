@@ -16,6 +16,11 @@ All notable public aidd releases are documented here.
     - A run started from a terminal now finds the app's configured port too, as one started from the panel already did, and a run on aidd itself finds the panel. **Nothing starts the app for such a run.** If it isn't running, the run is told that you have to start it first, and a record that needs a live check is parked.
     - Only a run that can owe a live check may start the app: a coding, todo, triumvirate or validate run. An audit or a directive run uses an app that already answers. When a declared app isn't running, it is told nothing about it, unless the panel tried to start the app and couldn't.
 
+- The page of a session that holds its work now asks what you have to judge. It shows what the review found wrong, what only you can say, and a few things with pictures, at most seven at first. You answer each with "Good" or "Something is wrong", and can add points of your own. Everything else, the old report included, stands in folds below.
+    - Your answers stay in your browser, for exactly this version of the work. They aren't sent anywhere yet: the page still names the command that lands the work.
+    - It also says when the run stopped halfway, when a question has to be answered first, when a commit names an AI as co-author, when changes were left unsaved, and what to do once the work has landed. Without a list it asks one question: "Does it do what you asked?"
+    - The Dashboard and the Runs page lead there with "Look at it".
+
 - A session that holds its work ends by listing what a person has to look at: each criterion as met, not met or for you to judge, with its pictures, the open findings, the test runs, and what to do once the work has landed. When the work changed other records, aidd keeps their texts from before and after, compares every field itself, and asks the step only for the reason. aidd checks the list against the records and saves it with the run's evidence for the exact commit it describes. A faulty list is saved as its reasons, and the held work stays ready either way. The file also names the held commits that credit an AI, such as Claude, Codex or Copilot, as a co-author. All bundled recipes that build something and can hold have the step; it runs only when something is held.
 
 ### Changed

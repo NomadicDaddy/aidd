@@ -90,3 +90,7 @@ Report the resolved project, canonical skill/source, intent, session and child r
 status, validation and actual deliverables. A heartbeat or successful POST proves neither useful
 progress nor completed work. Preserve failures, parked work and human decisions still needed;
 do not infer release or publication acceptance from a completed session.
+
+When the session's outcome is `ready_for_review`, its work waits for a person. Say "Ready for your
+look" with the address of its page, `<panel address>/pipeline-sessions/<session-id>`: that page shows
+what to look at. Don't list the points yourself, and never land the work unasked.

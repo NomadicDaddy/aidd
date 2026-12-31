@@ -7,6 +7,7 @@ import type { PipelineSessionRecord } from '../../api/types.ts';
 
 import { EmptyState } from '../../components/shared/EmptyState.tsx';
 import { SkeletonLines } from '../../components/shared/LoadingState.tsx';
+import { LookAtItLink } from '../../components/shared/LookAtItLink.tsx';
 import { OverflowScroller } from '../../components/shared/OverflowScroller.tsx';
 import { RelativeAge } from '../../components/shared/RelativeAge.tsx';
 import { SessionOutcomeBadge } from '../../components/shared/SessionOutcomeBadge.tsx';
@@ -56,6 +57,7 @@ function SessionRow({ session }: { session: PipelineSessionRecord }) {
 					{explanation.text}
 				</p>
 			)}
+			<LookAtItLink session={session} />
 		</li>
 	);
 }

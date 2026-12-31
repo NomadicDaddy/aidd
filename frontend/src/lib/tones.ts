@@ -122,6 +122,16 @@ export const toneBorder: Record<Tone, string> = {
 	violet: 'border-violet-300 dark:border-violet-700/60',
 };
 
+/** The left edge of a neutral card, strong enough to say by itself what kind of card it is. */
+export const toneEdge: Record<Tone, string> = {
+	amber: 'border-l-amber-700 dark:border-l-amber-400',
+	emerald: 'border-l-emerald-700 dark:border-l-emerald-400',
+	neutral: 'border-l-control-border',
+	red: 'border-l-red-700 dark:border-l-red-400',
+	teal: 'border-l-accent',
+	violet: 'border-l-violet-700 dark:border-l-violet-400',
+};
+
 /** Solid fill for dots, status pulses, and progress bars (theme-independent). */
 export const toneSolid: Record<Tone, string> = {
 	amber: 'bg-amber-500',

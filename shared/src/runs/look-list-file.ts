@@ -6,13 +6,13 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import type { AiCoAuthor } from './co-authors.ts';
 import type { HeldRunPin } from './held-pin.ts';
-import type { LookList } from './look-list.ts';
-import type { RecordChange } from './record-changes.ts';
+import type { AiCoAuthor, RecordChange } from './look-types.ts';
 
 import { writeFileAtomic } from '../lib/atomicWrite.ts';
 import { metadataPath } from '../metadata/paths.ts';
+import { readOptional } from '../metadata/records/snapshot.ts';
+import { type LookList, parseLookList } from './look-list.ts';
 
 /** What aidd keeps from the step: its list, or why there is none to show. */
 export interface SavedLook {
@@ -37,6 +37,22 @@ export function lookListPath(
 	{ head, runId }: Pick<HeldRunPin, 'head' | 'runId'>,
 ): string {
 	return metadataPath(projectDir, 'reports', 'evidence', 'runs', runId, 'look', `${head}.json`);
+}
+
+/** What was saved for this version, or undefined when the step left nothing. A list in another form
+ * than today's is as good as none, with that as the reason. */
+export async function readLook(
+	projectDir: string,
+	pin: Pick<HeldRunPin, 'head' | 'runId'>,
+): Promise<SavedLook | undefined> {
+	const text = await readOptional(lookListPath(projectDir, pin));
+	if (text === null) return undefined;
+	const { list, ...look } = JSON.parse(text.toString('utf8')) as SavedLook;
+	if (list === undefined) return look;
+	const read = parseLookList(list);
+	return read.kind === 'list'
+		? { ...look, list: read.list }
+		: { ...look, problems: read.problems };
 }
 
 /** Save what the step came to, in place of what an earlier try left for the same version. */

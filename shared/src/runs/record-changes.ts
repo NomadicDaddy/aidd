@@ -1,20 +1,7 @@
 // What held work changed in the project's records, field by field, worked out from their own texts.
 
 import type { RecordTexts } from './held-record-texts.ts';
-
-/** One field of a record. A missing side is an empty text; a value that isn't a text is JSON. */
-export interface FieldChange {
-	after: string;
-	before: string;
-	field: string;
-}
-
-export interface RecordChange {
-	fields: FieldChange[];
-	kind: 'changed' | 'new' | 'removed';
-	record: string;
-	title: string;
-}
+import type { FieldChange, RecordChange } from './look-types.ts';
 
 type Fields = Record<string, unknown>;
 
@@ -36,10 +23,16 @@ const COMPLETION = [
 	'summary',
 ];
 
+// A text that isn't JSON is compared as a whole.
 function parsed(text: null | string | undefined): Fields | undefined {
 	if (text === null || text === undefined) return undefined;
-	const value: unknown = JSON.parse(text);
-	return typeof value === 'object' && value !== null ? (value as Fields) : undefined;
+	const whole = { 'whole file': text };
+	try {
+		const value: unknown = JSON.parse(text);
+		return typeof value === 'object' && value !== null ? (value as Fields) : whole;
+	} catch {
+		return whole;
+	}
 }
 
 function shown(value: unknown): string {
@@ -143,7 +136,10 @@ export function recordChanges(texts: RecordTexts, known: KnownRecords): RecordCh
 		const change = changeOf(texts, id, known);
 		// A new or removed record comes and goes with its place in the roadmap.
 		if (change.kind !== 'changed') return change;
-		return { ...change, fields: [...change.fields, ...(moved.get(id) ?? [])] };
+		// aidd writes some fields, such as the dependencies, in both places.
+		const own = new Set(change.fields.map(({ field }) => field));
+		const place = (moved.get(id) ?? []).filter(({ field }) => !own.has(field));
+		return { ...change, fields: [...change.fields, ...place] };
 	});
 	const plan = fieldChanges(before, after, ['features']);
 	return [

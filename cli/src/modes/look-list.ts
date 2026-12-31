@@ -7,6 +7,7 @@ import type { ModeContext, ModeResult } from 'aidd-shared/modes/types';
 import type { AgentRunResult } from 'aidd-shared/orchestrator/result';
 import type { PromptPlan, RunPlan } from 'aidd-shared/plan/types';
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+import type { RecordChange } from 'aidd-shared/runs/look-types';
 
 import { heldForReview } from 'aidd-shared/metadata/features';
 import { specParts } from 'aidd-shared/metadata/records/spec-parts';
@@ -15,7 +16,7 @@ import { readRecordTexts } from 'aidd-shared/runs/held-record-texts';
 import { LOOK_LIST_SKILL, type LookList, parseLookList } from 'aidd-shared/runs/look-list';
 import { lookListProblems } from 'aidd-shared/runs/look-list-check';
 import { type SavedLook, writeLook } from 'aidd-shared/runs/look-list-file';
-import { type RecordChange, recordChanges } from 'aidd-shared/runs/record-changes';
+import { recordChanges } from 'aidd-shared/runs/record-changes';
 import { relative } from 'node:path';
 
 interface HeldRecord {

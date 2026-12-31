@@ -9,7 +9,6 @@ import type { PipelineSessionLook, PipelineSessionReport } from '../../api/types
 import { ApiError } from '../../api/client.ts';
 import { ConfirmDialog } from '../../components/shared/ConfirmDialog.tsx';
 import { ErrorState } from '../../components/shared/ErrorState.tsx';
-import { HeldWorkNote } from '../../components/shared/HeldWorkNote.tsx';
 import { LoadingState } from '../../components/shared/LoadingState.tsx';
 import { PageHeader } from '../../components/shared/PageHeader.tsx';
 import { PageRail } from '../../components/shared/PageRail.tsx';
@@ -209,11 +208,14 @@ interface SessionBodyProps {
 	report: PipelineSessionReport;
 }
 
-/** What a person looks at in the session's work, or the plain report when it held none. */
+/**
+ * What a person looks at in the session's work, or the plain report when it held none. When the look
+ * can't be loaded, no command to land is named: a question or unsaved changes may stand against it.
+ */
 function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 	const { data: look = null, error, isLoading, refetch } = lookQuery;
 	if (isLoading) return <LoadingState message="Loading what there is to look at…" />;
-	const { held, session } = report;
+	const { session } = report;
 	const summary = <SessionSummaryCard now={now} report={report} />;
 	const steps = <StepsCard now={now} report={report} />;
 	if (look !== null)
@@ -238,7 +240,6 @@ function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 				/>
 			)}
 			{summary}
-			{held ? <HeldWorkNote held={held} /> : null}
 			{steps}
 		</>
 	);

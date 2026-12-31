@@ -1,6 +1,9 @@
 import type { AuditApplicabilityRule } from 'aidd-shared/metadata/audit-freshness/not-applicable';
 import type { PromptPlan } from 'aidd-shared/plan/types';
 
+import { LOOK_LIST_SKILL } from 'aidd-shared/runs/look-list';
+
+import { lookListContract } from './look-list-contract.ts';
 import { commitsNothing } from './no-commit.ts';
 import { stringVariable } from './shared.ts';
 
@@ -186,6 +189,7 @@ Do NOT restate the suggestions or fleet summary in this marker; put the complete
 		// 73 even when the review completed correctly. This lightweight marker is that missing
 		// completion signal; aidd only checks it was emitted, so the body is a fixed flag.
 		const readonly = plan.customDirectiveReadonly === true;
+		if (readonly && plan.skillId === LOOK_LIST_SKILL) return lookListContract;
 		const closing = readonly
 			? 'This is a read-only directive: the findings or answer in your response ARE the deliverable. Do not commit, write files, or otherwise alter the repository. Emit the success marker only after delivering the full requested review or answer.'
 			: mutationClosing(plan);

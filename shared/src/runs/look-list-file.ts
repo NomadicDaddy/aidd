@@ -1,0 +1,44 @@
+// Where the look list of held work is kept: one file for the held run and the exact commit it was
+// made for, beside the project's other reports. Work that moved on has another file or none, so a
+// list is never taken for one of another version.
+
+import { mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+import type { ClaudeCoAuthor } from './co-authors.ts';
+import type { HeldRunPin } from './held-pin.ts';
+import type { LookList } from './look-list.ts';
+
+import { writeFileAtomic } from '../lib/atomicWrite.ts';
+import { metadataPath } from '../metadata/paths.ts';
+
+/** What aidd keeps from the step: its list, or why there is none to show. */
+export interface SavedLook {
+	base: string;
+	/** Read from the commits by aidd itself. Null when git could not read them. */
+	claudeCoAuthors: ClaudeCoAuthor[] | null;
+	head: string;
+	heldRun: string;
+	list?: LookList;
+	madeAt: string;
+	/** The run that handed the list back. */
+	madeBy: string | undefined;
+	/** Why the list can't be shown; missing when it can. */
+	problems?: string[];
+}
+
+/** The file for this version of the held work. */
+export function lookListPath(
+	projectDir: string,
+	{ head, runId }: Pick<HeldRunPin, 'head' | 'runId'>,
+): string {
+	return metadataPath(projectDir, 'reports', 'look', runId, `${head}.json`);
+}
+
+/** Save what the step came to, in place of what an earlier try left for the same version. */
+export async function writeLook(projectDir: string, look: SavedLook): Promise<string> {
+	const path = lookListPath(projectDir, { head: look.head, runId: look.heldRun });
+	await mkdir(dirname(path), { recursive: true });
+	await writeFileAtomic(path, `${JSON.stringify(look, null, '\t')}\n`);
+	return path;
+}

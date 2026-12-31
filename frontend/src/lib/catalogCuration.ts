@@ -47,6 +47,7 @@ export const RECIPE_SKILL_IDS: ReadonlySet<string> = new Set([
 	'feature-review',
 	'frontend-design-sweep',
 	'humanize-docs',
+	'look-list',
 	'onboarding-interview',
 	'refresh-project-artifacts',
 	'review-or-create-doc',

@@ -42,6 +42,16 @@
 			},
 			"name": "Document changes",
 			"stepType": "skill"
+		},
+		{
+			"configJson": {
+				"executionIntent": "review-only",
+				"skillId": "look-list"
+			},
+			"name": "List what to look at",
+			"onFailure": "continue",
+			"stepType": "skill",
+			"whenHeld": "only"
 		}
 	]
 }

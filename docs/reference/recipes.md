@@ -44,8 +44,9 @@ A session can hold its work for review instead of merging it. Check **Hold for r
 
 - **What it can run:** coding, validate, directive and skill steps. A launch is refused before anything runs when the recipe, or one it calls, has a shell, audit, interview or triumvirate step or a hook, because those work in the live checkout; the message names the step. A skill step is refused when its skill runs as an audit (`aidd-run: audit` in its `SKILL.md` metadata) or declares a change outside the project (`aidd-outside-project`, followed by what it does, such as `publishes the work`). So is one whose skill can't be read. The run checks its skill again as it starts, in case it changed while the run was queued. aidd knows only what a skill declares, so declare it in a skill of your own that pushes, publishes or edits another project. A step behind a `when` counts too. So does a project with no commit, and a metadata-only session. Each step is checked again as it starts, so a recipe edited after the launch can't bring in a step the hold doesn't allow, and a session that doesn't hold refuses a step that must.
 - **Publishing and the Spernakit dance:** `ship-changes` can't hold, because its last step opens a pull request, and neither dance recipe can, because the dance changes other projects. To review before shipping, hold the recipe that makes the changes, land it with `aidd land`, then launch `ship-changes`.
-- **Steps to leave out:** `"whenHeld": "skip"` skips a step in a session that holds, and its report says what to run after landing. `remediate-bugs` and `remediate-audit-findings` skip **Consolidate features** this way. `"whenHeld": "only"` does the opposite: the step runs only in a session that holds and has held something by the time the step is reached. Every other session records it as skipped, with the reason. Both remediation recipes end with **Document changes** this way. A step under an `only` reference follows it, and a `hold` there neither makes a session hold nor makes one that doesn't refuse to start. Neither value can be set on a step that also has `hold`. The recipe's page shows **Not when held** or **Only when held** beside such a step's type.
-- **A failed step:** until something is held, the step's own retries and `onFailure` apply as usual. Once there is a hold, or a run's work was kept without one, a failed step ends the session whatever `retryCount` and `onFailure` say, since anything after it would build on a branch whose last step failed. A run that finished but left work aidd could not hold counts as a failed step. The worktree and the earlier commits stay, and the session's error says where they are and what the failed step left there. If recording a step's work was cut short, the error says that instead, with the `aidd land` command to check it.
+- **Steps to leave out:** `"whenHeld": "skip"` skips a step in a session that holds, and its report says what to run after landing. `remediate-bugs` and `remediate-audit-findings` skip **Consolidate features** this way. `"whenHeld": "only"` does the opposite: the step runs only in a session that holds and has held something by the time the step is reached. Every other session records it as skipped, with the reason. Both remediation recipes run **Document changes** this way. A step under an `only` reference follows it, and a `hold` there neither makes a session hold nor makes one that doesn't refuse to start. Neither value can be set on a step that also has `hold`. The recipe's page shows **Not when held** or **Only when held** beside such a step's type.
+- **A failed step:** until something is held, the step's own retries and `onFailure` apply as usual. Once there is a hold, or a run's work was kept without one, a failed step ends the session whatever `retryCount` and `onFailure` say, since anything after it would build on a branch whose last step failed. The one exception is a skill step with `"executionIntent": "review-only"` and `"onFailure": "continue"`: when it fails and the held worktree is exactly as it was, the step is recorded as skipped, with the reason, and the session goes on. A run that finished but left work aidd could not hold counts as a failed step. The worktree and the earlier commits stay, and the session's error says where they are and what the failed step left there. If recording a step's work was cut short, the error says that instead, with the `aidd land` command to check it.
+- **What to look at:** every bundled recipe that builds something and can hold ends with **List what to look at**. The step reads the finished branch and lists each criterion as met, not met or for a person to judge, with the pictures, the findings that are still open and the logs of the tests. aidd tells it which records and criteria to cover, checks the list, and saves it as `.aidd/reports/look/<held run>/<commit>.json`, so a list always belongs to one exact commit. When the list leaves out a criterion or names a file that isn't there, the file holds the reasons instead of the list, and the step still completes. aidd itself adds the commits that name Claude as a co-author.
 - **When it ends:** aidd takes the session's name off the hold, finishing any publication that was cut short, and `aidd land` can then land all the steps at once. If another run has the checkout at that moment, or a person has to settle the publication first, aidd tries again every 30 seconds and when the web app starts. The session then reads **Ready for your look**, or **Done** once the work has landed. `metrics.json` names the held run, branch, head and worktree under `held`, and until the work lands the session's report shows the branch and the command that lands it. A finished step's details show the branch, its head now and the worktree, and say when the step added nothing to the branch. A held run outside a session shows the command in its own details. If someone closes the hold with `aidd land --close-session` while the session is going, the session ends at its next step.
 
 Step config strings substitute `{name}` placeholders from the session's parameters. Alongside the recipe's own parameters and the built-in `{application}`, `{projectDir}`, and `{projectName}`, three reserved names resolve from the executing session and cannot be overridden by a recipe parameter of the same name:
@@ -84,34 +85,34 @@ To review a project's dependency updates, run the `dependency-updates` skill. It
 | `bug2feature`                               | bug2feature                                                                  | 2     | application                           |
 | `check-artifacts`                           | check-artifacts                                                              | 1     | none                                  |
 | `codebase-analysis`                         | codebase-analysis                                                            | 1     | application                           |
-| `coding`                                    | coding                                                                       | 4     | application, feature                  |
-| `coding-review-remediate-document-changes`  | coding, deep review, remediation, and change documentation                   | 4     | application, feature                  |
-| `coding-spirit-coderabbit-document-changes` | coding, spirit and CodeRabbit reviews, remediation, and change documentation | 6     | application, feature                  |
+| `coding`                                    | coding                                                                       | 5     | application, feature                  |
+| `coding-review-remediate-document-changes`  | coding, deep review, remediation, and change documentation                   | 5     | application, feature                  |
+| `coding-spirit-coderabbit-document-changes` | coding, spirit and CodeRabbit reviews, remediation, and change documentation | 7     | application, feature                  |
 | `deploy`                                    | deploy                                                                       | 8     | application, deployCommand, healthUrl |
 | `feature-consolidation-document-changes`    | feature consolidation and document changes                                   | 3     | application                           |
 | `feature-coverage-audit`                    | feature-coverage-audit                                                       | 1     | application                           |
-| `frontend-polish`                           | frontend polish                                                              | 12    | application, filterBy, filterValue    |
+| `frontend-polish`                           | frontend polish                                                              | 13    | application, filterBy, filterValue    |
 | `generate-application-features`             | generate application features                                                | 2     | application                           |
 | `generate-testing-scenarios`                | generate testing scenarios                                                   | 1     | application                           |
 | `interview`                                 | interview                                                                    | 9     | application                           |
-| `new-app-from-idea`                         | new-app-from-idea                                                            | 8     | application, stopBeforeImplementation |
+| `new-app-from-idea`                         | new-app-from-idea                                                            | 9     | application, stopBeforeImplementation |
 | `project-intake`                            | project-intake                                                               | 9     | application                           |
 | `project-reintake`                          | project-reintake                                                             | 2     | application                           |
 | `reconcile-project-artifacts`               | reconcile project artifacts                                                  | 2     | application                           |
-| `remediate-audit-findings`                  | remediate audit findings                                                     | 4     | application, filterBy, filterValue    |
-| `remediate-bugs`                            | remediate bugs                                                               | 4     | application, filterBy, filterValue    |
+| `remediate-audit-findings`                  | remediate audit findings                                                     | 5     | application, filterBy, filterValue    |
+| `remediate-bugs`                            | remediate bugs                                                               | 5     | application, filterBy, filterValue    |
 | `ship-changes`                              | ship changes                                                                 | 4     | application                           |
 | `spernakit-dance`                           | spernakit dance                                                              | 2     | templateVersion                       |
 | `spernakit-dance-resume`                    | spernakit dance (resume)                                                     | 1     | resumeArgs                            |
 | `spernakit-propagate`                       | spernakit propagate                                                          | 12    | application, version                  |
 | `spernakit-replatform-assessment`           | spernakit-replatform-assessment                                              | 7     | application                           |
 | `spernakit-test-and-remediate`              | spernakit test and remediate                                                 | 3     | none                                  |
-| `test-and-remediate`                        | test and remediate                                                           | 5     | application                           |
+| `test-and-remediate`                        | test and remediate                                                           | 6     | application                           |
 | `test-application-chaos`                    | test application (chaos)                                                     | 2     | application                           |
 | `test-application-scenarios`                | test application (scenarios)                                                 | 2     | application                           |
 | `triumvirate-coding-document-changes`       | triumvirate coding and document changes                                      | 2     | application                           |
 | `ui-redesign`                               | ui redesign                                                                  | 3     | application                           |
-| `update-application-documentation`          | update application documentation                                             | 4     | application                           |
+| `update-application-documentation`          | update application documentation                                             | 5     | application                           |
 
 ## Recipes
 
@@ -219,12 +220,13 @@ Default coding run using the selected launch CLI: code the selected work, review
 
 - **Name:** coding
 - **Parameters:** application, feature (default empty — selects normal backlog work)
-- **Steps:** 4
+- **Steps:** 5
 
 1. `aidd-cli` - Run coding (feature: {feature})
 2. `skill` - Spirit review (skillId: spirit)
 3. `aidd-cli` - Remediate spirit findings (maxIterations: 1; prompt: Review the change set the spirit review covered — the working tree plus any commits produced earlier in this pipeline — and the immediately preceding spirit findings for {application}. Remediate every confirmed finding that is reasonable, applicable, and within the reviewed change's scope ...)
 4. `skill` - Document changes (args: {application}; skillId: document-changes)
+5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 The review step takes no args. `spirit` accepts `spirit [boundary] [focus]`, so passing an application name would make it look for a ref or path with that name. With no args it resolves the change set itself, including the working tree and the commits step 1 produced. `document-changes` accepts `document-changes [app]`, so that step keeps `{application}`.
 
@@ -234,12 +236,13 @@ Run coding, perform a deep review, remediate every confirmed and applicable find
 
 - **Name:** coding, deep review, remediation, and change documentation
 - **Parameters:** application, feature (default empty — selects normal backlog work)
-- **Steps:** 4
+- **Steps:** 5
 
 1. `aidd-cli` - Run coding (feature: {feature})
 2. `skill` - Deep review (skillId: deepreview)
 3. `aidd-cli` - Remediate deep review findings (maxIterations: 1; prompt: Review the change set the deep review covered — the working tree plus any commits produced earlier in this pipeline — and the immediately preceding deep review findings for {application}. Remediate every confirmed finding that is reasonable, applicable, and within the reviewed change's scope ...)
 4. `skill` - Document changes (args: {application}; skillId: document-changes)
+5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 ### coding-spirit-coderabbit-document-changes
 
@@ -247,7 +250,7 @@ Run coding, review the result for spirit and intent, remediate every confirmed a
 
 - **Name:** coding, spirit and CodeRabbit reviews, remediation, and change documentation
 - **Parameters:** application, feature (default empty — selects normal backlog work)
-- **Steps:** 6
+- **Steps:** 7
 
 1. `aidd-cli` - Run coding (feature: {feature})
 2. `skill` - Spirit review (skillId: spirit)
@@ -255,6 +258,7 @@ Run coding, review the result for spirit and intent, remediate every confirmed a
 4. `skill` - CodeRabbit review (args: {application}; skillId: coderabbit)
 5. `aidd-cli` - Remediate CodeRabbit findings (maxIterations: 1; prompt: Review the change set the CodeRabbit review covered — the working tree plus any commits produced earlier in this pipeline — and the immediately preceding CodeRabbit findings for {application}. Remediate every confirmed finding that is reasonable, applicable, and within the reviewed change's scope ...)
 6. `skill` - Document changes (args: {application}; skillId: document-changes)
+7. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 ### deploy
 
@@ -309,7 +313,7 @@ Observe every frontend surface at desktop and mobile and exercise the running ap
 
 - **Name:** frontend polish
 - **Parameters:** application, filterBy (default `id`), filterValue (default `remediation-*`)
-- **Steps:** 12
+- **Steps:** 13
 
 1. `skill` - Sweep desktop surfaces (args: {application} --mode desktop; skillId: frontend-design-sweep)
 2. `skill` - Sweep mobile surfaces (args: {application} --mode mobile; skillId: frontend-design-sweep)
@@ -323,6 +327,7 @@ Observe every frontend surface at desktop and mobile and exercise the running ap
 10. `skill` - Verify desktop remediations (args: {application} --mode desktop; skillId: frontend-design-sweep)
 11. `skill` - Verify mobile remediations (args: {application} --mode mobile; skillId: frontend-design-sweep)
 12. `skill` - Document changes (args: {application}; skillId: document-changes)
+13. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 The phases are observe (1-3), file (4-5), remediate (6-8), and verify (9-12).
 
@@ -389,7 +394,7 @@ Take a freshly created project from idea to a validated blueprint by default; fe
 
 - **Name:** new-app-from-idea
 - **Parameters:** application, stopBeforeImplementation (default `true` — stops after the validated blueprint)
-- **Steps:** 8
+- **Steps:** 9
 
 1. `recipe-ref` - Generate features from spec (params: {"application":"{application}"}; recipeName: generate application features); retryCount: 1
 2. `skill` - Create roadmap (args: {application}; skillId: update-roadmap); retryCount: 1
@@ -399,6 +404,7 @@ Take a freshly created project from idea to a validated blueprint by default; fe
 6. `skill` - Validate tests (args: {application}; skillId: validate-tests); when stopBeforeImplementation equals false
 7. `skill` - Document changes (args: {application}; skillId: document-changes); when stopBeforeImplementation equals false
 8. `aidd-cli` - First-session report (maxIterations: 1; prompt: Write a first-session report to .aidd/reports/first-session.md (overwrite if present; record the current date inside it). Read the per-step timing and outcome data from {sessionMe...); retryCount: 1
+9. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 There is no separate feature-review step: `generate application features` already ends with one, so a second pass would re-review the features it just approved.
 
@@ -459,12 +465,13 @@ Run aidd to remediate audit-sourced feature files, validate, and consolidate, or
 
 - **Name:** remediate audit findings
 - **Parameters:** application, filterBy (default `id`), filterValue (default `audit-*`)
-- **Steps:** 4
+- **Steps:** 5
 
 1. `aidd-cli` - Remediate audit findings (filterBy: {filterBy}; filterValue: {filterValue})
 2. `aidd-cli` - Validate completions (validate: true)
 3. `skill` - Consolidate features (args: {application}; skillId: consolidate-features)
 4. `skill` - Document changes (args: {application} --since {heldBase}; skillId: document-changes)
+5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 Step 3 is skipped in a session that holds its work for review. Run it after landing. Step 4 runs only in such a session, once it has held something: it documents the held branch's own commits, `{heldBase}..HEAD`, under Unreleased, and stamps no version. If it fails, the remediation commits stay held and can be landed.
 
@@ -474,12 +481,13 @@ Run aidd to remediate bug-sourced feature files, validate, and consolidate, or i
 
 - **Name:** remediate bugs
 - **Parameters:** application, filterBy (default `id`), filterValue (default `remediation-*`)
-- **Steps:** 4
+- **Steps:** 5
 
 1. `aidd-cli` - Remediate bugs (filterBy: {filterBy}; filterValue: {filterValue})
 2. `aidd-cli` - Validate completions (validate: true)
 3. `skill` - Consolidate features (args: {application}; skillId: consolidate-features)
 4. `skill` - Document changes (args: {application} --since {heldBase}; skillId: document-changes)
+5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 Step 3 is skipped in a session that holds its work for review. Run it after landing. Step 4 runs only in such a session, once it has held something: it documents the held branch's own commits, `{heldBase}..HEAD`, under Unreleased, and stamps no version. If it fails, the remediation commits stay held and can be landed.
 
@@ -597,13 +605,14 @@ Test application, convert bugs to features, remediate, and produce session repor
 
 - **Name:** test and remediate
 - **Parameters:** application
-- **Steps:** 5
+- **Steps:** 6
 
 1. `skill` - Test application (args: {application}; skillId: tester)
 2. `skill` - Convert bugs to features (args: {application}; skillId: bug2feature)
 3. `skill` - Review features (args: {application}; skillId: feature-review)
 4. `recipe-ref` - Remediate bugs (params: {"application":"{application}"}; recipeName: remediate bugs)
 5. `aidd-cli` - Create session report (maxIterations: 1; prompt: Write a session report to .aidd/reports/test-and-remediate-<YYYYMMDD-HHMM>.md, using the current date and time for the filename. Read the per-step timing and outcome data from {sessionMetricsPath}, which the pipeline wrote for this session and refreshed after every completed step...)
+6. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 Step 1 runs the stack-agnostic `tester` skill, so this recipe works against any aidd-managed application. On a Spernakit app, findings land in the application's database, so there is no `data/bugs.json` to clean up, and `remediate bugs` ends in `consolidate-features`, which removes the redundant finding files itself. Use `spernakit-tester` directly when a run should bind Spernakit's crawl gates.
 
@@ -663,12 +672,13 @@ Maintain existing application guides and references against current implementati
 
 - **Name:** update application documentation
 - **Parameters:** application
-- **Steps:** 4
+- **Steps:** 5
 
 1. `aidd-cli` - Update docs (maxIterations: 1; prompt: Review {application}'s current codebase and every document in docs/. Correct confirmed inaccuracies in API references, architecture docs, and feature documentation...)
 2. `skill` - Humanize doc prose (args: {application} docs/ - review every Markdown file and make needed prose edits in place. Leave effective prose unchanged...; skillId: humanize-docs)
 3. `skill` - Review and correct docs (args: {application} docs/ - correct every inaccuracy you confirm against the current codebase...; skillId: review-or-create-doc)
 4. `skill` - Document changes (args: {application}; skillId: document-changes)
+5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 Step 2 reviews every Markdown file under `docs/` and saves only needed prose edits. Effective text stays unchanged. It preserves factual scope, technical detail, commands, and links; a style pass is not a requirement to rewrite every document.
 

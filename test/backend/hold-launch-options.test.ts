@@ -210,6 +210,7 @@ describe("a recipe step's own hold settings", () => {
 				['Validate completions', undefined],
 				['Consolidate features', 'skip'],
 				['Document changes', 'only'],
+				['List what to look at', 'only'],
 			]);
 			expect(recipe.steps[3]?.configJson).toMatchObject({
 				args: '{application} --since {heldBase}',

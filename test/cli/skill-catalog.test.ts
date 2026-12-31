@@ -57,6 +57,7 @@ const EXPECTED_BUNDLED_SKILL_CATEGORIES = {
 	'humanize-docs': 'metadata',
 	hygiene: 'audit-remediation',
 	'instruction-history-sweep': 'metadata',
+	'look-list': 'runtime',
 	'onboarding-interview': 'recipe-maturity',
 	'page-by-page': 'audit-remediation',
 	'page-header-audit': 'audit-remediation',

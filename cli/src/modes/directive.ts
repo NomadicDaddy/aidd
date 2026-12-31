@@ -7,6 +7,7 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { relative } from 'node:path';
 
 import { createPlanBackedMode } from './base.ts';
+import { isLookListRun, lookListPrompt, lookListResult } from './look-list.ts';
 
 /**
  * Save the report a review-only skill run handed back, and say where it went. The run may not write
@@ -131,6 +132,16 @@ function isComplete(result: AgentRunResult): boolean {
 	return result.exitCode === 0 && result.structuredResult?.directiveCompleted === true;
 }
 
+// A result that settles the run before its completion is judged.
+async function handledResult(
+	context: ModeContext,
+	plan: RunPlan,
+	label: string,
+	result: AgentRunResult,
+): Promise<ModeResult | undefined> {
+	return (await lookListResult(context, plan, result)) ?? blockedResult(label, result);
+}
+
 /** Only a skill run that may not write into the project has its report saved for it. */
 function savesReviewReport(plan: RunPlan): boolean {
 	return plan.prompt.skillId !== undefined && plan.prompt.customDirectiveReadonly === true;
@@ -150,13 +161,13 @@ export function createDirectiveMode(plan: RunPlan): ModeHandler {
 	const label = skillId === undefined ? 'directive run' : `skill '${skillId}' run`;
 	return {
 		...base,
-		async buildPromptPlan() {
-			return plan.prompt;
+		async buildPromptPlan(context: ModeContext) {
+			return isLookListRun(plan) ? lookListPrompt(context, plan) : plan.prompt;
 		},
 		name: 'directive',
 		async processResult(context, result): Promise<ModeResult> {
-			const blocked = blockedResult(label, result);
-			if (blocked) return blocked;
+			const handled = await handledResult(context, plan, label, result);
+			if (handled) return handled;
 			const complete = isComplete(result);
 			const summary = result.skipped
 				? `${label} skipped`

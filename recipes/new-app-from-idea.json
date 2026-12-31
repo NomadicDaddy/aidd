@@ -89,6 +89,16 @@
 			"name": "First-session report",
 			"retryCount": 1,
 			"stepType": "aidd-cli"
+		},
+		{
+			"configJson": {
+				"executionIntent": "review-only",
+				"skillId": "look-list"
+			},
+			"name": "List what to look at",
+			"onFailure": "continue",
+			"stepType": "skill",
+			"whenHeld": "only"
 		}
 	]
 }

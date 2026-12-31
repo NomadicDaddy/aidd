@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
@@ -20,7 +20,8 @@ allowProcessStops();
 // other git could come before Git's. These tests run the bash behind it, which keeps the order.
 const savedBash = process.env.AIDD_BASH;
 let bashDirs = '';
-if (process.platform === 'win32') {
+beforeAll(() => {
+	if (process.platform !== 'win32') return;
 	const launcher = resolveBashExecutable();
 	if ('error' in launcher) throw new Error(launcher.error);
 	const root = launcher.path.replace(/(?:\\usr)?\\bin\\bash\.exe$/i, '');
@@ -28,12 +29,15 @@ if (process.platform === 'win32') {
 	// Already on the PATH, after the other git, so aidd does not put them first.
 	const dirs = [join(root, 'mingw64', 'bin'), dirname(process.env.AIDD_BASH), join(root, 'bin')];
 	bashDirs = dirs.map((dir) => `${dir}${delimiter}`).join('');
-}
+});
 afterAll(() => {
 	if (savedBash === undefined) delete process.env.AIDD_BASH;
 	else process.env.AIDD_BASH = savedBash;
 });
 
+// The guard is confirmed with the git the command's own bash finds, not the one aidd resolves for
+// itself (Roger #100936). Each case puts another git first on PATH, the way a bash from another
+// installation, or a PATH entry ahead of Git's own, would.
 describe('the guard is confirmed with the git the command itself runs', () => {
 	test.if(process.platform === 'win32')(
 		'the bash behind the launcher is the one that runs',

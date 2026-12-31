@@ -72,7 +72,3 @@ describe('git started by a program the run runs, under a wider root', () => {
 		expect(existsSync(join(plain, 'ran.txt'))).toBe(false);
 	}, 30_000);
 });
-
-// The guard is confirmed with the git the command's own bash finds, not the one aidd resolves for
-// itself (Roger #100936). Each case puts another git first on PATH, the way a bash from another
-// installation, or a PATH entry ahead of Git's own, would.

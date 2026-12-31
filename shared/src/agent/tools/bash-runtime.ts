@@ -14,7 +14,6 @@ export type BashResolution = { error: string } | { path: string };
 // gate enforces allowlisted child environments; this resolver spawns nothing itself).
 const defaultDeps: BashResolverDeps = {
 	env: {
-		// Read when bash is first resolved, not when this module loads.
 		get AIDD_BASH() {
 			return process.env.AIDD_BASH;
 		},
@@ -136,10 +135,16 @@ export function augmentEnvPathForGitBash(
 	return augmented;
 }
 
-let memoized: BashResolution | undefined;
+let memoized: { override: string | undefined; resolution: BashResolution } | undefined;
 
-/** Process-wide memoized resolution (the install location does not move mid-run). */
+/**
+ * Process-wide memoized resolution (the install location does not move mid-run), made again only
+ * when AIDD_BASH has changed.
+ */
 export function resolvedBash(): BashResolution {
-	memoized ??= resolveBashExecutable();
-	return memoized;
+	const override = process.env.AIDD_BASH;
+	if (memoized === undefined || memoized.override !== override) {
+		memoized = { override, resolution: resolveBashExecutable() };
+	}
+	return memoized.resolution;
 }

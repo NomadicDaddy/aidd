@@ -229,7 +229,7 @@ export async function runAttempts(
 		if (deps.stopFlags.has(input.context.sessionId)) {
 			return stopAttempt(deps, input, attempt, dispatched);
 		}
-		const dispatch = await settleFailure(deps.lifecycle, input.context, dispatched);
+		const dispatch = await settleFailure(deps.lifecycle, input.context, dispatched, input.step);
 		const ended =
 			dispatch.ok || attemptNumber >= attempts
 				? await treeChecked(deps, input, attempt.row, dispatch)

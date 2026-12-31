@@ -81,6 +81,8 @@ export interface StepDispatchResult {
 	boundaryFailed?: true | undefined;
 	errorMessage?: string | undefined;
 	exitCode?: number | undefined;
+	/** Why a failed step is recorded as skipped (sessionHold.ts settle); `ok` is then true. */
+	leftOut?: string | undefined;
 	/**
 	 * The run failed because it stopped for a person (`stopReason: blocked_needs_user_input` on a
 	 * run that did not complete), or it ended a session whose work is held. The step runner does

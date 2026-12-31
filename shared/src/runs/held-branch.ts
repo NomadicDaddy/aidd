@@ -33,6 +33,25 @@ export async function heldBaseProblem(
 	return sourceChanges(status).length > 0 ? `${dir} has uncommitted changes` : undefined;
 }
 
+async function isAtHead({ branch, dir, head }: HeldRunPin): Promise<boolean> {
+	const checkedOut = (await gitOutput(dir, ['symbolic-ref', '--quiet', 'HEAD']))?.trim();
+	const tip = (await gitOutput(dir, ['rev-parse', '--verify', 'HEAD']))?.trim();
+	return checkedOut === `refs/heads/${branch}` && tip === head;
+}
+
+/**
+ * Whether a hold is exactly as its last good step left it: its branch at the held commit, nothing
+ * uncommitted, no publication cut short and no run in it.
+ * @param hold - The hold.
+ * @returns False as well when any of it can't be read.
+ */
+export async function holdIsUntouched({ pin, unpublished }: OpenHold): Promise<boolean> {
+	if (unpublished === true || pin.owner !== undefined || !(await isAtHead(pin))) return false;
+	const read = ['status', '--porcelain=v1', '--untracked-files=normal'];
+	const status = await gitOutput(pin.dir, read);
+	return status !== undefined && sourceChanges(status).length === 0;
+}
+
 function whereHeld({ pin, unpublished }: OpenHold, land: string): string {
 	const { branch, dir, head } = pin;
 	if (unpublished !== true) return `Earlier work is held on ${branch} at ${head}, in ${dir}.`;

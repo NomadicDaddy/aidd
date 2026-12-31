@@ -1,4 +1,4 @@
-import { describeHeldBranch } from 'aidd-shared/runs/held-branch';
+import { describeHeldBranch, holdIsUntouched } from 'aidd-shared/runs/held-branch';
 import { readSessionHold, sessionPin } from 'aidd-shared/runs/held-session';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
@@ -17,8 +17,12 @@ import { configString, runFailureNarrative, stringifyError } from './helpers.ts'
 
 export type HeldContext = Pick<ExecutionContext, 'hold' | 'projectDir' | 'sessionId'>;
 
-interface StepFailure {
+export interface StepFailure {
+	/** It wrote where it may not, which nothing passes over. */
+	boundaryFailed?: true | undefined;
 	errorMessage?: string | undefined;
+	/** The step failed and is recorded as skipped, with this reason. Then `ok` is true. */
+	leftOut?: string | undefined;
 	needsPerson?: boolean | undefined;
 	ok: boolean;
 }
@@ -103,20 +107,44 @@ export async function holdForNextRun(context: HeldContext): Promise<RunHold | un
 }
 
 /**
+ * Whether a recipe says a step may fail without ending the session, and the step only reads. In a
+ * held session `onFailure: continue` counts for no other step, since the next one would build on
+ * what the failed one left.
+ * @param step The recipe step.
+ * @param failure What it came to.
+ * @returns True for a review-only skill step marked `onFailure: continue` that wrote nowhere.
+ */
+function mayBeLeftOut(step: RecipeStepDefinition | undefined, failure: StepFailure): boolean {
+	return (
+		failure.boundaryFailed !== true &&
+		step?.stepType === 'skill' &&
+		step.onFailure === 'continue' &&
+		configString(step.configJson, 'executionIntent') === 'review-only'
+	);
+}
+
+function asLeftOut({ errorMessage: why = 'It gave no reason.' }: StepFailure): StepFailure {
+	const leftOut = `Left out, since this step failed and only reads. The held work is as it was. ${why}`;
+	return { errorMessage: undefined, leftOut, needsPerson: false, ok: true };
+}
+
+/**
  * {@link SessionHolds.settle} for a step of any session; one that doesn't hold is left as it is.
  * @param lifecycle The session's lifecycle.
  * @param lifecycle.holds Its holds.
  * @param context The step's context.
  * @param outcome What the step came to.
+ * @param step The step, when its own `onFailure` may count.
  * @returns The outcome to go on with.
  */
 export async function settleFailure<T extends StepFailure>(
 	lifecycle: { holds: SessionHolds },
 	context: HeldContext,
 	outcome: T,
+	step?: RecipeStepDefinition,
 ): Promise<T> {
 	return context.hold === true && !outcome.ok
-		? lifecycle.holds.settle(context, outcome)
+		? lifecycle.holds.settle(context, outcome, step)
 		: outcome;
 }
 
@@ -130,13 +158,21 @@ export class SessionHolds {
 	/**
 	 * End a held session at a failed step once any of its work is held. Another attempt, an auto-fix
 	 * or the next step would build on a branch whose last step failed. The session's `closing` state
-	 * and error are saved here, before the step's row, so a restart can't go on from it.
+	 * and error are saved here, before the step's row, so a restart can't go on from it. A step that
+	 * only reads and may fail ({@link mayBeLeftOut}) is left out instead while the hold is untouched.
 	 * @param context The step's context.
 	 * @param failure What the failed step came to.
+	 * @param step The step, when its own `onFailure` may count.
 	 * @returns The same outcome, or one that says where the branch stands and is not retried.
 	 */
-	async settle<T extends StepFailure>(context: HeldContext, failure: T): Promise<T> {
+	async settle<T extends StepFailure>(
+		context: HeldContext,
+		failure: T,
+		step?: RecipeStepDefinition,
+	): Promise<T> {
 		if (await this.isEnding(context)) return { ...failure, needsPerson: true };
+		if (mayBeLeftOut(step, failure) && (await this.leftUntouched(context)))
+			return { ...failure, ...asLeftOut(failure) };
 		const kept = await this.keptWork(context);
 		if (kept === undefined) return failure;
 		const errorMessage = `${failure.errorMessage ?? 'Step failed'}\n${kept}`;
@@ -199,6 +235,12 @@ export class SessionHolds {
 			return 'Skipped: only a session that holds its work runs this step.';
 		const hold = await readSessionHold(context.projectDir, context.sessionId).catch(() => null);
 		return hold?.kind === 'none' ? 'Skipped: this session held nothing.' : undefined;
+	}
+
+	// A hold that can't be read counts as touched.
+	private async leftUntouched({ projectDir, sessionId }: HeldContext): Promise<boolean> {
+		const hold = await readSessionHold(projectDir, sessionId).catch(() => null);
+		return hold?.kind === 'open' && (await holdIsUntouched(hold));
 	}
 
 	// Where the session's kept work is, or undefined when the failed step left nothing behind.

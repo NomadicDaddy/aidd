@@ -5,13 +5,22 @@ import type { SessionLifecycle } from './sessionLifecycle.ts';
 
 import { stringifyError } from './helpers.ts';
 import { nothingBuilt, noWorkSummary } from './noWork.ts';
-import { settleFailure, stepRunError, stepRunStatus } from './sessionHold.ts';
+import { settleFailure, type StepFailure, stepRunError, stepRunStatus } from './sessionHold.ts';
 import { managedRunCrossedBoundary, WRITE_BOUNDARY } from './stepBoundary.ts';
 import { type ResumeLeafStep, type StepExecutionResult, stepStatusForRun } from './types.ts';
 
 // A step that cannot be resumed is failed. One whose boundary check was owed when the web app
 // stopped carries the boundary marker, and no onFailure policy continues past it. Once the session
 // holds any work, the failure ends it, and the step's row says where that work is.
+function stepFailure(boundaryFailed: boolean, outcome: StepFailure): StepFailure {
+	return boundaryFailed ? { boundaryFailed, ...outcome } : outcome;
+}
+
+// What a left-out step's row says in place of the run's own status and output.
+function leftOutRow(leftOut: string | undefined): { outputSummary?: string; status?: 'skipped' } {
+	return leftOut === undefined ? {} : { outputSummary: leftOut, status: 'skipped' };
+}
+
 async function failInFlight(
 	lifecycle: SessionLifecycle,
 	step: RecipeStepDefinition,
@@ -20,11 +29,9 @@ async function failInFlight(
 	reason: string,
 ): Promise<StepExecutionResult> {
 	const startedAt = inFlightStep.startedAt ?? Date.now();
-	const { errorMessage } = await settleFailure(lifecycle, context, {
-		errorMessage: reason,
-		ok: false,
-	});
 	const boundaryFailed = inFlightStep.failureKind === WRITE_BOUNDARY;
+	const failure = stepFailure(boundaryFailed, { errorMessage: reason, ok: false });
+	const { errorMessage, leftOut } = await settleFailure(lifecycle, context, failure, step);
 	await lifecycle.completeStep({
 		completedAt: Date.now(),
 		errorMessage,
@@ -32,6 +39,7 @@ async function failInFlight(
 		resultId: inFlightStep.resultId,
 		startedAt,
 		status: 'failed',
+		...leftOutRow(leftOut),
 	});
 	if (boundaryFailed) return { boundaryFailed: true, errorMessage, ok: false, stopped: false };
 	return { errorMessage, ok: (step.onFailure ?? 'stop') === 'continue', stopped: false };
@@ -63,11 +71,11 @@ export async function resolveInFlightStep(
 		const status = stepStatusForRun(stepRunStatus(errorMessage, run.status));
 		const noWork = noWorkSummary(run);
 		const outputSummary = noWork ?? (await runWaiter.outputForRun(inFlightStep.runId));
-		const failure = { errorMessage, ok };
-		const { errorMessage: failureNarrative } =
-			status === 'stopped' ? failure : await settleFailure(lifecycle, context, failure);
 		// The run's own CLI stopping at its write allowlist is a boundary failure, live or resumed.
 		const boundaryFailed = managedRunCrossedBoundary(run);
+		const failure = stepFailure(boundaryFailed, { errorMessage, ok });
+		const { errorMessage: failureNarrative, leftOut } =
+			status === 'stopped' ? failure : await settleFailure(lifecycle, context, failure, step);
 		await lifecycle.completeStep({
 			completedAt: run.completedAt ?? Date.now(),
 			errorMessage: failureNarrative,
@@ -77,6 +85,7 @@ export async function resolveInFlightStep(
 			resultId: inFlightStep.resultId,
 			startedAt,
 			status,
+			...leftOutRow(leftOut),
 		});
 		if (status === 'stopped') return { ok: false, stopped: true };
 		if (boundaryFailed) {

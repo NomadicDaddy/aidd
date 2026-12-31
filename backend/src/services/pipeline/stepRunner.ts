@@ -160,6 +160,11 @@ function stepResult(step: RecipeStepDefinition, dispatch: StepDispatchResult): S
 	};
 }
 
+function finishedStatus(dispatch: StepDispatchResult): 'completed' | 'failed' | 'skipped' {
+	if (!dispatch.ok) return 'failed';
+	return dispatch.leftOut === undefined ? 'completed' : 'skipped';
+}
+
 // The post-hook runs and is checked before the attempt row is terminalized, so a restart can never
 // find the row finished while its post-hook check is still owed.
 async function finishStep(
@@ -185,10 +190,10 @@ async function finishStep(
 		errorMessage: dispatch.errorMessage,
 		exitCode: dispatch.exitCode,
 		...(dispatch.boundaryFailed === true ? { failureKind: WRITE_BOUNDARY } : {}),
-		outputSummary: dispatch.outputSummary,
+		outputSummary: dispatch.leftOut ?? dispatch.outputSummary,
 		resultId: ran.row.id,
 		startedAt: ran.startedAt,
-		status: dispatch.ok ? 'completed' : 'failed',
+		status: finishedStatus(dispatch),
 	});
 	rethrowHook(post);
 	return stepResult(frame.step, dispatch);

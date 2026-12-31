@@ -5,12 +5,15 @@
 
 import type { LandReport } from 'aidd-shared/runs/land-report';
 
-import { type Feature, heldForReview } from 'aidd-shared/metadata/features';
+import { heldForReview } from 'aidd-shared/metadata/features';
 import { executePlan } from 'aidd-shared/metadata/records/execute';
 import { planClose } from 'aidd-shared/metadata/records/plan-change';
-import { readProjectSnapshot, sha256OrAbsent } from 'aidd-shared/metadata/records/snapshot';
+import {
+	type ProjectSnapshot,
+	readProjectSnapshot,
+	sha256OrAbsent,
+} from 'aidd-shared/metadata/records/snapshot';
 import { archiveFolder } from 'aidd-shared/metadata/records/staging';
-import { FileAiddStore } from 'aidd-shared/metadata/store';
 
 import { refuse } from './land-lease.ts';
 import { landingOf } from './land-preconditions.ts';
@@ -27,22 +30,22 @@ interface ParkedRecord {
 	shipsNothing?: string | undefined;
 }
 
-function parkedBy(runId: string): (feature: Feature) => ParkedRecord[] {
-	return (feature) => {
-		const held = heldForReview(feature)?.held;
-		if (held?.runId !== runId) return [];
+function nextParked({ records }: ProjectSnapshot, runId: string): ParkedRecord | undefined {
+	for (const [id, { value }] of records) {
+		const held = heldForReview(value ?? {})?.held;
+		if (held?.runId !== runId) continue;
 		const { shippedVersion, shipsNothing } = held;
-		return [{ id: feature.directory ?? feature.id, shippedVersion, shipsNothing }];
-	};
+		return { id, shippedVersion, shipsNothing };
+	}
+	return undefined;
 }
 
 async function closeRecord(
-	projectDir: string,
+	snapshot: ProjectSnapshot,
 	commit: string,
 	{ id, shippedVersion, shipsNothing }: ParkedRecord,
 ): Promise<void> {
 	const now = new Date();
-	const snapshot = await readProjectSnapshot(projectDir);
 	const plan = planClose(
 		snapshot,
 		{
@@ -59,6 +62,25 @@ async function closeRecord(
 	await executePlan(snapshot, plan, { apply: true, archive, expect });
 }
 
+// Each record is chosen from the very bytes its close is checked against, so one that was reopened
+// or parked by another run in between is never completed for this hold.
+async function completeParked(input: CompleteInput): Promise<LandReport> {
+	const { expectHead, projectDir, runId } = input;
+	const lines: string[] = [];
+	for (;;) {
+		const snapshot = await readProjectSnapshot(projectDir);
+		const record = nextParked(snapshot, runId);
+		if (record === undefined) return { lines, ok: true };
+		try {
+			await closeRecord(snapshot, expectHead, record);
+			lines.push(`completed ${record.id}`);
+		} catch (err) {
+			const reason = err instanceof Error ? err.message : String(err);
+			return refuse(...lines, `${record.id} is still open: ${reason}`);
+		}
+	}
+}
+
 /** Complete the records of a landed hold. */
 export async function completeLanded(input: CompleteInput): Promise<LandReport> {
 	const { expectHead, projectDir, runId } = input;
@@ -67,20 +89,8 @@ export async function completeLanded(input: CompleteInput): Promise<LandReport> 
 		return refuse(`held run ${runId} has not landed, so its records stay as they are`);
 	if (landing.head !== expectHead)
 		return refuse(`--head ${expectHead} is not the head that landed, ${landing.head}`);
-	const features = await new FileAiddStore(projectDir).listFeatures({ includeAudit: true });
-	const parked = features.flatMap(parkedBy(runId));
-	const lines: string[] = [];
-	for (const record of parked) {
-		try {
-			await closeRecord(projectDir, landing.head, record);
-			lines.push(`completed ${record.id}`);
-		} catch (err) {
-			const reason = err instanceof Error ? err.message : String(err);
-			return refuse(...lines, `${record.id} is still open: ${reason}`);
-		}
-	}
-	return {
-		lines: lines.length === 0 ? [`no record of held run ${runId} is open`] : lines,
-		ok: true,
-	};
+	const report = await completeParked(input);
+	return report.lines.length === 0
+		? { ...report, lines: [`no record of held run ${runId} is open`] }
+		: report;
 }

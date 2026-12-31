@@ -99,6 +99,37 @@ describe('completing the records of landed work', () => {
 	});
 });
 
+describe('records of other holds', () => {
+	test('every record of this hold is completed, and one another run has parked since is left', async () => {
+		await withHeld(async (fixture) => {
+			const { projectDir } = fixture;
+			expect((await land(fixture)).ok).toBe(true);
+			const held = await record(fixture);
+			const context = held['blockingContext'] as { held: object };
+			const parkedBy = (id: string, runId: string) =>
+				json({
+					...held,
+					blockingContext: { ...context, held: { ...context.held, runId } },
+					id,
+				});
+			const mine = 'features/two/feature.json';
+			const other = 'features/three/feature.json';
+			const names = ['one', 'two', 'three'];
+			const entry = { dependencies: [], milestone: 'v1.0' };
+			const features = Object.fromEntries(names.map((name) => [name, entry]));
+			await put(projectDir, 'roadmap.json', json({ ...ROADMAP, features }));
+			await put(projectDir, mine, parkedBy('two', 'held1'));
+			await put(projectDir, other, parkedBy('three', 'held2'));
+			const { lines, ok } = await complete(fixture);
+			expect(ok).toBe(true);
+			expect([...lines].sort()).toEqual(['completed one', 'completed two']);
+			expect(await readFile(aidd(projectDir, other), 'utf8')).toBe(
+				parkedBy('three', 'held2'),
+			);
+		});
+	});
+});
+
 describe('aidd land --json', () => {
 	test('answers in one line, and names why nothing landed', async () => {
 		await withHeld(async ({ pin, projectDir }) => {

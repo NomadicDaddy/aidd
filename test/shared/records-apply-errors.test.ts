@@ -43,6 +43,29 @@ describe('aidd records: cleanup never replaces the failure it follows', () => {
 		expect(await projectState(run.project)).toEqual(run.before);
 	});
 
+	test('a stage whose flush fails is never published', async () => {
+		const run = await preparedApply(intakeTrash);
+		const renamed: string[] = [];
+		const writeStage = async (handle: FileHandle, content: string): Promise<void> => {
+			await handle.writeFile(content);
+			handle.sync = () => Promise.reject(new Error('the flush failed'));
+		};
+		const rename = (_from: string, to: string): Promise<void> => {
+			renamed.push(to);
+			return Promise.resolve();
+		};
+		await expect(
+			executePlan(run.snapshot, run.plan, {
+				apply: true,
+				archive: run.archive,
+				expect: expectAll(run.plan),
+				io: { ...nodePublishIo, rename, writeStage },
+			}),
+		).rejects.toThrow(/the flush failed/u);
+		expect(renamed).toEqual([]);
+		expect(await projectState(run.project)).toEqual(run.before);
+	});
+
 	test('a stage that will not come out after a confirmed restore keeps the publish failure', async () => {
 		const run = await preparedApply(intakeTrash);
 		const io = {

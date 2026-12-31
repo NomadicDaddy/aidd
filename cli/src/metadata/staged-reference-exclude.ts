@@ -6,7 +6,7 @@ import {
 } from 'aidd-shared/git/exclude-block';
 import { entryAt, ownRegularFile, pathIsInside, physical } from 'aidd-shared/git/owned-git-file';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, rm, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { RepoLayout } from './staged-reference-git.ts';
@@ -125,15 +125,21 @@ export async function checkOwnInfoFile(layout: RepoLayout, file: string): Promis
 	}
 }
 
-/** Write the new content beside the file and rename it over, so a crash can't leave half of it. */
+/** Write the new content beside the file and rename it over, so a crash can't leave half of it. A
+ * write that fails removes its temp file, whose name a retry in this process needs again. */
 export async function replaceFile(file: string, content: string): Promise<void> {
 	const temp = `${file}.aidd.${process.pid}.tmp`;
 	const handle = await open(temp, 'wx');
 	try {
-		await handle.writeFile(content);
-		await handle.sync();
-	} finally {
-		await handle.close();
+		try {
+			await handle.writeFile(content);
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+		await rename(temp, file);
+	} catch (err) {
+		await rm(temp, { force: true });
+		throw err;
 	}
-	await rename(temp, file);
 }

@@ -3,6 +3,7 @@ import * as fsPromises from 'node:fs/promises';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { replaceFile } from '../../cli/src/metadata/staged-reference-exclude.ts';
 import { writeFileAtomic } from '../../shared/src/lib/atomicWrite.ts';
 import { writeClaim } from '../../shared/src/metadata/feature-lease-claims.ts';
 import { nothingCreated, stageChanges } from '../../shared/src/metadata/records/staging.ts';
@@ -83,6 +84,59 @@ describe('atomic metadata writes', () => {
 		}
 
 		expect(options).toEqual([{ flush: true }, { flag: 'wx', flush: true }]);
+	});
+
+	test('the old file stays until the flushed write is done, and also when it fails', async () => {
+		const root = await tempRoot();
+		const target = join(root, 'run.json');
+		await writeFile(target, 'old');
+		const realWrite = fsPromises.writeFile;
+		const held = Promise.withResolvers<undefined>();
+		const written = Promise.withResolvers<undefined>();
+		const rename = spyOn(fsPromises, 'rename');
+		const write = spyOn(fsPromises, 'writeFile').mockImplementation(async (...args) => {
+			await realWrite(...args);
+			written.resolve(undefined);
+			await held.promise;
+		});
+		try {
+			const refused = expect(writeFileAtomic(target, 'new')).rejects.toThrow('flush failed');
+			await written.promise;
+			expect(rename).not.toHaveBeenCalled();
+			held.reject(new Error('flush failed'));
+			await refused;
+			expect(rename).not.toHaveBeenCalled();
+		} finally {
+			write.mockRestore();
+			rename.mockRestore();
+		}
+
+		expect(await readFile(target, 'utf8')).toBe('old');
+		expect(await readdir(root)).toEqual(['run.json']);
+	});
+
+	// Roger #127161: its temp file is named by the process, so one left behind would stop every retry.
+	test("git's exclude file keeps its content when the flush fails, and a retry works", async () => {
+		const root = await tempRoot();
+		const target = join(root, 'exclude');
+		await writeFile(target, 'old');
+		const realOpen = fsPromises.open;
+		const open = spyOn(fsPromises, 'open').mockImplementation(async (...args) => {
+			const handle = await realOpen(...args);
+			handle.sync = () => Promise.reject(new Error('flush failed'));
+			return handle;
+		});
+		try {
+			await expect(replaceFile(target, 'new')).rejects.toThrow('flush failed');
+		} finally {
+			open.mockRestore();
+		}
+		expect(await readFile(target, 'utf8')).toBe('old');
+		expect(await readdir(root)).toEqual(['exclude']);
+
+		await replaceFile(target, 'new');
+		expect(await readFile(target, 'utf8')).toBe('new');
+		expect(await readdir(root)).toEqual(['exclude']);
 	});
 
 	test('a staged record change is flushed to the disk before it is published', async () => {

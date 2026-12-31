@@ -43,8 +43,9 @@ and saves the list.
 4. Go through the findings of this session's reviews. Look at each one again in the final code:
    `fixed` when it is gone, `open` when it isn't. A fault you find yourself is `open`.
 5. Open every picture you name. Leave out one that is outdated, or that shows something else.
-6. Compare the records under `.aidd/features/` with what the task was. A changed criterion,
-   priority or milestone goes into `recordChanges` with its old and new text.
+6. Look for changes to records that were there before: in `.aidd/features/` a changed criterion or
+   priority, in `.aidd/roadmap.json` a record moved to another milestone. Each goes into
+   `recordChanges` with its old and new text.
 7. Write the verdict: one sentence that says whether the work does what was asked, and the most
    important thing that is missing.
 

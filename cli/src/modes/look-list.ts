@@ -10,7 +10,7 @@ import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 
 import { heldForReview } from 'aidd-shared/metadata/features';
 import { specParts } from 'aidd-shared/metadata/records/spec-parts';
-import { claudeCoAuthors } from 'aidd-shared/runs/co-authors';
+import { aiCoAuthors } from 'aidd-shared/runs/co-authors';
 import { LOOK_LIST_SKILL, type LookList, parseLookList } from 'aidd-shared/runs/look-list';
 import { lookListProblems } from 'aidd-shared/runs/look-list-check';
 import { type SavedLook, writeLook } from 'aidd-shared/runs/look-list-file';
@@ -105,8 +105,8 @@ export async function lookListResult(
 	});
 	const { base, head, runId } = pin;
 	const look: SavedLook = {
+		aiCoAuthors: (await aiCoAuthors(projectDir, base, head)) ?? null,
 		base,
-		claudeCoAuthors: (await claudeCoAuthors(projectDir, base, head)) ?? null,
 		head,
 		heldRun: runId,
 		madeAt: new Date().toISOString(),
@@ -117,13 +117,13 @@ export async function lookListResult(
 	return { complete: true, summary: summaryOf(look, path) };
 }
 
-function summaryOf({ claudeCoAuthors: credited, problems }: SavedLook, path: string): string {
+function summaryOf({ aiCoAuthors: credited, problems }: SavedLook, path: string): string {
 	const list =
 		problems === undefined
 			? `what to look at is saved to ${path}`
 			: `the list of what to look at can't be shown (${problems.join('; ')}); saved to ${path}`;
 	if (credited === null) return `${list}; the commits' co-authors could not be read`;
-	const count = credited.length;
+	const count = new Set(credited.map(({ commit }) => commit)).size;
 	if (count === 0) return list;
-	return `${list}; ${count} ${count === 1 ? 'commit names' : 'commits name'} Claude as co-author`;
+	return `${list}; ${count} ${count === 1 ? 'commit credits' : 'commits credit'} an AI as co-author`;
 }

@@ -114,8 +114,8 @@ describe('the step that lists what to look at', () => {
 		});
 		const look = await saved();
 		expect(look).toMatchObject({
+			aiCoAuthors: [],
 			base: held.base,
-			claudeCoAuthors: [],
 			head: held.head,
 			heldRun: HOLD,
 			list: { verdict: 'It works.' },
@@ -162,13 +162,13 @@ describe('the step that lists what to look at', () => {
 		expect((await saved()).problems).toEqual([reason]);
 	}, 30_000);
 
-	test('says when a held commit credits Claude, whatever its list says', async () => {
+	test('says when a held commit credits an AI, whatever its list says', async () => {
 		const line = 'Co-Authored-By: Claude <noreply@anthropic.com>';
 		const { answer, held, saved } = await listStep(`add one.txt\n\n${line}`);
 		const result = await answer(answered({ directiveCompleted: true, lookList: {} }));
-		expect(result.summary).toEndWith('1 commit names Claude as co-author');
-		expect((await saved()).claudeCoAuthors).toEqual([
-			{ commit: held.head, line, subject: 'add one.txt' },
+		expect(result.summary).toEndWith('1 commit credits an AI as co-author');
+		expect((await saved()).aiCoAuthors).toEqual([
+			{ ai: 'Claude', commit: held.head, line, subject: 'add one.txt' },
 		]);
 	}, 30_000);
 

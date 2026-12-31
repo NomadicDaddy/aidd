@@ -5,7 +5,7 @@
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import type { ClaudeCoAuthor } from './co-authors.ts';
+import type { AiCoAuthor } from './co-authors.ts';
 import type { HeldRunPin } from './held-pin.ts';
 import type { LookList } from './look-list.ts';
 
@@ -14,9 +14,9 @@ import { metadataPath } from '../metadata/paths.ts';
 
 /** What aidd keeps from the step: its list, or why there is none to show. */
 export interface SavedLook {
-	base: string;
 	/** Read from the commits by aidd itself. Null when git could not read them. */
-	claudeCoAuthors: ClaudeCoAuthor[] | null;
+	aiCoAuthors: AiCoAuthor[] | null;
+	base: string;
 	head: string;
 	heldRun: string;
 	list?: LookList;

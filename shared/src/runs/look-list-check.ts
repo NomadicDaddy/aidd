@@ -1,7 +1,7 @@
 // Whether a look list says something about everything it has to, and whether the files it names are
 // there. A list that fails is as good as none: aidd never repairs one or reads a gap in it as "met".
 
-import { stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 
 import type { LookList } from './look-list.ts';
@@ -42,7 +42,10 @@ function criteriaProblems(list: LookList, { records }: LookScope): string[] {
 				`the criteria of ${id} are ${wanted || 'none'}, the list has ${given || 'none'}`,
 			);
 	}
-	return problems;
+	const order = records.map(({ id }) => id);
+	const places = list.criteria.map(({ record }) => order.indexOf(record));
+	const inOrder = places.every((place, at) => at === 0 || place >= (places[at - 1] ?? 0));
+	return problems.length > 0 || inOrder ? problems : ['the records are not in the order given'];
 }
 
 function pointProblems(list: LookList, { points }: LookScope): string[] {
@@ -67,9 +70,26 @@ function namedFiles(list: LookList): string[] {
 	return [...new Set(named)];
 }
 
+// The project's evidence folder, physically; null when it isn't there or a link leads it out of the
+// project's own metadata folder.
+function evidenceRoot(projectDir: string): null | string {
+	const metadata = physical(metadataPath(projectDir));
+	const evidence = physical(metadataPath(projectDir, 'reports', 'evidence'));
+	if (metadata === null || evidence === null) return null;
+	return evidence !== metadata && pathIsInside(metadata, evidence) ? evidence : null;
+}
+
+async function readingProblem(path: string, real: string): Promise<string | undefined> {
+	const isFile = async (): Promise<boolean> => {
+		await using file = await open(real, 'r');
+		return (await file.stat()).isFile();
+	};
+	return (await isFile().catch(() => false)) ? undefined : `${path} can't be read as a file`;
+}
+
 /**
- * Why a file a list names can't be shown, or undefined when it can: it has to be a file that is
- * physically in the project's evidence folder, wherever a link in its path leads.
+ * Why a file a list names can't be shown, or undefined when it can: it has to be a readable file
+ * that is physically in the project's evidence folder, wherever a link in its path leads.
  * @param projectDir The project.
  * @param path The file, from the project root.
  */
@@ -78,12 +98,12 @@ export async function evidenceFileProblem(
 	path: string,
 ): Promise<string | undefined> {
 	if (isAbsolute(path)) return `${path} is not written from the project root`;
-	const evidence = physical(metadataPath(projectDir, 'reports', 'evidence'));
 	const real = physical(resolve(projectDir, path));
-	if (evidence === null || real === null) return `${path} does not exist`;
-	if (real === evidence || !pathIsInside(evidence, real))
+	if (real === null) return `${path} does not exist`;
+	const evidence = evidenceRoot(projectDir);
+	if (evidence === null || real === evidence || !pathIsInside(evidence, real))
 		return `${path} is not in .aidd/reports/evidence`;
-	return (await stat(real)).isFile() ? undefined : `${path} is not a file`;
+	return readingProblem(path, real);
 }
 
 /** Everything that makes a list unusable for this work; empty when it can be shown. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, rename, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { lookListProblems } from '../../shared/src/runs/look-list-check.ts';
@@ -126,6 +126,23 @@ describe('what a look list has to cover', () => {
 		]);
 	});
 
+	test('is the records in the order given, none split up', async () => {
+		const other = { id: 'move-files', spec: '1. It moves.\n2. It stays.' };
+		const [first, second] = FULL.criteria;
+		const moved = [1, 2].map((number) => ({
+			number,
+			record: 'move-files',
+			result: 'met',
+			title: 'It moves',
+		}));
+		const problems = (criteria: unknown[]) =>
+			problemsOf({ ...FULL, criteria }, [], [RECORD, other]);
+		const refused = ['the records are not in the order given'];
+		expect(await problems([first, second, ...moved])).toEqual([]);
+		expect(await problems([...moved, first, second])).toEqual(refused);
+		expect(await problems([first, moved[0], second, moved[1]])).toEqual(refused);
+	});
+
 	test('is every point sent back, once, and no other', async () => {
 		const done = { changed: 'Wider.', evidence: [PICTURE] };
 		const not = { reason: 'It is meant to be so.' };
@@ -155,7 +172,7 @@ describe('a file a look list names', () => {
 			'.aidd/reports/evidence/../../project.json',
 			'is not in .aidd/reports/evidence',
 		],
-		['is a folder', '.aidd/reports/evidence/copy', 'is not a file'],
+		['is a folder', '.aidd/reports/evidence/copy', "can't be read as a file"],
 	])('is refused when it %s', async (_name, path, said) => {
 		const projectDir = await project();
 		await writeFile(join(projectDir, '.aidd/project.json'), '{}');
@@ -181,6 +198,19 @@ describe('a file a look list names', () => {
 		const scope = { points: [], projectDir, records: [RECORD] };
 		expect(await lookListProblems(listOf(named(path)), scope)).toEqual([
 			`${path} is not in .aidd/reports/evidence`,
+		]);
+	});
+
+	test('is refused when the evidence folder itself lies outside the project', async () => {
+		const projectDir = await project();
+		const outside = join(await testTempDir('look-list'), 'evidence');
+		const evidence = join(projectDir, '.aidd/reports/evidence');
+		await rename(evidence, outside);
+		await symlink(outside, evidence, 'junction');
+		const scope = { points: [], projectDir, records: [RECORD] };
+		expect(await lookListProblems(listOf(named(LOG)), scope)).toEqual([
+			`${PICTURE} is not in .aidd/reports/evidence`,
+			`${LOG} is not in .aidd/reports/evidence`,
 		]);
 	});
 });

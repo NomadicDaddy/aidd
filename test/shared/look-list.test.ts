@@ -24,7 +24,7 @@ const FULL = {
 		},
 	],
 	findings: [{ detail: 'The name was cut off.', state: 'fixed', title: 'Long names' }],
-	recordChanges: [],
+	recordNotes: [],
 	tests: [{ log: LOG, name: 'All tests', result: '1063 passed' }],
 	verdict: 'It does what was asked.',
 };
@@ -43,8 +43,14 @@ async function project(): Promise<string> {
 	return dir;
 }
 
-async function problemsOf(value: unknown, points: string[] = [], records = [RECORD]) {
-	return lookListProblems(listOf(value), { points, projectDir: await project(), records });
+async function problemsOf(
+	value: unknown,
+	points: string[] = [],
+	records = [RECORD],
+	changed: string[] = [],
+) {
+	const projectDir = await project();
+	return lookListProblems(listOf(value), { changed, points, projectDir, records });
 }
 
 describe('the form of a look list', () => {
@@ -161,7 +167,30 @@ describe('what a look list has to cover', () => {
 	});
 });
 
+describe('the other records the work changed', () => {
+	const notes = (...ids: string[]) => ({
+		...FULL,
+		recordNotes: ids.map((record) => ({ record, why: 'It named the old way.' })),
+	});
+
+	test('each have one reason, and no other record has', async () => {
+		const problems = (list: unknown, changed: string[]) =>
+			problemsOf(list, [], [RECORD], changed);
+		expect(await problems(notes('a', 'b'), ['a', 'b'])).toEqual([]);
+		expect(await problems(notes('a'), ['a', 'b'])).toEqual(['no reason for the change to b']);
+		expect(await problems(notes('a', 'c'), ['a'])).toEqual([
+			'a reason for c, which this work did not change',
+		]);
+		expect(await problems(notes('a', 'a'), ['a'])).toEqual(['more than one reason for a']);
+	});
+});
+
 describe('a file a look list names', () => {
+	test('may be missing for a run of tests that kept no log', async () => {
+		const tests = [{ name: 'Tests', result: '138 passed' }];
+		expect(await problemsOf({ ...FULL, tests })).toEqual([]);
+	});
+
 	const named = (log: string) => ({ ...FULL, tests: [{ log, name: 'Tests', result: 'ok' }] });
 
 	test.each([
@@ -176,14 +205,14 @@ describe('a file a look list names', () => {
 	])('is refused when it %s', async (_name, path, said) => {
 		const projectDir = await project();
 		await writeFile(join(projectDir, '.aidd/project.json'), '{}');
-		const scope = { points: [], projectDir, records: [RECORD] };
+		const scope = { changed: [], points: [], projectDir, records: [RECORD] };
 		expect(await lookListProblems(listOf(named(path)), scope)).toEqual([`${path} ${said}`]);
 	});
 
 	test('is refused by its full path, even inside the evidence', async () => {
 		const projectDir = await project();
 		const path = join(projectDir, LOG);
-		const scope = { points: [], projectDir, records: [RECORD] };
+		const scope = { changed: [], points: [], projectDir, records: [RECORD] };
 		expect(await lookListProblems(listOf(named(path)), scope)).toEqual([
 			`${path} is not written from the project root`,
 		]);
@@ -195,7 +224,7 @@ describe('a file a look list names', () => {
 		await writeFile(join(outside, 'secret.log'), 'x');
 		await symlink(outside, join(projectDir, '.aidd/reports/evidence/link'), 'junction');
 		const path = '.aidd/reports/evidence/link/secret.log';
-		const scope = { points: [], projectDir, records: [RECORD] };
+		const scope = { changed: [], points: [], projectDir, records: [RECORD] };
 		expect(await lookListProblems(listOf(named(path)), scope)).toEqual([
 			`${path} is not in .aidd/reports/evidence`,
 		]);
@@ -207,7 +236,7 @@ describe('a file a look list names', () => {
 		const evidence = join(projectDir, '.aidd/reports/evidence');
 		await rename(evidence, outside);
 		await symlink(outside, evidence, 'junction');
-		const scope = { points: [], projectDir, records: [RECORD] };
+		const scope = { changed: [], points: [], projectDir, records: [RECORD] };
 		expect(await lookListProblems(listOf(named(LOG)), scope)).toEqual([
 			`${PICTURE} is not in .aidd/reports/evidence`,
 			`${LOG} is not in .aidd/reports/evidence`,

@@ -9,6 +9,7 @@ import { dirname } from 'node:path';
 import type { AiCoAuthor } from './co-authors.ts';
 import type { HeldRunPin } from './held-pin.ts';
 import type { LookList } from './look-list.ts';
+import type { RecordChange } from './record-changes.ts';
 
 import { writeFileAtomic } from '../lib/atomicWrite.ts';
 import { metadataPath } from '../metadata/paths.ts';
@@ -26,6 +27,8 @@ export interface SavedLook {
 	madeBy: string | undefined;
 	/** Why the list can't be shown; missing when it can. */
 	problems?: string[];
+	/** What the work changed in the records, read by aidd from their own texts. */
+	recordChanges: RecordChange[];
 }
 
 /** The file for this version of the held work. */

@@ -32,8 +32,8 @@ and saves the list.
 1. Read each record's criteria, then the whole diff.
 2. Decide every criterion from what you can see now, not from what a report or a commit message
    claims:
-    - `met`: the code, a test that ran, or a picture shows it. A test that exists but has no log of a
-      run doesn't show it.
+    - `met`: the code, a test that ran, or a picture shows it. A test that exists but was never run
+      doesn't show it.
     - `not-met`: it is missing, wrong, or nothing shows it. Say which, in one sentence.
     - `person`: it depends on taste, on wording, on a decision, or on something only a person can
       try. Never use it for something you could have checked.
@@ -43,10 +43,13 @@ and saves the list.
 4. Go through the findings of this session's reviews. Look at each one again in the final code:
    `fixed` when it is gone, `open` when it isn't. A fault you find yourself is `open`.
 5. Open every picture you name. Leave out one that is outdated, or that shows something else.
-6. Look for changes to records that were there before: in `.aidd/features/` a changed criterion or
-   priority, in `.aidd/roadmap.json` a record moved to another milestone. Each goes into
-   `recordChanges` with its old and new text.
-7. Write the verdict: one sentence that says whether the work does what was asked, and the most
+6. For each other record that "The held work" names as changed, write into `recordNotes` why this
+   work changed it. When you can't tell why, say that. The page shows the old and new text itself.
+7. Name in `afterLanding` what a person has to do once the work has landed, such as restarting a
+   service that runs the old code, and what happens if nobody does. That is no finding: it can't be
+   done before. Most work has nothing here.
+8. A run of tests without a log is named without one; that is no finding either.
+9. Write the verdict: one sentence that says whether the work does what was asked, and the most
    important thing that is missing.
 
 ## Words

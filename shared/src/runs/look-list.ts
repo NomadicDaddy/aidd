@@ -41,14 +41,17 @@ const finding = z.strictObject({
 	title: text,
 });
 
-const testRun = z.strictObject({ log: file, name: text, result: text });
+/** A run of tests; its log is missing when none was kept. */
+const testRun = z.strictObject({ log: file.optional(), name: text, result: text });
 
-/** A change to the project's records that isn't the task's own completion or a new task. */
-const recordChange = z.strictObject({
-	after: z.string(),
-	before: z.string(),
-	field: text,
-	record: text,
+/** Why the work changed another record. What it changed, aidd reads itself (record-changes.ts). */
+const recordNote = z.strictObject({ record: text, why: text });
+
+/** Something a person has to do once the work has landed. */
+const afterLanding = z.strictObject({
+	/** What happens if nobody does it. */
+	otherwise: text,
+	todo: text,
 });
 
 /** What became of one point a person sent back. */
@@ -70,12 +73,14 @@ const answer = z
 	});
 
 const lookListSchema = z.strictObject({
+	afterLanding: z.array(afterLanding).default([]),
 	/** One for each point sent back; none in a first round. */
 	answers: z.array(answer).default([]),
 	built: z.array(text).min(1).max(8),
 	criteria: z.array(criterion),
 	findings: z.array(finding),
-	recordChanges: z.array(recordChange),
+	/** One for each record aidd names as changed. */
+	recordNotes: z.array(recordNote).default([]),
 	tests: z.array(testRun),
 	/** The whole result in one sentence. */
 	verdict: text,

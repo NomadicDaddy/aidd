@@ -41,7 +41,7 @@ const LIST = {
 		},
 	],
 	findings: [],
-	recordChanges: [],
+	recordNotes: [{ record: 'two', why: 'It counted on the first.' }],
 	tests: [{ log: LOG, name: 'All tests', result: 'ok' }],
 	verdict: 'It works.',
 };
@@ -64,12 +64,14 @@ async function listStep(message = 'add one.txt') {
 	const projectDir = await sessionProject();
 	const spec = { spec: SPEC };
 	await put(projectDir, recordPath('one'), record('one', 'in_progress', spec));
+	await put(projectDir, recordPath('two'), record('two', 'backlog', { spec: '1. Before.' }));
 	const first = await startStep(projectDir, HOLD);
 	const { dir } = first.worktree;
 	await commitFile(dir, 'one.txt', 'one\n');
 	await git(dir, ['commit', '--amend', '-q', '-m', message]);
 	const done = { ...spec, completedAt: COMPLETED_AT };
 	await put(dir, recordPath('one'), record('one', 'completed', done));
+	await put(dir, recordPath('two'), record('two', 'backlog', { spec: '1. After.' }));
 	await put(dir, 'reports/evidence/one/tests.log', 'ok\n');
 	const { held } = await first.finish();
 	if (held === undefined) throw new Error('nothing was held');
@@ -102,7 +104,7 @@ describe('the step that lists what to look at', () => {
 		expect(customDirective).toStartWith('Make the list.');
 		expect(customDirective).toContain(`\`${held.base}..${held.head}\``);
 		expect(customDirective).toContain('- `one`: criteria 1, 2');
-		expect(customDirective).not.toContain('`two`');
+		expect(customDirective).toContain('- `two`: spec');
 	}, 30_000);
 
 	test('has its list saved for exactly the held commit', async () => {
@@ -120,6 +122,13 @@ describe('the step that lists what to look at', () => {
 			heldRun: HOLD,
 			list: { verdict: 'It works.' },
 			madeBy: 'run2',
+			recordChanges: [
+				{
+					fields: [{ after: '1. After.', before: '1. Before.', field: 'spec' }],
+					kind: 'changed',
+					record: 'two',
+				},
+			],
 		});
 		expect(look.problems).toBeUndefined();
 		expect(existsSync(lookListPath(projectDir, { ...held, head: held.base }))).toBe(false);
@@ -135,6 +144,11 @@ describe('the step that lists what to look at', () => {
 			'names a log that is not there',
 			{ ...LIST, tests: [{ ...LIST.tests[0], log: `${LOG}x` }] },
 			'does not exist',
+		],
+		[
+			'gives no reason for a changed record',
+			{ ...LIST, recordNotes: [] },
+			'no reason for the change to two',
 		],
 		['has another form', { verdict: 'Fine.' }, 'criteria'],
 	])(

@@ -212,6 +212,9 @@ const nonRepositoryPrettyJsonWriters = [
 	// Rest files under aidd's own gitignored data/, never a project's tracked tree.
 	'shared/src/provider-rest/store.ts',
 	'shared/src/runs/held-pin-file.ts',
+	// The run's evidence, under .aidd/reports, which no project commits.
+	'shared/src/runs/held-record-texts.ts',
+	'shared/src/runs/look-list-file.ts',
 ].sort();
 
 async function sourceFiles(root: string): Promise<string[]> {

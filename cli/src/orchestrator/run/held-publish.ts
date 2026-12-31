@@ -14,6 +14,7 @@ import {
 	removePublication,
 	startPublication,
 } from 'aidd-shared/runs/held-publication';
+import { keepRecordTexts } from 'aidd-shared/runs/held-record-texts';
 
 import type {
 	MetadataWriteBackFile,
@@ -82,6 +83,7 @@ export async function publishHeldRun(input: PublishInput): Promise<PublishResult
 	try {
 		const delta = await readWriteBackFiles(projectDir, worktreeDir, session);
 		if ('conflicted' in delta) return delta;
+		await keepRecordTexts(projectDir, pin.runId, delta.files);
 		const parkedAt = new Date().toISOString();
 		const files = delta.files.map((file) => publicationFile(file, pin, parkedAt));
 		journal = await startPublication(projectDir, pin, files);
@@ -124,6 +126,7 @@ async function joinedFiles(
 		const paths = deleted.map(({ path }) => path).join(', ');
 		return { failed: `the run deleted ${paths}, which this hold parked for review` };
 	}
+	await keepRecordTexts(projectDir, pin.runId, delta.files);
 	const parkedAt = new Date().toISOString();
 	const files = delta.files.map((file) => publicationFile(file, pin, parkedAt));
 	const changed = new Set(files.map(({ path }) => path));

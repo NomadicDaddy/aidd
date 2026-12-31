@@ -11,14 +11,22 @@ import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import { heldForReview } from 'aidd-shared/metadata/features';
 import { specParts } from 'aidd-shared/metadata/records/spec-parts';
 import { aiCoAuthors } from 'aidd-shared/runs/co-authors';
+import { readRecordTexts } from 'aidd-shared/runs/held-record-texts';
 import { LOOK_LIST_SKILL, type LookList, parseLookList } from 'aidd-shared/runs/look-list';
 import { lookListProblems } from 'aidd-shared/runs/look-list-check';
 import { type SavedLook, writeLook } from 'aidd-shared/runs/look-list-file';
+import { type RecordChange, recordChanges } from 'aidd-shared/runs/record-changes';
 import { relative } from 'node:path';
 
 interface HeldRecord {
 	id: string;
 	spec: string;
+}
+
+/** The records the work completed, and what else it changed in the project's records. */
+interface HeldScope {
+	changes: RecordChange[];
+	records: HeldRecord[];
 }
 
 type CheckedList = { list: LookList } | { problems: string[] };
@@ -42,14 +50,30 @@ function projectStore(context: ModeContext): ModeContext['store'] {
 	return context.findingLedgerStore ?? context.store;
 }
 
-async function heldRecords(context: ModeContext, pin: HeldRunPin): Promise<HeldRecord[]> {
-	const features = await projectStore(context).listFeatures({ includeAudit: true });
-	return features
+async function heldScope(context: ModeContext, pin: HeldRunPin): Promise<HeldScope> {
+	const store = projectStore(context);
+	const features = await store.listFeatures({ includeAudit: true });
+	const records = features
 		.filter((feature) => heldForReview(feature)?.held.runId === pin.runId)
 		.map(({ directory, id, spec }) => ({
 			id: directory ?? id,
 			spec: typeof spec === 'string' ? spec : '',
 		}));
+	const changes = recordChanges(await readRecordTexts(store.projectDir, pin.runId), {
+		held: new Set(records.map(({ id }) => id)),
+		titles: new Map(features.map(({ directory, id, title }) => [directory ?? id, title ?? id])),
+	});
+	return { changes, records };
+}
+
+/** The changes a person has to be told the reason for; a new record says it itself. */
+function toExplain(changes: readonly RecordChange[]): RecordChange[] {
+	return changes.filter(({ kind }) => kind !== 'new');
+}
+
+function changeLine({ fields, kind, record }: RecordChange): string {
+	if (kind === 'removed') return `- \`${record}\`: removed`;
+	return `- \`${record}\`: ${fields.map(({ field }) => field).join(', ')}`;
 }
 
 function recordLine({ id, spec }: HeldRecord): string {
@@ -62,7 +86,8 @@ function recordLine({ id, spec }: HeldRecord): string {
 /** The step's prompt, with the work and the records its list has to cover. */
 export async function lookListPrompt(context: ModeContext, plan: RunPlan): Promise<PromptPlan> {
 	const pin = joinedPin(plan);
-	const records = await heldRecords(context, pin);
+	const { changes, records } = await heldScope(context, pin);
+	const explain = toExplain(changes);
 	const scope = [
 		'## The held work',
 		'',
@@ -71,13 +96,22 @@ export async function lookListPrompt(context: ModeContext, plan: RunPlan): Promi
 		...(records.length === 0
 			? ['- none, so `criteria` is an empty list']
 			: records.map(recordLine)),
+		'',
+		...(explain.length === 0
+			? ['It changed no other record, so `recordNotes` is an empty list.']
+			: [
+					'What else it changed in records that were there before. `recordNotes` gives the reason for each, once:',
+					'',
+					...explain.map(changeLine),
+				]),
 	].join('\n');
 	return { ...plan.prompt, customDirective: `${plan.prompt.customDirective ?? ''}\n\n${scope}` };
 }
 
 async function checkedList(
 	result: AgentRunResult,
-	scope: { projectDir: string; records: HeldRecord[] },
+	{ changes, records }: HeldScope,
+	projectDir: string,
 ): Promise<CheckedList> {
 	const { directiveCompleted, lookList, reason } = result.structuredResult ?? {};
 	if (directiveCompleted !== true)
@@ -85,7 +119,12 @@ async function checkedList(
 	const read = parseLookList(lookList);
 	if (read.kind === 'faulty') return { problems: read.problems };
 	// Nothing sent back reaches a run yet, so every round is a first one.
-	const problems = await lookListProblems(read.list, { ...scope, points: [] });
+	const problems = await lookListProblems(read.list, {
+		changed: toExplain(changes).map(({ record }) => record),
+		points: [],
+		projectDir,
+		records,
+	});
 	return problems.length === 0 ? { list: read.list } : { problems };
 }
 
@@ -99,10 +138,8 @@ export async function lookListResult(
 	if (result.exitCode !== 0 || result.structuredResult === undefined) return undefined;
 	const pin = joinedPin(plan);
 	const { projectDir } = projectStore(context);
-	const checked = await checkedList(result, {
-		projectDir,
-		records: await heldRecords(context, pin),
-	});
+	const scope = await heldScope(context, pin);
+	const checked = await checkedList(result, scope, projectDir);
 	const { base, head, runId } = pin;
 	const look: SavedLook = {
 		aiCoAuthors: (await aiCoAuthors(projectDir, base, head)) ?? null,
@@ -111,6 +148,7 @@ export async function lookListResult(
 		heldRun: runId,
 		madeAt: new Date().toISOString(),
 		madeBy: context.runId,
+		recordChanges: scope.changes,
 		...checked,
 	};
 	const path = relative(projectDir, await writeLook(projectDir, look)).replaceAll('\\', '/');

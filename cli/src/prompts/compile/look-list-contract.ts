@@ -2,6 +2,12 @@
 // form is shared/src/runs/look-list.ts; a list that doesn't fit it is refused whole.
 
 const example = {
+	afterLanding: [
+		{
+			otherwise: 'Until then the app copies the old way.',
+			todo: 'Restart the app.',
+		},
+	],
 	answers: [],
 	built: ['Copying a file with one click'],
 	criteria: [
@@ -28,13 +34,16 @@ const example = {
 		},
 	],
 	findings: [{ detail: 'Long names were cut off.', state: 'fixed', title: 'Long names' }],
-	recordChanges: [],
+	recordNotes: [
+		{ record: 'move-files', why: 'It counted on the old way of copying, which is gone.' },
+	],
 	tests: [
 		{
 			log: '.aidd/reports/evidence/copy-files/tests.log',
 			name: 'All tests',
 			result: '1063 passed, 25 skipped, 0 failed',
 		},
+		{ name: 'Copying', result: '12 passed' },
 	],
 	verdict: 'Copying works as asked; one case has no test.',
 };
@@ -47,11 +56,13 @@ Hand the list back in exactly one final result marker, at the very end of your r
 AIDD_RESULT: ${JSON.stringify({ directiveCompleted: true, lookList: example })}
 \`\`\`
 
-- Use these fields and no others. All of them are required except \`pictures\`, \`question\`, \`reason\` and \`answers\`.
+- Use these fields and no others. All of them are required except \`afterLanding\`, \`answers\`, \`log\`, \`pictures\`, \`question\`, \`reason\` and \`recordNotes\`.
 - \`criteria\`: every criterion named under "The held work", once and in that order. \`result\` is \`met\`, \`not-met\` (then \`reason\` is required) or \`person\` (then \`question\` is required).
 - \`findings\`: \`state\` is \`fixed\` or \`open\`.
 - \`built\`: one to eight short points.
-- \`recordChanges\`: \`record\`, \`field\`, \`before\` and \`after\`, for each change to an existing record other than the completion of the records above: a changed field in \`/.aidd/features\`, and a changed milestone or place in \`/.aidd/roadmap.json\`, with \`milestone\` or \`order\` as its \`field\`.
+- \`tests\`: \`log\` only when one was kept.
+- \`recordNotes\`: \`why\`, in one sentence, for each other record named under "The held work", once. aidd shows the old and new text itself, so don't retell them.
+- \`afterLanding\`: \`todo\` is what a person has to do once the work has landed, \`otherwise\` what happens if nobody does. Leave it out when there is nothing to do.
 - \`answers\`: an empty list.
 - Pictures and logs are existing files under \`.aidd/reports/evidence/\`, written from the project root with \`/\`.
 

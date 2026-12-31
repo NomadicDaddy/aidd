@@ -1,7 +1,7 @@
 import type { SavedLook } from '../../shared/src/runs/look-list-file.ts';
 
 import { eq } from 'drizzle-orm';
-import { writeFile } from 'node:fs/promises';
+import { readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
@@ -9,8 +9,9 @@ import type { PipelineSessionRow } from '../../backend/src/services/pipeline/typ
 
 import { pipelineSessions } from '../../backend/src/db/schema.ts';
 import { sessionEvidence, sessionLook } from '../../backend/src/services/pipeline/sessionLook.ts';
+import { gitOutput } from '../../shared/src/lib/gitOutput.ts';
 import { landCommand } from '../../shared/src/runs/land-command.ts';
-import { writeLook } from '../../shared/src/runs/look-list-file.ts';
+import { lookListPath, writeLook } from '../../shared/src/runs/look-list-file.ts';
 import { parseLookList } from '../../shared/src/runs/look-list.ts';
 import { land, put } from '../cli/_helpers/publishing-fixture.ts';
 import {
@@ -103,6 +104,38 @@ describe('the page of a session', () => {
 			const faulty = await sessionLook(h.db, row);
 			expect(faulty?.list).toBeNull();
 			expect(faulty?.problems.join()).toContain('verdict');
+		});
+	}, 60_000);
+
+	// The build of 2026-12-31, noon, kept the changes inside the list and none beside it.
+	test('opens a file saved before aidd compared the records itself', async () => {
+		await withHeldPipeline(async (h) => {
+			const row = await heldSession(h);
+			await saveList(h);
+			const { recordChanges, ...saved } = JSON.parse(
+				await readFile(lookListPath(h.projectDir, await pinOf(h)), 'utf8'),
+			) as SavedLook;
+			const older = { ...saved, list: { ...saved.list, recordChanges } };
+			await writeFile(lookListPath(h.projectDir, await pinOf(h)), JSON.stringify(older));
+			const look = await sessionLook(h.db, row);
+			expect(look).toMatchObject({ list: null, recordChanges: [] });
+			expect(look?.problems.join()).toContain('recordChanges');
+		});
+	}, 60_000);
+
+	test('leaves the index of the held copy alone', async () => {
+		await withHeldPipeline(async (h) => {
+			const row = await heldSession(h);
+			const { dir } = await pinOf(h);
+			// A file whose time moved is what makes a plain status write the index anew.
+			await utimes(join(dir, 'first.txt'), new Date(), new Date(Date.now() - 86_400_000));
+			const index = (await gitOutput(dir, ['rev-parse', '--absolute-git-dir']))?.trim() ?? '';
+			const before = await readFile(join(index, 'index'));
+			expect((await sessionLook(h.db, row))?.unsaved).toEqual([]);
+			expect((await readFile(join(index, 'index'))).equals(before)).toBe(true);
+			// The control: without the option, the same read does write it.
+			await gitOutput(dir, ['status', '--porcelain=v1']);
+			expect((await readFile(join(index, 'index'))).equals(before)).toBe(false);
 		});
 	}, 60_000);
 

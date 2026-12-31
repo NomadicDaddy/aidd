@@ -40,14 +40,20 @@ export function lookListPath(
 }
 
 /** What was saved for this version, or undefined when the step left nothing. A list in another form
- * than today's is as good as none, with that as the reason. */
+ * than today's is as good as none, with that as the reason. A file saved before aidd compared the
+ * records itself names no changes. */
 export async function readLook(
 	projectDir: string,
 	pin: Pick<HeldRunPin, 'head' | 'runId'>,
 ): Promise<SavedLook | undefined> {
 	const text = await readOptional(lookListPath(projectDir, pin));
 	if (text === null) return undefined;
-	const { list, ...look } = JSON.parse(text.toString('utf8')) as SavedLook;
+	const { list, ...saved } = JSON.parse(text.toString('utf8')) as Omit<
+		SavedLook,
+		'recordChanges'
+	> &
+		Partial<SavedLook>;
+	const look = { ...saved, recordChanges: saved.recordChanges ?? [] };
 	if (list === undefined) return look;
 	const read = parseLookList(list);
 	return read.kind === 'list'

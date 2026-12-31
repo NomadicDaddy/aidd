@@ -58,10 +58,10 @@ function completedBy(work: SessionWork, look: SavedLook | undefined): (one: Feat
 }
 
 // Files the last run left uncommitted. Landed work has no copy left, and one that can't be read has
-// nothing to name.
+// nothing to name. A page only reads: git must not refresh the copy's index, which would lock it.
 async function unsavedFiles({ landedAt, pin }: SessionWork): Promise<string[]> {
 	if (landedAt !== null) return [];
-	const args = ['status', '--porcelain=v1', '--untracked-files=normal'];
+	const args = ['--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=normal'];
 	const status = await gitOutput(pin.dir, args);
 	return status === undefined ? [] : sourceChanges(status).map((line) => line.slice(3));
 }

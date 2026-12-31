@@ -113,7 +113,7 @@ export async function writeArchive(
 		if (change.before === null) continue;
 		const copy = join(root, 'files', change.path);
 		await mkdir(dirname(copy), { recursive: true });
-		await writeFile(copy, change.before);
+		await writeFile(copy, change.before, { flush: true });
 		if (sha256OrAbsent(await readFile(copy)) !== sha256OrAbsent(change.before)) {
 			throw new Error(`the archive copy of ${change.path} does not match the original`);
 		}
@@ -134,7 +134,7 @@ function writeThrough(handle: FileHandle, content: string): Promise<void> {
 	return handle.writeFile(content);
 }
 
-/** Write a stage and close its handle. A close that fails after a failed write never hides it. */
+/** Write a stage, flush it to the disk and close its handle. A close that fails after a failed write never hides it. */
 async function writeAndClose(
 	handle: FileHandle,
 	content: string,
@@ -142,6 +142,7 @@ async function writeAndClose(
 ): Promise<void> {
 	try {
 		await write(handle, content);
+		await handle.sync();
 	} catch (error) {
 		await handle.close().catch(() => undefined);
 		throw error;

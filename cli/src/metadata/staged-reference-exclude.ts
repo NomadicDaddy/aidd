@@ -131,6 +131,7 @@ export async function replaceFile(file: string, content: string): Promise<void> 
 	const handle = await open(temp, 'wx');
 	try {
 		await handle.writeFile(content);
+		await handle.sync();
 	} finally {
 		await handle.close();
 	}

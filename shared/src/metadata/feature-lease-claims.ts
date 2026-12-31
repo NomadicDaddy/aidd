@@ -64,7 +64,10 @@ function parseClaim(raw: string): FeatureLeaseRecord | null {
 export async function writeClaim(featureDir: string, record: FeatureLeaseRecord): Promise<string> {
 	const name = `${claimKey(record.runId)}.${String(record.pid)}.${randomUUID()}.json`;
 	const tmp = join(featureDir, `${name}.${String(record.pid)}.tmp`);
-	await writeFile(tmp, `${JSON.stringify(record, null, '\t')}\n`, { flag: 'wx' });
+	await writeFile(tmp, `${JSON.stringify(record, null, '\t')}\n`, {
+		flag: 'wx',
+		flush: true,
+	});
 	await rename(tmp, join(featureDir, name));
 	return name;
 }

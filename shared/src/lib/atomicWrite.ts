@@ -25,7 +25,8 @@ export async function renameWithRetry(from: string, to: string): Promise<void> {
 /**
  * Replace `target` with `content` so a reader sees the old file or the new one, never a torn mix: the
  * content goes to a unique temp file beside it, then renames over it. The temp name carries pid,
- * time and a random part, so concurrent writers of one target never share it.
+ * time and a random part, so concurrent writers of one target never share it. The content is flushed
+ * first: after a power-off Windows can keep the rename of an unflushed file and lose its content.
  *
  * A write that cannot land, including a target Windows keeps held past the retries, throws and
  * leaves the old file intact with no temp file behind. It never falls back to writing the target in
@@ -35,7 +36,7 @@ export async function writeFileAtomic(target: string, content: string | Uint8Arr
 	const unique = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
 	const tmp = `${target}.${process.pid}.${Date.now()}.${unique}.tmp`;
 	try {
-		await writeFile(tmp, content);
+		await writeFile(tmp, content, { flush: true });
 		await renameWithRetry(tmp, target);
 	} catch (error) {
 		await rm(tmp, { force: true });

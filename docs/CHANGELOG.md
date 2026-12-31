@@ -69,6 +69,7 @@ All notable public aidd releases are documented here.
 
 ### Fixed
 
+- aidd flushes a record, a run note or a lease claim to the disk before it renames the new file into place. Until now it didn't wait for that. After a laptop lost its power, a run's note in `.aidd/active-runs/` had its full size and only null bytes, and `aidd records` refused in that project, since a note it can't read counts as a run that still goes. Files that are written in place, such as run logs, are saved as before.
 - A run is no longer booked as failed because its heartbeat file is missing for a moment. The panel took one listing of `.aidd/active-runs` without the file as proof that the run was gone. A run that was still working then ended its session as failed, and the review and changelog steps never started. Now the run stays running while its process lives, and its real end is recorded.
     - A run whose file and process are both gone is still booked as failed, with the same reason, after one more look for the file. A run without a recorded process id gets two minutes for the file to come back.
     - The panel's log says once for how long the file was missing, when it is back or when the run has ended.

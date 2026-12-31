@@ -4,6 +4,8 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { writeFileAtomic } from '../../shared/src/lib/atomicWrite.ts';
+import { writeClaim } from '../../shared/src/metadata/feature-lease-claims.ts';
+import { nothingCreated, stageChanges } from '../../shared/src/metadata/records/staging.ts';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
@@ -64,6 +66,44 @@ describe('atomic metadata writes', () => {
 
 		expect(reads).toBeGreaterThan(0);
 		expect(torn).toEqual([]);
+	});
+
+	// A power-off on 2026-12-30 left a run's heartbeat with its full size and only null bytes: Windows
+	// had kept the rename and lost the content, which was never flushed.
+	test('a file and a lease claim are flushed to the disk before the rename', async () => {
+		const root = await tempRoot();
+		const write = spyOn(fsPromises, 'writeFile');
+		let options: unknown[];
+		try {
+			await writeFileAtomic(join(root, 'run.json'), '{}\n');
+			await writeClaim(root, { acquiredAt: '', featureId: 'a', pid: 1, runId: 'run_1' });
+			options = write.mock.calls.map((call) => call[2]);
+		} finally {
+			write.mockRestore();
+		}
+
+		expect(options).toEqual([{ flush: true }, { flag: 'wx', flush: true }]);
+	});
+
+	test('a staged record change is flushed to the disk before it is published', async () => {
+		const root = await tempRoot();
+		const steps: string[] = [];
+		await stageChanges(
+			join(root, '.aidd'),
+			[{ after: '{}\n', before: null, path: 'features/a/feature.json' }],
+			nothingCreated(),
+			async (handle, content) => {
+				const sync = handle.sync.bind(handle);
+				handle.sync = async () => {
+					steps.push('flushed');
+					await sync();
+				};
+				await handle.writeFile(content);
+				steps.push('written');
+			},
+		);
+
+		expect(steps).toEqual(['written', 'flushed']);
 	});
 
 	test('a write that cannot land leaves no temp file behind', async () => {

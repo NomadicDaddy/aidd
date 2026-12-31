@@ -67,7 +67,7 @@ async function restoreOne(metadataDir: string, archive: string, change: FileChan
 	const bytes = await readFile(join(metadataDir, archive, 'files', change.path));
 	await mkdir(dirname(target), { recursive: true });
 	const temp = `${target}.records-restore`;
-	await writeFile(temp, bytes);
+	await writeFile(temp, bytes, { flush: true });
 	await rename(temp, target);
 }
 

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { exit } from 'node:process';
 
 interface RunResult {
-	exitCode: number;
+	exitCode: null | number;
 	output: string;
 }
 

@@ -77,8 +77,8 @@ behind; report it as drift only where the tier requires identical versions.
 | eslint               | 10.17.0   |
 | typescript-eslint    | 8.76.0    |
 | prettier             | 3.10.3    |
-| bun (packageManager) | 1.4.5     |
-| bun (engines)        | `>=1.4.5` |
+| bun (packageManager) | 1.5.0     |
+| bun (engines)        | `>=1.5.0` |
 
 ```bash
 rg '"(typescript|eslint|typescript-eslint|prettier)"' -g 'package.json'

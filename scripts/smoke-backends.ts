@@ -141,7 +141,7 @@ function runBackend(backend: Backend, project: string): number {
 				stdout: 'inherit',
 			});
 
-	return result.exitCode;
+	return result.exitCode ?? 1;
 }
 
 function featureCompleted(project: string): boolean {

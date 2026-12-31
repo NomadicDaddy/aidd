@@ -7,7 +7,7 @@ import { env, exit } from 'node:process';
 import { runBaselineCases } from './lib/credential-disclosure/baseline-test-cases.ts';
 
 interface RunResult {
-	exitCode: number;
+	exitCode: null | number;
 	output: string;
 }
 

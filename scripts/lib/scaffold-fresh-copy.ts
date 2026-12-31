@@ -33,7 +33,7 @@ export type FreshCopyResult = { ok: false; reason: string } | { ok: true };
 
 /** How one step of the fresh copy ended. */
 export interface StepOutcome {
-	code: number;
+	code: null | number;
 	stderr: string;
 	timedOut: boolean;
 }

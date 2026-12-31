@@ -31,7 +31,8 @@ export async function runAuditEvalBenchmark(
 		...benchmarkArgs,
 	];
 	const run = Bun.spawnSync(command, { cwd: root, stderr: 'inherit', stdout: 'inherit' });
-	if (run.exitCode !== 0) return run.exitCode;
+	// Null when the benchmark was stopped; exit(null) would report it as a success.
+	if (run.exitCode !== 0) return run.exitCode ?? 1;
 	if (benchmarkArgs.includes('--dry-run')) return 0;
 	const result = await writeAuditEvalAttestation(root, {
 		attestationPath: path.join(root, 'evals', 'audits', 'attestation.json'),

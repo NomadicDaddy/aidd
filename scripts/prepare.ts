@@ -11,7 +11,7 @@ const setupCommand = [
 const setupDisplay = setupCommand.join(' ');
 
 interface CommandResult {
-	exitCode: number;
+	exitCode: null | number;
 	stderr: string;
 }
 

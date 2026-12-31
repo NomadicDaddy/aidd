@@ -56,7 +56,7 @@ function run(
 	command: string[],
 	options: { cwd: string; env?: Record<string, string | undefined> },
 ): {
-	code: number;
+	code: null | number;
 	stderr: string;
 } {
 	const spawned = Bun.spawnSync(command, {

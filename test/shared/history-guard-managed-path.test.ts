@@ -15,7 +15,7 @@ const AIDD_ROOT = resolve(import.meta.dir, '..', '..');
 const tmpRoot = testTempDirSync('guard-managed-path');
 let seq = 0;
 
-const git = (cwd: string, args: string[]): { code: number; out: string } => {
+const git = (cwd: string, args: string[]): { code: null | number; out: string } => {
 	const p = Bun.spawnSync(
 		[
 			'git',

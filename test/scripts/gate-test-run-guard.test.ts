@@ -111,7 +111,7 @@ function buildFixture(root: string): void {
 	]);
 }
 
-function runFullLane(root: string): { code: number; output: string } {
+function runFullLane(root: string): { code: null | number; output: string } {
 	const run = Bun.spawnSync([process.execPath, 'scripts/smokestack/smokestack.ts'], {
 		cwd: root,
 		env: fixtureEnv(),
@@ -147,7 +147,7 @@ describe('the full gate beside a live test run, with the test step cached', () =
 		writeFileSync(litter, 'a live run owns this\n');
 		const lock = await acquireTestRunLock(root);
 		if (lock.kind !== 'held') throw new Error(lock.reason);
-		let run: { code: number; output: string };
+		let run: { code: null | number; output: string };
 		try {
 			run = runFullLane(root);
 		} finally {

@@ -535,7 +535,7 @@ Use these in place of the container, proxy, and backup-service items above when 
 
 ## Container and Image
 
-- **Base image**: [oven/bun:1.4.5-alpine@sha256:...]
+- **Base image**: [oven/bun:1.5.0-alpine@sha256:...]
 - **Exposed ports**: [list]
 - **Runs as non-root**: [Yes/No]
 - **Read-only rootfs**: [Yes/No]

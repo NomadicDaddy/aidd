@@ -126,7 +126,7 @@ export function stageAuditEvalScratch(root: string, scratch: string): AuditEvalS
 }
 
 interface CommandResult {
-	exitCode: number;
+	exitCode: null | number;
 	output: string;
 }
 

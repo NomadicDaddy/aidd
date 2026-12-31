@@ -76,7 +76,11 @@ describe('bun run check:scaffold against a fixture', () => {
 	});
 
 	/** Runs the real command; the child's temp folder is `temp`, so leftovers can be seen. */
-	function checkScaffold(...flags: string[]): { code: number; stderr: string; stdout: string } {
+	function checkScaffold(...flags: string[]): {
+		code: null | number;
+		stderr: string;
+		stdout: string;
+	} {
 		const result = Bun.spawnSync(
 			[process.execPath, 'run', 'check:scaffold', '--root', fixture, ...flags],
 			{

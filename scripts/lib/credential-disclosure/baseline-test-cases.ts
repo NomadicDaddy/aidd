@@ -15,7 +15,7 @@ export interface BaselineFixture {
 	readonly call: (path: string) => string;
 	readonly payload: (body: string) => string;
 	readonly remove: (relativePath: string) => void;
-	readonly runCheck: (...extra: string[]) => { exitCode: number; output: string };
+	readonly runCheck: (...extra: string[]) => { exitCode: null | number; output: string };
 	readonly secret: string;
 	readonly write: (relativePath: string, lines: string[]) => void;
 	readonly writeBaselineFile: (files: string[], reason: string) => void;

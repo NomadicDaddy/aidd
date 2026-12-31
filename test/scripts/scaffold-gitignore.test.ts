@@ -13,7 +13,7 @@ afterEach(async () => {
 	for (let i = 0; i < pending.length; i++) await removeTempTree(pending[i] as string);
 });
 
-function git(cwd: string, args: string[]): { code: number; stdout: string } {
+function git(cwd: string, args: string[]): { code: null | number; stdout: string } {
 	const result = Bun.spawnSync(['git', ...args], {
 		cwd,
 		stderr: 'pipe',

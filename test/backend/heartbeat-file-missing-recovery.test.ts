@@ -18,6 +18,7 @@ import {
 } from '../../shared/src/metadata/active-runs.ts';
 import { controlFixture } from './_helpers/control-fixture.ts';
 import { spawnSleeper, writeRunRecord } from './_helpers/run-process-fixture.ts';
+import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 // The paths around a missing heartbeat file: a database write that fails, a file that is there but
 // can't be read, and a panel that starts while the file is missing.
@@ -115,7 +116,7 @@ describe('a heartbeat file that is there but cannot be read', () => {
 		await run.makeUnreadable();
 		expect(await sweepOrphanedRuns(run.queries, new Map())).toEqual([]);
 		expect((await run.outcome()).status).toBe('running');
-		await rm(run.file, { recursive: true });
+		await removeTempTree(run.file);
 		await sweepOrphanedRuns(run.queries, new Map());
 		expect(await run.outcome()).toEqual(REMOVED);
 	});
@@ -126,7 +127,7 @@ describe('a heartbeat file that is there but cannot be read', () => {
 		await run.makeUnreadable();
 		expect(await reconcileStaleRuns(run.queries)).toEqual(run.resumed);
 		expect((await run.outcome()).status).toBe('running');
-		await rm(run.file, { recursive: true });
+		await removeTempTree(run.file);
 		await writeEnd(run.projectPath, pid);
 		await reconcileStaleRuns(run.queries);
 		expect(await run.outcome()).toEqual({ status: 'completed', stopReason: 'done' });

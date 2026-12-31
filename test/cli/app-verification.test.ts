@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { AgentEvent } from 'aidd-shared/backends/types';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { AppVerifier } from '../../cli/src/orchestrator/run/app-verification.ts';
@@ -13,6 +13,7 @@ import {
 	ownRequest,
 	probedByAidd,
 } from '../_helpers/declared-app.ts';
+import { removeTempTree } from '../../shared/src/lib/remove-temp-tree.ts';
 
 // The run that launched this suite may itself carry these.
 const names = [EXT_APP_URL_ENV, EXT_APP_UNAVAILABLE_ENV];
@@ -184,7 +185,7 @@ describe('AppVerifier.prepare', () => {
 		Bun.spawnSync(['git', '-C', projectDir, 'add', 'fixtures/library/sub'], {
 			windowsHide: true,
 		});
-		await rm(join(library, 'sub'), { recursive: true });
+		await removeTempTree(join(library, 'sub'));
 		await mkdir(join(projectDir, 'real'));
 		await writeFile(join(projectDir, 'real', 'a.md'), 'real');
 		await symlink(join(projectDir, 'real'), join(library, 'sub'), 'junction');

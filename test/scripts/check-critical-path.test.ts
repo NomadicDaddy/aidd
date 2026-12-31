@@ -172,7 +172,9 @@ describe('critical-path gate verdicts', () => {
 
 	test('fails when the critical path exceeds the gzip ceiling', () => {
 		const assets = passingAssets();
-		assets['entry.js'] += `\n//${'payload '.repeat(20_000)}`;
+		// Every word differs: repeated text shrinks to almost nothing, how far depends on the Bun version.
+		const words = Array.from({ length: 20_000 }, (_, index) => `payload${index}`);
+		assets['entry.js'] += `\n//${words.join(' ')}`;
 		const dir = buildDist(assets, passingHtml);
 
 		// Brotli is left deliberately generous so only the gzip ceiling can produce this failure.

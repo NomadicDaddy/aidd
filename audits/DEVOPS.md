@@ -31,8 +31,9 @@ This audit is calibrated for the Spernakit stack: a **self-hosted, single-contai
 Key references the CI must respect:
 
 - Quality gate: `bun run smoke:qc`. The **source of truth** for the gate step set is the live smoke implementation for that repo. aidd and the Spernakit template both declare the steps in `scripts/smokestack/smokestack.json` (`qc.steps`), which smokestack's delivered runner `scripts/smokestack/smokestack.ts` executes (`bun run smoke:qc -- --list` prints them and runs nothing). The template also keeps a runbook, `scripts/smoke.json` mode `qc`, from which `scripts/smoke.md` is generated; a derived app's own steps stand only in its `smokestack.json`, so the runbook alone is not the full set. If the step set is not where this audit says, find it by following the `smoke:qc` script in `package.json`; a moved definition is a stale pointer in this audit, not a finding against the repo. Do not hard-code a fixed subset; read the live source and compare it to the CI jobs that actually exist.
-- Runtime: Bun matches `package.json` `engines.bun` (currently `>=1.5.0`) and
-  `packageManager: bun@1.5.0`. Node.js is optional tooling compatibility in the canonical
+- Runtime: Bun matches the target manifest's `packageManager` (currently `bun@1.5.0`) and
+  satisfies its `engines.bun`, the project's own minimum, which can be lower. Node.js is optional
+  tooling compatibility in the canonical
   Spernakit manifest and has no pinned `engines.node` requirement. Verify the target manifest
   rather than inventing a Node requirement or memorizing version numbers.
 - Where a workflow publishes an image: GHCR image name derived from `${GITHUB_REPOSITORY,,}`; tag matrix is `latest` (default branch), long-SHA (`type=sha,format=long`), and SemVer `{{version}}` plus `{{major}}.{{minor}}` on `v*` tags.
@@ -114,7 +115,7 @@ target, `packageManager`, the `qc` step set, and the branch-protection summary. 
 - Record the inventory in the report job by job, so a job that later disappears (for example `browser-smoke`) is noticed by the next audit as a change.
 - For each workflow, record: triggers (`push`, `pull_request`, tag), branches, jobs, `needs` DAG, `timeout-minutes`, `concurrency` group, and permissions block
 - Confirm every third-party action is pinned by **full commit SHA** with a version comment (e.g. `uses: actions/checkout@11bd71... # v4`); tag-only pins are a finding
-- Confirm Bun version in CI matches `package.json` `engines.bun` and `packageManager` (read the live value; do not assume a number). The strongest form is `bun-version-file: package.json` on the setup action, which cannot drift from the manifest; a literal `bun-version` must be compared by hand. Version drift between workflow `bun-version`, Docker base image, `engines.bun`, and `packageManager` is exactly the kind of finding this check exists to catch.
+- Confirm Bun version in CI matches `package.json` `packageManager` and satisfies `engines.bun` (read the live value; do not assume a number). The strongest form is `bun-version-file: package.json` on the setup action, which cannot drift from the manifest; a literal `bun-version` must be compared by hand. Version drift between workflow `bun-version`, Docker base image, `engines.bun`, and `packageManager` is exactly the kind of finding this check exists to catch.
 - Inventory the **release workflow** (`release.yml`) and identify its trigger model by reading the `on:` block. Two models are in use: (a) `workflow_run` on the CI workflow, with the job gated on CI success **and** a version tag (aidd); (b) `push` on `v*` tags, with a step that confirms CI passed for the tagged commit before publishing (the Spernakit template). For either: `permissions: contents: write` and nothing broader; release created via `gh release create ... --verify-tag` with generated notes or a notes file. Confirm tag → release → published artifact (image, binary, or source archive) correspondence.
 - **`workflow_run` releases must be closed to forks.** A `workflow_run` trigger fires for CI runs started from forks and runs with the base repository's write token. When the release uses this model, confirm the job-level `if:` requires ALL of: `github.event.workflow_run.conclusion == 'success'`, `github.event.workflow_run.event == 'push'`, `github.event.workflow_run.head_repository.full_name == github.repository`, and `startsWith(github.event.workflow_run.head_branch, 'v')` (aidd `release.yml`, job `github-release`). The `head_repository` comparison is the fork gate; a condition simplified to drop it, or to drop the `event == 'push'` test, makes the release fork-triggerable and is a **High** finding. Also confirm the checkout uses `ref: ${{ github.event.workflow_run.head_sha }}` so the released tree is the one CI passed. N/A for the tag-push model, where a fork cannot push a tag to the base repository.
 
@@ -167,7 +168,7 @@ target, `packageManager`, the `qc` step set, and the branch-protection summary. 
 
 ### High Priority Checks
 
-- [ ] **High**: CI Bun version matches `package.json` `engines.bun` (currently `>=1.5.0`) and `packageManager`
+- [ ] **High**: CI Bun version matches `package.json` `packageManager` (currently `bun@1.5.0`) and satisfies `engines.bun`
 - [ ] **High**: Dockerfile base image is version-pinned (no `:latest`)
 - [ ] **High**: The CI gate job runs the current repo-specific `smoke:qc` step set, with any build-output-dependent steps running after the build (inside `smoke:qc`, or in a separate `build` job where one exists) and documented
 - [ ] **High** (`workflow_run` release repos): the release job is gated on `head_repository.full_name == github.repository` as well as CI success, `event == 'push'`, and a `v` tag, so a fork cannot trigger a release

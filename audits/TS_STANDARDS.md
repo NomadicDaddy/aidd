@@ -71,14 +71,16 @@ differ. The snapshot goes stale with every dependency update, so read the manife
 file a finding from the table alone. A target a patch or minor release ahead of spernakit is not
 behind; report it as drift only where the tier requires identical versions.
 
-| Tool                 | Baseline  |
-| -------------------- | --------- |
-| typescript           | 6.0.3     |
-| eslint               | 10.17.0   |
-| typescript-eslint    | 8.76.0    |
-| prettier             | 3.10.3    |
-| bun (packageManager) | 1.5.0     |
-| bun (engines)        | `>=1.5.0` |
+| Tool                 | Baseline |
+| -------------------- | -------- |
+| typescript           | 6.0.3    |
+| eslint               | 10.17.0  |
+| typescript-eslint    | 8.76.0   |
+| prettier             | 3.10.3   |
+| bun (packageManager) | 1.5.0    |
+
+`engines.bun` is each project's own minimum and has no fleet value; it must not be above the
+`packageManager` pin.
 
 ```bash
 rg '"(typescript|eslint|typescript-eslint|prettier)"' -g 'package.json'

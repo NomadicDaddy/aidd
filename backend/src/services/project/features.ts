@@ -126,12 +126,12 @@ export async function readFeature(
 
 // A record held for review waits on a branch that hasn't reached main. Approving it, or moving its
 // status inline (defer, then back to backlog), would erase the branch pin and put it back into
-// selection while the held work still waits, so only aidd land and aidd records change move it.
+// selection while the held work still waits, so only landing it moves it.
 function assertNotHeld(feature: Feature): void {
 	const held = heldForReview(feature)?.held;
 	if (held === undefined) return;
 	throw new HttpError(
-		`Held for review on ${held.branch} at ${held.head}; land its held work (with aidd land, or, for a pipeline session, the command its report gives once it ends), then complete it with aidd records change`,
+		`Held for review on ${held.branch} at ${held.head}; use “Land it” on its session’s page once the session has ended, or aidd land and then aidd land --complete in a terminal`,
 		409,
 	);
 }

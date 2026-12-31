@@ -19,6 +19,7 @@ import {
 	lookPoints,
 	SHOWN_POINTS,
 } from '../../../lib/lookPoints.ts';
+import { showFocusedField } from '../../../lib/showFocusedField.ts';
 import { PointCard } from './PointCard.tsx';
 
 interface LookPointsProps {
@@ -48,6 +49,7 @@ function ExtraPoints({ answers, onChange }: Pick<LookPointsProps, 'answers' | 'o
 						onChange={(event) =>
 							onChange({ ...answers, extra: extra.with(at, event.target.value) })
 						}
+						onFocus={showFocusedField}
 						value={text}
 					/>
 					<Button

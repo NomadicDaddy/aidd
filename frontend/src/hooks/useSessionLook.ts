@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getPipelineSessionLook, getSessionEvidence } from '../api/pipelineSessions.ts';
 import { retryUnlessClientError } from '../api/retry.ts';
 
-// poll-justified: work landed on the command line sends no event, so a page that still waits for
-// it reads again.
+// poll-justified: work landed on the command line sends no event, and an answer to "Land it" can be
+// lost, so a page that still waits for the landing or for its task reads again.
 const WAITING_LOOK_POLL_MS = 60_000;
 /** "Land it" comes back by itself soon after the other run has ended. */
 const BUSY_LOOK_POLL_MS = 10_000;
@@ -17,7 +17,7 @@ export function useSessionLook(id: string | undefined, enabled: boolean) {
 		queryKey: ['pipeline-session-look', id],
 		refetchInterval: (query) => {
 			const look = query.state.data;
-			if (look?.landedAt !== null) return false;
+			if (!look || (look.landedAt !== null && !look.taskOpen)) return false;
 			return look.busy ? BUSY_LOOK_POLL_MS : WAITING_LOOK_POLL_MS;
 		},
 		refetchIntervalInBackground: false,

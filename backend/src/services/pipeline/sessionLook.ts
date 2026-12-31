@@ -86,12 +86,22 @@ export async function sessionLook(
 	};
 }
 
+// The log as text. Bytes that aren't UTF-8 make it no text, rather than a page of stand-ins.
+async function readLog(path: string, real: string): Promise<string> {
+	const bytes = await readFile(real);
+	try {
+		const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+		if (!text.includes('\0')) return text;
+	} catch {
+		// Refused below, like a file with a zero byte.
+	}
+	throw new HttpError(`${path} is not a text file`, 415);
+}
+
 async function readEvidence(path: string, real: string): Promise<SessionEvidence> {
 	const mediaType = imageMediaTypeForPath(path);
 	if (mediaType === null) {
-		const raw = await readFile(real, 'utf8');
-		if (raw.includes('\0')) throw new HttpError(`${path} is not a text file`, 415);
-		const text = scrubSecrets(raw);
+		const text = scrubSecrets(await readLog(path, real));
 		return {
 			content: text.slice(-MAX_LOG_CHARS),
 			kind: 'text',

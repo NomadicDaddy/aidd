@@ -37,16 +37,26 @@ interface LandBarProps {
 	state: LookState;
 }
 
-/** Why the last press landed nothing. What the notes above the points say isn't said twice. */
+/**
+ * Why the last press landed nothing, or that nobody knows yet: without an answer the landing may
+ * still be running. What the notes above the points say isn't said twice.
+ */
 function Refusal({
 	landing: { failed, result },
 	look,
 	projectName,
 }: Pick<LandBarProps, 'landing' | 'look' | 'projectName'>) {
-	const why = failed
-		? { detail: undefined, text: 'aidd didn’t answer. The page shows how the work stands now.' }
-		: result && refusalText(result, projectName);
-	if (why === undefined || landingObstacle(look, projectName) !== undefined) return null;
+	if (landingObstacle(look, projectName) !== undefined) return null;
+	if (failed)
+		return (
+			<p className={`mb-2 text-sm ${toneText.amber}`} role="alert">
+				<strong>It isn’t clear yet whether this landed.</strong> aidd didn’t answer. The
+				page looks again every minute. You can also press “Land it” again: the same work
+				never lands twice.
+			</p>
+		);
+	const why = result && refusalText(result, projectName);
+	if (why === undefined) return null;
 	return (
 		<div className={`mb-2 text-sm ${toneText.red}`} role="alert">
 			<p>

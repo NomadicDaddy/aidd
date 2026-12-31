@@ -14,7 +14,7 @@ import { HttpError } from '../../backend/src/services/errors.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 // worktree-run-holds-branch-for-review: a record held for review moves on only through aidd land
-// and aidd records change, and a held run is never relaunched from main.
+// and its completion, and a held run is never relaunched from main.
 
 const head = 'c'.repeat(40);
 const heldRecord = {
@@ -63,9 +63,8 @@ describe('the panel refuses to move a held record', () => {
 		expect(err.status).toBe(409);
 		expect(err.message).toContain(`aidd/run-r1 at ${head}`);
 		expect(err.message).toContain('aidd land');
-		// True for a session's hold too, whose land command its report gives once it ends.
-		expect(err.message).toContain('for a pipeline session, the command its report gives');
-		expect(err.message).toContain('aidd records change');
+		expect(err.message).toContain('“Land it” on its session’s page once the session has ended');
+		expect(err.message).toContain('aidd land --complete');
 	});
 
 	test('an inline status change answers 409, and the record is unchanged', async () => {

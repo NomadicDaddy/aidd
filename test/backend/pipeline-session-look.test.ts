@@ -180,6 +180,9 @@ describe('a file of the list', () => {
 			expect(await refused(gone)).toBe(404);
 			await put(h.projectDir, 'reports/evidence/one/gone.log', 'PK\0\0');
 			expect(await refused(gone)).toBe(415);
+			// 0xff is never UTF-8, and no zero byte gives this one away.
+			await writeFile(join(h.projectDir, gone), new Uint8Array([0x6f, 0x6b, 0xff]));
+			expect(await refused(gone)).toBe(415);
 			expect(await refused(PICTURE)).toBeString();
 		});
 	}, 60_000);

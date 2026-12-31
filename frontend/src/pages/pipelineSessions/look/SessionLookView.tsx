@@ -52,6 +52,14 @@ function AfterLanding({
 	);
 }
 
+/** What is known about a task that is still open after the landing. */
+function openTaskText({ failed, result }: Landing): string {
+	if (failed) return 'aidd didn’t answer, so it isn’t clear yet whether the task is closed.';
+	return result?.detail
+		? `Closing the task didn’t work: ${result.detail}`
+		: 'Nobody has closed the task yet.';
+}
+
 /** Landed, and whether its task was closed with it. */
 function LandedNote({
 	landing,
@@ -69,13 +77,12 @@ function LandedNote({
 			</LookNote>
 		);
 	const { failed, land, pending, result } = landing;
-	const why = failed ? 'aidd didn’t answer.' : result?.detail;
 	return (
 		<LookNote
 			title={`The work is part of ${projectName}, but its task is still open.`}
 			tone="amber">
 			<p className="break-words whitespace-pre-line" role="status">
-				{why ? `Closing the task didn’t work: ${why}` : 'Nobody has closed the task yet.'}
+				{openTaskText(landing)}
 			</p>
 			<Button
 				className="mt-3"
@@ -83,7 +90,7 @@ function LandedNote({
 				onClick={() => land(look)}
 				size="touch"
 				variant="secondary">
-				{why ? 'Try again' : 'Close the task'}
+				{failed || result?.detail ? 'Try again' : 'Close the task'}
 			</Button>
 		</LookNote>
 	);

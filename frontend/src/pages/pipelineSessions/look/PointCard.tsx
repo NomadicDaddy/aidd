@@ -7,6 +7,7 @@ import type { Tone } from '../../../lib/tones.ts';
 import { Button } from '../../../components/ui/button.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { textareaClass } from '../../../lib/formStyles.ts';
+import { showFocusedField } from '../../../lib/showFocusedField.ts';
 import { toneText } from '../../../lib/tones.ts';
 import { EdgeCard } from './LookNote.tsx';
 import { LookPictures, type LookSource } from './LookPictures.tsx';
@@ -50,9 +51,11 @@ function WrongText({
 				className={cn(textareaClass, 'max-w-none')}
 				id={id}
 				onChange={(event) => onText(event.target.value)}
-				onFocus={({ currentTarget: field }) =>
-					field.setSelectionRange(field.value.length, field.value.length)
-				}
+				onFocus={(event) => {
+					const { currentTarget: field } = event;
+					field.setSelectionRange(field.value.length, field.value.length);
+					showFocusedField(event);
+				}}
 				value={text}
 			/>
 		</div>

@@ -2,6 +2,7 @@ export const LAND_USAGE = `Usage: aidd land --project-dir <dir> --run <id>
        [--apply --head <sha> --expect-ref <ref>=<sha>]
        [--settle --head <sha> [--keep <path>=<sha256|absent>]...]
        [--close-session <id> --reason <text>]
+       [--complete --head <sha>] [--json]
 
 Land a run held for review (aidd --worktree --hold) on the project checkout's branch, as a
 fast-forward to exactly the reviewed head. Without --apply it checks and writes nothing: the held
@@ -29,9 +30,14 @@ the session ends. If the session won't come back, --close-session marks the hold
 session's exact id and refuses while an aidd run is active. Nothing can join the hold afterwards, and
 the landing records the reason.
 
-After landing, complete the feature record with a pinned aidd records change.
+After landing, --complete completes every record the hold parked for review, with the landed commit
+in a dated note, as aidd records close does. It needs the landed head and can be run again: a record
+that is completed already is left alone.
 
-Exit codes: 0 checked, landed, settled or closed, 1 refused or failed, 2 usage.`;
+--json prints the answer as one line of JSON instead: ok, the lines, and for a refusal a panel has
+its own words for, its name.
+
+Exit codes: 0 checked, landed, completed, settled or closed, 1 refused or failed, 2 usage.`;
 
 export type LandArgs =
 	| {
@@ -43,6 +49,7 @@ export type LandArgs =
 	  }
 	| { action: 'check'; projectDir: string; runId: string }
 	| { action: 'close'; projectDir: string; reason: string; runId: string; sessionId: string }
+	| { action: 'complete'; expectHead: string; projectDir: string; runId: string }
 	| {
 			action: 'settle';
 			expectHead: string;
@@ -61,7 +68,7 @@ interface Target {
 	runId: string;
 }
 
-const ACTIONS = new Set(['--apply', '--settle']);
+const ACTIONS = new Set(['--apply', '--complete', '--settle']);
 const CLOSE_FLAGS = ['--close-session', '--reason'];
 const VALUE_FLAGS = new Set([...CLOSE_FLAGS, '--expect-ref', '--head', '--project-dir', '--run']);
 const KEEP = /^(.+)=([0-9a-f]{64}|absent)$/u;
@@ -135,6 +142,14 @@ function parseSettle({ keep, values }: Flags, target: Target): LandArgs | string
 	return { ...target, action: 'settle', expectHead: head, keep };
 }
 
+function parseComplete({ keep, values }: Flags, target: Target): LandArgs | string {
+	const head = values.get('--head');
+	if (values.has('--expect-ref')) return '--expect-ref goes with --apply';
+	if (keep.size > 0) return '--keep goes with --settle';
+	if (head === undefined || !SHA.test(head)) return '--complete needs --head, the landed commit';
+	return { ...target, action: 'complete', expectHead: head };
+}
+
 function parseCheck({ keep, values }: Flags, target: Target): LandArgs | string {
 	if (values.has('--head') || values.has('--expect-ref'))
 		return '--head and --expect-ref go with --apply';
@@ -163,10 +178,18 @@ function parseClose(flags: Flags, target: Target): LandArgs | string {
 
 function parseAction(flags: Flags, target: Target): LandArgs | string {
 	if (CLOSE_FLAGS.some((flag) => flags.values.has(flag))) return parseClose(flags, target);
-	const [apply, settle] = [flags.values.has('--apply'), flags.values.has('--settle')];
-	if (apply && settle) return '--apply and --settle are separate steps; give one';
-	if (apply) return parseApply(flags, target);
-	return settle ? parseSettle(flags, target) : parseCheck(flags, target);
+	const given = [...ACTIONS].filter((action) => flags.values.has(action));
+	if (given.length > 1) return `${given.join(' and ')} are separate steps; give one`;
+	switch (given[0]) {
+		case '--apply':
+			return parseApply(flags, target);
+		case '--complete':
+			return parseComplete(flags, target);
+		case '--settle':
+			return parseSettle(flags, target);
+		default:
+			return parseCheck(flags, target);
+	}
 }
 
 /** The parsed arguments, or the usage error. */

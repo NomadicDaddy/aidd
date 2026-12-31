@@ -19,7 +19,8 @@ Subcommands:
   leases [project-dir]
       list the feature leases held against a project (default: the current directory); read-only
   land --project-dir DIR --run ID [--apply --head SHA --expect-ref REF=SHA]
-      land a run held for review (--hold) as a checked fast-forward; check-only unless --apply
+      land a run held for review (--hold) as a checked fast-forward; check-only unless --apply;
+      afterwards --complete --head SHA completes its records
 
 Key options:
   --cli native|ollama|lmstudio|openai|claude-code|opencode|kilocode|codex|cline|grok

@@ -1,16 +1,21 @@
-import { resolve } from 'node:path';
+import type { LandReport } from 'aidd-shared/runs/land-report';
 
-import type { LandReport } from '../orchestrator/land/land-check.ts';
+import { resolve } from 'node:path';
 
 import { applyLanding } from '../orchestrator/land/land-apply.ts';
 import { checkLanding } from '../orchestrator/land/land-check.ts';
+import { completeLanded } from '../orchestrator/land/land-complete.ts';
 import { refuse } from '../orchestrator/land/land-lease.ts';
 import { findHeldPin, noHeldRun } from '../orchestrator/land/land-preconditions.ts';
 import { closeSession } from '../orchestrator/land/land-session.ts';
 import { checkPending, settleHold } from '../orchestrator/land/land-settle.ts';
 import { LAND_USAGE, type LandArgs, parseLandArgs } from './land-args.ts';
 
-function print(report: LandReport): number {
+function print(report: LandReport, json: boolean): number {
+	if (json) {
+		console.log(JSON.stringify(report));
+		return report.ok ? 0 : 1;
+	}
 	for (const line of report.lines) (report.ok ? console.log : console.error)(line);
 	return report.ok ? 0 : 1;
 }
@@ -29,6 +34,8 @@ async function run(args: LandArgs): Promise<LandReport> {
 			return applyLanding(input);
 		case 'close':
 			return closeSession(input);
+		case 'complete':
+			return completeLanded(input);
 		case 'settle':
 			return settleHold(input);
 		default:
@@ -41,16 +48,18 @@ export async function runLandCommand(argv: string[]): Promise<number> {
 		console.log(LAND_USAGE);
 		return 0;
 	}
-	const args = parseLandArgs(argv);
+	const json = argv.includes('--json');
+	const args = parseLandArgs(argv.filter((arg) => arg !== '--json'));
 	if (typeof args === 'string') {
 		console.error(`aidd land: ${args}\n\n${LAND_USAGE}`);
 		return 2;
 	}
 	try {
-		return print(await run(args));
+		return print(await run(args), json);
 	} catch (err) {
 		return print(
 			refuse(`aidd land stopped: ${err instanceof Error ? err.message : String(err)}`),
+			json,
 		);
 	}
 }

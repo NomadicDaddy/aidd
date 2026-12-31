@@ -2,9 +2,14 @@
 // journal. Only three states are known; anything else is refused with the facts printed, never
 // rewritten (plan r5 section 2).
 
-import type { LandJournal } from './land-journal.ts';
+import {
+	checkedOutRef,
+	commitOf,
+	indexMatches,
+	workTreeMatchesIndex,
+} from 'aidd-shared/runs/land-git';
 
-import { checkedOutRef, commitOf, indexMatches, workTreeMatchesIndex } from './land-git.ts';
+import type { LandJournal } from './land-journal.ts';
 
 export interface LandFacts {
 	/** Which journal tree the index holds: 'head', 'previous', 'other' or 'unknown'. */

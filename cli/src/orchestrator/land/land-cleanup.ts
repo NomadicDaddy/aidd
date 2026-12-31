@@ -10,12 +10,12 @@ import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import { hiddenRunFiles } from 'aidd-shared/git/shared-copy-list';
 import { comparablePath } from 'aidd-shared/lib/comparablePath';
 import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
+import { changeGit, commitOf, probeGit, statusLines } from 'aidd-shared/runs/land-git';
 import { existsSync } from 'node:fs';
 
 import { TEARDOWN_STEP_TIMEOUT_MS } from '../run/git-timed.ts';
 import { parseWorktreeList, type WorktreeEntry } from '../run/worktree-list.ts';
 import { holdLockReason, pruneCheckpointRefs } from '../run/worktree-removal.ts';
-import { changeGit, commitOf, probeGit, statusLines } from './land-git.ts';
 
 async function registrations(projectDir: string): Promise<undefined | WorktreeEntry[]> {
 	const listing = await probeGit(projectDir, ['worktree', 'list', '--porcelain']);

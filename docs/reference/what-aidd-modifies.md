@@ -414,7 +414,10 @@ records` can't change one while it is being published. An editor can: a save tha
   instant between a file's check and its replacement is lost.
   `--settle --head SHA --keep PATH=SHA256`, as the check prints it, keeps that file as it is and
   writes the rest; it refuses a file that has changed again. The landing line's pin records what was kept.
-  Complete the feature afterwards with `aidd records change`.
+  `aidd land --project-dir DIR --run ID --complete --head SHA` then completes every record the hold
+  parked, with the landed commit in a dated note, as `aidd records close` does. It writes only those
+  records, can be run again, and leaves a completed one alone. "Land it" on a session's page starts
+  the same two commands, one after the other.
 - **Worktrees:** coding runs configured with `--worktree`, and audit runs by default, execute in
   a separate git worktree (under your temp dir, or the panel's data dir) on an `aidd/run-<id>`
   branch. Audit worktrees start at the project's committed HEAD with a copy of its `.aidd/`;

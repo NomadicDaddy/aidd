@@ -4,11 +4,10 @@
 // come back finds its hold closed.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+import type { LandReport } from 'aidd-shared/runs/land-report';
 
 import { writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
-
-import type { LandReport } from './land-check.ts';
 
 import { refuse, withLandLease } from './land-lease.ts';
 import { findHeldPin, landingOf, noHeldRun, ownerBlock } from './land-preconditions.ts';

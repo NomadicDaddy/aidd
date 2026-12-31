@@ -3,13 +3,26 @@
 // touching a staged-reference path).
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+import type { LandRefusal } from 'aidd-shared/runs/land-report';
 
 import { readHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { type LandingEvent, readHeldRuns, readLandings } from 'aidd-shared/runs/held-runs';
+import {
+	checkedOutRef,
+	commitOf,
+	isAncestor,
+	probeGit,
+	statusLines,
+} from 'aidd-shared/runs/land-git';
 
 import { liveOwner } from '../run/hold-owner.ts';
 import { describeRefusal, landingRefusal } from '../run/staged-reference-landing.ts';
-import { checkedOutRef, commitOf, isAncestor, probeGit } from './land-git.ts';
+
+/** What stands against a landing. */
+export interface LandingBlock {
+	line: string;
+	refusal?: LandRefusal;
+}
 
 export interface Destination {
 	ref: string;
@@ -78,24 +91,53 @@ export async function landingBlock(
 	projectDir: string,
 	pin: HeldRunPin,
 	dest: Destination,
-): Promise<string | undefined> {
+): Promise<LandingBlock | undefined> {
 	const open = await openSessionBlock(pin);
-	if (open !== undefined) return open;
+	if (open !== undefined) return { line: open, refusal: 'session-open' };
 	if (dest.tip === pin.head) {
-		return `${dest.ref} is at the held head, but not through aidd land; nothing recorded`;
+		return {
+			line: `${dest.ref} is at the held head, but not through aidd land; nothing recorded`,
+		};
 	}
 	const moved = await branchMoved(projectDir, pin);
-	if (moved !== undefined) return moved;
+	if (moved !== undefined) return { line: moved, refusal: 'work-moved' };
 	const ancestor = await isAncestor(projectDir, dest.tip, pin.head);
 	if (ancestor === undefined)
-		return `whether ${dest.ref} is an ancestor of ${pin.head} could not be read`;
+		return { line: `whether ${dest.ref} is an ancestor of ${pin.head} could not be read` };
 	if (!ancestor) {
-		return `${dest.ref} is no longer an ancestor of the held head; land refuses, and rebasing makes a new head that needs its own review`;
+		return {
+			line: `${dest.ref} is no longer an ancestor of the held head; land refuses, and rebasing makes a new head that needs its own review`,
+			refusal: 'project-moved',
+		};
 	}
 	const refusal = await landingRefusal(projectDir, dest.tip, pin.head, pin.guarded);
 	return refusal === undefined
 		? undefined
-		: `the landing is refused: ${describeRefusal(refusal)}`;
+		: { line: `the landing is refused: ${describeRefusal(refusal)}` };
+}
+
+/** Where an apply lands: the destination the check named, still there and clean, or why not. */
+export async function checkedDestination(
+	projectDir: string,
+	pin: HeldRunPin,
+	checked: Destination,
+): Promise<Destination | LandingBlock> {
+	const status = await statusLines(projectDir);
+	if (status === undefined) return { line: 'the project checkout status could not be read' };
+	if (status.length > 0)
+		return {
+			line: `the project checkout is dirty (${status.length} change(s))`,
+			refusal: 'checkout-dirty',
+		};
+	const dest = await readDestination(projectDir);
+	if (typeof dest === 'string') return { line: dest, refusal: 'detached' };
+	if (dest.ref !== checked.ref || dest.tip !== checked.tip) {
+		return {
+			line: `the destination is ${dest.ref} at ${dest.tip}, not the checked ${checked.ref}=${checked.tip}; run the check again`,
+			refusal: 'project-moved',
+		};
+	}
+	return (await landingBlock(projectDir, pin, dest)) ?? dest;
 }
 
 /** The commits `tip..head` would bring, one `<short> <subject>` line each. */

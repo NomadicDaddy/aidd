@@ -3,6 +3,8 @@
 // file as it is now and writes the rest. It is bound to the publication by the reviewed head, and to
 // each file by the hash the check printed, so nobody keeps a state they haven't seen.
 
+import type { LandReport } from 'aidd-shared/runs/land-report';
+
 import {
 	finishPublication,
 	pendingPublication,
@@ -13,9 +15,7 @@ import {
 	writePublication,
 } from 'aidd-shared/runs/held-publication';
 
-import type { LandReport } from './land-check.ts';
-
-import { refuse, withLandLease } from './land-lease.ts';
+import { refuse, refuseAs, withLandLease } from './land-lease.ts';
 import { applyFlags, readDestination } from './land-preconditions.ts';
 
 export interface SettleInput {
@@ -41,7 +41,8 @@ export function refuseUnfinished(
 	unfinished: UnfinishedPublication,
 ): LandReport {
 	const { head } = unfinished;
-	return refuse(
+	return refuseAs(
+		'unfinished-publication',
 		`publishing held run ${runId} was cut short and can't be finished; nothing landed`,
 		...(head === expectHead
 			? []
@@ -71,7 +72,8 @@ export async function checkPending(
 ): Promise<LandReport | undefined> {
 	const journal = await pendingPublication(projectDir, runId);
 	if (journal === undefined) return undefined;
-	return refuse(
+	return refuseAs(
+		'unfinished-publication',
 		`held run ${runId}: publishing ${journal.pin.branch} at ${journal.pin.head} was cut short; its records and pin may not agree yet`,
 		...(await waysToFinish(projectDir, journal)),
 	);

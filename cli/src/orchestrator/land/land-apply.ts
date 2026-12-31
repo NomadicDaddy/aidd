@@ -6,16 +6,16 @@
 // recovered only from the three known states (land-state.ts); anything else is refused and kept.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+import type { LandReport } from 'aidd-shared/runs/land-report';
 
 import { removeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { appendLanding } from 'aidd-shared/runs/held-runs';
+import { changeGit, commitOf, treeOf } from 'aidd-shared/runs/land-git';
 
-import type { LandReport } from './land-check.ts';
 import type { Destination } from './land-preconditions.ts';
 
 import { cleanUpLanding } from './land-cleanup.ts';
-import { changeGit, commitOf, statusLines, treeOf } from './land-git.ts';
 import {
 	advanceJournal,
 	journalPath,
@@ -24,14 +24,8 @@ import {
 	removeJournal,
 	writeJournal,
 } from './land-journal.ts';
-import { refuse, withLandLease } from './land-lease.ts';
-import {
-	findHeldPin,
-	landingBlock,
-	landingOf,
-	noHeldRun,
-	readDestination,
-} from './land-preconditions.ts';
+import { refuse, refuseAs, withLandLease } from './land-lease.ts';
+import { checkedDestination, findHeldPin, landingOf, noHeldRun } from './land-preconditions.ts';
 import { refuseUnfinished } from './land-settle.ts';
 import { classifyLandState, describeLandFacts, readLandFacts } from './land-state.ts';
 
@@ -71,7 +65,7 @@ async function applyPinned(input: LandApplyInput): Promise<LandReport> {
 	const pin = await findHeldPin(projectDir, runId);
 	if (pin === undefined) return refuse(noHeldRun(projectDir, runId));
 	if (expectHead !== pin.head)
-		return refuse(`--head ${expectHead} is not the held head ${pin.head}`);
+		return refuseAs('work-moved', `--head ${expectHead} is not the held head ${pin.head}`);
 	return applyLeased({ ...input, pin });
 }
 
@@ -105,21 +99,9 @@ async function finishLanded(input: PinnedInput, path: string): Promise<LandRepor
 	};
 }
 
-async function freshBlock(input: PinnedInput): Promise<Destination | string> {
-	const status = await statusLines(input.projectDir);
-	if (status === undefined) return 'the project checkout status could not be read';
-	if (status.length > 0) return `the project checkout is dirty (${status.length} change(s))`;
-	const dest = await readDestination(input.projectDir);
-	if (typeof dest === 'string') return dest;
-	if (dest.ref !== input.expectRef.ref || dest.tip !== input.expectRef.tip) {
-		return `the destination is ${dest.ref} at ${dest.tip}, not the checked ${input.expectRef.ref}=${input.expectRef.tip}; run the check again`;
-	}
-	return (await landingBlock(input.projectDir, input.pin, dest)) ?? dest;
-}
-
 async function landFresh(input: PinnedInput, path: string): Promise<LandReport> {
-	const dest = await freshBlock(input);
-	if (typeof dest === 'string') return refuse(dest, 'nothing changed');
+	const dest = await checkedDestination(input.projectDir, input.pin, input.expectRef);
+	if ('line' in dest) return refuseAs(dest.refusal, dest.line, 'nothing changed');
 	const previousTree = await treeOf(input.projectDir, dest.tip);
 	const headTree = await treeOf(input.projectDir, input.pin.head);
 	if (previousTree === undefined || headTree === undefined)
@@ -244,7 +226,7 @@ async function recordLanding(landing: Landing): Promise<LandReport> {
 	input.seam?.('landed');
 	const cleanup = await finishCleanup(input, path);
 	const landed = `landed ${input.pin.branch} at ${head} on ${ref} (was ${previousTip})`;
-	const next = 'next: complete the record with a pinned aidd records change';
+	const next = `next: complete its records with: --complete --head ${head}`;
 	return { lines: [landed, ...cleanup, next], ok: true };
 }
 

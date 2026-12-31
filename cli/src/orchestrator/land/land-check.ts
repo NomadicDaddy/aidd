@@ -3,8 +3,10 @@
 // interrupted landing left and whether --apply will recover it or refuse.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+import type { LandReport } from 'aidd-shared/runs/land-report';
 
 import { journalPath, type LandJournal, readJournal } from './land-journal.ts';
+import { refuseAs } from './land-lease.ts';
 import {
 	applyFlags,
 	landingBlock,
@@ -13,11 +15,6 @@ import {
 	readDestination,
 } from './land-preconditions.ts';
 import { classifyLandState, describeLandFacts, readLandFacts } from './land-state.ts';
-
-export interface LandReport {
-	lines: string[];
-	ok: boolean;
-}
 
 function pinLine(pin: HeldRunPin): string {
 	return `held run ${pin.runId}: ${pin.branch} at ${pin.head} (worktree ${pin.dir})`;
@@ -76,10 +73,15 @@ async function checkFresh(
 	head: string[],
 ): Promise<LandReport> {
 	const dest = await readDestination(projectDir);
-	if (typeof dest === 'string') return { lines: [...head, dest], ok: false };
+	if (typeof dest === 'string') return refuseAs('detached', ...head, dest);
 	const block = await landingBlock(projectDir, pin, dest);
 	if (block !== undefined)
-		return { lines: [...head, `destination ${dest.ref} at ${dest.tip}`, block], ok: false };
+		return refuseAs(
+			block.refusal,
+			...head,
+			`destination ${dest.ref} at ${dest.tip}`,
+			block.line,
+		);
 	const commits = await landingCommits(projectDir, dest.tip, pin.head);
 	return {
 		lines: [

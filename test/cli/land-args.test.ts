@@ -48,6 +48,15 @@ describe('aidd land arguments', () => {
 		});
 	});
 
+	test('a completing takes the head that landed', () => {
+		expect(parseLandArgs([...base, '--complete', '--head', head])).toEqual({
+			action: 'complete',
+			expectHead: head,
+			projectDir: 'D:/p',
+			runId: 'r1',
+		});
+	});
+
 	test.each([
 		[[...base, '--close-session', 's1'], '--close-session needs a --reason'],
 		[[...base, '--close-session', 's1', '--reason', ' '], '--close-session needs a --reason'],
@@ -73,6 +82,9 @@ describe('aidd land arguments', () => {
 		[[...base, '--run', 'r2'], 'given once'],
 		[[...base, '--force'], 'unknown argument --force'],
 		[[...base, '--settle'], '--settle needs --head'],
+		[[...base, '--complete'], '--complete needs --head'],
+		[[...base, '--complete', '--apply', '--head', head], 'separate steps'],
+		[[...base, '--close-session', 's1', '--reason', 'x', '--complete'], 'give it alone'],
 		[[...base, '--settle', '--apply', '--head', head], 'separate steps'],
 		[[...base, '--settle', '--head', head, '--keep', 'a.md'], '--keep takes'],
 		[[...base, '--keep', 'a.md=absent'], '--keep goes with --settle'],

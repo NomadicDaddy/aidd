@@ -93,6 +93,8 @@ All notable public aidd releases are documented here.
 
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) uses the fast gate while fixing and the whole gate once, on the exact commit that will be merged. The fleet list is brought up to date before the upgrade commit, and delivered smokestack files that aren't committed yet are checked and committed by themselves first. `bun install` runs once the manifests, scripts and dependency patches are all in place.
 
+- The panel's pages may be larger in total: the limit is now the size measured for this release plus 10 percent, which is 3,139 KB of JavaScript and 165 KB of CSS, before compression. Until now the limit for JavaScript was its exact size on December 19, and the new pages for held work went past it. The limit for what loads first is unchanged.
+
 ### Fixed
 
 - aidd flushes a record, a run note or a lease claim to the disk before it renames the new file into place. Until now it didn't wait for that. After a laptop lost its power, a run's note in `.aidd/active-runs/` had its full size and only null bytes, and `aidd records` refused in that project, since a note it can't read counts as a run that still goes. Files that are written in place, such as run logs, are saved as before.

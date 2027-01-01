@@ -18,6 +18,7 @@ All notable public aidd releases are documented here.
 - A few more unusual ways to write a credential are hidden in logs, run records and session reports.
     - A value of an `Authorization` header whose quotes don't pair up, or that follows an empty pair of quotes, is hidden together with the rest of its line.
     - A token after more than one `Bearer`, such as `Bearer Bearer <token>`, is hidden, also when the words stand on lines of their own.
+- Improved credential redaction in logs, run records and session reports for malformed `Authorization` headers and repeated `Bearer` prefixes.
 
 ## [3.15.0] - 2026-12-31
 

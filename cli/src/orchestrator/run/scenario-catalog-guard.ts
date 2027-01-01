@@ -32,7 +32,8 @@ export interface ScenarioCatalogSnapshot {
 /** What the guard did about one iteration: put scenarios back, or could not check the catalogue. */
 export type ScenarioCatalogFinding =
 	| {
-			archive: string;
+			/** Where the run's version is kept, or null when the run deleted the catalogue. */
+			archive: null | string;
 			kind: 'restored';
 			losses: ScenarioLoss[];
 			/** Set when the changelog entry could not be told what was put back. */
@@ -127,14 +128,11 @@ async function restoreUndocumentedLosses(
 		(loss) => !documented.has(loss.id),
 	);
 	if (losses.length === 0) return undefined;
+	const { catalog: rejected } = now;
 	const archive =
-		now.catalog === null
-			? '(deleted)'
-			: await keepRejectedCatalog(projectDir, runId, now.catalog);
-	const merged =
-		now.catalog === null
-			? undefined
-			: putScenariosBack(catalog, now.catalog, new Set(losses.map((loss) => loss.id)));
+		rejected === null ? null : await keepRejectedCatalog(projectDir, runId, rejected);
+	const lost = new Set(losses.map((loss) => loss.id));
+	const merged = rejected === null ? undefined : putScenariosBack(catalog, rejected, lost);
 	await writeFile(metadataPath(projectDir, CATALOG), merged ?? catalog);
 	const finding = { archive, kind: 'restored', losses, whole: merged === undefined } as const;
 	const noteError = await noteInChangelog(projectDir, changelog, now.changelog, finding);
@@ -151,11 +149,7 @@ async function noteInChangelog(
 	finding: Restored,
 ): Promise<string | undefined> {
 	if (after === null) return undefined;
-	const ids = finding.losses.map((loss) => loss.id).join(', ');
-	const what = finding.whole ? 'the whole earlier catalog back, because of' : 'back';
-	const note =
-		`**Taken back by aidd:** it put ${what} scenario ${ids} in \`.aidd/testing-scenarios.md\`, ` +
-		`since the change was not listed with its reason. This run's version: \`${finding.archive}\`.`;
+	const note = `**Taken back by aidd:** ${changelogText(finding)}`;
 	const text = withScenarioNote(before, after, note);
 	if (text === undefined) return undefined;
 	try {
@@ -166,33 +160,71 @@ async function noteInChangelog(
 	}
 }
 
-function describeLoss(loss: ScenarioLoss): string {
-	const values = loss.lostValues.length > 0 ? ` (lost ${loss.lostValues.join(', ')})` : '';
-	return `${loss.id} ${loss.kind}${values}`;
+function describeLosses({ losses }: Restored): string {
+	return losses
+		.map(({ id, kind, lostValues }) => {
+			const values = lostValues.length > 0 ? ` (lost ${lostValues.join(', ')})` : '';
+			return `${id} ${kind}${values}`;
+		})
+		.join('; ');
+}
+
+function changelogText(finding: Restored): string {
+	const ids = finding.losses.map((loss) => loss.id).join(', ');
+	const file = '`.aidd/testing-scenarios.md`';
+	if (finding.archive === null) return `this run deleted ${file}, and aidd restored it.`;
+	const kept = `This run's version: \`${finding.archive}\`.`;
+	return finding.whole
+		? `it put the whole earlier ${file} back, with every change of this run to it undone, since ` +
+				`scenario ${ids} changed without being listed with a reason. ${kept}`
+		: `it put scenario ${ids} back in ${file}, since the change was not listed with its reason. ${kept}`;
+}
+
+function summaryText(finding: Restored): string {
+	const losses = describeLosses(finding);
+	if (finding.archive === null) {
+		return (
+			'the run deleted .aidd/testing-scenarios.md, and aidd restored it; there is no saved ' +
+			`copy of a deleted file. Scenarios lost without a documented reason: ${losses}`
+		);
+	}
+	const kept = `the run's version is kept at ${finding.archive}`;
+	return finding.whole
+		? 'put the whole earlier .aidd/testing-scenarios.md back, since the two versions could not be ' +
+				"told apart safely; this also undid the run's other changes to it. Set off by scenarios " +
+				`lost without a documented reason: ${losses}; ${kept}`
+		: 'put only these scenarios back in .aidd/testing-scenarios.md, lost without a documented ' +
+				`reason: ${losses}. Everything else the run wrote there stays; ${kept}`;
 }
 
 function describeFinding(finding: ScenarioCatalogFinding): string {
 	if (finding.kind === 'unchecked') {
 		return `${scenarioCatalogUncheckedMarker} .aidd/testing-scenarios.md was not checked: ${finding.reason}`;
 	}
-	const done = finding.whole
-		? 'put the whole .aidd/testing-scenarios.md back, since its parts could not be told apart ' +
-			'safely, after undocumented scenario losses'
-		: 'put only these scenarios back in .aidd/testing-scenarios.md and kept the rest of the ' +
-			"run's version, after undocumented scenario losses";
 	const noteError =
 		finding.noteError === undefined
 			? ''
 			: `; .aidd/CHANGELOG.md could not be told (${finding.noteError})`;
-	return (
-		`${scenarioCatalogRestoredMarker} ${done}: ` +
-		`${finding.losses.map(describeLoss).join('; ')}; the run's version is kept ` +
-		`at ${finding.archive}${noteError}`
-	);
+	return `${scenarioCatalogRestoredMarker} ${summaryText(finding)}${noteError}`;
 }
 
 export function scenarioCatalogSummaryParts(acc: RunAccumulator): string[] {
 	return (acc.scenarioCatalogFindings ?? []).map(describeFinding);
+}
+
+function nextPromptText(finding: Restored): string {
+	const losses = describeLosses(finding);
+	const file = '`.aidd/testing-scenarios.md`';
+	if (finding.archive === null) {
+		return `**aidd restored ${file} after the last iteration deleted it.** No copy of that iteration's version exists.`;
+	}
+	const kept = `Your version is kept at \`${finding.archive}\`.`;
+	return finding.whole
+		? `**aidd put the whole earlier ${file} back after the last iteration**, because scenarios were ` +
+				`dropped or changed without a documented reason (${losses}) and the two versions could not be ` +
+				`told apart safely. Your other changes to it, new scenarios included, are undone too. ${kept}`
+		: `**aidd put scenarios back in ${file} after the last iteration**, because they were dropped or ` +
+				`changed without a documented reason: ${losses}. Everything else you wrote there stays. ${kept}`;
 }
 
 function findingNote(finding: ScenarioCatalogFinding): string {
@@ -203,11 +235,7 @@ function findingNote(finding: ScenarioCatalogFinding): string {
 		);
 	}
 	return (
-		`**aidd put ${finding.whole ? 'the whole earlier `.aidd/testing-scenarios.md`' : 'scenarios'} ` +
-		'back after the last iteration** because existing scenarios were dropped or changed without ' +
-		`a documented reason: ${finding.losses.map(describeLoss).join('; ')}. ` +
-		`${finding.whole ? 'Your new scenarios went with it' : 'Everything else you wrote there stays'}. ` +
-		`Your version is kept at \`${finding.archive}\`.\n\n` +
+		`${nextPromptText(finding)}\n\n` +
 		'- Keep every existing scenario word for word, and append new ones after the last one.\n' +
 		"- To correct or retire one, list it in this run's `.aidd/CHANGELOG.md` entry under a " +
 		'"Corrected or retired scenarios:" line, as ' +

@@ -8,7 +8,7 @@ All notable public aidd releases are documented here.
 
 - A run that corrects one of a project's test scenarios no longer costs the project the rest of its work on them.
     - When a run changes or removes a scenario in `.aidd/testing-scenarios.md` without listing it with its reason, aidd puts back only that scenario. The run's new scenarios, and its changes to others that are listed, stay. Until now aidd put the whole earlier file back.
-    - When the scenarios can't be told apart safely, for example after a renumbering, the whole earlier file still goes back. The run's summary says which of the two happened, names each scenario and the file that keeps the run's version.
+    - When the scenarios can't be told apart safely, for example after a renumbering, the whole earlier file still goes back, and the run's other changes to it are undone too. The run's summary says which of the two happened, lists the scenarios that were changed without a listed reason, and names the file that keeps the run's version.
     - Every run is now told the exact form of that list before it writes. Before, only the `testing-scenarios` skill and the next iteration named it.
     - A changelog entry of the run that writes about scenarios gets a line saying what was put back, so it no longer claims a correction that was undone.
 

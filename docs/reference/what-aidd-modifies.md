@@ -74,10 +74,12 @@ is gone, or when its text changed in any way other than rewrapping. If the run's
 under a "Corrected or retired scenarios:" line, aidd puts that scenario back as it was. The run's new
 scenarios, and its changes to others that are listed, stay. Every run is told that form before it
 writes. aidd puts the whole earlier catalog back only when it can't tell the two versions' scenarios
-apart safely, for example when the run renumbered them or used a number twice. It first saves the
+apart safely, for example when the run renumbered them or used a number twice. That also undoes the
+run's other changes to the catalog, listed corrections and new scenarios included. aidd first saves the
 run's version under `.aidd/reports/artifact-refresh/`, so nothing is lost, including an edit someone
-else made while the run was going. The run summary names each scenario that was put back and the saved
-file, and says when the whole catalog went back. If the run wrote about scenarios in its changelog
+else made while the run was going. A run that deleted the catalog leaves no version to
+save: aidd restores the file and says so. The run summary lists the scenarios that were lost without a
+listed reason, says whether only those or the whole catalog went back, and names the saved file. If the run wrote about scenarios in its changelog
 entry, aidd adds a line there that says the same. A catalog in a format aidd can't read scenarios from, or one it fails to read, is
 never passed: the run summary says it was not checked.
 

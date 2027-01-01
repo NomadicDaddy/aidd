@@ -161,7 +161,7 @@ describe('scenario catalogue guard', () => {
 		expect(summary).toContain(kept);
 		const changelog = await readFile(join(dir, '.aidd', 'CHANGELOG.md'), 'utf8');
 		const [own = '', earlier = ''] = changelog.split(/(?=## \[2026-11-27\])/);
-		expect(own).toContain('**Taken back by aidd:** it put back scenario 1');
+		expect(own).toContain('**Taken back by aidd:** it put scenario 1 back in');
 		expect(own).toContain(kept);
 		expect(earlier).toBe(CHANGELOG);
 	});
@@ -175,11 +175,11 @@ describe('scenario catalogue guard', () => {
 
 		expect(live).toBe(CATALOG);
 		expect(runEndGuardFindings(acc)[0]).toContain(
-			'put the whole .aidd/testing-scenarios.md back',
+			'put the whole earlier .aidd/testing-scenarios.md back',
 		);
 		const changelog = await readFile(join(dir, '.aidd', 'CHANGELOG.md'), 'utf8');
 		expect(changelog).toContain(
-			'it put the whole earlier catalog back, because of scenario 2, 3',
+			'every change of this run to it undone, since scenario 2, 3 changed',
 		);
 	});
 
@@ -314,6 +314,13 @@ describe('scenario catalogue guard', () => {
 		expect(await readFile(join(deleted.dir, '.aidd', 'testing-scenarios.md'), 'utf8')).toBe(
 			CATALOG,
 		);
+		const summary = runEndGuardFindings(acc)[0] ?? '';
+		expect(summary).toContain(
+			'the run deleted .aidd/testing-scenarios.md, and aidd restored it',
+		);
+		expect(summary).toMatch(/: 1 omitted .*; 2 omitted .*; 3 omitted$/);
+		expect(acc.pendingCarryoverNotes.join()).toContain("No copy of that iteration's version");
+		expect(summary + acc.pendingCarryoverNotes.join()).not.toMatch(/is kept at|null/);
 
 		const dir = await testTempDir('aidd-scenario-guard-');
 		await mkdir(join(dir, '.aidd'), { recursive: true });

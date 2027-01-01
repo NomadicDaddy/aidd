@@ -86,6 +86,7 @@ export interface RunFinalSummary {
 	driverId?: AiddRunDriver['driverId'];
 	driverKind?: AiddRunDriver['driverKind'];
 	driverSha256?: AiddRunDriver['driverSha256'];
+	errorMessage?: string | undefined;
 	exitCode: number;
 	fileChangePathsTruncated: boolean;
 	filesCreated: string[];
@@ -153,6 +154,7 @@ export interface RunAccumulator {
 	/** Findings per audit name from every audit iteration, written to the run ledger entry so the
 	 * scorer credits each audit in a batch with its own count rather than the batch total. */
 	auditFindings: Record<string, number>;
+	backendFailure?: string | undefined;
 	/** Shell commands recorded from this run's tool events. Run-end dirty-source accounting uses
 	 * exact path mentions in these commands as attribution evidence without widening completion
 	 * recovery's stricter auto-commit rules. */

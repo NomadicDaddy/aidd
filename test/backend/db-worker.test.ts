@@ -49,6 +49,7 @@ function makeRecord(overrides: Partial<CliActiveRunRecord> = {}): CliActiveRunRe
 		driverId: null,
 		driverKind: null,
 		driverSha256: null,
+		errorMessage: null,
 		exitCode: null,
 		filesChanged: null,
 		heartbeatAt: Date.now(),

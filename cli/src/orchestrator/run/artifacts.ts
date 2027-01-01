@@ -282,6 +282,7 @@ export async function writeRunSummary(
 		driverId: plan.driver?.driverId ?? null,
 		driverKind: plan.driver?.driverKind ?? null,
 		driverSha256: plan.driver?.driverSha256 ?? null,
+		errorMessage: effectiveStopReason === 'exit_error' ? acc.backendFailure : undefined,
 		exitCode: effectiveExitCode,
 		fileChangePathsTruncated,
 		filesCreated,

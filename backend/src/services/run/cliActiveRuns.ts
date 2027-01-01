@@ -195,6 +195,7 @@ async function leaveCliStopRequest(
 function broadcastTerminalCliRun(ctx: CliActiveRunsContext, run: CliActiveRunRecord): void {
 	ctx.hub.broadcast({
 		payload: {
+			error: run.errorMessage ?? undefined,
 			exitCode: run.exitCode,
 			status: cliRunWebStatus(run),
 			stopReason: run.stopReason,

@@ -18,7 +18,12 @@ import { asContinuationReason, resolveHeartbeatContinuationValue } from './conti
 import { stopTail } from './heartbeatLiveness.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
 import { prepareStaleRunRecovery, replayStaleRunArtifacts } from './staleAuditRecovery.ts';
-import { RECONCILED_EXIT_CODE, REMOVED_HEARTBEAT, TELEMETRY_RUN_SOURCES } from './types.ts';
+import {
+	endedRunError,
+	RECONCILED_EXIT_CODE,
+	REMOVED_HEARTBEAT,
+	TELEMETRY_RUN_SOURCES,
+} from './types.ts';
 
 // Sync the linked invocation_events row to the now-terminal `runs` row. The terminal write to
 // `runs` has already committed by every caller, so this copies the authoritative facts (status,
@@ -99,7 +104,7 @@ export async function terminalize(
 	// which would otherwise flip the live console back into the "streaming" state post-termination.
 	await stopTail(ctx, record.id);
 	if (outcome.kind === 'inserted') {
-		broadcastInsertedRun(ctx, record, finalStatus, null);
+		broadcastInsertedRun(ctx, record, finalStatus, endedRunError(null, record));
 	} else if (outcome.kind === 'updated') {
 		recordDataMovement({
 			category: 'database',
@@ -110,6 +115,7 @@ export async function terminalize(
 		});
 		ctx.hub.broadcast({
 			payload: {
+				error: endedRunError(outcome.existing.errorMessage, record) ?? undefined,
 				exitCode: record.exitCode,
 				status: finalStatus,
 				stopReason: record.stopReason,

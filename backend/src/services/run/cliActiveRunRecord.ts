@@ -60,7 +60,7 @@ export function toCliRunRecord(run: CliActiveRunRecord): RunRecord {
 		driverKind: run.driverKind,
 		driverSha256: run.driverSha256,
 		durationMs: run.durationMs,
-		errorMessage: null,
+		errorMessage: run.errorMessage,
 		exitCode: run.exitCode,
 		heartbeatAt: terminal ? null : run.heartbeatAt,
 		id: run.id,

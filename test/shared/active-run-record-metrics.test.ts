@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-	createCliActiveRunRecord,
-	parseCliActiveRunRecord,
-} from '../../shared/src/metadata/active-runs/record.ts';
+import { createCliActiveRunRecord } from '../../shared/src/metadata/active-runs/create-record.ts';
+import { parseCliActiveRunRecord } from '../../shared/src/metadata/active-runs/record.ts';
 
 function baseRecordJson(): Record<string, unknown> {
 	// A terminal record as an older CLI version wrote it: no provenance or output metrics.

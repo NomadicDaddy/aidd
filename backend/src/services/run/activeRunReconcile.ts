@@ -17,10 +17,10 @@ import { lookForRun, reportLiveWithoutHeartbeat } from './activeRunSweep.ts';
 import { reapDeadRunWorktree } from './deadRunWorktree.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
 import {
+	endedRunError,
 	NON_TERMINAL_RUN_STATUSES,
 	RECONCILED_EXIT_CODE,
 	REMOVED_HEARTBEAT,
-	withoutUnconfirmedPidNote,
 } from './types.ts';
 
 const NEVER_SEEN = {
@@ -118,6 +118,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 		if (isTerminalHeartbeat) {
 			const finalStatus = terminalStatusFromHeartbeat(heartbeat);
 			const completedAt = heartbeat.completedAt ?? now;
+			const errorMessage = endedRunError(run.errorMessage, heartbeat);
 			await withSqliteRetry(
 				() =>
 					ctx.db
@@ -128,7 +129,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 								run.commandArgsJson ?? commandArgsJson(heartbeat.commandArgs),
 							completedAt,
 							durationMs: heartbeat.durationMs ?? completedAt - run.startedAt,
-							errorMessage: withoutUnconfirmedPidNote(run.errorMessage),
+							errorMessage,
 							exitCode: heartbeat.exitCode,
 							mode: heartbeat.mode,
 							status: finalStatus,
@@ -141,6 +142,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 			if (isAuditMode) ctx.onProjectChanged?.(run.projectPath);
 			ctx.hub.broadcast({
 				payload: {
+					error: errorMessage ?? undefined,
 					exitCode: heartbeat.exitCode,
 					status: finalStatus,
 					stopReason: heartbeat.stopReason,

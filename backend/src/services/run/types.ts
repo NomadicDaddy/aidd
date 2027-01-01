@@ -83,6 +83,20 @@ export function withoutUnconfirmedPidNote(errorMessage: null | string): null | s
 	return errorMessage?.startsWith(UNCONFIRMED_PID_NOTE_PREFIX) === true ? null : errorMessage;
 }
 
+/**
+ * Why a run ended that reported its own end: what the web set comes before the backend's reason.
+ * @param rowMessage - The row's current message, or null without a row.
+ * @param record - The run's last record.
+ * @param record.errorMessage - The backend's reason. A record of an older CLI has none.
+ * @returns The reason for the row and for the open page.
+ */
+export function endedRunError(
+	rowMessage: null | string,
+	record: { errorMessage?: null | string },
+): null | string {
+	return withoutUnconfirmedPidNote(rowMessage) ?? record.errorMessage ?? null;
+}
+
 // Run sources whose lifecycle is mirrored into invocation telemetry. Direct-CLI runs never
 // recorded a telemetry start, so their completion must not be force-closed against a row that
 // does not exist. Shared by the heartbeat terminal paths and the in-session orphan sweep.

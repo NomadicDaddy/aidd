@@ -21,7 +21,7 @@ import {
 	RUN_COST_BACKFILL_KEY,
 } from '../../backend/src/services/run/outputMetricsBackfill.ts';
 import { getSkillRevisionUsage } from '../../backend/src/services/telemetry/resourceDetail.ts';
-import { createCliActiveRunRecord } from '../../shared/src/metadata/active-runs/record.ts';
+import { createCliActiveRunRecord } from '../../shared/src/metadata/active-runs/create-record.ts';
 import {
 	aggregateFindingOutcomes,
 	measureFindingLifecycle,

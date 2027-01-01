@@ -12,7 +12,7 @@ import type {
 } from './types.ts';
 
 import { canonicalProjectPath } from '../../paths.ts';
-import { TERMINAL_STATUSES, withoutUnconfirmedPidNote } from '../../services/run/types.ts';
+import { endedRunError, TERMINAL_STATUSES } from '../../services/run/types.ts';
 import { runs } from '../schema.ts';
 
 function commandArgsJson(record: CliActiveRunRecord): null | string {
@@ -136,18 +136,17 @@ export function terminalizeRun(
 ): HeartbeatWriteOutcome {
 	const { completedAt, continuationValue, durationMs, finalStatus, record } = args;
 	const existing = tx.select().from(runs).where(eq(runs.id, record.id)).get();
+	const errorMessage = endedRunError(existing?.errorMessage ?? null, record);
 	if (!existing) {
 		tx.insert(runs)
 			.values({
-				...buildRunInsertValues(record, finalStatus, completedAt, durationMs, null),
+				...buildRunInsertValues(record, finalStatus, completedAt, durationMs, errorMessage),
 				continuationReason: continuationValue,
 			})
 			.run();
 		return { kind: 'inserted' };
 	}
-	if (TERMINAL_STATUSES.has(existing.status as WebRunStatus)) {
-		return { kind: 'already-terminal' };
-	}
+	if (TERMINAL_STATUSES.has(existing.status as WebRunStatus)) return { kind: 'already-terminal' };
 	tx.update(runs)
 		.set({
 			...mergedDriverValues(record, existing),
@@ -159,7 +158,7 @@ export function terminalizeRun(
 			// pipeline-owned run (session linkage lives only here) never chains.
 			continuationReason: existing.pipelineSessionId === null ? continuationValue : 'none',
 			durationMs,
-			errorMessage: withoutUnconfirmedPidNote(existing.errorMessage),
+			errorMessage,
 			exitCode: record.exitCode,
 			mode: record.mode,
 			status: finalStatus,

@@ -26,6 +26,7 @@ All notable public aidd releases are documented here.
     - When such a check's output went to a file, was shortened or was only counted, as in `bunx tsc --noEmit | tail -2`, and its own result can't be told, aidd records no result for it. Until now it could read "passed", or take back an earlier failure. An exit status printed right after the check, as in `bun run typecheck > types.log; echo "exit: $?"`, counts as its result.
     - A check whose own failure is in the output reads "check failed" even when a later step of the same line passed.
     - A line that runs two checks now gives a result for each one whose result can be told. Until now only the first was read.
+- A run that fails because its backend reported an error now shows that error as its reason, such as `API error (status 402 Payment Required)`. Keys in it are hidden and a long one is cut. A reason the panel set itself stays.
 
 ## [3.15.0] - 2026-12-31
 

@@ -5,6 +5,7 @@ import { runRepoDir } from 'aidd-shared/plan/types';
 import type { FinalizeIterationInput, FinalizeIterationResult } from './types.ts';
 
 import { extractIterationDetails } from '../details.ts';
+import { backendFailureReason } from '../details/event-accumulator.ts';
 import { formatFailureSummary, formatRecoverySummary } from '../formatters.ts';
 import { OrchestratorProgressReporter } from '../progress.ts';
 import {
@@ -219,6 +220,8 @@ export async function finalizeIteration(
 	iterationProgress.setStage('write_artifacts', { last: `exit ${recordedExitCode}` });
 	// Ledger's backendExitCode is the raw exit: a clean 0 reclassified to 73 must not ledger as 73.
 	acc.lastBackendExitCode = exitCode;
+	const isFailed = recordedExitCode !== orchestratorExitCodes.success;
+	acc.backendFailure = isFailed ? backendFailureReason(events) : undefined;
 	acc.iterationDurationsMs.push(durationMs);
 	accumulateIterationMetrics(acc, metrics);
 	accumulateIterationEvidence(acc, details, modeResult, events);

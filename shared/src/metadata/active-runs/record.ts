@@ -1,5 +1,3 @@
-import { basename } from 'node:path';
-
 import { isPipelineSessionId } from '../../pipeline/sessionId.ts';
 import { type AiddMode, type BackendName, backendNames, modeNames } from '../../plan/types.ts';
 import {
@@ -9,8 +7,6 @@ import {
 	parseAiddRunProvenance,
 	unknownAiddRunDriver,
 } from '../../run-provenance.ts';
-import { runStopFilePath } from '../paths.ts';
-import { assertRunIdFileSafe, createCliActiveRunId } from './locate.ts';
 import {
 	asRunInitiator,
 	type CliActiveRunSource,
@@ -43,6 +39,8 @@ export interface CliActiveRunRecord extends AiddRunDriver, AiddRunProvenance {
 	completedAt: null | number;
 	costUsd: null | number;
 	durationMs: null | number;
+	/** What the backend itself gave as the reason of a run that failed. */
+	errorMessage: null | string;
 	exitCode: null | number;
 	filesChanged: null | number;
 	heartbeatAt: number;
@@ -109,7 +107,7 @@ function isStringOrNull(value: unknown): value is null | string {
 }
 
 // A value that isn't a session id is left out, as a driver this reader can't interpret is.
-function pipelineSessionField(id: unknown): { pipelineSessionId?: string } {
+export function pipelineSessionField(id: unknown): { pipelineSessionId?: string } {
 	return isPipelineSessionId(id) ? { pipelineSessionId: id } : {};
 }
 
@@ -160,8 +158,16 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 	if (typeof projectName !== 'string' || projectName.length === 0) return undefined;
 	if (typeof projectPath !== 'string' || projectPath.length === 0) return undefined;
 	// Optional on every record: an absent value normalizes to null below.
-	const { pidStartId, recordsBundleSha256, worktreeMergeStatus } = value;
-	const strings = [aiSummary, logPath, pidStartId, provider, reasoningEffort, stopReason];
+	const { errorMessage, pidStartId, recordsBundleSha256, worktreeMergeStatus } = value;
+	const strings = [
+		aiSummary,
+		errorMessage,
+		logPath,
+		pidStartId,
+		provider,
+		reasoningEffort,
+		stopReason,
+	];
 	for (const optional of [...strings, recordsBundleSha256, worktreeMergeStatus]) {
 		if (!(optional === undefined || isStringOrNull(optional))) return undefined;
 	}
@@ -199,6 +205,7 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		completedAt: completedAt ?? null,
 		costUsd: typeof costUsd === 'number' && costUsd > 0 ? costUsd : null,
 		durationMs: durationMs ?? null,
+		errorMessage: errorMessage ?? null,
 		exitCode: exitCode ?? null,
 		heartbeatAt,
 		id,
@@ -223,76 +230,6 @@ export function parseCliActiveRunRecord(value: unknown): CliActiveRunRecord | un
 		worktreeMergeStatus: isStringOrNull(worktreeMergeStatus) ? worktreeMergeStatus : null,
 		...outputMetrics,
 	} as CliActiveRunRecord;
-}
-
-export function createCliActiveRunRecord(input: {
-	aiddProvenance?: AiddRunProvenance;
-	backend: BackendName;
-	backendSubstitution?: string | undefined;
-	commandArgs?: null | readonly string[];
-	id?: string;
-	initiator?: RunInitiator;
-	logPath?: null | string;
-	mode: AiddMode;
-	model: string | undefined;
-	pidStartId?: null | string;
-	pipelineSessionId?: string | undefined;
-	projectDir: string;
-	provider: string | undefined;
-	reasoningEffort: string;
-	recordsBundleSha256?: null | string;
-	runDriver?: AiddRunDriver;
-	source?: CliActiveRunSource;
-}): CliActiveRunRecord {
-	const now = Date.now();
-	const id = input.id ?? createCliActiveRunId(now);
-	assertRunIdFileSafe(id);
-	return {
-		aiddDirty: input.aiddProvenance?.aiddDirty ?? null,
-		aiddRevision: input.aiddProvenance?.aiddRevision ?? null,
-		aiddVersion: input.aiddProvenance?.aiddVersion ?? null,
-		aiSummary: null,
-		backend: input.backend,
-		...(input.backendSubstitution ? { backendSubstitution: input.backendSubstitution } : {}),
-		cachedTokens: null,
-		commandArgs: input.commandArgs ? [...input.commandArgs] : null,
-		completedAt: null,
-		costUsd: null,
-		driverId: input.runDriver?.driverId ?? null,
-		driverKind: input.runDriver?.driverKind ?? null,
-		driverSha256: input.runDriver?.driverSha256 ?? null,
-		durationMs: null,
-		exitCode: null,
-		filesChanged: null,
-		heartbeatAt: now,
-		id,
-		// A bare CLI invocation is a person at a terminal. Web, director and scheduled launches
-		// override this across the env handoff, the same way they already override `source`.
-		initiator: input.initiator ?? 'operator',
-		inputTokens: null,
-		linesAdded: null,
-		linesRemoved: null,
-		logPath: input.logPath ?? null,
-		mode: input.mode,
-		model: input.model ?? null,
-		outputTokens: null,
-		pid: typeof process.pid === 'number' ? process.pid : null,
-		pidStartId: input.pidStartId ?? null,
-		...pipelineSessionField(input.pipelineSessionId),
-		projectName: basename(input.projectDir),
-		projectPath: input.projectDir,
-		provider: input.provider ?? null,
-		reasoningEffort: input.reasoningEffort,
-		reasoningTokens: null,
-		recordsBundleSha256: input.recordsBundleSha256 ?? null,
-		source: input.source ?? 'cli',
-		startedAt: now,
-		state: 'starting',
-		stopFile: runStopFilePath(input.projectDir, id),
-		stopReason: null,
-		summary: null,
-		worktreeMergeStatus: null,
-	};
 }
 
 export function isCliRunTerminal(record: CliActiveRunRecord): boolean {

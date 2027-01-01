@@ -188,6 +188,35 @@ export function recordAgentError(acc: EventAccumulator, event: AgentErrorEvent):
 	});
 }
 
+/** Errors the backend reported itself. The others tell of aidd ending or not starting it. */
+const BACKEND_REASONS: ReadonlySet<string> = new Set([
+	'provider',
+	'provider_flagged',
+	'rate_limit',
+	'unknown',
+]);
+
+function isBackendFailure(event: AgentEvent): event is AgentErrorEvent {
+	return (
+		event.type === 'error' &&
+		BACKEND_REASONS.has(event.reason) &&
+		!isProviderExitFallbackMeta(event.meta) &&
+		agentErrorFatality(event) !== 'nonfatal'
+	);
+}
+
+/**
+ * Why a session's backend says it failed, in its own words and uncut. An error it called fatal comes
+ * before one it didn't, as in the iteration details.
+ * @param events The backend events of one session.
+ * @returns The reason, or undefined when the backend gave none.
+ */
+export function backendFailureReason(events: readonly AgentEvent[]): string | undefined {
+	const failures = events.filter(isBackendFailure);
+	const event = failures.find((e) => agentErrorFatality(e) === 'fatal') ?? failures[0];
+	return providerErrorText(event?.meta) || undefined;
+}
+
 /**
  * The provider error message a session's events add up to, by the same recorder and precedence
  * the iteration details use. A caller that holds only the events (a mode, which is handed the

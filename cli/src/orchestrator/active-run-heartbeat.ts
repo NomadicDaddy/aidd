@@ -189,6 +189,7 @@ export class CliActiveRunHeartbeat {
 			driverKind: summary.driverKind ?? this.record.driverKind,
 			driverSha256: summary.driverSha256 ?? this.record.driverSha256,
 			durationMs: completedAt - this.record.startedAt,
+			errorMessage: summary.errorMessage ?? null,
 			exitCode: summary.exitCode,
 			filesChanged: summary.diffStat?.filesChanged ?? null,
 			heartbeatAt: completedAt,

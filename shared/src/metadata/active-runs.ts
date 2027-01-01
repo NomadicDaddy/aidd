@@ -14,6 +14,7 @@ import {
 } from './active-runs/record.ts';
 import { metadataPath } from './paths.ts';
 
+export { createCliActiveRunRecord } from './active-runs/create-record.ts';
 export {
 	EXT_APP_UNAVAILABLE_ENV,
 	EXT_APP_URL_ENV,
@@ -43,7 +44,6 @@ export {
 export {
 	CLI_ACTIVE_RUN_STALE_MS,
 	type CliActiveRunRecord,
-	createCliActiveRunRecord,
 	isCliRunTerminal,
 } from './active-runs/record.ts';
 
@@ -60,10 +60,13 @@ function scrubText(text: null | string): null | string {
 	return text === null ? null : scrubSecrets(text);
 }
 
+/** Enough of a backend's error to act on. */
+const ERROR_MESSAGE_MAX = 1_000;
+
 /**
- * Write a run's live record. Its two summaries are model-written text the panel stores, so they are
- * scrubbed like the ledger's; every other field is written as given, because the recorded command
- * arguments replay the run.
+ * Write a run's live record. Its two summaries and the backend's error are text the panel stores, so
+ * they are scrubbed like the ledger's, and the error is cut after that. Every other field is written
+ * as given, because the recorded command arguments replay the run.
  */
 export async function writeCliActiveRunRecord(record: CliActiveRunRecord): Promise<void> {
 	const dir = activeRunsDir(record.projectPath);
@@ -71,6 +74,7 @@ export async function writeCliActiveRunRecord(record: CliActiveRunRecord): Promi
 	const scrubbed: CliActiveRunRecord = {
 		...record,
 		aiSummary: scrubText(record.aiSummary),
+		errorMessage: scrubText(record.errorMessage)?.slice(0, ERROR_MESSAGE_MAX) ?? null,
 		summary: scrubText(record.summary),
 	};
 	// The CLI heartbeat and the web supervisor both write this record; each write lands whole.

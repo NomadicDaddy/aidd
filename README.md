@@ -34,6 +34,12 @@ Product overview and audience guides: **[beazley.org/projects/aidd](https://beaz
   from the panel or the CLI.
 - **Built-in audits**: security, architecture, performance, and more, with findings that flow
   into your backlog.
+- **One place to answer**: when work is held for you, its page asks what only a person can
+  judge, with pictures. Land it there, send points back to a new run, or answer a question the
+  agent stopped at.
+- **Checks in the running app**: declare in `.aidd/app.json` how your app starts, and a run can
+  start it on a copy of made-up data, look at its own change in a browser, and stop it again.
+  See [artifacts](docs/reference/artifacts.md).
 - **Drive it from anywhere**: an MCP server for MCP-capable agents and a Telegram bridge for
   your phone.
 - **Local-first by design**: see [PRIVACY.md](PRIVACY.md).

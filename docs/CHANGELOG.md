@@ -117,6 +117,55 @@ All notable public aidd releases are documented here.
     - Where the quotes around such a header don't pair up, the rest of the line can be hidden too.
     - **aidd can't recognize every way to write a credential.** A header whose name and value stand in separate fields stays readable, for example `{"name":"Authorization","value":"Basic <value>"}` in a HAR file, and so does `"Authorization" => "Basic <value>"`.
 
+### Known issues
+
+Known at this release, which covers everything since 3.14.0:
+
+- Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary. Closing it needs a boundary that the operating system enforces, and that work is put off to a later version.
+- No audit of aidd's own code was rerun for this release, so aidd has no current audit report on itself.
+- Since 3.13.0 only Claude Code had real runs in projects, more than 400 of them since 3.14.0. Codex had its last one on December 26, and one more round in a small test project on December 31: a question, its answer, and a point sent back. The native backend and LM Studio had theirs before that, and Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had none since 3.10.7. For all backends but Claude Code, this release relies on aidd's automatic tests.
+- **A credential in a line whose quotes don't match can stay readable in part.** 3.14.0 hid everything after `Authorization:` up to the next space, with the ordinary text behind it. aidd now stops at the quote or the written line break that ends the credential. Where the quotes don't match, a part of the credential can be behind that mark. We know no program that writes such a line, but we haven't proven there is none.
+- Three more layouts keep a secret readable in logs, transcripts and the live console, as in 3.14.0: a value in quotes that has a space in it, from the space on; a field named `cookie` in JSON; and a key such as `clientSecret`, written without a separator, or named `passphrase` or `private_key`. Look through such files before you share them.
+- The panel's Start button starts a declared app without its data-folder arguments. An app whose command needs them, for example because it refuses to start without a folder, can't be started with the button. Runs aren't affected.
+- When a run ended without a word, its heartbeat file is gone and Windows has given its process number to another program, the panel goes on showing the run as running until that program ends.
+- aidd can miss a failed type check, build or format. That happens when the check fails without a message of its own and the output names only another step of the same command line, or when its output went only to a file or was shortened. A project's full gate is read as before.
+- aidd can miss a question to you that speaks of a reply as a thing, such as "we need a reply to continue". The run then ends as finished, and only its report shows the question.
+- When the project has changed since held work was built, the session's page can't bring the work up to date. An agent has to do that and test it again before it can land. Your answers on the page stay.
+- Held work with changes that were never committed can't be sent back or landed from its page. The page names the files, and somebody has to commit or remove them in the copy first.
+- On Windows, a run that gets your points can fail to start when the review it is given is full of quotation marks, because the command line gets too long. The work and your points are kept.
+- Faults that were there before and are planned for later versions:
+    - When several runs start at once, the first lines of a queued run's transcript can be lost.
+    - When a backend stops a run with an error, such as a used-up balance, the Runs page can show the failure without the reason. It stands in the run's output.
+    - A held run whose commits have already reached the main branch another way can't be closed with `aidd land`.
+    - After a restart of the computer, the panel can take another program for an app it had started, and then doesn't start that app again.
+    - After the access token is changed, an open panel page can receive each live update twice until it is reloaded.
+    - Director chat and aidd's other direct AI calls ignore a provider's `stream` and `streamIdleTimeoutMs` settings.
+    - A reasoning effort that the chosen model doesn't support is sent as it is, and the provider may refuse it.
+    - An audit works in its own copy of the project, but the commands it runs can still write to a full path outside that copy.
+    - An audit that ends abnormally can leave its copy of the project and the programs it started there. They have to be stopped and deleted by hand.
+    - A run's summary can be lost when the last line of the project's run history doesn't end with a line break, for example because it was cut off.
+    - A run that did its work but left out its result line is described as "usually a self-abort before doing work".
+    - When a recipe calls another one that stopped for a person's decision, a retry starts the called recipe again from its first step.
+    - The panel can show an old state after a change. For up to 30 seconds that is a feature's details after you save it, and a recipe after "Reload recipes"; an editor opened in that time can start from the old text. The project list can stay old after a change to milestones, reports or interview answers until it refreshes.
+    - When a recipe can't be loaded, its page shows an empty editor instead of an error.
+    - The Runs page can write its filter into the address of the page you just opened, and replace that page's own.
+    - An idle timeout for a single CLI that equals the shared value is stored as fixed. When the shared value changes later, that CLI doesn't follow, and Settings doesn't say so.
+    - The Milestones view and the project list count finished features by different rules, so the same project can show two numbers. The hidden Spernakit template is counted in some places and not in others.
+    - The last lines of a run's live output can be missing in the panel when the run ends. The saved transcript has them.
+    - The panel's access log records a missing frontend asset as a success (200).
+    - Codex sometimes prints two events on one line. aidd then drops both, so a run's record can lack a command's result, an error or the token counts. The transcript still shows them.
+    - While a run waits because z.ai's weekly limit is used up, the panel shows it as running. Only its log says that it waits; after an hour the run ends.
+    - A run that leaves an unreadable `roadmap.json` still counts as completed. Only a note in its summary says so.
+    - A run's summary can list a failed command as blocking although a later one in the same run fixed it.
+    - The Director can rank a critical audit finding below routine interface work, and leave it out of its suggestions.
+    - When the panel starts after a pause, it tries two overdue scheduled tasks for the same project at once. If the first has made the project busy, the later one is skipped and never runs. The task's history shows it as skipped.
+    - A project disappears from the project list, without a message, when its `.aidd/.artifacts-check.json` exists but can't be read.
+    - The project list and a project's own page can show a different artifact health, because the list uses the last saved check.
+    - In a project that tracks `.aidd` in Git, a file the panel writes under `.aidd/runtime/` can make the project's own format check fail. Adding that folder to `.prettierignore` helps.
+    - A project card can leave out the ports of a project that has fixed ones. It then looks the same as for a project without any.
+    - A folder with an empty or leftover `.aidd` folder in it is listed as a project. Opening it there writes a small check file into that folder.
+- About 50 smaller points are open too, in layout, wording, speed and code structure. The highest rating among them is medium; most have no rating, and each was read before it was counted here.
+
 ## [3.14.0] - 2026-12-27
 
 ### Changed

@@ -10,7 +10,10 @@ import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import { hiddenRunFiles } from 'aidd-shared/git/shared-copy-list';
 import { comparablePath } from 'aidd-shared/lib/comparablePath';
 import { worktreeRemoveArgs } from 'aidd-shared/lib/git-worktree-remove';
+import { sourceChanges } from 'aidd-shared/runs/held-branch';
+import { removeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { changeGit, commitOf, probeGit, statusLines } from 'aidd-shared/runs/land-git';
+import { journalPath, removeJournal } from 'aidd-shared/runs/land-journal';
 import { existsSync } from 'node:fs';
 
 import { TEARDOWN_STEP_TIMEOUT_MS } from '../run/git-timed.ts';
@@ -33,10 +36,7 @@ function identityGap(entry: WorktreeEntry, pin: HeldRunPin): string | undefined 
 	return undefined;
 }
 
-async function cleanGap(dir: string): Promise<string | undefined> {
-	const status = await statusLines(dir);
-	if (status === undefined) return 'its status could not be read';
-	if (status.length > 0) return `it has ${status.length} uncommitted change(s)`;
+async function hiddenGap(dir: string): Promise<string | undefined> {
 	const hidden = await hiddenRunFiles(dir, TEARDOWN_STEP_TIMEOUT_MS).catch(() => undefined);
 	if (hidden === undefined) return 'its hidden files could not be checked';
 	return hidden.length > 0
@@ -44,18 +44,48 @@ async function cleanGap(dir: string): Promise<string | undefined> {
 		: undefined;
 }
 
+async function cleanGap(dir: string): Promise<string | undefined> {
+	const status = await statusLines(dir);
+	if (status === undefined) return 'its status could not be read';
+	return status.length > 0 ? `it has ${status.length} uncommitted change(s)` : hiddenGap(dir);
+}
+
+// Whether the pinned path is this held run's worktree or gone, or why it's neither.
+async function findOwn(
+	projectDir: string,
+	pin: HeldRunPin,
+): Promise<'gone' | 'own' | { gap: string }> {
+	const listed = await registrations(projectDir);
+	if (listed === undefined) return { gap: "the worktree list can't be read" };
+	const entry = listed.find(({ path }) => path === comparablePath(pin.dir));
+	if (entry === undefined)
+		return existsSync(pin.dir) ? { gap: 'git does not list it as a worktree' } : 'gone';
+	const gap = identityGap(entry, pin);
+	return gap === undefined ? 'own' : { gap };
+}
+
+/** Why closing the hold would lose something in its worktree, or undefined. Its `.aidd` was published
+ * with the hold, so changes there don't count. */
+export async function worktreeBlock(
+	projectDir: string,
+	pin: HeldRunPin,
+): Promise<string | undefined> {
+	const found = await findOwn(projectDir, pin);
+	if (found === 'gone') return undefined;
+	if (found !== 'own') return found.gap;
+	const status = await statusLines(pin.dir);
+	if (status === undefined) return 'its status could not be read';
+	const changes = sourceChanges(status.join('\n')).map((line) => line.slice(3));
+	return changes.length > 0
+		? `it has uncommitted changes: ${changes.join(', ')}`
+		: hiddenGap(pin.dir);
+}
+
 /** Remove the run's worktree when it is provably its own; the line to report and whether it's gone. */
 async function removeWorktree(projectDir: string, pin: HeldRunPin): Promise<[string, boolean]> {
-	const listed = await registrations(projectDir);
-	if (listed === undefined)
-		return [`kept worktree ${pin.dir}: the worktree list can't be read`, false];
-	const entry = listed.find(({ path }) => path === comparablePath(pin.dir));
-	if (entry === undefined) {
-		return existsSync(pin.dir)
-			? [`kept worktree ${pin.dir}: git does not list it as a worktree`, false]
-			: [`worktree ${pin.dir} was already gone`, true];
-	}
-	const keep = identityGap(entry, pin) ?? (await cleanGap(pin.dir));
+	const found = await findOwn(projectDir, pin);
+	if (found === 'gone') return [`worktree ${pin.dir} was already gone`, true];
+	const keep = found === 'own' ? await cleanGap(pin.dir) : found.gap;
 	if (keep !== undefined) return [`kept worktree ${pin.dir}: ${keep}`, false];
 	await changeGit(projectDir, ['worktree', 'unlock', pin.dir]);
 	const removed = await changeGit(projectDir, [...worktreeRemoveArgs, pin.dir]);
@@ -93,4 +123,14 @@ export async function cleanUpLanding(projectDir: string, pin: HeldRunPin): Promi
 	if (!worktreeGone) return [worktreeLine, `kept branch ${pin.branch}: its worktree is kept`];
 	await pruneCheckpointRefs(projectDir, pin.runId);
 	return [worktreeLine, await deleteBranch(projectDir, pin)];
+}
+
+/** Clean up, then drop the journal and the pin file: the landing is recorded, so nothing is left that
+ * a later land could misread. */
+export async function finishCleanup(projectDir: string, pin: HeldRunPin): Promise<string[]> {
+	const cleanup = await cleanUpLanding(projectDir, pin);
+	const path = await journalPath(projectDir, pin.runId);
+	if (path !== undefined) await removeJournal(path);
+	await removeHeldPinFile(projectDir, pin.runId);
+	return cleanup;
 }

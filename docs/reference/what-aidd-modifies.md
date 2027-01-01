@@ -24,7 +24,7 @@ feature records, run history, and reports:
 | `.aidd/CHANGELOG.md`                 | Per-change log aidd appends to                                     |
 | `.aidd/findings-ledger.jsonl`        | Append-only audit-finding lifecycle events                         |
 | `.aidd/runs.jsonl`                   | The run ledger: one line per run, with its pipeline session if any |
-| `.aidd/landings.jsonl`               | One line per held run that `aidd land` landed                      |
+| `.aidd/landings.jsonl`               | One line per held run that `aidd land` landed or closed            |
 | `.aidd/iterations/*.log` / `*.json`  | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`           | Audit reports                                                      |
 | `.aidd/reports/artifact-refresh/`    | Test-scenario catalogs aidd put back, kept for review              |
@@ -355,7 +355,7 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
 - **Held for review (`--hold`):** a coding, validate or directive run with `--worktree --hold` never merges. When it
   succeeds with commits, aidd locks its worktree, keeps its `aidd/run-<id>` branch, and publishes the
   hold: it writes the run's record changes to the project, then pins the run's base, head, branch,
-  worktree and guarded paths in `<git common dir>/aidd/held/<run>.json`. Both are first written to a
+  worktree, guarded paths and target (the branch checked out when it started) in `<git common dir>/aidd/held/<run>.json`. Both are first written to a
   journal at `<git common dir>/aidd/publish/<run>.json`, which goes once the pin is written, so a
   crash partway can be finished. The run's `runs.jsonl` line carries the same pin, and is read only
   when the pin file is gone. Both files name the project folder they were written from, and aidd
@@ -412,8 +412,17 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   the session won't come back, `--close-session ID --reason TEXT` marks the pin closed, only with
   no run active. Nothing joins the hold after that, and the landing line's pin keeps the reason.
   If a landing was interrupted, the next apply finishes it from the git state, and only from a
-  state it can identify. Otherwise it refuses, keeps the journal and prints what it found. A tip
-  already at the head with no journal identifies nothing, so apply refuses and records nothing.
+  state it can identify. Otherwise it refuses, keeps the journal and prints what it found.
+  When the target already contains the held head, because a later run built on it or a person merged
+  it, nothing is left to land. The check says so, names the target and its tip, and prints the same
+  `--apply` flags. Applying them closes the hold: `.aidd/landings.jsonl` gets a line with
+  `alreadyIn`, and the pin, lock, worktree, restore points and branch go as after a landing. The target
+  doesn't move, and the project's checkout isn't touched, whatever branch it is on. aidd refuses, and
+  changes nothing, when the target or the run's branch has moved since the check, when the held
+  worktree has uncommitted source or isn't provably the run's, or when an aidd run is active. That
+  another branch contains the head, the checked-out one included, closes nothing. A hold made before
+  aidd recorded the target needs `--already-in refs/heads/BRANCH`, at the check and with `--apply`,
+  to name it. Commits that aren't in the target keep the hold: dropping them stays a person's decision.
   A hold whose publication was cut short is finished first, from its journal: each `.aidd` file
   still as the journal found it is written, then the pin. The check only reports it, and prints the
   `--apply` that finishes and lands it and the `--settle` that only finishes it. If someone changed

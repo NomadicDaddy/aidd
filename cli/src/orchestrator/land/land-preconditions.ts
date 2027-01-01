@@ -65,7 +65,11 @@ export async function readDestination(projectDir: string): Promise<Destination |
 	return tip === undefined ? `${ref} could not be read` : { ref, tip };
 }
 
-async function branchMoved(projectDir: string, pin: HeldRunPin): Promise<string | undefined> {
+/** That the run's branch is no longer at the held head, or undefined when it is. */
+export async function branchMoved(
+	projectDir: string,
+	pin: HeldRunPin,
+): Promise<string | undefined> {
 	const tip = await commitOf(projectDir, `refs/heads/${pin.branch}`);
 	if (tip === pin.head) return undefined;
 	return `the branch moved after the review: ${pin.branch} is at ${tip ?? 'nothing'}, the reviewed head is ${pin.head}`;
@@ -77,12 +81,36 @@ export async function ownerBlock(pin: HeldRunPin): Promise<string | undefined> {
 	return owner === undefined ? undefined : `run ${owner.runId} is working in the held worktree`;
 }
 
-// Why the hold may still change, or undefined when nothing more can join it.
-async function openSessionBlock(pin: HeldRunPin): Promise<string | undefined> {
+/** Why the hold may still change, or undefined when nothing more can join it. */
+export async function openSessionBlock(pin: HeldRunPin): Promise<string | undefined> {
 	const owned = await ownerBlock(pin);
 	if (owned !== undefined) return owned;
 	if (pin.session === undefined || pin.closedBy !== undefined) return undefined;
 	return `pipeline session ${pin.session} may still add to this hold; land it when the session ends, or, if it won't come back, close it with: --close-session ${pin.session} --reason "<why>"`;
+}
+
+// What to do about a checkout that contains the held head, when that doesn't close the hold: the
+// checked-out branch isn't the one it was meant for, or the hold doesn't say which one is.
+function containedHint({ target }: HeldRunPin): string {
+	return target === undefined
+		? 'the hold does not record the branch it was meant for; if its work is in that one, name it: --already-in refs/heads/<branch>'
+		: `the hold was meant for ${target}, which does not contain it`;
+}
+
+// Why the head doesn't build on the destination, or undefined when it does.
+async function apartBlock(
+	projectDir: string,
+	pin: HeldRunPin,
+	dest: Destination,
+): Promise<LandingBlock | undefined> {
+	const ancestor = await isAncestor(projectDir, dest.tip, pin.head);
+	if (ancestor === undefined)
+		return { line: `whether ${dest.ref} is an ancestor of ${pin.head} could not be read` };
+	if (ancestor) return undefined;
+	const line = (await isAncestor(projectDir, pin.head, dest.tip))
+		? `${dest.ref} already contains the held head, but ${containedHint(pin)}`
+		: `${dest.ref} is no longer an ancestor of the held head; land refuses, and rebasing makes a new head that needs its own review`;
+	return { line, refusal: 'project-moved' };
 }
 
 /** Why this pin can't land on `dest`, or undefined when it can. The caller has already ruled out
@@ -96,20 +124,13 @@ export async function landingBlock(
 	if (open !== undefined) return { line: open, refusal: 'session-open' };
 	if (dest.tip === pin.head) {
 		return {
-			line: `${dest.ref} is at the held head, but not through aidd land; nothing recorded`,
+			line: `${dest.ref} is at the held head, but not through aidd land; nothing recorded. ${containedHint(pin)}`,
 		};
 	}
 	const moved = await branchMoved(projectDir, pin);
 	if (moved !== undefined) return { line: moved, refusal: 'work-moved' };
-	const ancestor = await isAncestor(projectDir, dest.tip, pin.head);
-	if (ancestor === undefined)
-		return { line: `whether ${dest.ref} is an ancestor of ${pin.head} could not be read` };
-	if (!ancestor) {
-		return {
-			line: `${dest.ref} is no longer an ancestor of the held head; land refuses, and rebasing makes a new head that needs its own review`,
-			refusal: 'project-moved',
-		};
-	}
+	const apart = await apartBlock(projectDir, pin, dest);
+	if (apart !== undefined) return apart;
 	const refusal = await landingRefusal(projectDir, dest.tip, pin.head, pin.guarded);
 	return refusal === undefined
 		? undefined

@@ -8,7 +8,6 @@
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import type { LandReport } from 'aidd-shared/runs/land-report';
 
-import { removeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { appendLanding } from 'aidd-shared/runs/held-runs';
 import { changeGit, commitOf, treeOf } from 'aidd-shared/runs/land-git';
@@ -23,7 +22,8 @@ import {
 
 import type { Destination } from './land-preconditions.ts';
 
-import { cleanUpLanding } from './land-cleanup.ts';
+import { closeAlreadyIn, completeHint, findHome } from './land-already-in.ts';
+import { finishCleanup } from './land-cleanup.ts';
 import { refuse, refuseAs, withLandLease } from './land-lease.ts';
 import { checkedDestination, findHeldPin, landingOf, noHeldRun } from './land-preconditions.ts';
 import { refuseUnfinished } from './land-settle.ts';
@@ -34,6 +34,8 @@ import { classifyLandState, describeLandFacts, readLandFacts } from './land-stat
 export type LandSeam = (phase: 'landed' | 'ref-ready' | 'ref-updated' | 'tree-updated') => void;
 
 export interface LandApplyInput {
+	/** The branch a person says has the hold's work, for a hold that records no target. */
+	alreadyIn?: string | undefined;
 	expectHead: string;
 	expectRef: Destination;
 	projectDir: string;
@@ -73,26 +75,22 @@ async function applyLeased(input: PinnedInput): Promise<LandReport> {
 	const path = await journalPath(input.projectDir, input.pin.runId);
 	if (path === undefined) return refuse('the git directory could not be found');
 	if ((await landingOf(input.projectDir, input.pin.runId)) !== undefined)
-		return finishLanded(input, path);
+		return finishLanded(input);
 
 	const journal = await readJournal(path);
 	if (journal === 'unreadable')
 		return refuse(`the landing journal ${path} is unreadable; nothing changed`);
-	return journal === 'absent' ? landFresh(input, path) : recover({ input, journal, path });
-}
-
-// Cleanup, then the journal and the held pin file go: the landing is recorded, so nothing is left
-// that a later land could misread.
-async function finishCleanup(input: PinnedInput, path: string): Promise<string[]> {
-	const cleanup = await cleanUpLanding(input.projectDir, input.pin);
-	await removeJournal(path);
-	await removeHeldPinFile(input.projectDir, input.pin.runId);
-	return cleanup;
+	if (journal !== 'absent') return recover({ input, journal, path });
+	const { alreadyIn, expectRef, pin, projectDir } = input;
+	const home = await findHome(projectDir, pin, alreadyIn);
+	return home === undefined
+		? landFresh(input, path)
+		: closeAlreadyIn(projectDir, pin, home, expectRef);
 }
 
 // Already recorded: main is left alone, and only cleanup of what's still provably its own runs.
-async function finishLanded(input: PinnedInput, path: string): Promise<LandReport> {
-	const cleanup = await finishCleanup(input, path);
+async function finishLanded(input: PinnedInput): Promise<LandReport> {
+	const cleanup = await finishCleanup(input.projectDir, input.pin);
 	return {
 		lines: [`run ${input.pin.runId} was already landed at ${input.pin.head}`, ...cleanup],
 		ok: true,
@@ -224,10 +222,9 @@ async function recordLanding(landing: Landing): Promise<LandReport> {
 		return keepJournal(landing, `the landing could not be recorded (${unrecorded})`);
 	await advanceJournal(path, journal, 'landed');
 	input.seam?.('landed');
-	const cleanup = await finishCleanup(input, path);
+	const cleanup = await finishCleanup(input.projectDir, input.pin);
 	const landed = `landed ${input.pin.branch} at ${head} on ${ref} (was ${previousTip})`;
-	const next = `next: if their criteria still hold as written, complete its records with: --complete --head ${head}`;
-	return { lines: [landed, ...cleanup, next], ok: true };
+	return { lines: [landed, ...cleanup, completeHint(head)], ok: true };
 }
 
 // A failed step leaves the journal unless git is provably back where it started.
@@ -255,7 +252,9 @@ function recoveryMismatch(input: PinnedInput, journal: LandJournal): string | un
 	if (journal.runId !== input.pin.runId || journal.head !== input.pin.head) {
 		return `the landing journal is for ${journal.runId} at ${journal.head}, not the held ${input.pin.runId} at ${input.pin.head}`;
 	}
-	const { expectRef } = input;
+	const { alreadyIn, expectRef } = input;
+	if (alreadyIn !== undefined)
+		return 'an interrupted landing has to finish before --already-in; run the check';
 	if (expectRef.ref === journal.ref && expectRef.tip === journal.previousTip) return undefined;
 	return `--expect-ref ${expectRef.ref}=${expectRef.tip} is not the journal's ${journal.ref}=${journal.previousTip}; run the check`;
 }

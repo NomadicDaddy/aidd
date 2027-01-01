@@ -30,7 +30,10 @@ export interface HoldInput {
 	/** Tests interrupt the publication from it. */
 	seam?: PublicationSeam;
 	session: WorktreeMetadataSession;
-	worktree: Pick<WorktreePlan, 'baseSha' | 'branch' | 'dir' | 'holdSession' | 'joined'>;
+	worktree: Pick<
+		WorktreePlan,
+		'baseSha' | 'branch' | 'dir' | 'holdSession' | 'joined' | 'target'
+	>;
 }
 
 type HoldState = { commits: number; dirty: boolean; head: string } | { unreadable: string };

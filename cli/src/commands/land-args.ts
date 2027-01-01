@@ -1,5 +1,5 @@
 export const LAND_USAGE = `Usage: aidd land --project-dir <dir> --run <id>
-       [--apply --head <sha> --expect-ref <ref>=<sha>]
+       [--apply --head <sha> --expect-ref <ref>=<sha>] [--already-in <ref>]
        [--settle --head <sha> [--keep <path>=<sha256|absent>]...]
        [--close-session <id> --reason <text>]
        [--complete --head <sha>] [--json]
@@ -18,6 +18,12 @@ last removes the run's worktree and branch only when they are clean and still at
 reports anything it keeps. A landing interrupted partway is recovered by the next --apply from
 its journal in the git directory, or refused with the state printed when git is in any other
 state.
+
+A hold whose head is already in the branch it was meant for has nothing left to land. The check says so
+and prints the flags that close it: --apply then records it as already in that branch and removes its
+worktree and branch, and the target stays where it is. It refuses while the worktree has uncommitted
+source or the run's branch has moved. A hold made before aidd recorded the target doesn't say which
+branch that is: name it with --already-in refs/heads/<branch>, at the check and with --apply.
 
 A hold whose publication was cut short has records and a pin that may not agree yet. The check says so
 and stops; --apply finishes the publication first, then lands only if the pin is still --head. When
@@ -42,12 +48,13 @@ Exit codes: 0 checked, landed, completed, settled or closed, 1 refused or failed
 export type LandArgs =
 	| {
 			action: 'apply';
+			alreadyIn?: string | undefined;
 			expectHead: string;
 			expectRef: { ref: string; tip: string };
 			projectDir: string;
 			runId: string;
 	  }
-	| { action: 'check'; projectDir: string; runId: string }
+	| { action: 'check'; alreadyIn?: string | undefined; projectDir: string; runId: string }
 	| { action: 'close'; projectDir: string; reason: string; runId: string; sessionId: string }
 	| { action: 'complete'; expectHead: string; projectDir: string; runId: string }
 	| {
@@ -70,7 +77,15 @@ interface Target {
 
 const ACTIONS = new Set(['--apply', '--complete', '--settle']);
 const CLOSE_FLAGS = ['--close-session', '--reason'];
-const VALUE_FLAGS = new Set([...CLOSE_FLAGS, '--expect-ref', '--head', '--project-dir', '--run']);
+const ALREADY_IN = '--already-in';
+const VALUE_FLAGS = new Set([
+	...CLOSE_FLAGS,
+	'--expect-ref',
+	'--head',
+	'--project-dir',
+	'--run',
+	ALREADY_IN,
+]);
 const KEEP = /^(.+)=([0-9a-f]{64}|absent)$/u;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
 // A run id names the journal file, so it is held to the characters run ids use.
@@ -131,7 +146,13 @@ function parseApply({ keep, values }: Flags, target: Target): LandArgs | string 
 	const expectRef = parseExpectRef(expect);
 	return typeof expectRef === 'string'
 		? expectRef
-		: { ...target, action: 'apply', expectHead: head, expectRef };
+		: {
+				...target,
+				action: 'apply',
+				alreadyIn: values.get(ALREADY_IN),
+				expectHead: head,
+				expectRef,
+			};
 }
 
 function parseSettle({ keep, values }: Flags, target: Target): LandArgs | string {
@@ -154,14 +175,16 @@ function parseCheck({ keep, values }: Flags, target: Target): LandArgs | string 
 	if (values.has('--head') || values.has('--expect-ref'))
 		return '--head and --expect-ref go with --apply';
 	if (keep.size > 0) return '--keep goes with --settle';
-	return { ...target, action: 'check' };
+	return { ...target, action: 'check', alreadyIn: values.get(ALREADY_IN) };
 }
 
 function closeFlagError({ keep, values }: Flags): string | undefined {
 	const sessionId = values.get('--close-session');
 	if (sessionId === undefined) return '--reason goes with --close-session';
 	if (!RUN_ID.test(sessionId)) return `--close-session ${sessionId} is not a session id`;
-	const others = [...ACTIONS, '--expect-ref', '--head'].some((flag) => values.has(flag));
+	const others = [...ACTIONS, ALREADY_IN, '--expect-ref', '--head'].some((flag) =>
+		values.has(flag),
+	);
 	return others || keep.size > 0
 		? '--close-session is a separate step; give it alone'
 		: undefined;
@@ -176,8 +199,19 @@ function parseClose(flags: Flags, target: Target): LandArgs | string {
 	return { ...target, action: 'close', reason, sessionId };
 }
 
+function alreadyInError({ values }: Flags): string | undefined {
+	const ref = values.get(ALREADY_IN);
+	if (ref === undefined) return undefined;
+	if (!ref.startsWith('refs/heads/')) return `${ALREADY_IN} takes <refs/heads/branch>`;
+	return values.has('--complete') || values.has('--settle')
+		? `${ALREADY_IN} goes with the check or --apply`
+		: undefined;
+}
+
 function parseAction(flags: Flags, target: Target): LandArgs | string {
 	if (CLOSE_FLAGS.some((flag) => flags.values.has(flag))) return parseClose(flags, target);
+	const wrong = alreadyInError(flags);
+	if (wrong !== undefined) return wrong;
 	const given = [...ACTIONS].filter((action) => flags.values.has(action));
 	if (given.length > 1) return `${given.join(' and ')} are separate steps; give one`;
 	switch (given[0]) {

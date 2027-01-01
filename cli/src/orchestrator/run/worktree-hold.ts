@@ -81,6 +81,7 @@ async function holdBranch(input: HoldInput, head: string): Promise<WorktreeFinal
 		head,
 		runId: runIdOfBranch(worktree.branch),
 		...(worktree.holdSession === undefined ? {} : { session: worktree.holdSession }),
+		...(worktree.target === undefined ? {} : { target: worktree.target }),
 	};
 	const reason = holdLockReason(pin.runId, pin.branch);
 	if (!(await gitSuccess(projectDir, ['worktree', 'lock', '--reason', reason, worktree.dir])))

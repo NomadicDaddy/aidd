@@ -51,6 +51,8 @@ export interface HeldRunPin {
 	/** The pipeline session whose steps may still join; cleared when it ends. */
 	session?: string;
 	settled?: SettledFile[];
+	/** The branch checked out when the run started, which its work is meant for; absent when none was. */
+	target?: string;
 }
 
 const REQUIRED = ['base', 'branch', 'dir', 'head', 'runId'] as const;
@@ -84,6 +86,7 @@ const OPTIONAL: readonly [keyof HeldRunPin, (value: unknown) => boolean][] = [
 	['rounds', isListOf(['at', 'head', 'session'])],
 	['session', (value) => typeof value === 'string'],
 	['settled', isListOf(['at', 'path', 'sha256'])],
+	['target', (value) => typeof value === 'string'],
 ];
 
 /** A whole held pin, or undefined when any field is missing or of the wrong type. Its fields come

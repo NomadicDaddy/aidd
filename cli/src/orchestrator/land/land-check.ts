@@ -7,6 +7,7 @@ import type { LandReport } from 'aidd-shared/runs/land-report';
 
 import { journalPath, type LandJournal, readJournal } from 'aidd-shared/runs/land-journal';
 
+import { checkAlreadyIn, findHome } from './land-already-in.ts';
 import { refuseAs } from './land-lease.ts';
 import {
 	applyFlags,
@@ -43,8 +44,12 @@ async function checkJournal(projectDir: string, journal: LandJournal): Promise<L
 	};
 }
 
-/** The check's report for a held pin. */
-export async function checkLanding(projectDir: string, pin: HeldRunPin): Promise<LandReport> {
+/** The check's report for a held pin. `alreadyIn` is the branch a person says has its work. */
+export async function checkLanding(
+	projectDir: string,
+	pin: HeldRunPin,
+	alreadyIn?: string,
+): Promise<LandReport> {
 	const head = [pinLine(pin)];
 	if ((await landingOf(projectDir, pin.runId)) !== undefined) {
 		return {
@@ -65,7 +70,10 @@ export async function checkLanding(projectDir: string, pin: HeldRunPin): Promise
 		const report = await checkJournal(projectDir, journal);
 		return { ...report, lines: [...head, ...report.lines] };
 	}
-	return checkFresh(projectDir, pin, head);
+	const home = await findHome(projectDir, pin, alreadyIn);
+	if (home === undefined) return checkFresh(projectDir, pin, head);
+	const report = await checkAlreadyIn(projectDir, pin, home);
+	return { ...report, lines: [...head, ...report.lines] };
 }
 
 async function checkFresh(

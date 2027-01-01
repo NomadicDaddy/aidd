@@ -10,6 +10,8 @@ import { metadataPath } from '../metadata/paths.ts';
 import { type HeldRunPin, isRecord, parseHeldPin } from './held-pin.ts';
 
 export interface LandingEvent {
+	/** The branch had the work already, so nothing moved: `previousTip` is where it stayed. */
+	alreadyIn?: true;
 	at: string;
 	head: string;
 	/** The pin that landed. Its file goes after cleanup, so this is what a later land knows it by. */

@@ -20,11 +20,17 @@ function print(report: LandReport, json: boolean): number {
 	return report.ok ? 0 : 1;
 }
 
-async function check(projectDir: string, runId: string): Promise<LandReport> {
+async function check(
+	projectDir: string,
+	runId: string,
+	alreadyIn: string | undefined,
+): Promise<LandReport> {
 	const pending = await checkPending(projectDir, runId);
 	if (pending !== undefined) return pending;
 	const pin = await findHeldPin(projectDir, runId);
-	return pin === undefined ? refuse(noHeldRun(projectDir, runId)) : checkLanding(projectDir, pin);
+	return pin === undefined
+		? refuse(noHeldRun(projectDir, runId))
+		: checkLanding(projectDir, pin, alreadyIn);
 }
 
 async function run(args: LandArgs): Promise<LandReport> {
@@ -39,7 +45,7 @@ async function run(args: LandArgs): Promise<LandReport> {
 		case 'settle':
 			return settleHold(input);
 		default:
-			return check(input.projectDir, input.runId);
+			return check(input.projectDir, input.runId, input.alreadyIn);
 	}
 }
 

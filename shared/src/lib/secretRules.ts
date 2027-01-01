@@ -24,11 +24,6 @@ const START = String.raw`(?:\b|(?<=\\[nrt]))`;
 const KEY = String.raw`(?:${START}${SECRET_KEY_END}|${CAMEL_START}${SECRET_NAME})`;
 const SIGN = String.raw`\\*["']?\s*[:=]\s*\\*["']?`;
 const VALUE = String.raw`[^\s"'\\,;&]+`;
-/**
- * A value in quotes, with the quote that opens it: up to the same one, or to the end of the line.
- * A quote before a space or a sign closes another text, as in `log("token:", x)`.
- */
-export const QUOTED_VALUE = String.raw`(?<quote>\\{0,15}["'])(?![\s,;:)}\]>|&\\"'])(?:(?!(?<!\\)\k<quote>)[^\r\n])+`;
 /** A secret's name or a cookie's field in JSON, and the sign before a value in quotes. */
 export const QUOTED_LEAD = String.raw`(?:${KEY}\\*["']?\s*[:=]|${START}(?:set-)?cookie\\*["']\s*:)\s*`;
 /**
@@ -117,10 +112,6 @@ export const SECRET_RULES: readonly SecretRule[] = [
 	{
 		pattern: /\bapi\.telegram\.org\/bot[^\s/"'\\]+/gi,
 		replacement: `api.telegram.org/bot${SECRET_REDACTED}`,
-	},
-	{
-		pattern: new RegExp(`(${QUOTED_LEAD})${QUOTED_VALUE}`, 'gi'),
-		replacement: `$1$2${SECRET_REDACTED}`,
 	},
 	{
 		pattern: new RegExp(ASSIGNMENT, 'gi'),

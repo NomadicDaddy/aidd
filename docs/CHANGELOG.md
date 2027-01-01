@@ -19,7 +19,7 @@ All notable public aidd releases are documented here.
 - A run's summary is no longer lost when the last line of the project's run history was cut off and has no line break. It now starts on a line of its own.
 - A run that ended without a word no longer shows as running when its heartbeat file is gone and its process number now belongs to another program. Where the run's start time was recorded and the program's can be read, the panel compares the two and ends the run with that reason, so its project is free again. The other program isn't touched.
 - More credentials are hidden in logs, run records and session reports.
-    - A value in quotes is hidden up to its closing quote, also with spaces in it. Until now only the part before the first space was.
+    - More values in quotes that contain spaces are hidden as a whole. Until now only the part before the first space was.
     - A `cookie` or `set-cookie` field is hidden in JSON, too.
     - Names in camel case such as `clientSecret` and `dbPassword` are recognized, and so are `passphrase` and `private_key`.
 

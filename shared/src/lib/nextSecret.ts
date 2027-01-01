@@ -1,22 +1,28 @@
 import type { CredentialSpan } from './quotedText.ts';
 
-import { QUOTED_VALUE, SECRET_NAME } from './secretRules.ts';
+import { readQuotedValue } from './quotedSecret.ts';
+import { SECRET_NAME } from './secretRules.ts';
 
 /** How far back from the end of a hidden text a name is looked for. */
 const TAIL_LENGTH = 64;
 /** The name of a secret at the end, with what can stand between it and its value. */
 const NAME_AT_END = new RegExp(String.raw`(Bearer|${SECRET_NAME})[\\"'\s:=]*$`, 'i');
 const COOKIE_AT_END = /(?<=Cookie)(?::\s*[^\r\n"\\]*)?$/i;
-const ASSIGNED = new RegExp(
-	String.raw`\\*["']?\s*[:=]\s*(?:${QUOTED_VALUE}|\\*["']?[^\s"'\\,;&]+)`,
-	'y',
-);
+const SIGN = /\\*["']?\s*[:=]\s*/y;
+const VALUE = /\\*["']?[^\s"'\\,;&]+/y;
 const AFTER_BEARER = /\s+[A-Za-z0-9._~+/=-]+/y;
 const COOKIE_VALUE = /:\s*[^\r\n"\\]+/y;
 
 function endOfMatch(pattern: RegExp, text: string, at: number): number {
 	pattern.lastIndex = at;
 	return pattern.test(text) ? pattern.lastIndex : at;
+}
+
+/** The end of the value behind a secret's name, in quotes or without, or the name's own end. */
+function readAssigned(text: string, at: number): number {
+	const from = endOfMatch(SIGN, text, at);
+	if (from === at) return at;
+	return readQuotedValue(text, from)?.end ?? endOfMatch(VALUE, text, from);
 }
 
 /** The end of the cookies whose header's name stands near the end of a hidden text. */
@@ -34,8 +40,11 @@ function readNext(text: string, from: number, end: number): number {
 	if (!found) return end;
 	const [, name = ''] = found;
 	const nameEnd = start + found.index + name.length;
-	const pattern = name.toLowerCase() === 'bearer' ? AFTER_BEARER : ASSIGNED;
-	return Math.max(end, endOfMatch(pattern, text, nameEnd));
+	const isBearer = name.toLowerCase() === 'bearer';
+	return Math.max(
+		end,
+		isBearer ? endOfMatch(AFTER_BEARER, text, nameEnd) : readAssigned(text, nameEnd),
+	);
 }
 
 /**

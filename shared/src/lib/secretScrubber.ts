@@ -1,15 +1,9 @@
 import { findAuthorizationHeaders } from './authorizationHeader.ts';
 import { scanCurl } from './curlUser.ts';
 import { endOverNextSecret } from './nextSecret.ts';
+import { findQuotedSecrets } from './quotedSecret.ts';
 import { type CredentialSpan, WORD_START } from './quotedText.ts';
 import { SECRET_FIELD, SECRET_NAME, SECRET_REDACTED, SECRET_RULES } from './secretRules.ts';
-import {
-	OPEN_QUOTED,
-	type Place,
-	restOf,
-	VALUE_REST,
-	WORD_END_LENGTH,
-} from './unfinishedSecret.ts';
 
 export { SECRET_REDACTED };
 
@@ -34,11 +28,15 @@ function addCredential(found: CredentialSpan[], text: string, span: CredentialSp
 }
 
 /**
- * The credentials no rule can describe: in an Authorization header, and in the user given to
- * curl. An open one at the end can still be arriving.
+ * The credentials no rule can describe: in an Authorization header, in the user given to curl, and
+ * in quotes. An open one at the end can still be arriving.
  */
 function findCredentials(text: string): CredentialSpan[] {
-	const spans = [...findAuthorizationHeaders(text), ...scanCurl(text).spans];
+	const spans = [
+		...findAuthorizationHeaders(text),
+		...scanCurl(text).spans,
+		...findQuotedSecrets(text),
+	];
 	const found: CredentialSpan[] = [];
 	for (const span of spans.sort((x, y) => x.start - y.start)) addCredential(found, text, span);
 	return found;
@@ -137,12 +135,25 @@ const STREAM_HOLD_MAX = 16_384;
 // without a space, except that spaces can stand between one of these and its value. A run of quotes
 // and signs alone counts too, for `token = "..."`. Keep in step with SECRET_RULES.
 const LEADS_TO_SECRET = new RegExp(`(?:^|Bearer|Cookie|${SECRET_NAME})[\\\\"':=]*$`, 'i');
+/** Enough of a word's end for the test above. */
+const WORD_END_LENGTH = 64;
 /** A cookie header that hasn't ended: it goes on past spaces to the end of its line. */
 const OPEN_COOKIE = /(?:Set-)?Cookie:?[^\r\n"\\]*$/i;
 
 // A JWT whose payload hasn't arrived far enough for its rule above. A header with a certificate in it
 // can outgrow STREAM_HOLD_MAX; once its start is out, no rule would recognize the rest.
 const UNFINISHED_JWT = new RegExp(String.raw`${WORD_START}eyJ[\w-]{8,}(?:\.[\w-]*)?$`);
+
+/** What ends a value that is still arriving after its start was redacted. */
+const VALUE_REST = /^[^\s"'\\,;&]+/;
+/** A cookie header goes on to the end of its line, past every semicolon. */
+const COOKIE_REST = /^[^\r\n"\\]+/;
+const COOKIE_START = /^(?:Set-)?Cookie:/i;
+
+interface Place {
+	end: number;
+	start: number;
+}
 
 /** What the rules match in a text. */
 function findMatches(text: string): Place[] {
@@ -175,8 +186,7 @@ function cutBeforeSecrets(secrets: readonly Place[], cut: number): number {
  */
 function holdFrom(text: string): number {
 	const tail = text.slice(-STREAM_HOLD_MAX);
-	const open = [OPEN_COOKIE, OPEN_QUOTED].map((pattern) => tail.search(pattern));
-	let start = Math.min(tail.length, ...open.filter((index) => index !== -1));
+	let start = OPEN_COOKIE.exec(tail)?.index ?? tail.length;
 	for (const word of [...tail.slice(0, start).matchAll(/\S+/g)].reverse()) {
 		const isTouching = word.index + word[0].length === start;
 		if (!isTouching && !LEADS_TO_SECRET.test(word[0].slice(-WORD_END_LENGTH))) break;
@@ -255,7 +265,10 @@ export class StreamingSecretScrubber {
 	private findOutgrown(text: string, cut: number, matches: Place[]): number | undefined {
 		const arriving = matches.filter(({ end, start }) => start < cut && end === text.length);
 		if (arriving.length > 0) {
-			this.rest = restOf(text, arriving);
+			const isCookie = arriving.some(({ start }) =>
+				COOKIE_START.test(text.slice(start, start + WORD_END_LENGTH)),
+			);
+			this.rest = isCookie ? COOKIE_REST : VALUE_REST;
 			// Another rule may end the secret earlier, so nothing after its start is sent.
 			return Math.min(...arriving.map(({ start }) => start));
 		}

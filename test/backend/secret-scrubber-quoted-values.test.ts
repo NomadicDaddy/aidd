@@ -40,6 +40,21 @@ const HIDDEN: [text: string, expected: string][] = [
 	['passphrase=leftright kept', 'passphrase=[REDACTED] kept'],
 	['private_key: "left right" kept', 'private_key: "[REDACTED]" kept'],
 	['{"privateKey":"left right"}', '{"privateKey":"[REDACTED]"}'],
+	// A backslash that belongs to the value doesn't take the closing quote with it.
+	['log: {"password":"left right\\\\","n":1}', 'log: {"password":"[REDACTED]","n":1}'],
+	["password='left\\'s right' kept", "password='[REDACTED]' kept"],
+	[
+		'out {\\"token\\":\\"left \\\\\\"right\\\\\\" end\\",\\"n\\":1}',
+		'out {\\"token\\":\\"[REDACTED]\\",\\"n\\":1}',
+	],
+];
+
+// A name without a value, and the next name in quotes (Morticia #130420).
+const NAMES_IN_A_ROW = [
+	'passphrase:\n"token": "left" kept',
+	"clientSecret: \n'password': 'left right' kept",
+	'"cookie": "set-cookie": "left right" kept',
+	'token: "password": "secret": "left right" kept',
 ];
 
 const KEPT = [
@@ -66,6 +81,14 @@ describe('a secret in quotes, a cookie in JSON and a name in camel case', () => 
 	test.each(HIDDEN)('in pieces nothing of the value is shown: %j', (text) => {
 		for (const size of [1, 2, 3, 7, 16]) {
 			expect(scrubInPieces(text, size)).not.toMatch(/left|right/);
+		}
+	});
+
+	test.each(NAMES_IN_A_ROW)('the value behind the last name is hidden: %j', (text) => {
+		for (const size of [1, 2, 3, 7, text.length]) {
+			const shown = scrubInPieces(text, size);
+			expect(shown).not.toMatch(/left|right/);
+			expect(shown).toEndWith(' kept');
 		}
 	});
 
@@ -101,7 +124,26 @@ describe('a secret in quotes, a cookie in JSON and a name in camel case', () => 
 		}
 	});
 
-	test.each(['aB', 'a-', 'token="', "x='", 'aSecret', '\\"'])(
+	// The quote that ends the value, or one inside it, can be split between two pieces.
+	test.each([
+		['"', '\\"'],
+		["'", "\\'"],
+		['\\"', '\\\\\\"'],
+	])('a long value in %j keeps its quotes apart at every cut', (quote, inner) => {
+		for (const filler of ['x', 'x y ']) {
+			const start = `a password=${quote}${filler.repeat(20_000)}`;
+			const text = `${start}${inner}left right${quote} kept`;
+			for (let cut = start.length; cut <= start.length + inner.length + 1; cut += 1) {
+				const scrubber = new StreamingSecretScrubber();
+				const sent = scrubber.write(text.slice(0, cut)) + scrubber.write(text.slice(cut));
+				const shown = sent + scrubber.flush();
+				expect(shown).not.toMatch(/left|right/);
+				expect(shown).toEndWith(`${quote} kept`);
+			}
+		}
+	});
+
+	test.each(['token:"a":', 'aB', 'a-', 'token="', "x='", 'aSecret', '\\"'])(
 		'a long line of %j is read in one pass',
 		(unit) => {
 			const text = unit.repeat(Math.ceil(400_000 / unit.length));

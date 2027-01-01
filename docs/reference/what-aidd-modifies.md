@@ -357,7 +357,7 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   with a held-for-review blocking context naming the branch and head, and a `waitsOn` sentence. The panel shows it as held
   and refuses to approve it or change its status (409) until it is landed. A held flailing run
   (exit 75) is kept the same way, and so is a directive run that stopped to ask a person (exit 1,
-  `blocked_needs_user_input`). A run with no commits leaves nothing to hold: aidd writes its
+  `blocked_needs_user_input`) when its worktree is clean and the checks below pass. A run with no commits leaves nothing to hold: aidd writes its
   metadata back and removes its worktree, unless the worktree has uncommitted source changes. In
   that case the run is withheld and its worktree kept, as it is when aidd cannot read the run's
   state, lock the worktree, save its evidence, write its metadata back, find its guard evidence,

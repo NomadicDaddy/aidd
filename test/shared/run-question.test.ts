@@ -15,6 +15,7 @@ import {
 	isAnswerPoint,
 	QUESTION_POINT,
 	SENT_TEXT_LIMIT,
+	stillTold,
 	tooLongToSend,
 } from '../../shared/src/runs/sent-rules.ts';
 import { testTempDir } from '../_helpers/temp.ts';
@@ -79,6 +80,13 @@ describe('the question a run ends with', () => {
 		expect(isAnswerPoint('criterion:one:1:question')).toBe(false);
 	});
 
+	test('only an earlier answer gives way to the new one, not a point with the same title', () => {
+		const point = { point: 'whole-work', title: ASKED.question };
+		const earlier = { point: `${QUESTION_POINT}:pipe_1`, title: ASKED.question };
+		const other = { ...earlier, title: 'Which color?' };
+		expect(stillTold([earlier, point, other], ASKED.question)).toEqual([point, other]);
+	});
+
 	test('the limit counts all a prompt gets, and leaves an answer room beside a full round', () => {
 		const point = { point: 'whole-work', text: 'No.', title: 'x'.repeat(400) };
 		expect(tooLongToSend(Array.from({ length: 20 }, () => point))).toBe(false);
@@ -88,6 +96,7 @@ describe('the question a run ends with', () => {
 		const answer = { point: QUESTION_POINT, text: 'Keep it', title: 'y'.repeat(2000) };
 		expect(tooLongToSend([full])).toBe(false);
 		expect(tooLongToSend([answer, full])).toBe(false);
+		expect(tooLongToSend([{ ...full, text: '"\\'.repeat(SENT_TEXT_LIMIT / 4) }])).toBe(true);
 		expect(tooLongToSend([{ ...answer, text: 'x'.repeat(ANSWER_TEXT_LIMIT) }])).toBe(true);
 	});
 });

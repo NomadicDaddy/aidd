@@ -10,6 +10,9 @@ import type { RunService } from '../runService.ts';
 import type { TelemetryInvocationSource } from '../telemetry/types.ts';
 
 export interface LaunchPipelineInput {
+	/** Asked with the claimed session's id before anything of it runs. When it throws, the session is
+	 * taken back as if it had never been, and the launch fails with that error. */
+	beforeStart?: ((sessionId: string) => Promise<void>) | undefined;
 	/** The person asked to keep every step's work on one branch for review (sessionHold.ts). */
 	hold?: boolean | undefined;
 	/**

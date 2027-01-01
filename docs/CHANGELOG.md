@@ -17,9 +17,15 @@ All notable public aidd releases are documented here.
     - Only a run that can owe a live check may start the app: a coding, todo, triumvirate or validate run. An audit or a directive run uses an app that already answers. When a declared app isn't running, it is told nothing about it, unless the panel tried to start the app and couldn't.
 
 - The page of a session that holds its work now asks what you have to judge. It shows what the review found wrong, what only you can say, and a few things with pictures, at most seven at first. You answer each with "Good" or "Something is wrong", a fault with "Fine as it is" or "Has to be fixed", and can add points of your own. Everything else, the old report included, stands in folds below.
-    - Your answers stay in your browser, for exactly this version of the work, and aren't sent anywhere. When the work changes, the page starts anew and shows what you said about the version before.
+    - Your answers stay in your browser, for exactly this version of the work, until you send points back. When the work changes, the page starts anew and shows what you said about the version before.
     - It also says when the run stopped halfway, when a question has to be answered first, when a commit names an AI as co-author, when changes were left unsaved, and what to do once the work has landed. Without a list it asks one question: "Does it do what you asked?"
     - The Dashboard and the Runs page lead there with "Look at it", also for a run that failed or was stopped and left work: it now reads "Stopped halfway" there. A session that holds the work of one task goes by that task's title instead of the recipe's name, and the search on the Runs page finds it.
+
+- "Send back" on that page hands the points you wrote to a new run, which goes on in the same separate copy. It works on those points and nothing else, reviews and documents the result, and has to answer each point: what is different now, with a picture or log, or why nothing was changed.
+    - Meanwhile the page says "Working on your points". Afterward it asks only about those points, with what you wrote and what became of it. What you called good isn't asked again, unless the review now finds a fault there. The address of the first look leads on to the newest one.
+    - It sends exactly the version the page shows. If the work has changed or landed, another run is at work, or changes in the copy weren't saved, nothing starts, and what you typed stays on the page. Of two sent at the same moment, or one sent while the work lands, only one counts.
+    - If the run fails, the work and your points are kept, and you can send them again.
+    - The new recipe `rework-after-a-look` does this. Its work is always held.
 
 - "Land it" on that page lands the work and closes its task, so held work no longer needs a terminal. It lands exactly the version the page shows, with the checks of `aidd land`, and publishes nothing. Before it lands, it names the points you haven't looked at and what the review calls not met.
     - The button is off, with the reason, while another run works in the project, when the project has changed since the work was built, or when no branch is checked out there. When the other run ends, it comes back by itself. Unsaved changes, a question that waits, or a point you wrote keep the work from landing.

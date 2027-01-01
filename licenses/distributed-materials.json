@@ -143,6 +143,7 @@
 			"recipes/reconcile-project-artifacts.json",
 			"recipes/remediate-audit-findings.json",
 			"recipes/remediate-bugs.json",
+			"recipes/rework-after-a-look.json",
 			"recipes/ship-changes.json",
 			"recipes/spernakit-dance-resume.json",
 			"recipes/spernakit-dance.json",

@@ -1,6 +1,7 @@
 import type { LandRefusal } from 'aidd-shared/runs/land-report';
 import type { LookList } from 'aidd-shared/runs/look-list';
-import type { AiCoAuthor, RecordChange } from 'aidd-shared/runs/look-types';
+import type { AiCoAuthor, OpenRefusal, RecordChange } from 'aidd-shared/runs/look-types';
+import type { SentPoint, SentRound } from 'aidd-shared/runs/sent-points';
 
 /** What became of "Land it". */
 export interface SessionLanding {
@@ -10,6 +11,22 @@ export interface SessionLanding {
 	refusal: 'failed' | 'question' | 'unsaved' | LandRefusal | null;
 	taskOpen: boolean;
 }
+
+/** What a person wrote at the points of one version. */
+export interface SendBackRequest {
+	head: string;
+	points: Omit<SentPoint, 'id'>[];
+	/** What they found good, so that no later round asks it again. */
+	settled: string[];
+}
+
+/** The points a session works on, or worked on. */
+export type SessionRound = Pick<SentRound, 'points' | 'settled'>;
+
+/** What became of "Send back": the session that works on the points, or why none started. */
+export type SessionSending =
+	| { detail: ''; refusal: null; sessionId: string }
+	| { detail: string; refusal: OpenRefusal; sessionId: null };
 
 /** What a person looks at in a session's held work, and after it has landed. */
 export interface PipelineSessionLook {
@@ -22,6 +39,8 @@ export interface PipelineSessionLook {
 	busy: boolean;
 	/** Null once the work has landed. */
 	command: null | string;
+	/** The newest session that worked on this after points were sent back; null when it is this one. */
+	continuedBy: null | string;
 	/** Where it would land; null when no branch is checked out there, or once it has landed. */
 	destination: { ref: string; tip: string } | null;
 	dir: string;

@@ -1,7 +1,8 @@
 import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import type { LandRefusal } from 'aidd-shared/runs/land-report';
 import type { LookList } from 'aidd-shared/runs/look-list';
-import type { AiCoAuthor, RecordChange } from 'aidd-shared/runs/look-types';
+import type { AiCoAuthor, OpenRefusal, RecordChange } from 'aidd-shared/runs/look-types';
+import type { SentPoint, SentRound } from 'aidd-shared/runs/sent-points';
 
 /**
  * 'stopping' is a session whose Stop was asked for while a run it owns was still working: the run
@@ -200,6 +201,22 @@ export interface SessionLanding {
 	taskOpen: boolean;
 }
 
+/** What a person wrote on the page, and the version they looked at. */
+export interface SendBackRequest {
+	head: string;
+	points: Omit<SentPoint, 'id'>[];
+	/** What the person found good, in the page's own names; no later round asks it again. */
+	settled: string[];
+}
+
+/** The points a session works on, or worked on. */
+export type SessionRound = Pick<SentRound, 'points' | 'settled'>;
+
+/** What became of "Send back": the session that works on the points, or why none started. */
+export type SessionSending =
+	| { detail: ''; refusal: null; sessionId: string }
+	| { detail: string; refusal: OpenRefusal; sessionId: null };
+
 /** What a person looks at in a session's held work, and after it has landed. */
 export interface PipelineSessionLook extends LandingStand {
 	/** The held commits that name an AI as co-author; null when git could not read them. */
@@ -207,6 +224,8 @@ export interface PipelineSessionLook extends LandingStand {
 	branch: string;
 	/** The `aidd land` command; null once the work has landed. */
 	command: null | string;
+	/** The newest session that worked on this after points were sent back; null when it is this one. */
+	continuedBy: null | string;
 	/** The folder of the held copy. */
 	dir: string;
 	head: string;
@@ -247,6 +266,8 @@ export interface PipelineSessionReport {
 	/** Present while the held branch waits, unless the session's error already says where it is. */
 	held?: PipelineHeldWork;
 	recipeSteps: RecipeStepDefinition[];
+	/** Present for a session that points were sent back to. */
+	round?: SessionRound;
 	session: PipelineSessionRecord;
 	stepResults: PipelineStepResultRecord[];
 }

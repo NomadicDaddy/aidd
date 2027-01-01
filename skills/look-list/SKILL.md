@@ -48,9 +48,12 @@ and saves the list.
 7. Name in `afterLanding` what a person has to do once the work has landed, such as restarting a
    service that runs the old code, and what happens if nobody does. That is no finding: it can't be
    done before. Most work has nothing here.
-8. A run of tests without a log is named without one; that is no finding either.
-9. Write the verdict: one sentence that says whether the work does what was asked, and the most
-   important thing that is missing.
+8. When "The held work" names points a person sent back, answer each in `answers`. Look at the final
+   work, not at what a commit says: name what the person sees differently now, with a new picture or
+   log that shows it, or say why nothing was changed. A point that was only partly done says so.
+9. A run of tests without a log is named without one; that is no finding either.
+10. Write the verdict: one sentence that says whether the work does what was asked, and the most
+    important thing that is missing.
 
 ## Words
 

@@ -12,10 +12,6 @@ import { removeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { appendLanding } from 'aidd-shared/runs/held-runs';
 import { changeGit, commitOf, treeOf } from 'aidd-shared/runs/land-git';
-
-import type { Destination } from './land-preconditions.ts';
-
-import { cleanUpLanding } from './land-cleanup.ts';
 import {
 	advanceJournal,
 	journalPath,
@@ -23,7 +19,11 @@ import {
 	readJournal,
 	removeJournal,
 	writeJournal,
-} from './land-journal.ts';
+} from 'aidd-shared/runs/land-journal';
+
+import type { Destination } from './land-preconditions.ts';
+
+import { cleanUpLanding } from './land-cleanup.ts';
 import { refuse, refuseAs, withLandLease } from './land-lease.ts';
 import { checkedDestination, findHeldPin, landingOf, noHeldRun } from './land-preconditions.ts';
 import { refuseUnfinished } from './land-settle.ts';
@@ -226,7 +226,7 @@ async function recordLanding(landing: Landing): Promise<LandReport> {
 	input.seam?.('landed');
 	const cleanup = await finishCleanup(input, path);
 	const landed = `landed ${input.pin.branch} at ${head} on ${ref} (was ${previousTip})`;
-	const next = `next: complete its records with: --complete --head ${head}`;
+	const next = `next: if their criteria still hold as written, complete its records with: --complete --head ${head}`;
 	return { lines: [landed, ...cleanup, next], ok: true };
 }
 

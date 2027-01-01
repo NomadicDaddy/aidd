@@ -29,6 +29,8 @@ export interface SavedLook {
 	problems?: string[];
 	/** What the work changed in the records, read by aidd from their own texts. */
 	recordChanges: RecordChange[];
+	/** The session whose points its answers belong to. */
+	session?: string | undefined;
 }
 
 /** The file for this version of the held work. */

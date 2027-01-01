@@ -21,6 +21,13 @@ export interface HoldClosed {
 	reason: string;
 }
 
+/** One time the work was sent back: the session that went on with it, from which version. */
+export interface HoldRound {
+	at: string;
+	head: string;
+	session: string;
+}
+
 /** One iteration file of the held worktree, as its last publication copied it. */
 export interface HeldIterationFile {
 	name: string;
@@ -38,6 +45,8 @@ export interface HeldRunPin {
 	owner?: HoldOwner;
 	/** The publication that wrote this pin, so recovery can tell whether it finished. */
 	publication?: string;
+	/** Every session the ended hold was opened to again, oldest first. */
+	rounds?: HoldRound[];
 	runId: string;
 	/** The pipeline session whose steps may still join; cleared when it ends. */
 	session?: string;
@@ -72,6 +81,7 @@ const OPTIONAL: readonly [keyof HeldRunPin, (value: unknown) => boolean][] = [
 	['iterations', isListOf(['name', 'sha256'])],
 	['owner', isOwner],
 	['publication', (value) => typeof value === 'string'],
+	['rounds', isListOf(['at', 'head', 'session'])],
 	['session', (value) => typeof value === 'string'],
 	['settled', isListOf(['at', 'path', 'sha256'])],
 ];

@@ -23,9 +23,9 @@ import type {
 import { webLogger } from '../../logger.ts';
 import { canonicalProjectPath } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
-import { ProjectBusyError } from '../errors.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
+import { beginClaimed } from './claimedSession.ts';
 import { parseSessionParameters, resolveParameters } from './helpers.ts';
 import { checkRecipeLaunch } from './launchChecks.ts';
 import { normalizeLaunchTarget, resumedLaunch } from './launchTarget.ts';
@@ -141,11 +141,9 @@ export class LaunchService {
 				totalSteps: recipe.steps.length,
 			},
 		});
-		if (claim.kind === 'busy') {
-			throw new ProjectBusyError(
-				`${basename(projectDir)} already has an active ${claim.activeKind === 'session' ? 'pipeline session' : 'run'} (${claim.activeId}); wait for it to finish before starting ${recipe.name}.`,
-			);
-		}
+		const { beforeStart } = input;
+		const claimed = { beforeStart, projectDir, recipeName: recipe.name, sessionId };
+		await beginClaimed(this.db, claim, claimed);
 		recordDataMovement({
 			category: 'database',
 			operation: 'pipeline.session.insert',

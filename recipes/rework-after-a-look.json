@@ -1,0 +1,63 @@
+{
+	"description": "Work on the points a person sent back after looking at held work, review the result, repair what the review confirms, document the changes, then list what became of each point. The page of a session starts it; its work is always held.",
+	"name": "rework after a look",
+	"parameters": [
+		{
+			"description": "Target application name",
+			"name": "application"
+		},
+		{
+			"description": "What the person wrote at each point",
+			"name": "points"
+		}
+	],
+	"steps": [
+		{
+			"configJson": {
+				"maxIterations": 1,
+				"prompt": "A person looked at the finished work of {application} that is checked out here and sent the points below back. Work on each of them, and on nothing else. The quoted lines are the person's own words. Read the record of the task they belong to first, and keep to what it asks for; where a point and the record disagree, the person's point wins, so bring the record in line with it. Where a point is a question, answer it by what the work does, and change something only when the answer shows a fault. Look at the result yourself, and leave a new picture or log for each point in the task's folder under .aidd/reports/evidence, beside the old ones and under a new name. When a point can't be done here, say so plainly with the reason instead of doing something similar. Run the project's required validation gates and commit the work.\n\n{points}"
+			},
+			"hold": true,
+			"name": "Work on the points",
+			"stepType": "aidd-cli"
+		},
+		{
+			"configJson": {
+				"args": "Review the work on the points a person sent back:\n\n{points}",
+				"executionIntent": "review-only",
+				"skillId": "spirit"
+			},
+			"name": "Spirit review",
+			"stepType": "skill"
+		},
+		{
+			"configJson": {
+				"includePriorStepOutput": true,
+				"maxIterations": 1,
+				"prompt": "Remediate every confirmed finding of the immediately preceding spirit review of {application} that is reasonable, applicable, and within the points a person sent back. Do not act on false positives, speculative preferences, or findings unrelated to those points. If a valid finding cannot be addressed safely within scope or requires user input, report it explicitly instead of masking it. Run the project's required validation gates and leave the tree ready for document-changes. The points:\n\n{points}"
+			},
+			"name": "Remediate spirit findings",
+			"stepType": "aidd-cli"
+		},
+		{
+			"configJson": {
+				"args": "{application} --since {heldBase}",
+				"executionIntent": "apply-changes",
+				"skillId": "document-changes"
+			},
+			"name": "Document changes",
+			"stepType": "skill",
+			"whenHeld": "only"
+		},
+		{
+			"configJson": {
+				"executionIntent": "review-only",
+				"skillId": "look-list"
+			},
+			"name": "List what to look at",
+			"onFailure": "continue",
+			"stepType": "skill",
+			"whenHeld": "only"
+		}
+	]
+}

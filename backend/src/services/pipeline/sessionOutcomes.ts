@@ -12,6 +12,7 @@ import type { PipelineSessionRow } from './types.ts';
 import { pipelineStepResults, runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { isActiveSessionStatus } from './helpers.ts';
+import { speaksFor } from './sessionWork.ts';
 import { settledRecordLookup } from './settledRecords.ts';
 
 type EndedSession = Pick<PipelineSessionRow, 'errorMessage' | 'id' | 'projectPath' | 'status'>;
@@ -57,10 +58,15 @@ async function readPins(projectPath: string): HeldPins {
 
 // Whether the session's work still waits on a branch. The pin goes when the work lands, and this with
 // it. With no pins to read, the runs' own rows still say that the work was held.
-async function stillHeld(own: SessionRun[], pins: () => HeldPins): Promise<boolean> {
+async function stillHeld(
+	session: string,
+	own: SessionRun[],
+	pins: () => HeldPins,
+): Promise<boolean> {
 	if (!own.some((run) => run.mergeStatus === 'held')) return false;
 	const read = await pins();
-	return read === undefined || read.some(({ runId }) => own.some((run) => run.id === runId));
+	const runIds = new Set(own.map(({ id }) => id));
+	return read === undefined || read.some((pin) => speaksFor(pin, session, runIds));
 }
 
 /**
@@ -98,7 +104,7 @@ export async function loadSessionOutcomes(
 		const named = own.flatMap((run) => parkedRecords(run.summary)).map(({ id }) => id);
 		const outcome = deriveSessionOutcome({
 			errorMessage: session.errorMessage,
-			held: await stillHeld(own, () => pinsOf(session.projectPath)),
+			held: await stillHeld(session.id, own, () => pinsOf(session.projectPath)),
 			runs: own.map((run) => ({ ...run, lapsed: run.startedAt < askedSince })),
 			settled: await settledOf(session.projectPath, named),
 			status: session.status,

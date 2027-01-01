@@ -32,11 +32,13 @@ interface PointCardProps {
 
 function WrongText({
 	focused,
+	label,
 	onText,
 	text,
 }: {
 	/** True when a press just opened it; a reload brings it back without taking the cursor. */
 	focused: boolean;
+	label: string;
 	onText: (text: string) => void;
 	text: string;
 }) {
@@ -44,7 +46,7 @@ function WrongText({
 	return (
 		<div className="mt-3">
 			<label className="mb-1 block text-sm font-semibold text-foreground" htmlFor={id}>
-				What is wrong?
+				{label}
 			</label>
 			<textarea
 				autoFocus={focused}
@@ -62,20 +64,36 @@ function WrongText({
 	);
 }
 
+function Written({ text }: { text: string | undefined }) {
+	if (text === undefined) return null;
+	return (
+		<p className={cn(textClass, 'whitespace-pre-line')}>
+			<strong className="text-foreground">You wrote:</strong> {text}
+		</p>
+	);
+}
+
+/** What the two buttons say, and the field the second one opens. */
+function verdictWords({ fault, written }: LookPoint): Record<'field' | Verdict, string> {
+	if (written !== undefined)
+		return { field: 'What is still wrong?', good: 'Good', wrong: 'Still wrong' };
+	const field = 'What is wrong?';
+	return fault
+		? { field, good: 'Fine as it is', wrong: 'Has to be fixed' }
+		: { field, good: 'Good', wrong: 'Something is wrong' };
+}
+
 function Answer({
 	answer,
-	fault,
 	labelledBy,
 	onText,
 	onVerdict,
+	point,
 }: {
-	fault: boolean;
 	labelledBy: string;
-} & Pick<PointCardProps, 'answer' | 'onText' | 'onVerdict'>) {
+} & Pick<PointCardProps, 'answer' | 'onText' | 'onVerdict' | 'point'>) {
 	const [pressed, setPressed] = useState(false);
-	const words = fault
-		? { good: 'Fine as it is', wrong: 'Has to be fixed' }
-		: { good: 'Good', wrong: 'Something is wrong' };
+	const words = verdictWords(point);
 	const press = (verdict: Verdict): void => {
 		setPressed(true);
 		onVerdict(verdict);
@@ -95,7 +113,12 @@ function Answer({
 				))}
 			</div>
 			{answer?.verdict === 'wrong' ? (
-				<WrongText focused={pressed} onText={onText} text={answer.text} />
+				<WrongText
+					focused={pressed}
+					label={words.field}
+					onText={onText}
+					text={answer.text}
+				/>
 			) : null}
 		</>
 	);
@@ -104,7 +127,7 @@ function Answer({
 /** One thing to judge: its pictures, what is asked, and the two answers. */
 export function PointCard({ answer, point, source, why, ...answering }: PointCardProps) {
 	const titleId = useId();
-	const { changes, fault, kind, pictures, text, title } = point;
+	const { changes, kind, pictures, text, title, written } = point;
 	const tone = toneOf(point);
 	const pictured = pictures.length > 0;
 	return (
@@ -121,11 +144,12 @@ export function PointCard({ answer, point, source, why, ...answering }: PointCar
 					<h3 className={titleClass} id={titleId}>
 						{title}
 					</h3>
+					<Written text={written} />
 					<p className={textClass}>{text}</p>
 					{changes === undefined ? null : (
 						<RecordChangeFolds changes={changes} why={why} />
 					)}
-					<Answer answer={answer} fault={fault} labelledBy={titleId} {...answering} />
+					<Answer answer={answer} labelledBy={titleId} point={point} {...answering} />
 				</div>
 			</div>
 		</EdgeCard>

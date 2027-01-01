@@ -34,6 +34,11 @@ const DECIDES: { expects: string; file: string; why: string }[] = [
 	},
 	{
 		expects: "initiator: 'operator'",
+		file: 'services/pipeline/sessionSendBack.ts',
+		why: 'a person pressed Send back on the page of held work',
+	},
+	{
+		expects: "initiator: 'operator'",
 		file: 'routes/recipes.ts',
 		why: 'the recipe Launch button',
 	},

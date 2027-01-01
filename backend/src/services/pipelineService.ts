@@ -1,3 +1,5 @@
+import type { RunLauncher } from 'aidd-shared/contracts/launcher';
+
 import { stopChildTree } from 'aidd-shared/lib/processStop';
 
 import type { WebDatabase } from '../db/client.ts';
@@ -8,8 +10,10 @@ import type {
 	PipelineSessionRecord,
 	PipelineSessionReport,
 	PipelineSessionStatus,
+	SendBackRequest,
 	SessionEvidence,
 	SessionLanding,
+	SessionSending,
 } from '../types.ts';
 import type { WebSocketHub } from '../webSocketHub.ts';
 import type { TargetAppLease } from './appLauncher/targetAppLease.ts';
@@ -118,6 +122,14 @@ export class PipelineService {
 		rootDir: string,
 	): Promise<SessionLanding | undefined> {
 		return this.report.landWork(id, request, rootDir);
+	}
+
+	sendBack(
+		id: string,
+		request: SendBackRequest,
+		launcher: RunLauncher,
+	): Promise<SessionSending | undefined> {
+		return this.report.sendBack(id, request, { launch: this.launch, launcher });
 	}
 
 	getEvidence(id: string, path: string): Promise<SessionEvidence | undefined> {

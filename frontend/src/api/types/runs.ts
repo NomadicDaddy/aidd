@@ -4,6 +4,7 @@ import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import type { AiddRunDriverKind } from 'aidd-shared/run-provenance';
 
 import type { HoldOption, PipelineHeldWork } from './holds.ts';
+import type { SessionRound } from './looks.ts';
 import type { BackendName } from './skills.ts';
 
 // Mirrors backend WebRunMode (backend/src/types/run.ts) and the ck_runs_mode CHECK constraint.
@@ -269,6 +270,8 @@ export interface PipelineStepResultRecord {
 export interface PipelineSessionReport {
 	held?: PipelineHeldWork;
 	recipeSteps: RecipeStepDefinition[];
+	/** Present for a session that points were sent back to. */
+	round?: SessionRound;
 	session: PipelineSessionRecord;
 	stepResults: PipelineStepResultRecord[];
 }

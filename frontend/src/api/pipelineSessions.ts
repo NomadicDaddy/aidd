@@ -1,10 +1,14 @@
+import { PANEL_LAUNCHER } from 'aidd-shared/contracts/launcher';
+
 import type {
 	PipelineSessionLook,
 	PipelineSessionRecord,
 	PipelineSessionReport,
 	PipelineSessionStatus,
+	SendBackRequest,
 	SessionEvidence,
 	SessionLanding,
+	SessionSending,
 } from './types.ts';
 
 import { apiGet, apiSend } from './client.ts';
@@ -57,6 +61,22 @@ export async function landPipelineSession(input: {
 		{ destination, head },
 	);
 	return response.landing;
+}
+
+/** Sends points back on exactly the version the page shows. */
+export async function sendPointsBack({
+	id,
+	request,
+}: {
+	id: string;
+	request: SendBackRequest;
+}): Promise<SessionSending> {
+	const response = await apiSend<{ sending: SessionSending }>(
+		`/api/v1/pipeline-sessions/${id}/send-back`,
+		'POST',
+		{ ...request, launcher: PANEL_LAUNCHER },
+	);
+	return response.sending;
 }
 
 export async function listPipelineSessions(

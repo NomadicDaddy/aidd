@@ -63,7 +63,7 @@ AIDD_RESULT: ${JSON.stringify({ directiveCompleted: true, lookList: example })}
 - \`tests\`: \`log\` only when one was kept.
 - \`recordNotes\`: \`why\`, in one sentence, for each other record named under "The held work", once. aidd shows the old and new text itself, so don't retell them.
 - \`afterLanding\`: \`todo\` is what a person has to do once the work has landed, \`otherwise\` what happens if nobody does. Leave it out when there is nothing to do.
-- \`answers\`: an empty list.
+- \`answers\`: one for each point that "The held work" says was sent back, with its \`id\` and either \`changed\`, what a person sees differently now, with \`evidence\`, a list of pictures or logs that show it, or \`reason\`, why nothing was changed. An empty list when nothing was sent back.
 - Pictures and logs are existing files under \`.aidd/reports/evidence/\`, written from the project root with \`/\`.
 
 aidd checks the list and saves it. A list that leaves out a criterion or names a file that isn't there is not shown to anyone, so never invent a file. Write no file yourself, and change nothing: this is a read-only step.

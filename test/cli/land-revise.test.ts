@@ -9,7 +9,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 
 import { runLandCommand } from '../../cli/src/commands/land.ts';
 import { applyLanding, type LandSeam } from '../../cli/src/orchestrator/land/land-apply.ts';
-import { journalPath } from '../../cli/src/orchestrator/land/land-journal.ts';
+import { journalPath } from '../../shared/src/runs/land-journal.ts';
 import { findHeldPin } from '../../cli/src/orchestrator/land/land-preconditions.ts';
 import { holdLockReason } from '../../cli/src/orchestrator/run/worktree-removal.ts';
 import { readHeldPinFile, writeHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';

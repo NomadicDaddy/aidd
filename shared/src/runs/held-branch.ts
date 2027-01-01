@@ -33,7 +33,12 @@ export async function heldBaseProblem(
 	return sourceChanges(status).length > 0 ? `${dir} has uncommitted changes` : undefined;
 }
 
-async function isAtHead({ branch, dir, head }: HeldRunPin): Promise<boolean> {
+/**
+ * Whether the held worktree has its branch checked out at the held commit.
+ * @param pin - The hold's pin.
+ * @returns False as well when it can't be read.
+ */
+export async function isAtHead({ branch, dir, head }: HeldRunPin): Promise<boolean> {
 	const checkedOut = (await gitOutput(dir, ['symbolic-ref', '--quiet', 'HEAD']))?.trim();
 	const tip = (await gitOutput(dir, ['rev-parse', '--verify', 'HEAD']))?.trim();
 	return checkedOut === `refs/heads/${branch}` && tip === head;

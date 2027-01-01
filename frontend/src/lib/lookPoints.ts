@@ -21,6 +21,8 @@ export interface LookPoint {
 	title: string;
 	/** Something worth seeing that nobody has to decide. */
 	toSee?: true;
+	/** What the person wrote when they sent it back; `text` then says what became of it. */
+	written?: string;
 }
 
 /** How many points stand on the page before "Show the others". */
@@ -78,6 +80,7 @@ export function titleOfPoint(id: string): string {
 	const [kind, ...rest] = id.split(':');
 	if (kind === 'criterion') return rest.slice(2).join(':');
 	if (kind === 'co-author') return `A commit names ${rest.join(':')} as its co-author.`;
+	if (kind === 'extra') return 'Another point';
 	return FIXED_TITLES[id] ?? rest.join(':');
 }
 

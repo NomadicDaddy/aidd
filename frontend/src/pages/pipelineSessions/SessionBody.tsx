@@ -1,17 +1,21 @@
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import type { PipelineSessionReport } from '../../api/types.ts';
 import type { useSessionLook } from '../../hooks/useSessionLook.ts';
-import type { Landing } from './look/LandBar.tsx';
+import type { Landing, Sending } from './look/LandBar.tsx';
 
 import { ErrorState } from '../../components/shared/ErrorState.tsx';
 import { LoadingState } from '../../components/shared/LoadingState.tsx';
 import { useLandSession } from '../../hooks/useLandSession.ts';
-import { versionKey } from '../../lib/lookAnswers.ts';
+import { useSendBack } from '../../hooks/useSendBack.ts';
+import { dropAnswers, versionKey } from '../../lib/lookAnswers.ts';
 import { lookState } from '../../lib/lookState.ts';
+import { isSessionActive } from '../../lib/pipelineSessionStatus.ts';
 import { buildStepRows } from '../../lib/pipelineStepRows.ts';
 import { sectionCaptionClass } from '../../lib/typography.ts';
 import { SessionLookView } from './look/SessionLookView.tsx';
+import { WorkingNote } from './look/WorkingNote.tsx';
 import { pipelineSessionStepSummary } from './pipelineSessionSummary.ts';
 import { SessionSummaryCard } from './SessionSummaryCard.tsx';
 import { ExecutedStepRow, PendingStepRow } from './StepRows.tsx';
@@ -38,6 +42,28 @@ function useLanding({ id, projectName }: PipelineSessionReport['session']): Land
 	};
 }
 
+// The answers go only once the new run has its session, and the page goes there with them.
+function useSending({ id }: PipelineSessionReport['session']): Sending {
+	const navigate = useNavigate();
+	const { data, isError, isPending, mutate } = useSendBack(id);
+	return {
+		failed: isError,
+		pending: isPending,
+		result: data,
+		send: (request) =>
+			mutate(
+				{ id, request },
+				{
+					onSuccess: ({ sessionId }) => {
+						if (sessionId === null) return;
+						dropAnswers(id, request.head);
+						void navigate(`/pipeline-sessions/${sessionId}`, { replace: true });
+					},
+				},
+			),
+	};
+}
+
 interface SessionBodyProps {
 	lookQuery: ReturnType<typeof useSessionLook>;
 	now: number;
@@ -50,9 +76,10 @@ interface SessionBodyProps {
  */
 export function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 	const landing = useLanding(report.session);
+	const sending = useSending(report.session);
 	const { data: look = null, error, isLoading, refetch } = lookQuery;
 	if (isLoading) return <LoadingState message="Loading what there is to look at…" />;
-	const { session } = report;
+	const { round, session } = report;
 	const summary = <SessionSummaryCard now={now} report={report} />;
 	const steps = <StepsCard now={now} report={report} />;
 	if (look !== null)
@@ -62,8 +89,10 @@ export function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 				landing={landing}
 				look={look}
 				projectName={session.projectName}
+				round={round}
+				sending={sending}
 				sessionId={session.id}
-				state={lookState(look, session)}>
+				state={lookState(look, session, round)}>
 				{summary}
 				{steps}
 			</SessionLookView>
@@ -77,6 +106,9 @@ export function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 					onRetry={() => void refetch()}
 				/>
 			)}
+			{round !== undefined && isSessionActive(session.status) ? (
+				<WorkingNote round={round} />
+			) : null}
 			{summary}
 			{steps}
 		</>

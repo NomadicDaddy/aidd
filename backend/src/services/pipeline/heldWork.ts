@@ -9,6 +9,7 @@ import type { PipelineSessionRow } from './types.ts';
 import { runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { isActiveSessionStatus } from './helpers.ts';
+import { speaksFor } from './sessionWork.ts';
 
 /**
  * The held branch an ended session left for someone to land. Closing the session takes its name off
@@ -30,7 +31,7 @@ export async function sessionHeldWork(
 			.from(runs)
 			.where(eq(runs.pipelineSessionId, id));
 		const ids = new Set(own.map((run) => run.id));
-		const pin = (await heldWorktrees(projectPath)).find(({ runId }) => ids.has(runId));
+		const pin = (await heldWorktrees(projectPath)).find((one) => speaksFor(one, id, ids));
 		// A failed session's error already says where the branch stands.
 		if (pin === undefined || errorMessage?.includes(pin.branch) === true) return {};
 		return { held: { branch: pin.branch, command: landCommand(projectPath, pin.runId) } };

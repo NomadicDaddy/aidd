@@ -1,7 +1,7 @@
 import { default as ArrowLeft } from 'lucide-react/dist/esm/icons/arrow-left';
 import { default as CircleStop } from 'lucide-react/dist/esm/icons/circle-stop';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 
 import type { PipelineSessionLook, PipelineSessionReport } from '../../api/types.ts';
@@ -70,6 +70,10 @@ export function PipelineSessionReportPage() {
 	const hasOtherError = reportQuery.error !== null && !notFound;
 
 	if (!id) return null;
+
+	// All rounds of one piece of work stand at the newest one's address.
+	if (look?.continuedBy)
+		return <Navigate replace to={`/pipeline-sessions/${look.continuedBy}`} />;
 
 	const backLink = (
 		<Link
@@ -186,7 +190,7 @@ function taskTitle(look: null | PipelineSessionLook): string | undefined {
 }
 
 function StateLine({ look, report }: { look: PipelineSessionLook; report: PipelineSessionReport }) {
-	const { label, tone } = lookState(look, report.session);
+	const { label, tone } = lookState(look, report.session, report.round);
 	const { completedAt } = report.session;
 	return (
 		<span className="mt-2 flex flex-wrap items-center gap-2">

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
 import { applyLanding, type LandSeam } from '../../cli/src/orchestrator/land/land-apply.ts';
-import { journalPath } from '../../cli/src/orchestrator/land/land-journal.ts';
+import { journalPath } from '../../shared/src/runs/land-journal.ts';
 import { readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { git, type HeldRunFixture, makeHeldRun } from './_helpers/held-run-fixture.ts';

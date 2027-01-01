@@ -22,3 +22,13 @@ export interface RecordChange {
 	record: string;
 	title: string;
 }
+
+/** Why held work wasn't opened again. Where the page has words for a refused landing, these match. */
+export type OpenRefusal =
+	| 'busy'
+	| 'failed'
+	| 'landed'
+	| 'session-open'
+	| 'unfinished-publication'
+	| 'unsaved'
+	| 'work-moved';

@@ -101,6 +101,7 @@ To review a project's dependency updates, run the `dependency-updates` skill. It
 | `reconcile-project-artifacts`               | reconcile project artifacts                                                  | 2     | application                           |
 | `remediate-audit-findings`                  | remediate audit findings                                                     | 5     | application, filterBy, filterValue    |
 | `remediate-bugs`                            | remediate bugs                                                               | 5     | application, filterBy, filterValue    |
+| `rework-after-a-look`                       | rework after a look                                                          | 5     | application, points                   |
 | `ship-changes`                              | ship changes                                                                 | 4     | application                           |
 | `spernakit-dance`                           | spernakit dance                                                              | 2     | templateVersion                       |
 | `spernakit-dance-resume`                    | spernakit dance (resume)                                                     | 1     | resumeArgs                            |
@@ -490,6 +491,22 @@ Run aidd to remediate bug-sourced feature files, validate, and consolidate, or i
 5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 Step 3 is skipped in a session that holds its work for review. Run it after landing. Step 4 runs only in such a session, once it has held something: it documents the held branch's own commits, `{heldBase}..HEAD`, under Unreleased, and stamps no version. If it fails, the remediation commits stay held and can be landed.
+
+### rework-after-a-look
+
+Work on the points a person sent back after looking at held work, review the result, repair what the review confirms, document the changes, then list what became of each point. The page of a session starts it; its work is always held.
+
+- **Name:** rework after a look
+- **Parameters:** application, points
+- **Steps:** 5
+
+1. `aidd-cli` - Work on the points (maxIterations: 1; prompt: A person looked at the finished work of {application} that is checked out here and sent the points below back. Work on each of them, and on nothing else....); must hold
+2. `skill` - Spirit review (args: Review the work on the points a person sent back:; skillId: spirit)
+3. `aidd-cli` - Remediate spirit findings (maxIterations: 1; prompt: Remediate every confirmed finding of the immediately preceding spirit review of {application} that is reasonable, applicable, and within the points a person sent back....)
+4. `skill` - Document changes (args: {application} --since {heldBase}; skillId: document-changes); only when held
+5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
+
+Sending points back opens the hold to one new session, which works on in the same copy, on the same branch. The points are kept in `.aidd/reports/evidence/runs/<held run>/sent/<session>.json`, and the last step has to answer each of them: what a person sees differently now, with a picture or log, or why nothing was changed. While the session goes, the work can't land. When it ends, whatever it came to, the hold closes again, and the newest session speaks for the work. Launched from the catalog, the recipe builds on the project instead, and still holds its work.
 
 ### ship-changes
 

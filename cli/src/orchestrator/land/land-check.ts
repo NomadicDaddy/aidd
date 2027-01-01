@@ -5,7 +5,8 @@
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import type { LandReport } from 'aidd-shared/runs/land-report';
 
-import { journalPath, type LandJournal, readJournal } from './land-journal.ts';
+import { journalPath, type LandJournal, readJournal } from 'aidd-shared/runs/land-journal';
+
 import { refuseAs } from './land-lease.ts';
 import {
 	applyFlags,

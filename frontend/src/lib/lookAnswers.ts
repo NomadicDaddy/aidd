@@ -80,6 +80,15 @@ export function earlierAnswers(
 	};
 }
 
+/** Forget the answers to a version once its points were sent. */
+export function dropAnswers(sessionId: string, head: string): void {
+	try {
+		localStorage.removeItem(versionKey(sessionId, head));
+	} catch {
+		// A browser that refuses its storage kept nothing.
+	}
+}
+
 /** Keep the answers in this browser. False when its storage is full or blocked. */
 export function keepAnswers(sessionId: string, head: string, answers: LookAnswers): boolean {
 	try {

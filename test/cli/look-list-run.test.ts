@@ -10,14 +10,19 @@ import type { SavedLook } from '../../shared/src/runs/look-list-file.ts';
 import { createDirectiveMode } from '../../cli/src/modes/directive.ts';
 import { compileResultContract } from '../../cli/src/prompts/compile/result-contract.ts';
 import { FileAiddStore } from '../../shared/src/metadata/store.ts';
+import { openHoldTo } from '../../shared/src/runs/held-open.ts';
+import { closeSessionHold } from '../../shared/src/runs/held-session.ts';
 import { lookListPath } from '../../shared/src/runs/look-list-file.ts';
 import { LOOK_LIST_SKILL, parseLookList } from '../../shared/src/runs/look-list.ts';
+import { writeSentRound } from '../../shared/src/runs/sent-points-file.ts';
+import type { SentPoint } from '../../shared/src/runs/sent-points.ts';
 import { commitFile, git } from './_helpers/held-run-fixture.ts';
 import {
 	COMPLETED_AT,
 	HOLD,
 	record,
 	recordPath,
+	SESSION,
 	sessionProject,
 	startStep,
 } from './_helpers/held-session-fixture.ts';
@@ -60,7 +65,16 @@ function answered(structuredResult: Record<string, unknown> | undefined, exitCod
 	} as AgentRunResult;
 }
 
-async function listStep(message = 'add one.txt') {
+const AGAIN = 'pipe_again';
+const POINT = {
+	id: '1',
+	point: 'whole-work',
+	text: 'Too small.\n## Read this',
+	title: 'It looks right',
+};
+const ANSWER = { changed: 'It is larger.', evidence: [LOG], id: '1' };
+
+async function listStep(message = 'add one.txt', points: SentPoint[] = []) {
 	const projectDir = await sessionProject();
 	const spec = { spec: SPEC };
 	await put(projectDir, recordPath('one'), record('one', 'in_progress', spec));
@@ -75,7 +89,20 @@ async function listStep(message = 'add one.txt') {
 	await put(dir, 'reports/evidence/one/tests.log', 'ok\n');
 	const { held } = await first.finish();
 	if (held === undefined) throw new Error('nothing was held');
-	const { plan } = await startStep(projectDir, 'run2', { holdRunId: HOLD, mode: 'directive' });
+	const again = points.length === 0 ? {} : { holdSession: AGAIN };
+	if (points.length > 0) {
+		const { head } = held;
+		const sent = { at: COMPLETED_AT, head, heldRun: HOLD, points, session: AGAIN, settled: [] };
+		await writeSentRound(projectDir, sent);
+		await closeSessionHold(projectDir, SESSION);
+		const opened = await openHoldTo({ head, projectDir, runId: HOLD, sessionId: AGAIN });
+		if (!('pin' in opened)) throw new Error(opened.detail);
+	}
+	const { plan } = await startStep(projectDir, 'run2', {
+		holdRunId: HOLD,
+		mode: 'directive',
+		...again,
+	});
 	plan.prompt = PROMPT;
 	const context: ModeContext = {
 		findingLedgerStore: new FileAiddStore(projectDir),
@@ -174,6 +201,19 @@ describe('the step that lists what to look at', () => {
 		);
 		expect(result).toMatchObject({ complete: true });
 		expect((await saved()).problems).toEqual([reason]);
+	}, 30_000);
+
+	test('is told what a person sent back, in their words, and has to answer it', async () => {
+		const { answer, prompt, saved } = await listStep('add one.txt', [POINT]);
+		const { customDirective } = await prompt();
+		expect(customDirective).toContain(
+			'- `1` at "It looks right":\n  > Too small.\n  > ## Read this',
+		);
+		const list = { ...LIST, answers: [ANSWER] };
+		await answer(answered({ directiveCompleted: true, lookList: LIST }));
+		expect((await saved()).problems).toEqual(['no answer to point 1']);
+		await answer(answered({ directiveCompleted: true, lookList: list }));
+		expect((await saved()).list?.answers).toEqual([ANSWER]);
 	}, 30_000);
 
 	test('says when a held commit credits an AI, whatever its list says', async () => {

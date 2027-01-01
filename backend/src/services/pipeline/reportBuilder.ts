@@ -8,8 +8,10 @@ import type {
 	PipelineSessionLook,
 	PipelineSessionRecord,
 	PipelineSessionReport,
+	SendBackRequest,
 	SessionEvidence,
 	SessionLanding,
+	SessionSending,
 } from '../../types.ts';
 import type { RecipeService } from '../recipeService.ts';
 import type { PipelineSessionRow } from './types.ts';
@@ -31,6 +33,8 @@ import {
 import { landSessionWork } from './sessionLanding.ts';
 import { sessionEvidence, sessionLook } from './sessionLook.ts';
 import { loadSessionOutcomes } from './sessionOutcomes.ts';
+import { sessionRound } from './sessionRound.ts';
+import { sendSessionBack } from './sessionSendBack.ts';
 import { loadWaitingSessions } from './waitingSessions.ts';
 
 export class ReportBuilder {
@@ -129,6 +133,22 @@ export class ReportBuilder {
 	}
 
 	/**
+	 * Send points back on a session's held work.
+	 * @param id The session.
+	 * @param request The version the page showed, and the points.
+	 * @param by What starts the new session, and who asked.
+	 * @returns What became of it, or undefined for a session that isn't there.
+	 */
+	async sendBack(
+		id: string,
+		request: SendBackRequest,
+		by: Pick<Parameters<typeof sendSessionBack>[0], 'launch' | 'launcher'>,
+	): Promise<SessionSending | undefined> {
+		const session = await this.findSessionRow(id);
+		return session && sendSessionBack({ ...by, db: this.db, request, session });
+	}
+
+	/**
 	 * What there is to look at in a session's held or landed work.
 	 * @param id The session.
 	 * @returns Undefined for a session that isn't there, null for one with nothing to look at.
@@ -161,6 +181,7 @@ export class ReportBuilder {
 		if (session === undefined) return undefined;
 		return {
 			...(await sessionHeldWork(this.db, row)),
+			...(await sessionRound(row)),
 			recipeSteps,
 			session,
 			stepResults: stepRows.map((step) =>

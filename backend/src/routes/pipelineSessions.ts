@@ -3,6 +3,7 @@ import { Elysia, t } from 'elysia';
 import type { WebContext } from '../context.ts';
 
 import { HttpError } from '../services/errors.ts';
+import { launcherBodyField, requireCallerLauncher } from './launcherField.ts';
 
 const COMMIT = '^[0-9a-f]{40}([0-9a-f]{24})?$';
 
@@ -83,6 +84,36 @@ export function createPipelineSessionsRoutes(context: WebContext) {
 						}),
 					),
 					head: t.String({ pattern: COMMIT }),
+				}),
+				params: t.Object({ id: t.String() }),
+			},
+		)
+		.post(
+			'/:id/send-back',
+			// A refusal is an answer, as it is for landing: what the person wrote stays on the page.
+			async ({ body: { launcher, ...request }, params }) => {
+				const sending = await context.pipelineService.sendBack(
+					params.id,
+					request,
+					requireCallerLauncher(launcher),
+				);
+				if (sending === undefined)
+					throw new HttpError(`Pipeline session not found: ${params.id}`, 404);
+				return { sending };
+			},
+			{
+				body: t.Object({
+					head: t.String({ pattern: COMMIT }),
+					launcher: launcherBodyField,
+					points: t.Array(
+						t.Object({
+							point: t.String({ minLength: 1 }),
+							text: t.String({ pattern: '\\S' }),
+							title: t.String({ minLength: 1 }),
+						}),
+						{ maxItems: 100, minItems: 1 },
+					),
+					settled: t.Array(t.String({ minLength: 1 }), { maxItems: 1000 }),
 				}),
 				params: t.Object({ id: t.String() }),
 			},

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { applyLanding } from '../../cli/src/orchestrator/land/land-apply.ts';
 import { checkLanding } from '../../cli/src/orchestrator/land/land-check.ts';
 import { cleanUpLanding } from '../../cli/src/orchestrator/land/land-cleanup.ts';
-import { journalPath } from '../../cli/src/orchestrator/land/land-journal.ts';
+import { journalPath } from '../../shared/src/runs/land-journal.ts';
 import { writeHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';
 import { readLandings } from '../../shared/src/runs/held-runs.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';

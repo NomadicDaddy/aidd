@@ -62,6 +62,7 @@ describe('the page of a session', () => {
 				branch: pin.branch,
 				busy: false,
 				command: landCommand(row.projectPath, 'run_1'),
+				continuedBy: null,
 				destination: { ref: 'refs/heads/main', tip: pin.base },
 				dir: pin.dir,
 				head: pin.head,

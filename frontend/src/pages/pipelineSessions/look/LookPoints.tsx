@@ -13,12 +13,7 @@ import {
 	withText,
 	withVerdict,
 } from '../../../lib/lookAnswers.ts';
-import {
-	changeReasons,
-	type LookPoint,
-	lookPoints,
-	SHOWN_POINTS,
-} from '../../../lib/lookPoints.ts';
+import { changeReasons, type LookPoint, SHOWN_POINTS } from '../../../lib/lookPoints.ts';
 import { showFocusedField } from '../../../lib/showFocusedField.ts';
 import { PointCard } from './PointCard.tsx';
 
@@ -26,6 +21,7 @@ interface LookPointsProps {
 	answers: LookAnswers;
 	look: PipelineSessionLook;
 	onChange: (answers: LookAnswers) => void;
+	points: readonly LookPoint[];
 	sessionId: string;
 }
 
@@ -90,13 +86,14 @@ function introOf({ list }: PipelineSessionLook, points: readonly LookPoint[]): s
 }
 
 /** What a fault's text starts with: what is wrong, and why. */
-function prefillOf({ fault, text, title }: LookPoint): string {
+function prefillOf({ fault, text, title, written }: LookPoint): string {
+	// Nothing was changed for it, so the person's own words still stand.
+	if (written !== undefined) return fault ? written : '';
 	return fault ? `${title.replace(/\.$/u, '')}: ${text}` : '';
 }
 
 /** What a person judges in held work, with their answers. */
-export function LookPoints({ answers, look, onChange, sessionId }: LookPointsProps) {
-	const points = lookPoints(look);
+export function LookPoints({ answers, look, onChange, points, sessionId }: LookPointsProps) {
 	// Once every point that stands here is answered, the others come by themselves.
 	const firstAnswered = (now: LookAnswers): boolean =>
 		points.slice(0, SHOWN_POINTS).every(({ id }) => isAnswered(now, id));

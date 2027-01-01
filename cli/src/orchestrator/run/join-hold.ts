@@ -13,10 +13,10 @@ import { sourceChanges } from 'aidd-shared/runs/held-branch';
 import { readHeldPinFile, writeHeldPinFile } from 'aidd-shared/runs/held-pin-file';
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { readLandings } from 'aidd-shared/runs/held-runs';
+import { journalPath, readJournal } from 'aidd-shared/runs/land-journal';
 
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
-import { journalPath, readJournal } from '../land/land-journal.ts';
 import { gitOutput } from './git-exec.ts';
 import { recordAsHeldStepSees } from './held-record.ts';
 import { liveOwner, ownerFor } from './hold-owner.ts';

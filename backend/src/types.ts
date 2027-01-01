@@ -34,9 +34,12 @@ export type {
 	RecipeStepOnFailure,
 	RecipeStepType,
 	RunHeldWork,
+	SendBackRequest,
 	SessionEvidence,
 	SessionHeldTask,
 	SessionLanding,
+	SessionRound,
+	SessionSending,
 } from './types/pipeline.ts';
 export type {
 	ProjectReportEntryDto,

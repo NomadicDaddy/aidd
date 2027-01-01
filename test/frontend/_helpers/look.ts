@@ -40,6 +40,7 @@ export function look(
 		branch: 'aidd/run-1',
 		busy: false,
 		command: 'aidd land',
+		continuedBy: null,
 		destination: { ref: 'refs/heads/main', tip: 'def' },
 		dir: 'D:/copy',
 		head: 'abc',

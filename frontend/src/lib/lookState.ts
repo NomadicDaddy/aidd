@@ -1,7 +1,7 @@
-import type { PipelineSessionLook, PipelineSessionRecord } from '../api/types.ts';
+import type { PipelineSessionLook, PipelineSessionRecord, SessionRound } from '../api/types.ts';
 import type { Tone } from './tones.ts';
 
-import { lookPoints } from './lookPoints.ts';
+import { pointsToJudge } from './roundPoints.ts';
 
 /** Where a session's work stands for the person who looks at it. */
 export interface LookState {
@@ -42,7 +42,11 @@ function readyState({ behind, busy, destination }: PipelineSessionLook): LookSta
 }
 
 /** Landed, waiting for an answer, stopped halfway, or ready. */
-export function lookState(look: PipelineSessionLook, session: PipelineSessionRecord): LookState {
+export function lookState(
+	look: PipelineSessionLook,
+	session: PipelineSessionRecord,
+	round?: SessionRound,
+): LookState {
 	if (look.landedAt !== null)
 		return { asks: false, label: 'Landed', landable: false, tone: 'emerald' };
 	const { outcome } = session;
@@ -59,7 +63,7 @@ export function lookState(look: PipelineSessionLook, session: PipelineSessionRec
 	if (note !== undefined || !saved)
 		return {
 			// Work that isn't finished is never "nothing here needs your eyes".
-			asks: lookPoints(look).length > 0,
+			asks: pointsToJudge(look, round).length > 0,
 			label: 'Stopped halfway',
 			landable: saved,
 			...(note === undefined ? {} : { note }),

@@ -17,6 +17,7 @@ import { runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { parkedBy } from './sessionLanding.ts';
+import { newestRound } from './sessionWork.ts';
 
 type HoldingSession = Pick<PipelineSessionRow, 'hold' | 'id' | 'projectPath' | 'status'>;
 
@@ -77,7 +78,7 @@ export async function loadHeldTasks(
 	const found = new Map<string, SessionHeldTask>();
 	for (const projectPath of new Set(holding.map((session) => session.projectPath))) {
 		for (const pin of await waitingPins(projectPath)) {
-			const sessionId = sessionOf.get(pin.runId);
+			const sessionId = newestRound(pin) ?? sessionOf.get(pin.runId);
 			if (sessionId) found.set(sessionId, await heldTask(projectPath, pin));
 		}
 	}

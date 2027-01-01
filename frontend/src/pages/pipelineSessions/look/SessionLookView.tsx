@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
 
-import type { PipelineSessionLook } from '../../../api/types.ts';
+import type { PipelineSessionLook, SessionRound } from '../../../api/types.ts';
 import type { LookState } from '../../../lib/lookState.ts';
-import type { Landing } from './LandBar.tsx';
+import type { Landing, Sending } from './LandBar.tsx';
 
 import { Button } from '../../../components/ui/button.tsx';
 import { CardHeader } from '../../../components/ui/card.tsx';
 import { useLookAnswers } from '../../../hooks/useLookAnswers.ts';
 import { formatDate } from '../../../lib/formatters.ts';
 import { landingObstacle } from '../../../lib/landing.ts';
-import { lookPoints } from '../../../lib/lookPoints.ts';
+import { pointsToJudge } from '../../../lib/roundPoints.ts';
 import { EarlierAnswers } from './EarlierAnswers.tsx';
 import { LandBar } from './LandBar.tsx';
 import { LookFolds } from './LookFolds.tsx';
@@ -147,16 +147,20 @@ interface SessionLookViewProps {
 	landing: Landing;
 	look: PipelineSessionLook;
 	projectName: string;
+	/** The points this session was sent, which a second look asks about. */
+	round: SessionRound | undefined;
+	sending: Sending;
 	sessionId: string;
 	state: LookState;
 }
 
 /** What to look at in a session's work, then everything else about it in folds. */
 export function SessionLookView(props: SessionLookViewProps) {
-	const { children, landing, look, projectName, sessionId, state } = props;
+	const { children, look, round, sessionId, state } = props;
 	const { answers, change, kept } = useLookAnswers(sessionId, look.head);
 	const { command, head, landedAt, records } = look;
 	const landed = landedAt !== null;
+	const points = pointsToJudge(look, round);
 	const done = () => change({ ...answers, afterLandingDone: true });
 	return (
 		// The bar at the bottom never covers the field or button one is in.
@@ -168,7 +172,13 @@ export function SessionLookView(props: SessionLookViewProps) {
 				<AfterLanding look={look} onDone={done} />
 			) : null}
 			{state.asks ? (
-				<LookPoints answers={answers} look={look} onChange={change} sessionId={sessionId} />
+				<LookPoints
+					answers={answers}
+					look={look}
+					onChange={change}
+					points={points}
+					sessionId={sessionId}
+				/>
 			) : null}
 			{landed ? null : <AfterLanding look={look} />}
 			<LookFolds
@@ -177,15 +187,7 @@ export function SessionLookView(props: SessionLookViewProps) {
 				source={{ head, sessionId }}>
 				{children}
 			</LookFolds>
-			<LandBar
-				answers={answers}
-				kept={kept}
-				landing={landing}
-				look={look}
-				points={lookPoints(look)}
-				projectName={projectName}
-				state={state}
-			/>
+			<LandBar {...props} answers={answers} kept={kept} points={points} />
 		</div>
 	);
 }

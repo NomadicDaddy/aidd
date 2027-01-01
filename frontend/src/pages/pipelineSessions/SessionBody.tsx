@@ -83,6 +83,7 @@ export function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 	const landing = useLanding(session);
 	const shared = {
 		projectName: session.projectName,
+		round,
 		sending: useSending(session),
 		sessionId: session.id,
 	};
@@ -101,7 +102,6 @@ export function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 				{...shared}
 				landing={landing}
 				look={look}
-				round={round}
 				state={lookState(look, session, round)}>
 				{details}
 			</SessionLookView>

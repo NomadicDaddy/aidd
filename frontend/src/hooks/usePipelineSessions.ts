@@ -14,15 +14,20 @@ import { isSessionActive } from '../lib/pipelineSessionStatus.ts';
 // ['pipeline-sessions'] prefix the WebSocket invalidation covers, so this poll is its live signal.
 const ACTIVE_SESSION_POLL_MS = 3000;
 
+// poll-justified: a question can be answered in another window, and the reply to "Send answer" can be
+// lost, so a page that still asks reads again.
+const OPEN_QUESTION_POLL_MS = 10_000;
+
 export function usePipelineSessionReport(id: string | undefined) {
 	return useQuery({
 		enabled: id !== undefined && id.length > 0,
 		queryFn: () => getPipelineSessionReport(id ?? ''),
 		queryKey: ['pipeline-session-report', id],
 		refetchInterval: (query) => {
-			const status = query.state.data?.session.status;
-			if (status !== undefined && isSessionActive(status)) return ACTIVE_SESSION_POLL_MS;
-			return false;
+			const report = query.state.data;
+			if (report === undefined) return false;
+			if (isSessionActive(report.session.status)) return ACTIVE_SESSION_POLL_MS;
+			return report.asked?.question ? OPEN_QUESTION_POLL_MS : false;
 		},
 		refetchIntervalInBackground: false,
 		retry: retryUnlessClientError,

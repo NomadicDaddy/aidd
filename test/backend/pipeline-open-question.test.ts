@@ -1,7 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, test } from 'bun:test';
 
-import type { PipelineSessionRow } from '../../backend/src/services/pipeline/types.ts';
+import type {
+	LaunchPipelineInput,
+	PipelineSessionRow,
+} from '../../backend/src/services/pipeline/types.ts';
 import type {
 	PipelineSessionReport,
 	RecipeDefinition,
@@ -9,6 +12,7 @@ import type {
 } from '../../backend/src/types.ts';
 
 import { runs } from '../../backend/src/db/schema.ts';
+import { sendSessionBack } from '../../backend/src/services/pipeline/sessionSendBack.ts';
 import { REWORK_RECIPE } from '../../backend/src/services/pipeline/sessionWork.ts';
 import { record, recordPath } from '../cli/_helpers/held-session-fixture.ts';
 import { put } from '../cli/_helpers/publishing-fixture.ts';
@@ -116,10 +120,34 @@ describe('a question without held work', () => {
 				answeredBy: next,
 				question: null,
 			});
-			expect((await report(h, { id: next }))?.round?.points).toEqual([
-				{ ...ANSWER, id: '1' },
-			]);
+			expect((await report(h, { id: next }))?.round).toMatchObject({
+				points: [{ ...ANSWER, id: '1' }],
+				title: 'one',
+			});
 			expect(await answer(h, session)).toMatchObject({ refusal: 'session-open' });
+		});
+	}, 60_000);
+
+	test('leads to the new session even when the panel stops right after starting it', async () => {
+		await withAsked(async (h, session) => {
+			const request = { head: null, points: [ANSWER], settled: [] };
+			const launch = {
+				launchRecipe: async ({ beforeStart }: LaunchPipelineInput): Promise<never> => {
+					await beforeStart?.('pipe_started');
+					throw new Error('the panel stopped');
+				},
+			};
+			const sending = sendSessionBack({
+				db: h.db,
+				launch,
+				launcher: TEST_LAUNCHER,
+				request,
+				session,
+			});
+			await expect(sending).rejects.toThrow('the panel stopped');
+			expect((await report(h, session))?.asked?.answeredBy).toBe('pipe_started');
+			expect(await answer(h, session)).toMatchObject({ refusal: 'session-open' });
+			expect(h.runs.requests).toHaveLength(1);
 		});
 	}, 60_000);
 

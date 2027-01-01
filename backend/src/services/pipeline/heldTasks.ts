@@ -34,7 +34,13 @@ async function taskTitles(projectPath: string, pin: HeldRunPin): Promise<string[
 	return features.map(({ id, title = id }) => title);
 }
 
-async function heldTask(projectPath: string, pin: HeldRunPin): Promise<SessionHeldTask> {
+/**
+ * What a held run's work is about.
+ * @param projectPath The project.
+ * @param pin The held run.
+ * @returns Its branch, and the title of its one task.
+ */
+export async function heldTask(projectPath: string, pin: HeldRunPin): Promise<SessionHeldTask> {
 	try {
 		const titles = await taskTitles(projectPath, pin);
 		return { branch: pin.branch, title: titles.length === 1 ? (titles[0] ?? null) : null };

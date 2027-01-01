@@ -48,7 +48,8 @@ const REFUSALS: Record<NonNullable<SessionSending['refusal']>, (projectName: str
 	'unfinished-publication': () =>
 		'Saving this work’s tasks was cut short, and one of them has been changed since. Somebody has to decide which version counts.',
 	unsaved: () => 'The separate copy has changes that weren’t saved.',
-	'work-moved': () => 'This work has changed since the page was loaded.',
+	'work-moved': () =>
+		'This work has changed since the page was loaded. The page now shows the new version, and what you wrote about the one before stands at the top.',
 };
 
 /** Why nothing was sent, in plain words; nothing when it was. */

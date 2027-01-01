@@ -7,6 +7,7 @@ import type { LookPoint } from './lookPoints.ts';
 import type { LookState } from './lookState.ts';
 
 import { isAnswered, type LookAnswers, progressLine } from './lookAnswers.ts';
+import { type Question, questionPoint } from './question.ts';
 
 export interface LandBarStand {
 	/** Why the button is off for now, or nothing when it can be pressed. */
@@ -108,13 +109,13 @@ function barObstacle(
 }
 
 /** What the bar says while a run waits for its answer, whether or not it holds work already. */
-export function questionBar({
-	answers,
-	look,
-	points,
-}: {
-	look: Pick<PipelineSessionLook, 'busy' | 'unsaved'>;
-} & Pick<BarInput, 'answers' | 'points'>): LandBarStand {
+export function questionBar(
+	answers: LookAnswers,
+	question: Question,
+	look: Pick<PipelineSessionLook, 'busy' | 'unsaved'>,
+): LandBarStand {
+	const points = [questionPoint(question)];
+	const todo = question.choices.length > 0 ? 'Choose one or write your own' : 'Write your answer';
 	const toSend = pointCount(answers, points);
 	const unsaved = look.unsaved.length > 0;
 	const obstacle = unsaved
@@ -122,9 +123,9 @@ export function questionBar({
 		: sendObstacle(answers, points, look);
 	const ready = toSend > 0 && obstacle === undefined;
 	return {
-		blocked: obstacle ?? (ready ? undefined : 'Nothing goes on until you answer'),
+		blocked: obstacle ?? (ready ? undefined : todo),
 		filled: false,
-		line: ready ? 'Your answer is ready to send' : 'The run waits for your answer',
+		line: ready ? 'Your answer is ready to send' : 'Waiting for your answer',
 		offered: false,
 		question: true,
 		toSend,
@@ -133,7 +134,10 @@ export function questionBar({
 
 /** What the bar at the bottom says and offers; nothing once landed. */
 export function landBar(input: BarInput): LandBarStand | undefined {
-	return input.state.question === undefined ? lookBar(input) : questionBar(input);
+	const { answers, look, state } = input;
+	return state.question === undefined
+		? lookBar(input)
+		: questionBar(answers, state.question, look);
 }
 
 function lookBar(input: BarInput): LandBarStand | undefined {

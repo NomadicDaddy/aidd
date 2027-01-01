@@ -63,9 +63,8 @@ export function PipelineSessionReportPage() {
 			},
 		);
 	};
-	useDocumentTitle(
-		report ? `${report.session.recipeName} · Pipeline Sessions` : 'Pipeline Session',
-	);
+	const title = taskTitle(look, report) ?? report?.round?.title ?? report?.session.recipeName;
+	useDocumentTitle(title ? `${title} · Pipeline Sessions` : 'Pipeline Session');
 	const notFound = reportQuery.error instanceof ApiError && reportQuery.error.status === 404;
 	const hasOtherError = reportQuery.error !== null && !notFound;
 
@@ -138,11 +137,7 @@ export function PipelineSessionReportPage() {
 					) : undefined
 				}
 				helpSlug="pipelines"
-				title={
-					taskTitle(look, report) ??
-					report?.session.recipeName ??
-					(reportQuery.isLoading ? 'Loading…' : 'Pipeline session')
-				}
+				title={title ?? (reportQuery.isLoading ? 'Loading…' : 'Pipeline session')}
 			/>
 
 			{!report && reportQuery.isLoading && (

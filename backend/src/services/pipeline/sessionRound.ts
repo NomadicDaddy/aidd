@@ -29,7 +29,9 @@ export async function sessionRound({
 		const sent = pin
 			? await readSentRound(projectPath, { heldRun: pin.runId, session: id })
 			: await readAnswerRound(projectPath, id);
-		return sent === undefined ? {} : { round: { points: sent.points, settled: sent.settled } };
+		if (sent === undefined) return {};
+		const { points, settled, title } = sent;
+		return { round: { points, settled, ...(title === undefined ? {} : { title }) } };
 	} catch (err) {
 		webLogger.warn({ err, sessionId: id }, 'sessionRound: the sent points could not be read');
 		return {};

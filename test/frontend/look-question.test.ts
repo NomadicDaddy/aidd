@@ -75,7 +75,7 @@ describe('a question on the page', () => {
 
 	test('can be sent once it is answered, and nothing can land', () => {
 		const stands = { offered: false, question: true };
-		expect(bar(NO_ANSWERS)).toMatchObject({ ...stands, line: 'The run waits for your answer' });
+		expect(bar(NO_ANSWERS)).toMatchObject({ ...stands, line: 'Waiting for your answer' });
 		expect(bar(NO_ANSWERS)?.blocked).toBeString();
 		expect(bar(withOwnAnswer(NO_ANSWERS, ' '))?.blocked).toBe('An empty field can’t be sent');
 		const ready = withChoice(NO_ANSWERS, 'Keep it');
@@ -109,9 +109,13 @@ describe('a question on the page', () => {
 
 	test('needs no held work for its bar', () => {
 		const nothing = { busy: false, unsaved: [] };
-		expect(questionBar({ answers: NO_ANSWERS, look: nothing, points }).blocked).toBeString();
+		expect(questionBar(NO_ANSWERS, question, nothing).blocked).toBe(
+			'Choose one or write your own',
+		);
+		const open = { ...question, choices: [] };
+		expect(questionBar(NO_ANSWERS, open, nothing).blocked).toBe('Write your answer');
 		const ready = withChoice(NO_ANSWERS, 'Keep it');
-		expect(questionBar({ answers: ready, look: nothing, points })).toMatchObject({
+		expect(questionBar(ready, question, nothing)).toMatchObject({
 			blocked: undefined,
 			offered: false,
 			toSend: 1,

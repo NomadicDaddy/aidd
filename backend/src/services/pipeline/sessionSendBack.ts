@@ -16,6 +16,7 @@ import type { PipelineSessionRow } from './types.ts';
 
 import { HttpError, ProjectBusyError } from '../errors.ts';
 import { scrubSecrets } from '../secretScrubber.ts';
+import { heldTask } from './heldTasks.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { resumedLaunch } from './launchTarget.ts';
 import { openQuestion } from './openQuestion.ts';
@@ -48,16 +49,28 @@ function refusalOf(err: unknown): SessionSending {
 }
 
 // Keep what the claimed session is told, and hand it the hold when there is one. The points are kept
-// first: a session the hold is open to always finds them.
+// first: a session the hold is open to always finds them. Without a hold, only the note on the run
+// that asked leads to the new session, so it stands before anything starts.
 function opener(
-	projectDir: string,
-	{ heldRun, points, tasks }: Round,
-	{ head, settled }: SendBackRequest,
+	{ db, request: { head, settled }, session }: SendInput,
+	{ heldRun, points, tasks, title }: Round,
 ): (sessionId: string) => Promise<void> {
+	const projectDir = session.projectPath;
 	return async (sessionId) => {
 		const at = new Date().toISOString();
-		const sent = { at, heldRun, points, session: sessionId, settled };
-		if (tasks !== undefined) return writeSentRound(projectDir, sent);
+		const sent = {
+			at,
+			heldRun,
+			points,
+			session: sessionId,
+			settled,
+			...(title === undefined ? {} : { title }),
+		};
+		if (tasks !== undefined) {
+			await writeSentRound(projectDir, sent);
+			await markAnswered(db, session, sessionId);
+			return markRunAnswered(projectDir, heldRun, sessionId);
+		}
 		if (head === null)
 			throw new HoldNotOpened({
 				detail: 'the page showed no held work, and there is some now',
@@ -110,6 +123,8 @@ interface Round {
 	points: SentPoint[];
 	/** The tasks to go on with, when nothing was built for them yet. */
 	tasks?: string[];
+	/** The title of the one task it is about. */
+	title: string | undefined;
 }
 
 // An answer although nothing is held. A session that got one before and came to nothing gives way to
@@ -129,7 +144,8 @@ async function answerRound(
 	const before = earlierPoints(round, session.id).filter(
 		({ title }) => title !== question.question,
 	);
-	return { answers: true, heldRun, points: numbered([...answer, ...before]), tasks };
+	const title = open.tasks.length === 1 ? open.tasks[0] : undefined;
+	return { answers: true, heldRun, points: numbered([...answer, ...before]), tasks, title };
 }
 
 // What goes to the new session. While a question waits, only its answer is taken: the run has to know
@@ -146,11 +162,12 @@ async function roundOf(
 	if (work.landedAt !== null) return { detail: 'the work has already landed', refusal: 'landed' };
 	const heldRun = work.pin.runId;
 	const asked = await sessionQuestion(db, session);
-	if (asked === null) return { answers: false, heldRun, points: numbered(request.points) };
+	const title = (await heldTask(session.projectPath, work.pin)).title ?? undefined;
+	if (asked === null) return { answers: false, heldRun, points: numbered(request.points), title };
 	const answer = request.points.filter(({ point }) => point === QUESTION_POINT);
 	if (answer.length === 0) return { detail: asked.question, refusal: 'question' };
 	const points = numbered([...answer, ...(await unfinishedPoints(session, work))]);
-	return { answers: true, heldRun, points };
+	return { answers: true, heldRun, points, title };
 }
 
 interface SendInput {
@@ -161,23 +178,19 @@ interface SendInput {
 	session: PipelineSessionRow;
 }
 
-async function startRound(
-	{ db, launch, launcher, request, session }: SendInput,
-	round: Round,
-): Promise<SessionSending> {
-	const { projectPath } = session;
+async function startRound(input: SendInput, round: Round): Promise<SessionSending> {
+	const { db, launch, launcher, session } = input;
 	const { id } = await launch.launchRecipe({
-		beforeStart: opener(projectPath, round, request),
+		beforeStart: opener(input, round),
 		hold: true,
 		initiator: 'operator',
 		launcher,
 		launchTarget: resumedLaunch(session).launchTarget,
 		parameters: { points: told(round) },
-		projectDir: projectPath,
+		projectDir: session.projectPath,
 		recipeId: REWORK_RECIPE,
 	});
-	if (round.answers) await markAnswered(db, session, id);
-	if (round.tasks !== undefined) await markRunAnswered(projectPath, round.heldRun, id);
+	if (round.answers && round.tasks === undefined) await markAnswered(db, session, id);
 	return { detail: '', refusal: null, sessionId: id };
 }
 

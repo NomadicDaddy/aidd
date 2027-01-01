@@ -22,14 +22,14 @@ All notable public aidd releases are documented here.
     - The Dashboard and the Runs page lead there with "Look at it", also for a run that failed or was stopped and left work: it now reads "Stopped halfway" there. So does each task under "Waiting Approval" whose work a session holds; before, it only named a branch. A session that holds the work of one task goes by that task's title instead of the recipe's name, and the search on the Runs page finds it.
 
 - "Send back" on that page hands the points you wrote to a new run, which goes on in the same separate copy. It works on those points and nothing else, reviews and documents the result, and has to answer each point: what is different now, with a picture or log, or why nothing was changed.
-    - Meanwhile the page says "Working on your points". Afterward it asks only about those points, with what you wrote and what became of it. What you called good isn't asked again, unless the review now finds a fault there. The address of the first look leads on to the newest one.
+    - Meanwhile the page says "Working on your points". Afterward it asks about those points, with what you wrote, what became of it, and the pictures or logs that show it. What you called good isn't asked again, unless the review now finds a fault there. The address of the first look leads on to the newest one.
     - It sends exactly the version the page shows. If the work has changed or landed, another run is at work, or changes in the copy weren't saved, nothing starts, and what you typed stays on the page. Of two sent at the same moment, or one sent while the work lands, only one counts.
     - If the run fails, the work and your points are kept, and you can send them again.
     - The new recipe `rework-after-a-look` does this. Its work is always held.
 
 - When a run that holds its work stops because something is for you to decide, its page now asks that one question, with the answers the agent suggests and "Something else" for your own. "Send answer" starts a run that goes on with the task in the same copy, and then you get the whole work to look at. Until now you had to read the run's log and start a new run by hand.
     - While a question waits, nothing else can be sent and nothing can land. Points a run was still working on when it stopped to ask go on together with your answer.
-    - It also asks when the run stopped before it had built anything. Your answer then starts the work, and the older page leads to the new one. If that run fails before it builds anything, its page asks again, with your earlier answer among the choices.
+    - It also asks when the run stopped before it had built anything. Your answer then starts the work, and the older page leads to the new one. If that run fails before it builds anything, its page says so, shows your earlier answer and asks again.
     - If the agent leaves no question of its own, the page asks with the reason the run gave.
     - A task that the work couldn't finish and parked is now in the list of what to look at too, with each of its criteria. The page no longer says that such a task closes when the work lands.
 

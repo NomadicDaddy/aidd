@@ -16,12 +16,14 @@ export interface LookPoint {
 	id: string;
 	/** The line above the title: who says so, or why it is asked. */
 	kind: string;
+	/** The logs that show it, where pictures can't. */
+	logs?: string[];
 	pictures: string[];
 	text: string;
 	title: string;
 	/** Something worth seeing that nobody has to decide. */
 	toSee?: true;
-	/** What the person wrote when they sent it back; `text` then says what became of it. */
+	/** What the person wrote when they sent it back, or answered; `text` then says what became of it. */
 	written?: string;
 }
 

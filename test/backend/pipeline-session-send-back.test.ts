@@ -96,6 +96,7 @@ describe('sending points back', () => {
 			expect(report?.round).toEqual({
 				points: [{ ...POINT, id: '1' }],
 				settled: ['other-tasks'],
+				title: 'one',
 			});
 			expect(report?.held?.branch).toBe(pin.branch);
 			const older = await h.pipelineService.getReport(session.id);

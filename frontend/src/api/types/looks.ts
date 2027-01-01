@@ -22,7 +22,7 @@ export interface SendBackRequest {
 }
 
 /** The points a session works on, or worked on. */
-export type SessionRound = Pick<SentRound, 'points' | 'settled'>;
+export type SessionRound = Pick<SentRound, 'points' | 'settled' | 'title'>;
 
 /** The question of a session that asked before it had built anything. */
 export interface SessionAsked {

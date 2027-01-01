@@ -14,7 +14,7 @@ export function WorkingNote({ round: { points } }: { round: SessionRound }) {
 			<p>
 				{answered
 					? 'When the run has finished, this page asks you to look at the work.'
-					: 'When the run has finished, this page asks you about these points only.'}
+					: 'When the run has finished, this page asks you about these points.'}
 			</p>
 			<ul className="mt-2 list-disc space-y-1.5 pl-5">
 				{points.map(({ id, text, title }) => (

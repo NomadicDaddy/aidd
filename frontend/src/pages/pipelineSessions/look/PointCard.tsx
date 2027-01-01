@@ -1,3 +1,4 @@
+import { isAnswerPoint } from 'aidd-shared/runs/sent-rules';
 import { useId, useState } from 'react';
 
 import type { PointAnswer, Verdict } from '../../../lib/lookAnswers.ts';
@@ -7,8 +8,9 @@ import type { Tone } from '../../../lib/tones.ts';
 import { Button } from '../../../components/ui/button.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { toneText } from '../../../lib/tones.ts';
+import { LookFold } from './LookFold.tsx';
 import { EdgeCard } from './LookNote.tsx';
-import { LookPictures, type LookSource } from './LookPictures.tsx';
+import { LookLog, LookPictures, type LookSource } from './LookPictures.tsx';
 import { RecordChangeFolds } from './RecordChangeFolds.tsx';
 import { WrittenField } from './WrittenField.tsx';
 
@@ -29,18 +31,29 @@ interface PointCardProps {
 	why: ReadonlyMap<string, string>;
 }
 
-function Written({ text }: { text: string | undefined }) {
-	if (text === undefined) return null;
+function Written({ id, written }: LookPoint) {
+	if (written === undefined) return null;
 	return (
 		<p className={cn(textClass, 'whitespace-pre-line')}>
-			<strong className="text-foreground">You wrote:</strong> {text}
+			<strong className="text-foreground">
+				{isAnswerPoint(id) ? 'Your answer:' : 'You wrote:'}
+			</strong>{' '}
+			{written}
 		</p>
 	);
 }
 
+function Logs({ paths = [], source }: { paths: string[] | undefined; source: LookSource }) {
+	return paths.map((path) => (
+		<LookFold key={path} note={path.split('/').at(-1)} title="Log">
+			<LookLog path={path} source={source} />
+		</LookFold>
+	));
+}
+
 /** What the two buttons say, and the field the second one opens. */
-function verdictWords({ fault, written }: LookPoint): Record<'field' | Verdict, string> {
-	if (written !== undefined)
+function verdictWords({ fault, id, written }: LookPoint): Record<'field' | Verdict, string> {
+	if (written !== undefined && !isAnswerPoint(id))
 		return { field: 'What is still wrong?', good: 'Good', wrong: 'Still wrong' };
 	const field = 'What is wrong?';
 	return fault
@@ -92,7 +105,7 @@ function Answer({
 /** One thing to judge: its pictures, what is asked, and the two answers. */
 export function PointCard({ answer, point, source, why, ...answering }: PointCardProps) {
 	const titleId = useId();
-	const { changes, kind, pictures, text, title, written } = point;
+	const { changes, kind, pictures, text, title } = point;
 	const tone = toneOf(point);
 	const pictured = pictures.length > 0;
 	return (
@@ -109,8 +122,9 @@ export function PointCard({ answer, point, source, why, ...answering }: PointCar
 					<h3 className={titleClass} id={titleId}>
 						{title}
 					</h3>
-					<Written text={written} />
-					<p className={textClass}>{text}</p>
+					<Written {...point} />
+					{text === '' ? null : <p className={textClass}>{text}</p>}
+					<Logs paths={point.logs} source={source} />
 					{changes === undefined ? null : (
 						<RecordChangeFolds changes={changes} why={why} />
 					)}

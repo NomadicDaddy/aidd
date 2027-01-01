@@ -103,6 +103,13 @@ function BarAction({
 	) : null;
 }
 
+// The new version starts without answers, so there is nothing to send then; why nothing was sent is
+// still said, until the person lands it.
+function movedOn({ landing, sending }: LandBarProps): boolean {
+	const landed = landing.failed || landing.result !== undefined;
+	return sending.result?.refusal === 'work-moved' && !landed;
+}
+
 /** Stays at the bottom of the page while there is something to say or to land. */
 export function LandBar(props: LandBarProps) {
 	const { answers, kept, landing, look, points, projectName, round, sending, state } = props;
@@ -113,7 +120,7 @@ export function LandBar(props: LandBarProps) {
 	const open = state.asks ? unjudged(answers, points) : 0;
 	return (
 		<BarFrame>
-			{bar.toSend > 0 ? (
+			{bar.toSend > 0 || movedOn(props) ? (
 				<SendNote {...sending} projectName={projectName} question={bar.question} />
 			) : (
 				<Refusal landing={landing} look={look} projectName={projectName} />

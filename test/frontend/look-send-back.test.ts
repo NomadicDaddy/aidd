@@ -106,6 +106,7 @@ describe('the second look', () => {
 		const [blue, logo, ...rest] = pointsToJudge(again, round);
 		expect(blue).toMatchObject({
 			fault: false,
+			logs: ['a.log'],
 			pictures: [picture],
 			text: 'Changed: It is blue.',
 			written: 'It is green.',
@@ -124,11 +125,11 @@ describe('the second look', () => {
 	});
 
 	test('says so when nothing tells what became of a point', () => {
-		const [blue] = pointsToJudge(look(null), round);
-		expect(blue).toMatchObject({
-			fault: true,
-			text: 'The review doesn’t say what became of it.',
-		});
+		const textOf = (of: PipelineSessionLook): string | undefined =>
+			pointsToJudge(of, round)[0]?.text;
+		expect(textOf(answered([]))).toBe('The review doesn’t say what became of it.');
+		expect(textOf(look(null))).toBe('The run stopped before it could say what became of this.');
+		expect(pointsToJudge(look(null), round)[0]?.fault).toBe(true);
 		expect(pointsToJudge(look(null), round)).toHaveLength(2);
 	});
 

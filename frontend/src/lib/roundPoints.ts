@@ -20,24 +20,31 @@ export function settledName({ fault, id }: LookPoint): string {
 /** What became of a point. An answer needs no word of the review: the work that followed shows it. */
 function becameOf(
 	{ changed, reason }: { changed?: string | undefined; reason?: string | undefined },
-	decided: boolean,
+	{ decided, reviewed }: { decided: boolean; reviewed: boolean },
 ): string {
 	if (changed !== undefined) return `Changed: ${changed}`;
 	if (reason) return `Not changed: ${reason}`;
-	return decided ? '' : 'The review doesn’t say what became of it.';
+	if (decided) return '';
+	return reviewed
+		? 'The review doesn’t say what became of it.'
+		: 'The run stopped before it could say what became of this.';
 }
 
 function sentAgain(look: PipelineSessionLook, { points }: SessionRound): LookPoint[] {
 	const answers = new Map(look.list?.answers.map((answer) => [answer.id, answer]));
 	return points.map(({ id, point, text: written, title }) => {
 		const answer = answers.get(id);
+		const evidence = answer?.evidence ?? [];
 		const decided = isAnswerPoint(point);
+		const pictures = evidence.filter((path) => PICTURE.test(path));
+		const logs = evidence.filter((path) => !PICTURE.test(path));
 		return {
 			fault: answer?.changed === undefined && !decided,
 			id: point,
 			kind: decided ? 'You answered this' : 'You sent this back',
-			pictures: (answer?.evidence ?? []).filter((path) => PICTURE.test(path)),
-			text: becameOf(answer ?? {}, decided),
+			logs,
+			pictures,
+			text: becameOf(answer ?? {}, { decided, reviewed: look.list !== null }),
 			title,
 			written,
 		};

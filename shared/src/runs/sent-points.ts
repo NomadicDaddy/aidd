@@ -27,6 +27,8 @@ export const sentRound = z.strictObject({
 	/** What the person found good so far, named as the page names it, so that no later round asks it
 	 * again. */
 	settled: z.array(text).default([]),
+	/** The title of the one task all this is about, for the page while the session goes. */
+	title: text.optional(),
 });
 
 export type SentPoint = z.infer<typeof sentPoint>;

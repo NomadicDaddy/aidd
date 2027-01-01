@@ -4,6 +4,8 @@ All notable public aidd releases are documented here.
 
 ## [Unreleased]
 
+## [3.16.0] - 2027-01-01
+
 ### Changed
 
 - The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) says to look at the gate's cache inputs for steps that a changed file can affect, and to name the template's new regression cases that an app doesn't have yet.
@@ -32,6 +34,55 @@ All notable public aidd releases are documented here.
     - The hold stays when its worktree has uncommitted source, when its branch or the target branch has moved since the check, when an aidd run is active, or when only another branch has the commits.
     - A hold now records its target branch. For an older one, name it with `--already-in refs/heads/<branch>`.
 - When the cleanup after `aidd land` was interrupted, the next `--apply` finishes it only while the branch it landed on still has the work. Somebody may have reset that branch in between, and the run's own branch is then the last one with it.
+
+### Correction to earlier notes
+
+- The known issues of 3.14.0 and 3.15.0 said that aidd drops two events that Codex prints on one line. That was wrong: aidd read both events. Only the saved log sometimes lost the line break between them, and 3.15.0 repaired that.
+
+### Known issues
+
+Known at this release, which covers everything since 3.15.0:
+
+- Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary. Closing it needs a boundary that the operating system enforces, and that work is put off to a later version.
+- No audit of aidd's own code was rerun for this release, so aidd has no current audit report on itself.
+- Since 3.15.0 all real runs in projects, 20 when this was written, used Claude Code. Codex had its last one on December 26, and one more round in a small test project on December 31. The native backend and LM Studio had theirs before that, and Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had none since 3.10.7. For all backends but Claude Code, this release relies on aidd's automatic tests.
+- **When Codex loses its connection, reconnects and finishes its work, aidd still records the run as failed,** with exit 72. aidd takes Codex's notice about the new attempt for the end of the session. Look at the run's output before you start the same work again. A fix is planned for 3.17.
+- **A credential in a line with unusual, nested quotes can stay readable in part.** In a test with 3.7 million made-up lines, 289 show something that 3.15.0 hid. We know no program that writes such a line, but we haven't proven there is none. A list behind `"set-cookie"` stays readable, too, in text that isn't valid JSON.
+- The panel's Start button starts a declared app without its data-folder arguments. An app whose command needs them, for example because it refuses to start without a folder, can't be started with the button. Runs aren't affected.
+- A format check that the same command line repairs, as in `prettier --check . || prettier --write .`, reads "failed". A command line that prints the exit status of two checks gives no result for either.
+- aidd can miss a question to you that speaks of a reply as a thing, such as "we need a reply to continue". The run then ends as finished, and only its report shows the question.
+- When the project has changed since held work was built, the session's page can't bring the work up to date. An agent has to do that and test it again before it can land. Your answers on the page stay.
+- Held work with changes that were never committed can't be sent back or landed from its page. The page names the files, and somebody has to commit or remove them in the copy first.
+- On Windows, a run that gets your points can fail to start when your points are long and the review it is given is full of quotation marks, because the command line gets too long. The work and your points are kept.
+- The session's page can say that held work is behind the project although the project has all of it. Landing it from the page then closes it.
+- Faults that were there before and are planned for later versions:
+    - When several runs start at once, the first lines of a queued run's transcript can be lost.
+    - After a restart of the computer, the panel can take another program for an app it had started, and then doesn't start that app again.
+    - After the access token is changed, an open panel page can receive each live update twice until it is reloaded.
+    - Director chat and aidd's other direct AI calls ignore a provider's `stream` and `streamIdleTimeoutMs` settings.
+    - A reasoning effort that the chosen model doesn't support is sent as it is, and the provider may refuse it.
+    - An audit works in its own copy of the project, but the commands it runs can still write to a full path outside that copy.
+    - An audit that ends abnormally can leave its copy of the project and the programs it started there. They have to be stopped and deleted by hand.
+    - A run that did its work but left out its result line is described as "usually a self-abort before doing work".
+    - When a recipe calls another one that stopped for a person's decision, a retry starts the called recipe again from its first step.
+    - The panel can show an old state after a change. For up to 30 seconds that is a feature's details after you save it, and a recipe after "Reload recipes"; an editor opened in that time can start from the old text. The project list can stay old after a change to milestones, reports or interview answers until it refreshes.
+    - When a recipe can't be loaded, its page shows an empty editor instead of an error.
+    - The Runs page can write its filter into the address of the page you just opened, and replace that page's own.
+    - An idle timeout for a single CLI that equals the shared value is stored as fixed. When the shared value changes later, that CLI doesn't follow, and Settings doesn't say so.
+    - The Milestones view and the project list count finished features by different rules, so the same project can show two numbers. The hidden Spernakit template is counted in some places and not in others.
+    - The last lines of a run's live output can be missing in the panel when the run ends. The saved transcript has them.
+    - The panel's access log records a missing frontend asset as a success (200).
+    - While a run waits because z.ai's weekly limit is used up, the panel shows it as running. Only its log says that it waits; after an hour the run ends.
+    - A run that leaves an unreadable `roadmap.json` still counts as completed. Only a note in its summary says so.
+    - A run's summary can list a failed command as blocking although a later one in the same run fixed it.
+    - The Director can rank a critical audit finding below routine interface work, and leave it out of its suggestions.
+    - When the panel starts after a pause, it tries two overdue scheduled tasks for the same project at once. If the first has made the project busy, the later one is skipped and never runs. The task's history shows it as skipped.
+    - A project disappears from the project list, without a message, when its `.aidd/.artifacts-check.json` exists but can't be read.
+    - The project list and a project's own page can show a different artifact health, because the list uses the last saved check.
+    - In a project that tracks `.aidd` in Git, a file the panel writes under `.aidd/runtime/` can make the project's own format check fail. Adding that folder to `.prettierignore` helps.
+    - A project card can leave out the ports of a project that has fixed ones. It then looks the same as for a project without any.
+    - A folder with an empty or leftover `.aidd` folder in it is listed as a project. Opening it there writes a small check file into that folder.
+- About 50 smaller points are open too, in layout, wording, speed and code structure. The highest rating among them is medium; most have no rating, and each was read before it was counted here.
 
 ## [3.15.0] - 2026-12-31
 

@@ -6,7 +6,7 @@ All notable public aidd releases are documented here.
 
 ### Changed
 
-- The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) finds the tests that read a changed file from the gate's own list of inputs, too, and names the template's new regression cases that an app doesn't have yet.
+- The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) says to look at the gate's cache inputs for steps that a changed file can affect, and to name the template's new regression cases that an app doesn't have yet.
 
 ### Fixed
 

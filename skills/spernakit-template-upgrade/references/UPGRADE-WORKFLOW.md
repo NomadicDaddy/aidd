@@ -612,9 +612,11 @@ Include the report and each override decision in the summary.
     gate may not run them.
     - **Find them** by searching them for the names of the changed files, then trace the rest: the
       tests that use a helper you found, and those that start a changed script by its path.
-    - **Ask the gate's own map, too.** `STEP_DEPENDENCIES` in `scripts/lib/smoke-cache/dependencies.ts`
-      lists the inputs of each cached step. Every step whose inputs include a changed file reads it, so run
-      those steps, and name them with their results in the review request.
+    - **Look at the gate's cache inputs, too.** `STEP_DEPENDENCIES` in
+      `scripts/lib/smoke-cache/dependencies.ts` lists the inputs of each cached step, often as globs. In an
+      app that uses smokestack, the declarations in force are in `scripts/smokestack/smokestack.json`. A
+      step whose inputs include a changed file may depend on it, so run it, and name it with its result in
+      the review request. Steps without a cache stand in neither list; the search above finds those.
     - **If one demands behavior that the template has changed on purpose,** update the expectation in the
       app's test. Take the template's version of a file, and remove its line in `.templateoverrides`,
       only after the review of Phase 9b has shown that the override is obsolete.

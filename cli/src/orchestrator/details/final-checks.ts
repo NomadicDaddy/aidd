@@ -86,20 +86,30 @@ interface LineResult {
 	text: string;
 }
 
-/** Whether what is left of the output would show that the check failed. */
-function canTell(check: CheckName, { output }: ShellStep, { text }: LineResult): boolean {
-	if (output === 'whole' || ownPassPatterns[check]?.test(text)) return true;
+/** Whether what is left of the output would show that the check failed, and that it ran at all. */
+function canTell(check: CheckName, step: ShellStep, { text }: LineResult): boolean {
+	const { decidesExit, output, runs } = step;
+	if (ownPassPatterns[check]?.test(text)) return true;
+	if (runs !== 'always' && !decidesExit) return false;
+	if (output === 'whole') return true;
 	// Nothing was cut from an output that is empty.
 	return output === 'shortened' && text.split('\n').every((line) => silentLinePattern.test(line));
 }
 
-/** What `check > log; echo "exit: $?"` prints of a check whose output is gone. `$?` belongs to the
- * step right before it, and where a line reads it twice, one number doesn't show whose it is. */
-function readPrintedExit({ isExitRead }: ShellStep, { command, text }: LineResult): CheckResult {
-	if (!isExitRead || command.split('$?').length !== 2) return 'unknown';
+function onlyPrintedStatus({ command, text }: LineResult): string | undefined {
 	const printed = [...text.matchAll(printedExitPattern)];
-	if (printed.length !== 1) return 'unknown';
-	return printed[0]?.[1] === '0' ? 'passed' : 'failed';
+	const isOnly = printed.length === 1 && command.split('$?').length === 2;
+	return isOnly ? printed[0]?.[1] : undefined;
+}
+
+/** What `check > log; echo "exit: $?"` prints of a check whose output is gone. `$?` belongs to the
+ * step right before it, and where a line reads it twice, one number doesn't show whose it is. A check
+ * after `||` may have been skipped with a zero, and one after `&&` with any other number. */
+function readPrintedExit({ isExitRead, runs }: ShellStep, line: LineResult): CheckResult {
+	const status = isExitRead ? onlyPrintedStatus(line) : undefined;
+	if (status === undefined) return 'unknown';
+	if (status === '0') return runs === 'afterFailure' ? 'unknown' : 'passed';
+	return runs === 'always' ? 'failed' : 'unknown';
 }
 
 /** Whether a failed shell line blames another step only: `typecheck; test` whose test failed says

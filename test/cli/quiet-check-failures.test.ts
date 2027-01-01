@@ -154,6 +154,37 @@ describe('a printed exit status and a bracket count only for what they belong to
 		expect(checksOf(TYPES_FAILED, [command, output, exitCode])).toEqual(expected);
 	});
 
+	// It may not have run at all (Roger #130410, Morticia #130420).
+	test.each([
+		['true || bun run typecheck > t.log; echo "EXIT=$?"', 'EXIT=0', undefined],
+		['(true || bun run typecheck > t.log); echo "EXIT=$?"', 'EXIT=0', undefined],
+		['bash -c "true || bun run typecheck > t.log"; echo "EXIT=$?"', 'EXIT=0', undefined],
+		['true || (git status; bun run typecheck)', 'clean', 0],
+		['test -f x && bun run typecheck; echo done', 'done', 0],
+		['(bun run build; bun run typecheck) 2>&1 | tail -1', '$ tsc --noEmit', 0],
+		['bash -c "bun run build; bun run typecheck" | tail -1', '$ tsc --noEmit', 0],
+	] as const)(
+		'a check that may have been skipped has no result: %s',
+		(command, output, exitCode) => {
+			expect(checksOf([command, output, exitCode])).toEqual({});
+			expect(checksOf(TYPES_FAILED, [command, output, exitCode])).toEqual({
+				typecheck: 'failed',
+			});
+		},
+	);
+
+	test('a check that was skipped has not failed', () => {
+		const command = 'test -f x && bun run typecheck > t.log; echo "EXIT=$?"';
+		expect(checksOf([command, 'EXIT=1'])).toEqual({});
+		expect(checksOf([command, 'EXIT=0'])).toEqual({ typecheck: 'passed' });
+		const inFolder = 'cd web && bun run typecheck > t.log; echo "EXIT=$?"';
+		expect(checksOf([inFolder, 'EXIT=1'])).toEqual({ typecheck: 'failed' });
+	});
+
+	test('a green repair after another step takes back the failure', () => {
+		expect(checksOf(TYPES_FAILED, ['git add . && bunx tsc --noEmit', ''])).toEqual({});
+	});
+
 	test('a search that finds nothing is no failed check', () => {
 		const command = 'bunx tsc > a.log; grep TS a.log; echo "EXIT=$?"';
 		expect(checksOf([command, 'EXIT=1'])).toEqual({});

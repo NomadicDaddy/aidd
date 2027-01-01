@@ -47,6 +47,8 @@ export interface ShellStep {
 	isExitRead: boolean;
 	/** What is left to read of the step's output. */
 	output: 'hidden' | 'shortened' | 'whole';
+	/** When the line gets to this step: after `&&` or `||` it may be skipped without a word. */
+	runs: 'afterFailure' | 'afterPass' | 'always';
 	/** The step from its program on. */
 	text: string;
 }
@@ -130,12 +132,42 @@ function outputBehind(
 	return outputAfter(readers.map((step) => step.text.trim()));
 }
 
+const runsAfter: Record<string, ShellStep['runs']> = { '&&': 'afterPass', '||': 'afterFailure' };
+const folderPattern = /^(?:cd|Set-Location)\s/i;
+
+/** When a step runs, by what stands before it. A step into a folder belongs to the one after it. */
+function reachedWhen(steps: readonly RawStep[], index: number): ShellStep['runs'] {
+	const { before } = steps[index] as RawStep;
+	const isInFolder = before === '&&' && folderPattern.test(steps[index - 1]?.text ?? '');
+	if (isInFolder || isPipe(before)) return reachedWhen(steps, index - 1);
+	return runsAfter[before] ?? 'always';
+}
+
+function rarest(all: readonly ShellStep['runs'][]): ShellStep['runs'] {
+	return (['afterFailure', 'afterPass'] as const).find((runs) => all.includes(runs)) ?? 'always';
+}
+
+/** What each step of a group shares of the group's output: an empty rest shows nothing of several. */
+function sharedOutput(
+	output: ShellStep['output'],
+	steps: readonly Pick<RawStep, 'text'>[],
+): ShellStep['output'] {
+	const isAlone = steps.filter(({ text }) => !folderPattern.test(text)).length < 2;
+	return output === 'shortened' && !isAlone ? 'hidden' : output;
+}
+
+function groupsAround({ groups }: RawLine, index: number): Group[] {
+	return groups.filter(({ from, to }) => from <= index && index <= to);
+}
+
 /** What a step's own redirect and pipe and those of the groups around it leave of its output. */
-function outputOf({ groups, steps }: RawLine, index: number): ShellStep['output'] {
-	const around = groups.filter(({ from, to }) => from <= index && index <= to);
+function outputOf(line: RawLine, index: number): ShellStep['output'] {
+	const { steps } = line;
 	const left = [
 		outputBehind(steps, index, steps[index]?.text ?? ''),
-		...around.map(({ behind, to }) => outputBehind(steps, to, behind)),
+		...groupsAround(line, index).map(({ behind, from, to }) =>
+			sharedOutput(outputBehind(steps, to, behind), steps.slice(from, to + 1)),
+		),
 	];
 	return (['hidden', 'shortened'] as const).find((output) => left.includes(output)) ?? 'whole';
 }
@@ -143,20 +175,27 @@ function outputOf({ groups, steps }: RawLine, index: number): ShellStep['output'
 /** What becomes of a step's output and exit code, by what stands after it. */
 function readSurroundings(line: RawLine, index: number): Omit<ShellStep, 'isExitRead' | 'text'> {
 	const later = line.steps.slice(index);
-	const { after, before } = later[0] as RawStep;
+	const starts = [index, ...groupsAround(line, index).map(({ from }) => from)];
+	const runs = rarest(starts.map((start) => reachedWhen(line.steps, start)));
 	const endsOnlyIfPassed = later.slice(0, -1).every((step) => step.after === '&&');
 	return {
-		decidesExit: endsOnlyIfPassed && after !== '&' && before !== '||',
+		decidesExit: endsOnlyIfPassed && later[0]?.after !== '&' && runs !== 'afterFailure',
 		output: outputOf(line, index),
+		runs,
 	};
 }
 
 /** A step of a line that was handed to a shell. What becomes of that shell's output counts, too. */
-function within(shell: Omit<ShellStep, 'text'>, step: ShellStep, isLast: boolean): ShellStep {
+function within(
+	shell: Omit<ShellStep, 'text'>,
+	step: ShellStep,
+	steps: readonly ShellStep[],
+): ShellStep {
 	return {
 		decidesExit: shell.decidesExit && step.decidesExit,
-		isExitRead: step.isExitRead || (isLast && shell.isExitRead),
-		output: shell.output === 'whole' ? step.output : shell.output,
+		isExitRead: step.isExitRead || (step === steps.at(-1) && shell.isExitRead),
+		output: shell.output === 'whole' ? step.output : sharedOutput(shell.output, steps),
+		runs: rarest([shell.runs, step.runs]),
 		text: step.text,
 	};
 }
@@ -190,8 +229,8 @@ export function shellSteps(command: string): ShellStep[] {
 			);
 			const handedOver = shellPattern.exec(run)?.[1];
 			if (handedOver !== undefined) {
-				return shellSteps(textOf(handedOver)).map((step, at, inner) =>
-					within(surroundings, step, at === inner.length - 1),
+				return shellSteps(textOf(handedOver)).map((step, _at, inner) =>
+					within(surroundings, step, inner),
 				);
 			}
 			const text = run.replace(markPattern, (_mark, mark: string) => plainWord(textOf(mark)));
@@ -204,6 +243,6 @@ export function shellSteps(command: string): ShellStep[] {
  * only shortens its output belong to the same step. */
 export function runsSeveralCommands(command: string): boolean {
 	const [first = '', ...rest] = shellSteps(command).map(({ text }) => text);
-	const steps = /^(?:cd|Set-Location)\s/i.test(first) ? rest : [first, ...rest];
+	const steps = folderPattern.test(first) ? rest : [first, ...rest];
 	return steps.filter((part) => !shortenerPattern.test(part)).length > 1;
 }

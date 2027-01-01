@@ -7,7 +7,7 @@ import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import type { LandReport } from 'aidd-shared/runs/land-report';
 
 import { appendLanding } from 'aidd-shared/runs/held-runs';
-import { commitOf, isAncestor } from 'aidd-shared/runs/land-git';
+import { branchCommit, isAncestor } from 'aidd-shared/runs/land-git';
 
 import { finishCleanup, worktreeBlock } from './land-cleanup.ts';
 import { refuse, refuseAs } from './land-lease.ts';
@@ -20,6 +20,9 @@ import {
 	openSessionBlock,
 } from './land-preconditions.ts';
 
+// A run's branch is no home for work: this hold's goes when it closes, another's can be dropped later.
+const RUN_BRANCH = /^refs\/heads\/aidd\/run-/i;
+
 /** The branch a person named for a hold that records none, with what stands against it. */
 async function readNamed(
 	projectDir: string,
@@ -28,8 +31,10 @@ async function readNamed(
 ): Promise<Destination | LandingBlock> {
 	if (pin.target !== undefined && pin.target !== ref)
 		return { line: `the hold was meant for ${pin.target}, not ${ref}` };
-	const tip = await commitOf(projectDir, ref);
-	if (tip === undefined) return { line: `${ref} could not be read` };
+	if (RUN_BRANCH.test(ref))
+		return { line: `${ref} is a run's own branch, so the work isn't kept there; name another` };
+	const tip = await branchCommit(projectDir, ref);
+	if (tip === undefined) return { line: `${ref} is not the exact name of a branch` };
 	const isIn = await isAncestor(projectDir, pin.head, tip);
 	return isIn === true
 		? { ref, tip }
@@ -45,8 +50,9 @@ export async function findHome(
 ): Promise<Destination | LandingBlock | undefined> {
 	if (named !== undefined) return readNamed(projectDir, pin, named);
 	const ref = pin.target;
-	const tip = ref === undefined ? undefined : await commitOf(projectDir, ref);
-	if (ref === undefined || tip === undefined) return undefined;
+	if (ref === undefined || RUN_BRANCH.test(ref)) return undefined;
+	const tip = await branchCommit(projectDir, ref);
+	if (tip === undefined) return undefined;
 	return (await isAncestor(projectDir, pin.head, tip)) ? { ref, tip } : undefined;
 }
 
@@ -101,7 +107,7 @@ export async function closeAlreadyIn(
 	if (block !== undefined) return { ...block, lines: [...block.lines, 'nothing changed'] };
 	const { ref, tip } = home;
 	const isChecked = ref === checked.ref && tip === checked.tip;
-	if (!isChecked || (await commitOf(projectDir, ref)) !== tip) {
+	if (!isChecked || (await branchCommit(projectDir, ref)) !== tip) {
 		const now = `the hold is already in ${ref} at ${tip}, not the checked ${checked.ref}=${checked.tip}`;
 		return refuseAs('project-moved', `${now}; run the check again`, 'nothing changed');
 	}

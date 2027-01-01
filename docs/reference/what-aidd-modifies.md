@@ -416,13 +416,17 @@ your project's own `deploy` script; aidd never stores or handles deploy credenti
   When the target already contains the held head, because a later run built on it or a person merged
   it, nothing is left to land. The check says so, names the target and its tip, and prints the same
   `--apply` flags. Applying them closes the hold: `.aidd/landings.jsonl` gets a line with
-  `alreadyIn`, and the pin, lock, worktree, restore points and branch go as after a landing. The target
-  doesn't move, and the project's checkout isn't touched, whatever branch it is on. aidd refuses, and
-  changes nothing, when the target or the run's branch has moved since the check, when the held
-  worktree has uncommitted source or isn't provably the run's, or when an aidd run is active. That
-  another branch contains the head, the checked-out one included, closes nothing. A hold made before
-  aidd recorded the target needs `--already-in refs/heads/BRANCH`, at the check and with `--apply`,
-  to name it. Commits that aren't in the target keep the hold: dropping them stays a person's decision.
+  `alreadyIn`, the pin goes, and the worktree, its lock, the restore points and the branch go under
+  the same conditions as after a landing, so a worktree with changed tracked `.aidd` files stays
+  with its branch. The target doesn't move, and the project's checkout isn't touched, whatever
+  branch it is on. aidd refuses, and changes nothing, when the target or the run's branch has moved
+  since the check, when the held worktree has uncommitted source or isn't provably the run's, or
+  when an aidd run is active. That another branch contains the head, the checked-out one included,
+  closes nothing. A hold made before aidd recorded the target needs
+  `--already-in refs/heads/BRANCH`, at the check and with `--apply`, to name it by its exact ref
+  name. A run's own branch (`aidd/run-…`) never counts. Before a later apply finishes an interrupted cleanup, after
+  this or any landing, the branch must still have the work. Commits that aren't in the target keep
+  the hold: dropping them stays a person's decision.
   A hold whose publication was cut short is finished first, from its journal: each `.aidd` file
   still as the journal found it is written, then the pin. The check only reports it, and prints the
   `--apply` that finishes and lands it and the `--settle` that only finishes it. If someone changed

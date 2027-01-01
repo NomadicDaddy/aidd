@@ -12,7 +12,7 @@ import { runLandCommand } from '../../cli/src/commands/land.ts';
 import { applyLanding } from '../../cli/src/orchestrator/land/land-apply.ts';
 import { checkLanding } from '../../cli/src/orchestrator/land/land-check.ts';
 import { readHeldPinFile, writeHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';
-import { readLandings } from '../../shared/src/runs/held-runs.ts';
+import { appendLanding, readLandings } from '../../shared/src/runs/held-runs.ts';
 import { journalPath, writeJournal } from '../../shared/src/runs/land-journal.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { commitFile, git, makeHeldRun } from './_helpers/held-run-fixture.ts';
@@ -217,6 +217,20 @@ describe('a hold that is already in its branch', () => {
 			}),
 		landTestTimeoutMs,
 	);
+
+	test(
+		"stays when the run started on another run's branch, which is no home for it",
+		() =>
+			withHold(
+				async (hold) => {
+					await expectKept(hold, ['already contains the held head'], {
+						ref: 'refs/heads/aidd/run-first',
+					});
+				},
+				{ into: 'aidd/run-first', target: 'refs/heads/aidd/run-first' },
+			),
+		landTestTimeoutMs,
+	);
 });
 
 describe('a hold that records no target', () => {
@@ -236,6 +250,69 @@ describe('a hold that records no target', () => {
 				},
 				{ target: null },
 			),
+		landTestTimeoutMs,
+	);
+
+	test(
+		"is never closed in a run's own branch, or in one that is not named exactly",
+		() =>
+			withHold(
+				async (hold) => {
+					const { pin, projectDir } = hold;
+					const own = `refs/heads/${pin.branch}`;
+					await git(projectDir, ['branch', 'aidd/run-other', pin.head]);
+					await git(projectDir, ['symbolic-ref', 'refs/heads/alias', own]);
+					const named: [string, string][] = [
+						[own, "is a run's own branch"],
+						['refs/heads/aidd/run-other', "is a run's own branch"],
+						[
+							own.toUpperCase().replace('REFS/HEADS', 'refs/heads'),
+							"a run's own branch",
+						],
+						[`${own}^0`, "is a run's own branch"],
+						['refs/heads/alias', 'is not the exact name'],
+						['refs/heads/main^0', 'is not the exact name'],
+						['refs/heads/MAIN', 'is not the exact name'],
+						['refs/heads/aidd', 'is not the exact name'],
+					];
+					for (const [ref, words] of named)
+						await expectKept(hold, [words], { alreadyIn: ref, ref, tip: pin.head });
+				},
+				{ target: null },
+			),
+		landTestTimeoutMs,
+	);
+});
+
+describe('a closing that was interrupted after it was recorded', () => {
+	test(
+		'is finished only while the branch still has the work',
+		() =>
+			withHold(async (hold) => {
+				const { pin, projectDir } = hold;
+				const tip = await tipOf(projectDir);
+				const at = '2027-01-01T00:00:00.000Z';
+				const { head, runId } = pin;
+				const event = {
+					alreadyIn: true,
+					at,
+					head,
+					pin,
+					previousTip: tip,
+					ref: MAIN,
+					runId,
+				} as const;
+				await appendLanding(projectDir, event);
+				await git(projectDir, ['reset', '--hard', pin.base]);
+				const before = await standOf(hold);
+				const refused = await apply(hold);
+				expect(refused.ok).toBe(false);
+				expect(refused.lines.join('\n')).toContain('does not contain the landed');
+				expect(await standOf(hold)).toEqual(before);
+				await git(projectDir, ['reset', '--hard', tip]);
+				expect((await apply(hold)).ok).toBe(true);
+				expect(existsSync(pin.dir)).toBe(false);
+			}),
 		landTestTimeoutMs,
 	);
 });

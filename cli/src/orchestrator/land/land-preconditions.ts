@@ -94,7 +94,7 @@ export async function openSessionBlock(pin: HeldRunPin): Promise<string | undefi
 function containedHint({ target }: HeldRunPin): string {
 	return target === undefined
 		? 'the hold does not record the branch it was meant for; if its work is in that one, name it: --already-in refs/heads/<branch>'
-		: `the hold was meant for ${target}, which does not contain it`;
+		: `the hold was meant for ${target} and can't be closed here`;
 }
 
 // Why the head doesn't build on the destination, or undefined when it does.

@@ -56,6 +56,15 @@ export function commitOf(dir: string, rev: string): Promise<string | undefined> 
 	return probeLine(dir, ['rev-parse', '--verify', '-q', `${rev}^{commit}`]);
 }
 
+/** The commit of the branch with exactly this ref name. Undefined for every other way to write one,
+ * such as another case, a revision of it (`^0`) or an alias that points at another branch. */
+export async function branchCommit(dir: string, ref: string): Promise<string | undefined> {
+	const format = '--format=%(refname) %(objectname) %(symref)';
+	const listed = await probeLine(dir, ['for-each-ref', format, '--', ref]);
+	const [name, commit, ...more] = (listed ?? '').split(/\s+/);
+	return name === ref && more.length === 0 ? commit : undefined;
+}
+
 /** The tree a commit names, or undefined when it doesn't resolve. */
 export function treeOf(dir: string, commit: string): Promise<string | undefined> {
 	return probeLine(dir, ['rev-parse', '--verify', '-q', `${commit}^{tree}`]);

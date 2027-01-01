@@ -19,11 +19,13 @@ reports anything it keeps. A landing interrupted partway is recovered by the nex
 its journal in the git directory, or refused with the state printed when git is in any other
 state.
 
-A hold whose head is already in the branch it was meant for has nothing left to land. The check says so
-and prints the flags that close it: --apply then records it as already in that branch and removes its
-worktree and branch, and the target stays where it is. It refuses while the worktree has uncommitted
-source or the run's branch has moved. A hold made before aidd recorded the target doesn't say which
-branch that is: name it with --already-in refs/heads/<branch>, at the check and with --apply.
+A hold whose head is already in the branch it was meant for has nothing left to land. The check
+says so and prints the flags that close it. --apply then records it as already in that branch,
+which stays where it is, and cleans up as after a landing: the run's worktree and branch go only
+when they are clean and still at the head, and it reports anything it keeps. It refuses when the
+target is no longer at the checked tip, when the worktree has uncommitted source, or when the run's
+branch has moved. A hold made before aidd recorded the target doesn't say which branch that is:
+name it with --already-in refs/heads/<branch>, at the check and with --apply.
 
 A hold whose publication was cut short has records and a pin that may not agree yet. The check says so
 and stops; --apply finishes the publication first, then lands only if the pin is still --head. When

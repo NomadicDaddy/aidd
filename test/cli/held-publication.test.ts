@@ -178,6 +178,7 @@ describe('which pin wins', () => {
 		const fixture = await publishing('landed');
 		const { pin, projectDir } = fixture;
 		await ledgerLine(fixture, pin.base);
+		await git(projectDir, ['merge', '--ff-only', pin.head]);
 		const at = new Date().toISOString();
 		const ref = 'refs/heads/main';
 		await appendLanding(projectDir, {

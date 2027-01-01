@@ -6,11 +6,12 @@
 // recovered only from the three known states (land-state.ts); anything else is refused and kept.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
+import type { LandingEvent } from 'aidd-shared/runs/held-runs';
 import type { LandReport } from 'aidd-shared/runs/land-report';
 
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { appendLanding } from 'aidd-shared/runs/held-runs';
-import { changeGit, commitOf, treeOf } from 'aidd-shared/runs/land-git';
+import { changeGit, commitOf, isAncestor, treeOf } from 'aidd-shared/runs/land-git';
 import {
 	advanceJournal,
 	journalPath,
@@ -74,8 +75,8 @@ async function applyPinned(input: LandApplyInput): Promise<LandReport> {
 async function applyLeased(input: PinnedInput): Promise<LandReport> {
 	const path = await journalPath(input.projectDir, input.pin.runId);
 	if (path === undefined) return refuse('the git directory could not be found');
-	if ((await landingOf(input.projectDir, input.pin.runId)) !== undefined)
-		return finishLanded(input);
+	const landing = await landingOf(input.projectDir, input.pin.runId);
+	if (landing !== undefined) return finishLanded(input, landing);
 
 	const journal = await readJournal(path);
 	if (journal === 'unreadable')
@@ -89,7 +90,13 @@ async function applyLeased(input: PinnedInput): Promise<LandReport> {
 }
 
 // Already recorded: main is left alone, and only cleanup of what's still provably its own runs.
-async function finishLanded(input: PinnedInput): Promise<LandReport> {
+// That holds only while the branch it landed on still has the work: a person can reset it in between.
+async function finishLanded(input: PinnedInput, { head, ref }: LandingEvent): Promise<LandReport> {
+	if ((await isAncestor(input.projectDir, head, ref)) !== true)
+		return refuse(
+			`${ref} does not contain the landed ${head} any more, or could not be read`,
+			'nothing was cleaned up',
+		);
 	const cleanup = await finishCleanup(input.projectDir, input.pin);
 	return {
 		lines: [`run ${input.pin.runId} was already landed at ${input.pin.head}`, ...cleanup],

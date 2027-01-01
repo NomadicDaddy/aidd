@@ -39,11 +39,11 @@ Everything else is in folds: what was built, what the review says, the tests, th
 
 ## Sending points back
 
-As soon as you have written what is wrong, or added a point, the button at the bottom reads **Send 1 point back**, or however many there are. It starts a new run that goes on in the same separate copy. The run gets what you wrote, with the names of the points you called good, and passes them to the AI backend it uses. It works on your points and nothing else, and its work is held again.
+As soon as you have written what is wrong, or added a point, the button at the bottom reads **Send 1 point back**, or however many there are. It starts a new run that goes on in the same separate copy. The run gets what you wrote and passes it to the AI backend it uses. The names of the points you called good stay with the work, so that they aren't asked again. The run works on your points and nothing else, and its work is held again.
 
-Meanwhile the page says **Working on your points**. Afterward it asks about those points: what you wrote, what is different now, and the pictures or logs that show it, or why nothing was changed. What you called good isn't asked again, unless the review now finds a fault there.
+Meanwhile the page says **Working on your points**. Afterward it asks about those points: what you wrote, what is different now, and the pictures or logs that show it, or why nothing was changed. A point you called good comes back only when the review now finds a fault there.
 
-Nothing starts when the work has changed or landed, when another run is working in the project, or when the copy holds changes that weren't saved. The page says why, and what you wrote stays. If the new run fails, the work and your points are kept, and you can send them again.
+Nothing starts when the held work has changed since you opened the page, when it has landed, when another run is working in the project, or when the copy holds changes that weren't saved. The page says why, and what you wrote stays. If the new run fails, the work and your points are kept, and you can send them again.
 
 ## Answering a question
 

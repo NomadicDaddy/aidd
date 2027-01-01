@@ -82,7 +82,7 @@ function scrubEntry(entry: unknown, index: number, list: unknown[]): unknown {
 	if (!/authorization/i.test(before.slice(-HEADER_END_LENGTH))) return scrubSecrets(entry);
 	const name = `${JSON.stringify(before)},`;
 	const pair = `${name}${JSON.stringify(entry)}]`;
-	const span = findAuthorizationHeaders(pair).find(({ end }) => end > name.length);
+	const span = findCredentials(pair).find(({ end }) => end > name.length);
 	if (!span || span.start >= name.length) return scrubSecrets(entry);
 	return hideInEntry(pair, name.length + 1, span);
 }

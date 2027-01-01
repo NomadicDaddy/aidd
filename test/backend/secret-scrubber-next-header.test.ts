@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import { scrubSecrets, StreamingSecretScrubber } from '../../shared/src/lib/secretScrubber.ts';
+import {
+	scrubSecretFields,
+	scrubSecrets,
+	StreamingSecretScrubber,
+} from '../../shared/src/lib/secretScrubber.ts';
 
 // An empty token is an everyday case, such as a setting nobody filled in, and the headers of a
 // request stand below each other. The next header's name was taken for the token and hidden, and
@@ -55,6 +59,25 @@ describe('a header without a token, with another secret after it', () => {
 			}
 		}
 	});
+
+	// The name stands in the entry before, as in the arguments of a command (Roger on da70440c).
+	test.each(['Authorization:', '-HAuthorization:', 'proxy-authorization: '])(
+		'in a list after %j the next value is hidden, too',
+		(name) => {
+			for (const first of ['bearer', 'Bearer', 'Basic', 'bearer bearer']) {
+				for (const gap of GAPS) {
+					for (const next of NEXT_FIELDS) {
+						const list = [name, `${first}${gap}${next}`, 'kept'];
+						const cleaned = scrubSecretFields(list) as string[];
+						expect(JSON.stringify(cleaned), list[1]).not.toContain(SECRET);
+						expect([cleaned[0], cleaned[2]]).toEqual([name, 'kept']);
+						const json = scrubSecrets(JSON.stringify(list));
+						expect(JSON.parse(json), list[1]).toEqual(cleaned);
+					}
+				}
+			}
+		},
+	);
 
 	test('a long run of such headers is read in one pass', () => {
 		const text = 'authorization: bearer\n'.repeat(60_000);

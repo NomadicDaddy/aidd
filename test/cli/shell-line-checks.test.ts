@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { classifyFinalCheckCommand } from '../../cli/src/orchestrator/details/classification.ts';
+import { classifyFinalChecks } from '../../cli/src/orchestrator/details/final-checks.ts';
 
 // Which check a shell line runs, read from the program and the script each command names
 // (Roger #127015, #127021).
@@ -42,7 +42,7 @@ describe('the check a shell line runs', () => {
 		['build', "# don't wait\nbun run build # it's slow"],
 		['build', 'git commit -m "one\n\ntwo"\nbun run build'],
 	] as const)('%s: %s', (check, command) => {
-		expect(classifyFinalCheckCommand(command)).toBe(check);
+		expect(classifyFinalChecks(command)[0]?.check).toBe(check);
 	});
 
 	test.each([
@@ -72,6 +72,6 @@ describe('the check a shell line runs', () => {
 		'"bun run build"',
 		'# bun run build',
 	])('none: %s', (command) => {
-		expect(classifyFinalCheckCommand(command)).toBeUndefined();
+		expect(classifyFinalChecks(command)[0]?.check).toBeUndefined();
 	});
 });

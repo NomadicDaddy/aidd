@@ -1,0 +1,125 @@
+import type { AgentEvent } from 'aidd-shared/backends/types';
+import { describe, expect, test } from 'bun:test';
+import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
+import { extractIterationDetails } from '../../cli/src/orchestrator/details.ts';
+
+// A failed check that says little was recorded as passed, or took back an earlier failure
+// (Morticia #127028). Each line stands with what came before it.
+
+type ShellLine = [command: string, result: string, exitCode?: number | undefined];
+
+function checksOf(...lines: ShellLine[]): unknown {
+	const events = lines.flatMap(([command, result, exitCode]): AgentEvent[] => [
+		{ args: { command }, tool: 'bash', type: 'tool_call' },
+		{
+			result,
+			tool: 'bash',
+			type: 'tool_result',
+			...(exitCode === undefined ? {} : { exitCode }),
+		},
+	]);
+	return extractIterationDetails(events, orchestratorExitCodes.success).summary.finalChecks;
+}
+
+const TYPES_FAILED: ShellLine = ['bun run typecheck', 'a.ts(1,2): error TS2322: no\nExit code 2'];
+const BUILD_FAILED: ShellLine = ['bun run build', 'Exit code 1\nerror during build'];
+const DETAIL_ROWS =
+	"  Type 'string' is not assignable to type 'number'.\n    Types of property 'x' are incompatible.";
+
+describe('a line that ends with an error proves no pass of its checks', () => {
+	test.each([
+		['bunx prettier --check src; bun run test', 'error: script "test" exited with code 1', 1],
+		['bunx tsc --noEmit; bun run test', '[PASS] unit\n[FAIL] browser', undefined],
+		['bun run build; bun run lint', 'Exit code 1\n[FAIL] lint', undefined],
+	] as const)('%s', (command, output, exitCode) => {
+		expect(checksOf([command, output, exitCode])).toEqual({});
+	});
+
+	test('a check that shows its own failure is failed, also when a later step passed', () => {
+		const output = 'a.ts(1,2): error TS2322: no\n[PASS] unit';
+		expect(checksOf(['bunx tsc --noEmit; bun run test', output])).toEqual({
+			typecheck: 'failed',
+		});
+		expect(checksOf(['bunx tsc --noEmit | tail -2', 'a.ts(1,2): error TS2322: no', 0])).toEqual(
+			{ typecheck: 'failed' },
+		);
+	});
+});
+
+describe('a check whose output was sent away or shortened', () => {
+	const unknown: ShellLine[] = [
+		['bunx tsc --noEmit | tail -2', DETAIL_ROWS],
+		['bunx tsc --noEmit | tail -2', DETAIL_ROWS, 0],
+		['bunx tsc --noEmit | grep -c "error TS"', '3'],
+		['bunx tsc --noEmit | grep -c "error TS"', '3', 0],
+		['bun run typecheck > types.log', ''],
+		['bun run typecheck &> types.log; echo done', 'done', 0],
+		['bun run typecheck > types.log 2>&1; tail -2 types.log', DETAIL_ROWS, 0],
+		['bun run typecheck > types.log &', '', 0],
+		['bash -c "bunx tsc --noEmit" | tail -2', DETAIL_ROWS, 0],
+	];
+
+	test.each(unknown.map((line) => ({ line })))('is not passed: %j', ({ line }) => {
+		expect(checksOf(line)).toEqual({});
+		expect(checksOf(['bun run typecheck', '', 0], line)).toEqual({});
+	});
+
+	test.each(unknown.map((line) => ({ line })))('takes back no failure: %j', ({ line }) => {
+		expect(checksOf(TYPES_FAILED, line)).toEqual({ typecheck: 'failed' });
+	});
+
+	test.each([
+		// The line ends without an error only if the check did.
+		['bun run typecheck > types.log', '', 0],
+		['bun run typecheck > types.log 2>&1 && git status', 'clean', 0],
+		['bun run typecheck > types.log', '[exit code: 0]', undefined],
+		['bun run typecheck > types.log; echo "exit: $?"', 'exit: 0', undefined],
+		[
+			'bun run typecheck > types.log 2>&1; echo "EXIT=$?"',
+			'EXIT=0\n\n[exit code: 0]',
+			undefined,
+		],
+		// Nothing was cut from an empty output.
+		['bun run typecheck 2>&1 | tail -5', '$ tsc --noEmit', 0],
+		['bunx tsc --noEmit | tee types.log', '', 0],
+	] as const)('is passed when its own result can be told: %s', (command, output, exitCode) => {
+		expect(checksOf(TYPES_FAILED, [command, output, exitCode])).toEqual({
+			typecheck: 'passed',
+		});
+	});
+
+	test.each([
+		['bun run typecheck > types.log 2>&1; echo "EXIT=$?"', 'EXIT=2\n\n[exit code: 0]'],
+		['bunx tsc > types.log; echo "typecheck exit=$?"; cat types.log', 'typecheck exit=1\na.ts'],
+		['bunx tsc > types.log; echo "TYPES_EXIT=$?"', 'TYPES_EXIT=1'],
+		['bunx tsc > types.log; echo "types exit code: $?"', 'types exit code: 1'],
+	])('is failed when its printed exit status says so: %s', (command, output) => {
+		expect(checksOf([command, output])).toEqual({ typecheck: 'failed' });
+	});
+
+	test('the exit status printed behind a pipe is the reader of that pipe', () => {
+		expect(
+			checksOf(TYPES_FAILED, ['bunx tsc | grep -c TS2322; echo "exit: $?"', '3\nexit: 0']),
+		).toEqual({ typecheck: 'failed' });
+	});
+});
+
+describe('two checks in one line', () => {
+	test('a passing line takes back an earlier failure of both', () => {
+		const command = 'bun run typecheck && bun run build';
+		expect(checksOf(TYPES_FAILED, BUILD_FAILED, [command, 'built in 3.1s'])).toEqual({});
+		expect(checksOf(TYPES_FAILED, BUILD_FAILED, [command, 'built in 3.1s', 0])).toEqual({
+			build: 'passed',
+			typecheck: 'passed',
+		});
+	});
+
+	test('a failure goes to the check that shows it, or to both when none does', () => {
+		const command = 'bun run typecheck; bun run build';
+		expect(checksOf([command, 'error during build', 1])).toEqual({ build: 'failed' });
+		expect(checksOf([command, 'Exit code 1', 1])).toEqual({
+			build: 'failed',
+			typecheck: 'failed',
+		});
+	});
+});

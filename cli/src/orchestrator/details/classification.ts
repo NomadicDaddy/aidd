@@ -1,6 +1,4 @@
-import type { FinalCheckStatus, FinalCheckSummary, IterationErrorType } from './types.ts';
-
-import { runsSeveralCommands, shellCommands } from './shell-line.ts';
+import type { FinalCheckStatus, IterationErrorType } from './types.ts';
 
 export function classifyErrorText(text: string): IterationErrorType | undefined {
 	if (commandOutputPassed(text)) return undefined;
@@ -83,68 +81,8 @@ export function commandStatusKnown(text: string): boolean {
 	return commandOutputPassed(text) || commandOutputFailed(text);
 }
 
-const scriptRunner = String.raw`(?:bun|npm|pnpm|yarn)\s+run\s+`;
-// The script itself or a part of it, such as `build:frontend`.
-const scriptEnd = String.raw`(?=[\s):]|$)`;
-// A tool by its name or path, by itself or through bunx, npx, bun, node or a package manager.
-const toolRunner = String.raw`(?:(?:bunx|npx|node|bun(?:\s+(?:x|run))?|(?:npm|pnpm|yarn)(?:\s+(?:exec|run))?)(?:\.(?:cmd|exe))?\s+(?:-\S+\s+)*)?(?:\S*[/\\])?`;
-const toolEnd = String.raw`(?:@\S+|\.(?:cmd|exe|js|cjs|mjs))?(?=[\s)]|$)`;
-const checkPatterns: readonly [keyof FinalCheckSummary, RegExp][] = [
-	[
-		'typecheck',
-		new RegExp(`^(?:${scriptRunner}typecheck${scriptEnd}|${toolRunner}tsc${toolEnd})`, 'i'),
-	],
-	[
-		'build',
-		new RegExp(
-			`^(?:${scriptRunner}build${scriptEnd}|${toolRunner}vite${toolEnd}\\s+build\\b)`,
-			'i',
-		),
-	],
-	[
-		'format',
-		new RegExp(`^(?:${scriptRunner}format${scriptEnd}|${toolRunner}prettier${toolEnd})`, 'i'),
-	],
-];
-
-/** The check a shell line runs, by the program and the script each of its commands names. A line
- * that only mentions a check runs none. The full gate counts wherever it is named. */
-export function classifyFinalCheckCommand(command: string): keyof FinalCheckSummary | undefined {
-	if (/\b(?:bun|npm|pnpm|yarn)\s+run\s+smoke:qc\b/i.test(command)) return 'smokeQc';
-	const commands = shellCommands(command);
-	return checkPatterns.find(([, pattern]) => commands.some((part) => pattern.test(part)))?.[0];
-}
-
 export function finalCheckStatusFromOutput(text: string): FinalCheckStatus | undefined {
 	return outputVerdict(text);
-}
-
-const namedFailurePattern = /\bscript "[^"]+" exited with code (?!0\b)\d|\[FAIL\]\s/i;
-
-// How each check names its own failure. The full gate has none: its output names the step that
-// failed inside it, and a missed gate failure costs more than a wrong one.
-const ownFailurePatterns: Partial<Record<keyof FinalCheckSummary, RegExp>> = {
-	build: /(?:\bscript "|\[FAIL\]\s+)build|\bbuild failed\b|\berror during build\b/i,
-	format: /(?:\bscript "|\[FAIL\]\s+)format|\bcode style issues\b|^\[error\] /im,
-	typecheck: /(?:\bscript "|\[FAIL\]\s+)type-?check|\berror TS\d/i,
-};
-
-/** Whether a failed shell line blames another step only: `typecheck; test` whose test failed says
- * nothing about the type check. A failure that names no step belongs to the check, and so does
- * every failure of a line that runs nothing else. */
-export function failureNamesAnotherStep(
-	check: keyof FinalCheckSummary,
-	command: string,
-	text: string,
-): boolean {
-	if (!runsSeveralCommands(command)) return false;
-	return namedFailurePattern.test(text) && showsNoOwnFailure(check, text);
-}
-
-/** Whether the output holds no failure of the check's own. Never true of the full gate. */
-export function showsNoOwnFailure(check: keyof FinalCheckSummary, text: string): boolean {
-	const own = ownFailurePatterns[check];
-	return own !== undefined && !own.test(text);
 }
 
 export function commandMatchesErrorType(command: string, type: IterationErrorType): boolean {

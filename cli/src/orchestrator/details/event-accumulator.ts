@@ -10,22 +10,19 @@ import {
 	writeToolPattern,
 } from 'aidd-shared/orchestrator/details/tool-args';
 
-import type { FinalCheckStatus, FinalCheckSummary, IterationError } from './types.ts';
+import type { FinalCheckSummary, IterationError } from './types.ts';
 
 import {
 	classifyErrorText,
-	classifyFinalCheckCommand,
 	cleanProviderMessage,
 	commandMatchesErrorType,
 	commandOutputFailed,
 	commandStatusKnown,
-	failureNamesAnotherStep,
-	finalCheckStatusFromOutput,
 	isProviderExitFallbackMeta,
 	providerErrorText,
 	requestIdFromProviderText,
-	showsNoOwnFailure,
 } from './classification.ts';
+import { recordFinalChecks } from './final-checks.ts';
 import { eventTextForClassification } from './shared.ts';
 
 // What one iteration's event stream adds up to, one event at a time. The builder dispatches each
@@ -94,46 +91,6 @@ export function recordToolCall(acc: EventAccumulator, event: ToolCallEvent): voi
 	acc.pendingCommand = command;
 }
 
-// A non-zero exit code is a failure. A zero one is the shell line's, not necessarily the gate's
-// (`gate; echo; tail` exits with the tail's status), so the output's own verdict comes first and
-// the zero decides only when the output gives none (Morticia and Roger on deeper's Director run,
-// iteration 038).
-function shellLineStatus(text: string, exitCode: number | undefined): FinalCheckStatus | undefined {
-	if (exitCode !== undefined && exitCode !== 0) return 'failed';
-	return finalCheckStatusFromOutput(text) ?? (exitCode === 0 ? 'passed' : undefined);
-}
-
-function takeBack(
-	acc: EventAccumulator,
-	check: keyof FinalCheckSummary,
-	earlier: FinalCheckStatus,
-): void {
-	if (acc.finalChecks[check] === earlier) delete acc.finalChecks[check];
-}
-
-// A result that answers a final-check command records that check's status.
-function recordFinalCheck(
-	acc: EventAccumulator,
-	command: string,
-	text: string,
-	exitCode: number | undefined,
-): void {
-	acc.pendingCommand = undefined;
-	const check = classifyFinalCheckCommand(command);
-	if (check === undefined) return;
-	const status = shellLineStatus(text, exitCode);
-	if (status === undefined) {
-		// Claude Code sends no exit code for a command that worked, so this may be the green run
-		// after a repair. It proves no pass, but the earlier failure no longer holds.
-		if (showsNoOwnFailure(check, text)) takeBack(acc, check, 'failed');
-	} else if (status === 'passed' || !failureNamesAnotherStep(check, command, text)) {
-		acc.finalChecks[check] = status;
-	} else {
-		// The check may have run and passed, or not run at all, so an earlier pass no longer holds.
-		takeBack(acc, check, 'passed');
-	}
-}
-
 // Failed by its exit code, or, with no exit code, by output that reads as a failure or by a
 // diagnostic of the kind the command produces.
 function commandFailed(
@@ -171,7 +128,8 @@ export function recordToolResult(acc: EventAccumulator, event: ToolResultEvent):
 	const errorType = classifyErrorText(text);
 	const failed = commandFailed(text, event.exitCode, resultCommand, errorType);
 	if (resultCommand !== undefined) {
-		recordFinalCheck(acc, resultCommand, text, event.exitCode);
+		acc.pendingCommand = undefined;
+		recordFinalChecks(acc.finalChecks, resultCommand, text, event.exitCode);
 		const verdictKnown = event.exitCode !== undefined || commandStatusKnown(text);
 		recordCommandVerdict(acc, resultCommand, failed, verdictKnown);
 	}

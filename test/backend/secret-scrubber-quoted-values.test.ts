@@ -143,13 +143,31 @@ describe('a secret in quotes, a cookie in JSON and a name in camel case', () => 
 		}
 	});
 
-	test.each(['token:"a":', 'aB', 'a-', 'token="', "x='", 'aSecret', '\\"'])(
-		'a long line of %j is read in one pass',
+	// A value behind the name that another one ends with is still arriving, too.
+	test.each(['token=\\"a ', 'token="a\\"', "token='a "])(
+		'a long stream of %j is not held back as a whole',
 		(unit) => {
-			const text = unit.repeat(Math.ceil(400_000 / unit.length));
 			const startedAt = performance.now();
-			scrubSecrets(text);
-			expect(performance.now() - startedAt).toBeLessThan(5_000);
+			scrubInPieces(unit.repeat(100_000), 4_000);
+			expect(performance.now() - startedAt).toBeLessThan(2_000);
 		},
 	);
+
+	test.each([
+		"token='a b' ",
+		'{"password":"a b","n":1},',
+		"token='a ",
+		'token:"a":',
+		'aB',
+		'a-',
+		'token="',
+		"x='",
+		'aSecret',
+		'\\"',
+	])('a long line of %j is read in one pass', (unit) => {
+		const text = unit.repeat(Math.ceil(400_000 / unit.length));
+		const startedAt = performance.now();
+		scrubSecrets(text);
+		expect(performance.now() - startedAt).toBeLessThan(1_000);
+	});
 });

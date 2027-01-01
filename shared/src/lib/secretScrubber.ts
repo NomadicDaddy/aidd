@@ -1,6 +1,6 @@
 import { findAuthorizationHeaders } from './authorizationHeader.ts';
 import { scanCurl } from './curlUser.ts';
-import { endOverNextSecret } from './nextSecret.ts';
+import { goOverNextSecret } from './nextSecret.ts';
 import { findQuotedSecrets } from './quotedSecret.ts';
 import { type CredentialSpan, WORD_START } from './quotedText.ts';
 import { SECRET_FIELD, SECRET_NAME, SECRET_REDACTED, SECRET_RULES } from './secretRules.ts';
@@ -17,14 +17,12 @@ const HEADER_END_LENGTH = 64;
 function addCredential(found: CredentialSpan[], text: string, span: CredentialSpan): void {
 	const last = found.at(-1);
 	if (!last || span.start >= last.end) {
-		found.push({ ...span, end: endOverNextSecret(text, span) });
+		found.push({ ...span, ...goOverNextSecret(text, span) });
 		return;
 	}
 	const isCovered = last.isOpen || (!span.isOpen && span.end <= last.end);
 	if (isCovered) return;
-	last.end = endOverNextSecret(text, span);
-	last.isOpen = span.isOpen;
-	last.lead = span.lead;
+	Object.assign(last, goOverNextSecret(text, span));
 }
 
 /**

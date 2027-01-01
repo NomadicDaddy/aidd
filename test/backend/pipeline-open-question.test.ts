@@ -11,12 +11,13 @@ import type {
 	SessionSending,
 } from '../../backend/src/types.ts';
 
-import { runs } from '../../backend/src/db/schema.ts';
+import { pipelineSessions, runs } from '../../backend/src/db/schema.ts';
+import { NOT_PREPARED } from '../../backend/src/services/pipeline/claimedSession.ts';
 import { sendSessionBack } from '../../backend/src/services/pipeline/sessionSendBack.ts';
 import { REWORK_RECIPE } from '../../backend/src/services/pipeline/sessionWork.ts';
 import { record, recordPath } from '../cli/_helpers/held-session-fixture.ts';
 import { put } from '../cli/_helpers/publishing-fixture.ts';
-import { writeRunQuestion } from '../../shared/src/runs/run-question.ts';
+import { markRunAnswered, writeRunQuestion } from '../../shared/src/runs/run-question.ts';
 import { parkedWorkNote } from '../../shared/src/runs/parked-work.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 import {
@@ -58,6 +59,22 @@ const report = (
 	h: HeldPipeline,
 	{ id }: Pick<PipelineSessionRow, 'id'>,
 ): Promise<PipelineSessionReport | undefined> => h.pipelineService.getReport(id);
+
+/** Claim a session for an answer for real, with a preparation of the test's own. */
+function launchAnswer(
+	h: HeldPipeline,
+	beforeStart: (id: string) => Promise<void>,
+): Promise<unknown> {
+	return h.pipelineService.launchRecipe({
+		beforeStart,
+		hold: true,
+		initiator: 'operator',
+		launcher: TEST_LAUNCHER,
+		parameters: { points: 'An answer' },
+		projectDir: h.projectDir,
+		recipeId: REWORK_RECIPE,
+	});
+}
 
 async function park(h: HeldPipeline): Promise<void> {
 	await put(h.projectDir, recordPath('one'), record('one', 'waiting_approval'));
@@ -131,9 +148,11 @@ describe('a question without held work', () => {
 	test('leads to the new session even when the panel stops right after starting it', async () => {
 		await withAsked(async (h, session) => {
 			const request = { head: null, points: [ANSWER], settled: [] };
+			const started = 'pipe_started';
+			await h.db.insert(pipelineSessions).values({ ...session, id: started });
 			const launch = {
 				launchRecipe: async ({ beforeStart }: LaunchPipelineInput): Promise<never> => {
-					await beforeStart?.('pipe_started');
+					await beforeStart?.(started);
 					throw new Error('the panel stopped');
 				},
 			};
@@ -145,9 +164,45 @@ describe('a question without held work', () => {
 				session,
 			});
 			await expect(sending).rejects.toThrow('the panel stopped');
-			expect((await report(h, session))?.asked?.answeredBy).toBe('pipe_started');
+			expect((await report(h, session))?.asked?.answeredBy).toBe(started);
 			expect(await answer(h, session)).toMatchObject({ refusal: 'session-open' });
 			expect(h.runs.requests).toHaveLength(1);
+		});
+	}, 60_000);
+
+	test('stays open when the new session could only be prepared in part', async () => {
+		await withAsked(async (h, session) => {
+			const starting = launchAnswer(h, async (id) => {
+				await markRunAnswered(h.projectDir, 'run_1', id);
+				throw new Error('the disk is full');
+			});
+			await expect(starting).rejects.toThrow('the disk is full');
+			expect(await h.db.select().from(pipelineSessions)).toHaveLength(1);
+			const shown = await report(h, session);
+			expect(shown?.session.outcome?.kind).toBe('waits_for_decision');
+			expect(shown?.asked?.question).toEqual(ASKED);
+			expect(await answer(h, session)).toMatchObject({ refusal: null });
+			await launched(h, 2);
+		});
+	}, 60_000);
+
+	test('is asked again when the panel stopped before the new session was prepared', async () => {
+		await withAsked(async (h, session) => {
+			const prepared = Promise.withResolvers<string>();
+			void launchAnswer(h, (id) => {
+				prepared.resolve(id);
+				return new Promise(() => undefined);
+			});
+			const unprepared = await prepared.promise;
+			await h.pipelineService.resumeStaleSessions();
+			expect(await rowOf(h, unprepared)).toMatchObject({
+				errorMessage: NOT_PREPARED,
+				status: 'failed',
+			});
+			expect(h.runs.requests).toHaveLength(1);
+			expect((await report(h, session))?.asked?.question).toEqual(ASKED);
+			expect(await answer(h, session)).toMatchObject({ refusal: null });
+			await launched(h, 2);
 		});
 	}, 60_000);
 

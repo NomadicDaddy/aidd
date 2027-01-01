@@ -4,7 +4,6 @@ import { deriveSessionOutcome } from 'aidd-shared/pipeline/sessionOutcome';
 import { type SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import { heldWorktrees } from 'aidd-shared/runs/held-session';
 import { parkedRecords } from 'aidd-shared/runs/parked-work';
-import { runAnsweredBy } from 'aidd-shared/runs/run-question';
 import { asc, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -12,6 +11,7 @@ import type { PipelineSessionRow } from './types.ts';
 
 import { pipelineStepResults, runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
+import { answeredBy } from './answeredBy.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { speaksFor } from './sessionWork.ts';
 import { settledRecordLookup } from './settledRecords.ts';
@@ -86,11 +86,12 @@ export function stoppedForDecision({
 
 // A run whose question was answered waits for nobody, whatever its record still says.
 async function asWaiting(
+	db: WebDatabase,
 	projectPath: string,
 	run: SessionRun,
 	askedSince: number,
 ): Promise<{ lapsed: boolean } & SessionRun> {
-	if (stoppedForDecision(run) && (await runAnsweredBy(projectPath, run.id)) !== undefined)
+	if (stoppedForDecision(run) && (await answeredBy(db, projectPath, run.id)) !== undefined)
 		return { ...run, lapsed: true, summary: null };
 	return { ...run, lapsed: run.startedAt < askedSince };
 }
@@ -128,7 +129,7 @@ export async function loadSessionOutcomes(
 	for (const session of ended) {
 		const own = sessionRuns.filter((run) => run.sessionId === session.id);
 		const standing = await Promise.all(
-			own.map((run) => asWaiting(session.projectPath, run, askedSince)),
+			own.map((run) => asWaiting(db, session.projectPath, run, askedSince)),
 		);
 		const named = standing.flatMap((run) => parkedRecords(run.summary)).map(({ id }) => id);
 		const outcome = deriveSessionOutcome({

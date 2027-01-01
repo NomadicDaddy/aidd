@@ -25,7 +25,7 @@ import { canonicalProjectPath } from '../../paths.ts';
 import { recordDataMovement } from '../dataMovementTrace.ts';
 import { SKILL_RECIPE_PREFIX } from '../recipeService.ts';
 import { scheduledNoProjectDirFor } from '../scheduled/noProjectDir.ts';
-import { beginClaimed } from './claimedSession.ts';
+import { beginClaimed, NOT_PREPARED } from './claimedSession.ts';
 import { parseSessionParameters, resolveParameters } from './helpers.ts';
 import { checkRecipeLaunch } from './launchChecks.ts';
 import { normalizeLaunchTarget, resumedLaunch } from './launchTarget.ts';
@@ -121,6 +121,7 @@ export class LaunchService {
 		const claim = await this.commands.startPipelineSessionIfProjectIdle({
 			values: {
 				currentStepIndex: 0,
+				errorMessage: input.beforeStart ? NOT_PREPARED : null,
 				hold: hold ? 'open' : null,
 				id: sessionId,
 				initiator: input.initiator,

@@ -20,7 +20,7 @@ import { heldTask } from './heldTasks.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { resumedLaunch } from './launchTarget.ts';
 import { openQuestion } from './openQuestion.ts';
-import { markAnswered, sessionQuestion } from './sessionQuestion.ts';
+import { markAnswered, sessionQuestion, stoppedRuns } from './sessionQuestion.ts';
 import { REWORK_RECIPE, sessionWork, type SessionWork, workedOn } from './sessionWork.ts';
 
 interface Refusal {
@@ -68,8 +68,10 @@ function opener(
 		};
 		if (tasks !== undefined) {
 			await writeSentRound(projectDir, sent);
-			await markAnswered(db, session, sessionId);
-			return markRunAnswered(projectDir, heldRun, sessionId);
+			const own = await stoppedRuns(db, session.id);
+			for (const run of new Set([heldRun, ...own.map(({ id }) => id)]))
+				await markRunAnswered(projectDir, run, sessionId);
+			return;
 		}
 		if (head === null)
 			throw new HoldNotOpened({

@@ -5,7 +5,7 @@ import type { SentRound } from 'aidd-shared/runs/sent-points';
 
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { parkedRecords } from 'aidd-shared/runs/parked-work';
-import { readRunQuestion, runAnsweredBy, type RunQuestion } from 'aidd-shared/runs/run-question';
+import { readRunQuestion, type RunQuestion } from 'aidd-shared/runs/run-question';
 import { readAnswerRound } from 'aidd-shared/runs/sent-points-file';
 import { QUESTION_POINT } from 'aidd-shared/runs/sent-rules';
 import { eq } from 'drizzle-orm';
@@ -16,6 +16,7 @@ import type { PipelineSessionRow } from './types.ts';
 
 import { runs } from '../../db/schema.ts';
 import { scrubSecrets } from '../secretScrubber.ts';
+import { answeredBy } from './answeredBy.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { loadSessionOutcomes } from './sessionOutcomes.ts';
 import { sessionQuestion, stoppedRuns } from './sessionQuestion.ts';
@@ -105,9 +106,8 @@ export async function openQuestion(
 	const asked = await asking(db, session);
 	if (asked === undefined) return undefined;
 	const known = { ...asked, tasks: await titles(projectPath, asked.records) };
-	const answeredBy = await runAnsweredBy(projectPath, asked.run);
-	if (answeredBy !== undefined && answeredBy !== id)
-		return { ...known, answeredBy, question: null };
+	const next = await answeredBy(db, projectPath, asked.run);
+	if (next !== undefined && next !== id) return { ...known, answeredBy: next, question: null };
 	const question = await standingQuestion(db, session, asked.round);
 	return question === null ? undefined : { ...known, answeredBy: null, question };
 }

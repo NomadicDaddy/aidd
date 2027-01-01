@@ -27,6 +27,7 @@ import type { TelemetryService } from './telemetryService.ts';
 
 import { webLogger } from '../logger.ts';
 import { BroadcastService } from './pipeline/broadcastService.ts';
+import { NOT_PREPARED } from './pipeline/claimedSession.ts';
 import { LaunchService } from './pipeline/launchService.ts';
 import { ReportBuilder } from './pipeline/reportBuilder.ts';
 import { SessionLifecycle } from './pipeline/sessionLifecycle.ts';
@@ -204,6 +205,7 @@ export class PipelineService {
 	private async classifySessionForResume(
 		session: PipelineSessionRow,
 	): Promise<{ fail: string } | Awaited<ReturnType<SessionLifecycle['deriveResumeResolution']>>> {
+		if (session.errorMessage === NOT_PREPARED) return { fail: NOT_PREPARED };
 		try {
 			await this.recipeService.readRecipe(session.recipeId);
 		} catch (err) {

@@ -17,6 +17,7 @@ All notable public aidd releases are documented here.
     - A changelog entry of the run that writes about scenarios gets a line saying what was put back, so it no longer claims a correction that was undone.
 - Improved credential redaction in logs, run records and session reports for malformed `Authorization` headers, headers without a token, and repeated `Bearer` prefixes.
 - A run's summary is no longer lost when the last line of the project's run history was cut off and has no line break. It now starts on a line of its own.
+- A run that ended without a word no longer shows as running when its heartbeat file is gone and its process number now belongs to another program. The panel compares the program's start time and ends the run with that reason, so its project is free again. The other program isn't touched.
 
 ## [3.15.0] - 2026-12-31
 

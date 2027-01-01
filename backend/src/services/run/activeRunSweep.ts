@@ -1,5 +1,5 @@
 import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
-import { CLI_ACTIVE_RUN_STALE_MS } from 'aidd-shared/metadata/active-runs';
+import { CLI_ACTIVE_RUN_STALE_MS, runProcessLiveness } from 'aidd-shared/metadata/active-runs';
 import { inArray } from 'drizzle-orm';
 
 import type { HeartbeatWriteOutcome } from '../../db/commands.ts';
@@ -47,6 +47,30 @@ export function missingHeartbeatVerdict(
 	return run.pid === null ? 'unknown' : 'alive';
 }
 
+/** Added to the reason of a run whose process number was given to another program. */
+const REUSED_PID_NOTE = ' Its process number now belongs to another program.';
+
+/**
+ * The verdict above once the file is known to be missing, with the process behind a live pid compared
+ * with the one the run started. On Windows that reads the whole process table, so it is left for the
+ * rare run without a file. Only a start time that differs ends the run: one that wasn't recorded or
+ * can't be read keeps it, and so does a process that ends just now, which may have left its end.
+ * @param run - The run row's recorded process.
+ * @param run.pid - The recorded pid, or null before the first heartbeat.
+ * @param run.pidStartId - The start time recorded beside the pid, or null.
+ * @param verdict - What missingHeartbeatVerdict said before the file was looked for.
+ * @returns The verdict, and what it adds to the reason of a run that is ended.
+ */
+export async function confirmMissingHeartbeat(
+	run: { pid: null | number; pidStartId: null | string },
+	verdict: MissingHeartbeatVerdict,
+): Promise<{ note: string; verdict: MissingHeartbeatVerdict }> {
+	const kept = { note: '', verdict };
+	if (verdict !== 'alive' || run.pid === null) return kept;
+	if ((await runProcessLiveness(run.pid, run.pidStartId)) !== 'dead') return kept;
+	return isProcessPossiblyAlive(run.pid) ? { note: REUSED_PID_NOTE, verdict: 'dead' } : kept;
+}
+
 const reportedLiveWithoutHeartbeat = new Set<string>();
 
 /**
@@ -67,7 +91,7 @@ export function reportLiveWithoutHeartbeat(runId: string, verdict: MissingHeartb
  * Periodic in-session sweep for active rows without a heartbeat file. Above all it ends a run whose
  * process died before it ever wrote one: HeartbeatWatcher can't see such a run, so its row would
  * stay 'running' until the next web restart. It can also be the first to meet a run that lost its
- * file later. Only a recorded pid that is gone ends a run here (missingHeartbeatVerdict).
+ * file later. Only a recorded process that is gone ends a run here (confirmMissingHeartbeat).
  * @param ctx - The run service's context.
  * @param watchers - The live heartbeat watchers. A run whose end one of them has read is left to it:
  *   its write failed, and ending the run here would replace the real result.
@@ -87,11 +111,12 @@ export async function sweepOrphanedRuns(
 		// A heartbeat file means the CLI registered itself; HeartbeatWatcher owns every
 		// transition from there (resume, terminalize, stale-fail). Never second-guess it.
 		// The verdict comes first, so that a run which wrote its end and then exited is still found.
-		const verdict = missingHeartbeatVerdict(run, now);
+		const firstVerdict = missingHeartbeatVerdict(run, now);
 		// One that can't be read now is still there, and the next sweep looks again.
 		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		if (heartbeat) continue;
 		if ([...watchers.values()].some((watcher) => watcher.holdsEnd(run.id))) continue;
+		const { note, verdict } = await confirmMissingHeartbeat(run, firstVerdict);
 		if (verdict === 'starting') continue;
 		// A run that has written heartbeats lost its file on the way. HeartbeatWatcher logs that, and
 		// the reason has to say so: a run booked as never seen can be hidden from the history.
@@ -100,7 +125,10 @@ export async function sweepOrphanedRuns(
 			if (!hadHeartbeat) reportLiveWithoutHeartbeat(run.id, verdict);
 			continue;
 		}
-		const { errorMessage, stopReason } = hadHeartbeat ? REMOVED_HEARTBEAT : NEVER_STARTED;
+		const { errorMessage: reason, stopReason } = hadHeartbeat
+			? REMOVED_HEARTBEAT
+			: NEVER_STARTED;
+		const errorMessage = reason + note;
 		let outcome: HeartbeatWriteOutcome;
 		try {
 			outcome = await withSqliteRetry(

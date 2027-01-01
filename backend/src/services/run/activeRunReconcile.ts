@@ -17,7 +17,11 @@ import {
 	type ResumeRunInfo,
 	terminalStatusFromHeartbeat,
 } from './activeRunHeartbeatFile.ts';
-import { missingHeartbeatVerdict, reportLiveWithoutHeartbeat } from './activeRunSweep.ts';
+import {
+	confirmMissingHeartbeat,
+	missingHeartbeatVerdict,
+	reportLiveWithoutHeartbeat,
+} from './activeRunSweep.ts';
 import { reapDeadRunWorktree } from './deadRunWorktree.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
 import {
@@ -53,7 +57,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 	let terminalizedCount = 0;
 	for (const run of staleRuns) {
 		// The verdict comes first, so that a run which wrote its end and then exited is still found.
-		const verdict = missingHeartbeatVerdict(run, now);
+		const firstVerdict = missingHeartbeatVerdict(run, now);
 		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		const isAuditMode = run.mode === 'audit';
 		if (heartbeat === 'unreadable') {
@@ -65,10 +69,11 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 			// A detached child between spawn and its first heartbeat looks exactly like this. Failing
 			// it here marked the row failed and reaped its worktree while the child ran on, so its
 			// real outcome was lost and its ceiling slot was handed to another run. The same verdict
-			// as the in-session sweep decides: only a recorded pid that is gone (ESRCH) fails the row.
+			// as the in-session sweep decides: only a recorded process that is gone fails the row.
 			// Past the window, a live or null pid is left running and shown as "No heartbeat since
 			// start" (design revisions 6 and 7).
 			const hadHeartbeat = run.heartbeatAt !== null;
+			const { note, verdict } = await confirmMissingHeartbeat(run, firstVerdict);
 			if (verdict !== 'dead') {
 				// A run that has written heartbeats lost its file on the way. Its project is watched, so
 				// that the run and its log are followed again as soon as the file is back.
@@ -77,7 +82,10 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 				continue;
 			}
 			// A run booked as never seen can be hidden from the history, so the reason has to be right.
-			const { errorMessage, stopReason } = hadHeartbeat ? REMOVED_HEARTBEAT : NEVER_SEEN;
+			const { errorMessage: reason, stopReason } = hadHeartbeat
+				? REMOVED_HEARTBEAT
+				: NEVER_SEEN;
+			const errorMessage = reason + note;
 			await withSqliteRetry(
 				() =>
 					ctx.db

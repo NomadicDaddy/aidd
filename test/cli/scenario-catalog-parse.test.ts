@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import {
 	addedLines,
 	documentedScenarioChanges,
+} from '../../cli/src/orchestrator/run/scenario-catalog-changelog.ts';
+import {
 	findScenarioLosses,
 	parseScenarios,
 } from '../../cli/src/orchestrator/run/scenario-catalog-parse.ts';

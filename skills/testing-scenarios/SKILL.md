@@ -238,8 +238,9 @@ aidd-local `spernakit-tester` skill only when the target is Spernakit or derived
   "Corrected or retired scenarios:" line, one `- {old number}: {what changed}, because {source}`
   item each, with both the change and the source filled in. In a table catalogue, the row's first
   cell stands in for the number. For a journey heading such as `## J21 — Title` or `## J1-title`, it is
-  the letter and number alone (`J21`), never with the title. aidd restores the catalogue when a scenario is gone or its text
-  changed beyond rewrapping without such an item, and keeps the rejected version under
+  the letter and number alone (`J21`), never with the title. aidd puts a scenario back when it is gone or its text
+  changed beyond rewrapping without such an item, or the whole catalogue when scenarios were
+  renumbered or a number is used twice, and keeps the run's version under
   `.aidd/reports/artifact-refresh/`.
 - **Never invoke another skill from within this skill.** Scenario generation is a pure authoring task.
 - **Do not create `.aidd/` directories.** If the target app has no `.aidd/`, abort with an error.

@@ -71,10 +71,14 @@ can list its other journeys in a table outside those sections, and each row that
 Each is compared with its own earlier text. It counts as dropped when its number or name
 is gone, or when its text changed in any way other than rewrapping. If the run's
 `.aidd/CHANGELOG.md` entry doesn't list that scenario, with what changed and the source reason,
-under a "Corrected or retired scenarios:" line, aidd puts the earlier catalog back. It first
-saves the changed one under `.aidd/reports/artifact-refresh/`, so nothing is lost, including an
-edit someone else made while the run was going. The run summary names each scenario that caused
-the restore. A catalog in a format aidd can't read scenarios from, or one it fails to read, is
+under a "Corrected or retired scenarios:" line, aidd puts that scenario back as it was. The run's new
+scenarios, and its changes to others that are listed, stay. Every run is told that form before it
+writes. aidd puts the whole earlier catalog back only when it can't tell the two versions' scenarios
+apart safely, for example when the run renumbered them or used a number twice. It first saves the
+run's version under `.aidd/reports/artifact-refresh/`, so nothing is lost, including an edit someone
+else made while the run was going. The run summary names each scenario that was put back and the saved
+file, and says when the whole catalog went back. If the run wrote about scenarios in its changelog
+entry, aidd adds a line there that says the same. A catalog in a format aidd can't read scenarios from, or one it fails to read, is
 never passed: the run summary says it was not checked.
 
 ### Changing records by hand: `aidd records`

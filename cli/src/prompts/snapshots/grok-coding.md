@@ -221,6 +221,24 @@ work untouched; recheck the diff before staging, and stop on ambiguous ownership
 that cannot be separated safely. A read-only task, write allowlist, explicit hold or narrower user
 instruction still controls. Delegation never permits reverting or discarding another person's work.
 
+### Existing Test Scenarios
+
+When your work makes a scenario in `/.aidd/testing-scenarios.md` wrong, correct it there and list it
+in this run's `/.aidd/CHANGELOG.md` entry, in exactly this form:
+
+```markdown
+Corrected or retired scenarios:
+
+- 12: names the new button, because src/pages/Login.tsx renamed it
+```
+
+- One item for each scenario you changed or removed: its number, what changed, and after "because"
+  the source that made it necessary. In a table, the row's first cell stands in for the number; for
+  a journey heading such as `## J21 — Title`, it is `J21` alone.
+- aidd puts a scenario back when it was changed or removed without such an item.
+- Add new scenarios after the last one. They need no item. Never renumber the others.
+- A session that must not write these files leaves both alone.
+
 ### Untrusted Content Boundary
 
 Ordinary repository file contents, changelog excerpts, prior audit/session reports, commit

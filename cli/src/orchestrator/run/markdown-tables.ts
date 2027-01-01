@@ -18,10 +18,10 @@ function tableRow(lines: readonly string[], index: number): [string, string] | u
 	return [id, cells.slice(1).join(' | ')];
 }
 
-/** Every data row in the lines, as `tableRow` reads them. */
-export function tableRows(lines: readonly string[]): [string, string][] {
+/** Every data row in the lines, as `tableRow` reads them, with the index of its line. */
+export function tableRows(lines: readonly string[]): [string, string, number][] {
 	return lines.flatMap((_, index) => {
 		const row = tableRow(lines, index);
-		return row === undefined ? [] : [row];
+		return row === undefined ? [] : [[...row, index] as [string, string, number]];
 	});
 }

@@ -4,19 +4,17 @@ import { join } from 'node:path';
 
 import type { OrchestratorDeps, RunAccumulator } from './types.ts';
 
-import {
-	documentedScenarioChanges,
-	findScenarioLosses,
-	parseScenarios,
-	type ScenarioLoss,
-} from './scenario-catalog-parse.ts';
+import { documentedScenarioChanges, withScenarioNote } from './scenario-catalog-changelog.ts';
+import { putScenariosBack } from './scenario-catalog-merge.ts';
+import { findScenarioLosses, parseScenarios, type ScenarioLoss } from './scenario-catalog-parse.ts';
 
 // An agent edits `.aidd/testing-scenarios.md` directly, so the rule that a refresh keeps every
 // existing scenario (refresh-project-artifacts step 5, testing-scenarios' augment mode) is enforced
 // here rather than only requested. Artifact runs that rewrote the catalogue dropped named flags,
 // values, exit codes and acceptance checks while still reporting a clean refresh (Steward #72805).
 // A scenario may still be corrected or retired, but only with a "Corrected or retired" item in the
-// run's `.aidd/CHANGELOG.md` entry that names it and gives the source reason.
+// run's `.aidd/CHANGELOG.md` entry that names it and gives the source reason. Without one, only that
+// scenario is put back; the whole catalogue is, when the two versions can't be told apart safely.
 
 export const scenarioCatalogRestoredMarker = 'scenario_catalog_restored:';
 export const scenarioCatalogUncheckedMarker = 'scenario_catalog_unchecked:';
@@ -31,9 +29,17 @@ export interface ScenarioCatalogSnapshot {
 	error?: string;
 }
 
-/** What the guard did about one iteration: put the catalogue back, or could not check it. */
+/** What the guard did about one iteration: put scenarios back, or could not check the catalogue. */
 export type ScenarioCatalogFinding =
-	| { archive: string; kind: 'restored'; losses: ScenarioLoss[] }
+	| {
+			archive: string;
+			kind: 'restored';
+			losses: ScenarioLoss[];
+			/** Set when the changelog entry could not be told what was put back. */
+			noteError?: string;
+			/** True when the whole catalogue was put back, not only the lost scenarios. */
+			whole: boolean;
+	  }
 	| { kind: 'unchecked'; reason: string };
 
 async function readOptional(path: string): Promise<null | string> {
@@ -81,10 +87,10 @@ async function keepRejectedCatalog(
 }
 
 /**
- * Put the catalogue back when an iteration dropped or changed a scenario without documenting it,
- * keeping the rejected version under `.aidd/reports/artifact-refresh/` so its additions can be
- * reconciled. A catalogue whose format the parser reads no scenarios from fails closed as
- * unchecked instead of passing. Returns undefined when there was nothing to report.
+ * Put a scenario back when an iteration dropped or changed it without documenting it, keeping the
+ * run's version of the catalogue under `.aidd/reports/artifact-refresh/` so nothing is lost. A
+ * catalogue whose format the parser reads no scenarios from fails closed as unchecked instead of
+ * passing. Returns undefined when there was nothing to report.
  */
 export async function checkScenarioCatalog(
 	projectDir: string,
@@ -125,8 +131,39 @@ async function restoreUndocumentedLosses(
 		now.catalog === null
 			? '(deleted)'
 			: await keepRejectedCatalog(projectDir, runId, now.catalog);
-	await writeFile(metadataPath(projectDir, CATALOG), catalog);
-	return { archive, kind: 'restored', losses };
+	const merged =
+		now.catalog === null
+			? undefined
+			: putScenariosBack(catalog, now.catalog, new Set(losses.map((loss) => loss.id)));
+	await writeFile(metadataPath(projectDir, CATALOG), merged ?? catalog);
+	const finding = { archive, kind: 'restored', losses, whole: merged === undefined } as const;
+	const noteError = await noteInChangelog(projectDir, changelog, now.changelog, finding);
+	return noteError === undefined ? finding : { ...finding, noteError };
+}
+
+type Restored = Extract<ScenarioCatalogFinding, { kind: 'restored' }>;
+
+/** Say in the run's own changelog entry what was put back. Returns why that failed, if it did. */
+async function noteInChangelog(
+	projectDir: string,
+	before: null | string,
+	after: null | string,
+	finding: Restored,
+): Promise<string | undefined> {
+	if (after === null) return undefined;
+	const ids = finding.losses.map((loss) => loss.id).join(', ');
+	const what = finding.whole ? 'the whole earlier catalog back, because of' : 'back';
+	const note =
+		`**Taken back by aidd:** it put ${what} scenario ${ids} in \`.aidd/testing-scenarios.md\`, ` +
+		`since the change was not listed with its reason. This run's version: \`${finding.archive}\`.`;
+	const text = withScenarioNote(before, after, note);
+	if (text === undefined) return undefined;
+	try {
+		await writeFile(metadataPath(projectDir, CHANGELOG), text);
+		return undefined;
+	} catch (err) {
+		return err instanceof Error ? err.message : String(err);
+	}
 }
 
 function describeLoss(loss: ScenarioLoss): string {
@@ -138,10 +175,19 @@ function describeFinding(finding: ScenarioCatalogFinding): string {
 	if (finding.kind === 'unchecked') {
 		return `${scenarioCatalogUncheckedMarker} .aidd/testing-scenarios.md was not checked: ${finding.reason}`;
 	}
+	const done = finding.whole
+		? 'put the whole .aidd/testing-scenarios.md back, since its parts could not be told apart ' +
+			'safely, after undocumented scenario losses'
+		: 'put only these scenarios back in .aidd/testing-scenarios.md and kept the rest of the ' +
+			"run's version, after undocumented scenario losses";
+	const noteError =
+		finding.noteError === undefined
+			? ''
+			: `; .aidd/CHANGELOG.md could not be told (${finding.noteError})`;
 	return (
-		`${scenarioCatalogRestoredMarker} restored .aidd/testing-scenarios.md after undocumented ` +
-		`scenario losses: ${finding.losses.map(describeLoss).join('; ')}; rejected catalog kept ` +
-		`at ${finding.archive}`
+		`${scenarioCatalogRestoredMarker} ${done}: ` +
+		`${finding.losses.map(describeLoss).join('; ')}; the run's version is kept ` +
+		`at ${finding.archive}${noteError}`
 	);
 }
 
@@ -157,10 +203,11 @@ function findingNote(finding: ScenarioCatalogFinding): string {
 		);
 	}
 	return (
-		'**aidd restored `.aidd/testing-scenarios.md` after the last iteration** because existing ' +
-		`scenarios were dropped or changed without a documented reason: ` +
-		`${finding.losses.map(describeLoss).join('; ')}. Your version is kept at ` +
-		`\`${finding.archive}\`.\n\n` +
+		`**aidd put ${finding.whole ? 'the whole earlier `.aidd/testing-scenarios.md`' : 'scenarios'} ` +
+		'back after the last iteration** because existing scenarios were dropped or changed without ' +
+		`a documented reason: ${finding.losses.map(describeLoss).join('; ')}. ` +
+		`${finding.whole ? 'Your new scenarios went with it' : 'Everything else you wrote there stays'}. ` +
+		`Your version is kept at \`${finding.archive}\`.\n\n` +
 		'- Keep every existing scenario word for word, and append new ones after the last one.\n' +
 		"- To correct or retire one, list it in this run's `.aidd/CHANGELOG.md` entry under a " +
 		'"Corrected or retired scenarios:" line, as ' +

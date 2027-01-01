@@ -1,5 +1,5 @@
-// Pure parsing for scenario-catalog-guard: read a testing-scenarios.md catalogue, find the existing
-// scenarios a new version drops or changes, and find the ones the run's changelog entry documents.
+// Pure parsing for scenario-catalog-guard: read a testing-scenarios.md catalogue, and find the
+// existing scenarios a new version drops or changes.
 // A change to how catalogues are keyed runs `bun run check:scenario-catalogs` over the fleet first.
 
 import { markFences } from './markdown-fences.ts';
@@ -13,15 +13,40 @@ export interface ScenarioLoss {
 	lostValues: string[];
 }
 
+/** One scenario as a catalogue holds it: its lines run from `start` up to, not including, `end`. */
+export interface ScenarioEntry {
+	end: number;
+	id: string;
+	start: number;
+	/** Its text without the id, whitespace collapsed. */
+	text: string;
+}
+
 const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim();
-const keyOf = (id: string): string => collapse(id).toLowerCase();
+/** A scenario id as the guard compares it: whitespace collapsed, lower case. */
+export const keyOf = (id: string): string => collapse(id).toLowerCase();
 
 // `N. text`, then any indented continuation lines.
 const NUMBERED_ITEM = /^(\d+)\.[ \t]+(.*(?:\r?\n[ \t]+\S.*)*)/gm;
 
-function numberedItems(text: string): [string, string][] {
-	return [...text.matchAll(NUMBERED_ITEM)].map((match) => [match[1] ?? '', match[2] ?? '']);
+const entry = (id: string, text: string, start: number, end: number): ScenarioEntry => ({
+	end,
+	id: keyOf(id),
+	start,
+	text: collapse(text),
+});
+
+const lineCount = (text: string): number => text.split('\n').length;
+
+function numberedItems(text: string): ScenarioEntry[] {
+	return [...text.matchAll(NUMBERED_ITEM)].map((match) => {
+		const start = lineCount(text.slice(0, match.index)) - 1;
+		return entry(match[1] ?? '', match[2] ?? '', start, start + lineCount(match[0]));
+	});
 }
+
+const rowEntries = (lines: readonly string[]): ScenarioEntry[] =>
+	tableRows(lines).map(([id, rest, line]) => entry(id, rest, line, line + 1));
 
 // `## N. Title`: a catalogue that numbers its scenarios as headings (farwake, g5), each with its own
 // steps that restart at 1. `#### Scenario 1.2: Title` at any level is the same thing with a dotted
@@ -40,6 +65,7 @@ interface Section {
 	journey: boolean;
 	level: number;
 	parts: string[];
+	start: number;
 }
 
 /** A heading line's level (its count of `#`), or 0 for a line that is not a heading. */
@@ -47,13 +73,13 @@ function headingLevel(line: string): number {
 	return HEADING.exec(line)?.[1]?.length ?? 0;
 }
 
-function journeySection(title: string, level: number): Section | undefined {
+function journeySection(title: string, level: number): Omit<Section, 'start'> | undefined {
 	const match = JOURNEY_TITLE.exec(title);
 	if (match === null) return undefined;
 	return { id: match[1] ?? '', journey: true, level, parts: [match[2] ?? ''] };
 }
 
-function numberedSection(title: string, level: number): Section | undefined {
+function numberedSection(title: string, level: number): Omit<Section, 'start'> | undefined {
 	const match = NUMBERED_TITLE.exec(title);
 	if (match === null) return undefined;
 	const id = match[1] ?? match[2] ?? '';
@@ -61,7 +87,7 @@ function numberedSection(title: string, level: number): Section | undefined {
 }
 
 /** The scenario a heading opens: `## 3. Title`, `#### Scenario 1.2: Title` or `## J1-title`. */
-function scenarioSection(line: string, level: number): Section | undefined {
+function scenarioSection(line: string, level: number): Omit<Section, 'start'> | undefined {
 	const title = HEADING.exec(line)?.[2] ?? '';
 	return journeySection(title, level) ?? numberedSection(title, level);
 }
@@ -75,7 +101,7 @@ function nextSection(
 	line: string,
 	fenced: boolean,
 	open: Section | undefined,
-): 'close' | Section | undefined {
+): 'close' | Omit<Section, 'start'> | undefined {
 	if (fenced) return undefined;
 	const level = headingLevel(line);
 	if (level === 0) return /^---\s*$/.test(line) ? 'close' : undefined;
@@ -91,11 +117,11 @@ function headingSections(text: string): { outside: string[]; sections: Section[]
 	const outside: string[] = [];
 	const sections: Section[] = [];
 	let open: Section | undefined;
-	for (const [line, fenced] of markFences(text.split(/\r?\n/))) {
+	for (const [index, [line, fenced]] of markFences(text.split(/\r?\n/)).entries()) {
 		const next = nextSection(line, fenced, open);
 		if (next !== undefined) {
 			outside.push('');
-			open = next === 'close' ? undefined : next;
+			open = next === 'close' ? undefined : { ...next, start: index };
 			if (open !== undefined) sections.push(open);
 		} else if (open !== undefined) {
 			outside.push('');
@@ -107,12 +133,16 @@ function headingSections(text: string): { outside: string[]; sections: Section[]
 	return { outside, sections };
 }
 
-function scenarioEntries(text: string): [string, string][] {
+/** Every scenario in the catalogue, a repeated id included; `parseScenarios` says what counts. */
+export function scenarioEntries(text: string): ScenarioEntry[] {
 	const { outside, sections } = headingSections(text);
-	if (sections.length === 0) return [...numberedItems(text), ...tableRows(text.split(/\r?\n/))];
-	const entries = sections.map(({ id, parts }): [string, string] => [id, parts.join(' ')]);
+	if (sections.length === 0) return [...numberedItems(text), ...rowEntries(text.split(/\r?\n/))];
+	// A section has one part for its title and one for each line after it.
+	const entries = sections.map(({ id, parts, start }) =>
+		entry(id, parts.join(' '), start, start + parts.length),
+	);
 	if (!sections.some(({ journey }) => journey)) return entries;
-	return [...entries, ...tableRows(outside).filter(([id]) => JOURNEY_TITLE.test(id))];
+	return [...entries, ...rowEntries(outside).filter(({ id }) => JOURNEY_TITLE.test(id))];
 }
 
 /**
@@ -124,8 +154,8 @@ function scenarioEntries(text: string): [string, string][] {
  */
 export function parseScenarios(text: string): Map<string, string> {
 	const scenarios = new Map<string, string>();
-	for (const [id, body] of scenarioEntries(text)) {
-		if (!scenarios.has(keyOf(id))) scenarios.set(keyOf(id), collapse(body));
+	for (const { id, text: body } of scenarioEntries(text)) {
+		if (!scenarios.has(id)) scenarios.set(id, body);
 	}
 	return scenarios;
 }
@@ -152,127 +182,4 @@ export function findScenarioLosses(before: string, after: null | string): Scenar
 		losses.push({ id, kind: newText === undefined ? 'omitted' : 'changed', lostValues });
 	}
 	return losses;
-}
-
-const LCS_CELL_LIMIT = 4_000_000;
-const cell = (table: Uint32Array, index: number): number => table[index] ?? 0;
-
-function commonEnds(a: readonly string[], b: readonly string[]) {
-	let start = 0;
-	while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
-	let endA = a.length;
-	let endB = b.length;
-	while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-		endA -= 1;
-		endB -= 1;
-	}
-	return { endA, endB, start };
-}
-
-/** table[i * (b.length + 1) + j] is the longest common subsequence of a[i..] and b[j..]. */
-function lcsTable(a: readonly string[], b: readonly string[]): Uint32Array {
-	const width = b.length + 1;
-	const table = new Uint32Array((a.length + 1) * width);
-	for (let i = a.length - 1; i >= 0; i -= 1) {
-		for (let j = b.length - 1; j >= 0; j -= 1) {
-			const here = i * width + j;
-			table[here] =
-				a[i] === b[j]
-					? cell(table, here + width + 1) + 1
-					: Math.max(cell(table, here + width), cell(table, here + 1));
-		}
-	}
-	return table;
-}
-
-function unmatchedLines(a: readonly string[], b: readonly string[], table: Uint32Array): string[] {
-	const width = b.length + 1;
-	const added: string[] = [];
-	let i = 0;
-	let j = 0;
-	while (j < b.length) {
-		const here = i * width + j;
-		if (i < a.length && a[i] === b[j]) {
-			i += 1;
-			j += 1;
-		} else if (i < a.length && cell(table, here + width) >= cell(table, here + 1)) {
-			i += 1;
-		} else {
-			added.push(b[j] ?? '');
-			j += 1;
-		}
-	}
-	return added;
-}
-
-/**
- * The lines of `after` that are not in `before`, in order, by a line diff: the common prefix and
- * suffix are trimmed, then the middle is aligned by longest common subsequence. A repeated heading
- * in a new entry is therefore new even though the same text appears in an older one.
- */
-export function addedLines(before: string, after: string): string[] {
-	const oldLines = before === '' ? [] : before.split(/\r?\n/);
-	const newLines = after.split(/\r?\n/);
-	const { endA, endB, start } = commonEnds(oldLines, newLines);
-	const a = oldLines.slice(start, endA);
-	const b = newLines.slice(start, endB);
-	if (a.length === 0 || b.length === 0) return b;
-	// A middle too large to align (a rewritten changelog) keeps only lines the old middle lacks.
-	if (a.length * b.length > LCS_CELL_LIMIT) return b.filter((line) => !a.includes(line));
-	return unmatchedLines(a, b, lcsTable(a, b));
-}
-
-// `- {id}: {what changed}, because {source}`: both the change and the reason must say something.
-const DOCUMENTED_ITEM = /^\s*-\s*(?:scenario\s+)?(.+?):\s+(.*?[a-z0-9].*?),?\s+because\s+(.*)$/i;
-
-/** A list item's scenario id: '' when it lacks a change or a reason, undefined when not an item. */
-function listItemId(line: string): string | undefined {
-	if (!/^\s*-\s/.test(line)) return undefined;
-	const item = DOCUMENTED_ITEM.exec(line);
-	if (item === null || !/[a-z0-9]/i.test(item[3] ?? '')) return '';
-	return keyOf(item[1] ?? '');
-}
-
-/**
- * Join each wrapped list item's indented continuation lines onto it, so an item that wraps after
- * "because" (as Prettier-formatted Markdown does) reads as one line. A new `-` item is not folded.
- */
-function foldContinuations(lines: readonly string[]): string[] {
-	const folded: string[] = [];
-	for (const line of lines) {
-		const continues = /^\s+\S/.test(line) && !/^\s*[-*]\s/.test(line) && folded.length > 0;
-		if (continues) folded[folded.length - 1] = `${folded.at(-1)} ${line.trim()}`;
-		else folded.push(line);
-	}
-	return folded;
-}
-
-function listAfter(lines: readonly string[], from: number): string[] {
-	const ids: string[] = [];
-	for (const line of lines.slice(from)) {
-		const id = listItemId(line);
-		if (id === undefined) break;
-		if (id !== '') ids.push(id);
-	}
-	return ids;
-}
-
-/**
- * Scenario ids the run documented: items under a "Corrected or retired" line in the text it added
- * to `.aidd/CHANGELOG.md`, each `- {id}: {what changed}, because {source}`.
- */
-export function documentedScenarioChanges(
-	before: null | string,
-	after: null | string,
-): Set<string> {
-	if (after === null) return new Set();
-	const added = foldContinuations(
-		addedLines(before ?? '', after).filter((line) => line.trim() !== ''),
-	);
-	const documented = new Set<string>();
-	added.forEach((line, index) => {
-		if (!/corrected or retired/i.test(line)) return;
-		for (const id of listAfter(added, index + 1)) documented.add(id);
-	});
-	return documented;
 }

@@ -138,6 +138,51 @@ describe('scenario catalogue guard', () => {
 		expect(restorations(acc)).toEqual([[{ id: '3', kind: 'changed', lostValues: [] }]]);
 	});
 
+	test('only the undocumented scenario goes back, and the entry and the summary say so', async () => {
+		const { dir, store } = await project();
+		const corrected = (text: string): string =>
+			text
+				.replace('refuses an empty selection', 'allows an empty selection')
+				.replace('a reload.\n', 'a reload.\n4. Verify the new import.\n');
+		const entry =
+			'## [2026-11-28] - Import\n\n- Corrected scenario 1.\n\nCorrected or retired scenarios:\n\n' +
+			'- 2: allows an empty selection, because src/export.ts writes a header row\n';
+		const { acc, live } = await runGuard(dir, store, {
+			catalog: (text) => corrected(text).replace('documents every flag', 'works'),
+			changelog: entry,
+		});
+
+		expect(live).toBe(corrected(CATALOG));
+		expect(restorations(acc)).toEqual([[{ id: '1', kind: 'changed', lostValues: [] }]]);
+		const kept = '.aidd/reports/artifact-refresh/testing-scenarios-rejected-run_test_1.md';
+		const summary = runEndGuardFindings(acc)[0] ?? '';
+		expect(summary).toContain('put only these scenarios back');
+		expect(summary).toContain('1 changed');
+		expect(summary).toContain(kept);
+		const changelog = await readFile(join(dir, '.aidd', 'CHANGELOG.md'), 'utf8');
+		const [own = '', earlier = ''] = changelog.split(/(?=## \[2026-11-27\])/);
+		expect(own).toContain('**Taken back by aidd:** it put back scenario 1');
+		expect(own).toContain(kept);
+		expect(earlier).toBe(CHANGELOG);
+	});
+
+	test('a catalogue that can not be told apart goes back whole, and the summary says so', async () => {
+		const { dir, store } = await project();
+		const { acc, live } = await runGuard(dir, store, {
+			catalog: (text) => dropTwo(text).replace('a reload.\n', 'a reload.\n3. Verify more.\n'),
+			changelog: '## [2026-11-28] - Cleanup\n\n- Retired a scenario.\n',
+		});
+
+		expect(live).toBe(CATALOG);
+		expect(runEndGuardFindings(acc)[0]).toContain(
+			'put the whole .aidd/testing-scenarios.md back',
+		);
+		const changelog = await readFile(join(dir, '.aidd', 'CHANGELOG.md'), 'utf8');
+		expect(changelog).toContain(
+			'it put the whole earlier catalog back, because of scenario 2, 3',
+		);
+	});
+
 	test('a retirement listed with its number and a reason stands', async () => {
 		const { dir, store } = await project();
 		const changelog = [

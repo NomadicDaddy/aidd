@@ -58,4 +58,12 @@ describe('crawltest screenshots', () => {
 			'iphone-12-settings-section-runtime.png',
 		);
 	});
+
+	test('routes that differ only in case get names that differ on Windows too', () => {
+		const lower = screenshotFilename('/runs?project=d%3A%5Capp', 'desktop');
+		const upper = screenshotFilename('/runs?project=D%3A%5Capp', 'desktop');
+		expect(lower).toBe('runs-project-d-3a-5capp.png');
+		expect(upper).toMatch(/^runs-project-d-3a-5capp-[0-9a-f]{8}\.png$/);
+		expect(screenshotFilename('/runs?project=D%3A%5CApp', 'desktop')).not.toBe(upper);
+	});
 });

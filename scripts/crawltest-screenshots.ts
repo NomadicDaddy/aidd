@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,8 +18,16 @@ export function getVersionedScreenshotDir(baseDir: string, rootDir: string): str
 	}
 }
 
+/**
+ * Names are lowercase, because Windows treats names that differ only in case as one file. A route
+ * with capital letters gets a short hash, so `?project=D:\app` and `?project=d:\app` stay two.
+ */
 export function screenshotFilename(route: string, viewport: ViewportArg): string {
 	const routeName = route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
-	const baseName = routeName.length > 0 ? routeName.toLowerCase() : 'root';
+	const hasCapitals = /[A-Z]/.test(route.replace(/%[0-9A-F]{2}/gi, ''));
+	const suffix = hasCapitals
+		? `-${createHash('sha256').update(route).digest('hex').slice(0, 8)}`
+		: '';
+	const baseName = routeName.length > 0 ? `${routeName.toLowerCase()}${suffix}` : 'root';
 	return viewport === 'desktop' ? `${baseName}.png` : `${viewport}-${baseName}.png`;
 }

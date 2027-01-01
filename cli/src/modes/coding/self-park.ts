@@ -10,6 +10,7 @@ import {
 	parkWaitsOn,
 } from 'aidd-shared/metadata/features';
 import { readFeatureIfPresent } from 'aidd-shared/metadata/store/read-optional';
+import { withoutQuestion } from 'aidd-shared/runs/run-question';
 
 import { agentTexts } from '../../orchestrator/details/own-words.ts';
 import { admitsSkippedVerification } from './verification.ts';
@@ -62,7 +63,10 @@ const selfParkWords: Readonly<Record<SelfParkKind, { cause: string; reason: stri
 		cause: 'live verification blocked',
 		reason: 'verification_blocked_self_parked',
 	},
-	'blocked-work': { cause: 'something stopped the agent', reason: 'work_blocked_self_parked' },
+	'blocked-work': {
+		cause: 'the agent could not finish it by itself',
+		reason: 'work_blocked_self_parked',
+	},
 	decision: { cause: 'left for a person to decide', reason: 'decision_needed_self_parked' },
 };
 
@@ -84,7 +88,7 @@ function selfParkContext(
 		...(kind === 'decision' ? {} : { kind, waitsOn: parkWaitsOn(kind) }),
 		outcomeStatus: reason,
 		outputExcerpt:
-			onOneLine(explanation).slice(0, outputExcerptLimit) ||
+			onOneLine(withoutQuestion(explanation)).slice(0, outputExcerptLimit) ||
 			'Agent parked the feature without a stated reason.',
 		parkedAt,
 		reason,

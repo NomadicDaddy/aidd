@@ -9,10 +9,14 @@ import type { PromptPlan, RunPlan } from 'aidd-shared/plan/types';
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import type { RecordChange } from 'aidd-shared/runs/look-types';
 
-import { heldForReview } from 'aidd-shared/metadata/features';
+import {
+	type Feature,
+	heldForReview,
+	PARKED_FEATURE_STATUSES,
+} from 'aidd-shared/metadata/features';
 import { specParts } from 'aidd-shared/metadata/records/spec-parts';
 import { aiCoAuthors } from 'aidd-shared/runs/co-authors';
-import { readRecordTexts } from 'aidd-shared/runs/held-record-texts';
+import { readRecordTexts, type RecordTexts } from 'aidd-shared/runs/held-record-texts';
 import { LOOK_LIST_SKILL, type LookList, parseLookList } from 'aidd-shared/runs/look-list';
 import { lookListProblems } from 'aidd-shared/runs/look-list-check';
 import { type SavedLook, writeLook } from 'aidd-shared/runs/look-list-file';
@@ -26,8 +30,8 @@ interface HeldRecord {
 	spec: string;
 }
 
-/** The records the work completed, what else it changed in the project's records, and the points a
- * person sent back to this session. */
+/** The records the work completed or parked, what else it changed in the project's records, and the
+ * points a person sent back to this session. */
 interface HeldScope {
 	changes: RecordChange[];
 	points: SentPoint[];
@@ -60,16 +64,25 @@ async function sentBack(projectDir: string, { runId, session }: HeldRunPin): Pro
 	return (await readSentRound(projectDir, { heldRun: runId, session }))?.points ?? [];
 }
 
+/** Whether the work completed this record, or parked it: that one too has criteria to report on. */
+function worksOn(feature: Feature, { runId }: HeldRunPin, texts: RecordTexts): boolean {
+	const held = heldForReview(feature)?.held;
+	if (held !== undefined) return held.runId === runId;
+	const path = `features/${feature.directory ?? feature.id}/feature.json`;
+	return PARKED_FEATURE_STATUSES.has(feature.status ?? '') && texts[path] !== undefined;
+}
+
 async function heldScope(context: ModeContext, pin: HeldRunPin): Promise<HeldScope> {
 	const store = projectStore(context);
 	const features = await store.listFeatures({ includeAudit: true });
+	const texts = await readRecordTexts(store.projectDir, pin.runId);
 	const records = features
-		.filter((feature) => heldForReview(feature)?.held.runId === pin.runId)
+		.filter((feature) => worksOn(feature, pin, texts))
 		.map(({ directory, id, spec }) => ({
 			id: directory ?? id,
 			spec: typeof spec === 'string' ? spec : '',
 		}));
-	const changes = recordChanges(await readRecordTexts(store.projectDir, pin.runId), {
+	const changes = recordChanges(texts, {
 		held: new Set(records.map(({ id }) => id)),
 		titles: new Map(features.map(({ directory, id, title }) => [directory ?? id, title ?? id])),
 	});
@@ -110,7 +123,7 @@ export async function lookListPrompt(context: ModeContext, plan: RunPlan): Promi
 	const scope = [
 		'## The held work',
 		'',
-		`The work is \`${pin.base}..${pin.head}\`, checked out here. The records it completed, with the criteria your list has to hold, each once and in this order:`,
+		`The work is \`${pin.base}..${pin.head}\`, checked out here. The records it completed or parked, with the criteria your list has to hold, each once and in this order:`,
 		'',
 		...(records.length === 0
 			? ['- none, so `criteria` is an empty list']

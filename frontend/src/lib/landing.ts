@@ -1,6 +1,6 @@
 // When held work can land from its page, and what has to be said before and after.
 
-import { tooLongToSend } from 'aidd-shared/runs/sent-limit';
+import { tooLongToSend } from 'aidd-shared/runs/sent-rules';
 
 import type { PipelineSessionLook, SessionLanding } from '../api/types.ts';
 import type { LookPoint } from './lookPoints.ts';
@@ -16,6 +16,8 @@ export interface LandBarStand {
 	line: string;
 	/** Whether "Land it" is there at all. */
 	offered: boolean;
+	/** The one point is the answer a run waits for. */
+	question: boolean;
 	/** How many points there are to send back, which then comes before landing. */
 	toSend: number;
 }
@@ -66,7 +68,7 @@ function pointCount({ extra, points }: LookAnswers, shown: readonly LookPoint[])
 function sendObstacle(
 	answers: LookAnswers,
 	points: readonly LookPoint[],
-	{ busy }: PipelineSessionLook,
+	{ busy }: Pick<PipelineSessionLook, 'busy'>,
 ): string | undefined {
 	const wrong = points
 		.flatMap(({ id }) => answers.points[id] ?? [])
@@ -105,8 +107,36 @@ function barObstacle(
 		: landingObstacle(look, projectName)?.short;
 }
 
-/** What the bar at the bottom says and offers; nothing once landed, or while a question comes first. */
+/** What the bar says while a run waits for its answer, whether or not it holds work already. */
+export function questionBar({
+	answers,
+	look,
+	points,
+}: {
+	look: Pick<PipelineSessionLook, 'busy' | 'unsaved'>;
+} & Pick<BarInput, 'answers' | 'points'>): LandBarStand {
+	const toSend = pointCount(answers, points);
+	const unsaved = look.unsaved.length > 0;
+	const obstacle = unsaved
+		? 'The unsaved changes come first'
+		: sendObstacle(answers, points, look);
+	const ready = toSend > 0 && obstacle === undefined;
+	return {
+		blocked: obstacle ?? (ready ? undefined : 'Nothing goes on until you answer'),
+		filled: false,
+		line: ready ? 'Your answer is ready to send' : 'The run waits for your answer',
+		offered: false,
+		question: true,
+		toSend,
+	};
+}
+
+/** What the bar at the bottom says and offers; nothing once landed. */
 export function landBar(input: BarInput): LandBarStand | undefined {
+	return input.state.question === undefined ? lookBar(input) : questionBar(input);
+}
+
+function lookBar(input: BarInput): LandBarStand | undefined {
 	const { answers, points, state } = input;
 	const { asks, landable, note } = state;
 	if (!asks && !landable) return undefined;
@@ -116,6 +146,7 @@ export function landBar(input: BarInput): LandBarStand | undefined {
 		filled: note === undefined && unjudged(answers, points) === 0,
 		line: lineOf(answers, points, state),
 		offered: landable && toSend === 0,
+		question: false,
 		toSend,
 	};
 }
@@ -129,9 +160,10 @@ export function unmetTitles({ list }: PipelineSessionLook): string[] {
 
 /** What landing does to the tasks, for the question before it. */
 export function taskLine({ records }: PipelineSessionLook): string | undefined {
-	if (records.length === 0) return undefined;
-	const names = records.map(({ title }) => `“${title}”`).join(', ');
-	return records.length === 1
+	const closing = records.filter(({ closes }) => closes);
+	if (closing.length === 0) return undefined;
+	const names = closing.map(({ title }) => `“${title}”`).join(', ');
+	return closing.length === 1
 		? `The task ${names} is closed.`
 		: `These tasks are closed: ${names}.`;
 }

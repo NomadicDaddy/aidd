@@ -37,10 +37,10 @@ async function taskTitles(projectPath: string, pin: HeldRunPin): Promise<string[
 async function heldTask(projectPath: string, pin: HeldRunPin): Promise<SessionHeldTask> {
 	try {
 		const titles = await taskTitles(projectPath, pin);
-		return { title: titles.length === 1 ? (titles[0] ?? null) : null };
+		return { branch: pin.branch, title: titles.length === 1 ? (titles[0] ?? null) : null };
 	} catch (err) {
 		webLogger.warn({ err, projectPath, runId: pin.runId }, 'heldTasks: no title could be read');
-		return { title: null };
+		return { branch: pin.branch, title: null };
 	}
 }
 
@@ -59,7 +59,7 @@ async function waitingPins(projectPath: string): Promise<HeldRunPin[]> {
  * The held work of ended sessions that nobody has landed.
  * @param db The database.
  * @param sessions The sessions to answer for.
- * @returns By session id: the title of its one task, or null when it completed none or several.
+ * @returns By session id: its branch, and the title of its one task, or null when it completed none or several.
  */
 export async function loadHeldTasks(
 	db: WebDatabase,

@@ -4,8 +4,9 @@ import { default as PauseCircle } from 'lucide-react/dist/esm/icons/circle-pause
 import { default as Undo } from 'lucide-react/dist/esm/icons/undo-2';
 import { type ReactNode } from 'react';
 
-import type { FeatureStatusEntry } from '../../api/types.ts';
+import type { FeatureStatusEntry, PipelineSessionRecord } from '../../api/types.ts';
 
+import { LookAtItLink } from '../../components/shared/LookAtItLink.tsx';
 import { Badge } from '../../components/ui/badge.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import {
@@ -16,17 +17,30 @@ import { reportFailure } from '../../lib/failureToast.ts';
 import { formatRelativeAge } from '../../lib/formatters.ts';
 import { ROW_CLASS, RowHeader } from './WaitingApprovalRows.tsx';
 
+function heldAction(branch: string, session: PipelineSessionRecord | undefined): ReactNode {
+	if (session === undefined) return <Badge tone="amber">Held for review on {branch}</Badge>;
+	return (
+		<>
+			<Badge tone="amber">Held for review</Badge>
+			<LookAtItLink session={session} />
+		</>
+	);
+}
+
 /**
  * A parked feature row: one waiting on approval, blocked on a named condition, or awaiting a
  * named person's acceptance. Each offers only what the backend lets the panel do with it.
  */
 export function WaitingFeatureRow({
 	feature,
+	heldBy,
 	projectId,
 	projectName,
 	showKind,
 }: {
 	feature: FeatureStatusEntry;
+	/** The session that holds the record's work, when a session made it. */
+	heldBy: PipelineSessionRecord | undefined;
 	projectId: string;
 	projectName: string;
 	showKind: boolean;
@@ -53,9 +67,9 @@ export function WaitingFeatureRow({
 
 	let action: ReactNode;
 	// A record held for review waits on a branch, not on this queue: approving or dismissing it here
-	// would erase the branch pin (the backend refuses both), so the row says where it waits instead.
+	// would erase the branch pin (the backend refuses both), so the row leads to it instead.
 	if (feature.heldBranch !== undefined) {
-		action = <Badge tone="amber">Held for review on {feature.heldBranch}</Badge>;
+		action = heldAction(feature.heldBranch, heldBy);
 	} else if (feature.status === 'awaiting_acceptance') {
 		// Acceptance is recorded with `aidd records close --accepted-by`, never from the panel.
 		action = <Badge tone="amber">Awaiting acceptance</Badge>;

@@ -21,7 +21,7 @@ import { usePipelineSessionReport, usePipelineSessions } from '../../hooks/usePi
 import { useSessionLook } from '../../hooks/useSessionLook.ts';
 import { pageRailByContentType } from '../../lib/contentRails.ts';
 import { formatDate } from '../../lib/formatters.ts';
-import { lookState } from '../../lib/lookState.ts';
+import { lookState, NEEDS_ANSWER } from '../../lib/lookState.ts';
 import { isSessionActive, sessionStopOutcomeMessage } from '../../lib/pipelineSessionStatus.ts';
 import { touchTargetTextClass } from '../../lib/touchTarget.ts';
 import { SessionBody } from './SessionBody.tsx';
@@ -72,8 +72,8 @@ export function PipelineSessionReportPage() {
 	if (!id) return null;
 
 	// All rounds of one piece of work stand at the newest one's address.
-	if (look?.continuedBy)
-		return <Navigate replace to={`/pipeline-sessions/${look.continuedBy}`} />;
+	const newer = look?.continuedBy ?? report?.asked?.answeredBy;
+	if (newer) return <Navigate replace to={`/pipeline-sessions/${newer}`} />;
 
 	const backLink = (
 		<Link
@@ -133,13 +133,13 @@ export function PipelineSessionReportPage() {
 								{' '}
 								· {report.session.projectName}
 							</span>
-							{look === null ? null : <StateLine look={look} report={report} />}
+							<StateLine look={look} report={report} />
 						</>
 					) : undefined
 				}
 				helpSlug="pipelines"
 				title={
-					taskTitle(look) ??
+					taskTitle(look, report) ??
 					report?.session.recipeName ??
 					(reportQuery.isLoading ? 'Loading…' : 'Pipeline session')
 				}
@@ -184,13 +184,25 @@ export function PipelineSessionReportPage() {
 	);
 }
 
-/** The task's own title, when the work completed exactly one. */
-function taskTitle(look: null | PipelineSessionLook): string | undefined {
-	return look?.records.length === 1 ? look.records[0]?.title : undefined;
+/** The task's own title, when the work or the question is about exactly one. */
+function taskTitle(
+	look: null | PipelineSessionLook,
+	report: PipelineSessionReport | undefined,
+): string | undefined {
+	const titles = look?.records.map(({ title }) => title) ?? report?.asked?.tasks ?? [];
+	return titles.length === 1 ? titles[0] : undefined;
 }
 
-function StateLine({ look, report }: { look: PipelineSessionLook; report: PipelineSessionReport }) {
-	const { label, tone } = lookState(look, report.session, report.round);
+function StateLine({
+	look,
+	report,
+}: {
+	look: null | PipelineSessionLook;
+	report: PipelineSessionReport;
+}) {
+	if (look === null && !report.asked?.question) return null;
+	const { label, tone } =
+		look === null ? NEEDS_ANSWER : lookState(look, report.session, report.round);
 	const { completedAt } = report.session;
 	return (
 		<span className="mt-2 flex flex-wrap items-center gap-2">

@@ -48,6 +48,7 @@ export function look(
 		list: criteria === null ? null : list,
 		madeAt: null,
 		problems: [],
+		question: null,
 		recordChanges: [],
 		records: [],
 		taskOpen: false,

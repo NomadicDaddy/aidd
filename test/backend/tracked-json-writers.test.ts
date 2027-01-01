@@ -215,6 +215,8 @@ const nonRepositoryPrettyJsonWriters = [
 	// The run's evidence, under .aidd/reports, which no project commits.
 	'shared/src/runs/held-record-texts.ts',
 	'shared/src/runs/look-list-file.ts',
+	'shared/src/runs/run-question.ts',
+	'shared/src/runs/sent-points-file.ts',
 ].sort();
 
 async function sourceFiles(root: string): Promise<string[]> {

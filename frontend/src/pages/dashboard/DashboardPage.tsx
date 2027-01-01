@@ -100,6 +100,7 @@ export function DashboardPage() {
 					}
 					runList={runList}
 					suggestions={suggestionsQuery.data ?? []}
+					waitingSessions={waitingSessions.data ?? []}
 				/>
 			),
 		},

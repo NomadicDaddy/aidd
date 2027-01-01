@@ -1,20 +1,24 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import type { PipelineSessionLook, SessionRound } from '../../../api/types.ts';
+import type { LookPoint } from '../../../lib/lookPoints.ts';
 import type { LookState } from '../../../lib/lookState.ts';
-import type { Landing, Sending } from './LandBar.tsx';
+import type { Sending } from './BarParts.tsx';
+import type { Landing } from './LandBar.tsx';
 
 import { Button } from '../../../components/ui/button.tsx';
 import { CardHeader } from '../../../components/ui/card.tsx';
 import { useLookAnswers } from '../../../hooks/useLookAnswers.ts';
 import { formatDate } from '../../../lib/formatters.ts';
 import { landingObstacle } from '../../../lib/landing.ts';
+import { questionPoint } from '../../../lib/question.ts';
 import { pointsToJudge } from '../../../lib/roundPoints.ts';
 import { EarlierAnswers } from './EarlierAnswers.tsx';
 import { LandBar } from './LandBar.tsx';
 import { LookFolds } from './LookFolds.tsx';
 import { EdgeCard, LookNote } from './LookNote.tsx';
 import { LookPoints } from './LookPoints.tsx';
+import { QuestionCard } from './QuestionCard.tsx';
 
 function AfterLanding({
 	look: { list },
@@ -116,8 +120,9 @@ function Notes({
 			)}
 			{unsaved.length > 0 ? (
 				<LookNote title="The run stopped before its last changes were saved." tone="amber">
-					Nothing is lost: {files} still in the separate copy. “Technical details” names
-					the folder and the files.
+					Nothing is lost: {files} still in the separate copy. aidd starts nothing new
+					there and lands nothing, so that it can’t overwrite them. “Technical details”
+					names the folder and the files.
 				</LookNote>
 			) : null}
 			{obstacle === undefined ? null : (
@@ -154,13 +159,41 @@ interface SessionLookViewProps {
 	state: LookState;
 }
 
+function pointsOf(
+	{ question }: LookState,
+	look: PipelineSessionLook,
+	round: SessionRound | undefined,
+): LookPoint[] {
+	return question === undefined ? pointsToJudge(look, round) : [questionPoint(question)];
+}
+
+/** The question a run waits with, or else what there is to judge. */
+function Asked({
+	state: { asks, question },
+	...rest
+}: ComponentProps<typeof LookPoints> & Pick<SessionLookViewProps, 'state'>) {
+	const { answers, onChange } = rest;
+	if (question !== undefined)
+		return <QuestionCard answers={answers} onChange={onChange} question={question} />;
+	const { look, points, sessionId } = rest;
+	return asks ? (
+		<LookPoints
+			answers={answers}
+			look={look}
+			onChange={onChange}
+			points={points}
+			sessionId={sessionId}
+		/>
+	) : null;
+}
+
 /** What to look at in a session's work, then everything else about it in folds. */
 export function SessionLookView(props: SessionLookViewProps) {
 	const { children, look, round, sessionId, state } = props;
 	const { answers, change, kept } = useLookAnswers(sessionId, look.head);
 	const { command, head, landedAt, records } = look;
 	const landed = landedAt !== null;
-	const points = pointsToJudge(look, round);
+	const points = pointsOf(state, look, round);
 	const done = () => change({ ...answers, afterLandingDone: true });
 	return (
 		// The bar at the bottom never covers the field or button one is in.
@@ -171,15 +204,7 @@ export function SessionLookView(props: SessionLookViewProps) {
 			{landed && !answers.afterLandingDone ? (
 				<AfterLanding look={look} onDone={done} />
 			) : null}
-			{state.asks ? (
-				<LookPoints
-					answers={answers}
-					look={look}
-					onChange={change}
-					points={points}
-					sessionId={sessionId}
-				/>
-			) : null}
+			<Asked {...props} answers={answers} onChange={change} points={points} />
 			{landed ? null : <AfterLanding look={look} />}
 			<LookFolds
 				command={state.landable ? command : null}

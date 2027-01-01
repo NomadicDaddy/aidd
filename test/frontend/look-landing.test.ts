@@ -73,8 +73,8 @@ describe('the bar', () => {
 		expect(bar(two, good(two), 'stopped')).toMatchObject({ filled: false, offered: true });
 	});
 
-	test('is not there while a question waits or once the work has landed, and offers nothing with unsaved changes', () => {
-		expect(bar(two, NO_ANSWERS, 'waits_for_decision')).toBeUndefined();
+	test('offers no landing while a question waits or changes are unsaved, and is gone once the work has landed', () => {
+		expect(bar(two, NO_ANSWERS, 'waits_for_decision')?.offered).toBe(false);
 		expect(bar(look([], { landedAt: '2026-12-31' }), NO_ANSWERS)).toBeUndefined();
 		expect(bar({ ...two, unsaved: ['a.ts'] }, good(two))?.offered).toBe(false);
 	});
@@ -108,7 +108,7 @@ describe('the words around landing', () => {
 	});
 
 	test('the question names the task and what the review calls not met', () => {
-		const record = (title: string) => ({ description: '', id: title, title });
+		const record = (title: string) => ({ closes: true, description: '', id: title, title });
 		expect(taskLine(look([]))).toBeUndefined();
 		expect(taskLine(look([], { records: [record('Sort')] }))).toBe(
 			'The task “Sort” is closed.',
@@ -170,7 +170,7 @@ describe('answers to an earlier version', () => {
 			'unmet',
 			'left: 2',
 			'A commit names Claude as its co-author.',
-			'The changes to other tasks.',
+			'The changes to tasks.',
 			'ask',
 		]);
 		expect(lookPoints(look(null)).map(({ id }) => titleOfPoint(id))).toEqual([

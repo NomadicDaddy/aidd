@@ -80,10 +80,13 @@ export function earlierAnswers(
 	};
 }
 
+/** Stands for the version where nothing was built yet, so that no work names the answers. */
+export const NOTHING_BUILT = 'nothing-built';
+
 /** Forget the answers to a version once its points were sent. */
-export function dropAnswers(sessionId: string, head: string): void {
+export function dropAnswers(sessionId: string, head: null | string): void {
 	try {
-		localStorage.removeItem(versionKey(sessionId, head));
+		localStorage.removeItem(versionKey(sessionId, head ?? NOTHING_BUILT));
 	} catch {
 		// A browser that refuses its storage kept nothing.
 	}

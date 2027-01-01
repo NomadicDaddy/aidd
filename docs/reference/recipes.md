@@ -501,12 +501,14 @@ Work on the points a person sent back after looking at held work, review the res
 - **Steps:** 5
 
 1. `aidd-cli` - Work on the points (maxIterations: 1; prompt: A person looked at the finished work of {application} that is checked out here and sent the points below back. Work on each of them, and on nothing else....); must hold
-2. `skill` - Spirit review (args: Review the work on the points a person sent back:; skillId: spirit)
-3. `aidd-cli` - Remediate spirit findings (maxIterations: 1; prompt: Remediate every confirmed finding of the immediately preceding spirit review of {application} that is reasonable, applicable, and within the points a person sent back....)
+2. `skill` - Spirit review (args: Review the work on the points a person sent back. Where one answers a question, review the whole task it belongs to:; skillId: spirit)
+3. `aidd-cli` - Remediate spirit findings (maxIterations: 1; prompt: Remediate every confirmed finding of the immediately preceding spirit review of {application} that is reasonable, applicable, and within the points a person sent back, or within the task when a point answers a question....)
 4. `skill` - Document changes (args: {application} --since {heldBase}; skillId: document-changes); only when held
 5. `skill` - List what to look at (skillId: look-list); onFailure: continue; only when held
 
 Sending points back opens the hold to one new session, which works on in the same copy, on the same branch. The points are kept in `.aidd/reports/evidence/runs/<held run>/sent/<session>.json`, and the last step has to answer each of them: what a person sees differently now, with a picture or log, or why nothing was changed. While the session goes, the work can't land. When it ends, whatever it came to, the hold closes again, and the newest session speaks for the work. Launched from the catalog, the recipe builds on the project instead, and still holds its work.
+
+The same way an answer goes back. A run that stops for a decision ends with a line `AIDD_QUESTION:` and one JSON object: `question`, and `choices` with two to four short answers, where such answers exist. aidd keeps it in `.aidd/reports/evidence/runs/<run>/question.json`, and the session's page asks it. The answer goes to the new session as its first point, together with the points the asking run hadn't finished, and `answered.json` beside the question says which session took it on. A run that asked before it had built anything holds no work, so its answer starts the recipe on the project itself, and the points name the task the question came up at.
 
 ### ship-changes
 

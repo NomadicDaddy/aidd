@@ -44,7 +44,8 @@ export function hasMalformedResultMarker(events: AgentEvent[]): boolean {
 	return extractMalformedResultMarker(assistantText(events));
 }
 
-function assistantText(events: AgentEvent[]): string {
+/** Everything the agent said, in order. */
+export function assistantText(events: AgentEvent[]): string {
 	return events
 		.filter((event) => event.type === 'assistant_text')
 		.map((event) => (event.type === 'assistant_text' ? event.chunk : ''))

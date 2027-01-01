@@ -4,7 +4,7 @@ import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import type { AiddRunDriverKind } from 'aidd-shared/run-provenance';
 
 import type { HoldOption, PipelineHeldWork } from './holds.ts';
-import type { SessionRound } from './looks.ts';
+import type { SessionAsked, SessionRound } from './looks.ts';
 import type { BackendName } from './skills.ts';
 
 // Mirrors backend WebRunMode (backend/src/types/run.ts) and the ck_runs_mode CHECK constraint.
@@ -203,8 +203,8 @@ export interface PipelineSessionRecord {
 	durationMs: null | number;
 	errorMessage: null | string;
 	executionIdentities: PipelineExecutionIdentity[];
-	/** Held work nobody has landed, with the title of its one task; null when there is none. */
-	heldTask: { title: null | string } | null;
+	/** Held work nobody has landed: its branch, and the title of its one task. Null when there is none. */
+	heldTask: { branch: string; title: null | string } | null;
 	id: string;
 	/**
 	 * What the finished session came to, with the sentence that says so; null while it still runs.
@@ -268,6 +268,8 @@ export interface PipelineStepResultRecord {
 }
 
 export interface PipelineSessionReport {
+	/** Present while a question waits that belongs to no held work, and once it was answered. */
+	asked?: SessionAsked;
 	held?: PipelineHeldWork;
 	recipeSteps: RecipeStepDefinition[];
 	/** Present for a session that points were sent back to. */

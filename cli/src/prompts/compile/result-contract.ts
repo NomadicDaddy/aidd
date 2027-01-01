@@ -100,6 +100,15 @@ export function compileResultContract(
 	return modeContract === '' ? '' : `${modeContract}${antiPlaceholderClause}`;
 }
 
+// A person answers this on the session's page, often without having seen the code.
+const questionContract = `When you stop because a person has to decide something, also put the question on a line of its own:
+
+\`\`\`text
+AIDD_QUESTION: {"question":"<one question>","choices":["<short answer>","<short answer>"]}
+\`\`\`
+
+Ask one thing, in plain words for somebody who has not seen the code: what has to be decided, and what follows from each answer. Give two to four choices of at most 80 characters, the one you recommend first. Leave \`choices\` out when no short answer fits. aidd shows the question to that person, who picks a choice or writes an answer.`;
+
 // What a directive that may write does with its changes before it reports success.
 function mutationClosing(plan: PromptPlan): string {
 	if (commitsNothing(plan))
@@ -131,6 +140,8 @@ ${liveVerificationGate}
 Scope guard: complete only the selected feature for this iteration. Do not pick up, implement, mark complete, or commit another incomplete feature in the same run, even if you notice adjacent backlog items while working. If another feature must be handled first, report the blocker instead of completing extra feature metadata.
 
 This is an unattended run. Do not ask interactive questions. If user input or a dirty working tree blocks progress, report that blocker in the normal response and do not emit AIDD_RESULT.
+
+${questionContract}
 
 Never finish your response while a verification command is still running in the background — ending the turn kills it and fails the iteration. All quality gates must run as foreground blocking commands before you emit AIDD_RESULT.
 
@@ -220,6 +231,8 @@ AIDD_RESULT: {"directiveCompleted":false,"reason":"<exact unresolved requirement
 \`\`\`
 
 Add \`"needsPerson":true\` to that result only when what remains is an owner decision or work only a person can do, so running the directive again without a person would stop in the same place. Leave it out for anything a later run could finish on its own.
+
+${questionContract}
 
 Never emit directiveCompleted:true with unresolved required work. Missing contracts, invocation restrictions without an applicable scoped replacement, and unverified required checks are blockers. Files, timestamps, or commits alone cannot substitute for this completion result. ${closing}`;
 	}

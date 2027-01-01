@@ -17,13 +17,13 @@ describe('the task whose work a session holds', () => {
 			const { id } = await heldSession(h);
 			const waiting = async () => (await loadWaitingSessions(h.db, Date.now())).length;
 			const titles = async () => [...(await loadHeldTasks(h.db, [await rowOf(h, id)]))];
-			expect(await titles()).toEqual([[id, { title: 'one' }]]);
+			expect(await titles()).toEqual([[id, { branch: expect.any(String), title: 'one' }]]);
 
 			await h.db
 				.update(pipelineSessions)
 				.set({ status: 'stopped' })
 				.where(eq(pipelineSessions.id, id));
-			expect(await titles()).toEqual([[id, { title: 'one' }]]);
+			expect(await titles()).toEqual([[id, { branch: expect.any(String), title: 'one' }]]);
 			expect(await waiting()).toBe(1);
 
 			await h.db
@@ -38,7 +38,7 @@ describe('the task whose work a session holds', () => {
 
 			// The record is gone, so nothing can name the work, but it still waits.
 			await rm(aidd(h.projectDir, 'features/one'), { recursive: true });
-			expect(await titles()).toEqual([[id, { title: null }]]);
+			expect(await titles()).toEqual([[id, { branch: expect.any(String), title: null }]]);
 
 			const pin = await pinOf(h);
 			await appendLanding(h.projectDir, {

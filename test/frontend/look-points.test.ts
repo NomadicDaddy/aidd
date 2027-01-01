@@ -59,6 +59,26 @@ describe('the points to look at', () => {
 		]);
 	});
 
+	test('say whether the changed tasks are the work’s own', () => {
+		const task = { closes: true, description: '', id: 'own', title: 'Own' };
+		const changed = (...records: string[]): string[] =>
+			titles(
+				look([], {
+					recordChanges: records.map((record) => ({
+						fields: [],
+						kind: 'changed',
+						record,
+						title: record,
+					})),
+					records: [task, { ...task, id: 'second' }],
+				}),
+			);
+		expect(changed('own')).toEqual(['The run changed what its own task asks for.']);
+		expect(changed('own', 'second')).toEqual(['The run changed what its own tasks ask for.']);
+		expect(changed('own', 'x')).toEqual(['The run changed 2 tasks, not only its own.']);
+		expect(changed('x', 'y')).toEqual(['The run also changed 2 other tasks.']);
+	});
+
 	test('are one question without a list, and none when nothing needs a person', () => {
 		expect(titles(look(null))).toEqual(['Does it do what you asked?']);
 		expect(titles(look([criterion('a', 'met', ['a.png']), criterion('b', 'met')]))).toEqual([]);
@@ -140,6 +160,7 @@ describe('the answers', () => {
 			expect(page).toMatch(
 				/<SessionLookView\s+key=\{versionKey\(session\.id, look\.head\)\}/u,
 			);
+			expect(page).toMatch(/<OpenQuestion\s+key=\{session\.id\}/u);
 		});
 
 		test('are none when they can’t be read, and say when they aren’t kept', () => {
@@ -171,7 +192,7 @@ describe('where the work stands', () => {
 		expect(at('waits_for_decision')).toMatchObject({
 			asks: false,
 			label: 'Needs your answer',
-			note: { text: 'Why.' },
+			question: { question: 'Why.' },
 		});
 		for (const kind of ['stopped', 'failed', 'completed_with_failures']) {
 			const state = at(kind);

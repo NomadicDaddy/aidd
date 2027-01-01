@@ -113,7 +113,7 @@ const PARK_WAITS_ON: Readonly<Record<FeatureParkKind, string>> = {
 	'blocked-verification':
 		'Someone runs the live verification the agent could not, then completes the record or returns it to backlog.',
 	'blocked-work':
-		"Someone removes what stopped the agent (the record's details have its own words), then returns the record to backlog, revises it or drops it.",
+		"Someone settles what the agent could not do by itself (the record's details have its own words), then returns the record to backlog, revises it or drops it.",
 	'failed-gate':
 		'A coding run that ends with the gate green and this work committed; the record then returns to backlog by itself.',
 	flailing:

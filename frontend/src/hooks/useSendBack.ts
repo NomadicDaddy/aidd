@@ -13,6 +13,7 @@ export function useSendBack(sessionId: string) {
 		onSettled: () =>
 			Promise.all([
 				queryClient.invalidateQueries({ queryKey: ['pipeline-session-look', sessionId] }),
+				queryClient.invalidateQueries({ queryKey: ['pipeline-session-report', sessionId] }),
 				queryClient.invalidateQueries({ queryKey: ['pipeline-sessions'] }),
 			]),
 	});

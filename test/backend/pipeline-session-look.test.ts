@@ -70,8 +70,9 @@ describe('the page of a session', () => {
 				list: read.kind === 'list' ? read.list : null,
 				madeAt: '2026-12-31T12:00:00.000Z',
 				problems: [],
+				question: null,
 				recordChanges: [],
-				records: [{ description: '', id: 'one', title: 'one' }],
+				records: [{ closes: true, description: '', id: 'one', title: 'one' }],
 				taskOpen: false,
 				unsaved: ['half.txt'],
 			});

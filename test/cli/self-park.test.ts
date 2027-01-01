@@ -101,7 +101,7 @@ describe('a park the agent makes itself', () => {
 			iteration('The vendor SDK this feature needs is not published yet.', 'in_progress'),
 		);
 
-		expect(evaluation.selfParkCause).toBe('something stopped the agent');
+		expect(evaluation.selfParkCause).toBe('the agent could not finish it by itself');
 		const { blockingContext, status } = await store.readFeature(FEATURE_ID);
 		expect(status).toBe('blocked');
 		expect(blockingContext).toMatchObject({ kind: 'blocked-work' });
@@ -120,7 +120,7 @@ describe('a park the agent makes itself', () => {
 
 		const evaluation = await evaluateFeatureCompletion(store, iteration(text, 'in_progress'));
 
-		expect(evaluation.selfParkCause).toBe('something stopped the agent');
+		expect(evaluation.selfParkCause).toBe('the agent could not finish it by itself');
 		const { blockingContext } = await store.readFeature(FEATURE_ID);
 		expect(blockingContext).toMatchObject({
 			kind: 'blocked-work',
@@ -151,7 +151,7 @@ describe('a park the agent makes itself', () => {
 		expect(blockingContext).toMatchObject({
 			kind: 'blocked-work',
 			outputExcerpt: 'Agent parked the feature without a stated reason.',
-			waitsOn: expect.stringContaining('stopped the agent'),
+			waitsOn: expect.stringContaining('could not do by itself'),
 		});
 		expect(await parkIssues(store)).toEqual([]);
 	});

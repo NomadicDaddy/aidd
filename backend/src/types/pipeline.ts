@@ -2,6 +2,7 @@ import type { SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import type { LandRefusal } from 'aidd-shared/runs/land-report';
 import type { LookList } from 'aidd-shared/runs/look-list';
 import type { AiCoAuthor, OpenRefusal, RecordChange } from 'aidd-shared/runs/look-types';
+import type { RunQuestion } from 'aidd-shared/runs/run-question';
 import type { SentPoint, SentRound } from 'aidd-shared/runs/sent-points';
 
 /**
@@ -84,6 +85,7 @@ export interface RecipeDefinition {
 
 /** Held work of an ended session that nobody has landed, for a list. */
 export interface SessionHeldTask {
+	branch: string;
 	/** The title of the task it completed; null when it completed none or several. */
 	title: null | string;
 }
@@ -203,7 +205,8 @@ export interface SessionLanding {
 
 /** What a person wrote on the page, and the version they looked at. */
 export interface SendBackRequest {
-	head: string;
+	/** The version the page showed; null for an answer when nothing had been built. */
+	head: null | string;
 	points: Omit<SentPoint, 'id'>[];
 	/** What the person found good, in the page's own names; no later round asks it again. */
 	settled: string[];
@@ -212,10 +215,19 @@ export interface SendBackRequest {
 /** The points a session works on, or worked on. */
 export type SessionRound = Pick<SentRound, 'points' | 'settled'>;
 
+/** The question of a session that asked before it had built anything. */
+export interface SessionAsked {
+	/** The session that went on with the answer. */
+	answeredBy: null | string;
+	question: null | RunQuestion;
+	/** The titles of the tasks that wait for the answer. */
+	tasks: string[];
+}
+
 /** What became of "Send back": the session that works on the points, or why none started. */
 export type SessionSending =
 	| { detail: ''; refusal: null; sessionId: string }
-	| { detail: string; refusal: OpenRefusal; sessionId: null };
+	| { detail: string; refusal: 'question' | OpenRefusal; sessionId: null };
 
 /** What a person looks at in a session's held work, and after it has landed. */
 export interface PipelineSessionLook extends LandingStand {
@@ -235,9 +247,11 @@ export interface PipelineSessionLook extends LandingStand {
 	madeAt: null | string;
 	/** Why there is no list. */
 	problems: string[];
+	/** What a run asked, while it waits for the answer. */
+	question: null | RunQuestion;
 	recordChanges: RecordChange[];
-	/** The tasks the work completed. */
-	records: { description: string; id: string; title: string }[];
+	/** The tasks of the work; landing closes those it completed. */
+	records: { closes: boolean; description: string; id: string; title: string }[];
 	/** Files the last run left uncommitted in the held copy. */
 	unsaved: string[];
 }
@@ -263,6 +277,8 @@ export interface RunHeldWork {
 }
 
 export interface PipelineSessionReport {
+	/** Present while a question waits that belongs to no held work, and once it was answered. */
+	asked?: SessionAsked;
 	/** Present while the held branch waits, unless the session's error already says where it is. */
 	held?: PipelineHeldWork;
 	recipeSteps: RecipeStepDefinition[];

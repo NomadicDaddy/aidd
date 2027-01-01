@@ -1,6 +1,8 @@
 // The points of a second look: what the person sent back, and only what the review says is new
 // beside it. What they found good before isn't asked again.
 
+import { isAnswerPoint } from 'aidd-shared/runs/sent-rules';
+
 import type { PipelineSessionLook, SessionRound } from '../api/types.ts';
 
 import { type LookPoint, lookPoints } from './lookPoints.ts';
@@ -15,18 +17,27 @@ export function settledName({ fault, id }: LookPoint): string {
 	return fault ? `fault:${name}` : name;
 }
 
+/** What became of a point. An answer needs no word of the review: the work that followed shows it. */
+function becameOf(
+	{ changed, reason }: { changed?: string | undefined; reason?: string | undefined },
+	decided: boolean,
+): string {
+	if (changed !== undefined) return `Changed: ${changed}`;
+	if (reason) return `Not changed: ${reason}`;
+	return decided ? '' : 'The review doesn’t say what became of it.';
+}
+
 function sentAgain(look: PipelineSessionLook, { points }: SessionRound): LookPoint[] {
 	const answers = new Map(look.list?.answers.map((answer) => [answer.id, answer]));
 	return points.map(({ id, point, text: written, title }) => {
-		const { changed, evidence = [], reason } = answers.get(id) ?? {};
-		const told =
-			changed === undefined ? reason && `Not changed: ${reason}` : `Changed: ${changed}`;
+		const answer = answers.get(id);
+		const decided = isAnswerPoint(point);
 		return {
-			fault: changed === undefined,
+			fault: answer?.changed === undefined && !decided,
 			id: point,
-			kind: 'You sent this back',
-			pictures: evidence.filter((path) => PICTURE.test(path)),
-			text: told ?? 'The review doesn’t say what became of it.',
+			kind: decided ? 'You answered this' : 'You sent this back',
+			pictures: (answer?.evidence ?? []).filter((path) => PICTURE.test(path)),
+			text: becameOf(answer ?? {}, decided),
 			title,
 			written,
 		};
@@ -40,10 +51,11 @@ export function pointsToJudge(look: PipelineSessionLook, round?: SessionRound): 
 	const sent = sentAgain(look, round);
 	const asked = new Set([...round.settled, ...sent.map(settledName)]);
 	const sentIds = new Set(sent.map(({ id }) => id));
+	// After an answer the task was finished, and nobody has looked at it yet.
+	const first = round.points.some(({ point }) => isAnswerPoint(point));
 	const rest = all.filter(
 		(point) =>
-			point.toSee !== true &&
-			point.id !== 'whole-work' &&
+			(first || (point.toSee !== true && point.id !== 'whole-work')) &&
 			!sentIds.has(point.id) &&
 			!asked.has(settledName(point)),
 	);

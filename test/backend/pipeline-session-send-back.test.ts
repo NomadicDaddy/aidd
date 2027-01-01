@@ -8,7 +8,7 @@ import type { RecipeDefinition, SessionSending } from '../../backend/src/types.t
 import { loadHeldTasks } from '../../backend/src/services/pipeline/heldTasks.ts';
 import { sessionLook } from '../../backend/src/services/pipeline/sessionLook.ts';
 import { loadSessionOutcomes } from '../../backend/src/services/pipeline/sessionOutcomes.ts';
-import { REWORK_RECIPE } from '../../backend/src/services/pipeline/sessionSendBack.ts';
+import { REWORK_RECIPE } from '../../backend/src/services/pipeline/sessionWork.ts';
 import { readSentRound } from '../../shared/src/runs/sent-points-file.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 import {
@@ -126,7 +126,7 @@ describe('sending points back', () => {
 	test('starts one round when it is pressed twice', async () => {
 		await withHeld(async (h, session) => {
 			const both = await Promise.all([press(h, session), press(h, session)]);
-			expect(both.map(({ refusal }) => refusal).sort()).toEqual(['busy', null]);
+			expect(both.map(({ refusal }) => refusal).sort()).toEqual([null, 'session-open']);
 			await launched(h, 2);
 			expect((await pinOf(h)).rounds).toHaveLength(1);
 		});
@@ -152,7 +152,7 @@ describe('sending points back', () => {
 			const points = [{ ...POINT, text: 'x'.repeat(12_001) }];
 			const request = { head: (await pinOf(h)).head, points, settled: [] };
 			const sending = h.pipelineService.sendBack(session.id, request, TEST_LAUNCHER);
-			expect(sending).rejects.toThrow('too long');
+			await expect(sending).rejects.toThrow('too long');
 			expect(h.runs.options).toHaveLength(1);
 		});
 	}, 60_000);

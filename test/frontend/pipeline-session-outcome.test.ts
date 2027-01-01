@@ -43,7 +43,7 @@ function session(
 }
 
 const held = session('ready_for_review', 'Built, and kept apart until somebody has looked at it.', {
-	heldTask: { title: 'Sort the list' },
+	heldTask: { branch: 'aidd/run/1', title: 'Sort the list' },
 });
 const waits = session('waits_for_decision', 'add-login is parked: no app.', { parkedWorkRuns: 1 });
 const failed = session('failed', 'Step "Review" failed: exit 2.', {
@@ -63,7 +63,10 @@ describe('the words for a session', () => {
 		// What a stopped or failed session had built waits as well, until it has landed.
 		for (const kind of ['stopped', 'failed', 'completed_with_failures'] as const) {
 			const status = kind;
-			const left = session(kind, 'Why.', { heldTask: { title: null }, status });
+			const left = session(kind, 'Why.', {
+				heldTask: { branch: 'aidd/run/1', title: null },
+				status,
+			});
 			expect(badge(left)).toEqual(['Stopped halfway', 'amber']);
 			expect(badge({ ...left, heldTask: null })[0]).not.toBe('Stopped halfway');
 		}

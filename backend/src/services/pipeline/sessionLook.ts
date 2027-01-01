@@ -22,6 +22,7 @@ import { HttpError } from '../errors.ts';
 import { imageMediaTypeForPath } from '../project/codeViewImages.ts';
 import { scrubSecrets } from '../secretScrubber.ts';
 import { landingStand, parkedBy } from './sessionLanding.ts';
+import { sessionQuestion } from './sessionQuestion.ts';
 import { newestRound, sessionWork, type SessionWork, unsavedFiles } from './sessionWork.ts';
 
 const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
@@ -92,6 +93,7 @@ export async function sessionLook(
 	const { landedAt, pin } = work;
 	const look = await readLook(projectPath, pin);
 	const features = await new FileAiddStore(projectPath).listFeatures({ includeAudit: true });
+	const closes = parkedBy(pin);
 	return {
 		...(await listed(session, pin, look)),
 		...(await landingStand(projectPath, work, features)),
@@ -101,13 +103,13 @@ export async function sessionLook(
 		dir: pin.dir,
 		head: pin.head,
 		landedAt,
-		records: features
-			.filter(completedBy(work, look))
-			.map(({ description = '', directory, id, title = id }) => ({
-				description,
-				id: directory ?? id,
-				title,
-			})),
+		question: landedAt === null ? await sessionQuestion(db, session) : null,
+		records: features.filter(completedBy(work, look)).map((feature) => ({
+			closes: closes(feature),
+			description: feature.description ?? '',
+			id: feature.directory ?? feature.id,
+			title: feature.title ?? feature.id,
+		})),
 		unsaved: (await unsavedFiles(work)) ?? [],
 	};
 }

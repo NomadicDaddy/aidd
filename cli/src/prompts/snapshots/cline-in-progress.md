@@ -1120,6 +1120,14 @@ Scope guard: complete only the selected feature for this iteration. Do not pick 
 
 This is an unattended run. Do not ask interactive questions. If user input or a dirty working tree blocks progress, report that blocker in the normal response and do not emit AIDD_RESULT.
 
+When you stop because a person has to decide something, also put the question on a line of its own:
+
+```text
+AIDD_QUESTION: {"question":"<one question>","choices":["<short answer>","<short answer>"]}
+```
+
+Ask one thing, in plain words for somebody who has not seen the code: what has to be decided, and what follows from each answer. Give two to four choices of at most 80 characters, the one you recommend first. Leave `choices` out when no short answer fits. aidd shows the question to that person, who picks a choice or writes an answer.
+
 Never finish your response while a verification command is still running in the background — ending the turn kills it and fails the iteration. All quality gates must run as foreground blocking commands before you emit AIDD_RESULT.
 
 If the selected feature is an audit finding or remediation item, its feature.json must include a short non-empty notes resolution describing how it was resolved before status is completed with passes true.

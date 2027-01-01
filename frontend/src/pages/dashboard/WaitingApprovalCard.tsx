@@ -2,7 +2,12 @@ import { default as ArrowRight } from 'lucide-react/dist/esm/icons/arrow-right';
 import { default as ShieldQuestion } from 'lucide-react/dist/esm/icons/shield-question';
 import { Link } from 'react-router';
 
-import type { DashboardWaitingFeature, RunRecord, SuggestionRecord } from '../../api/types.ts';
+import type {
+	DashboardWaitingFeature,
+	PipelineSessionRecord,
+	RunRecord,
+	SuggestionRecord,
+} from '../../api/types.ts';
 
 import { EmptyState } from '../../components/shared/EmptyState.tsx';
 import { LaunchTargetBadge } from '../../components/shared/LaunchTargetControl.tsx';
@@ -27,6 +32,16 @@ export const WAITING_APPROVAL_MAX_ITEMS = 6;
 
 const MAX_ITEMS = WAITING_APPROVAL_MAX_ITEMS;
 
+function holder(
+	{ feature: { heldBranch }, projectName: project }: DashboardWaitingFeature,
+	sessions: PipelineSessionRecord[],
+): PipelineSessionRecord | undefined {
+	if (heldBranch === undefined) return undefined;
+	return sessions.find(
+		({ heldTask, projectName }) => projectName === project && heldTask?.branch === heldBranch,
+	);
+}
+
 /**
  * `features` is the server's preview — at most `MAX_ITEMS` of them, which is all this card can
  * ever show — while `featureTotal` is the true count behind the "waiting" badge. Scanning every
@@ -38,12 +53,15 @@ export function WaitingApprovalCard({
 	isLoading,
 	runList,
 	suggestions,
+	waitingSessions,
 }: {
 	features: DashboardWaitingFeature[];
 	featureTotal: number;
 	isLoading: boolean;
 	runList: RunRecord[];
 	suggestions: SuggestionRecord[];
+	/** The sessions whose work waits for a person, to lead a held record to its page. */
+	waitingSessions: PipelineSessionRecord[];
 }) {
 	const { profile } = useDirector();
 	const pendingSuggestions = suggestions.filter((s) => s.status === 'pending');
@@ -109,12 +127,13 @@ export function WaitingApprovalCard({
 							suggestion={suggestion}
 						/>
 					))}
-					{visibleFeatures.map(({ feature, projectId, projectName }) => (
+					{visibleFeatures.map((waiting) => (
 						<WaitingFeatureRow
-							feature={feature}
-							key={`feature:${projectId}:${feature.id}`}
-							projectId={projectId}
-							projectName={projectName}
+							feature={waiting.feature}
+							heldBy={holder(waiting, waitingSessions)}
+							key={`feature:${waiting.projectId}:${waiting.feature.id}`}
+							projectId={waiting.projectId}
+							projectName={waiting.projectName}
 							showKind={showKind}
 						/>
 					))}

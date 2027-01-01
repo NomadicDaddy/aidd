@@ -5,7 +5,7 @@ import type { PipelineSessionLook } from '../../../api/types.ts';
 
 import { HeldWorkNote } from '../../../components/shared/HeldWorkNote.tsx';
 import { CardHeader } from '../../../components/ui/card.tsx';
-import { changeReasons, otherTaskChanges, reviewCounts } from '../../../lib/lookPoints.ts';
+import { changeReasons, reviewCounts, taskChanges } from '../../../lib/lookPoints.ts';
 import { sectionCaptionClass } from '../../../lib/typography.ts';
 import { LookFold, PlainList } from './LookFold.tsx';
 import { LookLog, LookPictures, type LookSource } from './LookPictures.tsx';
@@ -71,7 +71,7 @@ function count(number: number, one: string, many: string): string {
 	return `${number} ${number === 1 ? one : many}`;
 }
 
-/** "1 closes, 2 are new, 1 other changed"; only what there is. */
+/** "1 closes, 2 are new, 1 changed"; only what there is. */
 function taskListNote(
 	landed: boolean,
 	counts: { closed: number; fresh: number; others: number },
@@ -80,7 +80,7 @@ function taskListNote(
 	return [
 		{ number: closed, words: landed ? ['closed', 'closed'] : ['closes', 'close'] },
 		{ number: fresh, words: ['is new', 'are new'] },
-		{ number: others, words: ['other changed', 'others changed'] },
+		{ number: others, words: ['changed', 'changed'] },
 	]
 		.filter(({ number }) => number > 0)
 		.map(({ number, words: [one = '', many = ''] }) => count(number, one, many))
@@ -90,15 +90,16 @@ function taskListNote(
 function TaskList({ look }: { look: PipelineSessionLook }) {
 	const { landedAt, recordChanges, records } = look;
 	const landed = landedAt !== null;
+	const closing = records.filter(({ closes }) => landed || closes);
 	const fresh = recordChanges.filter(({ kind }) => kind === 'new');
-	const others = otherTaskChanges(look);
-	const counts = { closed: records.length, fresh: fresh.length, others: others.length };
+	const others = taskChanges(look);
+	const counts = { closed: closing.length, fresh: fresh.length, others: others.length };
 	const note = taskListNote(landed, counts);
 	if (note === '') return null;
 	return (
 		<LookFold note={note} title="Changes to the task list">
 			<PlainList
-				items={records.map(({ title }) =>
+				items={closing.map(({ title }) =>
 					landed ? `“${title}” is closed.` : `“${title}” closes when the work lands.`,
 				)}
 			/>

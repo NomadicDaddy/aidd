@@ -103,7 +103,7 @@ export function createPipelineSessionsRoutes(context: WebContext) {
 			},
 			{
 				body: t.Object({
-					head: t.String({ pattern: COMMIT }),
+					head: t.Nullable(t.String({ pattern: COMMIT })),
 					launcher: launcherBodyField,
 					points: t.Array(
 						t.Object({

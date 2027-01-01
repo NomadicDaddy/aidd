@@ -23,7 +23,9 @@ and saves the list.
 ## Inputs
 
 - The held commits, and the diff they make together.
-- The record of each finished task: `.aidd/features/<id>/feature.json`, above all its `spec`.
+- The record of each task the work finished, or couldn't finish and parked:
+  `.aidd/features/<id>/feature.json`, above all its `spec`. "The held work" names them. In a parked
+  one, what wasn't built is `not-met`.
 - The reports of this session's reviews under `.aidd/reports/`, and what was repaired after them.
 - The evidence under `.aidd/reports/evidence/`: pictures and logs.
 

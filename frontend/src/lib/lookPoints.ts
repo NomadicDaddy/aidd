@@ -8,7 +8,7 @@ import type { RecordChange } from 'aidd-shared/runs/look-types';
 import type { PipelineSessionLook } from '../api/types.ts';
 
 export interface LookPoint {
-	/** The other tasks the work changed, shown inside the point. */
+	/** The tasks whose text the work changed, shown inside the point. */
 	changes?: RecordChange[];
 	/** It says that something is wrong: "Good" then reads "Fine as it is". */
 	fault: boolean;
@@ -71,7 +71,7 @@ function coAuthorPoints(credited: PipelineSessionLook['aiCoAuthors']): LookPoint
 }
 
 const FIXED_TITLES: Record<string, string> = {
-	'other-tasks': 'The changes to other tasks.',
+	'other-tasks': 'The changes to tasks.',
 	'whole-work': 'Does it do what you asked?',
 };
 
@@ -85,19 +85,28 @@ export function titleOfPoint(id: string): string {
 }
 
 /** The changes to tasks that were there before; new tasks are told in their fold. */
-export function otherTaskChanges({ recordChanges }: PipelineSessionLook): RecordChange[] {
+export function taskChanges({ recordChanges }: PipelineSessionLook): RecordChange[] {
 	return recordChanges.filter(({ kind }) => kind !== 'new');
 }
 
-/** Why each other task was changed, in the agent's words, by the task's id. */
+/** Why each task was changed, in the agent's words, by the task's id. */
 export function changeReasons({ list }: PipelineSessionLook): ReadonlyMap<string, string> {
 	return new Map(list?.recordNotes.map(({ record, why }) => [record, why]));
 }
 
+// The work's own task may be among them: an answer or a finding can change what it asks for.
+function changedTitle(changes: readonly RecordChange[], { records }: PipelineSessionLook): string {
+	const count = changes.length;
+	const own = changes.filter(({ record }) => records.some(({ id }) => id === record)).length;
+	if (own === 0)
+		return `The run also changed ${count === 1 ? '1 other task' : `${count} other tasks`}.`;
+	if (own < count) return `The run changed ${count} tasks, not only its own.`;
+	return `The run changed what ${count === 1 ? 'its own task asks' : 'its own tasks ask'} for.`;
+}
+
 function taskPoints(look: PipelineSessionLook): LookPoint[] {
-	const changes = otherTaskChanges(look);
+	const changes = taskChanges(look);
 	if (changes.length === 0) return [];
-	const others = changes.length === 1 ? '1 other task' : `${changes.length} other tasks`;
 	return [
 		{
 			changes,
@@ -106,7 +115,7 @@ function taskPoints(look: PipelineSessionLook): LookPoint[] {
 			kind: 'Only you can judge',
 			pictures: [],
 			text: 'Are these changes right?',
-			title: `The run also changed ${others}.`,
+			title: changedTitle(changes, look),
 		},
 	];
 }

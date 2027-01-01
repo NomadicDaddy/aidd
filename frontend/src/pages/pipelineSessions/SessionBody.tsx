@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
+
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 
 import type { PipelineSessionReport } from '../../api/types.ts';
 import type { useSessionLook } from '../../hooks/useSessionLook.ts';
-import type { Landing, Sending } from './look/LandBar.tsx';
+import type { Sending } from './look/BarParts.tsx';
+import type { Landing } from './look/LandBar.tsx';
 
 import { ErrorState } from '../../components/shared/ErrorState.tsx';
 import { LoadingState } from '../../components/shared/LoadingState.tsx';
@@ -14,6 +17,7 @@ import { lookState } from '../../lib/lookState.ts';
 import { isSessionActive } from '../../lib/pipelineSessionStatus.ts';
 import { buildStepRows } from '../../lib/pipelineStepRows.ts';
 import { sectionCaptionClass } from '../../lib/typography.ts';
+import { OpenQuestion } from './look/OpenQuestion.tsx';
 import { SessionLookView } from './look/SessionLookView.tsx';
 import { WorkingNote } from './look/WorkingNote.tsx';
 import { pipelineSessionStepSummary } from './pipelineSessionSummary.ts';
@@ -75,28 +79,52 @@ interface SessionBodyProps {
  * can't be loaded, no command to land is named: a question or unsaved changes may stand against it.
  */
 export function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
-	const landing = useLanding(report.session);
-	const sending = useSending(report.session);
-	const { data: look = null, error, isLoading, refetch } = lookQuery;
+	const { asked, round, session } = report;
+	const landing = useLanding(session);
+	const shared = {
+		projectName: session.projectName,
+		sending: useSending(session),
+		sessionId: session.id,
+	};
+	const { data: look, isLoading } = lookQuery;
 	if (isLoading) return <LoadingState message="Loading what there is to look at…" />;
-	const { round, session } = report;
-	const summary = <SessionSummaryCard now={now} report={report} />;
-	const steps = <StepsCard now={now} report={report} />;
-	if (look !== null)
+	const details = (
+		<>
+			<SessionSummaryCard now={now} report={report} />
+			<StepsCard now={now} report={report} />
+		</>
+	);
+	if (look)
 		return (
 			<SessionLookView
 				key={versionKey(session.id, look.head)}
+				{...shared}
 				landing={landing}
 				look={look}
-				projectName={session.projectName}
 				round={round}
-				sending={sending}
-				sessionId={session.id}
 				state={lookState(look, session, round)}>
-				{summary}
-				{steps}
+				{details}
 			</SessionLookView>
 		);
+	if (asked?.question)
+		return (
+			<OpenQuestion key={session.id} {...shared} question={asked.question}>
+				{details}
+			</OpenQuestion>
+		);
+	return (
+		<PlainReport lookQuery={lookQuery} report={report}>
+			{details}
+		</PlainReport>
+	);
+}
+
+/** A session with nothing to look at or answer, or one that still works on what it was told. */
+function PlainReport({
+	children,
+	lookQuery: { error, refetch },
+	report: { round, session },
+}: { children: ReactNode } & Pick<SessionBodyProps, 'lookQuery' | 'report'>) {
 	return (
 		<>
 			{error === null ? null : (
@@ -109,8 +137,7 @@ export function SessionBody({ lookQuery, now, report }: SessionBodyProps) {
 			{round !== undefined && isSessionActive(session.status) ? (
 				<WorkingNote round={round} />
 			) : null}
-			{summary}
-			{steps}
+			{children}
 		</>
 	);
 }

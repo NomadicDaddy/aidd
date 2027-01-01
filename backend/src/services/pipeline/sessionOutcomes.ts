@@ -4,6 +4,7 @@ import { deriveSessionOutcome } from 'aidd-shared/pipeline/sessionOutcome';
 import { type SessionOutcome } from 'aidd-shared/pipeline/sessionOutcomeLabels';
 import { heldWorktrees } from 'aidd-shared/runs/held-session';
 import { parkedRecords } from 'aidd-shared/runs/parked-work';
+import { runAnsweredBy } from 'aidd-shared/runs/run-question';
 import { asc, inArray } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
@@ -70,6 +71,31 @@ async function stillHeld(
 }
 
 /**
+ * Whether a run stopped for a person's decision.
+ * @param run The run's row.
+ * @param run.stopReason Why it stopped.
+ * @param run.summary What it says itself, which names a record it parked.
+ * @returns True for a run that waits, or waited, for an answer.
+ */
+export function stoppedForDecision({
+	stopReason,
+	summary,
+}: Pick<SessionRun, 'stopReason' | 'summary'>): boolean {
+	return stopReason === 'blocked_needs_user_input' || parkedRecords(summary).length > 0;
+}
+
+// A run whose question was answered waits for nobody, whatever its record still says.
+async function asWaiting(
+	projectPath: string,
+	run: SessionRun,
+	askedSince: number,
+): Promise<{ lapsed: boolean } & SessionRun> {
+	if (stoppedForDecision(run) && (await runAnsweredBy(projectPath, run.id)) !== undefined)
+		return { ...run, lapsed: true, summary: null };
+	return { ...run, lapsed: run.startedAt < askedSince };
+}
+
+/**
  * What each finished session came to, worked out from its steps, its runs, its hold and the records
  * its runs parked as they stand now, so a session whose branch has landed, or whose record was
  * decided since, reads as done.
@@ -101,11 +127,14 @@ export async function loadSessionOutcomes(
 	};
 	for (const session of ended) {
 		const own = sessionRuns.filter((run) => run.sessionId === session.id);
-		const named = own.flatMap((run) => parkedRecords(run.summary)).map(({ id }) => id);
+		const standing = await Promise.all(
+			own.map((run) => asWaiting(session.projectPath, run, askedSince)),
+		);
+		const named = standing.flatMap((run) => parkedRecords(run.summary)).map(({ id }) => id);
 		const outcome = deriveSessionOutcome({
 			errorMessage: session.errorMessage,
 			held: await stillHeld(session.id, own, () => pinsOf(session.projectPath)),
-			runs: own.map((run) => ({ ...run, lapsed: run.startedAt < askedSince })),
+			runs: standing,
 			settled: await settledOf(session.projectPath, named),
 			status: session.status,
 			steps: steps.filter((step) => step.sessionId === session.id),

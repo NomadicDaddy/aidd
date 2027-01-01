@@ -6,12 +6,11 @@ import type { Tone } from '../../../lib/tones.ts';
 
 import { Button } from '../../../components/ui/button.tsx';
 import { cn } from '../../../lib/cn.ts';
-import { textareaClass } from '../../../lib/formStyles.ts';
-import { showFocusedField } from '../../../lib/showFocusedField.ts';
 import { toneText } from '../../../lib/tones.ts';
 import { EdgeCard } from './LookNote.tsx';
 import { LookPictures, type LookSource } from './LookPictures.tsx';
 import { RecordChangeFolds } from './RecordChangeFolds.tsx';
+import { WrittenField } from './WrittenField.tsx';
 
 const titleClass = 'mt-1 text-base font-semibold break-words text-foreground';
 const textClass = 'mt-1 max-w-[75ch] text-sm leading-6 break-words text-muted-foreground';
@@ -28,40 +27,6 @@ interface PointCardProps {
 	point: LookPoint;
 	source: LookSource;
 	why: ReadonlyMap<string, string>;
-}
-
-function WrongText({
-	focused,
-	label,
-	onText,
-	text,
-}: {
-	/** True when a press just opened it; a reload brings it back without taking the cursor. */
-	focused: boolean;
-	label: string;
-	onText: (text: string) => void;
-	text: string;
-}) {
-	const id = useId();
-	return (
-		<div className="mt-3">
-			<label className="mb-1 block text-sm font-semibold text-foreground" htmlFor={id}>
-				{label}
-			</label>
-			<textarea
-				autoFocus={focused}
-				className={cn(textareaClass, 'max-w-none')}
-				id={id}
-				onChange={(event) => onText(event.target.value)}
-				onFocus={(event) => {
-					const { currentTarget: field } = event;
-					field.setSelectionRange(field.value.length, field.value.length);
-					showFocusedField(event);
-				}}
-				value={text}
-			/>
-		</div>
-	);
 }
 
 function Written({ text }: { text: string | undefined }) {
@@ -113,7 +78,7 @@ function Answer({
 				))}
 			</div>
 			{answer?.verdict === 'wrong' ? (
-				<WrongText
+				<WrittenField
 					focused={pressed}
 					label={words.field}
 					onText={onText}

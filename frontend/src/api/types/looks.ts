@@ -14,7 +14,8 @@ export interface SessionLanding {
 
 /** What a person wrote at the points of one version. */
 export interface SendBackRequest {
-	head: string;
+	/** The version the page shows; null for an answer when nothing had been built. */
+	head: null | string;
 	points: Omit<SentPoint, 'id'>[];
 	/** What they found good, so that no later round asks it again. */
 	settled: string[];
@@ -23,10 +24,19 @@ export interface SendBackRequest {
 /** The points a session works on, or worked on. */
 export type SessionRound = Pick<SentRound, 'points' | 'settled'>;
 
+/** The question of a session that asked before it had built anything. */
+export interface SessionAsked {
+	/** The session that went on with the answer. */
+	answeredBy: null | string;
+	question: PipelineSessionLook['question'];
+	/** The titles of the tasks that wait for the answer. */
+	tasks: string[];
+}
+
 /** What became of "Send back": the session that works on the points, or why none started. */
 export type SessionSending =
 	| { detail: ''; refusal: null; sessionId: string }
-	| { detail: string; refusal: OpenRefusal; sessionId: null };
+	| { detail: string; refusal: 'question' | OpenRefusal; sessionId: null };
 
 /** What a person looks at in a session's held work, and after it has landed. */
 export interface PipelineSessionLook {
@@ -51,9 +61,11 @@ export interface PipelineSessionLook {
 	madeAt: null | string;
 	/** Why there is no list. */
 	problems: string[];
+	/** What a run asked, while it waits for the answer; with no choices, the person writes one. */
+	question: { choices: string[]; question: string } | null;
 	recordChanges: RecordChange[];
-	/** The tasks the work completed. */
-	records: { description: string; id: string; title: string }[];
+	/** The tasks of the work; landing closes those it completed. */
+	records: { closes: boolean; description: string; id: string; title: string }[];
 	/** The work has landed, and its task is still open. */
 	taskOpen: boolean;
 	/** Files the last run left uncommitted in the held copy. */

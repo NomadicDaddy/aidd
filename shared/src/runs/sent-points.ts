@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 
+import { isAnswerPoint } from './sent-rules.ts';
+
 const text = z.string().trim().min(1);
 
 const sentPoint = z.strictObject({
@@ -16,8 +18,9 @@ const sentPoint = z.strictObject({
 
 export const sentRound = z.strictObject({
 	at: text,
-	/** The version the person looked at. */
-	head: text,
+	/** The version the person looked at; absent when the run asked before it had built anything. */
+	head: text.optional(),
+	/** The held run, or without held work the run that asked. */
 	heldRun: text,
 	points: z.array(sentPoint).min(1),
 	session: text,
@@ -30,9 +33,10 @@ export type SentPoint = z.infer<typeof sentPoint>;
 export type SentRound = z.infer<typeof sentRound>;
 
 // Quoted line by line, so none of a person's words reads as a heading of the prompt.
-function pointLines({ id, text: written, title }: SentPoint): string[] {
+function pointLines({ id, point, text: written, title }: SentPoint): string[] {
 	const quoted = written.split(/\r?\n/).map((line) => `  > ${line}`);
-	return [`- \`${id}\` at "${title}":`, ...quoted];
+	const place = isAnswerPoint(point) ? 'answers the question' : 'at';
+	return [`- \`${id}\` ${place} "${title}":`, ...quoted];
 }
 
 /** The points as a prompt shows them, each with its id. */

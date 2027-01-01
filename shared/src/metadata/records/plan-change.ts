@@ -207,7 +207,7 @@ function shippingFields(current: RawRecord, options: CloseOptions): RawRecord {
 /** Plan `close`: completed, passing, shippedVersion or shipsNothing, and a dated note naming the
  * merge commit. */
 export function planClose(snapshot: ProjectSnapshot, options: CloseOptions, now: Date): RecordPlan {
-	if (!/^[0-9a-f]{7,40}$/u.test(options.commit)) {
+	if (!/^[0-9a-f]{7,64}$/u.test(options.commit)) {
 		throw new RecordRefusal(`--commit ${options.commit} is not a commit hash`);
 	}
 	const current = requireRecord(snapshot, options.feature).value;

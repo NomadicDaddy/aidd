@@ -35,6 +35,7 @@ export type {
 	RecipeStepType,
 	RunHeldWork,
 	SendBackRequest,
+	SessionAsked,
 	SessionEvidence,
 	SessionHeldTask,
 	SessionLanding,

@@ -14,6 +14,9 @@ import type { PipelineSessionRow } from './types.ts';
 import { runs } from '../../db/schema.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 
+/** The recipe one round of points runs through. */
+export const REWORK_RECIPE = 'rework-after-a-look';
+
 export interface SessionWork {
 	landedAt: null | string;
 	pin: HeldRunPin;

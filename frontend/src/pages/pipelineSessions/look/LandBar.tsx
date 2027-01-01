@@ -1,17 +1,10 @@
 import { useState } from 'react';
 
-import type {
-	PipelineSessionLook,
-	SendBackRequest,
-	SessionLanding,
-	SessionRound,
-	SessionSending,
-} from '../../../api/types.ts';
+import type { PipelineSessionLook, SessionLanding, SessionRound } from '../../../api/types.ts';
 import type { LookAnswers } from '../../../lib/lookAnswers.ts';
 import type { LookPoint } from '../../../lib/lookPoints.ts';
 import type { LookState } from '../../../lib/lookState.ts';
 
-import { Button } from '../../../components/ui/button.tsx';
 import {
 	landBar,
 	type LandBarStand,
@@ -21,17 +14,9 @@ import {
 } from '../../../lib/landing.ts';
 import { toSend } from '../../../lib/sending.ts';
 import { toneText } from '../../../lib/tones.ts';
+import { BarButton, BarFrame, BarLine, SendButton, type Sending } from './BarParts.tsx';
 import { LandDialog } from './LandDialog.tsx';
 import { SendNote } from './SendNote.tsx';
-
-/** Sending points back as the page around the bar carries it out. */
-export interface Sending {
-	/** The answer never came. */
-	failed: boolean;
-	pending: boolean;
-	result: SessionSending | undefined;
-	send: (request: SendBackRequest) => void;
-}
 
 /** Landing as the page around the bar carries it out. */
 export interface Landing {
@@ -94,15 +79,9 @@ function Refusal({
 	);
 }
 
-function sendLabel({ failed, pending, result }: Sending, count: number): string {
-	if (pending) return 'Sending…';
-	if (failed || result?.refusal) return 'Try again';
-	return `Send ${count} ${count === 1 ? 'point' : 'points'} back`;
-}
-
 /** One main action: the points go back while there are any, and otherwise the work can land. */
 function BarAction({
-	bar: { blocked, filled, offered, toSend: count },
+	bar,
 	landing,
 	onAsk,
 	onSend,
@@ -112,50 +91,16 @@ function BarAction({
 	onAsk: () => void;
 	onSend: () => void;
 }) {
-	const shared = {
-		'aria-describedby': 'land-bar-note',
-		className: 'shrink-0',
-		size: 'touch',
-	} as const;
-	const off = blocked !== undefined;
-	if (count > 0) {
-		return (
-			<Button
-				{...shared}
-				disabled={off || sending.pending}
-				onClick={onSend}
-				variant="primary">
-				{sendLabel(sending, count)}
-			</Button>
-		);
-	}
+	const { blocked, filled, offered, question, toSend: count } = bar;
+	if (question || count > 0) return <SendButton bar={bar} onSend={onSend} sending={sending} />;
 	return offered ? (
-		<Button
-			{...shared}
-			disabled={off || landing.pending}
+		<BarButton
+			disabled={blocked !== undefined || landing.pending}
 			onClick={onAsk}
 			variant={filled ? 'primary' : 'secondary'}>
 			Land it
-		</Button>
+		</BarButton>
 	) : null;
-}
-
-/** How far the person has come. */
-function BarLine({
-	bar: { blocked, line },
-	kept,
-}: { bar: LandBarStand } & Pick<LandBarProps, 'kept'>) {
-	const saved = kept
-		? 'Saved in this browser'
-		: 'This browser can’t save your answers. They are lost when you close the page.';
-	return (
-		<p className="min-w-0 flex-1 text-sm" role="status">
-			<span className="font-semibold break-words text-foreground">{line}</span>
-			<span className="block text-muted-foreground" id="land-bar-note">
-				{blocked ?? saved}
-			</span>
-		</p>
-	);
 }
 
 /** Stays at the bottom of the page while there is something to say or to land. */
@@ -167,11 +112,9 @@ export function LandBar(props: LandBarProps) {
 	const send = () => sending.send({ head: look.head, ...toSend(answers, points, round) });
 	const open = state.asks ? unjudged(answers, points) : 0;
 	return (
-		<div
-			className="sticky bottom-2 z-20 rounded-xl border border-control-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-			data-look-bar="true">
+		<BarFrame>
 			{bar.toSend > 0 ? (
-				<SendNote {...sending} projectName={projectName} />
+				<SendNote {...sending} projectName={projectName} question={bar.question} />
 			) : (
 				<Refusal landing={landing} look={look} projectName={projectName} />
 			)}
@@ -195,6 +138,6 @@ export function LandBar(props: LandBarProps) {
 				projectName={projectName}
 				unfinished={state.note !== undefined}
 			/>
-		</div>
+		</BarFrame>
 	);
 }

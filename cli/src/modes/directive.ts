@@ -7,6 +7,7 @@ import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { relative } from 'node:path';
 
 import { createPlanBackedMode } from './base.ts';
+import { keepQuestion } from './keep-question.ts';
 import { isLookListRun, lookListPrompt, lookListResult } from './look-list.ts';
 
 /**
@@ -139,7 +140,10 @@ async function handledResult(
 	label: string,
 	result: AgentRunResult,
 ): Promise<ModeResult | undefined> {
-	return (await lookListResult(context, plan, result)) ?? blockedResult(label, result);
+	const listed = await lookListResult(context, plan, result);
+	if (listed) return listed;
+	if (result.structuredResult?.needsPerson === true) await keepQuestion(context, result);
+	return blockedResult(label, result);
 }
 
 /** Only a skill run that may not write into the project has its report saved for it. */

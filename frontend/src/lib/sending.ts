@@ -43,6 +43,7 @@ const REFUSALS: Record<NonNullable<SessionSending['refusal']>, (projectName: str
 	busy: (name) => `Another run is working in ${name}. Try again when it has ended.`,
 	failed: () => 'aidd couldn’t open the separate copy for another run.',
 	landed: () => 'This work has landed already, or its landing has begun.',
+	question: () => 'A run asks something first. Load the page again to see it.',
 	'session-open': () => 'A run still has this work.',
 	'unfinished-publication': () =>
 		'Saving this work’s tasks was cut short, and one of them has been changed since. Somebody has to decide which version counts.',

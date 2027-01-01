@@ -23,6 +23,7 @@ import {
 } from './coding/selection.ts';
 import { parkReasonForSummary } from './coding/verification.ts';
 import { featureWorkBreakdown, noWorkDescription, noWorkSummary } from './coding/work-breakdown.ts';
+import { keepQuestion } from './keep-question.ts';
 
 // When an iteration is skipped because selectWork returned no actionable work, that call has
 // already computed a *specific* reason (e.g. the requested feature is outside the active roadmap
@@ -90,6 +91,7 @@ export function createCodingMode(plan: RunPlan): ModeHandler {
 				shouldComplete,
 				verificationBlockedParked,
 			} = await evaluateFeatureCompletion(context.store, result);
+			if (declaredPark || verificationBlockedParked) await keepQuestion(context, result);
 
 			const allFeatures = await context.store.listFeatures({ includeAudit: true });
 			const query = featureQuery(plan);

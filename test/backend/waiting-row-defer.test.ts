@@ -50,6 +50,7 @@ function walk(node, found) {
 	if (typeof props['aria-label'] === 'string' && typeof props.onClick === 'function') {
 		found.buttons.push({ label: props['aria-label'], onClick: props.onClick });
 	}
+	if (props.session !== undefined) found.text.push('page of ' + props.session.id);
 	walk(props.action, found);
 	walk(props.children, found);
 }
@@ -59,12 +60,14 @@ const cases = {
 	awaiting_acceptance: { ...base, status: 'awaiting_acceptance' },
 	blocked: { ...base, status: 'blocked', waitsOn: 'A person decides.' },
 	held: { ...base, heldBranch: 'agent/parked', status: 'waiting_approval' },
+	held_by_session: { ...base, heldBranch: 'agent/parked', status: 'waiting_approval' },
 	waiting_approval: { ...base, status: 'waiting_approval' },
 };
 const out = {};
 for (const [name, feature] of Object.entries(cases)) {
 	const found = { buttons: [], text: [] };
-	walk(WaitingFeatureRow({ feature, projectId: 'p', projectName: 'P', showKind: false }), found);
+	const heldBy = name === 'held_by_session' ? { id: 'pipe_1' } : undefined;
+	walk(WaitingFeatureRow({ feature, heldBy, projectId: 'p', projectName: 'P', showKind: false }), found);
 	const result = { buttons: found.buttons.map((b) => b.label), presses: {}, text: found.text.join(' ') };
 	for (const button of found.buttons) {
 		presses = [];
@@ -149,5 +152,13 @@ describe('the other parked rows are unchanged', () => {
 		expect(rows['awaiting_acceptance']?.text).toContain('Awaiting acceptance');
 		expect(rows['held']?.buttons).toEqual([]);
 		expect(rows['held']?.text).toContain('Held for review on');
+	});
+
+	test('a row whose work a session holds leads to that session’s page', () => {
+		const row = rows['held_by_session'];
+		expect(row?.buttons).toEqual([]);
+		expect(row?.text).toContain('page of pipe_1');
+		expect(row?.text).not.toContain('agent/parked');
+		expect(rows['held']?.text).not.toContain('page of');
 	});
 });

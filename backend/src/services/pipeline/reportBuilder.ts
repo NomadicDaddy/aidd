@@ -21,6 +21,7 @@ import { clampLimit, type CursorPage, decodeCursor, encodeCursor } from '../pagi
 import { loadHeldTasks } from './heldTasks.ts';
 import { sessionHeldWork } from './heldWork.ts';
 import { activeSessionStatuses } from './helpers.ts';
+import { sessionAsked } from './openQuestion.ts';
 import { loadOwnStepFailures } from './ownStepFailures.ts';
 import { indexParkedWorkRuns } from './parkedWork.ts';
 import { sessionCounts, toSessionRecord, toStepResultRecord } from './recordMappers.ts';
@@ -182,6 +183,7 @@ export class ReportBuilder {
 		return {
 			...(await sessionHeldWork(this.db, row)),
 			...(await sessionRound(row)),
+			...(await sessionAsked(this.db, row)),
 			recipeSteps,
 			session,
 			stepResults: stepRows.map((step) =>

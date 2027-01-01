@@ -18,6 +18,14 @@ function tableRow(lines: readonly string[], index: number): [string, string] | u
 	return [id, cells.slice(1).join(' | ')];
 }
 
+/** The header above a table row, its cells joined: empty for a line outside a table with one. */
+export function tableHeader(lines: readonly string[], index: number): string {
+	for (let i = index; tableCells(lines[i]) !== undefined; i -= 1) {
+		if (isSeparator(tableCells(lines[i]))) return tableCells(lines[i - 1])?.join(' | ') ?? '';
+	}
+	return '';
+}
+
 /** Every data row in the lines, as `tableRow` reads them, with the index of its line. */
 export function tableRows(lines: readonly string[]): [string, string, number][] {
 	return lines.flatMap((_, index) => {

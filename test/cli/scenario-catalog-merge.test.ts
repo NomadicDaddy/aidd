@@ -94,6 +94,41 @@ describe('putting single scenarios back', () => {
 		expect(back(text, text.replace('| mac | Three |\n', ''), 'mac')).toBeUndefined();
 	});
 
+	test('details after a blank line, or code under an item, are never torn from it', () => {
+		const details = '2. Verify the export:\n\n   - with a header\n   - without one\n\n';
+		const code = '2. Run this:\n```bash\n# strict\ndemo --strict\n```\n';
+		for (const two of [details, code]) {
+			const before = `1. Verify sign-in.\n${two}3. Verify the filter.\n`;
+			const edited = before.replace('2. ', '2. Now ');
+
+			expect(back(before, before.replace(two, ''), '2')).toBeUndefined();
+			expect(back(before, edited.replace(/without one|--strict/, 'x'), '2')).toBeUndefined();
+			expect(back(before, edited, '2')).toBe(before);
+		}
+	});
+
+	test('a dropped scenario lands after the details its neighbour has now, or not at all', () => {
+		const before = '1. Verify sign-in.\n2. Verify the export.\n3. Verify the filter.\n';
+		const one = '1. Verify sign-in.\n\n   - by mail\n\n';
+		const three = '3. Verify the filter.\n';
+
+		expect(back(before, one + three, '2')).toBe(`${one}2. Verify the export.\n${three}`);
+		expect(back(before, one, '2', '3')).toBeUndefined();
+	});
+
+	test('a row never goes back under other columns', () => {
+		const table =
+			'| Id | Does | Result |\n| --- | --- | --- |\n| S1 | Starts | ok |\n| S2 | Finds | ok |\n';
+		const wider = table
+			.replace('Id |', 'Id | On |')
+			.replace('--- |', '--- | --- |')
+			.replace('S1 |', 'S1 | mac |')
+			.replace('S2 |', 'S2 | mac |');
+
+		expect(back(table, wider, 's1', 's2')).toBeUndefined();
+		expect(back(table, wider.replace(/\| S2 .*\n/, ''), 's2')).toBeUndefined();
+	});
+
 	test('a renumbered catalogue gives no merge', () => {
 		const first = LIST.replace('3. ', '4. ').replace('2. ', '3. ').replace('1. ', '2. ');
 		const inserted = first.replace('2. ', '1. Verify the new start page.\n2. ');

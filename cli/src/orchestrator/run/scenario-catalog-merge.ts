@@ -1,3 +1,5 @@
+import { markFences } from './markdown-fences.ts';
+import { tableHeader } from './markdown-tables.ts';
 import { scenarioEntries, type ScenarioEntry } from './scenario-catalog-parse.ts';
 
 // Puts single scenarios of an earlier testing-scenarios.md back into the version a run wrote, so
@@ -35,6 +37,28 @@ function wasRenumbered(before: Version, after: Version, lost: ReadonlySet<string
 	);
 }
 
+const HEADING_OR_RULE = /^(?:#{1,6}\s|(?:-{3,}|\*{3,}|_{3,})\s*$)/;
+
+const isRow = ({ lines }: Version, { start }: ScenarioEntry): boolean =>
+	/^\s*\|/.test(lines[start] ?? '');
+
+/**
+ * The text a scenario is read with, though it isn't part of its entry: for a table row the header
+ * above it, and otherwise what follows before the next scenario, heading or rule, such as a list of
+ * details after a blank line.
+ */
+function contextOf(version: Version, entry: ScenarioEntry): string {
+	const { entries, lines } = version;
+	if (isRow(version, entry)) return tableHeader(lines, entry.start);
+	const next = entries.find(({ start }) => start >= entry.end)?.start ?? lines.length;
+	const following = markFences(lines.slice(entry.end, next));
+	const end = following.findIndex(([line, fenced]) => !fenced && HEADING_OR_RULE.test(line));
+	return (end === -1 ? following : following.slice(0, end))
+		.map(([line]) => line.trimEnd())
+		.join('\n')
+		.trim();
+}
+
 const onlyBlank = (lines: readonly string[], from: number, to: number): boolean =>
 	lines.slice(from, to).every((line) => line.trim() === '');
 
@@ -45,6 +69,17 @@ function adjacent(before: Version, index: number, step: -1 | 1): ScenarioEntry |
 	if (upper === undefined || lower === undefined) return undefined;
 	if (!onlyBlank(before.lines, upper.end, lower.start)) return undefined;
 	return step === -1 ? upper : lower;
+}
+
+/**
+ * Whether a dropped scenario can go back right beside a kept one: not when it had details of its own,
+ * which would stay lost, nor when the other has details now, or stands under other table columns.
+ */
+function fitsBeside(before: Version, after: Version, index: number, kept: ScenarioEntry): boolean {
+	const own = before.entries[index];
+	if (own === undefined) return false;
+	const context = contextOf(before, own);
+	return (context === '' || isRow(before, own)) && contextOf(after, kept) === context;
 }
 
 /**
@@ -63,7 +98,7 @@ function keptNeighbour(
 	while (neighbour !== undefined) {
 		const [kept, repeated] = withId(after, neighbour.id);
 		if (repeated !== undefined) return undefined;
-		if (kept !== undefined) return kept;
+		if (kept !== undefined) return fitsBeside(before, after, index, kept) ? kept : undefined;
 		i += step;
 		neighbour = adjacent(before, i, step);
 	}
@@ -88,7 +123,14 @@ function insertion(
 	return { at: later.start, insert: before.lines.slice(own.start, to), remove: 0 };
 }
 
-function replacement(before: Version, old: ScenarioEntry, changed: ScenarioEntry): Edit {
+/** Puts a changed scenario back, unless its details or its table's columns changed too. */
+function replacement(
+	before: Version,
+	after: Version,
+	old: ScenarioEntry,
+	changed: ScenarioEntry,
+): Edit | undefined {
+	if (contextOf(before, old) !== contextOf(after, changed)) return undefined;
 	return {
 		at: changed.start,
 		insert: before.lines.slice(old.start, old.end),
@@ -105,7 +147,7 @@ function planEdits(before: Version, after: Version, lost: ReadonlySet<string>): 
 		const edit =
 			changed === undefined
 				? insertion(before, after, old, index)
-				: replacement(before, old, changed);
+				: replacement(before, after, old, changed);
 		if (edit === undefined) return undefined;
 		edits.push(edit);
 	}
@@ -131,7 +173,8 @@ const listed = (entries: readonly ScenarioEntry[]): string =>
 /**
  * The run's catalogue with only the lost scenarios put back as they were, or undefined when that
  * can't be done safely: a number used twice, a renumbered catalogue, no neighbour to stand beside,
- * or a result that doesn't read back as the lost scenarios plus everything else the run wrote.
+ * details or table columns that differ, or a result that doesn't read back as the lost scenarios
+ * plus everything else the run wrote.
  * @param before The catalogue before the iteration.
  * @param after The catalogue the run left.
  * @param lost The ids of the scenarios to put back.

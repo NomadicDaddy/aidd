@@ -48,7 +48,7 @@ export function OpenQuestion({
 	sessionId: string;
 }) {
 	const { answers, change, kept } = useLookAnswers(sessionId, NOTHING_BUILT);
-	const bar = questionBar(answers, question, { busy: false, unsaved: [] });
+	const bar = questionBar(answers, question, { busy: false, unsaved: [] }, round);
 	const send = (): void =>
 		sending.send({ head: null, ...toSend(answers, [questionPoint(question)]) });
 	return (

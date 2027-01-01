@@ -10,9 +10,10 @@ import type { RunPlan } from 'aidd-shared/plan/types';
 import type { OrchestratorDeps, RunAccumulator } from './types.ts';
 import type { WorktreeFinalization } from './worktree-evidence.ts';
 
+import { consolidationViolated } from './consolidation-guard.ts';
 import { finalizationOutcome } from './finalization-outcome.ts';
 import { keptSentence } from './kept-work-text.ts';
-import { stagedReferenceMergeCheck } from './staged-reference-guard.ts';
+import { stagedReferenceMergeCheck, stagedReferenceViolated } from './staged-reference-guard.ts';
 import { keptMetadataSentence } from './worktree-metadata-keep.ts';
 
 export interface WorktreeOutcome {
@@ -105,6 +106,15 @@ function ledgerFieldsOf(
 	};
 }
 
+// A guard that refused the run's change outranks its question: nothing of it may be published.
+function stoppedToAsk(acc: RunAccumulator, stopReason: StopReason): boolean {
+	return (
+		stopReason === 'blocked_needs_user_input' &&
+		!consolidationViolated(acc) &&
+		!stagedReferenceViolated(acc)
+	);
+}
+
 export async function settleWorktreeOutcome(
 	plan: RunPlan,
 	acc: RunAccumulator,
@@ -116,7 +126,13 @@ export async function settleWorktreeOutcome(
 	const mergeCheck = stagedReferenceMergeCheck(acc, deps);
 	const guarded = deps.stagedReferences?.guarded ?? [];
 	const records = [...acc.selectedFeatures];
-	const finalization = await deps.finalizeWorktree(run.exitCode, mergeCheck, guarded, records);
+	const finalization = await deps.finalizeWorktree(
+		run.exitCode,
+		mergeCheck,
+		guarded,
+		records,
+		stoppedToAsk(acc, run.stopReason),
+	);
 	const keptSentenceText = teardownSentence(finalization);
 	const told =
 		keptSentenceText === undefined

@@ -45,9 +45,11 @@ export async function beginClaimed(
 	const claimed = eq(pipelineSessions.id, sessionId);
 	try {
 		await beforeStart(sessionId);
-		await db.update(pipelineSessions).set({ errorMessage: null }).where(claimed);
 	} catch (err) {
 		await db.delete(pipelineSessions).where(claimed);
 		throw err;
 	}
+	// When only this fails, the row stays: a hold may be open to the session by now, and the restart
+	// that ends an unprepared session closes it again.
+	await db.update(pipelineSessions).set({ errorMessage: null }).where(claimed);
 }

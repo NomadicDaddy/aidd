@@ -74,13 +74,23 @@ export async function endRun(
 	sessionId: string,
 	outcome: Partial<FakeRunRow>,
 ): Promise<void> {
-	const { status = 'failed', worktreeMergeStatus = null } = outcome;
+	// What an outcome leaves out stays as the test set it.
+	const { status = 'failed', stopReason, summary } = outcome;
+	const { worktreeMergeStatus = null } = outcome;
 	await h.db
 		.update(runsTable)
-		.set({ pipelineSessionId: sessionId, status, worktreeMergeStatus })
+		.set({ pipelineSessionId: sessionId, status, stopReason, summary, worktreeMergeStatus })
 		.where(eq(runsTable.id, id));
 	h.runs.finish(id, outcome);
 }
+
+/** How a recipe's prompt step ends when it stops for a person: a directive run fails. */
+export const ASKING: Partial<FakeRunRow> = {
+	exitCode: 1,
+	status: 'failed',
+	stopReason: 'blocked_needs_user_input',
+	summary: 'directive run incomplete: it needs a decision',
+};
 
 /** Do the nth run's work for real: a commit, a completed record, and a held or joined ending. The
  * session sees the run end only after `beforeEnd`. */
@@ -89,6 +99,7 @@ export async function holdWork(
 	nth: number,
 	work: { file: string; record: string },
 	beforeEnd: () => Promise<void> = async () => undefined,
+	asks = false,
 ): Promise<string> {
 	const id = `run_${nth}`;
 	const hold = h.runs.options[nth - 1]?.hold;
@@ -101,10 +112,11 @@ export async function holdWork(
 	const head = await commitFile(dir, work.file, `${work.file}\n`);
 	await put(dir, recordPath(work.record), record(work.record, 'completed'));
 	await writeLog(dir, `00${nth}.log`, `${id}\n`);
-	const result = await step.finish();
+	const result = await step.finish(asks ? 1 : 0, { asks });
 	if (result.mergeStatus !== 'held') throw new Error(`${id} not held: ${result.withheldReason}`);
 	await beforeEnd();
-	await endRun(h, id, hold.sessionId, HELD);
+	const ending = asks ? { ...ASKING, worktreeMergeStatus: 'held' } : HELD;
+	await endRun(h, id, hold.sessionId, ending);
 	return head;
 }
 

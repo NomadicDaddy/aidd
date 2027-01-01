@@ -18,6 +18,8 @@ import {
 	record,
 	recordPath,
 	SESSION,
+	sessionProject,
+	startStep,
 	writeLog,
 } from './_helpers/held-session-fixture.ts';
 import { aidd, dieAt, land, put } from './_helpers/publishing-fixture.ts';
@@ -110,6 +112,43 @@ describe('a step that adds to the hold', () => {
 		expect((await readRecord(projectDir, 'one'))['status']).toBe('blocked');
 		const next = await joinStep(projectDir, 'run3');
 		expect(next.worktree.dir).toBe(dir);
+	});
+});
+
+describe('a step that stopped to ask a person', () => {
+	test('leaves what it committed in the hold, although it failed', async () => {
+		const { dir, projectDir, step } = await joined({ mode: 'directive' });
+		const head = await commitFile(dir, 'half.txt', 'half\n');
+		await put(dir, recordPath('one'), record('one', 'in_progress'));
+		const result = await step.finish(1, { asks: true });
+		expect(result.mergeStatus).toBe('held');
+		expect(result.overrideExitCode).toBeUndefined();
+		const pin = await pinNow(projectDir);
+		expect(pin).toMatchObject({ head, session: SESSION });
+		expect(pin.owner).toBeUndefined();
+		expect((await readRecord(projectDir, 'one'))['status']).toBe('in_progress');
+	});
+
+	test('leaves the hold alone when it committed nothing, or left files unsaved', async () => {
+		const state = await joined({ mode: 'directive' });
+		const expectSameHead = async (): Promise<void> =>
+			expect((await pinNow(state.projectDir)).head).toBe(state.before.head);
+		expect((await state.step.finish(1, { asks: true })).mergeStatus).toBe('noop');
+		await expectSameHead();
+		const next = await joinStep(state.projectDir, 'run3', { mode: 'directive' });
+		await writeFile(join(state.dir, 'loose.ts'), 'x\n');
+		const result = await next.finish(1, { asks: true });
+		expect(result).toMatchObject({ mergeStatus: 'withheld' });
+		expect(result.overrideExitCode).toBeUndefined();
+		await expectSameHead();
+	});
+
+	test('holds its commits when it is the first', async () => {
+		const projectDir = await sessionProject();
+		const step = await startStep(projectDir, HOLD, { mode: 'directive' });
+		const head = await commitFile(step.worktree.dir, 'half.txt', 'half\n');
+		expect((await step.finish(1, { asks: true })).mergeStatus).toBe('held');
+		expect(await pinNow(projectDir)).toMatchObject({ head, session: SESSION });
 	});
 });
 

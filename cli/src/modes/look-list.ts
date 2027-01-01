@@ -8,6 +8,7 @@ import type { AgentRunResult } from 'aidd-shared/orchestrator/result';
 import type { PromptPlan, RunPlan } from 'aidd-shared/plan/types';
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
 import type { RecordChange } from 'aidd-shared/runs/look-types';
+import type { SentPoint } from 'aidd-shared/runs/sent-points';
 
 import {
 	type Feature,
@@ -21,8 +22,8 @@ import { LOOK_LIST_SKILL, type LookList, parseLookList } from 'aidd-shared/runs/
 import { lookListProblems } from 'aidd-shared/runs/look-list-check';
 import { type SavedLook, writeLook } from 'aidd-shared/runs/look-list-file';
 import { recordChanges } from 'aidd-shared/runs/record-changes';
-import { describePoints, type SentPoint } from 'aidd-shared/runs/sent-points';
 import { readSentRound } from 'aidd-shared/runs/sent-points-file';
+import { describePoints } from 'aidd-shared/runs/sent-rules';
 import { relative } from 'node:path';
 
 interface HeldRecord {

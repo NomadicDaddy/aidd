@@ -9,8 +9,14 @@ import {
 	withoutQuestion,
 	writeRunQuestion,
 } from '../../shared/src/runs/run-question.ts';
-import { describePoints } from '../../shared/src/runs/sent-points.ts';
-import { isAnswerPoint, QUESTION_POINT } from '../../shared/src/runs/sent-rules.ts';
+import {
+	ANSWER_TEXT_LIMIT,
+	describePoints,
+	isAnswerPoint,
+	QUESTION_POINT,
+	SENT_TEXT_LIMIT,
+	tooLongToSend,
+} from '../../shared/src/runs/sent-rules.ts';
 import { testTempDir } from '../_helpers/temp.ts';
 
 const ASKED = { choices: ['Keep it', 'Remove it'], question: 'What happens to the share?' };
@@ -71,5 +77,17 @@ describe('the question a run ends with', () => {
 		);
 		expect(isAnswerPoint(`${QUESTION_POINT}:pipe_1`)).toBe(true);
 		expect(isAnswerPoint('criterion:one:1:question')).toBe(false);
+	});
+
+	test('the limit counts all a prompt gets, and leaves an answer room beside a full round', () => {
+		const point = { point: 'whole-work', text: 'No.', title: 'x'.repeat(400) };
+		expect(tooLongToSend(Array.from({ length: 20 }, () => point))).toBe(false);
+		expect(tooLongToSend(Array.from({ length: 30 }, () => point))).toBe(true);
+		expect(tooLongToSend([{ ...point, text: '\n'.repeat(SENT_TEXT_LIMIT / 4) }])).toBe(true);
+		const full = { ...point, text: 'x'.repeat(SENT_TEXT_LIMIT - 500) };
+		const answer = { point: QUESTION_POINT, text: 'Keep it', title: 'y'.repeat(2000) };
+		expect(tooLongToSend([full])).toBe(false);
+		expect(tooLongToSend([answer, full])).toBe(false);
+		expect(tooLongToSend([{ ...answer, text: 'x'.repeat(ANSWER_TEXT_LIMIT) }])).toBe(true);
 	});
 });

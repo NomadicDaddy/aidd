@@ -55,7 +55,7 @@ describe('sending', () => {
 	test('waits for an empty field and for another run, not for a project that moved on', () => {
 		const empty = withVerdict(NO_ANSWERS, idOf('Blue'), 'wrong', '');
 		expect(bar(first, empty)?.blocked).toBe('An empty field can’t be sent');
-		const long = { ...wrong, extra: ['x'.repeat(12_000)] };
+		const long = { ...wrong, extra: ['x'.repeat(10_000)] };
 		expect(bar(first, long)?.blocked).toContain('too much text');
 		expect(bar({ ...first, busy: true }, wrong)?.blocked).toContain('the other run');
 		expect(bar({ ...first, behind: true }, wrong)?.blocked).toBeUndefined();

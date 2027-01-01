@@ -22,6 +22,7 @@ import { HttpError } from '../errors.ts';
 import { scrubSecrets } from '../secretScrubber.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { sessionWork, type SessionWork, unsavedFiles } from './sessionWork.ts';
+import { continuedElsewhere } from './workContinuation.ts';
 
 const NOTHING_STANDS: LandingStand = {
 	behind: false,
@@ -76,11 +77,21 @@ function refused(refusal: SessionLanding['refusal'], detail = ''): SessionLandin
 	return { detail: scrubSecrets(detail), landed: false, refusal, taskOpen: false };
 }
 
+interface LandingInput {
+	db: WebDatabase;
+	outcome: null | SessionOutcome;
+	request: LandSessionRequest;
+	rootDir: string;
+	session: PipelineSessionRow;
+}
+
 // What stands against a landing that `aidd land` itself doesn't ask about.
 async function refusalBefore(
+	{ db, outcome, session }: LandingInput,
 	work: SessionWork,
-	outcome: null | SessionOutcome,
 ): Promise<SessionLanding | undefined> {
+	const elsewhere = await continuedElsewhere(db, session.id, work.pin);
+	if (elsewhere !== undefined) return refused(elsewhere.refusal, elsewhere.detail);
 	if (outcome?.kind === 'waits_for_decision') return refused('question', outcome.reason);
 	const unsaved = await unsavedFiles(work);
 	if (unsaved === undefined) return refused('failed', `${work.pin.dir} could not be read`);
@@ -145,14 +156,8 @@ async function closeTasks(
  * @param input.session The session's row.
  * @returns Whether it landed, and why not or what is still open.
  */
-export async function landSessionWork(input: {
-	db: WebDatabase;
-	outcome: null | SessionOutcome;
-	request: LandSessionRequest;
-	rootDir: string;
-	session: PipelineSessionRow;
-}): Promise<SessionLanding> {
-	const { db, outcome, request, rootDir, session } = input;
+export async function landSessionWork(input: LandingInput): Promise<SessionLanding> {
+	const { db, request, rootDir, session } = input;
 	if (isActiveSessionStatus(session.status)) return refused('session-open');
 	const work = await sessionWork(db, session);
 	if (work === undefined) throw new HttpError('This session holds no work to land', 409);
@@ -160,7 +165,7 @@ export async function landSessionWork(input: {
 	const target = ['--project-dir', session.projectPath, '--run', work.pin.runId];
 	if (work.landedAt === null) {
 		const refusal =
-			(await refusalBefore(work, outcome)) ?? (await applyShown(rootDir, target, request));
+			(await refusalBefore(input, work)) ?? (await applyShown(rootDir, target, request));
 		if (refusal !== undefined) return refusal;
 	}
 	return closeTasks(rootDir, target, request.head);

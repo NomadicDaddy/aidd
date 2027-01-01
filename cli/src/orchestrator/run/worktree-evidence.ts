@@ -71,12 +71,13 @@ export interface WorktreeFinalization {
 }
 
 /** Finalizes a worktree run from its exit code, the staged-reference guard's check and the run's
- * guarded paths (see OrchestratorDeps.finalizeWorktree). */
+ * guarded paths (see OrchestratorDeps.finalizeWorktree). `asks` says that it stopped for a person. */
 export type FinalizeWorktree = (
 	exitCode: number,
 	mergeCheck?: MergeCheck,
 	guarded?: readonly string[],
 	records?: readonly string[],
+	asks?: boolean,
 ) => Promise<WorktreeFinalization>;
 
 /** Decide a finished worktree run's fate:
@@ -105,6 +106,18 @@ export function keepsRunWork(exitCode: number): boolean {
 	return (
 		exitCode === orchestratorExitCodes.success || exitCode === orchestratorExitCodes.flailing
 	);
+}
+
+/** Whether a hold takes in what the run built. A run that stopped to ask fails, but a person's answer
+ * goes on from what it committed, so that stays in the hold as well. */
+export function keepsHeldWork({
+	asks,
+	exitCode,
+}: {
+	asks?: boolean | undefined;
+	exitCode: number;
+}): boolean {
+	return asks === true || keepsRunWork(exitCode);
 }
 
 /** Copy a discarded run's `.aidd` delta beside its evidence. A failure is returned, not thrown:

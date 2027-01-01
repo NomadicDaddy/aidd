@@ -28,6 +28,8 @@ export const HOLD = 'run1';
 export const COMPLETED_AT = '2026-12-17T10:00:00.000Z';
 
 interface FinishOptions {
+	/** It stopped for a person's decision. */
+	asks?: boolean;
 	guarded?: string[];
 	mergeCheck?: MergeCheck;
 	seam?: PublicationSeam;
@@ -98,10 +100,12 @@ export async function startStep(
 		() => Promise.resolve(undefined),
 	);
 	return {
-		finish: (exitCode = 0, { guarded = [], mergeCheck, seam } = {}) => {
-			if (seam === undefined) return deps.finalizeWorktree!(exitCode, mergeCheck, guarded);
+		finish: (exitCode = 0, { asks = false, guarded = [], mergeCheck, seam } = {}) => {
+			if (seam === undefined)
+				return deps.finalizeWorktree!(exitCode, mergeCheck, guarded, [], asks);
 			const { session } = context;
 			const input: HoldInput = {
+				asks,
 				exitCode,
 				guarded,
 				mergeCheck,

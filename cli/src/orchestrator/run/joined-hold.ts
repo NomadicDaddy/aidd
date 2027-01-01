@@ -1,6 +1,6 @@
 // Finishing a run that joined a hold. New commits or record changes move the pin to the new tip; a
-// run that added nothing leaves it. Anything else, a failed or stopped run included, keeps the
-// branch and worktree as the run left them, with the pin still at the last published head, for a
+// run that added nothing leaves it. That holds for a run that stopped to ask a person, too. Anything
+// else, a failed or stopped run included, keeps the branch and worktree as the run left them, with the pin still at the last published head, for a
 // person. Nothing here unlocks or removes the worktree.
 
 import type { HeldRunPin } from 'aidd-shared/runs/held-pin';
@@ -21,7 +21,7 @@ import {
 } from './hold-finalize.ts';
 import { leaveHold, ownedPin, withoutOwner } from './hold-owner.ts';
 import { copiedIterations } from './iteration-evidence.ts';
-import { keepsRunWork } from './worktree-evidence.ts';
+import { keepsHeldWork } from './worktree-evidence.ts';
 
 /** Finalize a run that joined the hold `joined`, whatever its exit code. */
 export async function finalizeJoinedHold(
@@ -29,7 +29,7 @@ export async function finalizeJoinedHold(
 	joined: HeldRunPin,
 ): Promise<WorktreeFinalization> {
 	try {
-		if (!keepsRunWork(input.exitCode)) return await keepAsLeft(input);
+		if (!keepsHeldWork(input)) return await keepAsLeft(input);
 		const pin = await ownedPin(input.projectDir, joined);
 		if (pin === undefined)
 			return await withhold(input, 'the held pin no longer names this run', true);

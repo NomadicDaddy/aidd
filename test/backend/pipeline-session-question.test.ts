@@ -10,14 +10,17 @@ import { loadSessionOutcomes } from '../../backend/src/services/pipeline/session
 import { REWORK_RECIPE } from '../../backend/src/services/pipeline/sessionWork.ts';
 import { writeRunQuestion } from '../../shared/src/runs/run-question.ts';
 import { parkedWorkNote } from '../../shared/src/runs/parked-work.ts';
+import { landSessionWork } from '../../backend/src/services/pipeline/sessionLanding.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 import {
+	ASKING,
 	coding,
 	ended,
 	endRun,
 	FAILED,
 	type HeldPipeline,
 	heldSession,
+	holdWork,
 	launched,
 	pinOf,
 	rowOf,
@@ -138,6 +141,50 @@ describe('a session that waits for an answer', () => {
 				['1', 'question'],
 				['2', 'whole-work'],
 			]);
+		});
+	}, 60_000);
+
+	test('goes on from what a round had committed when it stopped to ask', async () => {
+		await withHeld(async (h, session) => {
+			const { sessionId } = await send(h, session, [POINT]);
+			const round = { id: sessionId ?? '' };
+			await launched(h, 2);
+			await writeRunQuestion(h.projectDir, 'run_2', ASKED);
+			const head = await holdWork(h, 2, { file: 'half.txt', record: 'two' }, undefined, true);
+			await ended(h, round.id, 'failed');
+			expect((await pinOf(h)).head).toBe(head);
+			const asking = await rowOf(h, round.id);
+			expect(await sessionLook(h.db, asking)).toMatchObject({ head, question: ASKED });
+			expect((await send(h, asking, [ANSWER])).refusal).toBeNull();
+			await launched(h, 3);
+			expect(h.runs.options[2]?.hold).toMatchObject({ pin: { head, runId: 'run_1' } });
+		});
+	}, 60_000);
+
+	test('can’t be passed over through the address of an older session', async () => {
+		await withHeld(async (h, session) => {
+			const { sessionId } = await send(h, session, [POINT]);
+			const round = sessionId ?? '';
+			await launched(h, 2);
+			expect((await send(h, session, [POINT])).refusal).toBe('session-open');
+			await writeRunQuestion(h.projectDir, 'run_2', ASKED);
+			await endRun(h, 'run_2', round, ASKING);
+			await ended(h, round, 'failed');
+			const before = await pinOf(h);
+			const refusal = { detail: ASKED.question, refusal: 'question' };
+			for (const points of [[POINT], [ANSWER]])
+				expect(await send(h, session, points)).toMatchObject(refusal);
+			const landing = await landSessionWork({
+				db: h.db,
+				outcome: null,
+				request: { destination: null, head: before.head },
+				rootDir: h.projectDir,
+				session,
+			});
+			expect(landing).toMatchObject({ ...refusal, landed: false });
+			expect(await pinOf(h)).toEqual(before);
+			expect(h.runs.options).toHaveLength(2);
+			expect((await send(h, await rowOf(h, round), [ANSWER])).refusal).toBeNull();
 		});
 	}, 60_000);
 });

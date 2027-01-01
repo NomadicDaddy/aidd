@@ -97,6 +97,29 @@ describe('a held run in the ledger', () => {
 		);
 	});
 
+	test('a directive that needs a person is finalized as one that asks', async () => {
+		const store = await makeStore('asks');
+		const said = { directiveCompleted: false, needsPerson: true, reason: 'Which color?' };
+		const seen: unknown[] = [];
+		const exitCode = await runOrchestrator(
+			{ ...plan(store.projectDir), mode: 'directive', worktree },
+			{
+				backend: new FakeBackend([
+					{ type: 'assistant_text', chunk: `AIDD_RESULT: ${JSON.stringify(said)}\n` },
+					{ type: 'done', exitCode: 0, filesModified: [] },
+				]),
+				finalizeWorktree: async (code, _check, _guarded, _records, asks) => {
+					seen.push([code, asks]);
+					return { evidenceFiles: 0, held: pin, mergeStatus: 'held' };
+				},
+				rootDir,
+				store,
+			},
+		);
+		expect(exitCode).toBe(1);
+		expect(seen).toEqual([[1, true]]);
+	});
+
 	test('a withheld hold records its reason and parks without a pin', async () => {
 		const { line } = await runFinalizing('withheld', {
 			evidenceFiles: 0,

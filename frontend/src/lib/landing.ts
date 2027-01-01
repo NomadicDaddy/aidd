@@ -1,13 +1,14 @@
 // When held work can land from its page, and what has to be said before and after.
 
-import { tooLongToSend } from 'aidd-shared/runs/sent-rules';
+import { stillTold, tooLongToSend } from 'aidd-shared/runs/sent-rules';
 
-import type { PipelineSessionLook, SessionLanding } from '../api/types.ts';
+import type { PipelineSessionLook, SessionLanding, SessionRound } from '../api/types.ts';
 import type { LookPoint } from './lookPoints.ts';
 import type { LookState } from './lookState.ts';
 
 import { isAnswered, type LookAnswers, progressLine } from './lookAnswers.ts';
 import { type Question, questionPoint } from './question.ts';
+import { toSend } from './sending.ts';
 
 export interface LandBarStand {
 	/** Why the button is off for now, or nothing when it can be pressed. */
@@ -28,6 +29,8 @@ interface BarInput {
 	look: PipelineSessionLook;
 	points: readonly LookPoint[];
 	projectName: string;
+	/** What the session was sent when it began. */
+	round?: SessionRound | undefined;
 	state: LookState;
 }
 
@@ -70,13 +73,14 @@ function sendObstacle(
 	answers: LookAnswers,
 	points: readonly LookPoint[],
 	{ busy }: Pick<PipelineSessionLook, 'busy'>,
+	told: SessionRound['points'],
 ): string | undefined {
 	const wrong = points
 		.flatMap(({ id }) => answers.points[id] ?? [])
 		.filter(({ verdict }) => verdict === 'wrong')
 		.map(({ text }) => text);
 	if (wrong.some((text) => text.trim() === '')) return 'An empty field can’t be sent';
-	if (tooLongToSend([...wrong, ...answers.extra]))
+	if (tooLongToSend([...toSend(answers, points).points, ...told]))
 		return 'This is too much text for one round; please shorten it';
 	return busy ? 'Sending waits for the other run' : undefined;
 }
@@ -101,11 +105,16 @@ function lineOf(
 
 function barObstacle(
 	{ answers, look, points, projectName }: BarInput,
-	toSend: number,
+	count: number,
 ): string | undefined {
-	return toSend > 0
-		? sendObstacle(answers, points, look)
+	return count > 0
+		? sendObstacle(answers, points, look, [])
 		: landingObstacle(look, projectName)?.short;
+}
+
+/** What goes along with the answer: the points the run was working on when it stopped to ask. */
+function toldBefore({ question }: Question, round?: SessionRound): SessionRound['points'] {
+	return stillTold(round?.points ?? [], question);
 }
 
 /** What the bar says while a run waits for its answer, whether or not it holds work already. */
@@ -113,45 +122,46 @@ export function questionBar(
 	answers: LookAnswers,
 	question: Question,
 	look: Pick<PipelineSessionLook, 'busy' | 'unsaved'>,
+	round?: SessionRound,
 ): LandBarStand {
 	const points = [questionPoint(question)];
 	const todo = question.choices.length > 0 ? 'Choose one or write your own' : 'Write your answer';
-	const toSend = pointCount(answers, points);
+	const count = pointCount(answers, points);
 	const unsaved = look.unsaved.length > 0;
 	const obstacle = unsaved
 		? 'The unsaved changes come first'
-		: sendObstacle(answers, points, look);
-	const ready = toSend > 0 && obstacle === undefined;
+		: sendObstacle(answers, points, look, toldBefore(question, round));
+	const ready = count > 0 && obstacle === undefined;
 	return {
 		blocked: obstacle ?? (ready ? undefined : todo),
 		filled: false,
 		line: ready ? 'Your answer is ready to send' : 'Waiting for your answer',
 		offered: false,
 		question: true,
-		toSend,
+		toSend: count,
 	};
 }
 
 /** What the bar at the bottom says and offers; nothing once landed. */
 export function landBar(input: BarInput): LandBarStand | undefined {
-	const { answers, look, state } = input;
+	const { answers, look, round, state } = input;
 	return state.question === undefined
 		? lookBar(input)
-		: questionBar(answers, state.question, look);
+		: questionBar(answers, state.question, look, round);
 }
 
 function lookBar(input: BarInput): LandBarStand | undefined {
 	const { answers, points, state } = input;
 	const { asks, landable, note } = state;
 	if (!asks && !landable) return undefined;
-	const toSend = landable ? pointCount(answers, points) : 0;
+	const count = landable ? pointCount(answers, points) : 0;
 	return {
-		blocked: landable ? barObstacle(input, toSend) : undefined,
+		blocked: landable ? barObstacle(input, count) : undefined,
 		filled: note === undefined && unjudged(answers, points) === 0,
 		line: lineOf(answers, points, state),
-		offered: landable && toSend === 0,
+		offered: landable && count === 0,
 		question: false,
-		toSend,
+		toSend: count,
 	};
 }
 

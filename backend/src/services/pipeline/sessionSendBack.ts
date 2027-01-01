@@ -2,12 +2,17 @@
 // the same held copy. Nothing is started, and nothing is changed, unless the hold opens to it.
 
 import type { RunLauncher } from 'aidd-shared/contracts/launcher';
+import type { SentPoint, SentRound } from 'aidd-shared/runs/sent-points';
 
 import { openHoldTo } from 'aidd-shared/runs/held-open';
 import { markRunAnswered } from 'aidd-shared/runs/run-question';
-import { describePoints, type SentPoint, type SentRound } from 'aidd-shared/runs/sent-points';
-import { readSentRound, writeSentRound } from 'aidd-shared/runs/sent-points-file';
-import { QUESTION_POINT, tooLongToSend } from 'aidd-shared/runs/sent-rules';
+import { readAnswerRound, readSentRound, writeSentRound } from 'aidd-shared/runs/sent-points-file';
+import {
+	describePoints,
+	QUESTION_POINT,
+	stillTold,
+	tooLongToSend,
+} from 'aidd-shared/runs/sent-rules';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { SendBackRequest, SessionSending } from '../../types.ts';
@@ -22,6 +27,7 @@ import { resumedLaunch } from './launchTarget.ts';
 import { openQuestion } from './openQuestion.ts';
 import { markAnswered, sessionQuestion, stoppedRuns } from './sessionQuestion.ts';
 import { REWORK_RECIPE, sessionWork, type SessionWork, workedOn } from './sessionWork.ts';
+import { continuedElsewhere } from './workContinuation.ts';
 
 interface Refusal {
 	detail: string;
@@ -67,7 +73,7 @@ function opener(
 			...(title === undefined ? {} : { title }),
 		};
 		if (tasks !== undefined) {
-			await writeSentRound(projectDir, sent);
+			await writeSentRound(projectDir, { ...sent, tasks });
 			const own = await stoppedRuns(db, session.id);
 			for (const run of new Set([heldRun, ...own.map(({ id }) => id)]))
 				await markRunAnswered(projectDir, run, sessionId);
@@ -94,8 +100,12 @@ function told({ points, tasks }: Round): string {
 
 // What a round was told, for the next one. An earlier answer keeps its words under a name of its own,
 // since it is a decision too.
-function earlierPoints(round: SentRound | undefined, session: string): Omit<SentPoint, 'id'>[] {
-	return (round?.points ?? []).map(({ point, text, title }) => ({
+function earlierPoints(
+	round: SentRound | undefined,
+	session: string,
+	question: string,
+): Omit<SentPoint, 'id'>[] {
+	return stillTold(round?.points ?? [], question).map(({ point, text, title }) => ({
 		point: point === QUESTION_POINT ? `${QUESTION_POINT}:${session}` : point,
 		text,
 		title,
@@ -106,14 +116,16 @@ function earlierPoints(round: SentRound | undefined, session: string): Omit<Sent
 async function unfinishedPoints(
 	{ id, projectPath }: PipelineSessionRow,
 	{ pin }: SessionWork,
+	question: string,
 ): Promise<Omit<SentPoint, 'id'>[]> {
-	if (!workedOn(pin, id)) return [];
-	const sent = await readSentRound(projectPath, { heldRun: pin.runId, session: id });
-	return earlierPoints(sent, id);
+	const sent = workedOn(pin, id)
+		? await readSentRound(projectPath, { heldRun: pin.runId, session: id })
+		: await readAnswerRound(projectPath, id);
+	return earlierPoints(sent, id, question);
 }
 
 function numbered(points: readonly Omit<SentPoint, 'id'>[]): SentPoint[] {
-	if (tooLongToSend(points.map(({ text }) => text)))
+	if (tooLongToSend(points))
 		throw new HttpError('These points are too long to send together', 413);
 	return points.map((point, index) => ({ ...point, id: String(index + 1) }));
 }
@@ -143,15 +155,32 @@ async function answerRound(
 		return { detail: 'another session goes on with the answer', refusal: 'session-open' };
 	const answer = sent.filter(({ point }) => point === QUESTION_POINT);
 	if (answer.length === 0) return { detail: question.question, refusal: 'question' };
-	const before = earlierPoints(round, session.id).filter(
-		({ title }) => title !== question.question,
-	);
+	const before = earlierPoints(round, session.id, question.question);
 	const title = open.tasks.length === 1 ? open.tasks[0] : undefined;
 	return { answers: true, heldRun, points: numbered([...answer, ...before]), tasks, title };
 }
 
-// What goes to the new session. While a question waits, only its answer is taken: the run has to know
-// that first, and nobody has been asked to look at the rest yet.
+// What goes to the new session from held work. While a question waits, only its answer is taken: the
+// run has to know that first, and nobody has been asked to look at the rest yet.
+async function heldRound(
+	db: WebDatabase,
+	session: PipelineSessionRow,
+	request: SendBackRequest,
+	work: SessionWork,
+): Promise<Refusal | Round> {
+	const elsewhere = await continuedElsewhere(db, session.id, work.pin);
+	if (elsewhere !== undefined) return elsewhere;
+	const heldRun = work.pin.runId;
+	const asked = await sessionQuestion(db, session);
+	const title = (await heldTask(session.projectPath, work.pin)).title ?? undefined;
+	if (asked === null) return { answers: false, heldRun, points: numbered(request.points), title };
+	const answer = request.points.filter(({ point }) => point === QUESTION_POINT);
+	if (answer.length === 0) return { detail: asked.question, refusal: 'question' };
+	const before = await unfinishedPoints(session, work, asked.question);
+	const points = numbered([...answer, ...before]);
+	return { answers: true, heldRun, points, title };
+}
+
 async function roundOf(
 	db: WebDatabase,
 	session: PipelineSessionRow,
@@ -162,14 +191,7 @@ async function roundOf(
 	const work = await sessionWork(db, session);
 	if (work === undefined) return answerRound(db, session, request);
 	if (work.landedAt !== null) return { detail: 'the work has already landed', refusal: 'landed' };
-	const heldRun = work.pin.runId;
-	const asked = await sessionQuestion(db, session);
-	const title = (await heldTask(session.projectPath, work.pin)).title ?? undefined;
-	if (asked === null) return { answers: false, heldRun, points: numbered(request.points), title };
-	const answer = request.points.filter(({ point }) => point === QUESTION_POINT);
-	if (answer.length === 0) return { detail: asked.question, refusal: 'question' };
-	const points = numbered([...answer, ...(await unfinishedPoints(session, work))]);
-	return { answers: true, heldRun, points, title };
+	return heldRound(db, session, request, work);
 }
 
 interface SendInput {

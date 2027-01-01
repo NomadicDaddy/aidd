@@ -21,6 +21,7 @@ import { markRunAnswered, writeRunQuestion } from '../../shared/src/runs/run-que
 import { parkedWorkNote } from '../../shared/src/runs/parked-work.ts';
 import { TEST_LAUNCHER } from './_helpers/launcher.ts';
 import {
+	ASKING,
 	coding,
 	ended,
 	endRun,
@@ -226,6 +227,54 @@ describe('a question without held work', () => {
 			expect(h.runs.requests[2]?.prompt).not.toContain('> The title');
 			for (const older of [session, second])
 				expect((await report(h, older))?.asked?.answeredBy).toBe(third ?? 'none');
+		});
+	}, 60_000);
+
+	test('asks what the next run wants to know, for the same task', async () => {
+		await withAsked(async (h, session) => {
+			const second = { id: (await answer(h, session))?.sessionId ?? '' };
+			await launched(h, 2);
+			const question = { choices: ['Long', 'Short'], question: 'How long is the title?' };
+			await writeRunQuestion(h.projectDir, 'run_2', question);
+			await endRun(h, 'run_2', second.id, ASKING);
+			await ended(h, second.id, 'failed');
+			expect((await report(h, second))?.asked).toEqual({
+				answeredBy: null,
+				question,
+				tasks: ['one'],
+			});
+			const short = { point: 'question', text: 'Short', title: question.question };
+			const third = (await answer(h, second, [short]))?.sessionId ?? '';
+			await launched(h, 3);
+			for (const told of ['> Short', '> The title', 'The question came up at: `one`.'])
+				expect(h.runs.requests[2]?.prompt).toContain(told);
+			expect((await report(h, second))?.asked?.answeredBy).toBe(third);
+			// It fails without a word of its own, so the last question stands there again.
+			await endRun(h, 'run_3', third, FAILED);
+			await ended(h, third, 'failed');
+			expect((await report(h, { id: third }))?.asked).toMatchObject({
+				question,
+				tasks: ['one'],
+			});
+		});
+	}, 60_000);
+
+	test('keeps the answer when the next run commits and asks again', async () => {
+		await withAsked(async (h, session) => {
+			const second = (await answer(h, session))?.sessionId ?? '';
+			await launched(h, 2);
+			const question = { choices: [], question: 'How long is the title?' };
+			await writeRunQuestion(h.projectDir, 'run_2', question);
+			const head = await holdWork(h, 2, { file: 'two.txt', record: 'two' }, undefined, true);
+			await ended(h, second, 'failed');
+			expect(await h.pipelineService.getLook(second)).toMatchObject({ head, question });
+			const points = [{ point: 'question', text: 'Short', title: question.question }];
+			const request = { head, points, settled: [] };
+			const sent = await h.pipelineService.sendBack(second, request, TEST_LAUNCHER);
+			expect(sent?.refusal).toBeNull();
+			await launched(h, 3);
+			expect(h.runs.requests[2]?.prompt).toContain('> The title');
+			expect(h.runs.options[2]?.hold).toMatchObject({ pin: { head, runId: 'run_2' } });
 		});
 	}, 60_000);
 

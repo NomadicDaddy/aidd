@@ -28,7 +28,7 @@ import {
 } from './worktree-metadata-session.ts';
 import { holdLockReason, removeRunWorktree } from './worktree-removal.ts';
 
-/** Finalize a `--hold` run that kept its work (success or flailing). */
+/** Finalize a `--hold` run that kept its work (success, flailing or a question to a person). */
 export async function finalizeHeldWorktree(input: HoldInput): Promise<WorktreeFinalization> {
 	const state = await readHoldState(input.worktree);
 	if ('unreadable' in state) return withhold(input, state.unreadable, true);

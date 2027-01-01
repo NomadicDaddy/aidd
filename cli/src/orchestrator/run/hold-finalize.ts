@@ -20,6 +20,8 @@ import { labelRefusedLanding, landingRefusal } from './staged-reference-landing.
 import { runBranchTip } from './worktree-manager.ts';
 
 export interface HoldInput {
+	/** The run stopped for a person's decision. */
+	asks?: boolean | undefined;
 	exitCode: number;
 	/** The run's staged-reference paths; empty when the project stages none. */
 	guarded: readonly string[];

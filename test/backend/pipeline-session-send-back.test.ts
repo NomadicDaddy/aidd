@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { describe, expect, test } from 'bun:test';
@@ -145,6 +146,23 @@ describe('sending points back', () => {
 			expect(await sessionLook(h.db, failed)).toMatchObject({ head });
 			expect(await waitingFor(h, [session.id, id])).toEqual([id]);
 			expect((await press(h, failed)).refusal).toBeNull();
+		});
+	}, 60_000);
+
+	test('leaves a session whose start could not be recorded to the next restart', async () => {
+		await withHeld(async (h, session) => {
+			await h.db.run(sql`CREATE TRIGGER stuck BEFORE UPDATE ON pipeline_sessions
+				WHEN OLD.error_message IS NOT NULL AND NEW.error_message IS NULL
+				BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`);
+			await expect(press(h, session)).rejects.toThrow();
+			await h.db.run(sql`DROP TRIGGER stuck`);
+			const open = (await pinOf(h)).session ?? '';
+			expect(await rowOf(h, open)).toMatchObject({ status: 'queued' });
+			await h.pipelineService.resumeStaleSessions();
+			await ended(h, open, 'failed');
+			expect((await pinOf(h)).session).toBeUndefined();
+			expect(h.runs.options).toHaveLength(1);
+			expect((await press(h, await rowOf(h, open))).refusal).toBeNull();
 		});
 	}, 60_000);
 

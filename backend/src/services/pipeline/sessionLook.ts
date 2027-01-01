@@ -9,7 +9,6 @@ import { aiCoAuthors } from 'aidd-shared/runs/co-authors';
 import { landCommand } from 'aidd-shared/runs/land-command';
 import { evidenceFileProblem, namedFiles } from 'aidd-shared/runs/look-list-check';
 import { readLook, type SavedLook } from 'aidd-shared/runs/look-list-file';
-import { eq } from 'drizzle-orm';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -17,13 +16,13 @@ import type { WebDatabase } from '../../db/client.ts';
 import type { PipelineSessionLook, SessionEvidence } from '../../types.ts';
 import type { PipelineSessionRow } from './types.ts';
 
-import { pipelineSessions } from '../../db/schema.ts';
 import { HttpError } from '../errors.ts';
 import { imageMediaTypeForPath } from '../project/codeViewImages.ts';
 import { scrubSecrets } from '../secretScrubber.ts';
 import { landingStand, parkedBy } from './sessionLanding.ts';
 import { sessionQuestion } from './sessionQuestion.ts';
-import { newestRound, sessionWork, type SessionWork, unsavedFiles } from './sessionWork.ts';
+import { sessionWork, type SessionWork, unsavedFiles } from './sessionWork.ts';
+import { continuation } from './workContinuation.ts';
 
 const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
 /** Of a longer log, the end is shown: that's where the result stands. */
@@ -61,22 +60,6 @@ async function listed(
 	return { aiCoAuthors: look.aiCoAuthors, list, madeAt, problems, recordChanges };
 }
 
-// The newest round, for an older one's page to lead to. One that was cleaned out of the database has no
-// page, so the older one stays.
-async function continuation(
-	db: WebDatabase,
-	session: string,
-	pin: HeldRunPin,
-): Promise<null | string> {
-	const newest = newestRound(pin);
-	if (newest === undefined || newest === session) return null;
-	const [row] = await db
-		.select({ id: pipelineSessions.id })
-		.from(pipelineSessions)
-		.where(eq(pipelineSessions.id, newest));
-	return row?.id ?? null;
-}
-
 /**
  * The page of a session's held or landed work.
  * @param db The database.
@@ -99,7 +82,7 @@ export async function sessionLook(
 		...(await landingStand(projectPath, work, features)),
 		branch: pin.branch,
 		command: landedAt === null ? landCommand(projectPath, pin.runId) : null,
-		continuedBy: await continuation(db, session.id, pin),
+		continuedBy: (await continuation(db, session.id, pin))?.id ?? null,
 		dir: pin.dir,
 		head: pin.head,
 		landedAt,

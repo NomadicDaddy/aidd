@@ -2,8 +2,6 @@
 
 import { z } from 'zod';
 
-import { isAnswerPoint } from './sent-rules.ts';
-
 const text = z.string().trim().min(1);
 
 const sentPoint = z.strictObject({
@@ -27,21 +25,11 @@ export const sentRound = z.strictObject({
 	/** What the person found good so far, named as the page names it, so that no later round asks it
 	 * again. */
 	settled: z.array(text).default([]),
+	/** The tasks an answer is for when nothing was built for them yet. */
+	tasks: z.array(text).optional(),
 	/** The title of the one task all this is about, for the page while the session goes. */
 	title: text.optional(),
 });
 
 export type SentPoint = z.infer<typeof sentPoint>;
 export type SentRound = z.infer<typeof sentRound>;
-
-// Quoted line by line, so none of a person's words reads as a heading of the prompt.
-function pointLines({ id, point, text: written, title }: SentPoint): string[] {
-	const quoted = written.split(/\r?\n/).map((line) => `  > ${line}`);
-	const place = isAnswerPoint(point) ? 'answers the question' : 'at';
-	return [`- \`${id}\` ${place} "${title}":`, ...quoted];
-}
-
-/** The points as a prompt shows them, each with its id. */
-export function describePoints(points: readonly SentPoint[]): string {
-	return points.flatMap(pointLines).join('\n');
-}

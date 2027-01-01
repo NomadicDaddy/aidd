@@ -4,9 +4,8 @@
 // Extracted from app.ts so the entrypoint stays a thin sequence of phases.
 
 import type { AiddStore } from 'aidd-shared/metadata/store';
-import type { RunPlan, WorktreePlan } from 'aidd-shared/plan/types';
+import type { RunPlan } from 'aidd-shared/plan/types';
 
-import { orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 import { worksInOwnWorktree } from 'aidd-shared/runs/isolation';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +13,6 @@ import { join } from 'node:path';
 import type { MergeConflictResolver } from './merge-resolver.ts';
 import type { MergeCheck } from './staged-reference-landing.ts';
 import type { OrchestratorDeps } from './types.ts';
-import type { WorktreeFinalization } from './worktree-evidence.ts';
 import type { WorktreeMetadataSession } from './worktree-metadata-session.ts';
 
 import { type RetakeCheckout, retakeCheckoutFor } from '../../checkout-lease.ts';
@@ -22,10 +20,9 @@ import { prepareAuditDependencies } from './audit-dependencies.ts';
 import { auditIntegritySummary, finalizeAuditWorktree } from './audit-worktree.ts';
 import { type HoldRequest, holdRequested, joinRequested, withHold } from './hold-request.ts';
 import { persistRunEvidence } from './iteration-evidence.ts';
-import { finalizeJoinedHold, rollbackJoinedHold } from './joined-hold.ts';
-import { withKeptPointers } from './kept-pointers.ts';
-import { finalizeRunWorktree, keepDiscardedMetadata, keepsRunWork } from './worktree-evidence.ts';
-import { finalizeHeldWorktree } from './worktree-hold.ts';
+import { rollbackJoinedHold } from './joined-hold.ts';
+import { finalizeCodingWorktree } from './worktree-coding-finalize.ts';
+import { keepDiscardedMetadata } from './worktree-evidence.ts';
 import { createRunWorktree } from './worktree-manager.ts';
 import { keptMetadataSentence } from './worktree-metadata-keep.ts';
 import { seedWorktreeMetadata } from './worktree-metadata-session.ts';
@@ -156,10 +153,12 @@ export function worktreeOrchestratorDeps(
 			mergeCheck?: MergeCheck,
 			guarded?: readonly string[],
 			records?: readonly string[],
+			asks?: boolean,
 		) =>
 			plan.mode === 'audit'
 				? finalizeAuditWorktree(plan.projectDir, worktree)
 				: finalizeCodingWorktree({
+						asks,
 						exitCode,
 						guarded: guarded ?? [],
 						mergeCheck,
@@ -173,47 +172,6 @@ export function worktreeOrchestratorDeps(
 					}),
 		ledgerStore: canonicalStore,
 	};
-}
-
-/** An audit keeps the project's checkout lease for its whole run; a coding run gave it up after
- * setup and takes it again for its canonical writes, merge-back included. */
-async function finalizeCodingWorktree(input: {
-	exitCode: number;
-	guarded: readonly string[];
-	mergeCheck: MergeCheck | undefined;
-	projectDir: string;
-	records: readonly string[];
-	resolveConflict: MergeConflictResolver;
-	retakeCheckout: RetakeCheckout | undefined;
-	session: WorktreeMetadataSession;
-	store: AiddStore;
-	worktree: WorktreePlan;
-}): Promise<WorktreeFinalization> {
-	const { guarded, retakeCheckout, store, ...finalization } = input;
-	const lease = await retakeCheckoutFor(retakeCheckout, input.worktree.dir);
-	if (!lease.held) {
-		return {
-			checkoutUnheld: true,
-			evidenceFiles: 0,
-			mergeStatus: 'withheld',
-			overrideExitCode: orchestratorExitCodes.mergeConflictParked,
-		};
-	}
-	try {
-		const { joined } = input.worktree;
-		if (joined) return await finalizeJoinedHold({ ...finalization, guarded }, joined);
-		// A requested hold never reaches merge-back; a run that kept no work is discarded as ever.
-		if (input.worktree.hold && keepsRunWork(input.exitCode))
-			return await finalizeHeldWorktree({ ...finalization, guarded });
-		// Still under the lease: point the run's open records at any work its teardown kept.
-		return await withKeptPointers(
-			store,
-			input.projectDir,
-			await finalizeRunWorktree(finalization),
-		);
-	} finally {
-		await lease.release?.();
-	}
 }
 
 /** Rollback for a thrown run failure that never reached merge-back: preserve coding iteration

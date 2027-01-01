@@ -8,13 +8,11 @@ import { parkedRecords } from 'aidd-shared/runs/parked-work';
 import { readRunQuestion, type RunQuestion } from 'aidd-shared/runs/run-question';
 import { readAnswerRound } from 'aidd-shared/runs/sent-points-file';
 import { QUESTION_POINT } from 'aidd-shared/runs/sent-rules';
-import { eq } from 'drizzle-orm';
 
 import type { WebDatabase } from '../../db/client.ts';
 import type { SessionAsked } from '../../types.ts';
 import type { PipelineSessionRow } from './types.ts';
 
-import { runs } from '../../db/schema.ts';
 import { scrubSecrets } from '../secretScrubber.ts';
 import { answeredBy } from './answeredBy.ts';
 import { isActiveSessionStatus } from './helpers.ts';
@@ -55,9 +53,14 @@ async function titles(projectPath: string, records: readonly string[]): Promise<
 	);
 }
 
-interface AskingRun {
-	id: string;
-	summary: null | string;
+// The records the run parked. One that works on an answer parks none: its question is about the tasks
+// that answer was for.
+function askedAbout(
+	run: { summary: null | string } | undefined,
+	round: SentRound | undefined,
+): string[] {
+	const parked = parkedRecords(run?.summary).map(({ id }) => id);
+	return parked.length > 0 ? parked : (round?.tasks ?? []);
 }
 
 // The run that asked and what belongs to it: the session's own last one, or for a session that only
@@ -68,15 +71,9 @@ async function asking(
 ): Promise<Pick<OpenQuestion, 'records' | 'round' | 'run'> | undefined> {
 	const round = recipeId === REWORK_RECIPE ? await readAnswerRound(projectPath, id) : undefined;
 	const [own] = await stoppedRuns(db, id);
-	const run = own ?? (round && (await runRow(db, round.heldRun)));
-	const records = parkedRecords(run?.summary).map((record) => record.id);
-	return run === undefined || records.length === 0 ? undefined : { records, round, run: run.id };
-}
-
-async function runRow(db: WebDatabase, id: string): Promise<AskingRun | undefined> {
-	const columns = { id: runs.id, summary: runs.summary };
-	const [row] = await db.select(columns).from(runs).where(eq(runs.id, id));
-	return row;
+	const run = own?.id ?? round?.heldRun;
+	const records = askedAbout(own, round);
+	return run === undefined || records.length === 0 ? undefined : { records, round, run };
 }
 
 async function standingQuestion(

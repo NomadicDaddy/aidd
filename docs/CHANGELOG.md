@@ -16,6 +16,7 @@ All notable public aidd releases are documented here.
     - Every run is now told the exact form of that list before it writes. Before, only the `testing-scenarios` skill and the next iteration named it.
     - A changelog entry of the run that writes about scenarios gets a line saying what was put back, so it no longer claims a correction that was undone.
 - Improved credential redaction in logs, run records and session reports for malformed `Authorization` headers, headers without a token, and repeated `Bearer` prefixes.
+- A run's summary is no longer lost when the last line of the project's run history was cut off and has no line break. It now starts on a line of its own.
 
 ## [3.15.0] - 2026-12-31
 

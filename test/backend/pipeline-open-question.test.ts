@@ -189,7 +189,9 @@ describe('a question without held work', () => {
 	test('is asked again when the panel stopped before the new session was prepared', async () => {
 		await withAsked(async (h, session) => {
 			const prepared = Promise.withResolvers<string>();
-			void launchAnswer(h, (id) => {
+			void launchAnswer(h, async (id) => {
+				// The last thing written before the row is cleared.
+				await markRunAnswered(h.projectDir, 'run_1', id);
 				prepared.resolve(id);
 				return new Promise(() => undefined);
 			});

@@ -1,6 +1,6 @@
 // Which session went on with the answer to a run's question. The note beside the run is written before
-// that session starts, so it counts only while the session is there: a start that came to nothing took
-// its row back, and then nobody has the answer.
+// that session starts, so it counts only for a session that is there and was fully prepared. A start
+// that came to nothing took its row back, or left it for a restart of the panel to end.
 
 import { runAnsweredBy } from 'aidd-shared/runs/run-question';
 import { eq } from 'drizzle-orm';
@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import type { WebDatabase } from '../../db/client.ts';
 
 import { pipelineSessions } from '../../db/schema.ts';
+import { NOT_PREPARED } from './claimedSession.ts';
 
 /**
  * The session that got the answer to a run's question.
@@ -24,8 +25,8 @@ export async function answeredBy(
 	const noted = await runAnsweredBy(projectPath, run);
 	if (noted === undefined) return undefined;
 	const [session] = await db
-		.select({ id: pipelineSessions.id })
+		.select({ errorMessage: pipelineSessions.errorMessage, id: pipelineSessions.id })
 		.from(pipelineSessions)
 		.where(eq(pipelineSessions.id, noted));
-	return session?.id;
+	return session?.errorMessage === NOT_PREPARED ? undefined : session?.id;
 }

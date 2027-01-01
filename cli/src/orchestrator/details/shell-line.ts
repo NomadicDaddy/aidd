@@ -92,7 +92,7 @@ interface RawLine {
 }
 
 const groupMarkPattern =
-	/(?<opens>\(|(?<!\S)\{(?=\s|$)|(?<word>(?<=^(?:[\s({!]|do|else|then)*)(?:do|if)(?=\s)))|\)|(?<!\S)\}(?!\S)|^\s*(?:done|fi)(?![\w-])/g;
+	/(?<opens>\(|(?<!\S)\{(?=\s|$)|(?<word>(?<=^(?:[\s({!]|do|else|then)*)(?:do|if)(?=\s|$)))|\)|(?<!\S)\}(?!\S)|^\s*(?:done|fi)(?![\w-])/g;
 
 /** The groups that end in this step. `open` holds those that haven't ended. */
 function endGroups(program: string, index: number, open: OpenGroup[]): Group[] {
@@ -141,7 +141,8 @@ function outputBehind(
 
 const runsAfter: Record<string, ShellStep['runs']> = { '&&': 'afterPass', '||': 'unsure' };
 const conditionPattern = /^[\s({]*(?:!|(?:if|until|while)\s)/;
-const folderPattern = /^(?:cd|Set-Location)\s/i;
+// One with a redirect may fail without a word, so it is a step like any other.
+const folderPattern = /^(?:cd|Set-Location)\s[^>]*$/i;
 
 function isFolderStep(step: Pick<RawStep, 'text'> | undefined): boolean {
 	return step !== undefined && folderPattern.test(step.text);
@@ -188,13 +189,27 @@ function outputOf(line: RawLine, index: number): ShellStep['output'] {
 	return (['hidden', 'shortened'] as const).find((output) => left.includes(output)) ?? 'whole';
 }
 
+/** When a step runs if a redirect behind it could hide that the step into its folder failed. */
+function whenMuted(runs: ShellStep['runs']): ShellStep['runs'] {
+	return runs === 'inFolder' ? 'afterPass' : runs;
+}
+
+/** When a step runs, by what stands before it and around it. */
+function reachedInGroups(line: RawLine, index: number): ShellStep['runs'] {
+	const around = groupsAround(line, index);
+	const runs = rarest([
+		reachedWhen(line.steps, index),
+		...around.map(({ from, isConditional }) =>
+			isConditional ? 'unsure' : reachedWhen(line.steps, from),
+		),
+	]);
+	return around.some(({ behind }) => behind.includes('>')) ? whenMuted(runs) : runs;
+}
+
 /** What becomes of a step's output and exit code, by what stands after it. */
 function readSurroundings(line: RawLine, index: number): Omit<ShellStep, 'isExitRead' | 'text'> {
 	const later = line.steps.slice(index);
-	const around = groupsAround(line, index).map(({ from, isConditional }) =>
-		isConditional ? 'unsure' : reachedWhen(line.steps, from),
-	);
-	const runs = rarest([reachedWhen(line.steps, index), ...around]);
+	const runs = reachedInGroups(line, index);
 	const endsOnlyIfPassed = later.slice(0, -1).every((step) => step.after === '&&');
 	return {
 		decidesExit: endsOnlyIfPassed && later[0]?.after !== '&' && runs !== 'unsure',
@@ -204,16 +219,13 @@ function readSurroundings(line: RawLine, index: number): Omit<ShellStep, 'isExit
 }
 
 /** A step of a line that was handed to a shell. What becomes of that shell's output counts, too. */
-function within(
-	shell: Omit<ShellStep, 'text'>,
-	step: ShellStep,
-	steps: readonly ShellStep[],
-): ShellStep {
+function within(shell: ShellStep, step: ShellStep, steps: readonly ShellStep[]): ShellStep {
+	const runs = rarest([shell.runs, step.runs]);
 	return {
 		decidesExit: shell.decidesExit && step.decidesExit,
 		isExitRead: step.isExitRead || (step === steps.at(-1) && shell.isExitRead),
 		output: shell.output === 'whole' ? step.output : sharedOutput(shell.output, steps),
-		runs: rarest([shell.runs, step.runs]),
+		runs: shell.text.includes('>') ? whenMuted(runs) : runs,
 		text: step.text,
 	};
 }
@@ -248,7 +260,7 @@ export function shellSteps(command: string): ShellStep[] {
 			const handedOver = shellPattern.exec(run)?.[1];
 			if (handedOver !== undefined) {
 				return shellSteps(textOf(handedOver)).map((step, _at, inner) =>
-					within(surroundings, step, inner),
+					within({ ...surroundings, text: raw.text }, step, inner),
 				);
 			}
 			const text = run.replace(markPattern, (_mark, mark: string) => plainWord(textOf(mark)));

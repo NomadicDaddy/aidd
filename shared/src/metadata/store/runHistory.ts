@@ -111,7 +111,8 @@ export async function appendRunSummary(
 	const line = JSON.stringify(scrubSecretFields(summary));
 	const path = join(metadataDir, 'runs.jsonl');
 	// A write that was cut off leaves a last line without a line break, and a summary written
-	// straight after it would be lost with that line.
+	// straight after it would be lost with that line. This covers a line cut off before the look at
+	// the file, not one that another process leaves unfinished between that look and this write.
 	await appendFile(path, `${await lineSeparator(path)}${line}\n`);
 }
 

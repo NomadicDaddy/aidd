@@ -22,7 +22,6 @@ describe('a run summary after an unfinished ledger line', () => {
 			`${EARLIER}\n{"runId":"cut`,
 			`${EARLIER}\n{"runId":"cut\n${LATER}\n`,
 		],
-		['a cut-off character of several bytes', '{"a":"é', `{"a":"é\n${LATER}\n`],
 	])('after %s it stands on a line of its own', async (_name, before, after) => {
 		const metadataDir = join(await testTempDir('aidd-ledger-unfinished-'), '.aidd');
 		const ledger = join(metadataDir, 'runs.jsonl');
@@ -32,5 +31,17 @@ describe('a run summary after an unfinished ledger line', () => {
 		await appendRunSummary(metadataDir, { runId: 'later' });
 
 		expect(await readFile(ledger, 'utf8')).toBe(after);
+	});
+
+	test('after a character of which only the first byte was written', async () => {
+		const metadataDir = join(await testTempDir('aidd-ledger-unfinished-'), '.aidd');
+		const ledger = join(metadataDir, 'runs.jsonl');
+		await mkdir(metadataDir, { recursive: true });
+		const cut = Buffer.from('{"a":"é').subarray(0, -1);
+		await writeFile(ledger, cut);
+
+		await appendRunSummary(metadataDir, { runId: 'later' });
+
+		expect(await readFile(ledger)).toEqual(Buffer.concat([cut, Buffer.from(`\n${LATER}\n`)]));
 	});
 });

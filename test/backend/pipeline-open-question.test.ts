@@ -151,7 +151,7 @@ describe('a question without held work', () => {
 		});
 	}, 60_000);
 
-	test('comes again with the earlier answer when its run built nothing', async () => {
+	test('comes again when its run built nothing', async () => {
 		await withAsked(async (h, session) => {
 			const { sessionId } = (await answer(h, session)) ?? {};
 			const second = { id: sessionId ?? '' };
@@ -160,7 +160,7 @@ describe('a question without held work', () => {
 			await ended(h, second.id, 'failed');
 			expect((await report(h, second))?.asked).toEqual({
 				answeredBy: null,
-				question: { choices: ['The title'], question: ASKED.question },
+				question: ASKED,
 				tasks: ['one'],
 			});
 			const third = (await answer(h, second, [{ ...ANSWER, text: 'A sound' }]))?.sessionId;

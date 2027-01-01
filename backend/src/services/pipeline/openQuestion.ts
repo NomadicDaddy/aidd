@@ -5,7 +5,7 @@ import type { SentRound } from 'aidd-shared/runs/sent-points';
 
 import { FileAiddStore } from 'aidd-shared/metadata/store';
 import { parkedRecords } from 'aidd-shared/runs/parked-work';
-import { runAnsweredBy, type RunQuestion } from 'aidd-shared/runs/run-question';
+import { readRunQuestion, runAnsweredBy, type RunQuestion } from 'aidd-shared/runs/run-question';
 import { readAnswerRound } from 'aidd-shared/runs/sent-points-file';
 import { QUESTION_POINT } from 'aidd-shared/runs/sent-rules';
 import { eq } from 'drizzle-orm';
@@ -15,6 +15,7 @@ import type { SessionAsked } from '../../types.ts';
 import type { PipelineSessionRow } from './types.ts';
 
 import { runs } from '../../db/schema.ts';
+import { scrubSecrets } from '../secretScrubber.ts';
 import { isActiveSessionStatus } from './helpers.ts';
 import { loadSessionOutcomes } from './sessionOutcomes.ts';
 import { sessionQuestion, stoppedRuns } from './sessionQuestion.ts';
@@ -29,12 +30,16 @@ export interface OpenQuestion extends SessionAsked {
 	run: string;
 }
 
-// The session got an answer and ended without any work to look at: it asks the same again, with the
-// earlier answer to choose.
-function askedAgain({ points }: SentRound): RunQuestion {
-	const answer = points.find(({ point }) => point === QUESTION_POINT);
-	const text = answer?.text ?? '';
-	return { choices: text.length > 80 ? [] : [text], question: answer?.title ?? '' };
+// The session got an answer and ended without any work to look at: it asks the same again. A run that
+// stopped without words of its own left only the title of the answer.
+async function askedAgain(
+	projectPath: string,
+	{ heldRun, points }: SentRound,
+): Promise<RunQuestion> {
+	const title = points.find(({ point }) => point === QUESTION_POINT)?.title ?? '';
+	const asked = await readRunQuestion(projectPath, heldRun);
+	const choices = asked?.choices ?? [];
+	return { choices: choices.map((choice) => scrubSecrets(choice)), question: title };
 }
 
 async function titles(projectPath: string, records: readonly string[]): Promise<string[]> {
@@ -81,7 +86,7 @@ async function standingQuestion(
 	const waits = await sessionQuestion(db, session);
 	if (waits !== null || round === undefined) return waits;
 	const outcome = (await loadSessionOutcomes(db, [session])).get(session.id);
-	return outcome?.kind === 'done' ? null : askedAgain(round);
+	return outcome?.kind === 'done' ? null : askedAgain(session.projectPath, round);
 }
 
 /**

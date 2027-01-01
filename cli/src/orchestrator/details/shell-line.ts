@@ -47,8 +47,12 @@ export interface ShellStep {
 	isExitRead: boolean;
 	/** What is left to read of the step's output. */
 	output: 'hidden' | 'shortened' | 'whole';
-	/** When the line gets to this step: after `&&` or `||` it may be skipped without a word. */
-	runs: 'afterFailure' | 'afterPass' | 'always';
+	/** What shows that the line got to this step. A skipped one leaves no word, no matter why.
+	 * - `always`: it can't be skipped.
+	 * - `inFolder`: only a step into its folder stands before it, which prints a word if it fails.
+	 * - `afterPass`: behind `&&`, where only an exit code of zero shows it.
+	 * - `unsure`: behind `||` or `!`, or in a condition or a loop, where nothing does. */
+	runs: 'afterPass' | 'always' | 'inFolder' | 'unsure';
 	/** The step from its program on. */
 	text: string;
 }
@@ -76,8 +80,11 @@ interface RawStep {
 interface Group {
 	behind: string;
 	from: number;
+	isConditional: boolean;
 	to: number;
 }
+
+type OpenGroup = Omit<Group, 'behind' | 'to'>;
 
 interface RawLine {
 	groups: Group[];
@@ -85,19 +92,19 @@ interface RawLine {
 }
 
 const groupMarkPattern =
-	/(?<opens>\(|(?<!\S)\{(?=\s|$)|^\s*(?:do|if)(?=\s))|\)|(?<!\S)\}(?!\S)|^\s*(?:done|fi)(?!\S)/g;
+	/(?<opens>\(|(?<!\S)\{(?=\s|$)|(?<word>(?<=^(?:[\s({!]|do|else|then)*)(?:do|if)(?=\s)))|\)|(?<!\S)\}(?!\S)|^\s*(?:done|fi)(?![\w-])/g;
 
-/** The groups that end in this step. `open` holds where those that haven't ended start. */
-function endGroups(program: string, index: number, open: number[]): Group[] {
+/** The groups that end in this step. `open` holds those that haven't ended. */
+function endGroups(program: string, index: number, open: OpenGroup[]): Group[] {
 	const groups: Group[] = [];
 	for (const mark of program.matchAll(groupMarkPattern)) {
 		if (mark.groups?.opens) {
-			open.push(index);
+			open.push({ from: index, isConditional: mark.groups.word !== undefined });
 			continue;
 		}
-		const from = open.pop();
-		if (from === undefined) continue;
-		groups.push({ behind: program.slice(mark.index + mark[0].length), from, to: index });
+		const start = open.pop();
+		if (start === undefined) continue;
+		groups.push({ ...start, behind: program.slice(mark.index + mark[0].length), to: index });
 	}
 	return groups;
 }
@@ -105,7 +112,7 @@ function endGroups(program: string, index: number, open: number[]): Group[] {
 function rawSteps(marked: string): RawLine {
 	const line = marked.replace(/\d?>&\d|\\\n/g, ' ').replace(/&>/g, ' > ');
 	const groups: Group[] = [];
-	const open: number[] = [];
+	const open: OpenGroup[] = [];
 	const steps: RawStep[] = [];
 	for (const [, program = '', separator = ''] of line.matchAll(/([^;&|\n]*)([;&|\n]*)/g)) {
 		groups.push(...endGroups(program, steps.length, open));
@@ -132,19 +139,28 @@ function outputBehind(
 	return outputAfter(readers.map((step) => step.text.trim()));
 }
 
-const runsAfter: Record<string, ShellStep['runs']> = { '&&': 'afterPass', '||': 'afterFailure' };
+const runsAfter: Record<string, ShellStep['runs']> = { '&&': 'afterPass', '||': 'unsure' };
+const conditionPattern = /^[\s({]*(?:!|(?:if|until|while)\s)/;
 const folderPattern = /^(?:cd|Set-Location)\s/i;
 
-/** When a step runs, by what stands before it. A step into a folder belongs to the one after it. */
+function isFolderStep(step: Pick<RawStep, 'text'> | undefined): boolean {
+	return step !== undefined && folderPattern.test(step.text);
+}
+
+/** When a step runs, by what stands before it. */
 function reachedWhen(steps: readonly RawStep[], index: number): ShellStep['runs'] {
-	const { before } = steps[index] as RawStep;
-	const isInFolder = before === '&&' && folderPattern.test(steps[index - 1]?.text ?? '');
-	if (isInFolder || isPipe(before)) return reachedWhen(steps, index - 1);
+	const { before, program } = steps[index] as RawStep;
+	if (conditionPattern.test(program)) return 'unsure';
+	if (isPipe(before)) return reachedWhen(steps, index - 1);
+	if (before === '&&' && isFolderStep(steps[index - 1])) {
+		return rarest([reachedWhen(steps, index - 1), 'inFolder']);
+	}
 	return runsAfter[before] ?? 'always';
 }
 
 function rarest(all: readonly ShellStep['runs'][]): ShellStep['runs'] {
-	return (['afterFailure', 'afterPass'] as const).find((runs) => all.includes(runs)) ?? 'always';
+	const byRarity = ['unsure', 'afterPass', 'inFolder'] as const;
+	return byRarity.find((runs) => all.includes(runs)) ?? 'always';
 }
 
 /** What each step of a group shares of the group's output: an empty rest shows nothing of several. */
@@ -152,7 +168,7 @@ function sharedOutput(
 	output: ShellStep['output'],
 	steps: readonly Pick<RawStep, 'text'>[],
 ): ShellStep['output'] {
-	const isAlone = steps.filter(({ text }) => !folderPattern.test(text)).length < 2;
+	const isAlone = steps.filter((step) => !isFolderStep(step)).length < 2;
 	return output === 'shortened' && !isAlone ? 'hidden' : output;
 }
 
@@ -175,11 +191,13 @@ function outputOf(line: RawLine, index: number): ShellStep['output'] {
 /** What becomes of a step's output and exit code, by what stands after it. */
 function readSurroundings(line: RawLine, index: number): Omit<ShellStep, 'isExitRead' | 'text'> {
 	const later = line.steps.slice(index);
-	const starts = [index, ...groupsAround(line, index).map(({ from }) => from)];
-	const runs = rarest(starts.map((start) => reachedWhen(line.steps, start)));
+	const around = groupsAround(line, index).map(({ from, isConditional }) =>
+		isConditional ? 'unsure' : reachedWhen(line.steps, from),
+	);
+	const runs = rarest([reachedWhen(line.steps, index), ...around]);
 	const endsOnlyIfPassed = later.slice(0, -1).every((step) => step.after === '&&');
 	return {
-		decidesExit: endsOnlyIfPassed && later[0]?.after !== '&' && runs !== 'afterFailure',
+		decidesExit: endsOnlyIfPassed && later[0]?.after !== '&' && runs !== 'unsure',
 		output: outputOf(line, index),
 		runs,
 	};

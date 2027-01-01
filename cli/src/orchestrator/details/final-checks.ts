@@ -86,14 +86,18 @@ interface LineResult {
 	text: string;
 }
 
+/** Whether the line got to this step. A step into its folder that fails isn't silent. */
+function hasRun({ decidesExit, runs }: ShellStep, isSilent: boolean): boolean {
+	return runs === 'always' || decidesExit || (runs === 'inFolder' && isSilent);
+}
+
 /** Whether what is left of the output would show that the check failed, and that it ran at all. */
 function canTell(check: CheckName, step: ShellStep, { text }: LineResult): boolean {
-	const { decidesExit, output, runs } = step;
 	if (ownPassPatterns[check]?.test(text)) return true;
-	if (runs !== 'always' && !decidesExit) return false;
-	if (output === 'whole') return true;
 	// Nothing was cut from an output that is empty.
-	return output === 'shortened' && text.split('\n').every((line) => silentLinePattern.test(line));
+	const isSilent = text.split('\n').every((line) => silentLinePattern.test(line));
+	const isComplete = step.output === 'whole' || (step.output === 'shortened' && isSilent);
+	return isComplete && hasRun(step, isSilent);
 }
 
 function onlyPrintedStatus({ command, text }: LineResult): string | undefined {
@@ -103,12 +107,13 @@ function onlyPrintedStatus({ command, text }: LineResult): string | undefined {
 }
 
 /** What `check > log; echo "exit: $?"` prints of a check whose output is gone. `$?` belongs to the
- * step right before it, and where a line reads it twice, one number doesn't show whose it is. A check
- * after `||` may have been skipped with a zero, and one after `&&` with any other number. */
+ * step right before it, and where a line reads it twice, one number doesn't show whose it is. Behind
+ * `&&` only a zero shows that the check ran. */
 function readPrintedExit({ isExitRead, runs }: ShellStep, line: LineResult): CheckResult {
 	const status = isExitRead ? onlyPrintedStatus(line) : undefined;
 	if (status === undefined) return 'unknown';
-	if (status === '0') return runs === 'afterFailure' ? 'unknown' : 'passed';
+	if (runs === 'unsure') return 'unknown';
+	if (status === '0') return 'passed';
 	return runs === 'always' ? 'failed' : 'unknown';
 }
 

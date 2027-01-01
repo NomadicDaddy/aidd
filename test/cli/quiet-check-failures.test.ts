@@ -163,6 +163,16 @@ describe('a printed exit status and a bracket count only for what they belong to
 		['test -f x && bun run typecheck; echo done', 'done', 0],
 		['(bun run build; bun run typecheck) 2>&1 | tail -1', '$ tsc --noEmit', 0],
 		['bash -c "bun run build; bun run typecheck" | tail -1', '$ tsc --noEmit', 0],
+		['if false; then bun run typecheck; fi', '', 0],
+		['(if false; then bun run typecheck; fi)', '', 0],
+		['if true; then if false; then git status; bun run typecheck; fi; fi', '', 0],
+		['bash -c "if false; then bun run typecheck; fi"', '', 0],
+		['for d in $dirs; do bun run typecheck; done', '', 0],
+		['while read -r d; do cd $d; bun run typecheck; done', '', 0],
+		['! bun run typecheck > t.log; echo "EXIT=$?"', 'EXIT=0', undefined],
+		['! (bun run typecheck > t.log); echo "EXIT=$?"', 'EXIT=0', undefined],
+		['cd web && bun run typecheck > t.log; echo "EXIT=$?"', 'EXIT=1', undefined],
+		['cd web && bunx tsc --noEmit; echo done', 'bash: cd: web: No such file\ndone', 0],
 	] as const)(
 		'a check that may have been skipped has no result: %s',
 		(command, output, exitCode) => {
@@ -178,7 +188,17 @@ describe('a printed exit status and a bracket count only for what they belong to
 		expect(checksOf([command, 'EXIT=1'])).toEqual({});
 		expect(checksOf([command, 'EXIT=0'])).toEqual({ typecheck: 'passed' });
 		const inFolder = 'cd web && bun run typecheck > t.log; echo "EXIT=$?"';
-		expect(checksOf([inFolder, 'EXIT=1'])).toEqual({ typecheck: 'failed' });
+		expect(checksOf([inFolder, 'EXIT=0'])).toEqual({ typecheck: 'passed' });
+	});
+
+	test('a check after a condition or a loop is read as before', () => {
+		const command =
+			'(if true; then git pull; fi); for d in a; do ls $d; done; bun run typecheck';
+		expect(checksOf([command, '', 0])).toEqual({ typecheck: 'passed' });
+		const failed = 'if true; then bunx tsc --noEmit; fi; echo done';
+		expect(checksOf([failed, 'src/a.ts(1,2): error TS2322: no\ndone', 0])).toEqual({
+			typecheck: 'failed',
+		});
 	});
 
 	test('a green repair after another step takes back the failure', () => {

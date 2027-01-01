@@ -2,7 +2,7 @@
 
 All notable public aidd releases are documented here.
 
-## [Unreleased]
+## [3.15.0] - 2026-12-31
 
 ### Added
 
@@ -132,7 +132,7 @@ Known at this release, which covers everything since 3.14.0:
 - aidd can miss a question to you that speaks of a reply as a thing, such as "we need a reply to continue". The run then ends as finished, and only its report shows the question.
 - When the project has changed since held work was built, the session's page can't bring the work up to date. An agent has to do that and test it again before it can land. Your answers on the page stay.
 - Held work with changes that were never committed can't be sent back or landed from its page. The page names the files, and somebody has to commit or remove them in the copy first.
-- On Windows, a run that gets your points can fail to start when the review it is given is full of quotation marks, because the command line gets too long. The work and your points are kept.
+- On Windows, a run that gets your points can fail to start when your points are long and the review it is given is full of quotation marks, because the command line gets too long. The work and your points are kept.
 - Faults that were there before and are planned for later versions:
     - When several runs start at once, the first lines of a queued run's transcript can be lost.
     - When a backend stops a run with an error, such as a used-up balance, the Runs page can show the failure without the reason. It stands in the run's output.

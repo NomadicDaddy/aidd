@@ -43,6 +43,8 @@ function plainWord(text: string): string {
 export interface ShellStep {
 	/** Whether the line can only end without an error if this step did. */
 	decidesExit: boolean;
+	/** Whether the step right after this one reads its exit code, as `echo "exit: $?"` does. */
+	isExitRead: boolean;
 	/** What is left to read of the step's output. */
 	output: 'hidden' | 'shortened' | 'whole';
 	/** The step from its program on. */
@@ -63,44 +65,97 @@ function outputAfter(readers: readonly string[]): ShellStep['output'] {
 interface RawStep {
 	after: string;
 	before: string;
+	/** The step with what stands before its program. */
+	program: string;
 	text: string;
 }
 
-function rawSteps(marked: string): RawStep[] {
+/** Steps in brackets, or in a loop or a condition, and what stands behind the end of it. */
+interface Group {
+	behind: string;
+	from: number;
+	to: number;
+}
+
+interface RawLine {
+	groups: Group[];
+	steps: RawStep[];
+}
+
+const groupMarkPattern =
+	/(?<opens>\(|(?<!\S)\{(?=\s|$)|^\s*(?:do|if)(?=\s))|\)|(?<!\S)\}(?!\S)|^\s*(?:done|fi)(?!\S)/g;
+
+/** The groups that end in this step. `open` holds where those that haven't ended start. */
+function endGroups(program: string, index: number, open: number[]): Group[] {
+	const groups: Group[] = [];
+	for (const mark of program.matchAll(groupMarkPattern)) {
+		if (mark.groups?.opens) {
+			open.push(index);
+			continue;
+		}
+		const from = open.pop();
+		if (from === undefined) continue;
+		groups.push({ behind: program.slice(mark.index + mark[0].length), from, to: index });
+	}
+	return groups;
+}
+
+function rawSteps(marked: string): RawLine {
 	const line = marked.replace(/\d?>&\d|\\\n/g, ' ').replace(/&>/g, ' > ');
+	const groups: Group[] = [];
+	const open: number[] = [];
 	const steps: RawStep[] = [];
 	for (const [, program = '', separator = ''] of line.matchAll(/([^;&|\n]*)([;&|\n]*)/g)) {
+		groups.push(...endGroups(program, steps.length, open));
 		const text = program.replace(leadPattern, '');
 		if (text.trim() === '') continue;
 		const before = steps.at(-1)?.after ?? '';
-		steps.push({ after: separator.replace(/\n/g, ''), before, text });
+		steps.push({ after: separator.replace(/\n/g, ''), before, program, text });
 	}
-	return steps;
+	return { groups, steps };
 }
 
 const isPipe = (separator: string): boolean => separator === '|' || separator === '|&';
 
-/** What becomes of a step's output and exit code, by what stands after it. */
-function readSurroundings(steps: readonly RawStep[], index: number): Omit<ShellStep, 'text'> {
+/** What is left of an output that ends at this step, by the redirect and the pipe behind it. */
+function outputBehind(
+	steps: readonly RawStep[],
+	index: number,
+	behind: string,
+): ShellStep['output'] {
+	if (steps[index]?.after === '&' || redirectPattern.test(behind)) return 'hidden';
 	const later = steps.slice(index);
 	const pipeEnd = later.findIndex(({ after }) => !isPipe(after));
 	const readers = later.slice(1, pipeEnd === -1 ? undefined : pipeEnd + 1);
-	const { after, before, text } = later[0] as RawStep;
-	const isInBackground = after === '&';
+	return outputAfter(readers.map((step) => step.text.trim()));
+}
+
+/** What a step's own redirect and pipe and those of the groups around it leave of its output. */
+function outputOf({ groups, steps }: RawLine, index: number): ShellStep['output'] {
+	const around = groups.filter(({ from, to }) => from <= index && index <= to);
+	const left = [
+		outputBehind(steps, index, steps[index]?.text ?? ''),
+		...around.map(({ behind, to }) => outputBehind(steps, to, behind)),
+	];
+	return (['hidden', 'shortened'] as const).find((output) => left.includes(output)) ?? 'whole';
+}
+
+/** What becomes of a step's output and exit code, by what stands after it. */
+function readSurroundings(line: RawLine, index: number): Omit<ShellStep, 'isExitRead' | 'text'> {
+	const later = line.steps.slice(index);
+	const { after, before } = later[0] as RawStep;
 	const endsOnlyIfPassed = later.slice(0, -1).every((step) => step.after === '&&');
 	return {
-		decidesExit: endsOnlyIfPassed && !isInBackground && before !== '||',
-		output:
-			isInBackground || redirectPattern.test(text)
-				? 'hidden'
-				: outputAfter(readers.map((step) => step.text.trim())),
+		decidesExit: endsOnlyIfPassed && after !== '&' && before !== '||',
+		output: outputOf(line, index),
 	};
 }
 
 /** A step of a line that was handed to a shell. What becomes of that shell's output counts, too. */
-function within(shell: Omit<ShellStep, 'text'>, step: ShellStep): ShellStep {
+function within(shell: Omit<ShellStep, 'text'>, step: ShellStep, isLast: boolean): ShellStep {
 	return {
 		decidesExit: shell.decidesExit && step.decidesExit,
+		isExitRead: step.isExitRead || (isLast && shell.isExitRead),
 		output: shell.output === 'whole' ? step.output : shell.output,
 		text: step.text,
 	};
@@ -119,16 +174,25 @@ export function shellSteps(command: string): ShellStep[] {
 		return `\uE000${quoted.length - 1}\uE001`;
 	});
 	const textOf = (index: string): string => quoted[Number(index)] ?? '';
-	return rawSteps(marked)
+	const textWithin = (program: string): string =>
+		program.replace(markPattern, (_mark, mark: string) => textOf(mark));
+	const line = rawSteps(marked);
+	return line.steps
 		.flatMap((raw, index, steps) => {
-			const surroundings = readSurroundings(steps, index);
+			const next = raw.after === '&' ? '' : textWithin(steps[index + 1]?.program ?? '');
+			const surroundings = {
+				...readSurroundings(line, index),
+				isExitRead: next.includes('$?'),
+			};
 			// The program may be a quoted path with spaces, so only its file name is kept.
 			const run = raw.text.replace(/^\uE000(\d+)\uE001/, (_mark, mark: string) =>
 				plainWord(textOf(mark).replace(/^.*[/\\]/, '')),
 			);
 			const handedOver = shellPattern.exec(run)?.[1];
 			if (handedOver !== undefined) {
-				return shellSteps(textOf(handedOver)).map((step) => within(surroundings, step));
+				return shellSteps(textOf(handedOver)).map((step, at, inner) =>
+					within(surroundings, step, at === inner.length - 1),
+				);
 			}
 			const text = run.replace(markPattern, (_mark, mark: string) => plainWord(textOf(mark)));
 			return [{ ...surroundings, text }];

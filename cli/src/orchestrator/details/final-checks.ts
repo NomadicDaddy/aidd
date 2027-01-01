@@ -93,10 +93,10 @@ function canTell(check: CheckName, { output }: ShellStep, { text }: LineResult):
 	return output === 'shortened' && text.split('\n').every((line) => silentLinePattern.test(line));
 }
 
-/** What `check > log; echo "exit: $?"` prints of a check whose output is gone. Behind a pipe the
- * status is its reader's, and of several it can't be told which is the check's. */
-function readPrintedExit({ output }: ShellStep, { command, text }: LineResult): CheckResult {
-	if (output !== 'hidden' || !command.includes('$?') || command.includes('|')) return 'unknown';
+/** What `check > log; echo "exit: $?"` prints of a check whose output is gone. `$?` belongs to the
+ * step right before it, and where a line reads it twice, one number doesn't show whose it is. */
+function readPrintedExit({ isExitRead }: ShellStep, { command, text }: LineResult): CheckResult {
+	if (!isExitRead || command.split('$?').length !== 2) return 'unknown';
 	const printed = [...text.matchAll(printedExitPattern)];
 	if (printed.length !== 1) return 'unknown';
 	return printed[0]?.[1] === '0' ? 'passed' : 'failed';

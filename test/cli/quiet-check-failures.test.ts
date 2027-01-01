@@ -104,6 +104,73 @@ describe('a check whose output was sent away or shortened', () => {
 	});
 });
 
+// `$?` belongs to the step right before it, and what stands behind a bracket applies to every step
+// inside (Roger #130378, Morticia #130387).
+describe('a printed exit status and a bracket count only for what they belong to', () => {
+	test.each([
+		[
+			'bun run typecheck > a.log; bun run build > b.log; echo "EXIT=$?"',
+			'EXIT=0',
+			undefined,
+			{ build: 'passed', typecheck: 'failed' },
+		],
+		[
+			'bun run typecheck > a.log 2>&1; tail -3 a.log; echo "EXIT=$?"',
+			'Found 12 errors in 3 files.\nEXIT=0',
+			undefined,
+			{ typecheck: 'failed' },
+		],
+		[
+			'{ bun run typecheck; bun run build; } > all.log 2>&1; echo done',
+			'done',
+			0,
+			{ typecheck: 'failed' },
+		],
+		[
+			'(bun run typecheck; bun run build) 2>&1 | tail -2',
+			'built in 1.2s',
+			0,
+			{ build: 'passed', typecheck: 'failed' },
+		],
+		[
+			'for d in a b; do bunx tsc -p $d; done | tail -1',
+			'Found 2 errors.',
+			0,
+			{ typecheck: 'failed' },
+		],
+		[
+			'bun run typecheck > a.log; rc=$?; bun run build > b.log; echo "EXIT=$?"',
+			'EXIT=0',
+			undefined,
+			{ typecheck: 'failed' },
+		],
+		[
+			'bun run typecheck > a.log & echo "EXIT=$?"',
+			'EXIT=0',
+			undefined,
+			{ typecheck: 'failed' },
+		],
+	] as const)('an earlier failure stands: %s', (command, output, exitCode, expected) => {
+		expect(checksOf(TYPES_FAILED, [command, output, exitCode])).toEqual(expected);
+	});
+
+	test('a search that finds nothing is no failed check', () => {
+		const command = 'bunx tsc > a.log; grep TS a.log; echo "EXIT=$?"';
+		expect(checksOf([command, 'EXIT=1'])).toEqual({});
+	});
+
+	test.each([
+		['bun run typecheck > a.log; rc=$?; tail -3 a.log; echo "EXIT=$rc"', 'EXIT=0', undefined],
+		['bash -c "bun run typecheck > a.log"; echo "EXIT=$?"', 'EXIT=0', undefined],
+		['(cd web && bunx tsc --noEmit) 2>&1 | tail -3', '', 0],
+		['(cd web && bunx tsc --noEmit)', '', 0],
+	] as const)('the check it belongs to is passed: %s', (command, output, exitCode) => {
+		expect(checksOf(TYPES_FAILED, [command, output, exitCode])).toEqual({
+			typecheck: 'passed',
+		});
+	});
+});
+
 describe('two checks in one line', () => {
 	test('a passing line takes back an earlier failure of both', () => {
 		const command = 'bun run typecheck && bun run build';

@@ -24,8 +24,10 @@ All notable public aidd releases are documented here.
     - Names in camel case such as `clientSecret` and `dbPassword` are recognized, and so are `passphrase` and `private_key`.
 - aidd no longer misses a type check, build or format that fails quietly in a run.
     - When such a check's output went to a file, was shortened or was only counted, as in `bunx tsc --noEmit | tail -2`, and its own result can't be told, aidd records no result for it. Until now it could read "passed", or take back an earlier failure. An exit status the line prints itself, as in `bun run typecheck > types.log; echo "exit: $?"`, counts as the check's result.
+- aidd reports a type check, build or format that fails quietly in a run wherever its result can be told.
+    - When such a check's output went to a file, was shortened or was only counted, as in `bunx tsc --noEmit | tail -2`, and its own result can't be told, aidd records no result for it. Until now it could read "passed", or take back an earlier failure. An exit status printed right after the check, as in `bun run typecheck > types.log; echo "exit: $?"`, counts as its result.
     - A check whose own failure is in the output reads "check failed" even when a later step of the same line passed.
-    - A line that runs two checks now gives a result for both. Until now only the first was read.
+    - A line that runs two checks now gives a result for each one whose result can be told. Until now only the first was read.
 
 ## [3.15.0] - 2026-12-31
 

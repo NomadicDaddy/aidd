@@ -26,9 +26,8 @@ All notable public aidd releases are documented here.
     - When such a check's output went to a file, was shortened or was only counted, as in `bunx tsc --noEmit | tail -2`, and its own result can't be told, aidd records no result for it. Until now it could read "passed", or take back an earlier failure. An exit status printed right after the check, as in `bun run typecheck > types.log; echo "exit: $?"`, counts as its result.
     - A check whose own failure is in the output reads "check failed" even when a later step of the same line passed.
     - A line that runs two checks now gives a result for each one whose result can be told. Until now only the first was read.
-- A run that fails because its backend reported an error now shows that error as its reason, such as `API error (status 402 Payment Required)`. Keys in it are hidden and a long one is cut. A reason the panel set itself stays.
 - When a backend supplies a reason for a failed run, the panel shows it, for example `API error (status 402 Payment Required)`. The panel redacts recognized credentials, shortens long messages and keeps a reason it already supplied.
-- A held run whose commits are all in its branch already, because a later run built on them, can be closed. `aidd land` refused it until now, and the only way out was to remove aidd's guards by hand.
+- A held run whose commits are all in its target branch already, because a later run built on them, can be closed. `aidd land` refused it until now, and the only way out was to remove aidd's guards by hand.
     - The check says that nothing is left to land and prints the flags. With `--apply`, aidd records the run as already in its target branch, which doesn't move, and removes the run's worktree and branch under the same conditions as after a landing.
     - The hold stays when its worktree has uncommitted source, when its branch or the target branch has moved since the check, when an aidd run is active, or when only another branch has the commits.
     - A hold now records its target branch. For an older one, name it with `--already-in refs/heads/<branch>`.

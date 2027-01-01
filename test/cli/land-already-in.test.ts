@@ -13,6 +13,7 @@ import { applyLanding } from '../../cli/src/orchestrator/land/land-apply.ts';
 import { checkLanding } from '../../cli/src/orchestrator/land/land-check.ts';
 import { readHeldPinFile, writeHeldPinFile } from '../../shared/src/runs/held-pin-file.ts';
 import { appendLanding, readLandings } from '../../shared/src/runs/held-runs.ts';
+import { commitOf } from '../../shared/src/runs/land-git.ts';
 import { journalPath, writeJournal } from '../../shared/src/runs/land-journal.ts';
 import { removeTempTree } from '../backend/_helpers/remove-temp-tree.ts';
 import { commitFile, git, makeHeldRun } from './_helpers/held-run-fixture.ts';
@@ -309,7 +310,13 @@ describe('a closing that was interrupted after it was recorded', () => {
 				expect(refused.ok).toBe(false);
 				expect(refused.lines.join('\n')).toContain('does not contain the landed');
 				expect(await standOf(hold)).toEqual(before);
-				await git(projectDir, ['reset', '--hard', tip]);
+				await git(projectDir, ['checkout', '--detach']);
+				await git(projectDir, ['symbolic-ref', MAIN, `refs/heads/${pin.branch}`]);
+				expect((await apply(hold)).ok).toBe(false);
+				expect(existsSync(pin.dir)).toBe(true);
+				expect(await commitOf(projectDir, `refs/heads/${pin.branch}`)).toBe(pin.head);
+				await git(projectDir, ['symbolic-ref', '--delete', MAIN]);
+				await git(projectDir, ['checkout', '-b', 'main', tip]);
 				expect((await apply(hold)).ok).toBe(true);
 				expect(existsSync(pin.dir)).toBe(false);
 			}),

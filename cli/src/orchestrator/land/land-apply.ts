@@ -11,7 +11,7 @@ import type { LandReport } from 'aidd-shared/runs/land-report';
 
 import { recoverPublication } from 'aidd-shared/runs/held-publication';
 import { appendLanding } from 'aidd-shared/runs/held-runs';
-import { changeGit, commitOf, isAncestor, treeOf } from 'aidd-shared/runs/land-git';
+import { branchCommit, changeGit, commitOf, isAncestor, treeOf } from 'aidd-shared/runs/land-git';
 import {
 	advanceJournal,
 	journalPath,
@@ -92,7 +92,8 @@ async function applyLeased(input: PinnedInput): Promise<LandReport> {
 // Already recorded: main is left alone, and only cleanup of what's still provably its own runs.
 // That holds only while the branch it landed on still has the work: a person can reset it in between.
 async function finishLanded(input: PinnedInput, { head, ref }: LandingEvent): Promise<LandReport> {
-	if ((await isAncestor(input.projectDir, head, ref)) !== true)
+	const tip = await branchCommit(input.projectDir, ref);
+	if (tip === undefined || (await isAncestor(input.projectDir, head, tip)) !== true)
 		return refuse(
 			`${ref} does not contain the landed ${head} any more, or could not be read`,
 			'nothing was cleaned up',

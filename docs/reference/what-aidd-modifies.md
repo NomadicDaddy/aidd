@@ -27,7 +27,7 @@ feature records, run history, and reports:
 | `.aidd/landings.jsonl`               | One line per held run that `aidd land` landed or closed            |
 | `.aidd/iterations/*.log` / `*.json`  | Per-iteration output and metadata                                  |
 | `.aidd/audit-reports/*.md`           | Audit reports                                                      |
-| `.aidd/reports/artifact-refresh/`    | Test-scenario catalogs aidd put back, kept for review              |
+| `.aidd/reports/artifact-refresh/`    | A run's test-scenario catalog, kept when aidd put scenarios back   |
 | `.aidd/reports/records/`             | Temporary copies `aidd records` makes before it changes a file     |
 | `.aidd/reports/consolidation-guard/` | Start bytes of findings a consolidate-features run broke, per run  |
 | `.aidd/audits/`, `.aidd/_common/`    | Audit definitions and templates copied in from aidd                |

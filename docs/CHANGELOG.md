@@ -15,10 +15,7 @@ All notable public aidd releases are documented here.
     - When the scenarios can't be told apart safely, for example after a renumbering, the whole earlier file still goes back, and the run's other changes to it are undone too. The run's summary says which of the two happened, lists the scenarios that were changed or removed without a listed reason, and names the file that keeps the run's version. When the run deleted the file, aidd restores it, and there is no version of the run to keep.
     - Every run is now told the exact form of that list before it writes. Before, only the `testing-scenarios` skill and the next iteration named it.
     - A changelog entry of the run that writes about scenarios gets a line saying what was put back, so it no longer claims a correction that was undone.
-- A few more unusual ways to write a credential are hidden in logs, run records and session reports.
-    - A value of an `Authorization` header whose quotes don't pair up, or that follows an empty pair of quotes, is hidden together with the rest of its line.
-    - A token after more than one `Bearer`, such as `Bearer Bearer <token>`, is hidden, also when the words stand on lines of their own.
-- Improved credential redaction in logs, run records and session reports for malformed `Authorization` headers and repeated `Bearer` prefixes.
+- Improved credential redaction in logs, run records and session reports for malformed `Authorization` headers, headers without a token, and repeated `Bearer` prefixes.
 
 ## [3.15.0] - 2026-12-31
 

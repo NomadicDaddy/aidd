@@ -44,6 +44,7 @@ const NAMED_PART = new RegExp(
 );
 const KEY_COLON = new RegExp(String.raw`(:\s{0,8})(${QUOTE})\s{0,8}:`, 'y');
 const WORD_MAX = 1024;
+const NEXT_NAME_MAX = 64;
 /** The name of another header, in a list of them. */
 const HEADER_LIKE = /^[a-z]+(?:-[a-z]+)+$/i;
 
@@ -238,7 +239,7 @@ function readOpener(text: string, name: RegExpExecArray): string | undefined {
 	return QUOTE_BEFORE.exec(before)?.[0] ?? '';
 }
 
-/** The Authorization headers in a text, in order. */
+/** The Authorization headers in a text, in order. One can start inside the one before it. */
 export function findAuthorizationHeaders(text: string): CredentialSpan[] {
 	const spans: CredentialSpan[] = [];
 	HEADER_NAME.lastIndex = 0;
@@ -250,7 +251,8 @@ export function findAuthorizationHeaders(text: string): CredentialSpan[] {
 		if (!span) continue;
 		spans.push(span);
 		if (span.isOpen) break;
-		HEADER_NAME.lastIndex = Math.max(span.end, nameEnd);
+		// The next header's name can stand at the end of what is hidden.
+		HEADER_NAME.lastIndex = Math.max(span.end - NEXT_NAME_MAX, nameEnd);
 	}
 	return spans;
 }

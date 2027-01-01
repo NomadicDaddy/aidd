@@ -1,5 +1,6 @@
 import { findAuthorizationHeaders } from './authorizationHeader.ts';
 import { scanCurl } from './curlUser.ts';
+import { endOverNextSecret } from './nextSecret.ts';
 import { type CredentialSpan, WORD_START } from './quotedText.ts';
 import { SECRET_FIELD, SECRET_NAME, SECRET_REDACTED, SECRET_RULES } from './secretRules.ts';
 
@@ -9,19 +10,31 @@ export { SECRET_REDACTED };
 const HEADER_END_LENGTH = 64;
 
 /**
+ * Add a credential to those found before it. One that starts inside the last of them has its own
+ * name hidden there, so the two go as one.
+ */
+function addCredential(found: CredentialSpan[], text: string, span: CredentialSpan): void {
+	const last = found.at(-1);
+	if (!last || span.start >= last.end) {
+		found.push({ ...span, end: endOverNextSecret(text, span) });
+		return;
+	}
+	const isCovered = last.isOpen || (!span.isOpen && span.end <= last.end);
+	if (isCovered) return;
+	last.end = endOverNextSecret(text, span);
+	last.isOpen = span.isOpen;
+	last.lead = span.lead;
+}
+
+/**
  * The credentials no rule can describe: in an Authorization header, and in the user given to
  * curl. An open one at the end can still be arriving.
  */
 function findCredentials(text: string): CredentialSpan[] {
 	const spans = [...findAuthorizationHeaders(text), ...scanCurl(text).spans];
-	let end = 0;
-	return spans
-		.sort((x, y) => x.start - y.start)
-		.filter((span) => {
-			const isApart = span.start >= end;
-			if (isApart) ({ end } = span);
-			return isApart;
-		});
+	const found: CredentialSpan[] = [];
+	for (const span of spans.sort((x, y) => x.start - y.start)) addCredential(found, text, span);
+	return found;
 }
 
 /** Put the mark in the place of each credential that was found. */

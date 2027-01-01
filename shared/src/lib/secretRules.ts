@@ -13,8 +13,20 @@ const SECRET_KEY = String.raw`(?:[a-z][a-z0-9]*[_-])*${SECRET_NAME}`;
 // `a-a-a-...` is read once and not again from each of its parts.
 const SECRET_KEY_END = String.raw`(?:[a-z][a-z0-9]*[_-]){0,8}${SECRET_NAME}`;
 export const SECRET_FIELD = new RegExp(`^${SECRET_KEY}$`, 'i');
+const SIGN = String.raw`\\*["']?\s*[:=]\s*\\*["']?`;
+const VALUE = String.raw`[^\s"'\\,;&]+`;
+/**
+ * What follows when a value is itself the name of the next secret, as in `Bearer` without a token
+ * and `x-api-key: <value>` below it. The name is hidden, so the value after it has to be, too.
+ */
+const NEXT_VALUES = `(?:${[
+	String.raw`(?<=(?i:${SECRET_NAME}))${SIGN}${VALUE}`,
+	String.raw`(?<=(?i:${SECRET_NAME})[:=])\s*\\*["']?${VALUE}`,
+	String.raw`(?<=Bearer)\s+[A-Za-z0-9._~+/=-]+`,
+	String.raw`(?:(?<=(?i:cookie)):|(?<=(?i:cookie:)))\s*[^\r\n"\\]+`,
+].join('|')})*`;
 /** Also a net for an `authorization` in which authorizationHeader.ts found no value. */
-const ASSIGNMENT = String.raw`\b(${SECRET_KEY_END})(\\*["']?\s*[:=]\s*\\*["']?)([^\s"'\\,;&]+)`;
+const ASSIGNMENT = String.raw`\b(${SECRET_KEY_END})(${SIGN})${VALUE}${NEXT_VALUES}`;
 
 // Every prefix rule is left-anchored on a word boundary. Without it a prefix matches mid-word and
 // eats real content: `sk-` alone redacted the tail of feature directories named
@@ -26,7 +38,10 @@ export const SECRET_RULES: readonly SecretRule[] = [
 	{ pattern: /\bsk-[A-Za-z0-9_-]{16,}/g, replacement: SECRET_REDACTED },
 	// A word that ends in `Bearer` leads on to the next one, as in `Bearer Bearer <token>`.
 	{
-		pattern: /Bearer\s+(?:[A-Za-z0-9._~+/=-]*Bearer\s+)*[A-Za-z0-9._~+/=-]+/g,
+		pattern: new RegExp(
+			String.raw`Bearer\s+(?:[A-Za-z0-9._~+/=-]*Bearer\s+)*[A-Za-z0-9._~+/=-]+${NEXT_VALUES}`,
+			'g',
+		),
 		replacement: SECRET_REDACTED,
 	},
 	{ pattern: /\bAKIA[0-9A-Z]{16}/g, replacement: SECRET_REDACTED },

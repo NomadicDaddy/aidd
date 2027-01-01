@@ -23,7 +23,7 @@ Errors
 
 ## Holding the work for review
 
-Check **Hold for review** when you launch a recipe or a Director suggestion to keep its commits off the checked-out branch. Every step works on one separate branch, and the session ends with that branch waiting for someone to land it. A failed step ends the session and leaves the earlier commits on the branch. Until then the session's page shows what to look at, and **Land it**. Some recipes can't be launched this way: those with shell, audit, interview or triumvirate steps or with hooks, and those that publish the work or change other projects. The checkbox is off for them and says which step is the reason.
+Check **Hold for review** when you launch a recipe or a Director suggestion to keep its commits off the checked-out branch. Every step works on one separate branch, and the session ends with that branch waiting for someone to land it. A failed step ends the session and leaves the earlier commits on the branch. Until then the session's page shows what to look at. From there you land the work, or send points back to a new run. Some recipes can't be launched this way: those with shell, audit, interview or triumvirate steps or with hooks, and those that publish the work or change other projects. The checkbox is off for them and says which step is the reason.
 
 ## Looking at held work
 
@@ -33,9 +33,23 @@ The page of a session that holds its work starts with the points a person has to
 - **What only you can judge** follows, each with its question and its pictures. When the run changed other tasks, their old and new texts are one point.
 - **What you can see** comes last: up to four things that are met and have a picture.
 
-Say **Good**, or **Something is wrong** and write what. A fault asks **Fine as it is** or **Has to be fixed** instead. Press the same answer again to take it back; what you wrote is kept. **Add another point** is for anything that isn't in the list. Your answers stay in this browser, for exactly this version of the work, and aren't sent anywhere. When the work changes, the page starts anew and shows what you said about the version before.
+Say **Good**, or **Something is wrong** and write what. A fault asks **Fine as it is** or **Has to be fixed** instead. Press the same answer again to take it back; what you wrote is kept. **Add another point** is for anything that isn't in the list. Your answers stay in this browser, for exactly this version of the work, until you send points back. When the work changes, the page starts anew and shows what you said about the version before.
 
-Everything else is in folds: what was built, what the review says, the tests, the changes to the task list, and the session's full report under **Technical details**. When the review left no list, the page asks one question: does it do what you asked? If the run waits for a decision, the page shows the question and asks for no judgment yet. While a question waits, or while the copy holds changes that weren't saved, the work can't land. Once it has landed, the page says so, with anything that is left to do.
+Everything else is in folds: what was built, what the review says, the tests, the changes to the task list, and the session's full report under **Technical details**. When the review left no list, the page asks one question: does it do what you asked? If the run stopped for a decision, the page asks that question and no judgment yet. While a question waits, or while the copy holds changes that weren't saved, the work can't land and no points can be sent. Once it has landed, the page says so, with anything that is left to do.
+
+## Sending points back
+
+As soon as you have written what is wrong, or added a point, the button at the bottom reads **Send 1 point back**, or however many there are. It starts a new run that goes on in the same separate copy. The run gets what you wrote, with the names of the points you called good, and passes them to the AI backend it uses. It works on your points and nothing else, and its work is held again.
+
+Meanwhile the page says **Working on your points**. Afterward it asks about those points: what you wrote, what is different now, and the pictures or logs that show it, or why nothing was changed. What you called good isn't asked again, unless the review now finds a fault there.
+
+Nothing starts when the work has changed or landed, when another run is working in the project, or when the copy holds changes that weren't saved. The page says why, and what you wrote stays. If the new run fails, the work and your points are kept, and you can send them again.
+
+## Answering a question
+
+When a run that holds its work stops because something is for you to decide, its page asks that one question. Choose one of the answers the agent suggests, or **Something else** and write your own. **Send answer** starts a run that goes on with the task in the same copy, and then you get the whole work to look at. Points the run was still working on go along with your answer.
+
+The page also asks when the run stopped before it had built anything. Your answer then starts the work.
 
 ## Landing the work
 
@@ -51,4 +65,4 @@ If something else is in the way, nothing lands and the page says what. If the wo
 
 ## Starting a session
 
-Launch a recipe manually from [Recipes](/recipes), or run a **skill** as a one-shot. <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem --> Scheduled tasks, Director suggestions, and project workflows such as intake can also start pipeline sessions. The Runs feed and session reports are for reviewing and stopping them, not starting them.
+Launch a recipe manually from [Recipes](/recipes), or run a **skill** as a one-shot. <!-- check-docs-allow: app route rendered by the panel, not a file on disk; check-docs resolves link targets against the filesystem --> Scheduled tasks, Director suggestions, and project workflows such as intake can also start pipeline sessions. The Runs feed is for reviewing and stopping them. A session's own page starts a new one only when you send points back or answer a question there.

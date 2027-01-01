@@ -4,6 +4,10 @@ All notable public aidd releases are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The upgrade guide for Spernakit apps (`spernakit-template-upgrade`) finds the tests that read a changed file from the gate's own list of inputs, too, and names the template's new regression cases that an app doesn't have yet.
+
 ### Fixed
 
 - A run that corrects one of a project's test scenarios no longer costs the project the rest of its work on them.

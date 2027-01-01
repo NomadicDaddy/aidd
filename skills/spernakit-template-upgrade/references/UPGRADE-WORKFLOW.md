@@ -316,6 +316,9 @@ Do this before Phase 5 so subsequent classification lookups in Phases 5-7 use th
    of 3.51.4 or later needs no override for it, and an existing `KEEP tests/regression-suite.md`
    can be removed. A target of exactly 3.51.3 does not exclude it, so an app there that has edited
    its cases carries `KEEP tests/regression-suite.md # app-owned regression cases`.
+   The template's new cases therefore don't arrive by themselves. Compare the two files, and name each
+   case the app lacks in the summary, with whether its flow exists in the app. Adding one is the app
+   lead's decision.
 3. **Ignore lines:** confirm the app's `.gitignore` has `/.regression/` and
    `/data/regression-suite/`, which `scaffolding/.gitignore` carries from 3.51.3. They keep the
    suite's browser runtime and its per-case databases, generated config and keys out of git.
@@ -609,6 +612,9 @@ Include the report and each override decision in the summary.
     gate may not run them.
     - **Find them** by searching them for the names of the changed files, then trace the rest: the
       tests that use a helper you found, and those that start a changed script by its path.
+    - **Ask the gate's own map, too.** `STEP_DEPENDENCIES` in `scripts/lib/smoke-cache/dependencies.ts`
+      lists the inputs of each cached step. Every step whose inputs include a changed file reads it, so run
+      those steps, and name them with their results in the review request.
     - **If one demands behavior that the template has changed on purpose,** update the expectation in the
       app's test. Take the template's version of a file, and remove its line in `.templateoverrides`,
       only after the review of Phase 9b has shown that the override is obsolete.

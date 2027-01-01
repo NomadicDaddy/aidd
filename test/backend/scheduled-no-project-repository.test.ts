@@ -290,7 +290,8 @@ describe('a scheduled run with no project, with the data directory inside a chec
 		const pids = await h.runPids();
 		expect(pids.length).toBeGreaterThan(0);
 		await h.dispose();
+		// Windows can hold the tree a little longer; dispose then leaves and logs it (#69697), and
+		// no-project-harness-cleanup.test.ts covers the removal. So only the processes count here.
 		expect(pids.filter((pid) => isProcessAlive(pid))).toEqual([]);
-		expect(existsSync(h.temp)).toBe(false);
 	});
 });

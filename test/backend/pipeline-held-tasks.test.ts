@@ -1,5 +1,4 @@
 import { eq } from 'drizzle-orm';
-import { rm } from 'node:fs/promises';
 import { describe, expect, test } from 'bun:test';
 
 import { pipelineSessions } from '../../backend/src/db/schema.ts';
@@ -8,6 +7,7 @@ import { loadWaitingSessions } from '../../backend/src/services/pipeline/waiting
 import { appendLanding } from '../../shared/src/runs/held-runs.ts';
 import { aidd } from '../cli/_helpers/publishing-fixture.ts';
 import { heldSession, pinOf, rowOf, withHeldPipeline } from './_helpers/held-pipeline.ts';
+import { removeTempTree } from './_helpers/remove-temp-tree.ts';
 
 // What the lists of sessions say of held work.
 
@@ -37,7 +37,7 @@ describe('the task whose work a session holds', () => {
 				.where(eq(pipelineSessions.id, id));
 
 			// The record is gone, so nothing can name the work, but it still waits.
-			await rm(aidd(h.projectDir, 'features/one'), { recursive: true });
+			await removeTempTree(aidd(h.projectDir, 'features/one'));
 			expect(await titles()).toEqual([[id, { branch: expect.any(String), title: null }]]);
 
 			const pin = await pinOf(h);

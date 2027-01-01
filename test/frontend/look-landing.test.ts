@@ -124,7 +124,7 @@ describe('the words around landing', () => {
 
 describe('answers to an earlier version', () => {
 	const store = new Map<string, string>();
-	const before = globalThis.localStorage;
+	const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 	beforeEach(() => {
 		store.clear();
 		const storage = new Proxy(
@@ -140,7 +140,8 @@ describe('answers to an earlier version', () => {
 		Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
 	});
 	afterEach(() => {
-		Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: before });
+		if (before === undefined) Reflect.deleteProperty(globalThis, 'localStorage');
+		else Object.defineProperty(globalThis, 'localStorage', before);
 	});
 
 	test('are found for the same session only, with the point’s title, and leave out empty ones', () => {

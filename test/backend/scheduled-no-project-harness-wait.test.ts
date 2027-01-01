@@ -74,7 +74,8 @@ describe('the no-project harness', () => {
 		expect(existsSync(h.temp)).toBe(true);
 		await writeFile(release, 'go');
 		await disposing;
+		// Windows can hold the tree a little longer; dispose then leaves and logs it (#69697), and
+		// no-project-harness-cleanup.test.ts covers the removal. So only the processes count here.
 		expect(pids.filter((pid) => isProcessAlive(pid))).toEqual([]);
-		expect(existsSync(h.temp)).toBe(false);
 	}, 30_000);
 });

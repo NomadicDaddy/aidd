@@ -9,6 +9,7 @@ import {
 	readToolPattern,
 	writeToolPattern,
 } from 'aidd-shared/orchestrator/details/tool-args';
+import { type AgentRunResult, orchestratorExitCodes } from 'aidd-shared/orchestrator/result';
 
 import type { FinalCheckSummary, IterationError } from './types.ts';
 
@@ -205,16 +206,28 @@ function isBackendFailure(event: AgentEvent): event is AgentErrorEvent {
 	);
 }
 
+/** What Codex reports before it tries again. It isn't why the session ended. */
+const RETRY_NOTICE = /^Reconnecting\.{3} \d+\/\d+/;
+
 /**
- * Why a session's backend says it failed, in its own words and uncut. An error it called fatal comes
- * before one it didn't, as in the iteration details.
- * @param events The backend events of one session.
- * @returns The reason, or undefined when the backend gave none.
+ * Why a session's backend says it failed, in its own words and uncut. An error with a
+ * message comes before one that is only data, and a fatal one before any other. Of equals, the last counts.
+ * @param session The session as it ended, or undefined when none ran.
+ * @returns The reason, or undefined when the session didn't fail or its backend gave none.
  */
-export function backendFailureReason(events: readonly AgentEvent[]): string | undefined {
-	const failures = events.filter(isBackendFailure);
-	const event = failures.find((e) => agentErrorFatality(e) === 'fatal') ?? failures[0];
-	return providerErrorText(event?.meta) || undefined;
+export function backendFailureReason(
+	session: Pick<AgentRunResult, 'events' | 'exitCode'> | undefined,
+): string | undefined {
+	if (session === undefined || session.exitCode === orchestratorExitCodes.success)
+		return undefined;
+	const failures = session.events.filter(isBackendFailure).flatMap((event) => {
+		const text = providerErrorText(event.meta);
+		if (!text || RETRY_NOTICE.test(text)) return [];
+		const isFatal = agentErrorFatality(event) === 'fatal';
+		return [{ rank: (text.startsWith('{') ? 0 : 2) + Number(isFatal), text }];
+	});
+	const best = Math.max(...failures.map(({ rank }) => rank));
+	return failures.filter(({ rank }) => rank === best).at(-1)?.text;
 }
 
 /**

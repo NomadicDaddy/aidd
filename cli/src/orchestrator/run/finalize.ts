@@ -220,8 +220,7 @@ export async function finalizeIteration(
 	iterationProgress.setStage('write_artifacts', { last: `exit ${recordedExitCode}` });
 	// Ledger's backendExitCode is the raw exit: a clean 0 reclassified to 73 must not ledger as 73.
 	acc.lastBackendExitCode = exitCode;
-	const isFailed = recordedExitCode !== orchestratorExitCodes.success;
-	acc.backendFailure = isFailed ? backendFailureReason(events) : undefined;
+	acc.backendFailure = backendFailureReason({ events, exitCode: recordedExitCode });
 	acc.iterationDurationsMs.push(durationMs);
 	accumulateIterationMetrics(acc, metrics);
 	accumulateIterationEvidence(acc, details, modeResult, events);

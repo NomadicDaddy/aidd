@@ -27,6 +27,7 @@ All notable public aidd releases are documented here.
     - A check whose own failure is in the output reads "check failed" even when a later step of the same line passed.
     - A line that runs two checks now gives a result for each one whose result can be told. Until now only the first was read.
 - A run that fails because its backend reported an error now shows that error as its reason, such as `API error (status 402 Payment Required)`. Keys in it are hidden and a long one is cut. A reason the panel set itself stays.
+- When a backend supplies a reason for a failed run, the panel shows it, for example `API error (status 402 Payment Required)`. The panel redacts recognized credentials, shortens long messages and keeps a reason it already supplied.
 - A held run whose commits are all in its branch already, because a later run built on them, can be closed. `aidd land` refused it until now, and the only way out was to remove aidd's guards by hand.
     - The check says that nothing is left to land and prints the flags. With `--apply`, aidd records the run as already in that branch and removes its worktree and its own branch. The branch that has the work doesn't move.
     - The hold stays when its worktree has uncommitted source, when its branch or the one it was meant for has moved since the check, when an aidd run is active, or when only another branch has the commits.

@@ -8,6 +8,7 @@ import { runRepoDir } from 'aidd-shared/plan/types';
 import type { CompiledPrompt } from '../../prompts/types.ts';
 
 import { extractIterationDetails } from '../details.ts';
+import { backendFailureReason } from '../details/event-accumulator.ts';
 import { runTriumvirateIteration } from '../triumvirate.ts';
 import { writeRunSummary } from './artifacts.ts';
 import {
@@ -109,6 +110,7 @@ export async function runTriumvirateIterationStep(input: {
 	const endedAtMs = Date.now();
 	const endedAt = new Date(endedAtMs).toISOString();
 	const stageResult = triumvirate.status === 'invalid' ? triumvirate.result : undefined;
+	acc.backendFailure = backendFailureReason(stageResult);
 	// Only an unbroken run of weekly-limit iterations counts toward its hour.
 	if (stageResult?.exitCode !== orchestratorExitCodes.rateLimited) delete acc.weeklyLimitSinceMs;
 	if (stageResult?.exitCode === orchestratorExitCodes.flailing) {

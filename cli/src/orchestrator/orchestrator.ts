@@ -67,6 +67,7 @@ export async function runOrchestrator(plan: RunPlan, baseDeps: OrchestratorDeps)
 	// required — see iterationProvedCleanBaseline. Consumed (and cleared) at the next compile.
 	let previousIterationVerifiedBaseline = false;
 	while (plan.scope.maxIterations === null || iteration < plan.scope.maxIterations) {
+		acc.backendFailure = undefined;
 		const outOfTimeExit = await endRunIfOutOfTime({
 			acc,
 			deps,

@@ -56,6 +56,11 @@ test.each([
 	`Bearer Bearer ${TOKEN}`,
 	`Bearer Bearer aBearer ${TOKEN}`,
 	`Authorization:''\nBearer Bearer /Bearer ${TOKEN}`,
+	`Authorization: Bearer bearer ${TOKEN}`,
+	`authorization: bearer bearer ${TOKEN}`,
+	`{"authorization":"bearer bearer ${TOKEN}"}`,
+	`AUTHORIZATION: BEARER BEARER ${TOKEN}`,
+	`authorization: Basic bearer ${TOKEN}`,
 ])('hides a token after a repeated Bearer, whole and in pieces: %j', (start) => {
 	const text = `${start} more\n`;
 	const whole = scrubSecrets(text);

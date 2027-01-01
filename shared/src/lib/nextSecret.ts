@@ -1,13 +1,16 @@
 import type { CredentialSpan } from './quotedText.ts';
 
-import { SECRET_NAME } from './secretRules.ts';
+import { QUOTED_VALUE, SECRET_NAME } from './secretRules.ts';
 
 /** How far back from the end of a hidden text a name is looked for. */
 const TAIL_LENGTH = 64;
 /** The name of a secret at the end, with what can stand between it and its value. */
 const NAME_AT_END = new RegExp(String.raw`(Bearer|${SECRET_NAME})[\\"'\s:=]*$`, 'i');
 const COOKIE_AT_END = /(?<=Cookie)(?::\s*[^\r\n"\\]*)?$/i;
-const ASSIGNED = /\\*["']?\s*[:=]\s*\\*["']?[^\s"'\\,;&]+/y;
+const ASSIGNED = new RegExp(
+	String.raw`\\*["']?\s*[:=]\s*(?:${QUOTED_VALUE}|\\*["']?[^\s"'\\,;&]+)`,
+	'y',
+);
 const AFTER_BEARER = /\s+[A-Za-z0-9._~+/=-]+/y;
 const COOKIE_VALUE = /:\s*[^\r\n"\\]+/y;
 

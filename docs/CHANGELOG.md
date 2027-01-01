@@ -15,6 +15,9 @@ All notable public aidd releases are documented here.
     - When the scenarios can't be told apart safely, for example after a renumbering, the whole earlier file still goes back, and the run's other changes to it are undone too. The run's summary says which of the two happened, lists the scenarios that were changed or removed without a listed reason, and names the file that keeps the run's version. When the run deleted the file, aidd restores it, and there is no version of the run to keep.
     - Every run is now told the exact form of that list before it writes. Before, only the `testing-scenarios` skill and the next iteration named it.
     - A changelog entry of the run that writes about scenarios gets a line saying what was put back, so it no longer claims a correction that was undone.
+- A few more unusual ways to write a credential are hidden in logs, run records and session reports.
+    - A value of an `Authorization` header whose quotes don't pair up, or that follows an empty pair of quotes, is hidden together with the rest of its line.
+    - A token after more than one `Bearer`, such as `Bearer Bearer <token>`, is hidden, also when the words stand on lines of their own.
 
 ## [3.15.0] - 2026-12-31
 
@@ -130,7 +133,7 @@ All notable public aidd releases are documented here.
     - The password in `curl -u name:<password>` is hidden, also with `--user`, `-U` and `--proxy-user`. The name stays readable.
     - A key right after a line break written as `\n`, such as `\ntoken=<value>`, is hidden.
     - An ordinary sentence such as `Authorization: Basic auth is not supported` can lose the scheme and the word after it.
-    - Where the quotes around such a header don't pair up, or an empty pair stands before its value, the rest of the line can be hidden too.
+    - Where the quotes around such a header don't pair up, the rest of the line can be hidden too.
     - **aidd can't recognize every way to write a credential.** A header whose name and value stand in separate fields stays readable, for example `{"name":"Authorization","value":"Basic <value>"}` in a HAR file, and so does `"Authorization" => "Basic <value>"`.
 
 ### Known issues

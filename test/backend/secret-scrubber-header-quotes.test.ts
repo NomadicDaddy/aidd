@@ -51,6 +51,19 @@ test.each(['Basic Bearer \n', 'Digest Bearer\r\n', 'Basic Bearer\n\t'])(
 	},
 );
 
+test.each([
+	`Authorization: Basic sig=:"Bearer\nBearer ${TOKEN}`,
+	`Bearer Bearer ${TOKEN}`,
+	`Bearer Bearer aBearer ${TOKEN}`,
+	`Authorization:''\nBearer Bearer /Bearer ${TOKEN}`,
+])('hides a token after a repeated Bearer, whole and in pieces: %j', (start) => {
+	const text = `${start} more\n`;
+	const whole = scrubSecrets(text);
+	expect(whole).not.toContain(TOKEN);
+	expect(whole).toEndWith(' more\n');
+	for (let size = 1; size < 12; size++) expect(inPieces(text, size)).not.toContain(TOKEN);
+});
+
 test('hides a token on the line after a hidden line that ends in Bearer', () => {
 	const out = scrubSecrets(`Authorization:''sig=''a Bearer\n${TOKEN} more`);
 	expect(out).not.toContain(TOKEN);

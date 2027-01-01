@@ -24,7 +24,11 @@ const ASSIGNMENT = String.raw`\b(${SECRET_KEY_END})(\\*["']?\s*[:=]\s*\\*["']?)(
 // A word also starts after a line break or a tab written as `\n`, `\r` or `\t`: see `startingAWord`.
 export const SECRET_RULES: readonly SecretRule[] = [
 	{ pattern: /\bsk-[A-Za-z0-9_-]{16,}/g, replacement: SECRET_REDACTED },
-	{ pattern: /Bearer\s+[A-Za-z0-9._~+/=-]+/g, replacement: SECRET_REDACTED },
+	// A word that ends in `Bearer` leads on to the next one, as in `Bearer Bearer <token>`.
+	{
+		pattern: /Bearer\s+(?:[A-Za-z0-9._~+/=-]*Bearer\s+)*[A-Za-z0-9._~+/=-]+/g,
+		replacement: SECRET_REDACTED,
+	},
 	{ pattern: /\bAKIA[0-9A-Z]{16}/g, replacement: SECRET_REDACTED },
 	{ pattern: /\bgithub_pat_[A-Za-z0-9_]{20,}/g, replacement: SECRET_REDACTED },
 	{ pattern: /\bgh[pousr]_[A-Za-z0-9]{20,}/g, replacement: SECRET_REDACTED },

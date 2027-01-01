@@ -12,16 +12,8 @@ import type { QueriesContext } from './queryContracts.ts';
 import { withSqliteRetry } from '../../db/retry.ts';
 import { runs } from '../../db/schema.ts';
 import { webLogger } from '../../logger.ts';
-import {
-	readHeartbeatRecord,
-	type ResumeRunInfo,
-	terminalStatusFromHeartbeat,
-} from './activeRunHeartbeatFile.ts';
-import {
-	confirmMissingHeartbeat,
-	missingHeartbeatVerdict,
-	reportLiveWithoutHeartbeat,
-} from './activeRunSweep.ts';
+import { type ResumeRunInfo, terminalStatusFromHeartbeat } from './activeRunHeartbeatFile.ts';
+import { lookForRun, reportLiveWithoutHeartbeat } from './activeRunSweep.ts';
 import { reapDeadRunWorktree } from './deadRunWorktree.ts';
 import { reapAndLogRunLeases } from './leaseReap.ts';
 import {
@@ -56,9 +48,7 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 	let resumedCount = 0;
 	let terminalizedCount = 0;
 	for (const run of staleRuns) {
-		// The verdict comes first, so that a run which wrote its end and then exited is still found.
-		const firstVerdict = missingHeartbeatVerdict(run, now);
-		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
+		const { heartbeat, note, verdict } = await lookForRun(run, now);
 		const isAuditMode = run.mode === 'audit';
 		if (heartbeat === 'unreadable') {
 			// The file is there and may hold the run's end; the project's watcher reads it again.
@@ -73,7 +63,6 @@ export async function reconcileStaleRuns(ctx: QueriesContext): Promise<ResumeRun
 			// Past the window, a live or null pid is left running and shown as "No heartbeat since
 			// start" (design revisions 6 and 7).
 			const hadHeartbeat = run.heartbeatAt !== null;
-			const { note, verdict } = await confirmMissingHeartbeat(run, firstVerdict);
 			if (verdict !== 'dead') {
 				// A run that has written heartbeats lost its file on the way. Its project is watched, so
 				// that the run and its log are followed again as soon as the file is back.

@@ -1,5 +1,6 @@
 import { isProcessPossiblyAlive } from 'aidd-shared/lib/processLiveness';
-import { CLI_ACTIVE_RUN_STALE_MS, runProcessLiveness } from 'aidd-shared/metadata/active-runs';
+import { readProcessEntry } from 'aidd-shared/lib/processTable';
+import { CLI_ACTIVE_RUN_STALE_MS } from 'aidd-shared/metadata/active-runs';
 import { inArray } from 'drizzle-orm';
 
 import type { HeartbeatWriteOutcome } from '../../db/commands.ts';
@@ -51,24 +52,52 @@ export function missingHeartbeatVerdict(
 const REUSED_PID_NOTE = ' Its process number now belongs to another program.';
 
 /**
- * The verdict above once the file is known to be missing, with the process behind a live pid compared
- * with the one the run started. On Windows that reads the whole process table, so it is left for the
- * rare run without a file. Only a start time that differs ends the run: one that wasn't recorded or
- * can't be read keeps it, and so does a process that ends just now, which may have left its end.
+ * Whether the run's process number belongs to another program now. Only a start time that differs
+ * shows that: one that wasn't recorded or can't be read proves nothing.
  * @param run - The run row's recorded process.
  * @param run.pid - The recorded pid, or null before the first heartbeat.
  * @param run.pidStartId - The start time recorded beside the pid, or null.
- * @param verdict - What missingHeartbeatVerdict said before the file was looked for.
- * @returns The verdict, and what it adds to the reason of a run that is ended.
+ * @returns True when both start times are known and differ.
  */
-export async function confirmMissingHeartbeat(
-	run: { pid: null | number; pidStartId: null | string },
-	verdict: MissingHeartbeatVerdict,
-): Promise<{ note: string; verdict: MissingHeartbeatVerdict }> {
-	const kept = { note: '', verdict };
-	if (verdict !== 'alive' || run.pid === null) return kept;
-	if ((await runProcessLiveness(run.pid, run.pidStartId)) !== 'dead') return kept;
-	return isProcessPossiblyAlive(run.pid) ? { note: REUSED_PID_NOTE, verdict: 'dead' } : kept;
+async function isPidReused(run: {
+	pid: null | number;
+	pidStartId: null | string;
+}): Promise<boolean> {
+	if (run.pid === null || !run.pidStartId) return false;
+	const startId = (await readProcessEntry(run.pid))?.startId;
+	return Boolean(startId) && startId !== run.pidStartId;
+}
+
+/**
+ * Looks for a run's heartbeat file, and at its process when there is none.
+ *
+ * The verdict comes before the file, so that a run which wrote its end and then exited is still
+ * found. Comparing start times reads the whole process table on Windows, so that is left for the
+ * rare run without a file, and the file is looked for again after it: the run may have written its
+ * end in the meantime, and its number may have been given away since.
+ * @param run - The run's row.
+ * @param now - The current time (epoch ms).
+ * @returns What readHeartbeatRecord found, the verdict for a run without a file, and what to add to
+ *   the reason when that run is ended.
+ */
+export async function lookForRun(
+	run: typeof runs.$inferSelect,
+	now: number,
+): Promise<{
+	heartbeat: Awaited<ReturnType<typeof readHeartbeatRecord>>;
+	note: string;
+	verdict: MissingHeartbeatVerdict;
+}> {
+	const verdict = missingHeartbeatVerdict(run, now);
+	const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
+	if (heartbeat || verdict !== 'alive' || !(await isPidReused(run))) {
+		return { heartbeat, note: '', verdict };
+	}
+	return {
+		heartbeat: await readHeartbeatRecord(run.projectPath, run.id),
+		note: REUSED_PID_NOTE,
+		verdict: 'dead',
+	};
 }
 
 const reportedLiveWithoutHeartbeat = new Set<string>();
@@ -91,7 +120,7 @@ export function reportLiveWithoutHeartbeat(runId: string, verdict: MissingHeartb
  * Periodic in-session sweep for active rows without a heartbeat file. Above all it ends a run whose
  * process died before it ever wrote one: HeartbeatWatcher can't see such a run, so its row would
  * stay 'running' until the next web restart. It can also be the first to meet a run that lost its
- * file later. Only a recorded process that is gone ends a run here (confirmMissingHeartbeat).
+ * file later. Only a recorded process that is gone ends a run here (lookForRun).
  * @param ctx - The run service's context.
  * @param watchers - The live heartbeat watchers. A run whose end one of them has read is left to it:
  *   its write failed, and ending the run here would replace the real result.
@@ -110,13 +139,10 @@ export async function sweepOrphanedRuns(
 	for (const run of activeRuns) {
 		// A heartbeat file means the CLI registered itself; HeartbeatWatcher owns every
 		// transition from there (resume, terminalize, stale-fail). Never second-guess it.
-		// The verdict comes first, so that a run which wrote its end and then exited is still found.
-		const firstVerdict = missingHeartbeatVerdict(run, now);
+		const { heartbeat, note, verdict } = await lookForRun(run, now);
 		// One that can't be read now is still there, and the next sweep looks again.
-		const heartbeat = await readHeartbeatRecord(run.projectPath, run.id);
 		if (heartbeat) continue;
 		if ([...watchers.values()].some((watcher) => watcher.holdsEnd(run.id))) continue;
-		const { note, verdict } = await confirmMissingHeartbeat(run, firstVerdict);
 		if (verdict === 'starting') continue;
 		// A run that has written heartbeats lost its file on the way. HeartbeatWatcher logs that, and
 		// the reason has to say so: a run booked as never seen can be hidden from the history.

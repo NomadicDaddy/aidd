@@ -7,7 +7,10 @@ import { runs } from '../../backend/src/db/schema.ts';
 import { reconcileStaleRuns } from '../../backend/src/services/run/activeRunReconcile.ts';
 import { sweepOrphanedRuns } from '../../backend/src/services/run/activeRunSweep.ts';
 import * as processTable from '../../shared/src/lib/processTable.ts';
-import { CLI_ACTIVE_RUN_STALE_MS } from '../../shared/src/metadata/active-runs.ts';
+import {
+	CLI_ACTIVE_RUN_STALE_MS,
+	writeCliActiveRunRecord,
+} from '../../shared/src/metadata/active-runs.ts';
 import { controlFixture } from './_helpers/control-fixture.ts';
 import { refuseSignals, spawnSleeper, writeRunRecord } from './_helpers/run-process-fixture.ts';
 
@@ -51,7 +54,7 @@ async function runRow(pidStartId: 'another' | 'its own' | null, hadHeartbeat = t
 	};
 }
 
-describe.each(EXAMINERS)('a run without a heartbeat file, looked at by %s', (_name, examine) => {
+describe.each(EXAMINERS)('a run without a heartbeat file, looked at by %s', (name, examine) => {
 	test.each([true, false])(
 		'ends when its process number belongs to another program (had heartbeats: %p)',
 		async (hadHeartbeat) => {
@@ -85,6 +88,32 @@ describe.each(EXAMINERS)('a run without a heartbeat file, looked at by %s', (_na
 		cleanups.push(() => lookup.mockRestore());
 		await examine(run.queries);
 		expect((await run.row())?.status).toBe('running');
+	});
+
+	test('keeps the end a run wrote while the process table was read', async () => {
+		const run = await runRow('another');
+		const entry = await processTable.readProcessEntry(run.program.pid);
+		const lookup = spyOn(processTable, 'readProcessEntry').mockImplementation(async () => {
+			const record = await writeRunRecord(run.projectPath, {
+				ageMs: 0,
+				id: RUN,
+				pid: run.program.pid,
+				pidStartId: 'another',
+			});
+			await writeCliActiveRunRecord({
+				...record,
+				completedAt: Date.now(),
+				exitCode: 0,
+				state: 'completed',
+				stopReason: 'completed',
+			});
+			return entry;
+		});
+		cleanups.push(() => lookup.mockRestore());
+		await examine(run.queries);
+		expect(lookup).toHaveBeenCalledTimes(1);
+		// The sweep leaves it to the project's watcher, and the panel start takes the end over.
+		expect((await run.row())?.status).toBe(name === 'the sweep' ? 'running' : 'completed');
 	});
 
 	test('reads no process table for a run that has its file', async () => {

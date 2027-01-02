@@ -18,7 +18,6 @@ All notable public aidd releases are documented here.
     - Every run is now told the exact form of that list before it writes. Before, only the `testing-scenarios` skill and the next iteration named it.
     - A changelog entry of the run that writes about scenarios gets a line saying what was put back, so it no longer claims a correction that was undone.
 - Improved credential redaction in logs, run records and session reports for malformed `Authorization` headers, headers without a token, and repeated `Bearer` prefixes.
-- A run's summary is no longer lost when the last line of the project's run history was cut off and has no line break. It now starts on a line of its own.
 - A run that ended without a word no longer shows as running when its heartbeat file is gone and its process number now belongs to another program. Where the run's start time was recorded and the program's can be read, the panel compares the two and ends the run with that reason, so its project is free again. The other program isn't touched.
 - More credentials are hidden in logs, run records and session reports.
     - More values in quotes that contain spaces are hidden as a whole. Until now only the part before the first space was.
@@ -63,6 +62,7 @@ Known at this release, which covers everything since 3.15.0:
     - A reasoning effort that the chosen model doesn't support is sent as it is, and the provider may refuse it.
     - An audit works in its own copy of the project, but the commands it runs can still write to a full path outside that copy.
     - An audit that ends abnormally can leave its copy of the project and the programs it started there. They have to be stopped and deleted by hand.
+    - A run's summary can be lost when the last line of the project's run history doesn't end with a line break, for example because it was cut off.
     - A run that did its work but left out its result line is described as "usually a self-abort before doing work".
     - When a recipe calls another one that stopped for a person's decision, a retry starts the called recipe again from its first step.
     - The panel can show an old state after a change. For up to 30 seconds that is a feature's details after you save it, and a recipe after "Reload recipes"; an editor opened in that time can start from the old text. The project list can stay old after a change to milestones, reports or interview answers until it refreshes.

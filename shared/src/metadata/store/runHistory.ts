@@ -1,12 +1,4 @@
-import {
-	appendFile,
-	type FileHandle,
-	mkdir,
-	open,
-	readdir,
-	readFile,
-	writeFile,
-} from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { IterationRecord } from '../iterations.ts';
@@ -82,25 +74,6 @@ export async function writeIteration(
 	return index;
 }
 
-/** What has to stand before a new line: a line break, if the file's last line has none. */
-async function lineSeparator(path: string): Promise<string> {
-	let file: FileHandle;
-	try {
-		file = await open(path, 'r');
-	} catch (err) {
-		if ((err as NodeJS.ErrnoException).code === 'ENOENT') return '';
-		throw err;
-	}
-	try {
-		const { size } = await file.stat();
-		if (size === 0) return '';
-		const { buffer } = await file.read({ buffer: Buffer.alloc(1), position: size - 1 });
-		return buffer.toString() === '\n' ? '' : '\n';
-	} finally {
-		await file.close();
-	}
-}
-
 export async function appendRunSummary(
 	metadataDir: string,
 	summary: Record<string, unknown>,
@@ -109,11 +82,7 @@ export async function appendRunSummary(
 	// The ledger outlives every run as its provenance, and its summary is model-written text. Scrub
 	// it like the iteration artifacts so a credential an agent quoted cannot reach it.
 	const line = JSON.stringify(scrubSecretFields(summary));
-	const path = join(metadataDir, 'runs.jsonl');
-	// A write that was cut off leaves a last line without a line break, and a summary written
-	// straight after it would be lost with that line. This covers a line cut off before the look at
-	// the file, not one that another process leaves unfinished between that look and this write.
-	await appendFile(path, `${await lineSeparator(path)}${line}\n`);
+	await appendFile(join(metadataDir, 'runs.jsonl'), `${line}\n`);
 }
 
 const LEDGER_FILE = 'findings-ledger.jsonl';

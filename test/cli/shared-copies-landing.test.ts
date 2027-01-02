@@ -99,6 +99,9 @@ describe('shared copies around whole runs', () => {
 			const project = join(root, 'app');
 			const source = join(root, 'RULES.md');
 			await mkdir(project);
+			// aidd's short-lived run files in a folder that isn't ignored can stop `git add --all`
+			// (remediation-20270101-run-files-never-stop-an-agents-commit).
+			await writeFile(join(project, '.gitignore'), '.aidd/active-runs/\n');
 			await writeFile(source, RULES);
 			provider = agentThatCommits();
 

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
-import { dirname } from 'node:path';
 
 import { runs } from '../../backend/src/db/schema.ts';
 import { reconcileStaleRuns } from '../../backend/src/services/run/activeRunReconcile.ts';
@@ -39,7 +38,7 @@ async function failedRun(reported: null | string, rowMessage: null | string = nu
 	const sent: unknown[] = [];
 	const ctx = {
 		...fixture.ctx,
-		config: { web: { allowedRoots: [dirname(fixture.projectPath)], ignoredFolders: [] } },
+		config: { web: { allowedRoots: [fixture.projectPath], ignoredFolders: [] } },
 		hub: {
 			broadcast: ({ payload }: { payload: { error?: string } }) => sent.push(payload.error),
 		},

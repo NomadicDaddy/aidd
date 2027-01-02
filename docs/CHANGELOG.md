@@ -44,7 +44,7 @@ Known at this release, which covers everything since 3.15.0:
 
 - Still open from 3.6.0: the native agent's tools can run executable code that reaches outside the bash workspace boundary. Closing it needs a boundary that the operating system enforces, and that work is put off to a later version.
 - No audit of aidd's own code was rerun for this release, so aidd has no current audit report on itself.
-- Since 3.15.0 all real runs in projects, 20 when this was written, used Claude Code. Codex had its last one on December 26, and one more round in a small test project on December 31. The native backend and LM Studio had theirs before that, and Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had none since 3.10.7. For all backends but Claude Code, this release relies on aidd's automatic tests.
+- Since 3.15.0 all real runs in projects, 103 when this was written, used Claude Code. Codex had its last one on December 26, and one more round in a small test project on December 31. The native backend and LM Studio had theirs before that, and Grok, Cline, KiloCode, OpenCode, Ollama and OpenAI had none since 3.10.7. For all backends but Claude Code, this release relies on aidd's automatic tests.
 - **A run can be recorded as failed, with exit 72, although Codex got over a lost connection and finished its work.** We saw it once, on December 12: aidd took Codex's notice `Reconnecting... 1/5` for the end of the session. Look at the run's output before you start the same work again. A fix is planned for 3.17.
 - **A credential in a line with unusual, nested quotes can stay readable in part.** In a test with 3.7 million made-up lines, 289 show something that 3.15.0 hid. We know no program that writes such a line, but we haven't proven there is none. A list behind `"set-cookie"` stays readable, too, in text that isn't valid JSON.
 - The panel's Start button starts a declared app without its data-folder arguments. An app whose command needs them, for example because it refuses to start without a folder, can't be started with the button. Runs aren't affected.
@@ -77,7 +77,6 @@ Known at this release, which covers everything since 3.15.0:
     - The panel's access log records a missing frontend asset as a success (200).
     - While a run waits because z.ai's weekly limit is used up, the panel shows it as running. Only its log says that it waits; after an hour the run ends.
     - A run that leaves an unreadable `roadmap.json` still counts as completed. Only a note in its summary says so.
-    - A run's summary can list a failed command as blocking although a later one in the same run fixed it.
     - The Director can rank a critical audit finding below routine interface work, and leave it out of its suggestions.
     - When the panel starts after a pause, it tries two overdue scheduled tasks for the same project at once. If the first has made the project busy, the later one is skipped and never runs. The task's history shows it as skipped.
     - A project disappears from the project list, without a message, when its `.aidd/.artifacts-check.json` exists but can't be read.

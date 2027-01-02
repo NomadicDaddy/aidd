@@ -64,6 +64,8 @@ Known at this release, which covers everything since 3.15.0:
     - An audit works in its own copy of the project, but the commands it runs can still write to a full path outside that copy.
     - An audit that ends abnormally can leave its copy of the project and the programs it started there. They have to be stopped and deleted by hand.
     - A run's summary can be lost when the last line of the project's run history doesn't end with a line break, for example because it was cut off.
+    - An audit run can stop before all its audits are done when a finished audit's closing words sound like a question to you, such as "This needs your decision". The session goes on with its later steps all the same. The run's summary says how many audits are done.
+    - aidd refuses an audit's whole report when one of its findings lacks the line that says how it was verified. After two refused tries it leaves that audit out. The run's log names the findings.
     - A run that did its work but left out its result line is described as "usually a self-abort before doing work".
     - When a recipe calls another one that stopped for a person's decision, a retry starts the called recipe again from its first step.
     - The panel can show an old state after a change. For up to 30 seconds that is a feature's details after you save it, and a recipe after "Reload recipes"; an editor opened in that time can start from the old text. The project list can stay old after a change to milestones, reports or interview answers until it refreshes.

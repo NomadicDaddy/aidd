@@ -37,6 +37,7 @@ All notable public aidd releases are documented here.
 ### Correction to earlier notes
 
 - The known issues of 3.14.0 and 3.15.0 said that aidd drops two events that Codex prints on one line. That was wrong: aidd read both events. Only the saved log sometimes lost the line break between them, and 3.15.0 repaired that.
+- They also said that a run's summary can list a failed command as blocking although a later one in the same run fixed it. That was repaired in 3.13.0.
 
 ### Known issues
 

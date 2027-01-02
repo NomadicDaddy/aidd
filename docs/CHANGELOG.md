@@ -55,7 +55,7 @@ Known at this release, which covers everything since 3.15.0:
 - On Windows, a run that gets your points can fail to start when your points are long and the review it is given is full of quotation marks, because the command line gets too long. The work and your points are kept.
 - The session's page can say that held work is behind the project although the project has all of it. Landing it from the page then closes it.
 - Faults that were there before and are planned for later versions:
-    - In a project that doesn't ignore `.aidd/active-runs/`, an agent's `git add --all` can stop with "unable to stat", and its commit doesn't happen, because aidd writes short-lived files there during a run. Adding that folder to `.gitignore` helps.
+    - In a project that doesn't ignore `.aidd/active-runs/`, an agent's `git add --all` can stop with "No such file or directory", and its commit doesn't happen, because aidd writes short-lived files there during a run. Adding that folder to `.gitignore` helps.
     - When several runs start at once, the first lines of a queued run's transcript can be lost.
     - After a restart of the computer, the panel can take another program for an app it had started, and then doesn't start that app again.
     - After the access token is changed, an open panel page can receive each live update twice until it is reloaded.
